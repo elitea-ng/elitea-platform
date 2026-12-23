@@ -172,6 +172,19 @@ message IndexIngestSummaryV1 {
   // elitea-main shows it as the "already indexed" line of the run report and
   // derives nothing when it is absent (an older worker).
   optional uint64 unchanged_documents = 22;
+  // The names of some documents behind `skipped`, by the same closed reasons:
+  // at most five per reason, so the History summary can say which files to
+  // fix ("Could not be read (1): report.png") and then "and N more". A name
+  // is user data: the worker cuts it to a bounded length, drops control
+  // characters and any query string, and neither side ever logs it. The
+  // counts in `skipped` stay the truth; a reason may have fewer names than
+  // its count, or none (an older worker, or a skip with no single document).
+  map<string, IndexIngestSkippedNamesV1> skipped_names = 23;
+}
+
+// IndexIngestSkippedNamesV1 is the sampled document names of one skip reason.
+message IndexIngestSkippedNamesV1 {
+  repeated string names = 1;
 }
 
 // IndexIngestDocumentV1 is one indexed document as the vector store holds it

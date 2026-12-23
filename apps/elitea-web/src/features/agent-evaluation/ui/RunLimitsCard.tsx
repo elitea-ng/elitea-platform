@@ -62,10 +62,11 @@ function verdictLabel(verdict: LimitVerdict): string {
 }
 
 function detailOf(row: LimitRow): string | undefined {
+  if (row.settling) return t('features.agentEvaluation.insights.limitSettling', 'The billed cost is still settling');
   if (row.casesOver !== undefined && row.cases !== undefined) {
     const over = t('features.agentEvaluation.insights.casesOver', '{{over}} of {{total}} cases over', { over: row.casesOver, total: row.cases });
     return row.casesUnknown !== undefined && row.casesUnknown > 0
-      ? t('features.agentEvaluation.insights.casesOverUnknown', '{{over}} of {{total}} cases over; {{count}} unknown (no price)', {
+      ? t('features.agentEvaluation.insights.casesOverUnknown', '{{over}} of {{total}} cases over; {{count}} with an unknown cost', {
           over: row.casesOver,
           total: row.cases,
           count: row.casesUnknown,
@@ -124,7 +125,7 @@ export function RunLimitsCard({ rows }: { readonly rows: readonly LimitRow[] }):
       <Typography variant="bodySmall" color="role.text">
         {t(
           'features.agentEvaluation.insights.limitsNote',
-          'Each limit is judged on its own, on the agent’s calls only (not the judge’s). A limit counts as over when the figure is at or above it. Costs are estimates; a model call with no price makes a cost limit Unknown.',
+          'Each limit is judged on its own, on the agent’s calls only (not the judge’s). A limit counts as over when the figure is at or above it. A cost limit is judged on the billed cost: it is Unknown while the cost is settling, and when the billed cost cannot be determined. The run itself stops on the estimated cost.',
         )}
       </Typography>
     </Box>

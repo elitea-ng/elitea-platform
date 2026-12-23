@@ -35,7 +35,7 @@ describe('IndexHistory', () => {
 
   it('renders every history row with its label and formatted date', () => {
     const { getByText } = renderWithTheme(<IndexHistory history={history} />);
-    expect(getByText('Reindexed')).toBeInTheDocument();
+    expect(getByText('Indexed')).toBeInTheDocument();
     expect(getByText('Failed')).toBeInTheDocument();
     expect(getByText('Partially Indexed')).toBeInTheDocument();
   });
@@ -44,13 +44,32 @@ describe('IndexHistory', () => {
     const user = userEvent.setup();
     const { getByText, getAllByText } = renderWithTheme(<IndexHistory history={history} />);
 
-    // Default: date desc -> Failed (1_700_100_000) first, then Partially Indexed, then Reindexed.
-    const rowsDesc = getAllByText(/Reindexed|Failed|Partially Indexed/);
+    // Default: date desc -> Failed (1_700_100_000) first, then Partially Indexed, then Indexed.
+    const rowsDesc = getAllByText(/Indexed|Failed/);
     expect(rowsDesc[0]).toHaveTextContent('Failed');
 
     await user.click(getByText('Date'));
-    const rowsAsc = getAllByText(/Reindexed|Failed|Partially Indexed/);
-    expect(rowsAsc[0]).toHaveTextContent('Reindexed');
+    const rowsAsc = getAllByText(/Indexed|Failed/);
+    expect(rowsAsc[0]).toHaveTextContent(/^Indexed/);
+  });
+
+  /* #4239: the server records a permanent "created" entry before the first run. */
+  it('shows a new index as one event with the result of its first run', () => {
+    const created: IndexHistoryItem = { state: 'created', updated_on: 1_700_000_000, conversation_id: null };
+    const first: IndexHistoryItem = { state: 'completed', updated_on: 1_700_000_000, conversation_id: null };
+    const { getAllByText, queryByText, rerender } = renderWithTheme(<IndexHistory history={[created, first]} />);
+    expect(getAllByText('Indexed')).toHaveLength(1);
+    expect(queryByText('Created')).toBeNull();
+    expect(queryByText('Reindexed')).toBeNull();
+
+    rerender(<IndexHistory history={[created, first, { ...first, updated_on: 1_700_100_000 }]} />);
+    expect(getAllByText('Indexed')).toHaveLength(1);
+    expect(getAllByText('Reindexed')).toHaveLength(1);
+  });
+
+  it('keeps the created entry while no run is recorded', () => {
+    const { getByText } = renderWithTheme(<IndexHistory history={[{ state: 'created', updated_on: 1_700_000_000 }]} />);
+    expect(getByText('Created')).toBeInTheDocument();
   });
 
   it('clicking a row selects it', async () => {
@@ -70,7 +89,7 @@ describe('IndexHistory indexing report', () => {
   it('shows the selected run\'s outcome breakdown, and follows the selection', async () => {
     const user = userEvent.setup();
     const runs: IndexHistoryItem[] = [
-      { state: 'created', updated_on: 1_700_000_000, conversation_id: 'c1', indexed: 5 },
+      { state: 'completed', updated_on: 1_700_000_000, conversation_id: 'c1', indexed: 5 },
       {
         state: 'partly_indexed',
         updated_on: 1_700_100_000,
@@ -86,7 +105,7 @@ describe('IndexHistory indexing report', () => {
 
     // Click by the row's EVENT label — the date column is formatted in the
     // runner's local timezone, so asserting on it would be machine-dependent.
-    await user.click(getByText('Created'));
+    await user.click(getByText('Indexed'));
     expect(queryByText(/2 documents skipped/)).toBeNull();
     expect(getByText(/5 documents indexed/)).toBeInTheDocument();
   });

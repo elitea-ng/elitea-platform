@@ -697,6 +697,7 @@ async fn save_images(
     }
     let mut saved = Vec::new();
     let mut remaining = total;
+    crate::call_effects::note_possible_change();
     let mut next_free = 0_usize;
     for (position, bytes) in images.into_iter().enumerate() {
         let Some(bytes) = bytes else { continue };

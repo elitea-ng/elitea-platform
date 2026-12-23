@@ -19,8 +19,9 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 
-import { formatCount, formatMs } from '../lib/insightsFormat';
-import type { CaseGuardrail, CaseTrajectory, TrajectoryItem, TrajectorySummary, UntrackedCase } from '../lib/trajectory';
+import { formatAnswerTime, formatCount } from '../lib/insightsFormat';
+import type { CaseGuardrail, CaseTrajectory, TrajectorySummary, UntrackedCase } from '../lib/trajectory';
+import { TrajectorySteps } from './TrajectorySteps';
 
 const cardSx: SxProps<Theme> = {
   display: 'flex',
@@ -93,36 +94,6 @@ function guardrailBreakdown(guardrail: CaseGuardrail): string {
   });
 }
 
-function itemLabel(item: TrajectoryItem): string {
-  const target = item.name === '' ? item.kind : `${item.kind} ${item.name}`;
-  return item.durationMs === undefined ? target : `${target} (${formatMs(item.durationMs)})`;
-}
-
-function StepList({ entry }: { readonly entry: CaseTrajectory }): ReactNode {
-  return (
-    <Box component="ol" sx={{ margin: 0, paddingLeft: '1.25rem' }} data-testid={`trajectory-steps-${entry.caseId}`}>
-      {entry.items.map((item) => (
-        <li key={item.seq}>
-          <Typography variant="bodySmall" component="span" color={item.error === undefined ? 'text.primary' : 'error'}>
-            {itemLabel(item)}
-            {item.error === undefined ? '' : `: ${item.error}`}
-          </Typography>
-          {item.output !== undefined && (
-            <Typography variant="bodySmall" component="pre" color="text.secondary" sx={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-              {item.output}
-            </Typography>
-          )}
-        </li>
-      ))}
-      {entry.truncated && (
-        <Typography variant="bodySmall" color="text.secondary" component="li">
-          {t('features.agentEvaluation.trajectory.truncated', 'Only the first steps are listed; the counts cover every step.')}
-        </Typography>
-      )}
-    </Box>
-  );
-}
-
 function flagText(entry: CaseTrajectory): string | undefined {
   if (entry.timedOut) return t('features.agentEvaluation.trajectory.timedOut', 'ended at the time limit');
   if (entry.stepLimit) return t('features.agentEvaluation.trajectory.stepLimit', 'ended at the step limit');
@@ -177,6 +148,9 @@ function CaseRow({ entry }: { readonly entry: CaseTrajectory }): ReactNode {
             retries: entry.retries,
           })}
         </Typography>
+        <Typography variant="bodySmall" component="span" color="role.text" data-testid={`trajectory-final-answer-${entry.caseId}`}>
+          {t('features.agentEvaluation.trajectory.finalAnswer', 'final answer: {{time}}', { time: formatAnswerTime(entry.finalAnswerMs) })}
+        </Typography>
         {flag !== undefined && (
           <Typography variant="bodySmall" color="error" component="span">
             {flag}
@@ -188,7 +162,7 @@ function CaseRow({ entry }: { readonly entry: CaseTrajectory }): ReactNode {
           {guardrailBreakdown(entry.guardrail)}
         </Typography>
       )}
-      <StepList entry={entry} />
+      <TrajectorySteps entry={entry} />
     </Box>
   );
 }

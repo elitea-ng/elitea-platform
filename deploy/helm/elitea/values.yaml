@@ -4218,6 +4218,13 @@ main:
     # Main checks its default encryption at rest at startup, as it checks
     # STORAGE_CONTAINER's; Send to cloud stays off when it cannot confirm it.
     STORAGE_WORKSPACE_BUCKET: ""
+    # A second copy of every project object under a name with the project's
+    # GUID, which prepares the switch to GUIDs (issue 4471). Empty or "off":
+    # none. "copy": copy what exists in the background and write and delete
+    # under both names; the bucket then needs twice the space. "remove": delete
+    # the copies again. Turn "copy" on only when you prepare the switch. See
+    # Operations, "Prepare the object store for GUIDs".
+    STORAGE_GUID_COPIES: ""
     # The cloud executor's sandbox limits (ADR-0034 decision 11). Empty takes
     # the service defaults (one hour of wall time per turn; the sandbox
     # backend's own CPU, memory and disk defaults).
@@ -4925,12 +4932,22 @@ main:
     toolkitDiscovery:
       enabled: true
 
-    # The index schedule write and delete routes. NEEDS indexIngestDispatch.
+    # Runs index schedules. NEEDS indexIngestDispatch. `null` follows
+    # indexIngestDispatch. With `false` a user cannot turn an index schedule on.
     indexScheduling:
-      enabled: false
-      # Lowercase letters, digits, dot, underscore and hyphen; it must start with
-      # a letter or a digit.
+      enabled: null
+      # Optional: the default is the pod name. Lowercase letters, digits, dot,
+      # underscore and hyphen; it must start with a letter or a digit. One value
+      # for several replicas makes them share one lease holder name.
       instanceId: ""
+
+    # Artifact retention, the token expiry notice and the agent media cleanup.
+    # They run on the index scheduler, so `true` NEEDS index scheduling.
+    # RETENTION DELETES EXPIRED FILES FOR GOOD. `null` runs them only where
+    # indexScheduling.enabled is an explicit `true`. While they are off, buckets
+    # keep expired files, and elitea-main logs that at start.
+    maintenanceSweeps:
+      enabled: null
 
     # Must equal the key id inside command-signing-keyring.json. The composition
     # cross-checks the two and refuses to start on a mismatch. The default is
@@ -7693,14 +7710,18 @@ deepwiki:
   # elitea.scaling.subappSource):
   #   keda-prometheus  sum(elitea_subapp_invocations_in_flight{app="elitea-deepwiki"})
   #                    from the host's admin /metrics, threshold
-  #                    MAX_PARALLEL_WORKERS. Needs KEDA, scaling.prometheus.
+  #                    MAX_PARALLEL_WORKERS, with a floor: while any
+  #                    invocation runs, at least the replicas that admit work
+  #                    x MAX_PARALLEL_WORKERS, so a busy replica is never
+  #                    scaled in (#3906). Needs KEDA, scaling.prometheus.
   #                    serverAddress and a scrape (metrics below).
   #   keda-postgresql  count(*) FROM invocations WHERE finished_at IS NULL in
   #                    the host's own database (the rows every replica
   #                    shares), threshold MAX_PARALLEL_WORKERS; the KEDA
   #                    operator reads the DSN from the same Secret the host
   #                    does, through a TriggerAuthentication.
-  #   cpu              a CPU HPA (metrics-server).
+  #   cpu              a CPU HPA (metrics-server). It scales out only
+  #                    (autoscaling.cpuScaleIn: false): CPU cannot see a run.
   #   auto             the first of those that is available.
   # The floor stays at 1: KEDA does not scale these to zero, because the
   # facade's descriptor and health calls need a replica to answer.
@@ -7714,9 +7735,15 @@ deepwiki:
     # Long: an invocation runs for minutes, and a replica that is scaled in
     # holds its node for up to its drain.
     cooldownSeconds: 600
+    # source cpu only (#3906): CPU cannot see a run, so that HPA scales out
+    # and never in. true allows scale-in; set it only when the drain
+    # (ELITEA_DEEPWIKI_DRAIN_TIMEOUT_SECONDS) covers the longest run.
+    cpuScaleIn: false
     prometheus:
       # Empty: sum(elitea_subapp_invocations_in_flight{app="elitea-deepwiki",
-      # <scaling.prometheus.namespaceLabel>="<release namespace>"}).
+      # <scaling.prometheus.namespaceLabel>="<release namespace>"}), with the
+      # floor that holds a busy fleet (#3906). A query set here replaces all
+      # of it, floor included: a fleet scaled by it can delete a busy replica.
       query: ""
 
   # Rendered only while the floor (autoscaling.minReplicas, else
@@ -8083,11 +8110,15 @@ inventory:
   # (templates/_scaling.tpl, elitea.scaling.subappSource):
   #   keda-prometheus  sum(elitea_subapp_invocations_in_flight{app="elitea-inventory"})
   #                    from the host's admin /metrics, threshold
-  #                    MAX_PARALLEL_WORKERS. Needs KEDA, scaling.prometheus.
-  #                    serverAddress and a scrape (metrics below).
+  #                    MAX_PARALLEL_WORKERS, with a floor: while any
+  #                    invocation runs, at least the replicas that admit work
+  #                    x MAX_PARALLEL_WORKERS (#3906). Needs KEDA,
+  #                    scaling.prometheus.serverAddress and a scrape (metrics
+  #                    below).
   #   keda-postgresql  the unfinished rows of inventory_graph.invocations,
   #                    same threshold. Needs KEDA and the database secret.
-  #   cpu              a CPU HPA (metrics-server).
+  #   cpu              a CPU HPA (metrics-server). It scales out only
+  #                    (autoscaling.cpuScaleIn: false): CPU cannot see a run.
   #   auto             the first of those that is available.
   # Each KEDA source also carries a CPU trigger. The floor stays at 1: KEDA
   # does not scale these to zero, because the facade's descriptor and health
@@ -8102,9 +8133,15 @@ inventory:
     # Long: an invocation runs for minutes, and a replica that is scaled in
     # cancels what it could not finish within its drain.
     cooldownSeconds: 600
+    # source cpu only (#3906): CPU cannot see a run, so that HPA scales out
+    # and never in. true allows scale-in; set it only when the drain
+    # (ELITEA_INVENTORY_DRAIN_TIMEOUT_SECONDS) covers the longest run.
+    cpuScaleIn: false
     prometheus:
       # Empty: sum(elitea_subapp_invocations_in_flight{app="elitea-inventory",
-      # namespace="<release namespace>"}).
+      # namespace="<release namespace>"}), with the floor that holds a busy
+      # fleet (#3906). A query set here replaces all of it, floor included: a
+      # fleet scaled by it can delete a busy replica.
       query: ""
 
   # Rendered only while the floor (autoscaling.minReplicas, else
@@ -9955,6 +9992,251 @@ sandboxKubernetes:
     # resolverCidrs must then be empty. One to 64 explicit networks, TCP 443.
     registryMode: public
     mirrorCidrs: []
+  # Declarative Code execution and preparation profiles rendered into the
+  # elitea-sandbox-code-profiles ConfigMap (parity with workspaceRuns and
+  # browserSessions). Works across GKE Autopilot (empty nodeSelector,
+  # imagePullPolicy: IfNotPresent), GKE Standard, AKS, EKS, and k3s.
+  #
+  # Off by default. Before you turn it on:
+  # - Clear supervisor.profiles ([]). A profile there and a code profile share
+  #   one supervisor, file names, ports and owners, and the chart fails on any
+  #   collision; the supervisor takes one to eight profiles in all.
+  # - Every Secret named in imagePullSecrets must already exist in BOTH
+  #   sandbox namespaces (executionNamespace and preparation.namespace). The
+  #   chart does not create them; a missing Secret leaves the Pod in
+  #   ImagePullBackOff until startupTimeoutSeconds runs out.
+  # - Profiles written outside this block (supervisor.profiles, or an older
+  #   profile file) are unchanged: without image_pull_policy they still use
+  #   Never, without startup_timeout_seconds the original fixed waits, and an
+  #   empty node_selector is refused unless allow_empty_node_selector is true.
+  #   The profiles rendered here state all of this themselves.
+  code:
+    enabled: false
+    cluster: sandbox-cluster
+    # Allowed: IfNotPresent (default, works on Autopilot/autoscaling pools and
+    # warm pools) or Never (requires sandboxImageWarmup pre-cached images).
+    imagePullPolicy: IfNotPresent
+    imagePullSecrets: []
+    # Cold Pod scheduling/image-pull wait timeout (15 to 600 seconds), separate
+    # from per-job execution timeoutSeconds.
+    startupTimeoutSeconds: 180
+    # Empty is admitted here (GKE Autopilot selects gVisor nodes via
+    # runtimeClass): the chart then sets allow_empty_node_selector in each
+    # profile. With a selector the worker keeps refusing an empty one.
+    nodeSelector: {}
+    # Each entry: key, operator (Equal|Exists), value, effect
+    # (NoSchedule|PreferNoSchedule|NoExecute); all strings, so quote values
+    # like "true". The chart refuses other types and unknown fields.
+    tolerations: []
+    # Receipt database TLS mode: verify-full (default), verify-ca, or require
+    # (encrypts without verifying the server certificate, matching elitea-worker
+    # and values-gke.yaml when no database server CA is mounted). databaseCa is
+    # required for verify-full and verify-ca, and omitted for require.
+    # verify-ca checks that the server certificate was issued by databaseCa
+    # but NOT that its name matches the host you connect to, so a certificate
+    # for another host from that CA is accepted. Use it only when the
+    # database is reached by an address its certificate does not name (an IP
+    # address, a proxy or a managed-database endpoint) and databaseCa is a CA
+    # that signs for nothing but that database. Otherwise keep verify-full
+    # when a database CA is mounted.
+    databaseSslMode: verify-full
+    # When true, project only command-signing-keyring.json and
+    # agent-checkpoint-connection (as database-url) from worker.materialSecretName
+    # instead of requiring a separate supervisor.materialSecret / ExternalSecret.
+    # Requires certManager.enabled=true and databaseSslMode=require. Worker mTLS
+    # keys and spool keys are never mounted into the supervisor Pod.
+    reuseWorkerMaterial: false
+    # When true, cert-manager issues per-profile server (and content client)
+    # Certificates from certManager.issuers.runtime (or issuerRef below) and
+    # projects their CA into the supervisor's private material directory.
+    # The supervisor copies the material once, when it starts, so a renewed
+    # certificate is NOT picked up by the running Pod. renewBefore is the
+    # window for a restart (the default leaves 15 days before expiry; the
+    # rest of the Certificate's life is 90 days). Restart the supervisor
+    # inside it: kubectl -n <release namespace> rollout restart
+    # deployment/elitea-sandbox-supervisor. Any upgrade that changes the
+    # supervisor Pod restarts it too. The signalReport certificate behaves the
+    # same way.
+    certManager:
+      enabled: false
+      duration: 2160h
+      renewBefore: 360h
+      issuerRef:
+        name: ""
+        kind: ""
+    # Empty derives https://<elitea-main>:<content port>.
+    contentOrigin: ""
+    # Optional workload identity for owner-recovery RPCs on execution profiles;
+    # empty derives main.runtime.codeOwnerRecovery.mainWorkloadIdentity when
+    # main.runtime.codeOwnerRecovery.enabled=true.
+    codeOwnerRequester: ""
+    contentStagingSizeMiB: 256
+    # Required when any preparation profile is enabled (or set
+    # supervisor.contentStagingInitImage). Must be pinned by @sha256: digest.
+    contentStagingInitImage: ""
+    material:
+      ca: client-ca.pem
+      keyring: command-signing-keyring.json
+      databaseUrl: database-url
+      databaseCa: database-ca.pem
+      contentCa: client-ca.pem
+    deno:
+      enabled: true
+      owner: code-deno
+      port: 9446
+      serviceName: elitea-sandbox-deno
+      audience: dns:elitea-sandbox-deno
+      image: ""
+      policyRevision: python-js-v1
+      # Empty defaults to [python] when denoNative.enabled=true, or
+      # [python, javascript, typescript] when denoNative.enabled=false.
+      languages: []
+      concurrency: 4
+      memoryBytes: 1073741824
+      cpuLimit: 1.0
+      timeoutSeconds: 60
+      databaseConnections: 4
+      material:
+        certificate: deno-server.pem
+        privateKey: deno-server.key
+        contentCertificate: deno-content-client.pem
+        contentPrivateKey: deno-content-client.key
+    denoNative:
+      enabled: false
+      owner: code-deno-native
+      port: 9452
+      serviceName: elitea-sandbox-deno-native
+      audience: dns:elitea-sandbox-deno-native
+      # Empty falls back to sandboxKubernetes.code.deno.image.
+      image: ""
+      policyRevision: deno-native-v2
+      languages: [javascript, typescript]
+      nativePlatform:
+        os: linux
+        arch: amd64
+        abi: gnu
+      workspaceBytes: 536870912
+      concurrency: 4
+      memoryBytes: 1073741824
+      cpuLimit: 1.0
+      timeoutSeconds: 60
+      databaseConnections: 4
+      material:
+        certificate: deno-native-server.pem
+        privateKey: deno-native-server.key
+        contentCertificate: deno-native-content-client.pem
+        contentPrivateKey: deno-native-content-client.key
+    rust:
+      enabled: false
+      owner: code-rust
+      port: 9447
+      serviceName: elitea-sandbox-rust
+      audience: dns:elitea-sandbox-rust
+      image: ""
+      policyRevision: rust-v1
+      concurrency: 2
+      memoryBytes: 2147483648
+      workspaceBytes: 536870912
+      cpuLimit: 2.0
+      timeoutSeconds: 120
+      nativePlatform:
+        os: linux
+        arch: amd64
+        abi: gnu
+      databaseConnections: 4
+      material:
+        certificate: rust-server.pem
+        privateKey: rust-server.key
+        contentCertificate: rust-content-client.pem
+        contentPrivateKey: rust-content-client.key
+    preparation:
+      python:
+        enabled: false
+        owner: code-python-preparation
+        port: 9448
+        serviceName: elitea-sandbox-preparation
+        audience: dns:elitea-sandbox-preparation
+        image: ""
+        policyRevision: python-preparation-v1
+        concurrency: 2
+        memoryBytes: 1073741824
+        cpuLimit: 1.0
+        timeoutSeconds: 120
+        databaseConnections: 2
+        material:
+          certificate: python-preparation-server.pem
+          privateKey: python-preparation-server.key
+          contentCertificate: python-preparation-content-client.pem
+          contentPrivateKey: python-preparation-content-client.key
+      javascript:
+        enabled: false
+        owner: code-javascript-preparation
+        port: 9449
+        serviceName: elitea-sandbox-javascript-preparation
+        audience: dns:elitea-sandbox-javascript-preparation
+        image: ""
+        policyRevision: javascript-preparation-v1
+        nativePlatform:
+          os: linux
+          arch: amd64
+          abi: gnu
+        workspaceBytes: 536870912
+        concurrency: 1
+        memoryBytes: 1073741824
+        cpuLimit: 1.0
+        timeoutSeconds: 120
+        databaseConnections: 2
+        material:
+          certificate: javascript-preparation-server.pem
+          privateKey: javascript-preparation-server.key
+          contentCertificate: javascript-preparation-content-client.pem
+          contentPrivateKey: javascript-preparation-content-client.key
+      typescript:
+        enabled: false
+        owner: code-typescript-preparation
+        port: 9450
+        serviceName: elitea-sandbox-typescript-preparation
+        audience: dns:elitea-sandbox-typescript-preparation
+        image: ""
+        policyRevision: typescript-preparation-v1
+        nativePlatform:
+          os: linux
+          arch: amd64
+          abi: gnu
+        workspaceBytes: 536870912
+        concurrency: 1
+        memoryBytes: 1073741824
+        cpuLimit: 1.0
+        timeoutSeconds: 120
+        databaseConnections: 2
+        material:
+          certificate: typescript-preparation-server.pem
+          privateKey: typescript-preparation-server.key
+          contentCertificate: typescript-preparation-content-client.pem
+          contentPrivateKey: typescript-preparation-content-client.key
+      rust:
+        enabled: false
+        owner: code-rust-preparation
+        port: 9451
+        serviceName: elitea-sandbox-rust-preparation
+        audience: dns:elitea-sandbox-rust-preparation
+        image: ""
+        policyRevision: rust-preparation-v1
+        nativePlatform:
+          os: linux
+          arch: amd64
+          abi: gnu
+        workspaceBytes: 536870912
+        concurrency: 1
+        memoryBytes: 2147483648
+        cpuLimit: 1.0
+        timeoutSeconds: 300
+        databaseConnections: 2
+        material:
+          certificate: rust-preparation-server.pem
+          privateKey: rust-preparation-server.key
+          contentCertificate: rust-preparation-content-client.pem
+          contentPrivateKey: rust-preparation-content-client.key
   supervisor:
     enabled: false
     image: ""

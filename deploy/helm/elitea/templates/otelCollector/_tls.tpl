@@ -114,6 +114,8 @@ certificate per pod: the two containers are one workload.
 {{- if $v.scheduler.enabled -}}{{- $_ := set $out "scheduler" "scheduler" -}}{{- end -}}
 {{- if $v.llmGateway.enabled -}}{{- $_ := set $out "llmGateway" "llm-gateway" -}}{{- end -}}
 {{- if $v.worker.enabled -}}{{- $_ := set $out "worker" "worker" -}}{{- end -}}
+{{- /* The document extractor has its OWN certificate (#3899): it parses untrusted documents, so a stolen key must not name the worker, and it is replaced alone. */ -}}
+{{- if and $v.worker.enabled (include "elitea.extractorEnabled" .) -}}{{- $_ := set $out "docExtractor" "doc-extractor" -}}{{- end -}}
 {{- if $v.deepwiki.enabled -}}{{- $_ := set $out "deepwiki" "deepwiki" -}}{{- end -}}
 {{- if $v.inventory.enabled -}}{{- $_ := set $out "inventory" "inventory" -}}{{- end -}}
 {{- if $v.vector.enabled -}}{{- $_ := set $out "vector" "vector" -}}{{- end -}}
@@ -173,7 +175,7 @@ pods do not restart on renewal by themselves.
 Pass (dict "ctx" $ "component" "<valuesKey>").
 */}}
 {{- define "elitea.otelClientVolumeMount" -}}
-- name: otel-client-tls
+- name: {{ .volume | default "otel-client-tls" }}
   mountPath: {{ include "elitea.otelClientMountPath" .ctx }}
   readOnly: true
 {{- end }}
@@ -185,7 +187,7 @@ Pass (dict "ctx" $ "component" "<valuesKey>").
 {{- end }}
 
 {{- define "elitea.otelClientVolume" -}}
-- name: otel-client-tls
+- name: {{ .volume | default "otel-client-tls" }}
   secret:
     secretName: {{ include "elitea.otelClientSecretName" . }}
     # otelCollector.mtls.defaultMode: 0444 by default, because the pods set no

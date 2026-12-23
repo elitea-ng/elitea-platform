@@ -116,6 +116,24 @@ func (r *ProjectDeletionReconciler) Failed() int64 { return r.failed.Load() }
 // Errors is the number of passes that could not claim rows at all.
 func (r *ProjectDeletionReconciler) Errors() int64 { return r.errored.Load() }
 
+// workspaceOrphanReconciler is what a journal that also finishes the workspace
+// store of projects an older replica deleted offers (projectprovisioning).
+type workspaceOrphanReconciler interface {
+	ReconcileWorkspaceOrphans(ctx context.Context, limit int) (int, error)
+}
+
+func (r *ProjectDeletionReconciler) reconcileWorkspaceOrphans(ctx context.Context) int {
+	orphans, ok := r.journal.(workspaceOrphanReconciler)
+	if !ok {
+		return 0
+	}
+	finished, err := orphans.ReconcileWorkspaceOrphans(ctx, r.config.BatchSize)
+	if err != nil {
+		r.logger.ErrorContext(ctx, "the workspace store of a deleted project could not be purged; the next pass retries", "err", err)
+	}
+	return finished
+}
+
 // RunOnce works up to one batch of stale journal rows, claiming and resuming
 // them one at a time. It returns how many rows it worked. A failed cleanup is
 // logged and counted; the journal row records its own backoff. The error is
@@ -131,7 +149,7 @@ func (r *ProjectDeletionReconciler) RunOnce(ctx context.Context) (int, error) {
 			return worked, err
 		}
 		if !ok {
-			return worked, nil
+			return worked + r.reconcileWorkspaceOrphans(ctx), nil
 		}
 		worked++
 		completed, err := r.journal.ResumeDeletion(ctx, id)

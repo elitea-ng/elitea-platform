@@ -12,6 +12,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, type RenderResult } from '@testing-library/react';
 
+import { getGetPlatformSettingsQueryKey } from '@/shared/api/generated/admin/admin';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
@@ -45,6 +46,9 @@ export async function renderAtPath(pathname: string, ui: ReactNode): Promise<Ren
   });
   await router.load();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  // The server has already answered which project is public: the sidebar draws no public-or-private
+  // gate until it has (#3962), and these tests are about what it draws after.
+  queryClient.setQueryData(getGetPlatformSettingsQueryKey(), { data: {}, status: 200, headers: new Headers() });
   return render(
     <ThemeProvider
       theme={theme}

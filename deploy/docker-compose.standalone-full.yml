@@ -995,6 +995,8 @@ services:
       # Object storage
       STORAGE_BACKEND: "s3"
       STORAGE_CONTAINER: "elitea-artifacts"
+      # off | copy | remove; see the Operations page, "Prepare the object store for GUIDs".
+      STORAGE_GUID_COPIES: "${STORAGE_GUID_COPIES:-}"
       S3_ENDPOINT_URL: "http://rustfs:9000"
       S3_ACCESS_KEY: "elitea"
       S3_SECRET_KEY: "elitea-dev-secret"

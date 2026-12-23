@@ -29,6 +29,8 @@
  * Authorization retains browser tokens and batches exact parallel decisions.
  */
 
+import { tryCopyToClipboard } from '@/shared/lib/clipboard';
+
 import { conversationApi } from "@/entities/conversation";
 import type { ChatMessage } from "@/features/chat-messages";
 
@@ -40,6 +42,7 @@ import {
   tryEmit,
 } from "./useChatBoxHandlers.helpers";
 import { decideHitlCard } from "./useChatBoxHandlers.hitl";
+import { markdownToPlainText } from "./markdownToPlainText";
 import { createResumeMcpFlow } from "./useChatBoxHandlers.mcpAuth";
 import type {
   ChatBoxHandlerDeps,
@@ -88,17 +91,12 @@ export function useChatBoxHandlers(
     setStreamingInfo,
   } = deps;
   const sendQuestion = createSendQuestion(deps);
-  const copyToClipboard = async (message: ChatMessage): Promise<boolean> => {
+  const copyToClipboard = async (message: ChatMessage, format: 'markdown' | 'text' = 'markdown'): Promise<boolean> => {
     const content = message.exception
       ? JSON.stringify(message.exception)
       : extractCopyableContent(message);
     if (!content) return false;
-    try {
-      await navigator.clipboard.writeText(content);
-      return true;
-    } catch {
-      return false;
-    }
+    return tryCopyToClipboard(format === 'text' && !message.exception ? markdownToPlainText(content) : content);
   };
   const regenerateAnswer = createRegenerateAnswer(deps);
   const deleteAnswer = createDeleteAnswer(deps);

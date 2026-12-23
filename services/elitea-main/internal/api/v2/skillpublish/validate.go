@@ -113,9 +113,10 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 		}
 	}
 
-	// Icon. A warning, never a refusal (#3359): the version still publishes.
+	// Icon. Critical (#4392): a skill without a custom icon is refused, as the
+	// reference refuses it, so Publish stays disabled until one is set.
 	if !hasCustomIcon(row.Meta) {
-		addWarning("icon", "No custom icon set", "Add a custom icon to the skill (optional: publishing does not need one)")
+		addCritical("icon", "No custom icon set", "Add a custom icon before publishing")
 	}
 
 	// Tags
@@ -220,11 +221,16 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 
 // hasCustomIcon reports whether a skill version's meta carries the icon the
 // skill icon routes bind (`meta.icon_meta`, a {name,url} object written by
-// internal/api/v2/eliteacore/skill_icon.go). It reads the shape the reference's
-// SkillIconChecker reads: a non-empty object.
+// internal/api/v2/eliteacore/skill_icon.go). It needs a non-empty url: the reset-to-default
+// binding stores an empty name and url, which is no icon.
 func hasCustomIcon(meta map[string]any) bool {
 	iconMeta, ok := meta["icon_meta"].(map[string]any)
-	return ok && len(iconMeta) > 0
+	if !ok {
+		return false
+	}
+	// "Reset to default" binds {name:"", url:""}: an object, but no icon.
+	url, _ := iconMeta["url"].(string)
+	return strings.TrimSpace(url) != ""
 }
 
 // versionNameTaken reports whether the skill already carries a version of this

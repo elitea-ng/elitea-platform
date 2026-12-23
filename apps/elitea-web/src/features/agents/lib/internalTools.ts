@@ -98,7 +98,7 @@ export const INTERNAL_TOOLS_LIST: readonly InternalToolDescriptor[] = [
     title: 'Agent & Pipeline Builder',
     icon: 'McpIcon',
     infoTooltip: {
-      text: `Enable unified ${productName()} MCP & Builder tools to search, inspect, propose, and manage agents, pipelines, toolkits, MCPs, skills, and project context directly from conversations.`,
+      text: `Enable unified ${productName()} MCP & Builder tools to search, inspect, propose, and manage agents, pipelines, toolkits, MCPs, skills, and project context directly from conversations. It includes the Skills builder and the Project Context builder.`,
     },
   },
   {
@@ -223,6 +223,11 @@ const NEEDS_POSITIVE_PROOF: ReadonlySet<string> = new Set(['image_generation', '
 
 export interface UseAvailableInternalToolsOptions {
   readonly includeAgentOnly?: boolean;
+  /**
+   * The project the answer is about (client contract 1.147): an image model the project holds itself turns image
+   * generation on for that project. Absent: the deployment's answer.
+   */
+  readonly projectId?: string | number | undefined;
 }
 
 /**
@@ -242,7 +247,7 @@ export interface UseAvailableInternalToolsOptions {
 export function useAvailableInternalTools(options: UseAvailableInternalToolsOptions = {}): readonly AvailableInternalTool[] {
   const { includeAgentOnly = false } = options;
   const isMcpVisible = useIsMcpVisible();
-  const capabilities = useRuntimeCapabilities();
+  const capabilities = useRuntimeCapabilities(options.projectId);
 
   return useMemo(
     () =>

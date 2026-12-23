@@ -1,7 +1,10 @@
 package toolkits
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
@@ -33,6 +36,21 @@ func WithWorkerImplementation(implementation string) Option {
 // worker can serve it. Empty: no image model, the toggle renders disabled.
 func WithImageGenerationModel(model string) Option {
 	return func(h *Handler) { h.imageGenerationModel = strings.TrimSpace(model) }
+}
+
+// ProjectImageModelSource names the image model one project runs the
+// image_generation tool on, "" when it has none (issue 4233). The project's own
+// model, a shared model the project holds a grant for, or its default among them.
+type ProjectImageModelSource interface {
+	ProjectImageModel(ctx context.Context, projectID int32) (string, error)
+}
+
+// WithProjectImageModels supplies the project-scoped image model answer
+// RuntimeCapabilities gives when the request names a project. Without it the
+// answer stays the deployment's, which is what it was before the project
+// parameter existed.
+func WithProjectImageModels(source ProjectImageModelSource) Option {
+	return func(h *Handler) { h.projectImageModels = source }
 }
 
 // WithCodeSandbox states the languages the deployment's code sandbox serves
@@ -148,6 +166,7 @@ type RuntimeCapabilitiesResponse struct {
 // "rust", stated explicitly, turns a tool off. main.go always wires "rust",
 // so "" here means the composition root left this Option out.
 func (h *Handler) RuntimeCapabilities(w http.ResponseWriter, r *http.Request) {
+	imageModel := h.imageGenerationModelFor(r)
 	internalTools := make(map[string]bool, len(platformInternalTools))
 	for _, tool := range platformInternalTools {
 		available := true
@@ -155,7 +174,7 @@ func (h *Handler) RuntimeCapabilities(w http.ResponseWriter, r *http.Request) {
 			available = tool.rustAvailable
 			switch tool.name {
 			case "image_generation":
-				available = h.imageGenerationModel != ""
+				available = imageModel != ""
 			case "pyodide":
 				available = internaltools.SandboxAvailable(h.workerImplementation, h.codeSandboxLanguages)
 			}
@@ -186,4 +205,32 @@ func (h *Handler) reportedCodeSandboxLanguages() []string {
 		return append([]string{}, h.codeSandboxLanguages...)
 	}
 	return []string{}
+}
+
+// imageGenerationModelFor is the image model the answer is about: the
+// deployment's, or, when the request names a project, the deployment's or that
+// project's own. The project is the one the route's gate admitted (a member of
+// it, see runtimeCapabilitiesRoute in internal/api), so naming a project here
+// never reads another project's models. A failed read of the project's models
+// leaves the deployment's answer rather than failing the capabilities read:
+// the toggle is then as it was before a project could have a model.
+func (h *Handler) imageGenerationModelFor(r *http.Request) string {
+	if h.imageGenerationModel != "" {
+		return h.imageGenerationModel
+	}
+	raw := r.URL.Query().Get("project_id")
+	if raw == "" || h.projectImageModels == nil {
+		return ""
+	}
+	projectID, err := strconv.ParseInt(raw, 10, 32)
+	if err != nil || projectID < 1 {
+		return ""
+	}
+	model, err := h.projectImageModels.ProjectImageModel(r.Context(), int32(projectID))
+	if err != nil {
+		slog.WarnContext(r.Context(), "runtime capabilities: project image model unavailable",
+			"project_id", projectID, "err", err)
+		return ""
+	}
+	return model
 }

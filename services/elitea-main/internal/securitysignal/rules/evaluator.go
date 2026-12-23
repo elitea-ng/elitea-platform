@@ -515,8 +515,7 @@ func signalMembers(e securitysignal.Entry, threshold int) []string {
 	if e.Signal.Count > 1 && len(e.Signal.Folded) == 0 {
 		n = min(e.Signal.Count, int64(max(threshold, 1)))
 	}
-	out := make([]string, 0, n)
-	out = append(out, e.EventID)
+	out := []string{e.EventID}
 	for k := int64(2); k <= n; k++ {
 		out = append(out, e.EventID+"#"+strconv.FormatInt(k, 10))
 	}

@@ -60,6 +60,9 @@ func governedTriggersAtBoot(admission profile.Admission, revision profile.Policy
 		// unless the revision lists them.
 		Policy:   revision.Document,
 		Refusals: store,
+		// The runtime mode (ADR-0039 Amendment 2): in Off and Audit only a
+		// mandate is a stop check for schedules, triggers and index schedules.
+		Modes: admission,
 	})
 	if err != nil {
 		return governedTriggerComposition{}, fmt.Errorf("construct the unattended run mandate check: %w", err)

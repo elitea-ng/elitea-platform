@@ -199,4 +199,120 @@ describe('Users (settings)', () => {
     expect(await screen.findByText('The users have been invited by e-mail')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
+  it('does not offer the internal system role in the invite dialog (#4368)', async () => {
+    server.use(
+      getRoleListMockHandler([{ id: '0', name: 'system' }, ...ROLES_BODY]),
+    );
+    const user = userEvent.setup();
+    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    await user.click(await screen.findByTitle('Invite users'));
+
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('combobox'));
+    const listbox = await screen.findByRole('listbox');
+    await waitFor(() => expect(within(listbox).getByRole('option', { name: 'admin' })).toBeInTheDocument());
+    expect(within(listbox).queryByRole('option', { name: 'system' })).not.toBeInTheDocument();
+  });
+
+  it('refetches the member list once, not twice, after an invite (#4369)', async () => {
+    let listGets = 0;
+    server.use(
+      http.get('*/admin/users/default/1', () => {
+        listGets += 1;
+        return HttpResponse.json(MEMBERS_BODY);
+      }),
+      http.post('*/admin/users/default/1', () =>
+        HttpResponse.json(
+          [{ email: 'alice@example.com', status: 'error', outcome: 'already_member', msg: 'exists' }],
+          { status: 400 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    await screen.findByText('Alice Admin');
+    expect(listGets).toBe(1);
+
+    await user.click(await screen.findByTitle('Invite users'));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /emails/i }), 'alice@example.com');
+    await user.click(within(dialog).getByRole('combobox'));
+    await user.click(await screen.findByTestId('select-option-admin'));
+    await user.click(within(dialog).getByRole('button', { name: /^invite$/i }));
+
+    await screen.findByTestId('invite-results');
+    await waitFor(() => expect(listGets).toBe(2));
+    // Give a second, redundant fetch the chance to show up.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(listGets).toBe(2);
+  });
+
+  it('deselects a member whose checkbox is clicked while others stay selected (#4371)', async () => {
+    const user = userEvent.setup();
+    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    await screen.findByText('Alice Admin');
+
+    const grid = screen.getByRole('grid');
+    const boxes = () => within(grid).getAllByRole('checkbox').filter((box) => box.closest('[data-id]'));
+    const [first, second] = boxes();
+    if (first === undefined || second === undefined) throw new Error('expected two member rows');
+    await user.click(first);
+    await user.click(second);
+    expect(boxes().map((box) => (box as HTMLInputElement).checked)).toEqual([true, true]);
+
+    await user.click(first);
+    expect(boxes().map((box) => (box as HTMLInputElement).checked)).toEqual([false, true]);
+  });
+
+  it('shows a refused invite in a readable alert (#4370)', async () => {
+    server.use(
+      http.post('*/admin/users/default/1', () =>
+        HttpResponse.json(
+          [{ email: 'alice@example.com', status: 'error', outcome: 'already_member', msg: 'exists' }],
+          { status: 400 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    await user.click(await screen.findByTitle('Invite users'));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: /emails/i }), 'alice@example.com');
+    await user.click(within(dialog).getByRole('combobox'));
+    await user.click(await screen.findByTestId('select-option-admin'));
+    await user.click(within(dialog).getByRole('button', { name: /^invite$/i }));
+
+    // The invite dialog is still open, so the page behind it is aria-hidden.
+    const alert = await screen.findByRole('alert', { hidden: true });
+    expect(alert).toHaveTextContent('No user was added. See the list below.');
+    // An MUI Alert carries its severity icon; the tinted box it replaces had none.
+    expect(within(alert).getByTestId('ErrorOutlineIcon')).toBeInTheDocument();
+  });
+
+  it('sends the search term to the server and shows the rows it answers (#4379)', async () => {
+    const searches: Array<string | null> = [];
+    server.use(
+      http.get('*/admin/users/default/1', ({ request }) => {
+        const search = new URL(request.url).searchParams.get('search');
+        searches.push(search);
+        if (search === 'zed') {
+          return HttpResponse.json({
+            rows: [{ id: 'u-9', email: 'zed@example.com', name: 'Zed Onpageseven', roles: ['viewer'] }],
+            total: 1,
+          });
+        }
+        return HttpResponse.json(MEMBERS_BODY);
+      }),
+    );
+    const user = userEvent.setup();
+    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    await screen.findByText('Alice Admin');
+
+    await user.type(screen.getByRole('textbox', { name: /search users/i }), 'zed');
+
+    // The member is on a page the browser never loaded: only the server knows it.
+    expect(await screen.findByText('Zed Onpageseven')).toBeInTheDocument();
+    expect(screen.queryByText('Alice Admin')).not.toBeInTheDocument();
+    expect(searches).toContain('zed');
+  });
 });

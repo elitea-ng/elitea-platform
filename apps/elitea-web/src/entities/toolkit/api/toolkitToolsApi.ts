@@ -122,7 +122,14 @@ function reasonSentence(reason: string): string | undefined {
 }
 
 /** Reasons a read again cannot fix: the saved settings, or this deployment, must change first. */
-const SETTLED_REASONS: ReadonlySet<string> = new Set(['mcp_url_missing', 'invalid_toolkit_settings', 'unsupported_tool']);
+const SETTLED_REASONS: ReadonlySet<string> = new Set([
+  'mcp_url_missing',
+  'invalid_toolkit_settings',
+  'unsupported_tool',
+  'toolkit.mcp_host_unreachable',
+  'toolkit.mcp_not_tls',
+  'toolkit.mcp_tls_untrusted',
+]);
 
 function listFailure(error: unknown): ToolListFailure | undefined {
   if (!(error instanceof EliteaApiError) || error.failure.kind !== 'http') return undefined;

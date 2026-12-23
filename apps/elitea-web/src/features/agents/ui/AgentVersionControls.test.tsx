@@ -175,7 +175,7 @@ describe('AgentVersionControls — set default version', () => {
   it('keeps the dialog open and shows the refusal when the server rejects the version', async () => {
     const user = userEvent.setup();
     server.use(http.patch(SET_DEFAULT_ROUTE, () => HttpResponse.json({ error: 'version not found' }, { status: 404 })));
-    const { getByTestId, getByRole, queryByTestId } = renderControls({ activeVersionId: 2 });
+    const { getByTestId, getByRole } = renderControls({ activeVersionId: 2 });
 
     await user.click(getByTestId('version-selector-trigger'));
     await user.click(getByTestId('agent-version-set-default'));
@@ -187,7 +187,8 @@ describe('AgentVersionControls — set default version', () => {
     // …and nothing claims the default moved.
     await user.click(getByRole('button', { name: /^cancel$/i }));
     await user.click(getByTestId('version-selector-trigger'));
-    expect(queryByTestId('agent-version-default-marker')).not.toBeInTheDocument();
+    // `base` is still the version that runs (#4255).
+    expect(getByTestId('agent-version-default-marker').closest('[role="menuitem"]')).toHaveTextContent('base');
   });
 
   // The read half of #147. `versions[].is_default` comes from the Go handler's
@@ -216,11 +217,10 @@ describe('AgentVersionControls — set default version', () => {
     expect(markedRow?.textContent).toContain('v1');
   });
 
-  // A list with no flagged version means "no default recorded", which is a
-  // different answer from "this list cannot say" — both render no marker, and
-  // neither may invent one.
-  it('marks nothing when no version carries the flag', async () => {
-    const { getByTestId, queryByTestId } = renderControls({
+  // A new agent has no recorded default. `base` is the version that then runs, so
+  // it is the one marked, and it stays at the bottom of the list (#1990, #4255).
+  it('marks base when no default is recorded', async () => {
+    const { getByTestId, getAllByTestId } = renderControls({
       versions: [
         { id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z', is_default: false },
         { id: 2, name: 'v1', created_at: '2026-02-01T12:00:00Z' },
@@ -228,7 +228,8 @@ describe('AgentVersionControls — set default version', () => {
     });
 
     await userEvent.click(getByTestId('version-selector-trigger'));
-    expect(queryByTestId('agent-version-default-marker')).not.toBeInTheDocument();
+    expect(getAllByTestId('agent-version-default-marker')).toHaveLength(1);
+    expect(getByTestId('agent-version-default-marker').closest('[role="menuitem"]')).toHaveTextContent('base');
   });
 
   // The remembered id is an OVERRIDE, not a second source of truth: in the

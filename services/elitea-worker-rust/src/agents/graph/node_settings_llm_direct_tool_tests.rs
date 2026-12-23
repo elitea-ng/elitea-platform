@@ -786,6 +786,59 @@ async fn effectful_toolkit_timeout_reconciles_with_zero_repeats_even_with_retry_
     );
 }
 
+/// #4242: `on_error` applies to a failed write only when the toolkit proved
+/// that the call changed nothing. The same error without the proof stops.
+#[tokio::test]
+async fn a_failed_write_continues_only_when_it_is_known_to_have_changed_nothing() {
+    use elitea_agent_runtime::call_effects::unchanged_for_test;
+    for (settings, proven, continues) in [
+        ("{on_error: continue}", true, true),
+        ("{on_error: continue}", false, false),
+        ("{timeout_ms: 1000}", true, false),
+    ] {
+        let refused = adk_rust::AdkError::new(
+            adk_rust::ErrorComponent::Tool,
+            adk_rust::ErrorCategory::InvalidInput,
+            "tool.execution.invalid_input",
+            "the provider refused the request",
+        );
+        let refused = if proven {
+            unchanged_for_test(refused)
+        } else {
+            refused
+        };
+        let calls = Arc::new(AtomicUsize::new(0));
+        let tool: Arc<dyn Tool> = Arc::new(ScriptedDirectTool {
+            name: "search_records",
+            read_only: false,
+            calls: Arc::clone(&calls),
+            outcomes: Arc::new(Mutex::new(VecDeque::from([Err(refused)]))),
+            delay: None,
+        });
+        let node = DirectToolNode::new(
+            direct_tool_def("toolkit"),
+            BTreeMap::from([("report".to_owned(), "dict".to_owned())]),
+            Arc::new(DirectResolver {
+                tool,
+                sensitive: None,
+            }),
+        )
+        .with_node_recovery(scoped())
+        .with_settings(
+            admitted_settings(settings, AdmittedNodeFamily::Toolkit, &[("report", "dict")]),
+            Some(Arc::new("exec-refused-write".to_owned())),
+        );
+        let context = NodeContext::new(State::new(), ExecutionConfig::new("refused-write"), 1);
+        let outcome = node.execute(&context).await;
+        assert_eq!(
+            outcome.is_ok_and(|output| output.interrupt.is_none()),
+            continues,
+            "{settings} proven={proven}"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "a write is never repeated");
+    }
+}
+
 #[tokio::test]
 async fn sensitive_tool_rejection_and_mcp_auth_skip_never_retry() {
     // 1) Sensitive-tool reject/block: 0 retries, 0 tool calls.
@@ -2290,5 +2343,87 @@ nodes:
     assert_eq!(
         journal_receiver.try_model_failure_code().await,
         Some(RECOVERY_REFUSED_UPSTREAM_CODE)
+    );
+}
+
+/// Issue #4243: a prompt over the limit ends the run with its own code, and
+/// the line for the author names the node, the size and the limit. No model
+/// is called.
+#[tokio::test]
+async fn a_prompt_over_the_limit_names_the_node_the_size_and_the_limit() {
+    const TOO_LARGE: usize = 103_944;
+    let pipeline = PipelineDefinition::from_yaml(
+        "state:\n  analysis: str\n  answer: str\nentry_point: ask\nnodes:\n  - id: ask\n    type: llm\n    input: [analysis]\n    input_mapping:\n      task: {type: fstring, value: '{analysis}'}\n    output: [answer]\n    transition: END\n",
+    )
+    .expect("llm pipeline");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (sender, receiver) = pipeline_node_event_channel();
+    let factory: Arc<dyn PipelineLlmAgentFactory> = Arc::new(ScriptedLlmFactory {
+        attempts: Arc::new(Mutex::new(VecDeque::new())),
+        calls: Arc::clone(&calls),
+        events: Some(sender),
+    });
+    let node = LlmNode::new(
+        pipeline.llm_definition_fixture("ask").expect("llm node"),
+        BTreeMap::from([("answer".to_owned(), "str".to_owned())]),
+        factory,
+    )
+    .with_execution_id(Some(Arc::new("exec-prompt-limit".to_owned())));
+    let state = State::from([("analysis".to_owned(), json!("x".repeat(TOO_LARGE)))]);
+    let ctx = NodeContext::new(state, ExecutionConfig::new("prompt-limit-thread"), 1);
+    assert!(node.execute(&ctx).await.is_err());
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        receiver.try_failure_code().await,
+        Some(crate::protocol::output::PIPELINE_PROMPT_LIMIT_UPSTREAM_CODE)
+    );
+    assert_eq!(
+        crate::protocol::output::model_failure(Some(
+            crate::protocol::output::PIPELINE_PROMPT_LIMIT_UPSTREAM_CODE
+        )),
+        crate::protocol::output::RuntimeFailureKind::PipelinePromptLimit
+    );
+    assert_eq!(
+        crate::protocol::pipeline_detail::take("exec-prompt-limit").as_deref(),
+        Some("node \"ask\": the prompt has 103944 bytes or more; the limit is 65536 bytes.")
+    );
+}
+
+/// A node that continues over a failure also continues over a prompt that is
+/// too large: the run does not get the terminal of #4243.
+#[tokio::test]
+async fn on_error_continues_over_a_prompt_that_is_too_large() {
+    let pipeline = PipelineDefinition::from_yaml(
+        "state:\n  analysis: str\n  answer: str\nentry_point: ask\nnodes:\n  - id: ask\n    type: llm\n    input: [analysis]\n    input_mapping:\n      task: {type: fstring, value: '{analysis}'}\n    output: [answer]\n    transition: END\n",
+    )
+    .expect("llm pipeline");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (sender, receiver) = pipeline_node_event_channel();
+    let factory: Arc<dyn PipelineLlmAgentFactory> = Arc::new(ScriptedLlmFactory {
+        attempts: Arc::new(Mutex::new(VecDeque::new())),
+        calls: Arc::clone(&calls),
+        events: Some(sender),
+    });
+    let node = LlmNode::new(
+        pipeline.llm_definition_fixture("ask").expect("llm node"),
+        BTreeMap::from([("answer".to_owned(), "str".to_owned())]),
+        factory,
+    )
+    .with_settings(
+        admitted_settings(
+            "{on_error: continue}",
+            AdmittedNodeFamily::Llm,
+            &[("answer", "str")],
+        ),
+        Some(Arc::new("exec-prompt-continue".to_owned())),
+    );
+    let state = State::from([("analysis".to_owned(), json!("x".repeat(103_944)))]);
+    let ctx = NodeContext::new(state, ExecutionConfig::new("prompt-continue-thread"), 1);
+    node.execute(&ctx).await.expect("the pipeline continues");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(receiver.try_failure_code().await, None);
+    assert_eq!(
+        crate::protocol::pipeline_detail::take("exec-prompt-continue"),
+        None
     );
 }

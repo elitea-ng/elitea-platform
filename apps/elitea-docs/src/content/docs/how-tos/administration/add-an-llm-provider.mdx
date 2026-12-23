@@ -1,0 +1,25 @@
+---
+title: "Add an LLM provider"
+description: "A playbook for adding a model provider to the whole deployment: what to gather, the order of the steps, and why the key goes into a secret slot and never into a chat."
+---
+
+This page is the playbook behind the **Add an LLM provider** prompt of the [administration MCP endpoint](/admin/agentic-administration#resources-and-prompts), and it stands on its own for an administrator working in the console.
+
+## What to gather first
+
+- The kind of provider and its endpoint address, if it has one of its own.
+- The models to offer and the price of each.
+- Which model should be the default, if any.
+- Where the key comes from. A key is entered by the administrator on a page of the deployment, in a secret slot. It is never typed into a chat or given to an assistant.
+
+## The steps
+
+1. **Add the provider** under **Models and spend › Providers and models**, as [Publish a provider platform-wide](/admin/llm-proxy#publish-a-provider-platform-wide) describes. A new provider is an outside endpoint, so treat it as a change that needs a second look.
+2. **Test the connection** with **Test connection**. If the gateway refuses the host, [add it to the egress allowlist](/admin/llm-proxy#when-the-egress-allowlist-refuses-a-provider).
+3. **List the models** of the provider and set their prices, then [grant a model to the projects](/admin/llm-proxy#grant-a-platform-model-to-specific-projects) that should use it.
+4. **Choose a default model**, if the deployment should have one.
+5. **Set spend limits** if the new models should be capped, as [Budgets and LLM governance](/admin/budgets-and-governance) describes.
+
+## What an assistant does here
+
+An assistant can read what the deployment has now and say what is left to do. It does not call the provider, list its models or test its key while it prepares a change: the administrator runs the connection test.

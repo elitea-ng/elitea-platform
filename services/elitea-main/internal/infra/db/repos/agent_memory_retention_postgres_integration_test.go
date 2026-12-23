@@ -39,7 +39,10 @@ func TestPurgeDeletedAgents_KeepsWithinThePeriodAndPurgesAfter(t *testing.T) {
 	// The application tables are not in the ledgered schema (the agent
 	// editor owns them): the sweep reads only applications.id.
 	_, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS p_1.applications (
-    id SERIAL PRIMARY KEY, name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id INTEGER NOT NULL)`)
+    id SERIAL PRIMARY KEY, name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id INTEGER NOT NULL, meta JSONB)`)
+	require.NoError(t, err)
+	// A table an earlier test created without the column: real tenants have it.
+	_, err = pool.Exec(ctx, `ALTER TABLE p_1.applications ADD COLUMN IF NOT EXISTS meta JSONB`)
 	require.NoError(t, err)
 	cleanup()
 	t.Cleanup(cleanup)

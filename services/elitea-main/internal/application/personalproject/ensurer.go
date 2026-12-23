@@ -99,6 +99,13 @@ type AsyncEnsurer interface {
 // to close. Both readers now build the name from here.
 const NamePrefix = "project_user_"
 
+// ReservedName reports whether a project name lies in the personal-project
+// namespace: it starts with NamePrefix, compared without regard to case and
+// surrounding whitespace. Creating and renaming a project apply the same rule.
+func ReservedName(name string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), NamePrefix)
+}
+
 // Name is the personal project of one user, by id.
 func Name(userID int64) string {
 	return NamePrefix + strconv.FormatInt(userID, 10)

@@ -57,7 +57,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runtime
 # `apt-get upgrade` so base packages trixie-security already fixed are taken
 # even when the cached base layer trails (#1330).
-RUN apt-get update && \
+# DEBIAN_SECURITY_STAMP (#4397): the release build passes what Debian has published
+# (scripts/ci/debian-archive-stamp.mjs), so this layer is rebuilt when a fix lands
+# and reused from the registry cache while nothing new has. Unset (CI, a local
+# build) it is the same layer as before.
+ARG DEBIAN_SECURITY_STAMP=unpinned
+RUN echo "Debian archive stamp: ${DEBIAN_SECURITY_STAMP}" && \
+    apt-get update && \
     apt-get upgrade -y && \
     apt-get install --no-install-recommends -y \
         bash build-essential ca-certificates coreutils curl findutils git \

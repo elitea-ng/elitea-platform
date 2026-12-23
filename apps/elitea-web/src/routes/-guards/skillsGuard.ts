@@ -1,28 +1,10 @@
 /**
- * SkillsGuard (spec §9.3 R1; PERM-058; faithful port of
- * `apps/elitea-ui/src/[fsd]/app/routes/SkillsGuard.jsx:9-22`).
- *
- * Old behaviour: `if (projectId == PUBLIC_PROJECT_ID) return <Navigate to="/chat" replace/>;
- * return children;` — Skills is hidden entirely in the Public project
- * (spec §8.6 skills row).
- *
- * Ported as a `beforeLoad` so the redirect happens before the route mounts
- * (TanStack Router `redirect()`), matching the old app's pre-render
- * `<Navigate>` semantics rather than a post-render flash.
+ * Skills routes: the legacy numeric-tab redirect. The public-project check
+ * that used to sit here (SkillsGuard, PERM-058) is
+ * `routes/-ui/PublicProjectGuards.tsx`'s `SkillsPublicProjectGuard`, so it
+ * reads the server's public project like every other check.
  */
 import { redirect } from '@tanstack/react-router';
-
-import type { RouterContext } from '@/app/router-context';
-
-import { isPublicProject } from './publicProject';
-
-export function skillsGuardBeforeLoad({ context }: { context: RouterContext }): void {
-  const projectId = context.auth.getSelectedProjectId();
-  if (isPublicProject(projectId)) {
-    // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router's beforeLoad redirect contract: throw the Response redirect() returns, not an Error (verified against the installed @tanstack/router-core's own redirect() implementation).
-    throw redirect({ to: '/chat' });
-  }
-}
 
 /**
  * `/skills/<id>` with a numeric id where the tab belongs (#3695): the link a

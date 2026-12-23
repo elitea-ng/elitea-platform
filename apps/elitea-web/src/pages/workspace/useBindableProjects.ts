@@ -4,7 +4,7 @@
  */
 import { useMemo } from 'react';
 
-import { getConfig } from '@/shared/config';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 import { useProjectOptions } from '@/widgets/sidebar';
 
 /** A project a folder can be bound to (the shape `WorkspaceList` takes). */
@@ -14,9 +14,7 @@ export interface ProjectChoice {
 }
 
 export function useBindableProjects(): readonly ProjectChoice[] {
-  const config = getConfig();
-  const publicProjectId = config.status === 'ok' ? config.config.vite_public_project_id : '';
-  const { projects } = useProjectOptions(publicProjectId);
+  const { projects } = useProjectOptions(usePublicProjectId());
   return useMemo(
     () => projects.filter((project) => !project.suspended).map((project) => ({ id: Number(project.id), name: project.name })),
     [projects],

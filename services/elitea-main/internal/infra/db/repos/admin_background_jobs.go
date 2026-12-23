@@ -50,11 +50,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // backgroundJobScanCap is the per-source row window. See this file's header.
@@ -148,7 +149,8 @@ SELECT job.execution_id AS task_id,
        job.resource_project_id::bigint AS project_id,
        job.actor_id AS principal,
        (job.state NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED')
-        AND job.desired_state <> 'CANCELLED') AS cancellable
+        AND job.desired_state <> 'CANCELLED') AS cancellable,
+       job.admitted_at AS queued_at
 FROM elitea_runtime.execution_jobs AS job
 ORDER BY job.admitted_at DESC
 LIMIT %d`
@@ -170,7 +172,8 @@ SELECT occurrence.invocation_id AS task_id,
        occurrence.completed_at AS finished_at,
        NULL::bigint AS project_id,
        '' AS principal,
-       FALSE AS cancellable
+       FALSE AS cancellable,
+       occurrence.created_at AS queued_at
 FROM elitea_runtime.scheduled_occurrences AS occurrence
 ORDER BY occurrence.created_at DESC
 LIMIT %d`
@@ -186,7 +189,8 @@ SELECT run.id::text AS task_id,
        run.finished_at AS finished_at,
        %d::bigint AS project_id,
        COALESCE(run.created_by::text, '') AS principal,
-       (run.status NOT IN ('finished', 'errored', 'cancelled')) AS cancellable
+       (run.status NOT IN ('finished', 'errored', 'cancelled')) AS cancellable,
+       run.created_at AS queued_at
 FROM %s.eval_runs AS run
 ORDER BY run.created_at DESC
 LIMIT %d`
@@ -196,15 +200,15 @@ LIMIT %d`
 //
 // It reads the CATALOGUE rather than the project table: a project row whose
 // schema was never created would produce a leg over a relation that does not
-// exist, and one failed leg fails the whole listing. The `^p_[0-9]+$` predicate
-// is applied in SQL and again in Go before the name is quoted.
+// exist, and one failed leg fails the whole listing. The name is
+// checked in SQL and again in Go before it is quoted.
 func (r *AdminBackgroundJobsRepository) evalRunSchemas(ctx context.Context) ([]int64, error) {
 	rows, err := r.pool.Query(ctx, `
 SELECT table_schema
 FROM information_schema.tables
 WHERE table_name = 'eval_runs'
-  AND table_schema ~ '^p_[0-9]+$'
-ORDER BY (substring(table_schema FROM 3))::bigint`)
+  AND `+tenantschema.SQLIsSchema("table_schema")+`
+ORDER BY `+tenantschema.SQLProjectID("table_schema"))
 	if err != nil {
 		return nil, fmt.Errorf("list evaluation tenant schemas: %w", err)
 	}
@@ -216,8 +220,8 @@ ORDER BY (substring(table_schema FROM 3))::bigint`)
 		if err := rows.Scan(&schema); err != nil {
 			return nil, fmt.Errorf("scan evaluation tenant schema: %w", err)
 		}
-		projectID, err := strconv.ParseInt(strings.TrimPrefix(schema, "p_"), 10, 64)
-		if err != nil || projectID <= 0 {
+		projectID, ok := tenantschema.ProjectID(schema)
+		if !ok {
 			continue
 		}
 		projectIDs = append(projectIDs, projectID)
@@ -245,7 +249,7 @@ func (r *AdminBackgroundJobsRepository) ListBackgroundJobs(
 	}
 	for _, projectID := range evalProjects {
 		legs = append(legs, "("+fmt.Sprintf(
-			evalRunsLeg, projectID, quotedTenantSchema(projectID), backgroundJobScanCap,
+			evalRunsLeg, projectID, tenantschema.QuoteIntOrInvalid(projectID), backgroundJobScanCap,
 		)+")")
 	}
 
@@ -258,6 +262,10 @@ func (r *AdminBackgroundJobsRepository) ListBackgroundJobs(
 		offset = 0
 	}
 
+	// The order is by queued_at when a row has no start: an occurrence that
+	// fails and is retried has none, nor has a finished local job. Sorted last,
+	// they were on no page an operator reads (#3940).
+	//
 	// The filters are BIND PARAMETERS, and each one is "no filter" when empty.
 	// Writing them as `($1 = '' OR kind = $1)` rather than as appended SQL is
 	// what keeps this one prepared statement instead of a per-request string.
@@ -272,7 +280,7 @@ FROM jobs
 WHERE ($1 = '' OR kind = $1)
   AND ($2 = '' OR status = $2)
   AND ($3::bigint IS NULL OR project_id = $3::bigint)
-ORDER BY started_at DESC NULLS LAST, task_id
+ORDER BY COALESCE(started_at, queued_at) DESC NULLS LAST, task_id
 LIMIT $4 OFFSET $5`, strings.Join(legs, "\nUNION ALL\n"))
 
 	rows, err := r.pool.Query(ctx, query,
@@ -304,12 +312,6 @@ LIMIT $4 OFFSET $5`, strings.Join(legs, "\nUNION ALL\n"))
 	// of it", not "which table was busy".
 	page.Truncated = scanned >= backgroundJobScanCap
 	return page, nil
-}
-
-// quotedTenantSchema renders `p_<id>` as a quoted identifier. The id is an
-// int64 read from the catalogue, so it cannot carry a quote.
-func quotedTenantSchema(projectID int64) string {
-	return fmt.Sprintf(`"p_%d"`, projectID)
 }
 
 // ErrBackgroundJobNotCancellable is what a cancel answers for a job that has

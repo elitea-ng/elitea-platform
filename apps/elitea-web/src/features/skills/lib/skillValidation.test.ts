@@ -57,4 +57,12 @@ describe('skill validation', () => {
     expect(publishShortfall('😀'.repeat(50), 50)).toBeUndefined();
     expect(validateSkill({ name: 'Reviewer', description: 'Reviews code.', instructions: 'Be careful.', tags: [] })).toEqual({});
   });
+
+  // #4373: a skill name is a free display name; no name is refused for what an export would write.
+  it('accepts any display name, also one with no letter A-Z or digit', () => {
+    const base = { description: 'Description', instructions: 'Do it', tags: [] };
+    expect(validateSkill({ ...base, name: 'QA5 Bad_Name!' })).toEqual({});
+    expect(validateSkill({ ...base, name: 'Мій скіл' })).toEqual({});
+    expect(isSkillValid({ ...base, name: '技能' })).toBe(true);
+  });
 });

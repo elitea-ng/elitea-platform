@@ -220,6 +220,14 @@ export function NodeSettings({ id, type, disabled }: NodeSettingsProps): ReactNo
             options={NODE_ON_ERROR.map((value) => ({ value, label: onErrorLabel(value) }))}
             onChange={(value) => change('on_error', value)}
           />
+          {(type === 'toolkit' || type === 'mcp') && settings.on_error !== 'stop' ? (
+            <Typography variant="bodySmall" color="role.textMuted">
+              {t(
+                'pipelines.nodeSettings.onErrorWriteNote',
+                'When a tool that changes data fails and it is not known if the change was made, the pipeline always stops.',
+              )}
+            </Typography>
+          ) : null}
           <Box sx={rowSx}>
             <SettingSwitch
               label={t('pipelines.nodeSettings.alwaysOutputData', 'Always output data')}

@@ -37,6 +37,11 @@ var ErrMCPURLMissing = errors.New("toolkit discovery: the MCP has no server URL"
 // matches ErrRuntimeFailure.
 type RuntimeFailure struct {
 	Code runtimev1.RuntimeErrorCodeV1
+	// Cause is the typed reason the worker gave for a failed MCP listing
+	// (UNSPECIFIED from a worker that sends none), and HTTPStatus the status
+	// that goes with HTTP_STATUS (#4053). Neither is read from message text.
+	Cause      runtimev1.ToolkitDiscoveryCauseV1
+	HTTPStatus uint32
 }
 
 func (e *RuntimeFailure) Error() string {
@@ -58,6 +63,8 @@ func settledFailure(settlement Settlement) error {
 		var decoded runtimev1.RuntimeErrorV1
 		if proto.Unmarshal(settlement.Payload, &decoded) == nil {
 			failure.Code = decoded.GetCode()
+			failure.Cause = decoded.GetDiscoveryCause()
+			failure.HTTPStatus = decoded.GetDiscoveryHttpStatus()
 		}
 	}
 	return failure

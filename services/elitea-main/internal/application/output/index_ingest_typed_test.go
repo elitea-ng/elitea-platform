@@ -1,10 +1,12 @@
 package output
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // typedIndexResult is a valid inline (no artifact) result of a Rust run with a
@@ -276,5 +278,67 @@ func TestIndexIngestServiceClonesTheDocumentLists(t *testing.T) {
 	projected := projector.projections[0].Frame.Result
 	if projected.Documents[0].Key != "a" || projected.RemovedDocumentKeys[0] != "gone" {
 		t.Fatalf("the projection shares the caller's slices: %+v", projected)
+	}
+}
+
+// #4238: a document name is user data. It is cut at a bounded length, loses its
+// control characters and query string, and a bad one is dropped, never an error.
+func TestIndexSkippedNamesAreCleanedAndBounded(t *testing.T) {
+	long := strings.Repeat("é", 200)
+	encoded := NewIndexSkippedNames(map[string][]string{
+		"unreadable": {"a\x00b\nc.png", "https://host/docs/report.pdf?token=secret#x", "  ", "a b c.png", long, "four", "five", "six", "seven"},
+		"empty":      {"gone.txt"},
+	}, map[string]uint64{"unreadable": 9})
+	var got map[string][]string
+	if err := json.Unmarshal([]byte(encoded), &got); err != nil {
+		t.Fatalf("decode %q: %v", encoded, err)
+	}
+	if _, ok := got["empty"]; ok {
+		t.Errorf("a name for a reason the run did not count was kept: %v", got)
+	}
+	names := got["unreadable"]
+	if len(names) != MaxIndexSkippedNamesPerReason {
+		t.Fatalf("names = %q, want %d", names, MaxIndexSkippedNamesPerReason)
+	}
+	if names[0] != "a b c.png" || names[1] != "https://host/docs/report.pdf" {
+		t.Errorf("cleaning: %q", names[:2])
+	}
+	// "a b c.png" appears twice after cleaning and is listed once.
+	if names[2] == "a b c.png" || len(names[2]) > MaxIndexSkippedNameBytes || !utf8.ValidString(names[2]) {
+		t.Errorf("long name = %d bytes, valid=%v", len(names[2]), utf8.ValidString(names[2]))
+	}
+	// A file name keeps a "#" or "?" it really has; a space left at the cut is trimmed.
+	if got := CleanIndexSkippedName("C# notes?.pdf"); got != "C# notes?.pdf" {
+		t.Errorf("a file name lost part of itself: %q", got)
+	}
+	if got := CleanIndexSkippedName(strings.Repeat("x", MaxIndexSkippedNameBytes-1) + " tail"); got != strings.Repeat("x", MaxIndexSkippedNameBytes-1) {
+		t.Errorf("a cut name ends in a space: %q", got)
+	}
+	if strings.ContainsAny(encoded, "\x00\n") || strings.Contains(encoded, "secret") {
+		t.Errorf("control characters or a query string reached the summary: %q", encoded)
+	}
+}
+
+func TestIndexSkippedNamesNeedTheBreakdownAndTheCanonicalForm(t *testing.T) {
+	summary := IndexIngestSummary{
+		Status: IndexIngestStatusOK, IndexedDocuments: 1,
+		SkippedJSON:      `{"unreadable":1}`,
+		SkippedNamesJSON: `{"unreadable":["a.png"]}`,
+	}
+	if err := summary.validateTyped(); err != nil {
+		t.Fatalf("a canonical list: %v", err)
+	}
+	for name, mutate := range map[string]func(*IndexIngestSummary){
+		"no breakdown":     func(s *IndexIngestSummary) { s.SkippedJSON = "" },
+		"unknown reason":   func(s *IndexIngestSummary) { s.SkippedNamesJSON = `{"empty":["a.png"]}` },
+		"not canonical":    func(s *IndexIngestSummary) { s.SkippedNamesJSON = `{"unreadable":["a.png","a.png"]}` },
+		"not an object":    func(s *IndexIngestSummary) { s.SkippedNamesJSON = `["a.png"]` },
+		"too many per one": func(s *IndexIngestSummary) { s.SkippedNamesJSON = `{"unreadable":["1","2","3","4","5","6"]}` },
+	} {
+		bad := summary
+		mutate(&bad)
+		if err := bad.validateTyped(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }

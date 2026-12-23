@@ -33,6 +33,12 @@ var adrDecision8Kinds = []string{
 	// ADR-0058 Amendment 2, ADR-0064 F.4 (issue 3807): an access-widening
 	// change of agentic administration.
 	"agentic_admin_widened",
+	// ADR-0039 Amendment 2, A2.9 (issue 4134): the delegation setting that
+	// requires a second approver is turned off.
+	"delegation_second_approver_off",
+	// ADR-0039 Amendment 2, A2.6 (issue 4133): the credential governance mode
+	// is lowered.
+	"credential_governance_weakened",
 }
 
 func TestWeakeningCatalogIsTheDecision8Table(t *testing.T) {

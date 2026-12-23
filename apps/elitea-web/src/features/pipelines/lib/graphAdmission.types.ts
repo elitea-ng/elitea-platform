@@ -47,6 +47,8 @@ export type GraphAdmissionRuleId =
    * visual editor cannot edit it yet, so the notice keeps it from being dropped unseen.
    */
   | 'state.reducer'
+  /** `compiler.rs:4810` (`state_value_matches`) — a default value is of its declared type (issue 4245). */
+  | 'state.default'
   /** `compiler.rs:1242-1270` — `parse_pipeline_node`'s allow-list of `type:` values. */
   | 'node.type'
   /** `yaml.rs:362-369` (`valid_graph_id`), `compiler.rs:1220-1224` (reserved), `compiler.rs:1225-1229` (unique). */
@@ -57,6 +59,8 @@ export type GraphAdmissionRuleId =
   | 'node.route-target'
   /** `compiler.rs:1277-1290` and the per-family arms at `compiler.rs:1293-1338`, `1344-1351`. */
   | 'node.state-reference'
+  /** `llm.rs:3644` (`validate_input_mapping`) — the fields an LLM node maps (issue 4245). */
+  | 'node.mapping-field'
   /** `llm.rs:171-190` and `direct_tool.rs:182-186` — structured-output cardinality. */
   | 'node.structured-output'
   /** Private extension contract checks. Production type admission stays disabled. */

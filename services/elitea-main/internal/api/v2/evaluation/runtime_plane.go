@@ -68,8 +68,8 @@ type AgentRunRequest struct {
 	// ActorUserID is the run's author: the identity the agent run signs.
 	ActorUserID int
 	// ApplicationID and VersionID pin the agent version the run scores.
-	ApplicationID int
-	VersionID     int
+	ApplicationID int64
+	VersionID     int64
 	// Input is the case input with its variables substituted.
 	Input string
 	// StepLimit and TimeLimit end the run; zero StepLimit is no step limit.
@@ -81,6 +81,13 @@ type AgentRunRequest struct {
 	Limits *RunLimits
 	// KeepToolOutputs asks the runner to read the output of every tool step.
 	KeepToolOutputs bool
+	// RuleTools names the tools whose arguments an expected-path rule of the
+	// case compares (issue 4135). The runner reads their stored inputs even
+	// past the first 60 steps (MaxRuleArgumentReads at most), under the same
+	// rules as every other copy: only when the suite keeps tool outputs and the
+	// run's author may read the evidence. The extra inputs are judged and not
+	// stored: the trajectory list stays cut at 60 steps.
+	RuleTools []string
 	// Admitted is called once the agent run is admitted, before it settles, so
 	// the case's execution is recorded (and its model calls attributed to the
 	// run and the case) even when the process dies mid-case.
@@ -148,6 +155,23 @@ type AgentStep struct {
 	InputsDigest string
 	// Output is the tool output, kept only when the suite stores them.
 	Output string
+	// Input is the tool call's arguments as masked JSON (issue 4147), kept
+	// under the same switch and the same permission as Output.
+	Input string
+	// AgentDepth says which agent of the run made the step: 0 is the run's own
+	// agent, 1 its sub-agent, and so on (issue 4154). Nil means the worker did
+	// not say, and AgentName, ParentCallID and CallID are then empty too.
+	AgentDepth *int
+	// AgentName is the sub-agent's name; empty at depth 0.
+	AgentName string
+	// ParentCallID is the CallID of the parent agent's step that started the
+	// sub-agent; empty at depth 0.
+	ParentCallID string
+	// CallID is the tool call id of a tool step.
+	CallID string
+	// RequestedCalls is how many tool calls a model step asked for. A model
+	// step that asked for one is not the final answer.
+	RequestedCalls int
 	// Decision and GuardrailType are the summary of an approval step: the
 	// worker records every gate that asked a person to decide (decision
 	// "requested") with the gate's type. Empty for any other step.
@@ -219,6 +243,9 @@ type agentCase struct {
 	// trajectory is the case's steps, stored once (attachTrajectory); nil when
 	// the run recorded none.
 	trajectory map[string]any
+	// path is what judging the case's expected path rules found, on every
+	// step of the case (issue 4135).
+	path PathCheck
 }
 
 // runtimeCase executes one case as an agent run and shapes the outcome the way
@@ -231,6 +258,7 @@ func (o *Orchestrator) runtimeCase(
 		Input:     substitute(testCase.Input, testCase.Variables),
 		StepLimit: settings.stepLimit, TimeLimit: settings.timeLimit,
 		KeepToolOutputs: settings.keepToolOutputs,
+		RuleTools:       snapshotRules(run.Snapshot, testCase.ID).RuleTools(),
 		Admitted: func(admitCtx context.Context, executionID, conversationUUID string) {
 			o.recordCaseRun(admitCtx, ref, testCase.ID, executionID, conversationUUID)
 		},
@@ -242,10 +270,10 @@ func (o *Orchestrator) runtimeCase(
 		request.ActorUserID = *run.CreatedBy
 	}
 	if run.ApplicationID != nil {
-		request.ApplicationID = *run.ApplicationID
+		request.ApplicationID = int64(*run.ApplicationID)
 	}
 	if run.ApplicationVersionID != nil {
-		request.VersionID = *run.ApplicationVersionID
+		request.VersionID = int64(*run.ApplicationVersionID)
 	}
 
 	started := time.Now()
@@ -263,8 +291,16 @@ func (o *Orchestrator) runtimeCase(
 	var trajectory map[string]any
 	if len(result.Steps) > 0 {
 		trajectory = BuildTrajectory(result.Steps, settings.keepToolOutputs)
+		if result.Outcome == AgentOutcomeCompleted {
+			if answer, found := finalAnswerMs(result.Steps); found {
+				evidence["final_answer_ms"] = answer
+			}
+		}
 	}
 	done := agentCase{evidence: evidence, trajectory: trajectory}
+	// The rules are judged HERE, on every step the run recorded, before
+	// BuildTrajectory keeps its first 60.
+	done.path = CheckPath(snapshotRules(run.Snapshot, testCase.ID), result.Steps)
 	stopped := result.Outcome == AgentOutcomeFailed && result.FailureCode == FailureCodeGuardrailBlocked
 	outcomes := result.GuardrailOutcomes
 	if stopped && outcomes != nil {
@@ -305,6 +341,16 @@ func (o *Orchestrator) runtimeCase(
 		done.output = cleanText(result.Output)
 	}
 	return done
+}
+
+// snapshotRules is the expected path the run froze for one case, or nil.
+func snapshotRules(snapshot RunSnapshot, caseID string) *ExpectedPath {
+	for _, frozen := range snapshot.Cases {
+		if frozen.ID == caseID {
+			return frozen.ExpectedPath
+		}
+	}
+	return nil
 }
 
 // FailureCodeGuardrailBlocked is the public failure code of a run the gateway's
@@ -409,12 +455,65 @@ func (o *Orchestrator) recordCaseRun(ctx context.Context, ref RunRef, caseID, ex
 	}
 }
 
+// finalAnswerMs is how long the last model step of the run's own agent took:
+// the step that wrote the final answer (issue 4149). Tool steps and the steps of
+// sub-agents are not part of it. It is not found, and the case's figure is then
+// unknown, when no step says that it belongs to the run's own agent (an older
+// worker), or when the last such model step asked for a tool, which means that
+// the step that wrote the answer is not in the record.
+//
+// It reads every step, not only the ones the trajectory keeps.
+func finalAnswerMs(steps []AgentStep) (int64, bool) {
+	for index := len(steps) - 1; index >= 0; index-- {
+		step := steps[index]
+		if step.Kind != StepKindModelCall || step.AgentDepth == nil || *step.AgentDepth != 0 {
+			continue
+		}
+		if step.RequestedCalls > 0 || step.Error != "" || step.DurationMs < 0 {
+			return 0, false
+		}
+		return step.DurationMs, true
+	}
+	return 0, false
+}
+
+// parentSteps maps the index of each sub-agent step to the seq of the parent
+// agent's step that started it (issue 4154). The parent's step is recorded when
+// the call ends, so it comes AFTER the sub-agent's steps: it is the first later
+// tool step one level up with the same call id (a provider can reuse a call id
+// in a later turn). A call that never ended has no step, and its sub-agent's
+// steps then have no parent here; they keep their agent name.
+func parentSteps(steps []AgentStep) map[int]int {
+	type call struct {
+		depth int
+		id    string
+	}
+	parents := map[int]int{}
+	next := map[call]int{}
+	for index := len(steps) - 1; index >= 0; index-- {
+		step := steps[index]
+		if step.AgentDepth == nil {
+			continue
+		}
+		if *step.AgentDepth > 0 && step.ParentCallID != "" {
+			if seq, found := next[call{*step.AgentDepth - 1, step.ParentCallID}]; found {
+				parents[index] = seq
+			}
+		}
+		if step.IsToolStep() && step.CallID != "" {
+			next[call{*step.AgentDepth, step.CallID}] = step.Seq
+		}
+	}
+	return parents
+}
+
 // maxTrajectoryItems bounds the per-step list kept in a case's evidence. The
 // counts are always over every step; only the list is cut, and `truncated`
 // says so.
 const maxTrajectoryItems = 60
 
-// maxToolOutputRunes bounds one kept tool output.
+// maxToolOutputRunes bounds one kept tool output, and the kept arguments of one
+// tool call. truncateRunes marks a cut.
 const maxToolOutputRunes = 1000
 
 // BuildTrajectory turns a case's steps into the evidence a result row keeps
@@ -444,7 +543,8 @@ func BuildTrajectory(steps []AgentStep, keepToolOutputs bool) map[string]any {
 	tools := map[string]*toolFigures{}
 	var toolOrder []string
 	items := make([]map[string]any, 0, len(steps))
-	for _, step := range steps {
+	parents := parentSteps(steps)
+	for index, step := range steps {
 		if step.CountsAsStep() {
 			steppedCount++
 		}
@@ -476,7 +576,11 @@ func BuildTrajectory(steps []AgentStep, keepToolOutputs bool) map[string]any {
 			}
 		}
 		if len(items) < maxTrajectoryItems {
-			items = append(items, trajectoryItem(step, keepToolOutputs))
+			item := trajectoryItem(step, keepToolOutputs)
+			if parent, found := parents[index]; found {
+				item["parent_seq"] = parent
+			}
+			items = append(items, item)
 		}
 	}
 	toolList := make([]map[string]any, 0, len(toolOrder))
@@ -567,8 +671,19 @@ func trajectoryItem(step AgentStep, keepToolOutputs bool) map[string]any {
 	if step.Error != "" {
 		item["error"] = cleanText(step.Error)
 	}
-	if keepToolOutputs && step.IsToolStep() && step.Output != "" {
-		item["output"] = truncateRunes(cleanText(step.Output), maxToolOutputRunes)
+	if step.AgentDepth != nil {
+		item["agent_depth"] = *step.AgentDepth
+		if step.AgentName != "" {
+			item["agent"] = cleanText(step.AgentName)
+		}
+	}
+	if keepToolOutputs && step.IsToolStep() {
+		if step.Input != "" {
+			item["input"] = truncateRunes(cleanText(step.Input), maxToolOutputRunes)
+		}
+		if step.Output != "" {
+			item["output"] = truncateRunes(cleanText(step.Output), maxToolOutputRunes)
+		}
 	}
 	return item
 }
@@ -586,10 +701,10 @@ func (check EvidenceReadCheck) holds(r *http.Request) bool {
 	return err == nil && held
 }
 
-// stripToolOutputs removes the tool outputs a runtime_plane case copied into
-// its result's evidence. A copy is made for people who may read the run
-// evidence, and a scorecard reader without runs.evidence.read must not get them
-// through the result instead.
+// stripToolOutputs removes the tool outputs and the tool call arguments a
+// runtime_plane case copied into its result's evidence. A copy is made for
+// people who may read the run evidence, and a scorecard reader without
+// runs.evidence.read must not get them through the result instead.
 func stripToolOutputs(result *RunResult) {
 	trajectory, ok := result.Evidence["trajectory"].(map[string]any)
 	if !ok {
@@ -605,12 +720,14 @@ func stripToolOutputs(result *RunResult) {
 		}
 		for _, item := range typed {
 			delete(item, "output")
+			delete(item, "input")
 		}
 		return
 	}
 	for _, raw := range items {
 		if item, isMap := raw.(map[string]any); isMap {
 			delete(item, "output")
+			delete(item, "input")
 		}
 	}
 }

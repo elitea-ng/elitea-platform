@@ -9,6 +9,7 @@ import {
   fetchProjectSkills,
   MAX_SKILLS_PER_AGENT,
   selectAttachedSkills,
+  switchSkillVersion,
   type AgentSkill,
 } from '../api/agentSkillsApi';
 
@@ -37,6 +38,12 @@ interface AttachVariables {
   readonly skillVersionId: number;
 }
 
+interface SwitchVariables {
+  readonly skillId: number;
+  readonly fromVersionId: number | undefined;
+  readonly toVersionId: number;
+}
+
 export interface AgentSkillsState {
   readonly attached: readonly AgentSkill[];
   readonly isLoading: boolean;
@@ -52,6 +59,10 @@ export interface AgentSkillsState {
   readonly isFull: boolean;
   readonly attach: UseMutationResult<unknown, Error, AttachVariables>;
   readonly detach: UseMutationResult<void, Error, number>;
+  /** Pin an attached skill to another of its versions. */
+  readonly switchVersion: UseMutationResult<void, Error, SwitchVariables>;
+  /** A detach or a version switch is in flight: the cards' controls wait. */
+  readonly isChanging: boolean;
 }
 
 export function useAgentSkills(projectId: string | undefined, appVersionId: number | undefined): AgentSkillsState {
@@ -71,14 +82,32 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: numb
     void queryClient.invalidateQueries({ queryKey: agentSkillKeys.attached(projectId ?? '', appVersionId ?? 0) });
   };
 
+  const switchVersion = useMutation<void, Error, SwitchVariables>({
+    mutationFn: ({ skillId, fromVersionId, toVersionId }) => {
+      if (projectId === undefined || appVersionId === undefined) {
+        return Promise.reject(new Error('The agent version is not known yet.'));
+      }
+      return switchSkillVersion(projectId, skillId, appVersionId, fromVersionId, toVersionId);
+    },
+    // Settled, not success: a refused switch restores the old attachment and the card must show it.
+    onSettled: invalidate,
+  });
+
   const attach = useMutation<unknown, Error, AttachVariables>({
     mutationFn: (variables) =>
       attachSkill(projectId ?? '', variables.skillId, appVersionId ?? 0, variables.skillVersionId),
+    // A new change clears the notice of an earlier refused switch, but never a switch still running.
+    onMutate: () => {
+      if (!switchVersion.isPending) switchVersion.reset();
+    },
     onSuccess: invalidate,
   });
 
   const detach = useMutation<void, Error, number>({
     mutationFn: (skillId) => detachSkill(projectId ?? '', skillId, appVersionId ?? 0),
+    onMutate: () => {
+      if (!switchVersion.isPending) switchVersion.reset();
+    },
     onSuccess: invalidate,
   });
 
@@ -92,6 +121,8 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: numb
     isFull: attached.length >= MAX_SKILLS_PER_AGENT,
     attach,
     detach,
+    switchVersion,
+    isChanging: detach.isPending || switchVersion.isPending,
   };
 }
 

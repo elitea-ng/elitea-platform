@@ -57,7 +57,7 @@ function seededInstructions(panels: { readonly tools: ReactNode; readonly inform
 
 async function renderLoaded() {
   const rendered = renderHook(
-    () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+    () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
     { wrapper },
   );
   await waitFor(() => expect(seededInstructions(rendered.result.current.renderConfigurationPanels())).toBe(STORED));
@@ -72,6 +72,8 @@ async function saveOnce(save: ((onSuccess: (saved: unknown) => void) => void) | 
 }
 
 beforeEach(() => {
+  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })),
+    http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json([{ name: 'models.applications.application.update', enabled: true }])));
   configureGeneratedClient({ baseUrl: '/api/v2' });
 });
 

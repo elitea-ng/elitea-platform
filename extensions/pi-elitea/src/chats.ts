@@ -10,14 +10,14 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ApiError, errorText, type ApiClient } from "./api.ts";
-import { agentParticipant, createConversation, newQuestionId, sendQuestion, webLink, type ConversationRef } from "./ask.ts";
+import { ApiError, errorText, type ApiClient } from "./core/api.ts";
+import { agentParticipant, createConversation, newQuestionId, sendQuestion, webLink, type ConversationRef } from "./core/ask.ts";
 import { canAsk } from "./decide.ts";
-import { asRecord, asString } from "./pause.ts";
-import { plainId, safeLine, safeText } from "./safe-text.ts";
+import { asRecord, asString } from "./core/pause.ts";
+import { plainId, safeLine, safeText } from "./core/safe-text.ts";
 import type { EliteaSession } from "./tools.ts";
-import type { TurnRef } from "./transcript.ts";
-import type { Deps } from "./turn.ts";
+import type { TurnRef } from "./core/transcript.ts";
+import type { Deps } from "./core/turn.ts";
 
 const ENTRY = "elitea-conversation";
 const LIST_LIMIT = 50;

@@ -14,8 +14,8 @@ import { useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 
-import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 import { useSelectedProject } from '@/widgets/app-shell';
 import { useProjectOptions } from '@/widgets/sidebar';
 
@@ -37,8 +37,7 @@ interface SecretsLinkProjectNoticeProps {
 
 export function useSecretsLinkProject(linkProjectId: string): SecretsLinkProject {
   const { project, selectProject } = useSelectedProject();
-  const config = getConfig();
-  const { projects } = useProjectOptions(config.status === 'ok' ? config.config.vite_public_project_id : '');
+  const { projects } = useProjectOptions(usePublicProjectId());
   const [dismissed, setDismissed] = useState(false);
 
   const linkProject = projects.find((candidate) => String(candidate.id) === linkProjectId);

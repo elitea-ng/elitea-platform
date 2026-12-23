@@ -11,6 +11,7 @@ pub(crate) mod execution_registry;
 pub(crate) mod model_detail;
 pub mod node_event;
 pub mod output;
+pub(crate) mod pipeline_detail;
 pub mod preamble;
 pub mod run_caps;
 pub(crate) mod run_steps;

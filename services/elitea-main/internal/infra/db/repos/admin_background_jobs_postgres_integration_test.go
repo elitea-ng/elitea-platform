@@ -115,6 +115,27 @@ func TestAdminBackgroundJobs_UnionsEverySourceAndDerivesTheKind(t *testing.T) {
 	}
 }
 
+// #3940: an occurrence that has not run (or that fails and is retried) has no
+// start. It was listed after every row that has one, which on a busy platform
+// is a page nobody reads.
+func TestAdminBackgroundJobs_AnOccurrenceThatNeverStartedIsListedByItsAge(t *testing.T) {
+	repo, pool := newBackgroundJobsRepo(t)
+	const waiting = "0000000000000000000000000000000000000000000000000000000000000009"
+	seedExecutionJob(t, pool, "exec-old", "index.ingest.v1", "SUCCEEDED", "RUNNING", 1)
+	if _, err := pool.Exec(t.Context(), `UPDATE elitea_runtime.execution_jobs SET admitted_at = now() - interval '1 hour' WHERE execution_id = 'exec-old'`); err != nil {
+		t.Fatal(err)
+	}
+	seedScheduledOccurrence(t, pool, waiting)
+
+	page, err := repo.ListBackgroundJobs(t.Context(), BackgroundJobFilter{Limit: 100})
+	if err != nil {
+		t.Fatalf("ListBackgroundJobs: %v", err)
+	}
+	if len(page.Rows) != 2 || page.Rows[0].TaskID != waiting {
+		t.Fatalf("the waiting occurrence is not first: %+v", page.Rows)
+	}
+}
+
 // A finished job is not cancellable; a live one is; a scheduled occurrence
 // never is. The page renders the control from this flag, so a wrong value is a
 // button that does nothing or a missing button on a runaway job.

@@ -117,3 +117,37 @@ describe('limitRows', () => {
     expect(limitRows({ ...run({}), snapshot: undefined }, undefined, 0)).toEqual([]);
   });
 });
+
+describe('limitRows: cost limits are judged on the billed cost (issue 4142)', () => {
+  const calls = { expected_calls: 2, billed_calls: 1 };
+  const limits = { token_limit_per_run: 1, cost_limit_per_case: 0.005, cost_limit_per_run: 0.005 };
+  // The estimate of the run is 0.02, over both limits.
+  const withState = (state: string, nano?: number): AnalyticsEvaluationRun => {
+    const settlement = { state, ...calls, ...(nano === undefined ? {} : { billed_nano_usd: nano }) };
+    const base = analytics([[100, 0.02]]);
+    return { ...base, agent_settlement: settlement, by_case: base.by_case?.map((entry) => ({ ...entry, agent_settlement: settlement })) };
+  };
+
+  it('reads Unknown while settling, even for the limit the run stopped at, and leaves token limits alone', () => {
+    const rows = limitRows(run(limits, { limit_reached: 'cost' }), withState('evaluation.cost_settling'), 1);
+    expect(byKey(rows, 'tokensPerRun')).toMatchObject({ verdict: 'over', settling: false });
+    expect(byKey(rows, 'costPerCase')).toMatchObject({ verdict: 'unknown', settling: true, used: undefined });
+    expect(byKey(rows, 'costPerRun')).toMatchObject({ verdict: 'unknown', settling: true, used: undefined });
+  });
+
+  it('uses the billed amount once settled, whatever the estimate says', () => {
+    const under = limitRows(run(limits), withState('evaluation.cost_settled', 4_000_000), 1);
+    expect(byKey(under, 'costPerCase')).toMatchObject({ verdict: 'within', used: 0.004 });
+    expect(byKey(under, 'costPerRun')).toMatchObject({ verdict: 'within', used: 0.004 });
+    const over = limitRows(run(limits), withState('evaluation.cost_settled', 5_000_000), 1);
+    expect(byKey(over, 'costPerCase')?.verdict).toBe('over');
+    expect(byKey(over, 'costPerRun')?.verdict).toBe('over');
+  });
+
+  it('is never Within when the billed cost cannot be determined', () => {
+    const rows = limitRows(run(limits), withState('evaluation.cost_unknown'), 1);
+    expect(byKey(rows, 'costPerCase')).toMatchObject({ verdict: 'unknown', casesUnknown: 1 });
+    expect(byKey(rows, 'costPerRun')?.verdict).toBe('unknown');
+    expect(byKey(limitRows(run(limits, { limit_reached: 'cost' }), withState('evaluation.cost_unknown'), 1), 'costPerRun')?.verdict).toBe('over');
+  });
+});

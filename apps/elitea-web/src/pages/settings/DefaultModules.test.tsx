@@ -74,6 +74,8 @@ describe('Settings › General › Default Modules (#3716)', () => {
     ]);
     expect(screen.getByText('Chats')).toBeInTheDocument();
     expect(screen.getByText('Agents')).toBeInTheDocument();
+    // No promise that these switches change what the Orchestrator has (issue 4109).
+    expect(screen.getByText(/The Orchestrator always has Ask User and Python sandbox/)).toBeInTheDocument();
   });
 
   it('shows the stored defaults: a stored true is on, an absent key is off', async () => {
@@ -112,6 +114,30 @@ describe('Settings › General › Default Modules (#3716)', () => {
     await waitFor(() => expect(screen.getByText('No image model is configured for this deployment')).toBeInTheDocument());
     expect(screen.getByLabelText('Swarm Mode on by default for new chats')).not.toBeChecked();
     expect(screen.getByLabelText('Swarm Mode on by default for new chats')).toBeDisabled();
+  });
+
+  // #4104: the three modules the report had switched on, none of which this deployment can run. Settings must not
+  // show them on while the chat's Modules menu shows them off: both read one answer (`useAvailableInternalTools`).
+  it('shows a stored Image creation, Python sandbox and Swarm Mode default as off when the deployment cannot run them', async () => {
+    personalization = { default_image_generation_enabled: true, default_pyodide_enabled: true, default_swarm_enabled: true };
+    server.use(
+      http.get(`${BASE}/elitea_core/runtime_capabilities`, () =>
+        HttpResponse.json({
+          worker: 'rust',
+          internal_tools: { image_generation: false, pyodide: false, swarm: false },
+          code_sandbox_languages: [],
+          hidden_toolkit_types: [],
+        }),
+      ),
+    );
+    mount();
+    await waitFor(() => expect(screen.getByText('No image model is configured for this deployment')).toBeInTheDocument());
+    expect(screen.getByText('No code sandbox is configured for this deployment')).toBeInTheDocument();
+    for (const title of ['Image creation', 'Python sandbox', 'Swarm Mode']) {
+      const chats = screen.getByLabelText(`${title} on by default for new chats`);
+      expect(chats, title).not.toBeChecked();
+      expect(chats, title).toBeDisabled();
+    }
   });
 
   it('is read-only without projectContext.edit', async () => {

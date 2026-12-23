@@ -890,7 +890,7 @@ pub fn extract_span() -> tracing::Span {
         otel.kind = "server",
         extract.outcome = tracing::field::Empty,
         extract.skip_reason = tracing::field::Empty,
-        rpc.response.status_code = tracing::field::Empty,
+        rpc.status_code = tracing::field::Empty,
         otel.status_code = tracing::field::Empty,
     )
 }
@@ -939,7 +939,7 @@ pub fn record_extract_outcome(
         Err(status) => {
             span.record("extract.outcome", "refused");
             span.record(
-                "rpc.response.status_code",
+                "rpc.status_code",
                 elitea_trace_grpc::code_name(i32::from(status.code())).unwrap_or("UNKNOWN"),
             );
             span.record("otel.status_code", "error");

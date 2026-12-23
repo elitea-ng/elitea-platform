@@ -17,10 +17,10 @@ import Typography from '@mui/material/Typography';
 
 import { useCardLike } from '@/entities/application';
 import { t } from '@/shared/i18n';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 import { HeartActiveIcon } from '@/shared/ui/icons/heart-active-icon';
 import { HeartIcon } from '@/shared/ui/icons/heart-icon';
 
-import { resolvePublicProjectId } from '../listing';
 import type { MarketplaceKind } from '../types';
 
 export interface ListingLikeProps {
@@ -49,7 +49,7 @@ function LikeButton({ kind, entityId, likes, isLiked, name }: ListingLikeProps) 
   const { isLiked: liked, likeCount, isToggling, toggleLike } = useCardLike({
     applicationId: entityId,
     entityType: kind === 'skills' ? 'skill' : 'application',
-    projectId: resolvePublicProjectId(),
+    projectId: usePublicProjectId(),
     initialLiked: isLiked,
     initialCount: likes,
     onError: () => setFailed(true),

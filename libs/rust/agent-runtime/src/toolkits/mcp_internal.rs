@@ -118,7 +118,19 @@ fn hop_failure(error: &ToolCallError) -> String {
             "the platform refused the request (HTTP {})",
             refusal.http_status
         ),
-        ToolCallError::Hop(_) => "the platform's internal tool service is unavailable".to_owned(),
+        // An outage and an action that failed are told apart (#4391), but
+        // neither proves that nothing changed: a deadline, a cancelled call
+        // or a broken handler can come after a write. So both say the result
+        // is unknown and that a change must be looked up before it is
+        // repeated; a blind retry would make a second skill. The status text
+        // never reaches the model.
+        ToolCallError::Hop(_) if error.is_outage() => "the platform's internal tool service is unavailable \
+             or did not answer in time; the result of this call is unknown. If it was a change, check \
+             whether it took effect before trying again"
+            .to_owned(),
+        ToolCallError::Hop(_) => "the action failed on the platform and its result is unknown. If it was \
+             a change, check whether it took effect before trying again"
+            .to_owned(),
         ToolCallError::Protocol(reason) => (*reason).to_owned(),
     }
 }
@@ -391,7 +403,27 @@ mod tests {
     use adk_tool::mcp::rmcp::model::CallToolResult;
     use serde_json::json;
 
-    use super::call_result_value;
+    use super::{ToolCallError, call_result_value, hop_failure};
+
+    #[test]
+    fn a_failed_action_is_not_reported_as_an_outage() {
+        let failed = ToolCallError::from_status(tonic::Status::internal("db pool secret-detail"));
+        let text = hop_failure(&failed);
+        assert!(
+            text.contains("action failed") && text.contains("check whether it took effect"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("unavailable") && !text.contains("secret-detail"),
+            "{text}"
+        );
+        let down = ToolCallError::from_status(tonic::Status::unavailable("connect refused"));
+        let down = hop_failure(&down);
+        assert!(
+            down.contains("unavailable") && down.contains("check whether it took effect"),
+            "{down}"
+        );
+    }
 
     #[test]
     fn scrubs_eio1_tokens_across_resources_and_structured_content() {

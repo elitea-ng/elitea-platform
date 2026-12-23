@@ -89,6 +89,18 @@ type Config struct {
 	// RedeliveryWindow is how long the immediately-previous refresh token
 	// still returns the SAME successor pair; zero is strict.
 	RedeliveryWindow time.Duration
+	// Resources are the audiences an `mcp` client may sign in for. Their
+	// lifetimes replace the ones above for such a session. The zero value
+	// refuses every one. Not from the environment: the composition root sets
+	// both fields.
+	Resources Resources
+	// Admission decides on the person of a grant that names an audience.
+	// Nil refuses every such grant.
+	Admission ResourceAdmission
+	// Lifetimes, when set, answers the idle time and the cap of the sessions
+	// of a coding resource at the moment a session is made (ADR-0064 A2.5). Nil
+	// keeps the lifetimes of Resources.
+	Lifetimes LifetimeSource
 }
 
 // DefaultConfig is the policy with no environment set.

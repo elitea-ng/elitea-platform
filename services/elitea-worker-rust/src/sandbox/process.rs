@@ -63,7 +63,10 @@ struct Config {
     private_key_path: PathBuf,
     verification_keyring_path: PathBuf,
     database_url_path: PathBuf,
-    database_ca_path: PathBuf,
+    #[serde(default)]
+    database_ca_path: Option<PathBuf>,
+    #[serde(default)]
+    database_ssl_mode: DatabaseSslMode,
     database_connections: u32,
     image_digest: String,
     policy_revision: String,
@@ -94,6 +97,17 @@ struct ContentConfig {
     timeout_seconds: u32,
 }
 
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+enum DatabaseSslMode {
+    #[default]
+    #[serde(rename = "verify-full")]
+    VerifyFull,
+    #[serde(rename = "verify-ca")]
+    VerifyCa,
+    #[serde(rename = "require")]
+    Require,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum Backend {
@@ -104,7 +118,20 @@ enum Backend {
         namespace: String,
         image: String,
         runtime_class: String,
+        #[serde(default)]
         node_selector: std::collections::BTreeMap<String, String>,
+        #[serde(default)]
+        tolerations: Vec<super::kubernetes::PodToleration>,
+        #[serde(default)]
+        image_pull_policy: super::kubernetes::ImagePullPolicy,
+        #[serde(default)]
+        image_pull_secrets: Vec<String>,
+        #[serde(default)]
+        startup_timeout_seconds: Option<u32>,
+        #[serde(default)]
+        allow_empty_node_selector: bool,
+        #[serde(default)]
+        expanded_harvester_resources: bool,
     },
 }
 
@@ -136,6 +163,18 @@ impl Config {
             return Err(StartupError(
                 "select an offline original-owner Code platform profile",
             ));
+        }
+        match (self.database_ssl_mode, &self.database_ca_path) {
+            (DatabaseSslMode::VerifyFull | DatabaseSslMode::VerifyCa, Some(_))
+            | (DatabaseSslMode::Require, None) => {}
+            (DatabaseSslMode::VerifyFull | DatabaseSslMode::VerifyCa, None) => {
+                return Err(StartupError("require database CA certificate"));
+            }
+            (DatabaseSslMode::Require, Some(_)) => {
+                return Err(StartupError(
+                    "omit database CA path when database_ssl_mode is require",
+                ));
+            }
         }
         if self.revision != 1
             || !(1..=64).contains(&self.database_connections)
@@ -282,6 +321,12 @@ impl Config {
             image,
             runtime_class,
             node_selector,
+            tolerations,
+            image_pull_policy,
+            image_pull_secrets,
+            startup_timeout_seconds,
+            allow_empty_node_selector,
+            expanded_harvester_resources,
             ..
         } = &self.backend
         else {
@@ -295,6 +340,12 @@ impl Config {
             image: image.clone(),
             runtime_class: runtime_class.clone(),
             node_selector: node_selector.clone(),
+            tolerations: tolerations.clone(),
+            image_pull_policy: *image_pull_policy,
+            image_pull_secrets: image_pull_secrets.clone(),
+            startup_timeout_seconds: *startup_timeout_seconds,
+            allow_empty_node_selector: *allow_empty_node_selector,
+            expanded_harvester_resources: *expanded_harvester_resources,
             memory_bytes: self.memory_bytes,
             workspace_bytes: self.native_workspace_bytes.unwrap_or(256 * 1024 * 1024),
             cpu_millis,
@@ -660,15 +711,24 @@ async fn connect_receipts(config: &Config) -> Result<sqlx::PgPool, StartupError>
         .trim()
         .parse()
         .map_err(|_| StartupError("parse database configuration"))?;
-    let options = options
-        .ssl_mode(PgSslMode::VerifyFull)
-        .ssl_root_cert_from_pem(read(
-            &config.database_ca_path,
-            1024 * 1024,
-            false,
-            "sandbox database CA",
-        )?)
-        .disable_statement_logging();
+    let options = match (config.database_ssl_mode, &config.database_ca_path) {
+        (DatabaseSslMode::VerifyFull, Some(ca_path)) => options
+            .ssl_mode(PgSslMode::VerifyFull)
+            .ssl_root_cert_from_pem(read(ca_path, 1024 * 1024, false, "sandbox database CA")?),
+        (DatabaseSslMode::VerifyCa, Some(ca_path)) => options
+            .ssl_mode(PgSslMode::VerifyCa)
+            .ssl_root_cert_from_pem(read(ca_path, 1024 * 1024, false, "sandbox database CA")?),
+        (DatabaseSslMode::Require, None) => options.ssl_mode(PgSslMode::Require),
+        (DatabaseSslMode::VerifyFull | DatabaseSslMode::VerifyCa, None) => {
+            return Err(StartupError("require database CA certificate"));
+        }
+        (DatabaseSslMode::Require, Some(_)) => {
+            return Err(StartupError(
+                "omit database CA path when database_ssl_mode is require",
+            ));
+        }
+    }
+    .disable_statement_logging();
     let pool = PgPoolOptions::new()
         .max_connections(config.database_connections)
         .acquire_timeout(Duration::from_secs(10))
@@ -749,6 +809,116 @@ mod tests {
         input["backend"]["image"] = serde_json::json!("registry.example/code:latest");
         let config: Config = serde_json::from_value(input).unwrap();
         assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn kubernetes_profile_without_new_keys_keeps_its_previous_policy() {
+        let mut input: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
+        let digest = input["image_digest"].as_str().unwrap().to_owned();
+        input["backend"] = serde_json::json!({
+            "kind": "kubernetes",
+            "cluster": "demo",
+            "namespace": "elitea-code-execution",
+            "image": format!("registry.example/code@{digest}"),
+            "runtime_class": "gvisor",
+            "node_selector": {"sandbox": "true"}
+        });
+        let config: Config = serde_json::from_value(input.clone()).unwrap();
+        config.validate().unwrap();
+        let policy = config.kubernetes_policy().unwrap();
+        assert_eq!(
+            policy.image_pull_policy,
+            super::super::kubernetes::ImagePullPolicy::Never
+        );
+        assert_eq!(policy.startup_timeout_seconds, None);
+        assert!(!policy.allow_empty_node_selector);
+        assert!(!policy.expanded_harvester_resources);
+        // An empty selector stays rejected without the explicit opt-in.
+        input["backend"]["node_selector"] = serde_json::json!({});
+        let config: Config = serde_json::from_value(input).unwrap();
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn kubernetes_profile_defaults_for_autopilot_and_validates_database_ssl_mode() {
+        let mut input: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
+        let digest = input["image_digest"].as_str().unwrap().to_owned();
+        input["backend"] = serde_json::json!({
+            "kind": "kubernetes",
+            "cluster": "demo-gke",
+            "namespace": "elitea-code-execution",
+            "image": format!("registry.example/code@{digest}"),
+            "runtime_class": "gvisor",
+            "image_pull_policy": "IfNotPresent",
+            "startup_timeout_seconds": 180,
+            "allow_empty_node_selector": true,
+            "expanded_harvester_resources": true
+        });
+        let config: Config = serde_json::from_value(input.clone()).unwrap();
+        config.validate().unwrap();
+        let policy = config.kubernetes_policy().unwrap();
+        assert!(policy.node_selector.is_empty());
+        assert!(policy.allow_empty_node_selector);
+        assert!(policy.expanded_harvester_resources);
+        assert_eq!(
+            policy.image_pull_policy,
+            super::super::kubernetes::ImagePullPolicy::IfNotPresent
+        );
+        assert_eq!(policy.startup_timeout_seconds, Some(180));
+        assert!(matches!(
+            config.database_ssl_mode,
+            DatabaseSslMode::VerifyFull
+        ));
+
+        input["database_ssl_mode"] = serde_json::json!("verify-ca");
+        let verify_ca: Config = serde_json::from_value(input.clone()).unwrap();
+        verify_ca.validate().unwrap();
+        assert!(matches!(
+            verify_ca.database_ssl_mode,
+            DatabaseSslMode::VerifyCa
+        ));
+
+        let mut missing_ca = input.clone();
+        missing_ca
+            .as_object_mut()
+            .unwrap()
+            .remove("database_ca_path");
+        missing_ca["database_ssl_mode"] = serde_json::json!("verify-full");
+        assert!(
+            serde_json::from_value::<Config>(missing_ca.clone())
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+        missing_ca["database_ssl_mode"] = serde_json::json!("verify-ca");
+        assert!(
+            serde_json::from_value::<Config>(missing_ca.clone())
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+
+        missing_ca["database_ssl_mode"] = serde_json::json!("require");
+        let require_no_ca: Config = serde_json::from_value(missing_ca).unwrap();
+        require_no_ca.validate().unwrap();
+        assert!(matches!(
+            require_no_ca.database_ssl_mode,
+            DatabaseSslMode::Require
+        ));
+
+        let mut require_with_ca = input.clone();
+        require_with_ca["database_ssl_mode"] = serde_json::json!("require");
+        assert!(
+            serde_json::from_value::<Config>(require_with_ca)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+
+        for rejected in ["disable", "prefer"] {
+            input["database_ssl_mode"] = serde_json::json!(rejected);
+            assert!(serde_json::from_value::<Config>(input.clone()).is_err());
+        }
     }
 
     #[test]

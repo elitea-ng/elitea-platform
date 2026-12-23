@@ -237,7 +237,7 @@ describe('run limits', () => {
     const panel = screen.getByTestId('run-suites-panel');
     // Steps, time and tool output are not offered for the default mode: a case
     // is one model call there (SuiteRuntimeMode.test.tsx covers the other mode).
-    expect(panel).not.toHaveTextContent(/steps|time limit|tool output/i);
+    expect(panel).not.toHaveTextContent(/steps|time limit|tool (in|out)put/i);
 
     await userEvent.type(screen.getByTestId('suite-name'), 'Nightly');
     await userEvent.type(screen.getByTestId('suite-tokens-per-run'), '50000');
@@ -257,6 +257,8 @@ describe('run limits', () => {
         token_limit_per_run: 50000,
         cost_limit_per_run: null,
         on_run_limit: 'report',
+        dimension_overrides: {},
+        excluded_case_ids: [],
       }),
     );
   });

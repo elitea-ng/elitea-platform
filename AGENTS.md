@@ -28,6 +28,8 @@ prototype shortcuts into new code merely to preserve current behavior.
 | `brand/` | The Elitea AI brand guide (static site + `BRAND.md` for agents), published to GitHub Pages at `/brand/`; read `brand/BRAND.md` before any work that touches colour, type, the logo or UI copy. Its own `AGENTS.md` says how to edit it |
 | `libs/go/` | Shared Go libraries; keep dependencies narrow and consumer-driven |
 | `libs/ts/client-core/` | `@elitea/client-core`: pure TypeScript that the web, desktop and mobile clients compile from source (brand defaults, chat stream parsing). Its README records what is shared and what is not; `docs/client-feature-parity.md` tracks features across the three clients |
+| `libs/ts/elitea-client-core/` | `elitea-client-core`: the TypeScript core of the coding clients (sign-in, token store with a cross-process lock, API client, project resolver, event stream), no host imports. `extensions/pi-elitea` ships a copy of it (made by `prepack` into `src/core`, ignored by git); its README says how a client uses it |
+| `apps/elitea-cli/` | The `elitea` command line (`login`, `logout`, `whoami`, `token`, `ask`, `resume`): an npm package built on `libs/ts/elitea-client-core` (copied into `src/core` by `scripts/sync-core.mjs`, ignored by git), no runtime dependency. CI is `ci-elitea-cli.yml`; `publish-elitea-cli.yml` is prepared and publishes nothing while the package is private |
 | `libs/proto/` | Versioned cross-language contracts and generated-code inputs |
 | `deploy/` | Local compose and Kubernetes packaging |
 | `docs/` | Prototype-local implementation notes; architecture decisions belong in `elitea-docs` |
@@ -266,6 +268,13 @@ Do not mark a pull request ready before the fast tier is green. Do not mark a
 pull request ready only to see the heavy tier on code that you have not tested.
 A new workflow needs a job in `ci.yml`, an entry in `scripts/ci/tier-paths.json`
 and a place in `ci-gate`. `scripts/ci/check-tiering.mjs` checks this.
+
+**Numeric ids only shrink.** Projects, chats, agents, toolkits and skills move
+from numbers to GUIDs (#4459). `scripts/ci/check-numeric-ids.mjs` fails a pull
+request that adds an integer id column without a line in
+`services/elitea-main/migrations/id_columns.json`, or a tenant schema name built
+outside `tenantschema`. It warns about a new integer-typed id of these objects.
+What to do: `docs/contributing/ci.md`, "Numeric ids only shrink".
 
 **Upgrade notes are one file per change.** A change that needs an operator to
 act on upgrade adds `docs/upgrading/YYYY-MM-DD-<issue>-<slug>.md`

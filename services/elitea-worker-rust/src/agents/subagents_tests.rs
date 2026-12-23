@@ -589,3 +589,24 @@ mod midflight_steering_tests {
         assert_eq!(queues.take_all("a_child_1"), ["pivot to auth"]);
     }
 }
+
+/// #3944: an interactive sub-agent pauses an `ask_user` call only when its
+/// arguments decode; an unattended one has no `ask_user` gate.
+#[tokio::test]
+async fn a_sub_agent_pauses_only_a_decodable_ask_user_call() {
+    use serde_json::json;
+
+    let sensitive = crate::agents::sensitive_tools::SensitiveToolCatalog::default();
+    let gate =
+        super::child_call_gate(true, &sensitive, None).expect("an interactive child is gated");
+    assert!(
+        gate.requires_confirmation("ask_user", &json!({"questions": [{"question": "Which?"}]}))
+            .await
+    );
+    assert!(
+        !gate
+            .requires_confirmation("ask_user", &json!({"question": "Which?"}))
+            .await
+    );
+    assert!(super::child_call_gate(false, &sensitive, None).is_none());
+}

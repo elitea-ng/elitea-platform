@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -529,10 +530,8 @@ func materializeCurrentApplicationToolNestedSkills(
 		})
 	}
 	registry = append(registry, resolution.registries...)
-	result := make(map[string]any, len(tool)+1)
-	for key, value := range tool {
-		result[key] = value
-	}
+	result := make(map[string]any, len(tool))
+	maps.Copy(result, tool)
 	if len(registry) == 0 {
 		delete(result, "nested_skill_registry")
 	} else {

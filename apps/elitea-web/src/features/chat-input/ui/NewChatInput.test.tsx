@@ -188,6 +188,8 @@ describe('NewChatInput', () => {
     );
     await waitFor(() => expect(screen.getByTestId('model-selector')).toBeInTheDocument());
     expect(screen.queryByRole('button', { description: 'Switch Agent' })).not.toBeInTheDocument();
+    // The model's row stays on one line: the model name gives way instead.
+    expect(screen.getByTestId('model-selector').parentElement).not.toHaveStyle({ 'flex-wrap': 'wrap' });
   });
 
   it('renders AgentEditorPanel (not the modelSelector slot) for an application participant outside the agents page', async () => {
@@ -213,6 +215,9 @@ describe('NewChatInput', () => {
     );
     await waitFor(() => expect(screen.getByText('My Agent')).toBeInTheDocument());
     expect(screen.queryByTestId('model-selector')).not.toBeInTheDocument();
+    // The agent's row wraps in a narrow composer instead of cutting it (issues 4108, 4039).
+    const group = screen.getByRole('group', { name: 'Model Selector Menu' });
+    expect(group.parentElement?.parentElement).toHaveStyle({ 'flex-wrap': 'wrap' });
   });
 
   it('silently no-ops a drop when no attachmentButtonRef is injected, matching baseline', async () => {

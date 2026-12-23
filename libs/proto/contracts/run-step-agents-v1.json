@@ -1,0 +1,57 @@
+{
+  "contract": "run-step-agents-v1",
+  "description": "The ReportRunSteps steps (elitea.runtime.v1, as protobuf JSON, without step ids and content) of a run whose agent calls a sub-agent that calls another one. The Worker test a_nested_run_reports_the_recorded_run_step_frame (services/elitea-worker-rust src/agents/events_tests.rs) must produce them; the Main test TestTheWorkersRunStepsReachTheStoredCaseResult (services/elitea-main internal/transport/runtimegrpc/control) sends them through the handler and reads the stored evaluation result. A key of summary_json is renamed on both sides in one change.",
+  "report": {
+    "steps": [
+      {
+        "kind": "RUN_STEP_KIND_V1_MODEL_CALL",
+        "name": "model-1",
+        "started_at_unix_ms": 1786708801000,
+        "ended_at_unix_ms": 1786708801000,
+        "summary_json": "{\"agent_depth\":0,\"finish_reason\":\"Stop\",\"model\":\"model-1\",\"output_limited\":false,\"tool_calls\":1}"
+      },
+      {
+        "kind": "RUN_STEP_KIND_V1_MODEL_CALL",
+        "name": "orchestrator-model",
+        "started_at_unix_ms": 1786708802000,
+        "ended_at_unix_ms": 1786708802000,
+        "summary_json": "{\"agent_depth\":1,\"agent_name\":\"Full Name Resolver\",\"finish_reason\":\"Stop\",\"model\":\"orchestrator-model\",\"output_limited\":false,\"parent_tool_call_id\":\"root-call-1\",\"tool_calls\":1}"
+      },
+      {
+        "kind": "RUN_STEP_KIND_V1_MODEL_CALL",
+        "name": "child-model",
+        "started_at_unix_ms": 1786708803000,
+        "ended_at_unix_ms": 1786708803000,
+        "summary_json": "{\"agent_depth\":2,\"agent_name\":\"Name Resolver\",\"finish_reason\":\"Stop\",\"model\":\"child-model\",\"output_limited\":false,\"parent_tool_call_id\":\"child-call-1\",\"tool_calls\":0}"
+      },
+      {
+        "kind": "RUN_STEP_KIND_V1_DELEGATION",
+        "name": "Name Resolver",
+        "started_at_unix_ms": 1786708802000,
+        "ended_at_unix_ms": 1786708804000,
+        "summary_json": "{\"agent_depth\":1,\"agent_name\":\"Full Name Resolver\",\"agent_type\":\"agent\",\"model\":\"child-model\",\"parent_tool_call_id\":\"root-call-1\",\"status\":\"ok\",\"tool_call_id\":\"child-call-1\",\"tool_name\":\"elitea_agent_18_v_4\"}"
+      },
+      {
+        "kind": "RUN_STEP_KIND_V1_MODEL_CALL",
+        "name": "orchestrator-model",
+        "started_at_unix_ms": 1786708805000,
+        "ended_at_unix_ms": 1786708805000,
+        "summary_json": "{\"agent_depth\":1,\"agent_name\":\"Full Name Resolver\",\"finish_reason\":\"Stop\",\"model\":\"orchestrator-model\",\"output_limited\":false,\"parent_tool_call_id\":\"root-call-1\",\"tool_calls\":0}"
+      },
+      {
+        "kind": "RUN_STEP_KIND_V1_DELEGATION",
+        "name": "Full Name Resolver",
+        "started_at_unix_ms": 1786708801000,
+        "ended_at_unix_ms": 1786708806000,
+        "summary_json": "{\"agent_depth\":0,\"agent_type\":\"agent\",\"model\":\"orchestrator-model\",\"status\":\"ok\",\"tool_call_id\":\"root-call-1\",\"tool_name\":\"elitea_agent_17_v_9\"}"
+      },
+      {
+        "kind": "RUN_STEP_KIND_V1_MODEL_CALL",
+        "name": "model-1",
+        "started_at_unix_ms": 1786708807000,
+        "ended_at_unix_ms": 1786708809000,
+        "summary_json": "{\"agent_depth\":0,\"finish_reason\":\"Stop\",\"model\":\"model-1\",\"output_limited\":false,\"tool_calls\":0}"
+      }
+    ]
+  }
+}

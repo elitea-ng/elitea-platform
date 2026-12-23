@@ -26,6 +26,14 @@ type fakeStore struct {
 	stepCount int
 	prepared  []string
 	discarded []string
+	forgotten []string
+}
+
+// ForgetConversation is the optional deletion of a finished validation.
+func (f *fakeStore) ForgetConversation(_ context.Context, _ int64, conversationUUID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.forgotten = append(f.forgotten, conversationUUID)
 }
 
 func (f *fakeStore) PrepareConversation(_ context.Context, _, _, applicationID, versionID int64, _ string) (string, int64, error) {
@@ -94,6 +102,7 @@ func (f *fakeCanceller) Cancel(
 type fakeEvidence struct {
 	records  []runevidence.Record
 	reads    []string
+	sides    []runevidence.Side
 	auditErr error
 }
 
@@ -116,11 +125,12 @@ func (f *fakeEvidence) Steps(context.Context, int64, string) ([]runevidence.Reco
 	return f.records, nil
 }
 
-func (f *fakeEvidence) RecordContentRead(_ context.Context, _, _ int64, _, stepID string, _ runevidence.Side, _ string) error {
+func (f *fakeEvidence) RecordContentRead(_ context.Context, _, _ int64, _, stepID string, side runevidence.Side, _ string) error {
 	if f.auditErr != nil {
 		return f.auditErr
 	}
 	f.reads = append(f.reads, stepID)
+	f.sides = append(f.sides, side)
 	return nil
 }
 

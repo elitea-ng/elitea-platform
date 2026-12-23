@@ -1,17 +1,28 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { resetConfigForTests } from '@/shared/config/get-config';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
-import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { renderWithQueryAndTheme } from '@/test/renderWithQueryAndTheme';
 
 import { server } from '../../../test/setup';
 
 import { ListingLike } from './ListingLike';
 
 describe('ListingLike', () => {
+  beforeEach(() => {
+    // The public project the likes and Try in chat are written under: the build-time copy, until the server says otherwise.
+    resetConfigForTests();
+    vi.stubEnv('VITE_SERVER_URL', 'https://elitea.example');
+    vi.stubEnv('VITE_BASE_URI', '/app/');
+    vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '1');
+  });
+
   afterEach(() => {
+    vi.unstubAllEnvs();
+    resetConfigForTests();
     resetGeneratedClient();
   });
 
@@ -24,7 +35,7 @@ describe('ListingLike', () => {
         return HttpResponse.json({ ok: true });
       }),
     );
-    renderWithTheme(<ListingLike kind="skills" entityId="601" likes={4} isLiked={false} name="Triage" />);
+    renderWithQueryAndTheme(<ListingLike kind="skills" entityId="601" likes={4} isLiked={false} name="Triage" />);
 
     const button = screen.getByRole('button', { name: 'Like Triage' });
     expect(button).toHaveAttribute('aria-pressed', 'false');
@@ -46,14 +57,14 @@ describe('ListingLike', () => {
         return HttpResponse.json({ ok: true });
       }),
     );
-    renderWithTheme(<ListingLike kind="agents" entityId="602" likes={0} isLiked={false} name="Helper" />);
+    renderWithQueryAndTheme(<ListingLike kind="agents" entityId="602" likes={0} isLiked={false} name="Helper" />);
     await userEvent.click(screen.getByRole('button', { name: 'Like Helper' }));
     await waitFor(() => expect(paths).toHaveLength(1));
     expect(paths[0]).toMatch(/\/application\/602$/);
   });
 
   it('draws no heart for a listing whose public twin is gone', () => {
-    renderWithTheme(
+    renderWithQueryAndTheme(
       <>
         <ListingLike kind="skills" entityId="" likes={1} isLiked={false} name="Gone" />
         <ListingLike kind="agents" entityId="0" likes={1} isLiked={false} name="Gone too" />
@@ -69,7 +80,7 @@ describe('ListingLike', () => {
         HttpResponse.json({ ok: false, error: 'no' }, { status: 500 }),
       ),
     );
-    renderWithTheme(<ListingLike kind="skills" entityId="603" likes={2} isLiked={false} name="Triage" />);
+    renderWithQueryAndTheme(<ListingLike kind="skills" entityId="603" likes={2} isLiked={false} name="Triage" />);
     await userEvent.click(screen.getByRole('button', { name: 'Like Triage' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Your like could not be saved.');
     expect(screen.getByRole('button', { name: 'Like Triage' })).toHaveAttribute('aria-pressed', 'false');

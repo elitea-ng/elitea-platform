@@ -769,8 +769,7 @@ describe('EntityLifecycleMenu on its own', () => {
     renderWithProviders(
       controls({
         entity: 'pipelines',
-        onExport,
-        onDelete,
+        entityActions: { onExport, onDelete },
       }),
     );
     await user.click(screen.getByTestId('pipeline-lifecycle-menu-button'));

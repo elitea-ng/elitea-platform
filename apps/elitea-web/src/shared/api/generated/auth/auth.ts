@@ -163,9 +163,18 @@ export const getAuthorizeNativeClientUrl = (
  * `redirect_uri`, or a missing or malformed `state` answers an HTML
  * error page and NEVER redirects. Every later error redirects with
  * `error`, `error_description`, `state` and `iss`.
- * `scope`, `nonce` and `prompt` are ignored; `prompt=login` and
+ * `nonce` and `prompt` are ignored; `prompt=login` and
  * `max_age` are not supported. Answers 404 while no native client is
  * registered. NOTE(W2): internal/api/nativeauth/authorize.go:36.
+ *
+ * A client of the kind `mcp` (an agent client, not an application) signs
+ * in for one protected resource: `resource` is required, `scope` names
+ * the permissions it asks for, and `device_name` and `platform` are
+ * optional. The person chooses the permissions and the session name on
+ * the page. A client of the kind `app` sends `device_name` and
+ * `platform`; it is refused with `invalid_target` when it sends
+ * `resource`, and with `invalid_scope` when it asks for a permission of a
+ * protected resource. Any other `scope` of an `app` client is ignored.
  * @summary Start a native sign-in (RFC 8252 authorization request)
  */
 export const authorizeNativeClient = async (
@@ -346,6 +355,11 @@ export type exchangeNativeTokenResponse401 = {
   status: 401;
 };
 
+export type exchangeNativeTokenResponse403 = {
+  data: NativeOAuthError;
+  status: 403;
+};
+
 export type exchangeNativeTokenResponse404 = {
   data: NativeOAuthError;
   status: 404;
@@ -373,6 +387,7 @@ export type exchangeNativeTokenResponseSuccess =
 export type exchangeNativeTokenResponseError = (
   | exchangeNativeTokenResponse400
   | exchangeNativeTokenResponse401
+  | exchangeNativeTokenResponse403
   | exchangeNativeTokenResponse404
   | exchangeNativeTokenResponse426
   | exchangeNativeTokenResponse429
@@ -416,7 +431,12 @@ export const getExchangeNativeTokenUrl = () => {
  * `client_version` is used when the header is absent and it parses).
  * Below the minimum for `client_id` the endpoint answers 426 BEFORE the
  * code or refresh token is consumed, so the same credential works once
- * the app is updated. Every 200 carries the full `client_policy`.
+ * the app is updated. Every 200 of an `app` client carries the full
+ * `client_policy`.
+ *
+ * A client of the kind `mcp` (ADR-0064) sends `resource` on both grants
+ * and gets `scope` back. A refusal of the audience or of the person does
+ * not consume the code or the refresh token.
  * NOTE(W2): internal/api/nativeauth/token.go:47.
  * @summary Exchange a native authorization code or refresh token
  */
@@ -441,6 +461,9 @@ export const exchangeNativeToken = async (
   }
   if (nativeTokenRequest.client_version !== undefined) {
     formUrlEncoded.append(`client_version`, nativeTokenRequest.client_version);
+  }
+  if (nativeTokenRequest.resource !== undefined) {
+    formUrlEncoded.append(`resource`, nativeTokenRequest.resource);
   }
 
   const getHeaders = (

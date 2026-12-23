@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -23,6 +24,17 @@ const (
 	// EnvPolicyRevision names the active immutable policy revision. Required
 	// when EnvEnabled is true, ignored otherwise.
 	EnvPolicyRevision = "ELITEA_CREDENTIAL_GOVERNANCE_POLICY_REVISION"
+	// EnvMode seeds, or with a raised generation changes, the runtime mode:
+	// "off", "audit" or "enforce". Read only with the flag on (ADR-0039
+	// Amendment 2, A2.4).
+	EnvMode = "ELITEA_CREDENTIAL_GOVERNANCE_MODE"
+	// EnvBootGeneration is a non-negative integer the operator raises when
+	// the deployment configuration should change the mode or the revision.
+	// Unset counts as 0.
+	EnvBootGeneration = "ELITEA_CREDENTIAL_GOVERNANCE_BOOT_GENERATION"
+	// EnvModeLock is "true" or "false" (default false). True refuses a mode
+	// change through the API; boot changes still follow the generation.
+	EnvModeLock = "ELITEA_CREDENTIAL_GOVERNANCE_MODE_LOCK"
 )
 
 // Profile is the credential profile an admission is pinned to.
@@ -46,6 +58,16 @@ type Config struct {
 	// ActivePolicyRevisionID names an immutable revision when Enabled. Its
 	// existence and digest are checked against the database at boot (Boot).
 	ActivePolicyRevisionID string
+	// BootMode is the mode variable; empty when unset. Read only with the
+	// flag on.
+	BootMode Mode
+	// BootGeneration is the generation variable; 0 when unset.
+	BootGeneration int64
+	// BootGenerationSet is true when the generation variable is set, so that
+	// "set to 0" and "unset" differ in the boot log.
+	BootGenerationSet bool
+	// ModeLock refuses a mode change through the API.
+	ModeLock bool
 }
 
 // ConfigFromEnv reads the switch. Values are trimmed and then compared
@@ -68,11 +90,42 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	if cfg.Enabled {
 		revision, _ := lookup(EnvPolicyRevision)
 		cfg.ActivePolicyRevisionID = strings.TrimSpace(revision)
+		if err := cfg.readMode(lookup); err != nil {
+			return Config{}, err
+		}
 	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// readMode reads the three optional mode variables. Anything malformed
+// refuses boot, like the flag: a typo must not choose a mode.
+func (c *Config) readMode(lookup func(string) (string, bool)) error {
+	if raw, ok := lookup(EnvMode); ok && strings.TrimSpace(raw) != "" {
+		mode, err := ParseMode(strings.TrimSpace(raw))
+		if err != nil {
+			return fmt.Errorf("%w: %s=%q: want \"off\", \"audit\" or \"enforce\"", ErrInvalidConfig, EnvMode, raw)
+		}
+		c.BootMode = mode
+	}
+	if raw, ok := lookup(EnvBootGeneration); ok && strings.TrimSpace(raw) != "" {
+		generation, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+		if err != nil || generation < 0 {
+			return fmt.Errorf("%w: %s=%q: want a non-negative integer", ErrInvalidConfig, EnvBootGeneration, raw)
+		}
+		c.BootGeneration, c.BootGenerationSet = generation, true
+	}
+	raw, ok := lookup(EnvModeLock)
+	switch value := strings.TrimSpace(raw); {
+	case !ok || value == "" || value == "false":
+	case value == "true":
+		c.ModeLock = true
+	default:
+		return fmt.Errorf("%w: %s=%q: want \"true\" or \"false\"", ErrInvalidConfig, EnvModeLock, raw)
+	}
+	return nil
 }
 
 // Validate checks the shape of the configuration only.

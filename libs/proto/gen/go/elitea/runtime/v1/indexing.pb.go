@@ -529,8 +529,16 @@ type IndexIngestSummaryV1 struct {
 	// elitea-main shows it as the "already indexed" line of the run report and
 	// derives nothing when it is absent (an older worker).
 	UnchangedDocuments *uint64 `protobuf:"varint,22,opt,name=unchanged_documents,json=unchangedDocuments,proto3,oneof" json:"unchanged_documents,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The names of some documents behind `skipped`, by the same closed reasons:
+	// at most five per reason, so the History summary can say which files to
+	// fix ("Could not be read (1): report.png") and then "and N more". A name
+	// is user data: the worker cuts it to a bounded length, drops control
+	// characters and any query string, and neither side ever logs it. The
+	// counts in `skipped` stay the truth; a reason may have fewer names than
+	// its count, or none (an older worker, or a skip with no single document).
+	SkippedNames  map[string]*IndexIngestSkippedNamesV1 `protobuf:"bytes,23,rep,name=skipped_names,json=skippedNames,proto3" json:"skipped_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *IndexIngestSummaryV1) Reset() {
@@ -696,6 +704,58 @@ func (x *IndexIngestSummaryV1) GetUnchangedDocuments() uint64 {
 	return 0
 }
 
+func (x *IndexIngestSummaryV1) GetSkippedNames() map[string]*IndexIngestSkippedNamesV1 {
+	if x != nil {
+		return x.SkippedNames
+	}
+	return nil
+}
+
+// IndexIngestSkippedNamesV1 is the sampled document names of one skip reason.
+type IndexIngestSkippedNamesV1 struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Names         []string               `protobuf:"bytes,1,rep,name=names,proto3" json:"names,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IndexIngestSkippedNamesV1) Reset() {
+	*x = IndexIngestSkippedNamesV1{}
+	mi := &file_elitea_runtime_v1_indexing_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IndexIngestSkippedNamesV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IndexIngestSkippedNamesV1) ProtoMessage() {}
+
+func (x *IndexIngestSkippedNamesV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_indexing_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IndexIngestSkippedNamesV1.ProtoReflect.Descriptor instead.
+func (*IndexIngestSkippedNamesV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_indexing_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *IndexIngestSkippedNamesV1) GetNames() []string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
 // IndexIngestDocumentV1 is one indexed document as the vector store holds it
 // after a run.
 type IndexIngestDocumentV1 struct {
@@ -709,7 +769,7 @@ type IndexIngestDocumentV1 struct {
 
 func (x *IndexIngestDocumentV1) Reset() {
 	*x = IndexIngestDocumentV1{}
-	mi := &file_elitea_runtime_v1_indexing_proto_msgTypes[4]
+	mi := &file_elitea_runtime_v1_indexing_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -721,7 +781,7 @@ func (x *IndexIngestDocumentV1) String() string {
 func (*IndexIngestDocumentV1) ProtoMessage() {}
 
 func (x *IndexIngestDocumentV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_indexing_proto_msgTypes[4]
+	mi := &file_elitea_runtime_v1_indexing_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -734,7 +794,7 @@ func (x *IndexIngestDocumentV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndexIngestDocumentV1.ProtoReflect.Descriptor instead.
 func (*IndexIngestDocumentV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_indexing_proto_rawDescGZIP(), []int{4}
+	return file_elitea_runtime_v1_indexing_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *IndexIngestDocumentV1) GetDocumentKey() string {
@@ -781,7 +841,7 @@ type IndexIngestResultV1 struct {
 
 func (x *IndexIngestResultV1) Reset() {
 	*x = IndexIngestResultV1{}
-	mi := &file_elitea_runtime_v1_indexing_proto_msgTypes[5]
+	mi := &file_elitea_runtime_v1_indexing_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -793,7 +853,7 @@ func (x *IndexIngestResultV1) String() string {
 func (*IndexIngestResultV1) ProtoMessage() {}
 
 func (x *IndexIngestResultV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_indexing_proto_msgTypes[5]
+	mi := &file_elitea_runtime_v1_indexing_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -806,7 +866,7 @@ func (x *IndexIngestResultV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndexIngestResultV1.ProtoReflect.Descriptor instead.
 func (*IndexIngestResultV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_indexing_proto_rawDescGZIP(), []int{5}
+	return file_elitea_runtime_v1_indexing_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *IndexIngestResultV1) GetInputBundleId() string {
@@ -912,7 +972,7 @@ const file_elitea_runtime_v1_indexing_proto_rawDesc = "" +
 	"\vbyte_length\x18\x04 \x01(\x04R\n" +
 	"byteLength\x123\n" +
 	"\x06digest\x18\x05 \x01(\v2\x1b.elitea.runtime.v1.DigestV1R\x06digest\x12&\n" +
-	"\x0eclassification\x18\x06 \x01(\tR\x0eclassificationJ\x04\b\a\x10\x10\"\xae\b\n" +
+	"\x0eclassification\x18\x06 \x01(\tR\x0eclassificationJ\x04\b\a\x10\x10\"\xfd\t\n" +
 	"\x14IndexIngestSummaryV1\x12>\n" +
 	"\x06status\x18\x01 \x01(\x0e2&.elitea.runtime.v1.IndexIngestStatusV1R\x06status\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12T\n" +
@@ -933,15 +993,21 @@ const file_elitea_runtime_v1_indexing_proto_rawDesc = "" +
 	"\x0ftotal_documents\x18\x13 \x01(\x04H\x01R\x0etotalDocuments\x88\x01\x01\x12&\n" +
 	"\ftotal_chunks\x18\x14 \x01(\x04H\x02R\vtotalChunks\x88\x01\x01\x12,\n" +
 	"\x12whole_index_record\x18\x15 \x01(\bR\x10wholeIndexRecord\x124\n" +
-	"\x13unchanged_documents\x18\x16 \x01(\x04H\x03R\x12unchangedDocuments\x88\x01\x01\x1a:\n" +
+	"\x13unchanged_documents\x18\x16 \x01(\x04H\x03R\x12unchangedDocuments\x88\x01\x01\x12^\n" +
+	"\rskipped_names\x18\x17 \x03(\v29.elitea.runtime.v1.IndexIngestSummaryV1.SkippedNamesEntryR\fskippedNames\x1a:\n" +
 	"\fSkippedEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01B\n" +
+	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\x1am\n" +
+	"\x11SkippedNamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12B\n" +
+	"\x05value\x18\x02 \x01(\v2,.elitea.runtime.v1.IndexIngestSkippedNamesV1R\x05value:\x028\x01B\n" +
 	"\n" +
 	"\b_reindexB\x12\n" +
 	"\x10_total_documentsB\x0f\n" +
 	"\r_total_chunksB\x16\n" +
-	"\x14_unchanged_documentsJ\x04\b\r\x10\x10\"u\n" +
+	"\x14_unchanged_documentsJ\x04\b\r\x10\x10\"1\n" +
+	"\x19IndexIngestSkippedNamesV1\x12\x14\n" +
+	"\x05names\x18\x01 \x03(\tR\x05names\"u\n" +
 	"\x15IndexIngestDocumentV1\x12!\n" +
 	"\fdocument_key\x18\x01 \x01(\tR\vdocumentKey\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x1f\n" +
@@ -987,7 +1053,7 @@ func file_elitea_runtime_v1_indexing_proto_rawDescGZIP() []byte {
 }
 
 var file_elitea_runtime_v1_indexing_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_elitea_runtime_v1_indexing_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_elitea_runtime_v1_indexing_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_elitea_runtime_v1_indexing_proto_goTypes = []any{
 	(IndexIngestStatusV1)(0),               // 0: elitea.runtime.v1.IndexIngestStatusV1
 	(IndexIngestTerminalStateV1)(0),        // 1: elitea.runtime.v1.IndexIngestTerminalStateV1
@@ -995,33 +1061,37 @@ var file_elitea_runtime_v1_indexing_proto_goTypes = []any{
 	(*IndexIngestInputBindingV1)(nil),      // 3: elitea.runtime.v1.IndexIngestInputBindingV1
 	(*IndexIngestArtifactReferenceV1)(nil), // 4: elitea.runtime.v1.IndexIngestArtifactReferenceV1
 	(*IndexIngestSummaryV1)(nil),           // 5: elitea.runtime.v1.IndexIngestSummaryV1
-	(*IndexIngestDocumentV1)(nil),          // 6: elitea.runtime.v1.IndexIngestDocumentV1
-	(*IndexIngestResultV1)(nil),            // 7: elitea.runtime.v1.IndexIngestResultV1
-	nil,                                    // 8: elitea.runtime.v1.IndexIngestSummaryV1.SkippedEntry
-	(*DigestV1)(nil),                       // 9: elitea.runtime.v1.DigestV1
+	(*IndexIngestSkippedNamesV1)(nil),      // 6: elitea.runtime.v1.IndexIngestSkippedNamesV1
+	(*IndexIngestDocumentV1)(nil),          // 7: elitea.runtime.v1.IndexIngestDocumentV1
+	(*IndexIngestResultV1)(nil),            // 8: elitea.runtime.v1.IndexIngestResultV1
+	nil,                                    // 9: elitea.runtime.v1.IndexIngestSummaryV1.SkippedEntry
+	nil,                                    // 10: elitea.runtime.v1.IndexIngestSummaryV1.SkippedNamesEntry
+	(*DigestV1)(nil),                       // 11: elitea.runtime.v1.DigestV1
 }
 var file_elitea_runtime_v1_indexing_proto_depIdxs = []int32{
 	3,  // 0: elitea.runtime.v1.IndexIngestCommandV1.embedding_binding:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
-	9,  // 1: elitea.runtime.v1.IndexIngestInputBindingV1.content_digest:type_name -> elitea.runtime.v1.DigestV1
-	9,  // 2: elitea.runtime.v1.IndexIngestArtifactReferenceV1.digest:type_name -> elitea.runtime.v1.DigestV1
+	11, // 1: elitea.runtime.v1.IndexIngestInputBindingV1.content_digest:type_name -> elitea.runtime.v1.DigestV1
+	11, // 2: elitea.runtime.v1.IndexIngestArtifactReferenceV1.digest:type_name -> elitea.runtime.v1.DigestV1
 	0,  // 3: elitea.runtime.v1.IndexIngestSummaryV1.status:type_name -> elitea.runtime.v1.IndexIngestStatusV1
 	1,  // 4: elitea.runtime.v1.IndexIngestSummaryV1.terminal_state:type_name -> elitea.runtime.v1.IndexIngestTerminalStateV1
-	8,  // 5: elitea.runtime.v1.IndexIngestSummaryV1.skipped:type_name -> elitea.runtime.v1.IndexIngestSummaryV1.SkippedEntry
-	6,  // 6: elitea.runtime.v1.IndexIngestSummaryV1.documents:type_name -> elitea.runtime.v1.IndexIngestDocumentV1
-	9,  // 7: elitea.runtime.v1.IndexIngestResultV1.input_bundle_digest:type_name -> elitea.runtime.v1.DigestV1
-	3,  // 8: elitea.runtime.v1.IndexIngestResultV1.toolkit_configuration:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
-	3,  // 9: elitea.runtime.v1.IndexIngestResultV1.tool_parameters:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
-	3,  // 10: elitea.runtime.v1.IndexIngestResultV1.llm_model:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
-	3,  // 11: elitea.runtime.v1.IndexIngestResultV1.llm_configuration:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
-	3,  // 12: elitea.runtime.v1.IndexIngestResultV1.mcp_tokens:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
-	4,  // 13: elitea.runtime.v1.IndexIngestResultV1.result_artifact:type_name -> elitea.runtime.v1.IndexIngestArtifactReferenceV1
-	5,  // 14: elitea.runtime.v1.IndexIngestResultV1.result_summary:type_name -> elitea.runtime.v1.IndexIngestSummaryV1
-	3,  // 15: elitea.runtime.v1.IndexIngestResultV1.embedding_binding:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	9,  // 5: elitea.runtime.v1.IndexIngestSummaryV1.skipped:type_name -> elitea.runtime.v1.IndexIngestSummaryV1.SkippedEntry
+	7,  // 6: elitea.runtime.v1.IndexIngestSummaryV1.documents:type_name -> elitea.runtime.v1.IndexIngestDocumentV1
+	10, // 7: elitea.runtime.v1.IndexIngestSummaryV1.skipped_names:type_name -> elitea.runtime.v1.IndexIngestSummaryV1.SkippedNamesEntry
+	11, // 8: elitea.runtime.v1.IndexIngestResultV1.input_bundle_digest:type_name -> elitea.runtime.v1.DigestV1
+	3,  // 9: elitea.runtime.v1.IndexIngestResultV1.toolkit_configuration:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
+	3,  // 10: elitea.runtime.v1.IndexIngestResultV1.tool_parameters:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
+	3,  // 11: elitea.runtime.v1.IndexIngestResultV1.llm_model:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
+	3,  // 12: elitea.runtime.v1.IndexIngestResultV1.llm_configuration:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
+	3,  // 13: elitea.runtime.v1.IndexIngestResultV1.mcp_tokens:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
+	4,  // 14: elitea.runtime.v1.IndexIngestResultV1.result_artifact:type_name -> elitea.runtime.v1.IndexIngestArtifactReferenceV1
+	5,  // 15: elitea.runtime.v1.IndexIngestResultV1.result_summary:type_name -> elitea.runtime.v1.IndexIngestSummaryV1
+	3,  // 16: elitea.runtime.v1.IndexIngestResultV1.embedding_binding:type_name -> elitea.runtime.v1.IndexIngestInputBindingV1
+	6,  // 17: elitea.runtime.v1.IndexIngestSummaryV1.SkippedNamesEntry.value:type_name -> elitea.runtime.v1.IndexIngestSkippedNamesV1
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_indexing_proto_init() }
@@ -1037,7 +1107,7 @@ func file_elitea_runtime_v1_indexing_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_indexing_proto_rawDesc), len(file_elitea_runtime_v1_indexing_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

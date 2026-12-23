@@ -107,6 +107,7 @@ function buildTestRouter(
     validateSearch: (search: Record<string, unknown>) => ({
       isFromCreation: typeof search.isFromCreation === 'string' ? search.isFromCreation : undefined,
       history_run_id: typeof search.history_run_id === 'string' ? search.history_run_id : undefined,
+      evaluation_view: typeof search.evaluation_view === 'string' ? search.evaluation_view : undefined,
     }),
     component: () => content,
   });
@@ -135,7 +136,7 @@ function buildTestRouter(
   // nothing there: a test asserts on `router.state.location.pathname` alone.
   const chatRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: '/chat/$conversationId',
+    path: '/$projectId/chat/$conversationId',
     component: () => null,
   });
 

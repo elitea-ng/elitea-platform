@@ -1736,7 +1736,8 @@ impl AgentExecutionOutputAuthority {
             ToolkitExecuteReadTerminalOutput::IndexIngest(result) => {
                 self.claim.matches_index_ingest_result_binding(result)
             }
-            ToolkitExecuteReadTerminalOutput::Failure(_) => true,
+            ToolkitExecuteReadTerminalOutput::Failure(_)
+            | ToolkitExecuteReadTerminalOutput::DiscoveryFailure(_) => true,
         };
         if !inputs_match {
             return Err(ProtocolError::AuthorizationFailed(
@@ -1745,6 +1746,12 @@ impl AgentExecutionOutputAuthority {
         }
         let terminal =
             super::output::terminal_for_main(terminal, self.claim.toolkit_typed_refusals);
+        let terminal = super::output::terminal_without_discovery_cause(
+            terminal,
+            self.claim
+                .server_capabilities
+                .has(super::capabilities::CAP_TOOLKIT_DISCOVERY_CAUSE),
+        );
         build_toolkit_execute_read_terminal_output_frame(
             verified,
             &self.claim.fence,

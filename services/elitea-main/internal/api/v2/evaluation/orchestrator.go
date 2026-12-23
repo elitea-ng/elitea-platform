@@ -107,6 +107,12 @@ type Orchestrator struct {
 	// runner runs a case as an agent run in the runtime_plane execution mode
 	// (runtime_plane.go). Nil on a deployment with no runtime plane.
 	runner AgentRunner
+	// code scores code dimensions in the code sandbox (code_scoring.go). Nil
+	// on a deployment with no agent runtime. codeSlots bounds the validations
+	// running at once, and codeTimeLimit bounds each.
+	code          CodeExecutor
+	codeSlots     chan struct{}
+	codeTimeLimit time.Duration
 
 	queue chan RunRef
 	// inFlight lets Cancel reach a running goroutine. A cancel writes the
@@ -603,9 +609,13 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 		// (the dimension id of that row) instead of a copy.
 		var trajectory map[string]any
 		trajectoryHolder := ""
+		// What the case's expected path rules found (issue 4135). A run that
+		// does not execute the agent has no steps to judge them on.
+		pathCheck := PathCheck{Skipped: PathSkippedNoSteps}
 		if runtime {
 			turn := o.runtimeCase(ctx, ref, run, testCase, settings)
 			output, agentErr, turnEvidence, trajectory = turn.output, turn.err, turn.evidence, turn.trajectory
+			pathCheck = turn.path
 		} else {
 			turnStarted := time.Now()
 			output, agentErr = o.agentTurn(ctx, ref, actor(run), version, testCase)
@@ -634,6 +644,16 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 				})
 				continue
 			}
+			if binding.Engine == EnginePath && agentErr == nil {
+				// Judged by code and not by a model: no judge call, no case limit.
+				scored := pathResult(ref, testCase, binding, output, pathCheck)
+				for key, value := range turnEvidence {
+					scored.Evidence[key] = value
+				}
+				attachTrajectory(&scored, binding.DimensionID, trajectory, &trajectoryHolder)
+				save(scored)
+				continue
+			}
 			if binding.Engine == EngineAI && agentErr == nil {
 				if reason := guard.caseBlocked(ctx, testCase.ID); reason != "" {
 					limited := caseLimitResult(ref, testCase, binding, output, reason)
@@ -646,6 +666,11 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 				}
 			}
 			scored := o.scoreOne(ctx, ref, actor(run), version.ModelName, testCase, binding, dimension, output, agentErr)
+			if ctx.Err() != nil && binding.Engine == EngineCode {
+				// A cancelled run stops its pending validations, and a result
+				// they never produced is not stored.
+				return nil
+			}
 			for key, value := range turnEvidence {
 				scored.Evidence[key] = value
 			}
@@ -776,16 +801,16 @@ func (o *Orchestrator) scoreOne(
 		return result
 	}
 
-	// A `code` binding is REFUSED
-	// with a named reason rather than scored: there is no sandbox in this
-	// service, and a code validation that silently returned "passed" would be
-	// the most dangerous fallback in the whole feature.
+	// A `code` binding is scored by its validation code in the code sandbox
+	// (code_scoring.go). A failure of that code is this cell's error, and the
+	// other dimensions of the case still score.
+	if binding.Engine == EngineCode {
+		return o.scoreCode(ctx, ref, userID, testCase, binding, dimension, output, result)
+	}
 	if binding.Engine != EngineAI {
 		result.Status = ResultStatusSkipped
 		result.Verdict = map[string]any{
-			"error": fmt.Sprintf(
-				"the %q engine is not served by this release: there is no code sandbox in elitea-main, so a code validation cannot be executed and is not assumed to pass",
-				binding.Engine),
+			"error": fmt.Sprintf("the %q engine is not scored by the orchestrator", binding.Engine),
 		}
 		return result
 	}
@@ -1009,4 +1034,38 @@ func caseLimitResult(ref RunRef, testCase DatasetCase, binding SnapshotBinding, 
 		Verdict:  map[string]any{"error": reason + "; the case was not judged on this dimension", "limit": "case"},
 		Evidence: evidence,
 	}
+}
+
+// pathResult is the result of the built-in expected-path dimension for one
+// case: 1 when no rule is broken, 0 with every broken rule named, and `skipped`
+// with the reason when the rules could not be judged. The check itself is in
+// CheckPath and runs on every step of the case's run.
+func pathResult(ref RunRef, testCase DatasetCase, binding SnapshotBinding, output string, check PathCheck) RunResult {
+	result := RunResult{
+		RunID: ref.RunID, DatasetCaseID: testCase.ID, DimensionID: binding.DimensionID,
+		Evidence: map[string]any{"input": testCase.Input, "output": output, "path_check": check.Evidence()},
+	}
+	if testCase.ExpectedOutput != nil {
+		result.Evidence["expected_output"] = *testCase.ExpectedOutput
+	}
+	if check.Skipped != "" {
+		result.Status = ResultStatusSkipped
+		result.Verdict = map[string]any{"reason": "Skipped: " + check.Skipped}
+		return result
+	}
+	native := 1.0
+	if !check.Passed() {
+		native = 0
+	}
+	result.Status = ResultStatusOK
+	result.NativeScore = &native
+	normalized := native * 100
+	result.NormalizedScore = &normalized
+	result.Verdict = map[string]any{"score": native, "reason": check.Reason(), "scored_by": "code"}
+	if binding.Target != nil && binding.TargetOperator != "" {
+		if met, decidable := EvaluateTargetMet(native, binding.TargetOperator, *binding.Target); decidable {
+			result.TargetMet = &met
+		}
+	}
+	return result
 }

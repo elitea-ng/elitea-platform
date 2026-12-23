@@ -25,3 +25,10 @@ func TestRetentionShortened(t *testing.T) {
 		}
 	}
 }
+
+func TestCredentialGovernanceUsesTheCatalogChangeKind(t *testing.T) {
+	if changeCredentialGovernanceWeakened != securitysignal.ChangeCredentialGovernanceWeakened {
+		t.Fatalf("%q, want securitysignal.ChangeCredentialGovernanceWeakened %q",
+			changeCredentialGovernanceWeakened, securitysignal.ChangeCredentialGovernanceWeakened)
+	}
+}

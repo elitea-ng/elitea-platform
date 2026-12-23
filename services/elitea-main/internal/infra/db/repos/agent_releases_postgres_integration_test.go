@@ -38,7 +38,7 @@ func seedAgentReleaseFixture(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(t.Context(), `
 ALTER TABLE p_1.applications
     ADD COLUMN updated_at TIMESTAMP,
-    ADD COLUMN meta JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ADD COLUMN IF NOT EXISTS meta JSONB NOT NULL DEFAULT '{}'::jsonb;
 UPDATE p_1.elitea_tools
 SET settings = '{"selected_tools":["list_products","list_features"],"aha_configuration":{"elitea_title":"team-aha","private":false},"personal":{"elitea_title":"mine","private":true}}'::jsonb
 WHERE id = 51;

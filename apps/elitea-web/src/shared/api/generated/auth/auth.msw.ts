@@ -63,6 +63,10 @@ export const getExchangeNativeTokenResponseMock = (
   refresh_token: faker.string.alpha({ length: { min: 10, max: 20 } }),
   refresh_token_expires_in: faker.number.int(),
   device_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  scope: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   client_policy: faker.helpers.arrayElement([
     {
       ...{
@@ -223,6 +227,15 @@ export const getListNativeDevicesResponseMock = (
       null,
     ]),
     current: faker.datatype.boolean(),
+    resource: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    default_project_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    default_project_name: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
   })),
   ...overrideResponse,
 });

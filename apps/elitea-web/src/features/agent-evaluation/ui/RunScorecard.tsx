@@ -26,9 +26,11 @@ import { summarizeDimensions, targetVerdict } from '../lib/scorecardSummary';
 import { EnhanceWithAi } from './EnhanceWizard';
 import { RunInsights } from './RunInsights';
 import { HeadlineRuleNote, RunLimitNotes, RunTriggerBadge } from './RunProvenance';
+import { RunVerdict } from './RunVerdict';
 import { ScorecardDimensionTable } from './ScorecardDimensionTable';
 import { ScorecardResultRow } from './ScorecardResultRow';
 
+const contentSx = { display: 'flex', flexDirection: 'column', gap: 1, pt: 2 } as const;
 const provenanceSx = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 } as const;
 
 function ScorecardHeadline({ scorecard }: { readonly scorecard: EvalScorecard }): ReactNode {
@@ -95,6 +97,8 @@ function ScorecardBody({ projectId, scorecard, liveRun }: ScorecardBodyProps): R
       </Typography>
 
       <ScorecardHeadline scorecard={scorecard} />
+      {/* The live run: a human score or the end of the run moves the verdict. */}
+      <RunVerdict run={liveRun ?? scorecard.run} testId="scorecard-verdict" />
 
       {/*
         WHAT ACTUALLY RAN. `predict_blocking` is one blocking LLM turn per case
@@ -186,7 +190,7 @@ export function RunScorecard(props: RunScorecardProps): ReactNode {
       actions={{ confirmText: t('features.agentEvaluation.scorecard.close', 'Close') }}
       onConfirm={onClose}
       content={
-        <Box>
+        <Box sx={contentSx}>
           {scorecardQuery.isPending && runId !== undefined && (
             <CircularProgress
               aria-label={t('features.agentEvaluation.scorecard.loading', 'Loading the scorecard')}
@@ -199,7 +203,11 @@ export function RunScorecard(props: RunScorecardProps): ReactNode {
           )}
 
           {scorecard !== undefined && <ScorecardBody projectId={projectId} scorecard={scorecard} liveRun={liveRun} />}
-          {canEnhance && scorecard !== undefined && <EnhanceWithAi projectId={projectId} scorecard={scorecard} />}
+          {canEnhance && scorecard !== undefined && (
+            <Box>
+              <EnhanceWithAi projectId={projectId} scorecard={scorecard} />
+            </Box>
+          )}
         </Box>
       }
     />

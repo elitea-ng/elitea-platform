@@ -10,7 +10,9 @@
 //   * CHANGELOG.md exists, is listed in `files` (it ships in the tarball), and
 //     its newest entry (the first `## <version> - <date>` heading) is for that version.
 // With `--base <ref>` (a pull request: the base branch) it also checks that
-//   * a change to the extension (any file but package-lock.json, or a
+//   * a change to the extension or to the shared client core it ships
+//     (libs/ts/elitea-client-core/src, copied into the package at pack time;
+//     any file but package-lock.json, or a
 //     package.json change outside `version` and `devDependencies`) raises the
 //     version above the base branch's;
 //   * a changed version has a whats-new.json entry dated like its changelog
@@ -21,11 +23,18 @@
 // tag-equals-version rule; the publish jobs publish package.json's version and
 // skip it when that version is already on the registry.
 //
-// Usage: node scripts/ci/check-pi-elitea-release.mjs [--base origin/main] [extension-dir]
+// It checks the `elitea` command line (apps/elitea-cli) the same way: pass its
+// directory. A package that does not exist on the base branch yet (its first
+// pull request) has no version to rise above.
+//
+// Usage: node scripts/ci/check-pi-elitea-release.mjs [--base origin/main] [package-dir]
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
+
+/** The shared client core the package ships (its src is copied into the tarball by `prepack`). */
+export const CORE_DIR = "libs/ts/elitea-client-core/src";
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 
@@ -132,15 +141,22 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const at = args.indexOf("--base");
   const baseRef = at >= 0 ? args.splice(at, 2)[1] : undefined;
   const dir = args[0] ?? "extensions/pi-elitea";
+  const label = basename(dir);
   try {
     let base;
     if (baseRef) {
-      const baseText = git("show", `${baseRef}:${dir}/package.json`);
-      const changedFiles = git("diff", "--name-only", baseRef, "HEAD", "--", dir)
-        .split("\n")
-        .filter(Boolean)
-        .map((f) => f.slice(dir.length + 1));
-      base = { pkg: parseJson(baseText, `${baseRef}:${dir}/package.json`), changedFiles };
+      let baseText;
+      try {
+        baseText = git("show", `${baseRef}:${dir}/package.json`);
+      } catch {
+        baseText = undefined; // the package is new in this pull request
+      }
+      const changedFiles = [
+        ...git("diff", "--name-only", baseRef, "HEAD", "--", dir).split("\n").filter(Boolean).map((f) => f.slice(dir.length + 1)),
+        // What the core ships in is the extension's change: it needs the bump too.
+        ...git("diff", "--name-only", baseRef, "HEAD", "--", CORE_DIR).split("\n").filter(Boolean).map((f) => `core:${f.slice(CORE_DIR.length + 1)}`),
+      ];
+      if (baseText !== undefined) base = { pkg: parseJson(baseText, `${baseRef}:${dir}/package.json`), changedFiles };
     }
     const errors = checkRelease({
       pkg: readJson(join(dir, "package.json")),
@@ -149,12 +165,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       base,
     });
     if (errors.length > 0) {
-      for (const e of errors) console.error(`pi-elitea release: ${e}`);
+      for (const e of errors) console.error(`${label} release: ${e}`);
       process.exit(1);
     }
-    console.log("pi-elitea release: package.json, package-lock.json and CHANGELOG.md agree");
+    console.log(`${label} release: package.json, package-lock.json and CHANGELOG.md agree`);
   } catch (err) {
-    console.error(`pi-elitea release: ${err.message}`);
+    console.error(`${label} release: ${err.message}`);
     process.exit(1);
   }
 }

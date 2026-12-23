@@ -4,7 +4,7 @@
     "display_name": "Platform administrator",
     "built_in": true,
     "status": "built_in",
-    "permission_count": 83
+    "permission_count": 85
   },
   "b": {
     "name": "llm_manager",
@@ -307,6 +307,8 @@
       "models.agent_identity.external.manage",
       "models.agent_identity.mandates.approve",
       "models.agent_identity.mandates.manage",
+      "models.credential_governance.mode.approve",
+      "models.credential_governance.mode.manage",
       "modes.users",
       "platform.config.manage",
       "platform.config.view",

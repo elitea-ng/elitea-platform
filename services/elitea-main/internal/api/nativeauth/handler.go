@@ -115,6 +115,18 @@ type Config struct {
 	// native sign-in now (ADR-0059 R2.15: adminaccess.FormAdministrationRefused).
 	// Nil refuses nothing.
 	FormApprovalRefused func(ctx context.Context) (bool, error)
+	// Consent says what a person can grant to an `mcp` client. Nil refuses
+	// every sign-in of such a client.
+	Consent domain.ResourceConsent
+	// MetadataDocuments reads the client ID metadata document of a
+	// registered `mcp` client. Nil refuses a client that presents one.
+	MetadataDocuments *domain.MetadataDocuments
+	// CodingConsentMaxAge answers how old the browser sign-in that approves a
+	// client of the project MCP server or the model endpoint can be (the
+	// coding_clients consent window, ADR-0064 A2.4), read at every consent. Nil
+	// or zero is the default, 8 hours; the value is held between 15 minutes and
+	// 24 hours.
+	CodingConsentMaxAge func(ctx context.Context) time.Duration
 }
 
 // Handler serves the native routes.

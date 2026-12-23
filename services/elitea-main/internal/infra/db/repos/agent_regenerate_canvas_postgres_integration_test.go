@@ -208,11 +208,26 @@ func resetAndAnswerRegeneration(
 	answer string,
 ) {
 	t.Helper()
+	if err := beginRegeneration(t, pool, target, answer)(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// beginRegeneration does everything resetAndAnswerRegeneration does except the
+// commit, and returns the commit: a test holds the transaction open to put
+// another transaction in the middle of a regeneration.
+func beginRegeneration(
+	t *testing.T,
+	pool *pgxpool.Pool,
+	target agentexecutionapp.CurrentRegenerationTarget,
+	answer string,
+) func() error {
+	t.Helper()
 	tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +258,5 @@ func resetAndAnswerRegeneration(
 	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming = FALSE WHERE id = $1`, groupID); err != nil {
 		t.Fatal(err)
 	}
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	return func() error { return tx.Commit(t.Context()) }
 }

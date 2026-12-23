@@ -25,19 +25,19 @@ describe('resolveNotificationHref', () => {
     expect(resolveNotificationHref('chat_user_added', undefined, '7')).toBe(`${base()}/7/chat`);
   });
 
-  it('chat_user_added: appends ?conversation= when meta.conversationId is present', () => {
+  it('chat_user_added: opens the chat by its id when meta.conversationId is present', () => {
     const meta: FullNotificationMeta = { conversationId: 'c1' };
-    expect(resolveNotificationHref('chat_user_added', meta, '7')).toBe(`${base()}/7/chat?conversation=c1`);
+    expect(resolveNotificationHref('chat_user_added', meta, '7')).toBe(`${base()}/7/chat/c1`);
   });
 
   it('chat_user_added: appends &message_id= when both conversationId and messageId are present', () => {
     const meta: FullNotificationMeta = { conversationId: 'c1', messageId: 'm1' };
-    expect(resolveNotificationHref('chat_user_added', meta, '7')).toBe(`${base()}/7/chat?conversation=c1&message_id=m1`);
+    expect(resolveNotificationHref('chat_user_added', meta, '7')).toBe(`${base()}/7/chat/c1?message_id=m1`);
   });
 
   it('chat_user_mentioned: same shape as chat_user_added', () => {
     const meta: FullNotificationMeta = { conversationId: 'c1' };
-    expect(resolveNotificationHref('chat_user_mentioned', meta, '7')).toBe(`${base()}/7/chat?conversation=c1`);
+    expect(resolveNotificationHref('chat_user_mentioned', meta, '7')).toBe(`${base()}/7/chat/c1`);
   });
 
   it('user_was_added_to_some_project_as_teammate: the project\'s Chats page (issue 3707)', () => {

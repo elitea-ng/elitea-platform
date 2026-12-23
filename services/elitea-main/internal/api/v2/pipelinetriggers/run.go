@@ -38,6 +38,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/pipelineruns"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -172,7 +173,8 @@ SELECT version.application_id, version.id, COALESCE(application.name, version.na
        )::text
   FROM %[1]s.application_versions AS version
   JOIN %[1]s.applications AS application ON application.id = version.application_id
- WHERE version.id = $1`, schema), versionID,
+ WHERE version.id = $1
+   AND COALESCE(application.meta->>'system', '') = ''`, schema), versionID,
 	).Scan(&target.ApplicationID, &target.VersionID, &target.Name, &target.IsPipeline, &variables)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -239,6 +241,11 @@ func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver
 // its subject, re-checked here as any run identity is; an autonomous one has
 // no subject, and ActorUserID is attribution only.
 func (h *Handler) authorizeRun(ctx context.Context, request runRequest) (context.Context, runRequest, error) {
+	if request.Resolution != nil {
+		// The mode this run's mandate check was made under: the admission is
+		// judged by the same one (ADR-0039 Amendment 2).
+		ctx = profile.WithResolution(ctx, *request.Resolution)
+	}
 	if request.Authority != nil {
 		ctx = securitycontext.WithRunAuthority(ctx, *request.Authority)
 		if request.Authority.SubjectUserID > 0 {
@@ -312,6 +319,9 @@ type runRequest struct {
 	// start makes later (a thread's agent at another version) is recorded
 	// against it (governed.go). Set with Authority.
 	MandateTarget runmandate.Target
+	// Resolution is the credential governance mode the mandate check was
+	// made under; nil with credential governance off.
+	Resolution *profile.Resolution
 }
 
 // checkRunInput is the check of a run's caller or stored input, before

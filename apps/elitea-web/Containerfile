@@ -124,7 +124,14 @@ RUN npm run build
 # never rebuilds or reruns them. The release image is the last stage.
 FROM nginx:stable-alpine AS spa
 ADD https://dl-cdn.alpinelinux.org/alpine/latest-stable/main/x86_64/APKINDEX.tar.gz /usr/share/alpine-apkindex-stamp.tar.gz
-RUN apk upgrade --no-cache
+# The package index comes from a CDN: one failed connection must not fail the
+# build. After five attempts the build fails, it never ships without the upgrade.
+RUN for attempt in 1 2 3 4 5; do \
+      apk upgrade --no-cache && exit 0; \
+      echo "apk upgrade failed (attempt $attempt)" >&2; \
+      sleep $((attempt * 3)); \
+    done; \
+    exit 1
 
 COPY --from=builder /build/apps/elitea-web/dist/app /usr/share/nginx/html/spa
 # One placeholder page at /docs/, so a stack built from `spa` still answers

@@ -424,12 +424,50 @@ Separately, `.github/workflows/helm-install-smoke.yml` installs the chart into a
 ## Security posture
 
 <CardGroup cols={2}>
-  <Card title="Image scanning" icon="shield-check">Every published image is scanned by Trivy against the exact digest this release pushes (not a same-day rebuild), gated by `scripts/ci/image-scan-gate.sh`; an exempted finding must be recorded in `.github/image-scan-exempt.txt` rather than silently passing.</Card>
+  <Card title="Image scanning" icon="shield-check">Every published image is scanned by Trivy against the exact digest this release pushes (not a same-day rebuild), gated by `scripts/ci/image-scan-gate.sh`; an exempted finding must be recorded in `.github/image-scan-exempt.txt` rather than silently passing. A single finding that has no fixed version yet can be named in `.github/image-scan-waivers.txt`: the scan still prints it, and it blocks again when a fix exists.</Card>
   <Card title="mTLS runtime material" icon="lock">The agent-execution plane's three listeners (control, output, content) all require and verify a client certificate; there is no cleartext mode. The runtime and auth material both arrive as Kubernetes Secrets, copied by an init container into an owner-only `emptyDir` because a plain Secret volume cannot satisfy the permission profile the code enforces.</Card>
   <Card title="Identity headers stop at elitea-main" icon="shield-alert">elitea-main deletes caller-supplied `X-Auth-*` and `X-Elitea-*` identity headers itself, before any route runs, and reads no `X-Auth-*` header as an identity, so a plain Ingress that forwards them is safe. The chart's HTTPRoute removes the same names again (`main.ingress.stripIdentityHeaders`) as defence in depth.</Card>
   <Card title="GATEWAY_IDENTITY_SECRET" icon="key">Required, not optional, on both elitea-main and the gateway, and the two must agree — see [Install with Helm](/deployment/helm-install#secrets-to-create-beforehand).</Card>
   <Card title="Pod and container securityContext" icon="shield">Every Deployment sets `allowPrivilegeEscalation: false` and a `RuntimeDefault` seccomp profile, read from `<component>.podSecurityContext` / `<component>.securityContext`. elitea-main, the scheduler and the OpenTelemetry collector also run as non-root on a read-only root filesystem with every capability dropped (Pod Security Standards `restricted`). elitea-web runs the stock nginx image, whose master process starts as root: it drops every capability but `CHOWN`, `NET_BIND_SERVICE`, `SETGID` and `SETUID`. Set a key to override it, or `null` to remove it.</Card>
 </CardGroup>
+
+## Check the GUIDs of all objects
+
+Every project, agent team, chat, agent, agent version, toolkit, skill and skill version has a GUID. The migration Job creates the GUIDs that are missing. After the migrations it also looks for a GUID that two objects share, for example after a restore by hand. A copy gets a new GUID if nothing in the database stores the old one for it. If it is stored, the Job changes nothing and logs `several objects hold one GUID`.
+
+To see the state, run the migration binary with `-guid-status`. It changes nothing. It prints JSON and ends with exit code `0` when every object has its own GUID, or `3` when it is not so:
+
+```bash
+DATABASE_URL=... elitea-migrate -guid-status
+```
+
+`duplicates` names the objects that share a GUID, and `unenforced` names the tables in which the database does not yet refuse an object without a GUID. The next run of the migration Job tries both again.
+
+## Prepare the object store for GUIDs
+
+A later release puts the GUID of a project into the names of stored objects, in place of its number. The objects can be copied to the new names before, while Elitea is in use. Do this only when you prepare that switch: the bucket needs **twice the space** until the switch is done.
+
+<Steps>
+<Step title="Make space">
+Check the size of the bucket and its quota. If `STORAGE_WORKSPACE_BUCKET` is set, check that bucket too. The storage limits of projects and people do not change: a copy does not count.
+</Step>
+<Step title="Turn on the copy">
+Set `main.env.STORAGE_GUID_COPIES: "copy"` and upgrade. One replica of elitea-main copies all objects, then compares both lists every hour. From now on elitea-main also writes and deletes under both names. The store copies the bytes itself; only Azure with Microsoft Entra sign-in sends objects over 256 MiB through elitea-main.
+</Step>
+<Step title="Read the status">
+```bash
+kubectl exec deploy/elitea-main -- /elitea-main storage-guid-copies
+```
+The command prints JSON and ends with exit code `0` when both lists are equal, or `3` when they are not. `objects`, `bytes`, `copied` and `equal_projects` show the progress. `errors` names the projects with an object that could not be copied, and why. An object store allows 1,024 bytes for a name, and a GUID is longer than a number: an object with a very long name can fail as `the name is too long`. Rename or delete it. `open_uploads_until` is the time until which a client can still store a file with an upload link; a project is not equal before that time and one more comparison.
+</Step>
+<Step title="Start a comparison now">
+The routine `main.storage_guid_copies` runs every hour. You can change its interval on [Schedules and tasks](/admin/schedules-and-tasks), down to five minutes. To compare at once, run `/elitea-main storage-guid-copies --run` in the same way as the status. Both also work in a maintenance window.
+</Step>
+</Steps>
+
+If you stop the preparation, set `STORAGE_GUID_COPIES: "remove"`. elitea-main then deletes the copies and their state. When the status shows no stores, set the value to empty. With `off` while copies exist, new objects get no copy, a deleted object is still deleted under both names, and elitea-main logs a warning at start.
+
+A bucket with versioning or object lock keeps its own rules: a deleted copy stays as an old version until the rule of the bucket ends it, as for every other object.
 
 ## Administrative roles from the command line
 

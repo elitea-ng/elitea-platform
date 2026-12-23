@@ -886,7 +886,9 @@ impl OrdinaryNativeAgentAssembler {
             Arc::clone(&self.platform),
             Arc::clone(runtime_context),
         ));
-        let mut artifact_authority = ArtifactToolAuthority::new(Arc::clone(&platform_writer));
+        // The root's model is the one that sees a `read_file` image (#4229).
+        let mut artifact_authority = ArtifactToolAuthority::new(Arc::clone(&platform_writer))
+            .with_image_input(profile.image_input());
         // The provider bridge (#3992) of this claim: its actor, claim token
         // and project, whoever's toolkit calls it.
         let provider_host =
@@ -966,7 +968,12 @@ impl OrdinaryNativeAgentAssembler {
             if wants_image_generation {
                 image_generation_authority = Some(ImageGenerationAuthority::new(
                     Arc::clone(&office),
-                    self.image_generation_model.as_deref(),
+                    // The deployment's own model wins; Main's per-run model (a
+                    // project's own, named only when Main's deployment setting
+                    // is empty) applies when the worker has none.
+                    self.image_generation_model
+                        .as_deref()
+                        .or(profile.image_generation_model()),
                     Arc::new(super::attachments::ClaimAttachmentBucket::new(
                         Arc::clone(&self.platform),
                         Arc::clone(runtime_context),
@@ -1724,55 +1731,13 @@ impl OrdinaryNativeAgentAssembler {
         None
     }
 
-    /// A second binding of the agent's model, with no instruction and no
-    /// tools, for the step-back prompts: the agent's own binding captures
-    /// its final answer, which a tool's model call must not touch. The
-    /// binder holds only what the binding needs, so it can run after
-    /// assembly, inside the tool call.
     fn stepback_model_binder(
         &self,
         profile: &super::assembly::OrdinaryNoToolProfile,
         context: &Arc<ClaimScopedEliteaContext>,
         budget: &ModelCallBudget,
     ) -> StepbackBinder {
-        let budget = budget.clone();
-        let facade = Arc::clone(&self.model_facade);
-        let context = Arc::clone(context);
-        let adapter = match profile.model_provider() {
-            OrdinaryModelProvider::OpenAiChat => ModelAdapterKind::OpenAiCompatible,
-            OrdinaryModelProvider::NativeAnthropic => ModelAdapterKind::Anthropic,
-        };
-        let model_project_id = profile.model_project_id();
-        let model_name = profile.model_name().to_owned();
-        let context_budget = profile.context_budget();
-        let max_tokens = profile.max_tokens();
-        let temperature = profile.temperature();
-        Box::new(move || {
-            let invocation = ModelInvocation {
-                response_schema: None,
-                allow_text_continuation: false,
-                context_budget,
-                model_name: model_name.clone(),
-                system_instruction: String::new(),
-                max_tokens,
-                reasoning_effort: None,
-                reasoning: None,
-                temperature,
-                // Single use, enforced by the facade; never the agent's turns.
-                max_model_turns: 1,
-                run_caps: None,
-                preamble: None,
-            };
-            let bound: Result<BoundModelFacade, ModelFacadeError> =
-                facade.bind(adapter, context.as_ref(), model_project_id, invocation);
-            let chat = bound?.admitted_chat();
-            Ok(StepbackBinding {
-                model: chat.model,
-                model_name: model_name.clone(),
-                config: chat.config,
-                budget: Some(budget.clone()),
-            })
-        })
+        toolkit_model_binder(&self.model_facade, profile, context, budget)
     }
 
     fn bind_model(
@@ -2132,6 +2097,11 @@ pub(super) fn snapshot_carries_office_family(snapshot: &AdmittedToolSnapshot<'_>
 /// host carries (`extra_tools::create_new_bucket`).
 pub(super) const ARTIFACT_CREATE_NEW_BUCKET: &str = "create_new_bucket";
 
+/// `read_file` fetches the bytes of a file Main's text read refuses (an
+/// image, a PDF or an Office document) through the same host (#4229), so a
+/// selection that serves it builds the host too.
+pub(super) const ARTIFACT_READ_FILE: &str = "read_file";
+
 /// [`snapshot_carries_office_family`] without the `artifact` family, whose one
 /// host-backed tool a pipeline lends only where a node can call it.
 pub(super) fn snapshot_carries_office_family_besides_artifact(
@@ -2148,7 +2118,7 @@ pub(super) fn snapshot_carries_office_family_besides_artifact(
 /// Office families and `imagegen` always do; `sharepoint` only when its
 /// selected tools include one that reads a document or an artifact, so a
 /// `get_lists`-only toolkit redeems nothing; `artifact` only when it serves
-/// `create_new_bucket` (#3375).
+/// `create_new_bucket` (#3375) or `read_file` (#4229).
 pub(crate) fn toolkit_needs_office_host(
     tool_type: &str,
     settings: Option<&serde_json::Map<String, serde_json::Value>>,
@@ -2178,13 +2148,68 @@ pub(crate) fn toolkit_needs_office_host(
                     || selected
                         .iter()
                         .filter_map(serde_json::Value::as_str)
-                        .any(|name| name.trim() == ARTIFACT_CREATE_NEW_BUCKET)
+                        .any(|name| {
+                            let name = name.trim();
+                            name == ARTIFACT_CREATE_NEW_BUCKET || name == ARTIFACT_READ_FILE
+                        })
             }),
         // Review round 3: every family whose build serves file-store tools
         // only with the host (the tracker attachment tools, carrier's
         // reports), so the agent turn builds what discovery lists.
         family => elitea_agent_runtime::toolkits::toolkit_needs_file_store(family, settings),
     }
+}
+
+/// A second binding of the agent's model, with no instruction and no
+/// tools, for the step-back prompts: the agent's own binding captures
+/// its final answer, which a tool's model call must not touch. The
+/// binder holds only what the binding needs, so it can run after
+/// assembly, inside the tool call. A pipeline's toolkit nodes use the
+/// pipeline version's own model the same way (#4241).
+pub(super) fn toolkit_model_binder(
+    facade: &Arc<ModelFacade>,
+    profile: &super::assembly::OrdinaryNoToolProfile,
+    context: &Arc<ClaimScopedEliteaContext>,
+    budget: &ModelCallBudget,
+) -> StepbackBinder {
+    let budget = budget.clone();
+    let facade = Arc::clone(facade);
+    let context = Arc::clone(context);
+    let adapter = match profile.model_provider() {
+        OrdinaryModelProvider::OpenAiChat => ModelAdapterKind::OpenAiCompatible,
+        OrdinaryModelProvider::NativeAnthropic => ModelAdapterKind::Anthropic,
+    };
+    let model_project_id = profile.model_project_id();
+    let model_name = profile.model_name().to_owned();
+    let context_budget = profile.context_budget();
+    let max_tokens = profile.max_tokens();
+    let temperature = profile.temperature();
+    Box::new(move || {
+        let invocation = ModelInvocation {
+            response_schema: None,
+            allow_text_continuation: false,
+            context_budget,
+            model_name: model_name.clone(),
+            system_instruction: String::new(),
+            max_tokens,
+            reasoning_effort: None,
+            reasoning: None,
+            temperature,
+            // Single use, enforced by the facade; never the agent's turns.
+            max_model_turns: 1,
+            run_caps: None,
+            preamble: None,
+        };
+        let bound: Result<BoundModelFacade, ModelFacadeError> =
+            facade.bind(adapter, context.as_ref(), model_project_id, invocation);
+        let chat = bound?.admitted_chat();
+        Ok(StepbackBinding {
+            model: chat.model,
+            model_name: model_name.clone(),
+            config: chat.config,
+            budget: Some(budget.clone()),
+        })
+    })
 }
 
 /// Whether any configured I1 indexing toolkit in the snapshot carries Main's
@@ -2492,10 +2517,12 @@ mod office_host_need_tests {
         // An empty or absent selection serves every tool, this one included.
         assert!(carries(&json!([artifact(Some(&[]))])));
         assert!(carries(&json!([artifact(None)])));
-        // A selection without it redeems nothing.
+        // `read_file` fetches image, PDF and Office bytes through the same
+        // host (#4229), so it needs the host on its own.
+        assert!(carries(&json!([artifact(Some(&["read_file"]))])));
+        // A selection with neither redeems nothing.
         assert!(!carries(&json!([artifact(Some(&[
             "list_files",
-            "read_file",
             "create_file",
             "delete_file"
         ]))])));

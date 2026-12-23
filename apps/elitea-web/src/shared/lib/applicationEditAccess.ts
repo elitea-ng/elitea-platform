@@ -5,17 +5,6 @@ import type { Permission } from '@/shared/api/generated/model';
 
 import { PERMISSIONS } from './permissions';
 
-/**
- * Whether the caller may edit an agent or a pipeline in the editors that read
- * this module (the agent editor and the pipeline editor): not when it is
- * published, otherwise when they hold `application.update`. It replaces two
- * private copies of the same rule. A pure refactor: no behaviour changed.
- * Other surfaces (`features/chat-input`) still carry their own permission check.
- */
-export function canEditApplication(isPublished: boolean, hasEditPermission: boolean): boolean {
-  return !isPublished && hasEditPermission;
-}
-
 /** `settled` is false until the permission list answered (or failed), so a caller can tell "not yet known" from "no". */
 export function useApplicationPermissionState(
   projectId: string | undefined,
@@ -64,10 +53,15 @@ export interface EditorPageAccess {
  * stays editable, as it was before this gate, and the server still refuses a
  * write the caller may not make.
  */
-export function useEditorPageAccess(projectId: string | undefined, isPublicView: boolean): EditorPageAccess {
+export function useEditorPageAccess(
+  projectId: string | undefined,
+  isPublicView: boolean,
+  /** The server has said which project is public (`usePublicProjectStatus`); until then nothing is writable. */
+  publicKnown = true,
+): EditorPageAccess {
   const update = useApplicationPermissionState(projectId, PERMISSIONS.applications.update);
   const deniedByAnswer = update.settled && !update.failed && !update.allowed;
   const isReadOnly = isPublicView || deniedByAnswer;
-  const isPending = !isPublicView && projectId !== undefined && !update.settled;
-  return { isPublicView, isReadOnly, settled: isPublicView || update.settled, isPending, writesOff: isReadOnly || isPending };
+  const isPending = !isPublicView && projectId !== undefined && (!update.settled || !publicKnown);
+  return { isPublicView, isReadOnly, settled: isPublicView || (update.settled && publicKnown), isPending, writesOff: isReadOnly || isPending };
 }

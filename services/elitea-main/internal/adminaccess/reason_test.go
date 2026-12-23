@@ -65,9 +65,19 @@ var decisionSixFirstList = []decisionItem{
 	// or critical_in_client on.
 	{"turn writes or the client apply of critical plans on in agentic administration", adminaccess.DangerCritical, []string{
 		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen_critical"}},
+	// ADR-0039 Amendment 2 (A2.6): the confirmation of a mode change is
+	// critical, because it may lower the mode.
+	{"confirm a change of the credential governance mode", adminaccess.DangerCritical, []string{
+		"POST /api/v2/admin/credential_governance/changes/{id}:confirm"}},
 	// dangerous
+	{"propose, decline or cancel a change of the credential governance mode", adminaccess.DangerDangerous, []string{
+		"POST /api/v2/admin/credential_governance/changes", "POST /api/v2/admin/credential_governance/changes/{id}:decline",
+		"POST /api/v2/admin/credential_governance/changes/{id}:cancel"}},
 	{"turn another agentic administration setting on or raise a limit", adminaccess.DangerDangerous, []string{
 		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen"}},
+	// ADR-0064 Amendment 2, A2.11: the coding_clients section.
+	{"turn a coding client sign-in on, change the project MCP issuer or lengthen a lifetime", adminaccess.DangerDangerous, []string{
+		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} coding_clients:widen"}},
 	{"suspend or delete a user", adminaccess.DangerDangerous, []string{
 		"PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend", users + " delete"}},
 	{"revoke a SCIM client", adminaccess.DangerDangerous, []string{

@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.142"
+  x-elitea-client-contract: "1.149"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -1954,6 +1954,20 @@ components:
             (ADR-0038 decision 5). A subset, not an addition. 0 for a provider
             that reports none and for a call logged before shared migration
             0225.
+        cache_read_tokens:
+          type: integer
+          format: int64
+          example: 96
+          description: >
+            The part of prompt_tokens the provider read from its cache. A
+            subset, not an addition. Client contract 1.144.
+        cache_write_tokens:
+          type: integer
+          format: int64
+          example: 32
+          description: >
+            The part of prompt_tokens the provider wrote to its cache. A
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2019,6 +2033,20 @@ components:
             (ADR-0038 decision 5). A subset, not an addition. 0 for a provider
             that reports none and for a call logged before shared migration
             0225.
+        cache_read_tokens:
+          type: integer
+          format: int64
+          example: 96
+          description: >
+            The part of prompt_tokens the provider read from its cache. A
+            subset, not an addition. Client contract 1.144.
+        cache_write_tokens:
+          type: integer
+          format: int64
+          example: 32
+          description: >
+            The part of prompt_tokens the provider wrote to its cache. A
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2056,7 +2084,12 @@ components:
           description: >
             What the gateway billed for tool_calls, an exact decimal. Billed,
             not estimated. ABSENT when there was no tool call.
-      description: One (provider, model) inside a run.
+        settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
+      description: >
+        One (provider, model) inside a run. `settlement` is the billed cost of
+        the row and only an evaluation run has it (client contract 1.144).
+        Both names are empty on the row of an evaluation run's calls that
+        resolved no model.
 
     AnalyticsRunUser:
       type: object
@@ -2085,6 +2118,20 @@ components:
             (ADR-0038 decision 5). A subset, not an addition. 0 for a provider
             that reports none and for a call logged before shared migration
             0225.
+        cache_read_tokens:
+          type: integer
+          format: int64
+          example: 96
+          description: >
+            The part of prompt_tokens the provider read from its cache. A
+            subset, not an addition. Client contract 1.144.
+        cache_write_tokens:
+          type: integer
+          format: int64
+          example: 32
+          description: >
+            The part of prompt_tokens the provider wrote to its cache. A
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2122,6 +2169,7 @@ components:
           description: >
             What the gateway billed for tool_calls, an exact decimal. Billed,
             not estimated. ABSENT when there was no tool call.
+        settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
       description: One caller inside a run.
 
     AnalyticsAutomatedActivity:
@@ -2159,6 +2207,20 @@ components:
             (ADR-0038 decision 5). A subset, not an addition. 0 for a provider
             that reports none and for a call logged before shared migration
             0225.
+        cache_read_tokens:
+          type: integer
+          format: int64
+          example: 96
+          description: >
+            The part of prompt_tokens the provider read from its cache. A
+            subset, not an addition. Client contract 1.144.
+        cache_write_tokens:
+          type: integer
+          format: int64
+          example: 32
+          description: >
+            The part of prompt_tokens the provider wrote to its cache. A
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2244,6 +2306,77 @@ components:
           items: { $ref: '#/components/schemas/ToolAnalytics' }
       description: One runtime execution's analytics. Source internal/domain/analytics/runs.go.
 
+    AnalyticsEvaluationSettlement:
+      type: object
+      required: [state, expected_calls, billed_calls]
+      properties:
+        state:
+          type: string
+          description: >
+            A registered code. `evaluation.cost_settling`: the run has not
+            ended, or the usage ledger does not hold every model call yet.
+            `evaluation.cost_settled`: every model call is billed.
+            `evaluation.cost_unknown`: the billed cost cannot be determined,
+            `reason` says why. A client reads any other value as unknown.
+        reason:
+          type: string
+          description: >
+            Present with `evaluation.cost_unknown`:
+            `evaluation.cost_unpriced` (a model call has no catalogue price or
+            no token count), `evaluation.cost_rows_missing` (a call was still
+            not in the ledger 15 minutes after the run ended),
+            `evaluation.cost_calls_missing` (the run's steps used tokens in a
+            call the request log does not hold) or
+            `evaluation.cost_ledger_unavailable`.
+        billed_nano_usd:
+          type: integer
+          format: int64
+          description: >
+            What the gateway billed for the model calls, in billionths of a US
+            dollar. Present only when `state` is `evaluation.cost_settled`: a
+            missing ledger row is never a cost of zero.
+        expected_calls:
+          type: integer
+          format: int64
+          description: Model calls that must have a ledger row.
+        billed_calls:
+          type: integer
+          format: int64
+          description: Model calls that have their ledger row.
+      description: >
+        The billed cost of one scope of an evaluation run (issue 4142), read
+        from the usage ledger and computed on every read. Metered tool
+        operations are not part of it. Source
+        internal/domain/analytics/eval_settlement.go. Client contract 1.143.
+
+    AnalyticsEvaluationAgent:
+      type: object
+      required: [models, llm_calls, tool_calls, prompt_tokens, completion_tokens, total_tokens]
+      properties:
+        agent_depth:
+          type: integer
+          description: >
+            0 for the run's own agent, 1 for its sub-agent, and so on. Absent
+            on the row of the model calls that no recorded step names.
+        agent_name:
+          type: string
+          description: The sub-agent's name. Absent for the run's own agent.
+        models:
+          type: array
+          items: { type: string }
+        llm_calls: { type: integer, format: int64 }
+        tool_calls: { type: integer, format: int64 }
+        prompt_tokens: { type: integer, format: int64 }
+        completion_tokens: { type: integer, format: int64 }
+        total_tokens: { type: integer, format: int64 }
+        billed_nano_usd:
+          type: integer
+          format: int64
+          description: Present only when the `agent_settlement` of the case is settled.
+      description: >
+        One agent's part of a case's agent usage (issue 4163). Client contract
+        1.143.
+
     AnalyticsEvaluationCase:
       type: object
       required: [case_id, agent, judge]
@@ -2251,6 +2384,16 @@ components:
         case_id: { type: string }
         agent: { $ref: '#/components/schemas/AnalyticsUsageFigures' }
         judge: { $ref: '#/components/schemas/AnalyticsUsageFigures' }
+        agent_settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
+        judge_settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
+        by_agent:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsEvaluationAgent' }
+          description: >
+            `agent` split by the agent that made each call; the rows add up to
+            it. Absent when the run's steps do not name their agent (a worker
+            from before client contract 1.143, or a run of one model call per
+            case).
       description: One case of an evaluation run, the agent turn and the judge calls apart.
 
     AnalyticsEvaluationRun:
@@ -2273,6 +2416,9 @@ components:
         totals: { $ref: '#/components/schemas/AnalyticsUsageFigures' }
         agent: { $ref: '#/components/schemas/AnalyticsUsageFigures' }
         judge: { $ref: '#/components/schemas/AnalyticsUsageFigures' }
+        settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
+        agent_settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
+        judge_settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
         by_case:
           type: array
           items: { $ref: '#/components/schemas/AnalyticsEvaluationCase' }
@@ -2285,14 +2431,91 @@ components:
         by_model:
           type: array
           items: { $ref: '#/components/schemas/AnalyticsRunModel' }
+          description: >
+            Every call of the run by model, the calls that resolved no model
+            included, so the rows add up to `totals` and their `settlement` to
+            the run's.
+        by_user:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsRunUser' }
+          description: >
+            Every call of the run by the person it was made for, so the rows
+            add up to `totals`. `user_id` is empty on the row of the calls that
+            name no person. Client contract 1.144.
         by_error_code:
           type: array
           items: { $ref: '#/components/schemas/AnalyticsErrorCodeCount' }
+        step_coverage: { $ref: '#/components/schemas/AnalyticsEvaluationStepCoverage' }
+        tools:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsEvaluationTool' }
+          description: >
+            The tool calls of the case runs, from their recorded steps. Absent
+            when there was none: read `step_coverage` first. It does not come
+            from the request log, so it can be present when `available` is
+            false. Client contract 1.144.
+        health:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsEvaluationEvent' }
+          description: One row per kind of work the run did. Client contract 1.144.
       description: >
         One evaluation run's analytics. `agent` and `judge` read the same row
         set as `totals` (inference routes, inside the run's lifetime), so they
         add up to it. Source internal/domain/analytics/runs.go.
 
+
+    AnalyticsEvaluationStepCoverage:
+      type: object
+      required: [case_runs, recorded_runs]
+      properties:
+        case_runs:
+          type: integer
+          format: int64
+          description: The agent runs that answered the cases.
+        recorded_runs:
+          type: integer
+          format: int64
+          description: How many of them have recorded steps.
+      description: >
+        How much of an evaluation run `tools` and `health` cover. Fewer
+        recorded runs than case runs means steps that were not recorded or whose
+        retention time is over, not runs without tools. The object is absent for
+        a run that answered its cases without the agent runtime. Client contract
+        1.144.
+
+    AnalyticsEvaluationTool:
+      type: object
+      required: [tool_name, calls, users, errors, avg_duration_ms]
+      properties:
+        tool_name: { type: string }
+        toolkit_id: { type: string }
+        toolkit_name: { type: string }
+        calls: { type: integer, format: int64 }
+        users:
+          type: integer
+          format: int64
+          description: The number of people the calls were made for.
+        errors: { type: integer, format: int64 }
+        avg_duration_ms: { type: number }
+      description: One tool of an evaluation run. Client contract 1.144.
+
+    AnalyticsEvaluationEvent:
+      type: object
+      required: [event_type, total, errors, error_rate, avg_duration_ms]
+      properties:
+        event_type:
+          type: string
+          description: >
+            `agent_model_call` or `judge_model_call`, counted in the gateway
+            request log, or `tool_call`, `retrieval` or `delegation`, counted in
+            the recorded steps. A client shows any other value as it is.
+        total: { type: integer, format: int64 }
+        errors: { type: integer, format: int64 }
+        error_rate:
+          type: number
+          description: A percentage with one decimal.
+        avg_duration_ms: { type: number }
+      description: One kind of work of an evaluation run. Client contract 1.144.
     AnalyticsEstimateEvaluation:
       type: object
       required: [evaluation_dimension_available]
@@ -4764,6 +4987,153 @@ components:
           type: string
           description: For a tool or a credential, the key of the toolkit it belongs to.
 
+    CredentialGovernanceChange:
+      type: object
+      description: >
+        Client contract 1.149. One change of the credential governance runtime mode: a
+        request from the console, or the boot change a deployment variable made. The
+        change note is shown here and is never in a security audit event, which holds
+        only its SHA-256.
+      required: [id, seq, to_mode, to_revision_id, note, proposed_by, source, state, proposed_at]
+      properties:
+        id: { type: string, description: "The change id (uuid)." }
+        seq: { type: integer, format: int64, description: "Position in the history; the first row is 1." }
+        from_mode: { type: string, description: "`off`, `audit` or `enforce`. Absent on the first row of a deployment." }
+        to_mode: { type: string, description: "`off`, `audit` or `enforce`." }
+        from_revision_id: { type: string }
+        to_revision_id: { type: string }
+        note: { type: string, description: "The change note, 10 to 1000 characters." }
+        proposed_by: { type: string, description: "The user id that proposed the change, or `system:` for a boot change." }
+        confirmed_by: { type: string, description: "The second person. Absent for a boot change, a cancel, an expiry and Off to Audit only." }
+        source: { type: string, description: "`console` or `boot`." }
+        state: { type: string, description: "`pending`, `applied`, `declined`, `cancelled` or `expired`." }
+        preflight_summary: { type: string }
+        acknowledged_would_deny_count: { type: integer, format: int64 }
+        audit_chain_position: { type: integer, format: int64, description: "The position of the decision's event in the platform audit chain." }
+        proposed_at: { type: string, format: date-time }
+        decided_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, description: "A request expires 24 hours after it was proposed." }
+
+    CredentialGovernanceState:
+      type: object
+      description: Client contract 1.149. The runtime mode of credential governance.
+      required: [mode, stored, version, locked, ignored_environment]
+      properties:
+        mode:
+          type: string
+          description: "The effective mode: `off`, `audit` or `enforce`. A mode that is not stored or cannot be read is `enforce`."
+        stored: { type: boolean }
+        policy_revision_id: { type: string, description: "The revision of the stored state. A revision changes at restart only." }
+        version: { type: integer, format: int64 }
+        last_change_id: { type: string }
+        locked: { type: boolean, description: "True when the deployment refuses a change through the API." }
+        ignored_environment:
+          type: array
+          description: Names of the boot variables a stored mode makes inert. Never their values.
+          items: { type: string }
+        pending:
+          $ref: "#/components/schemas/CredentialGovernanceChange"
+        governed_runs_in_flight: { type: integer, format: int64 }
+        would_deny_recent: { type: integer, format: int64, description: "Would-deny groups seen in the last 7 days." }
+
+    CredentialGovernanceCheck:
+      type: object
+      required: [id, status, blocking]
+      properties:
+        id: { type: string, description: "A check id. A client shows an id it does not know." }
+        status: { type: string, description: "`pass`, `fail`, `warning` or `info`." }
+        blocking: { type: boolean }
+        count: { type: integer, format: int64 }
+        detail: { type: string, description: "A fixed code that says why the check did not pass." }
+
+    CredentialGovernancePreflight:
+      type: object
+      description: >
+        Client contract 1.149. The checks of a move to a target mode. A rise is
+        blocked while a blocking check fails. A move down is never blocked.
+      required: [from_mode, target_mode, blocked, checks, would_deny_count, acknowledgement_required, generated_at]
+      properties:
+        from_mode: { type: string }
+        target_mode: { type: string }
+        blocked: { type: boolean }
+        checks:
+          type: array
+          items: { $ref: "#/components/schemas/CredentialGovernanceCheck" }
+        would_deny_count: { type: integer, format: int64 }
+        acknowledgement_required: { type: boolean, description: "True for a rise to `enforce` while would-deny groups exist: send `acknowledged_would_deny_count` with the change." }
+        generated_at: { type: string, format: date-time }
+
+    CredentialGovernanceChangeRequest:
+      type: object
+      required: [target_mode, note]
+      properties:
+        target_mode: { type: string, description: "`off`, `audit` or `enforce`." }
+        note: { type: string, description: "10 to 1000 characters." }
+        acknowledged_would_deny_count:
+          type: integer
+          format: int64
+          description: The would-deny count the preflight showed. Required for a rise to `enforce` while it is above zero.
+
+    CredentialGovernanceConfirmRequest:
+      type: object
+      properties:
+        acknowledged_would_deny_count: { type: integer, format: int64 }
+
+    CredentialGovernanceProposed:
+      type: object
+      required: [change, preflight]
+      properties:
+        change: { $ref: "#/components/schemas/CredentialGovernanceChange" }
+        preflight: { $ref: "#/components/schemas/CredentialGovernancePreflight" }
+
+    CredentialGovernanceChangeList:
+      type: object
+      required: [changes, total, limit, offset]
+      properties:
+        changes:
+          type: array
+          items: { $ref: "#/components/schemas/CredentialGovernanceChange" }
+        total: { type: integer, format: int64 }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    CredentialGovernanceWouldDeny:
+      type: object
+      description: One thing Enforce would have refused, seen at an Audit only admission.
+      required: [project_id, application_version_id, reasons, first_seen, last_seen, occurrences]
+      properties:
+        project_id: { type: integer, format: int64 }
+        application_version_id: { type: integer, format: int64 }
+        toolkit_id: { type: integer, format: int64 }
+        reasons:
+          type: array
+          items: { type: string }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        occurrences: { type: integer, format: int64 }
+        last_execution_id: { type: string }
+
+    CredentialGovernanceWouldDenyList:
+      type: object
+      required: [would_deny, total, reason_count, limit, offset]
+      properties:
+        would_deny:
+          type: array
+          items: { $ref: "#/components/schemas/CredentialGovernanceWouldDeny" }
+        total: { type: integer, format: int64 }
+        reason_count:
+          type: object
+          description: Rows per reason across the whole filter.
+          additionalProperties: { type: integer, format: int64 }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    AgentDefinitionDigest:
+      type: object
+      required: [digest]
+      properties:
+        digest: { type: string, description: "The SHA-256 of the version's definition, as a binding pins it." }
+
     DelegationGrant:
       type: object
       description: >
@@ -4871,6 +5241,21 @@ components:
           description: The state of that change request.
         drift:
           $ref: "#/components/schemas/DelegationDrift"
+        second_approver_required:
+          type: boolean
+          description: >
+            Client contract 1.149. True when approving this grant needs a person other
+            than its proposer: the platform setting `require_second_approver` was on
+            when the grant was proposed, or is on now for a grant not yet approved.
+            Always false for a governed grant, whose change request has its own
+            maker-checker. The server refuses the proposer's approval whatever a
+            client shows.
+        approve_blocked_reason:
+          type: string
+          description: >
+            Client contract 1.149. Set for the signed-in person when they may not
+            approve this grant, so a client shows Approve disabled with the reason.
+            `second_approver_required`: they proposed it. Absent when they may.
 
     DelegationDrift:
       type: object
@@ -11829,6 +12214,269 @@ components:
           items: { $ref: '#/components/schemas/ReleaseGate' }
       description: >
         NOTE(W2): internal/api/v2/releasegates/handler.go, Handler.ListGates.
+
+    MonitoringRefusal:
+      type: object
+      required: [error, code, message]
+      properties:
+        error: { type: string, description: 'The code again: some clients read error only.' }
+        code:
+          type: string
+          enum: [monitoring.cap_reached, monitoring.agent_not_found, monitoring.disabled_by_platform, monitoring.session_required,
+            monitoring.run_in_progress, monitoring.run_too_soon, monitoring.consent_missing, monitoring.platform_disabled]
+        message: { type: string }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, writeCode.
+      example:
+        error: monitoring.cap_reached
+        code: monitoring.cap_reached
+        message: The project already watches the most agents it may watch.
+
+    MonitoringRunStarted:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [accepted] }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/runs.go, RunStarted.
+      example:
+        status: accepted
+
+    MonitoringTurnFigure:
+      type: object
+      required: [id, label, status, score, dimension_scores, has_text]
+      properties:
+        id: { type: integer, format: int64 }
+        label: { type: string, description: 'User 1: local to the run, with no stored mapping to a person.' }
+        status: { type: string, enum: [ok, error, skipped] }
+        reason: { type: string, description: 'A fixed reason code for error and skipped.' }
+        score: { type: number, nullable: true }
+        dimension_scores: { type: object, additionalProperties: { type: number } }
+        has_text: { type: boolean, description: 'True while a masked reading is kept; it has its own route and permission.' }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/runs.go, TurnFigure.
+      example:
+        id: 31
+        label: User 1
+        status: ok
+        score: 81
+        dimension_scores: { '4': 81 }
+        has_text: true
+
+    MonitoringRunFigures:
+      type: object
+      required: [id, mode, trigger, status, headline, judged_turns, sampled_turns, finished_at, created_at, turns]
+      properties:
+        id: { type: integer, format: int64 }
+        mode: { type: string, enum: [live, history, hybrid] }
+        trigger: { type: string, enum: [on_demand, scheduled] }
+        status: { type: string, enum: [running, finished, errored, cancelled] }
+        outcome: { type: string, enum: [passed, warning, failed] }
+        headline: { type: number, nullable: true }
+        judged_turns: { type: integer }
+        sampled_turns: { type: integer }
+        fallback: { type: string, enum: [live] }
+        reason: { type: string }
+        error_code: { type: string }
+        finished_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        turns: { type: array, items: { $ref: '#/components/schemas/MonitoringTurnFigure' } }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/runs.go, RunFigures.
+      example:
+        id: 9
+        mode: history
+        trigger: scheduled
+        status: finished
+        outcome: passed
+        headline: 81
+        judged_turns: 1
+        sampled_turns: 1
+        finished_at: '2026-12-22T10:00:00Z'
+        created_at: '2026-12-22T09:58:00Z'
+        turns: []
+
+    MonitoringTurnReading:
+      type: object
+      required: [id, run_id, rationale]
+      properties:
+        id: { type: integer, format: int64 }
+        run_id: { type: integer, format: int64 }
+        rationale: { type: string, description: 'The masked reading, at most 1000 characters.' }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/runs.go, TurnReading.
+      example:
+        id: 31
+        run_id: 9
+        rationale: The answer was on topic and in the agent's role.
+
+    MonitoringCaps:
+      type: object
+      required: [lookback_days, max_turns_per_agent, max_turns_per_conversation, max_user_share_percent, min_turns,
+        max_judged_turns_per_project_per_day, max_watched_agents, reevaluate_days]
+      properties:
+        lookback_days: { type: integer }
+        max_turns_per_agent: { type: integer }
+        max_turns_per_conversation: { type: integer }
+        max_user_share_percent: { type: integer }
+        min_turns: { type: integer }
+        max_judged_turns_per_project_per_day: { type: integer }
+        max_watched_agents: { type: integer, maximum: 25 }
+        reevaluate_days: { type: integer }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, Caps. The sampling
+        caps in force (ADR-0040 A1.5), the platform values.
+      example:
+        lookback_days: 30
+        max_turns_per_agent: 50
+        max_turns_per_conversation: 3
+        max_user_share_percent: 25
+        min_turns: 3
+        max_judged_turns_per_project_per_day: 500
+        max_watched_agents: 25
+        reevaluate_days: 1
+
+    MonitoringConsent:
+      type: object
+      required: [state, active, decided_at]
+      properties:
+        state: { type: string, enum: [granted, revoked, none], description: 'none: the project never decided.' }
+        active:
+          type: boolean
+          description: >
+            True only when a read of a chat turn would be allowed now: the
+            platform setting is on and the consent was granted after it was last
+            turned on.
+        inactive_reason: { type: string, enum: [consent_missing, platform_disabled], description: Why active is false. }
+        decided_at: { type: string, format: date-time, nullable: true }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, Consent.
+      example:
+        state: granted
+        active: true
+        decided_at: '2026-12-22T09:00:00Z'
+
+    MonitoringTrendPoint:
+      type: object
+      required: [run_id, mode, score, finished_at]
+      properties:
+        run_id: { type: integer, format: int64 }
+        mode: { type: string, enum: [live, history, hybrid] }
+        score: { type: number, minimum: 0, maximum: 100 }
+        finished_at: { type: string, format: date-time }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, TrendPoint.
+      example: { run_id: 9, mode: history, score: 82.5, finished_at: '2026-12-22T09:00:00Z' }
+
+    MonitoringAgent:
+      type: object
+      required: [application_id, name, mode, status, score, trend, last_run_id, last_run_at, judged_turns, updated_at]
+      properties:
+        application_id: { type: integer, format: int64 }
+        name: { type: string, description: The agent's name in this project. }
+        mode: { type: string, enum: [live, history, hybrid] }
+        status: { type: string, enum: [passed, warning, failed, not_evaluated] }
+        reason:
+          type: string
+          description: >
+            For not_evaluated, a code of the closed list (consent_missing,
+            platform_disabled, history_too_thin, daily_cap, no_live_source,
+            actor_lost_access, never_run); for a scored Hybrid run that took
+            the Live path, why.
+        fallback: { type: string, enum: [live], description: The last scored run took the Live path. }
+        score: { type: number, nullable: true, minimum: 0, maximum: 100, description: The headline score of the last scored run. }
+        trend:
+          type: array
+          maxItems: 10
+          description: Scores of the last finished runs, oldest first.
+          items: { $ref: '#/components/schemas/MonitoringTrendPoint' }
+        last_run_id: { type: integer, format: int64, nullable: true }
+        last_run_status: { type: string, enum: [running, finished, errored, cancelled] }
+        last_run_mode: { type: string, enum: [live, history, hybrid] }
+        last_run_at: { type: string, format: date-time, nullable: true }
+        judged_turns: { type: integer, description: 'Turns the last run judged ("History, 3 turns").' }
+        updated_at: { type: string, format: date-time }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, Agent. Figures and
+        codes only: no field carries the text of a chat.
+      example:
+        application_id: 5
+        name: Capital cities
+        mode: history
+        status: passed
+        score: 82.5
+        trend: [{ run_id: 9, mode: history, score: 82.5, finished_at: '2026-12-22T09:00:00Z' }]
+        last_run_id: 9
+        last_run_status: finished
+        last_run_mode: history
+        last_run_at: '2026-12-22T09:00:00Z'
+        judged_turns: 12
+        updated_at: '2026-12-20T09:00:00Z'
+
+    MonitoringNotice:
+      type: object
+      required: [chat_history_scored]
+      properties:
+        chat_history_scored:
+          type: boolean
+          description: True while answers in the project's chats may be scored.
+          example: false
+    MonitoringOverview:
+      type: object
+      required: [platform_enabled, consent, caps, watched_limit, can_manage, can_consent, agents]
+      properties:
+        platform_enabled: { type: boolean, description: The platform setting that lets a project agree. Off by default. }
+        consent: { $ref: '#/components/schemas/MonitoringConsent' }
+        caps: { $ref: '#/components/schemas/MonitoringCaps' }
+        watched_limit: { type: integer, maximum: 25, description: The most agents the project can watch. }
+        can_manage: { type: boolean }
+        can_consent: { type: boolean }
+        agents:
+          type: array
+          items: { $ref: '#/components/schemas/MonitoringAgent' }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, Overview.
+      example:
+        platform_enabled: true
+        consent: { state: granted, active: true, decided_at: '2026-12-22T09:00:00Z' }
+        caps: { lookback_days: 30, max_turns_per_agent: 50, max_turns_per_conversation: 3, max_user_share_percent: 25, min_turns: 3, max_judged_turns_per_project_per_day: 500, max_watched_agents: 25, reevaluate_days: 1 }
+        watched_limit: 25
+        can_manage: true
+        can_consent: true
+        agents: []
+
+    MonitoringAgentRequest:
+      type: object
+      required: [mode]
+      additionalProperties: false
+      properties:
+        mode: { type: string, enum: [live, history, hybrid] }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, AgentRequest.
+      example: { mode: live }
+
+    MonitoringConsentRequest:
+      type: object
+      required: [granted]
+      additionalProperties: false
+      properties:
+        granted: { type: boolean }
+        note: { type: string, maxLength: 500, description: 'Optional. Stored with the decision and never put in the audit event.' }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, ConsentRequest.
+      example: { granted: true }
+
+    MonitoringConsentResult:
+      type: object
+      required: [platform_enabled, consent]
+      properties:
+        platform_enabled: { type: boolean }
+        consent: { $ref: '#/components/schemas/MonitoringConsent' }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, PutConsent.
+      example:
+        platform_enabled: true
+        consent: { state: revoked, active: false, inactive_reason: consent_missing, decided_at: '2026-12-22T10:00:00Z' }
 
     ReleaseGateRefusal:
       type: object
@@ -27400,7 +28048,7 @@ components:
             caller holds no administration permission.
           items:
             type: string
-            enum: [access_read, access_review_export, audit_trail_view, break_glass_approve, break_glass_manage, break_glass_request, break_glass_review, descriptor_activate, entitlements_export, guardrails_manage, legal_hold_manage, llm_policy_manage, mcp_catalogue_manage, microsoft_apps_manage, native_clients_manage, operations_manage, project_create, project_delete, projects_edit, retention_manage, role_create, role_delete, role_permissions_edit, role_permissions_view, role_rename, runs_evidence_read, safety_suspend, schedules_edit, secrets_create, secrets_delete, secrets_edit, secrets_reveal, security_export_manage, security_signals_manage, security_signals_reidentify, security_signals_review, toolkit_type_manage, users_manage]
+            enum: [access_read, access_review_export, audit_trail_view, break_glass_approve, break_glass_manage, break_glass_request, break_glass_review, credential_governance_mode_approve, credential_governance_mode_manage, descriptor_activate, entitlements_export, guardrails_manage, legal_hold_manage, llm_policy_manage, mcp_catalogue_manage, microsoft_apps_manage, native_clients_manage, operations_manage, project_create, project_delete, projects_edit, retention_manage, role_create, role_delete, role_permissions_edit, role_permissions_view, role_rename, runs_evidence_read, safety_suspend, schedules_edit, secrets_create, secrets_delete, secrets_edit, secrets_reveal, security_export_manage, security_signals_manage, security_signals_reidentify, security_signals_review, toolkit_type_manage, users_manage]
         roles:
           type: array
           description: The caller's administration roles, built-in roles first.
@@ -28085,9 +28733,13 @@ components:
           type: string
           description: >-
             invalid_request, invalid_client, invalid_grant,
-            unsupported_grant_type, temporarily_unavailable or not_found.
+            unsupported_grant_type, invalid_target, access_denied,
+            temporarily_unavailable or not_found.
         error_description:
           type: string
+        code:
+          type: string
+          description: The registered fault code of an invalid_target or access_denied refusal. Absent on the others.
     NativeTokenRequest:
       type: object
       description: >-
@@ -28104,6 +28756,22 @@ components:
         code_verifier: { type: string, description: 'The PKCE verifier, 43 to 128 unreserved characters (authorization_code grant).' }
         refresh_token: { type: string, description: The current refresh token (refresh_token grant). }
         client_version: { type: string, description: "The client's version, recorded on the device (refresh_token grant)." }
+        resource:
+          type: string
+          description: >-
+            RFC 8707. Required from a client of the kind `mcp`, on both
+            grants: the audience the person approved, which is one of the
+            three resources of this deployment, `{origin}/mcp/admin`,
+            `{origin}/app/{project}/mcp` (the numeric project id) and
+            `{origin}/llm`. It is compared in its canonical form (scheme and
+            host in lower case, no default port, no trailing slash, unreserved
+            characters unescaped), so a trailing slash or a different case of
+            the host names the same resource. A URI with a dot segment, an
+            escaped separator, a query, a fragment or user information names
+            none. A refresh keeps the resource of its session: it cannot move
+            to another resource or project. A client of the kind `app` must
+            not send it. Any other value, or one that is not the approved one,
+            is invalid_target.
     NativeTokenResponse:
       type: object
       description: >-
@@ -28117,10 +28785,12 @@ components:
         refresh_token: { type: string, description: 'Opaque refresh token, prefix elnrt_; rotated on every use.' }
         refresh_token_expires_in: { type: integer, format: int64, description: Seconds of idle time before the device must sign in again. }
         device_id: { type: string, description: The device session (refresh-token family) id. }
+        scope: { type: string, description: 'The granted scopes, separated by spaces. Only for a client of the kind `mcp`, whose response has no client_policy.' }
         client_policy:
           description: >-
             The full native client policy, with `min_client_version` resolved
-            for this client. Present on every token response; absent only if
+            for this client. Present on every token response of an `app`
+            client; absent only if
             the policy could not be read since this server started, in which
             case the client keeps the policy it last received.
           allOf:
@@ -28493,7 +29163,7 @@ components:
       description: >-
         One native device session (refresh-token family). NOTE(W2):
         internal/api/nativeauth/devices.go:36 (`UserDevice`).
-      required: [id, client_id, client_name, device_name, platform, client_version, created_at, last_seen_at, revoked_at, revoke_reason, current]
+      required: [id, client_id, client_name, device_name, platform, client_version, created_at, last_seen_at, revoked_at, revoke_reason, current, resource, default_project_id, default_project_name]
       properties:
         id: { type: string, format: uuid }
         client_id: { type: string }
@@ -28509,8 +29179,31 @@ components:
           nullable: true
           description: >-
             signed_out, user, admin, refresh_reuse, code_replay,
-            user_deactivated, client_disabled, client_removed or expired.
+            user_deactivated, client_disabled, client_removed, expired or
+            setting_off (the endpoint of an `mcp` session was turned off).
         current: { type: boolean, description: The device whose token authenticated this request. }
+        resource:
+          type: string
+          nullable: true
+          description: >-
+            Client contract 1.148. The endpoint an `mcp` sign-in is for (the
+            administration endpoint, a project's MCP server, or the model
+            endpoint), as the address it was signed in for. Null for an
+            application session.
+        default_project_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: >-
+            Client contract 1.148. The project a model endpoint sign-in bills.
+            Null for every other session.
+        default_project_name:
+          type: string
+          nullable: true
+          description: >-
+            Client contract 1.148. The name of that project, given only to a
+            viewer who belongs to it. Null when there is no default project or
+            the viewer is not a member: the id is then all a client has.
     NativeDeviceList:
       type: object
       description: NOTE(W2) internal/api/nativeauth/devices.go:108.
@@ -29849,9 +30542,74 @@ components:
           description: >
             `true` keeps the case in the dataset but out of every new run. A
             run start freezes the active case ids into its snapshot.
+        expected_path:
+          allOf: [{ $ref: '#/components/schemas/EvalExpectedPath' }]
+          nullable: true
+          description: The expected tool path of the case, or `null` for none.
         created_at: { type: string }
         updated_at: { type: string }
       required: [id, dataset_id, input, variables, expected_output, source_type, order_index, excluded]
+
+    EvalExpectedPath:
+      type: object
+      description: >
+        The path a case expects the agent to take, judged by the platform's own
+        code (never by a model) on EVERY step of the case, and only in a run that
+        executes the agent (`runtime_plane`). A broken rule is named in the
+        result. Every part is optional; a case with none has no rules.
+      properties:
+        required_calls:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/EvalExpectedCall' }
+          description: Tools the agent must call at least once, each optionally with arguments.
+        forbidden_tools:
+          type: array
+          maxItems: 50
+          items: { type: string, maxLength: 128 }
+          description: Tool names the agent must not call.
+        max_tool_calls:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000
+          description: The most tool calls (tools, retrievals and delegations) the case may make.
+        match:
+          type: string
+          enum: [superset, in_order, exact]
+          description: >
+            How `required_calls` is compared with the calls made. `superset`
+            (the default when absent): every one was made, in any order, among
+            any others. `in_order`: they were made in the order listed, with
+            others allowed between. `exact`: the calls made are these, in this
+            order, and no other. The last two need a required call.
+        allowed_repeats:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000
+          description: >
+            How many times the case may repeat a call it already made (the same
+            tool with the same arguments, retries included).
+      additionalProperties: false
+
+    EvalExpectedCall:
+      type: object
+      properties:
+        tool: { type: string, maxLength: 128 }
+        arguments:
+          type: object
+          additionalProperties: true
+          x-elitea-passthrough: >-
+            NOTE(W2): argument names and the values the author requires, an
+            arbitrary JSON object the path check compares as a subset with the
+            masked arguments of a call (internal/api/v2/evaluation/path_check.go:50,
+            ExpectedCall.Arguments).
+          description: >
+            Names and values the call must carry (a subset of its arguments). A
+            value hidden by masking cannot match.
+      required: [tool]
+      additionalProperties: false
 
     EvalDatasetWriteRequest:
       type: object
@@ -29885,6 +30643,10 @@ components:
           description: >
             Absent keeps the stored flag, so a text edit does not include an
             excluded case again. A new case is active unless this is `true`.
+        expected_path:
+          allOf: [{ $ref: '#/components/schemas/EvalExpectedPath' }]
+          nullable: true
+          description: Absent keeps the stored rules; `null` removes them.
       required: [input]
       additionalProperties: false
 
@@ -30013,6 +30775,10 @@ components:
             (internal/api/v2/evaluation/dataset.go:116, Variables map[string]any).
         expected_output: { type: string, nullable: true }
         excluded: { type: boolean }
+        expected_path:
+          allOf: [{ $ref: '#/components/schemas/EvalExpectedPath' }]
+          nullable: true
+          description: Absent keeps the stored rules; `null` removes them.
       additionalProperties: false
 
     EvalRunSnapshotDimension:
@@ -30042,9 +30808,10 @@ components:
         dimension_id: { type: string }
         engine:
           type: string
-          enum: [ai, human, code]
+          enum: [ai, human, code, path]
           description: >
-            `ai` for a dimension the AI judge scores, `human` for one only a
+            `ai` for a dimension the AI judge scores, `path` for the built-in
+            expected-path check (platform code, no model), `human` for one only a
             reviewer can score (its results wait as `pending_human`). Stored
             rather than implied, so a binding is distinguishable from the ones
             before it instead of every historical row claiming the newest
@@ -30064,6 +30831,9 @@ components:
             properties:
               id: { type: string }
               order_index: { type: integer }
+              expected_path:
+                allOf: [{ $ref: '#/components/schemas/EvalExpectedPath' }]
+                description: The case's rules as they were when the run started.
         dimensions:
           type: object
           additionalProperties: { $ref: '#/components/schemas/EvalRunSnapshotDimension' }
@@ -30075,6 +30845,20 @@ components:
         suite_id:
           type: string
           description: The suite the limits came from. The run never reads the suite again.
+        suite_overrides:
+          type: object
+          description: >
+            What the suite changed for this run, frozen at start: the dimensions
+            whose weight or target it overrode and the cases it left out. Absent
+            when the run used no suite or the suite changed neither. The run's
+            bindings and cases already carry the result.
+          properties:
+            dimensions:
+              type: array
+              items: { type: string }
+            excluded_cases:
+              type: array
+              items: { type: string }
         execution_note:
           type: string
           description: >
@@ -30133,7 +30917,8 @@ components:
           nullable: true
           description: >
             Whether a case's stored evidence keeps the tool outputs of its
-            steps. Absent or null reads as true.
+            steps and, since client contract 1.143, their masked inputs. Absent
+            or null reads as true.
 
     EvalRun:
       type: object
@@ -30159,7 +30944,14 @@ components:
             what it did not, and so a later runtime-plane run is distinguishable
             from these rather than silently re-labelling them. `runtime_plane`
             runs each case as a real agent run on the worker; its results carry
-            the run's steps in `evidence.trajectory`.
+            the run's steps in `evidence.trajectory`. Since client contract
+            1.143 a step there can name its agent (`agent_depth`, `agent`) and
+            the step that started it (`parent_seq`), and a tool step can hold
+            its masked arguments (`input`), under the same setting and the same
+            permission as its `output`. `evidence.final_answer_ms` is the
+            duration of the last model step of the run's own agent; it is absent
+            when it is unknown. A step or a case without these keys was run
+            before they were recorded.
         snapshot: { $ref: '#/components/schemas/EvalRunSnapshot' }
         progress:
           type: object
@@ -30196,8 +30988,60 @@ components:
         created_at: { type: string }
         started_at: { type: string }
         finished_at: { type: string }
+        summary: { $ref: '#/components/schemas/EvalRunSummary' }
       required: [id, dataset_id, status, execution_mode, progress, headline_score]
 
+    EvalRunSummary:
+      type: object
+      required: [verdict, reasons, cases, met_all_targets, missed, errors, unscored, no_targets, targets, targets_missed]
+      properties:
+        verdict:
+          type: string
+          description: >
+            A registered code. `evaluation.verdict_failed`: the headline score
+            is below 50. `evaluation.verdict_warning`: it is not, but a target
+            was missed or some of the evidence is missing.
+            `evaluation.verdict_passed`: neither. `evaluation.verdict_none`: the
+            run has not ended or nothing was scored. A client reads any other
+            value as no verdict.
+        reasons:
+          type: array
+          items: { type: string }
+          description: >
+            Registered `evaluation.verdict_reason_*` codes, the most important
+            first. Empty for a run that passed against its targets.
+        cases:
+          type: integer
+          description: >
+            The cases of the run. Each is in exactly one of the five groups
+            that follow.
+        met_all_targets:
+          type: integer
+          description: Fully scored cases that met every target.
+        missed:
+          type: integer
+          description: Cases that missed at least one target.
+        errors:
+          type: integer
+          description: Other cases with a result that ended with an error.
+        unscored:
+          type: integer
+          description: Other cases with a result that is absent, skipped or waiting for a person.
+        no_targets:
+          type: integer
+          description: Fully scored cases of a run with no target.
+        targets:
+          type: integer
+          description: Dimensions of the run with a target.
+        targets_missed:
+          type: integer
+          description: Dimensions whose target at least one case missed.
+      description: >
+        The verdict of a run and its counts (issue 4145). The server computes
+        it on every read, from the frozen snapshot and the stored results. The
+        list and the single read carry it; the answer to a start or a cancel
+        does not. Source internal/api/v2/evaluation/summary.go. Client contract
+        1.144.
     EvalRunList:
       type: object
       properties:
@@ -30334,7 +31178,18 @@ components:
           nullable: true
           description: >
             Whether a case's stored evidence keeps the tool outputs of its
-            steps. Absent or null reads as true.
+            steps and, since client contract 1.143, their masked inputs. Absent
+            or null reads as true.
+        dimension_overrides:
+          $ref: '#/components/schemas/EvalSuiteDimensionOverrides'
+        excluded_case_ids:
+          type: array
+          maxItems: 200
+          items: { type: string }
+          description: >
+            Cases left out of runs of THIS suite only. The dataset's own
+            `excluded` flag is separate and keeps meaning "out of every run".
+            An id of a dataset the run does not use is ignored.
         created_at: { type: string }
         updated_at: { type: string }
       required: [id, name, on_run_limit]
@@ -30420,6 +31275,24 @@ components:
           type: boolean
           description: Absent means true.
 
+    EvalSuiteDimensionOverrides:
+      type: object
+      description: >
+        Weight and target of a dimension for runs of this suite only, keyed by
+        the dimension id. The library row and every other suite keep their own
+        values; an absent field inherits the library value. A run copies the
+        result into its snapshot at start.
+      additionalProperties:
+        type: object
+        properties:
+          weight: { type: number, description: 'Greater than 0 and at most 1000.' }
+          target: { type: number, nullable: true }
+          target_operator: { type: string, enum: ['>=', '>', '<=', '<', '=='], nullable: true }
+        additionalProperties: false
+      x-elitea-passthrough: >-
+        NOTE(W2): keyed by library dimension id, an open set of string keys
+        (internal/api/v2/evaluation/suite_scoring.go:40, DimensionOverrides).
+
     EvalSuiteList:
       type: object
       properties:
@@ -30472,7 +31345,18 @@ components:
           nullable: true
           description: >
             Whether a case's stored evidence keeps the tool outputs of its
-            steps. Absent or null reads as true.
+            steps and, since client contract 1.143, their masked inputs. Absent
+            or null reads as true.
+        dimension_overrides:
+          $ref: '#/components/schemas/EvalSuiteDimensionOverrides'
+        excluded_case_ids:
+          type: array
+          maxItems: 200
+          items: { type: string }
+          description: >
+            Cases left out of runs of THIS suite only. The dataset's own
+            `excluded` flag is separate and keeps meaning "out of every run".
+            An id of a dataset the run does not use is ignored.
       required: [name]
       additionalProperties: false
 
@@ -31645,27 +32529,46 @@ paths:
         `redirect_uri`, or a missing or malformed `state` answers an HTML
         error page and NEVER redirects. Every later error redirects with
         `error`, `error_description`, `state` and `iss`.
-        `scope`, `nonce` and `prompt` are ignored; `prompt=login` and
+        `nonce` and `prompt` are ignored; `prompt=login` and
         `max_age` are not supported. Answers 404 while no native client is
         registered. NOTE(W2): internal/api/nativeauth/authorize.go:36.
+
+        A client of the kind `mcp` (an agent client, not an application) signs
+        in for one protected resource: `resource` is required, `scope` names
+        the permissions it asks for, and `device_name` and `platform` are
+        optional. The person chooses the permissions and the session name on
+        the page. A client of the kind `app` sends `device_name` and
+        `platform`; it is refused with `invalid_target` when it sends
+        `resource`, and with `invalid_scope` when it asks for a permission of a
+        protected resource. Any other `scope` of an `app` client is ignored.
       tags: [auth, client]
       security: []
       parameters:
         - { name: response_type, in: query, required: true, schema: { type: string }, description: Must be `code`. }
-        - { name: client_id, in: query, required: true, schema: { type: string } }
+        - name: client_id
+          in: query
+          required: true
+          description: >-
+            The registered client id. An `mcp` client can send the https URL of
+            its client ID metadata document when an administrator registered
+            that URL.
+          schema: { type: string }
         - name: redirect_uri
           in: query
           required: true
           description: >-
             One of the client's registered URIs: byte-for-byte for a
-            private-use scheme; for a loopback URI any port is accepted.
+            private-use scheme or an https URI; for a loopback URI any port is
+            accepted.
           schema: { type: string }
         - { name: code_challenge, in: query, required: true, schema: { type: string }, description: 'BASE64URL(SHA256(code_verifier)), 43 characters.' }
         - { name: code_challenge_method, in: query, required: true, schema: { type: string }, description: Must be `S256`; plain is refused. }
         - { name: state, in: query, required: true, schema: { type: string }, description: 1 to 512 printable ASCII characters. }
-        - { name: device_name, in: query, required: true, schema: { type: string }, description: "1 to 64 bytes, shown to the user as the app's claim." }
-        - { name: platform, in: query, required: true, schema: { type: string }, description: 'One of: ios, android, macos, windows, linux, other.' }
+        - { name: device_name, in: query, required: false, schema: { type: string }, description: "1 to 64 bytes, shown to the user as the app's claim. Required for an `app` client." }
+        - { name: platform, in: query, required: false, schema: { type: string }, description: 'One of: ios, android, macos, windows, linux, other. Required for an `app` client.' }
         - { name: client_version, in: query, required: false, schema: { type: string }, description: 'Up to 32 characters of letters, digits and . + -' }
+        - { name: resource, in: query, required: false, schema: { type: string }, description: 'RFC 8707: the address of the protected resource, one of `{origin}/mcp/admin`, `{origin}/app/{project}/mcp` and `{origin}/llm`, compared in its canonical form. Anything else is invalid_target. Required for an `mcp` client, refused from an `app` client.' }
+        - { name: scope, in: query, required: false, schema: { type: string }, description: 'Space-separated permissions an `mcp` client asks for. The person decides what is granted.' }
       responses:
         '302':
           description: To the sign-in flow, or an error redirect to the app.
@@ -31720,7 +32623,12 @@ paths:
         `client_version` is used when the header is absent and it parses).
         Below the minimum for `client_id` the endpoint answers 426 BEFORE the
         code or refresh token is consumed, so the same credential works once
-        the app is updated. Every 200 carries the full `client_policy`.
+        the app is updated. Every 200 of an `app` client carries the full
+        `client_policy`.
+
+        A client of the kind `mcp` (ADR-0064) sends `resource` on both grants
+        and gets `scope` back. A refusal of the audience or of the person does
+        not consume the code or the refresh token.
         NOTE(W2): internal/api/nativeauth/token.go:47.
       tags: [auth, client]
       security: []
@@ -31740,7 +32648,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/NativeTokenResponse'
         '400':
-          description: invalid_request (including an X-Client-Version that does not parse), unsupported_grant_type or invalid_grant.
+          description: invalid_request (including an X-Client-Version that does not parse), unsupported_grant_type, invalid_grant or invalid_target.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NativeOAuthError'
+        '403':
+          description: 'access_denied: an `mcp` client may not act for this person now (an active elevation, or the reserved break-glass account).'
           content:
             application/json:
               schema:
@@ -32400,6 +33314,15 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
+        - name: search
+          in: query
+          required: false
+          schema: { type: string, maxLength: 100 }
+          description: >
+            Narrows the list to the members whose email address or name contains
+            the text, ignoring case. The total counts only the matches. The text
+            is trimmed, and a text longer than 100 characters is cut at 100.
+            Absent or blank: every member.
       responses:
         '200':
           description: User listing
@@ -38767,6 +39690,343 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /admin/credential_governance:
+    get:
+      operationId: getCredentialGovernance
+      summary: The runtime mode of credential governance
+      description: >
+        Client contract 1.149. Gated on `models.credential_governance.mode.manage` or
+        `models.credential_governance.mode.approve` in administration mode. Mounted only
+        when the enterprise credential governance flag is on.
+      tags: [admin]
+      responses:
+        '200':
+          description: The mode, the revision, the lock and the waiting change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceState' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/preflight:
+    get:
+      operationId: getCredentialGovernancePreflight
+      summary: The checks of a move to a target mode
+      description: Client contract 1.149. Same gate as the state.
+      tags: [admin]
+      parameters:
+        - name: target_mode
+          in: query
+          required: true
+          schema: { type: string, enum: [off, audit, enforce] }
+      responses:
+        '200':
+          description: The checks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernancePreflight' }
+        '400':
+          description: The target mode is not one of the three.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/changes:
+    get:
+      operationId: listCredentialGovernanceChanges
+      summary: The history of the mode, newest first
+      description: Client contract 1.149. Same gate as the state.
+      tags: [admin]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: A page of the history, with its total
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceChangeList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+    post:
+      operationId: proposeCredentialGovernanceChange
+      summary: Propose a change of the mode
+      description: >
+        Client contract 1.149. Gated on `models.credential_governance.mode.manage`. Needs
+        a signed-in console session: a personal access token and an administration MCP
+        session are refused. Off to Audit only is applied at once. Every other move waits
+        up to 24 hours for a second person with `models.credential_governance.mode.approve`.
+        Refused when the deployment locks the mode, when a preflight check blocks a rise,
+        when a rise to `enforce` does not acknowledge the would-deny count, when another
+        change is waiting, and when the target is the current mode.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
+        - $ref: '#/components/parameters/EliteaReason'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredentialGovernanceChangeRequest' }
+      responses:
+        '201':
+          description: The recorded change, and the preflight it was checked with
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceProposed' }
+        '400': { $ref: '#/components/responses/ReasonInvalid' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The change is refused by a rule of the mode; the body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/changes/{id}:confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: confirmCredentialGovernanceChange
+      summary: Confirm a waiting change of the mode
+      description: >
+        Client contract 1.149. Gated on `models.credential_governance.mode.approve`, from a
+        person other than the proposer. The preflight runs again; a blocking check that
+        changed since the proposal refuses the change. Needs a signed-in console session.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
+        - $ref: '#/components/parameters/EliteaReason'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredentialGovernanceConfirmRequest' }
+      responses:
+        '200':
+          description: The applied change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceChange' }
+        '400': { $ref: '#/components/responses/ReasonInvalid' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The change is refused by a rule of the mode; the body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/changes/{id}:decline:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: declineCredentialGovernanceChange
+      summary: Decline a waiting change of the mode
+      description: Client contract 1.149. Gated on `models.credential_governance.mode.approve`, from a person other than the proposer.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
+        - $ref: '#/components/parameters/EliteaReason'
+      responses:
+        '200':
+          description: The declined change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceChange' }
+        '400': { $ref: '#/components/responses/ReasonInvalid' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The change is refused by a rule of the mode; the body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/changes/{id}:cancel:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: cancelCredentialGovernanceChange
+      summary: Cancel a waiting change of the mode
+      description: Client contract 1.149. Gated on `models.credential_governance.mode.manage`. Only the proposer may cancel.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
+        - $ref: '#/components/parameters/EliteaReason'
+      responses:
+        '200':
+          description: The cancelled change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceChange' }
+        '400': { $ref: '#/components/responses/ReasonInvalid' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The change is refused by a rule of the mode; the body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/would_deny:
+    get:
+      operationId: listCredentialGovernanceWouldDeny
+      summary: What Enforce would have refused, seen in Audit only
+      description: >
+        Client contract 1.149. Same gate as the state. One row per project, agent version,
+        toolkit and set of reasons. The default window is the last 7 days. An empty list is
+        a necessary signal, not a proof: the evaluation covers the checks made at admission
+        and not those made per call.
+      tags: [admin]
+      parameters:
+        - name: reason
+          in: query
+          schema: { type: string }
+        - name: project_id
+          in: query
+          schema: { type: integer, format: int64, minimum: 1 }
+        - name: since
+          in: query
+          schema: { type: string, format: date-time }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: A page of rows, with the total and the rows per reason
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceWouldDenyList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/agent_identities/definition_digest:
+    get:
+      operationId: getAgentDefinitionDigest
+      summary: The definition digest of an agent version
+      description: >
+        Client contract 1.149. The digest a binding pins, for a version that has no
+        identity yet, so an operator does not type it. Same gate as listing identities.
+      tags: [admin]
+      parameters:
+        - { name: project_id, in: query, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: application_id, in: query, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: version_id, in: query, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '200':
+          description: The digest
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentDefinitionDigest' }
+        '400':
+          description: A parameter is missing or not a positive integer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such version in that project, or credential governance is off.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /admin/mandates:
     get:
       operationId: listMandates
@@ -43980,6 +45240,32 @@ paths:
             client before 1.10 reads: an archived conversation is an `access_lost` tombstone (with the archive
             time as `deleted_at`) and not a row, and an unarchived conversation is a row again. These tombstones
             count against the rows' `limit`.
+        - name: trigger
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [chat_message, schedule, webhook]
+          description: >
+            Client contract 1.147, the run history's trigger filter. How the run was started:
+            `chat_message` (a person sent a message, the Test chat included), `schedule` (a pipeline
+            schedule fired) or `webhook` (an inbound trigger fired). A value that is none of the three
+            answers 400. Together with `entity_name` and `entity_meta_id` the filter also finds the runs
+            a schedule or a webhook started for that entity: those conversations name their pipeline in
+            their participant, not in `meta.single_participant`. `total` counts only the matches. Part of
+            a delta list's identity, like `source`.
+        - name: version_id
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]{0,17}$'
+          description: >
+            Client contract 1.147, the run history's version filter: only the conversations of that saved
+            version of the entity (the version a Test context was made on, or the version a schedule or a
+            webhook pinned, or the version the conversation's participant runs). A value that is not a
+            positive whole number answers 400. `total` counts only the matches. Part of a delta list's
+            identity, like `source`.
         - name: limit
           in: query
           required: false
@@ -58641,6 +59927,332 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /projects/{project_id}/agent_monitoring:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getAgentMonitoring
+      summary: Read the project's agent monitoring
+      description: >
+        The Monitoring tab of a project (ADR-0040 Amendment 1): the watched
+        agents with status, score, trend, reason, mode and last run, the
+        project's consent to score agents from chat history, and the caps in
+        force. The answer holds figures, codes and the names of the project's
+        own agents; it has no field that can carry the text of a chat. Requires
+        `models.applications.evaluation.monitoring.read` (project admin and
+        editor). `can_manage` and `can_consent` say what the caller may change.
+        A consent or platform setting that cannot be read is shown as not active.
+      tags: [applications]
+      responses:
+        '200':
+          description: The monitoring of the project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringOverview' }
+        '400':
+          description: A bad project id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+
+  /projects/{project_id}/agent_monitoring/notice:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getMonitoringNotice
+      summary: Whether the chat must say that answers may be scored
+      description: >
+        One boolean for the chat screen (ADR-0040 Amendment 1): true while the
+        project's consent to score agents from chat history is in force, so the
+        chat shows a one-line notice. The answer says nothing about agents, runs
+        or the person who decided. Requires `models.chat.conversations.list`,
+        the permission to read chats of the project, so a viewer is told too.
+        When the consent cannot be read, the answer is an error, never `false`.
+      tags: [applications]
+      responses:
+        '200':
+          description: Whether chat history of the project may be scored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringNotice' }
+        '400':
+          description: A bad project id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+
+  /projects/{project_id}/agent_monitoring/agents/{application_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    put:
+      operationId: putMonitoredAgent
+      summary: Watch an agent, or change the mode of a watched agent
+      description: >
+        Adds the agent to the project's watch list in the given mode, or
+        changes the mode of an agent already on it. The cap is checked in the
+        same transaction that adds the agent, under a project lock: with
+        the cap reached the add answers 409 `monitoring.cap_reached`, also for
+        two adds at the same time. Changing the mode of a watched agent is not
+        an add. Requires `models.applications.evaluation.monitoring.manage`
+        (project admin only).
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MonitoringAgentRequest' }
+      responses:
+        '200':
+          description: The agent was already watched; its mode is saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringAgent' }
+        '201':
+          description: The agent is now watched
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringAgent' }
+        '400':
+          description: A bad id, an unknown mode or an unknown field
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: (code monitoring.agent_not_found) The agent is not an agent of this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '409':
+          description: (code monitoring.cap_reached) The project already watches the most agents it may
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+    delete:
+      operationId: deleteMonitoredAgent
+      summary: Stop watching an agent
+      description: >
+        Takes the agent off the watch list. Its past runs and scores stay.
+        Requires `models.applications.evaluation.monitoring.manage`.
+      tags: [applications]
+      responses:
+        '204': { description: The agent is no longer watched }
+        '400':
+          description: A bad id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: (code monitoring.agent_not_found) The agent is not on the watch list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+
+  /projects/{project_id}/agent_monitoring/agents/{application_id}/runs:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    post:
+      operationId: runMonitoredAgentNow
+      summary: Run the monitoring of a watched agent now
+      description: >
+        Accepts one monitoring run of a watched agent for the person who calls,
+        who is the run's actor and is charged for the judge calls. The answer is
+        202 at once and the run goes on in the background; the list shows it
+        (status, last run, reason). It goes through the same scheduler as the
+        routine: a History or Hybrid agent reads no chat unless the platform
+        setting is on and the project's consent was granted after it, a Hybrid
+        agent that cannot read history falls to the Live run, and the caps
+        apply. An agent that has a run in progress answers 409
+        `monitoring.run_in_progress`; a Run now within five minutes of any run
+        of the agent, whatever its mode or trigger, answers 429
+        `monitoring.run_too_soon`, the interval the database keeps for every
+        server. Requires `models.applications.evaluation.monitoring.manage`
+        (project admin only).
+      tags: [applications]
+      responses:
+        '202':
+          description: The run was accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRunStarted' }
+        '400':
+          description: A bad id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: (code monitoring.agent_not_found) The agent is not on the watch list, or the caller may not open it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '409':
+          description: (code monitoring.run_in_progress) The agent already has a run in progress
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '429':
+          description: (code monitoring.run_too_soon) The agent was run less than five minutes ago
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '503': { description: 'Monitoring runs are not available on this server' }
+
+  /projects/{project_id}/agent_monitoring/agents/{application_id}/runs/{run_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: run_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      operationId: getMonitoringRun
+      summary: Read one monitoring run as figures
+      description: >
+        The run and the figures of its judged turns: labels (`User 1`, local to
+        the run), status, score, the score of each dimension, and whether a
+        masked reading is still kept. It has no field that can carry a word of
+        a chat. Requires `models.applications.evaluation.monitoring.read`
+        (project admin and editor).
+      tags: [applications]
+      responses:
+        '200':
+          description: The run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRunFigures' }
+        '400':
+          description: A bad id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: (code monitoring.agent_not_found) The agent is not on the list, or the run is not one of its runs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+
+  /projects/{project_id}/agent_monitoring/agents/{application_id}/runs/{run_id}/turns/{turn_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: run_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: turn_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      operationId: getMonitoringTurn
+      summary: Read the masked reading of one judged turn
+      description: >
+        The masked text kept for one judged turn. It is for the evidence
+        permission alone, `models.applications.evaluation.monitoring.analyze`
+        (project admin only); an editor reads the figures and no turn. The text
+        stops being served the moment the project's consent is withdrawn or the
+        platform setting is turned off, before it is erased. Each view is one
+        security audit event (`monitoring.turn.viewed`, the viewer, the run and
+        the conversation, never the text), and a view whose event cannot be
+        written serves nothing.
+      tags: [applications]
+      responses:
+        '200':
+          description: The masked reading
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringTurnReading' }
+        '400':
+          description: A bad id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: (code monitoring.agent_not_found) No such turn of this agent, or its text is erased
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '409':
+          description: (code monitoring.consent_missing or monitoring.platform_disabled) The project's consent no longer allows reading
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '503': { description: 'The evidence recorder is not available, so no text is served' }
+
+  /projects/{project_id}/agent_monitoring/consent:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    put:
+      operationId: putMonitoringConsent
+      summary: Grant or withdraw the project's consent to score agents from chat history
+      description: >
+        Appends one consent decision (the record is append-only; asking for
+        the state the project is already in changes nothing). Granting needs the
+        platform setting `agent_monitoring.chat_history_enabled` to be on, else
+        409 `monitoring.disabled_by_platform`; withdrawing is always allowed and
+        stops every read of a chat turn at the next read. Each decision is one
+        security audit event; the optional note is stored with the decision and
+        never put in the event. Only a signed-in browser session may call it:
+        an API token or an MCP client is refused with 403
+        `monitoring.session_required`. Requires
+        `models.applications.evaluation.monitoring.consent` (project admin only).
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MonitoringConsentRequest' }
+      responses:
+        '200':
+          description: The consent as it now stands
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringConsentResult' }
+        '400':
+          description: A malformed body or a note over 500 characters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: Not allowed, or (code monitoring.session_required) the caller is not a browser session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: (code monitoring.disabled_by_platform) The platform setting is off, so the project cannot agree
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+
   /projects/{project_id}/credential_references/{id}:probe:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -63983,7 +65595,25 @@ paths:
         removed). It is empty only when the composition root wired no worker
         name — the honest "this deployment did not say" answer, not a guessed
         default.
+
+        Client contract 1.147: the optional `project_id` makes the answer
+        about one project of the caller. The deployment's image model is one
+        way to run the `image_generation` tool; a project can have an image
+        model of its own (added to the project, or a shared one the project is
+        granted), and with `project_id` the tool reads available when the
+        deployment has a model or that project has one, the same model the
+        project's Image Generation default names. Nothing else in the answer
+        depends on the project. The project must be one the caller belongs to
+        (the same gate as the project's model list): another project answers
+        403, never its models. Without `project_id` the answer is the
+        deployment's, as before.
       tags: [toolkits]
+      parameters:
+        - name: project_id
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+          description: The project the answer is for. A malformed value answers 400.
       responses:
         '200':
           description: This deployment's worker and its capability gaps
@@ -63991,7 +65621,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RuntimeCapabilities'
+        '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
 
   /elitea_core/toolkits/prompt_lib/{project_id}:
     parameters:

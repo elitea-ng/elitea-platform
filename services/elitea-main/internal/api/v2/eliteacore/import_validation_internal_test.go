@@ -75,3 +75,32 @@ func TestValidateImportedMetaChecksNotes(t *testing.T) {
 		})
 	}
 }
+
+// #4078: -1 is Auto, the value every editor save stores, so a file exported
+// after a save imports. Any other negative number is still refused.
+func TestValidateImportedLLMSettingsMaxTokens(t *testing.T) {
+	for name, tc := range map[string]struct {
+		value any
+		ok    bool
+	}{
+		"auto":           {float64(-1), true},
+		"a limit":        {float64(4096), true},
+		"null":           {nil, true},
+		"other negative": {float64(-2), false},
+		"fraction":       {1.5, false},
+		"text":           {"-1", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			failure := validateImportedLLMSettings("llm_settings", map[string]any{"max_tokens": tc.value})
+			if tc.ok && failure != nil {
+				t.Fatalf("refused %v: %v", tc.value, failure)
+			}
+			if !tc.ok && (failure == nil || failure.field != "llm_settings.max_tokens") {
+				t.Fatalf("accepted %v (failure %v)", tc.value, failure)
+			}
+		})
+	}
+	if failure := validateImportedLLMSettings("llm_settings", map[string]any{"temperature": float64(-1)}); failure == nil {
+		t.Fatal("-1 is Auto for max_tokens only; a temperature of -1 was accepted")
+	}
+}

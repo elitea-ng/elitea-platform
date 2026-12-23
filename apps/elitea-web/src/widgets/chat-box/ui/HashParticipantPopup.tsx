@@ -7,8 +7,14 @@
  * empty state when nothing matches. A pick attaches the entity through the
  * same handler the "+" menu uses, so an agent that is already attached becomes
  * the active participant instead of a duplicate.
+ *
+ * Keys (issue 3931): the first match is highlighted, the arrows move the
+ * highlight and Enter picks it, as in the list of the chat's own agents. The
+ * composer's key handler closes the picker on Escape. While the matches load,
+ * Enter does nothing, so the half-typed name is not sent, but only for
+ * `ENTER_HOLD_MS`: a search that never answers must not trap the composer.
  */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
@@ -17,9 +23,10 @@ import { useParticipants } from '@/entities/participant';
 import type { ParticipantEntityItem } from '@/entities/participant';
 import { NewParticipantList } from '@/features/chat-recommendations';
 import { t } from '@/shared/i18n';
+import { useListKeyboardPick } from '@/shared/lib/hooks/useListKeyboardPick';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 /** Mirrors `useChatBoxState`'s env read; the public project only scopes toolkits, which this picker never lists. */
-const PUBLIC_PROJECT_ID = (import.meta.env['VITE_PUBLIC_PROJECT_ID'] as string | undefined) || '0';
 
 /** The card's own wire literal for an agent/pipeline row (`NewParticipantCard`'s `APPLICATIONS_TYPE`). */
 const CARD_APPLICATIONS_TYPE = 'applications';
@@ -67,6 +74,20 @@ function toCard(selection: HashParticipantSelection): Readonly<Record<string, un
   };
 }
 
+/** How long Enter waits for the matches of one query before it sends as usual. */
+const ENTER_HOLD_MS = 3_000;
+
+/** Whether Enter still waits for the matches of this query: they load, and not for too long. */
+function useEnterHold(query: string, isPending: boolean): boolean {
+  const [expiredQuery, setExpiredQuery] = useState<string>();
+  useEffect(() => {
+    if (!isPending) return;
+    const timer = setTimeout(() => setExpiredQuery(query), ENTER_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [query, isPending]);
+  return isPending && expiredQuery !== query;
+}
+
 export interface HashParticipantPopupProps {
   /** The picker query including its leading "#". */
   readonly query: string;
@@ -77,9 +98,10 @@ export interface HashParticipantPopupProps {
 
 export function HashParticipantPopup({ query, projectId, onSelect, onClose }: HashParticipantPopupProps): ReactNode {
   const search = query.startsWith('#') ? query.slice(1) : query;
+  const publicProjectId = usePublicProjectId();
   const { participants, isLoading, isFetching } = useParticipants({
     projectId,
-    publicProjectId: PUBLIC_PROJECT_ID,
+    publicProjectId,
     canListPublicAgents: false,
     projectFilter: 'teamProject',
     query: search,
@@ -94,6 +116,24 @@ export function HashParticipantPopup({ query, projectId, onSelect, onClose }: Ha
     [participants, projectId],
   );
   const cards = useMemo(() => selections.map(toCard), [selections]);
+
+  // Issue 4079: a name can hold a space, so the picker stays open after one. A query with a space that no agent
+  // matches is ordinary text ("issue #12 is fixed"), so the picker closes and leaves the message alone.
+  const isOrdinaryText = /\s/u.test(search) && !isLoading && !isFetching && cards.length === 0;
+  useEffect(() => {
+    if (isOrdinaryText) onClose();
+  }, [isOrdinaryText, onClose]);
+
+  const keys = useMemo(() => selections.map((selection) => `${selection.participantType}_${selection.id}`), [selections]);
+  const onPick = useCallback(
+    (index: number) => {
+      const selection = selections[index];
+      if (selection) onSelect(selection);
+    },
+    [selections, onSelect],
+  );
+  const holdEnter = useEnterHold(query, cards.length === 0 && (isLoading || isFetching));
+  const { activeIndex, listRef } = useListKeyboardPick({ keys, query, onPick, holdEnter });
 
   const onSelectCard = useCallback(
     (card: unknown) => {
@@ -114,6 +154,8 @@ export function HashParticipantPopup({ query, projectId, onSelect, onClose }: Ha
         isFetching={isFetching}
         onSelectParticipant={onSelectCard}
         onClose={onClose}
+        activeIndex={activeIndex}
+        listRef={listRef}
       />
     </Box>
   );

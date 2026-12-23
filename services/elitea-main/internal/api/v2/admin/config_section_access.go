@@ -31,6 +31,7 @@ import (
 	"sync"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -168,11 +169,16 @@ func (s configSection) levelFor(held []string) string {
 }
 
 // RequireConfigurationAccess is the route gate of the three Configuration
-// routes: any narrow section name. It fails closed when no
-// resolver is wired.
+// routes: any narrow section name. Like every administration-mode gate it
+// refuses a native device session (ADR-0059 decision 7), and it fails closed
+// when no resolver is wired.
 func (h *Handler) RequireConfigurationAccess(next http.Handler) http.Handler {
 	admitted := configurationRoutePermissions()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if principal, known := auth.UserFromContext(r.Context()); known && apimw.AdministrationGatesRefuse(principal) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "access_denied"})
+			return
+		}
 		held, ok := h.administrationSet(r)
 		if !ok || !slices.ContainsFunc(admitted, func(name string) bool { return slices.Contains(held, name) }) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "access_denied"})

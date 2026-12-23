@@ -96,7 +96,8 @@
  * written to end. Every other symbol here has at least one live external
  * importer, so grouping was the only move that did not cost reach.
  */
-import { useCheckStoredConfigurationConnection, useTestConfigurationConnection } from './api/useConfigurations';
+import { useCheckStoredConfigurationConnection, useConfigurationsList, useTestConfigurationConnection } from './api/useConfigurations';
+import { useInfiniteConfigurationsList } from './api/useInfiniteConfigurationsList';
 import {
   checkboxOptionsOf,
   classifySchemaField,
@@ -119,7 +120,6 @@ export type {
 export {
   useAvailableConfigurationsType,
   useConfigurationDetail,
-  useConfigurationsList,
   useCreateConfiguration,
   useDeleteConfiguration,
   useUpdateConfiguration,
@@ -129,6 +129,12 @@ export { generateCredentialTagList } from './lib/credentialTags';
 export { normalizeCredentialPage } from './lib/normalizeCredential';
 export { useCredentialValidation } from './model/useCredentialValidation';
 export { CredentialsSelect } from './ui/CredentialsSelect';
+
+/** Two paging modes of one resource, grouped to stay inside the slice export budget: `usePage` answers one page, `useInfinite` keeps the pages loaded so far (#3778). */
+export const ConfigurationLists = {
+  usePage: useConfigurationsList,
+  useInfinite: useInfiniteConfigurationsList,
+} as const;
 
 /**
  * The schema-field classifier and its two companions, grouped for the same

@@ -150,6 +150,17 @@ Configure identity providers under **People and access › Identity providers** 
 - **An OIDC-only install now gets the configuration plane.** Before, only a Form authentication document (`ELITEA_AUTH_CONFIG_FILE`) composed the principal validator the configuration write path needs; now `env.OIDC_ISSUER_URL` alone composes it too, as long as `ELITEA_AI_PROJECT_ID` is set. A deployment with no authentication at all is still refused, in both the chart and the binary.
 - **SCIM** provisions accounts and groups at `/api/v2/scim/v2`. It authenticates with a dedicated SCIM client credential (a bearer secret, or OAuth2 client credentials at `/api/v2/scim/oauth/token`), not with a personal access token. Create the client and bind groups to project roles in the console (see [Authentication](/admin/authentication#connect-an-identity-provider-with-scim)). `ELITEA_SCIM_ACCESS_TOKEN_TTL` sets the access token lifetime (default `1h`).
 
+### "Sign-in could not continue" at the callback
+
+The page means the browser sent no sign-in cookie to `/auth/oidc/callback`. Each sign-in attempt keeps three short-lived cookies (state, nonce and PKCE verifier) for five minutes. They are `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` unless `COOKIE_SECURE` is `false`, and bound to the host that started the sign-in. The attempt's cookie names end in a digest of its state, so sign-ins started in parallel (two tabs, a retry, the sign-in popup) do not replace each other. If a deployment still shows the page, check, in this order:
+
+1. **The address people open equals the address in `OIDC_REDIRECT_URI`.** The cookie belongs to the host that started the sign-in. `global.publicUrl` fills the redirect address; a deployment whose users reach it through another host name (an alias, a second ingress host, `www.`, a different port) loses the cookie at the callback. Fix `global.publicUrl`, or register one canonical host and redirect the others to it at the edge. The redirect address must also be registered, character for character, at the identity provider.
+2. **The edge forwards the original scheme.** The cookie is `Secure`. A proxy that terminates TLS and talks plain HTTP to elitea-main must still send `X-Forwarded-Proto: https`, and must not be asked to strip or rewrite `Set-Cookie` headers. Do not set `COOKIE_SECURE=false` on a public HTTPS deployment.
+3. **No layer in front caches or rewrites `/auth/oidc/login`.** A CDN or edge cache that serves a stored answer for the login address drops the `Set-Cookie` of the attempt. These responses carry no cache headers that allow storage; the edge must not add any.
+4. **The cookie size.** A proxy that limits the request header size below what the browser sends (many cookies of other applications on the same parent domain) drops the request. Raise the limit.
+
+The server logs `OIDC: the callback carried no state cookie` with the host the callback arrived on. Compare it with the host in `OIDC_REDIRECT_URI`.
+
 ## The first global administrator
 
 A fresh database seeds only `dev@elitea.ai`. On a single-sign-on deployment, this account has no password. Set `identity.initial_global_admins` or the equivalent environment variable before you rely on the admin console.
@@ -267,7 +278,7 @@ The chat **Image creation** module needs one image model for the whole deploymen
 The gateway looks the model name up in the catalogue of the project that makes the call. The name works in every project only when it names a global model (a model of the public project with `shared` on, an administrator adds it as a platform model). A model that one project owns works in that project only. In any other project the assistant answers that the deployment's image model is not available there, and asks you to share it as a global model.
 </Warning>
 
-Leave the value empty to keep image generation off: the toggle then shows disabled. Choosing an image model per project is not supported yet. The tool changes its allowed sizes, image count and quality values by the model family (`dall-e-3`, `dall-e-2`, `gpt-image-*`); other models take the image count and the size `auto` only.
+Leave the value empty to let each project use its own image model: a project that has one (its default image model, or a shared one it may use) gets the toggle on and its runs use that model, and a project without one shows the toggle disabled. When the value is set it is used in every project. Upgrade the worker before elitea-main: a run carries the project's model to the worker only when the worker is new enough to read it. The tool changes its allowed sizes, image count and quality values by the model family (`dall-e-3`, `dall-e-2`, `gpt-image-*`); other models take the image count and the size `auto` only.
 
 ## Code sandbox
 
@@ -389,6 +400,16 @@ A save reaches new runs within about five seconds. The check runs on every run o
 ## Object storage and artifacts
 
 `main.env.STORAGE_BACKEND` / `STORAGE_CONTAINER` point at an S3-compatible bucket. It must **exist before the first sync** — the readiness probe tolerates a missing bucket, but the very next boot step (setting the bucket's retention lifecycle) does not, so a missing bucket looks like a green install that then crash-loops. `objectInit.enabled: true` creates it for a self-hosted S3-compatible endpoint you administer directly (RustFS, MinIO); a managed cloud object store almost always withholds `CreateBucket` from an application-scoped credential, so create it out of band there.
+
+`main.env.STORAGE_GUID_COPIES` prepares the object store for a later release, in which the names of stored objects hold the GUID of a project in place of its number. Leave it empty until you prepare that switch.
+
+| Value | Effect |
+|---|---|
+| empty or `off` | No copies. This is the default. |
+| `copy` | elitea-main copies every project object in the background, and writes and deletes under both names. The bucket needs twice the space. Reads do not change. |
+| `remove` | elitea-main deletes the copies again. |
+
+The procedure is in [Prepare the object store for GUIDs](/deployment/operations#prepare-the-object-store-for-guids).
 
 ## DeepWiki and Inventory: disk needs
 
@@ -512,7 +533,7 @@ Every service reads the standard OpenTelemetry variables the chart sets, and a s
 | `OTEL_EXPORTER_OTLP_CERTIFICATE` | The CA the collector's certificate chains to. Unset: the system roots. |
 | `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_KEY` | The client certificate and its key (PEM). Set both or neither. |
 
-A Go service and the worker stop at start, with a message that names the variables, when only one of the client pair is set, a file cannot be read, or a certificate variable sits next to a plaintext `http://` endpoint. An engine (DeepWiki, Inventory) and elitea-vector write the same message to stderr and run without exporting spans: telemetry never stops an engine. A failed TLS handshake is an export error: no service falls back to plaintext. The document extractor in the worker pod has no OTLP/gRPC exporter, so with mTLS on it exports no spans and says so on stderr.
+A Go service and the worker stop at start, with a message that names the variables, when only one of the client pair is set, a file cannot be read, or a certificate variable sits next to a plaintext `http://` endpoint. An engine (DeepWiki, Inventory) and elitea-vector write the same message to stderr and run without exporting spans: telemetry never stops an engine. A failed TLS handshake is an export error: no service falls back to plaintext. The document extractor in the worker pod is built with the OTLP/gRPC exporter too and mounts a client certificate of its own (not the worker's), so its `Extract` spans reach the collector with mTLS on (before this it logged `this build has no OTLP/gRPC exporter` and exported nothing). The chart does not send its spans over plain HTTP instead: the collector's HTTP port 4318 is plaintext and open to elitea-main alone.
 
 ### OTLP over gRPC from the Go services
 
@@ -617,6 +638,7 @@ The agent worker serves Prometheus text on `GET /metrics` at `ELITEA_WORKER_METR
 |---|---|---|
 | `elitea_worker_commands_claimed_total` | counter | none (claims elitea-main accepted, of agent runs, toolkit reads, configuration validations and index ingests; a redelivery it routes to retry or recovery is not counted) |
 | `elitea_worker_command_claim_failures_total` | counter | none |
+| `elitea_worker_terminal_recoveries_abandoned_total` | counter | none (agent commands the worker gave up redelivering after Main refused their terminal output on the tenth delivery or later with an answer that cannot succeed; each one also writes one `agent_delivery.terminal_abandoned` error line with the run's support reference) |
 | `elitea_worker_command_queue_wait_seconds` | histogram | `route` (the time from the command's publication on the stream to its accepted claim) |
 | `elitea_worker_run_duration_seconds` | histogram | `outcome` |
 | `elitea_worker_tool_calls_total` | counter | `tool_class`, `outcome` |
@@ -899,6 +921,8 @@ The call goes through the egress guard: loopback, private, link-local and cloud 
 ## Agentic administration
 
 Agentic administration is off on every install; a global administrator turns it on in **Configuration › Agentic Administration** ([Agentic administration](/admin/agentic-administration)). To make sure a deployment never serves it, set `ELITEA_AGENTIC_ADMIN_FORCE_OFF` on Main (Helm: `main.env.ELITEA_AGENTIC_ADMIN_FORCE_OFF`). Empty, `false`, `0`, `no` and `off` leave the section in charge; any other value, `true` included, forces the endpoint, the assistant panel and every plan off whatever the section says, and a mistyped value also forces it off. Main reads the flag at start, so a change needs a restart. The saved settings are kept.
+
+Coding clients (the project MCP server and the model endpoint that clients sign in to) are off on every install; a global administrator switches each one in **Configuration › Coding clients** ([Agentic administration](/admin/agentic-administration#the-addresses-a-sign-in-can-name)), and a change applies on every replica without a restart. Three start-up settings on Main stay: `ELITEA_CODING_CLIENTS_ENABLED` (empty leaves the section in charge; `true` makes both switches read as on until a value is saved; `false` keeps both closed whatever is saved), `ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER` (the default of the issuer setting) and `ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE` (the default of the consent window). The flags never open more than the section allows.
 
 ## Maintenance and the banner
 

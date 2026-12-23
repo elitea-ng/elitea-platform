@@ -340,6 +340,7 @@ export function convertMessagesToChatHistory(
       staticPause: staticPauseBinding(uuid, meta?.execution_generation, meta?.thread_id, meta?.pipeline_static_v1, meta?.pipeline_static_tools_v1),
       ...(meta?.skipped_capabilities === undefined ? {} : { skippedCapabilities: meta.skipped_capabilities }),
       ...(meta?.grounding === undefined ? {} : { grounding: meta.grounding }),
+      ...(meta?.invoked_skills === undefined ? {} : { invokedSkills: meta.invoked_skills }),
       ...subAgentsOf(meta?.subagents_v1, messageGroup.is_streaming === true),
       ...delegationNoticesOf(meta?.delegation_notices_v1),
       ...answerMarks(meta, reply_to_id === undefined ? false : continuedRows.has(String(reply_to_id))),

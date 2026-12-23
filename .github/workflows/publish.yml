@@ -75,6 +75,8 @@ jobs:
       new_release_version: ${{ steps.stable.outputs.new_release_version || steps.pre.outputs.version }}
       new_release_git_tag: ${{ steps.stable.outputs.new_release_git_tag || steps.pre.outputs.git_tag }}
       channel: ${{ steps.channel.outputs.channel }}
+      # What Debian had published when this release started (#4397); see the step.
+      debian_stamp: ${{ steps.debian.outputs.stamp }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -131,6 +133,24 @@ jobs:
           node-version: "26"
           # semantic-release runs from npx; nothing here wants a cache.
           package-manager-cache: false
+
+      # What Debian has published, ONCE for the whole release: every image build
+      # (and the amd64 and arm64 builds of one image, in separate jobs) takes
+      # this value, so none can get a different apt layer from a Debian
+      # publication that happens mid-release. This step cannot fail the release:
+      # the script falls back to `unreachable-<date>` itself, a crash falls back
+      # here, and the step is continue-on-error besides (an image then builds
+      # with its Containerfile's default and the build step says so).
+      - name: Debian archive stamp
+        id: debian
+        continue-on-error: true
+        run: |
+          stamp="$(node scripts/ci/debian-archive-stamp.mjs 2>/dev/null || true)"
+          case "$stamp" in
+            "" | *[!A-Za-z0-9-]*) stamp="unreachable-$(date -u +%Y%m%d)" ;;
+          esac
+          echo "stamp=${stamp}" >> "$GITHUB_OUTPUT"
+          echo "Debian archive stamp for this release: ${stamp}"
 
       - name: Semantic Release (release channel)
         id: stable
@@ -385,6 +405,16 @@ jobs:
             context: .
             dockerfile: ./libs/rust/browser-session/Containerfile
             target: lite
+          # Code sandbox runner (Python 3.12 + Deno 2.5.4 for Python/JS/TS).
+          - name: elitea-code-runner
+            context: ./services/elitea-code-runner
+            dockerfile: ./services/elitea-code-runner/Containerfile
+            target: default
+          # Code sandbox runner for Rust (toolchain + vendored wrappers).
+          - name: elitea-code-runner-rust
+            context: ./services/elitea-code-runner
+            dockerfile: ./services/elitea-code-runner/Containerfile
+            target: rust-runtime
         platform:
           - runner: ubuntu-latest
             arch: linux/amd64
@@ -424,6 +454,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # What Debian has published, for the images whose Containerfile declares
+      # DEBIAN_SECURITY_STAMP (#4397): they run `apt-get upgrade`, and without
+      # this the registry layer cache serves that layer for ever, so a release
+      # built after a Debian security fix could ship the layer without it. The
+      # value is the same while Debian publishes nothing (the layer is reused)
+      # and differs after it does (the layer is rebuilt). Empty for an image
+      # whose Containerfile does not declare it.
+      - name: Debian archive stamp for this image
+        id: debian
+        continue-on-error: true
+        env:
+          CONTAINERFILE: ${{ matrix.image.dockerfile }}
+          RELEASE_STAMP: ${{ needs.release.outputs.debian_stamp }}
+        run: |
+          # The release job's value, the same for every image and platform;
+          # empty only if that step crashed (then each build asks Debian itself).
+          stamp="$(node scripts/ci/debian-archive-stamp.mjs --if-declared "$CONTAINERFILE" --value "$RELEASE_STAMP" || true)"
+          if [ -n "$stamp" ]; then echo "arg=DEBIAN_SECURITY_STAMP=${stamp}" >> "$GITHUB_OUTPUT"; else echo "arg=" >> "$GITHUB_OUTPUT"; fi
+          echo "Debian archive stamp for ${CONTAINERFILE}: ${stamp:-none (not declared)}"
+
       - name: Build and push platform-specific image
         uses: docker/build-push-action@v7
         with:
@@ -438,6 +488,7 @@ jobs:
           # to its entry and a line here.
           build-args: |
             VERSION=${{ needs.release.outputs.new_release_version }}
+            ${{ steps.debian.outputs.arg }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -508,7 +559,9 @@ jobs:
   # report blocks, and nightly-image-scan.yml runs that same file. It has three
   # failures: no report, a report that never reached the application content,
   # and any HIGH or CRITICAL finding. The first two block for EVERY image, the
-  # exempt ones included — a dead scan must not look like a clean scan.
+  # exempt ones included — a dead scan must not look like a clean scan. A single
+  # finding with no fixed version can be named in .github/image-scan-waivers.txt;
+  # it blocks again when a fix exists.
   # scripts/ci/image-scan-gate-test.sh drives every one of those arms with
   # synthetic reports, so this gate is proved red rather than asserted.
   #
@@ -632,6 +685,18 @@ jobs:
           # Moli and fontconfig, so a `debian` Result, exempt on the same
           # grounds (.github/image-scan-exempt.txt).
           - name: elitea-browser-session-lite
+            expect_type: debian
+            blocking: false
+          # elitea-code-runner: Python 3.12 slim (Debian 13) plus Deno 2.5.4,
+          # so a `debian` Result, exempt for the base's unfixed findings
+          # (.github/image-scan-exempt.txt).
+          - name: elitea-code-runner
+            expect_type: debian
+            blocking: false
+          # elitea-code-runner-rust: Rust 1.99.1 (Debian 13) with vendored
+          # wrappers, so a `debian` Result, exempt for the base's unfixed
+          # findings (.github/image-scan-exempt.txt).
+          - name: elitea-code-runner-rust
             expect_type: debian
             blocking: false
 
@@ -821,6 +886,18 @@ jobs:
           # Moli and fontconfig, so a `debian` Result, exempt on the same
           # grounds (.github/image-scan-exempt.txt).
           - name: elitea-browser-session-lite
+            expect_type: debian
+            blocking: false
+          # elitea-code-runner: Python 3.12 slim (Debian 13) plus Deno 2.5.4,
+          # so a `debian` Result, exempt for the base's unfixed findings
+          # (.github/image-scan-exempt.txt).
+          - name: elitea-code-runner
+            expect_type: debian
+            blocking: false
+          # elitea-code-runner-rust: Rust 1.99.1 (Debian 13) with vendored
+          # wrappers, so a `debian` Result, exempt for the base's unfixed
+          # findings (.github/image-scan-exempt.txt).
+          - name: elitea-code-runner-rust
             expect_type: debian
             blocking: false
 
@@ -1263,8 +1340,20 @@ jobs:
           # success for a push that failed. pipefail for the push itself, then
           # off again so the digest grep below reaches its own error message
           # instead of aborting the step silently.
+          # GHCR can answer the tag step with "not found" for the manifest it
+          # accepted a moment before (nightly run 51072158385: the digest was
+          # there, the tag was not). Pushing the same package again is safe: it
+          # has the same digest. Only that answer is tried again, at most twice.
           set -o pipefail
-          helm push "$TGZ" "oci://${REGISTRY}/charts" 2>&1 | tee /tmp/push.log
+          for attempt in 1 2 3; do
+            if helm push "$TGZ" "oci://${REGISTRY}/charts" 2>&1 | tee /tmp/push.log; then
+              break
+            fi
+            if [ "$attempt" = 3 ] || ! grep -qE 'failed to perform "Tag" on destination: sha256:[0-9a-f]{64}: not found' /tmp/push.log; then
+              exit 1
+            fi
+            sleep 10
+          done
           set +o pipefail
 
           DIGEST="$(grep -oE 'sha256:[0-9a-f]{64}' /tmp/push.log | head -1)"
@@ -1304,7 +1393,7 @@ jobs:
 
       - name: Set up oras
         if: steps.artifacthub.outputs.push == 'true'
-        uses: oras-project/setup-oras@v2.0.4
+        uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
         with:
           version: 1.3.1
 
@@ -1356,12 +1445,11 @@ jobs:
       contents: read
     uses: ./.github/workflows/desktop-package.yml
     with:
-      # The commit, not the tag name. The tag is created at this commit
-      # (`--target "$GITHUB_SHA"`), so the tree is the same, but rollback can
-      # delete the tag while a desktop leg still waits for a runner, and a
-      # checkout of a deleted tag fails red (run 48326812433, 2026-12-09).
+      # No ref: the legs check out github.sha, the commit the tag is created at
+      # (`--target "$GITHUB_SHA"`), never the tag name. Rollback can delete the
+      # tag while a desktop leg still waits for a runner, and a checkout of a
+      # deleted tag fails red (run 48326812433, 2026-12-09).
       # A re-run of this run keeps github.sha.
-      ref: ${{ github.sha }}
       version: ${{ needs.release.outputs.new_release_version }}
       require_signed_macos: true
       require_signed_windows: false
@@ -1601,6 +1689,13 @@ jobs:
       - name: Typecheck, tests and package contents
         working-directory: extensions/pi-elitea
         run: npm run check
+      - name: Install the packed tarball in an empty directory and load it
+        working-directory: extensions/pi-elitea
+        env:
+          NPM_CONFIG_FETCH_RETRIES: "6"
+          NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+          NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
+        run: node scripts/check-installed.mjs
 
   npm:
     name: npm — publish pi-elitea-ng
@@ -1791,7 +1886,7 @@ jobs:
           #
           # scripts/ci/image-matrix.sh --verify is the real gate, and it holds
           # all six copies of the image list against docker-bake.hcl.
-          IMAGES=("elitea-main" "elitea-scheduler" "elitea-subapp-host" "elitea-egress-proxy" "elitea-web" "elitea-llm-gateway" "elitea-worker-rust" "elitea-sandbox-supervisor" "elitea-inventory-engine" "elitea-deepwiki-engine-native" "elitea-vector" "elitea-doc-extractor" "elitea-workspace-runner" "elitea-browser-session" "elitea-browser-session-lite")
+          IMAGES=("elitea-main" "elitea-scheduler" "elitea-subapp-host" "elitea-egress-proxy" "elitea-web" "elitea-llm-gateway" "elitea-worker-rust" "elitea-sandbox-supervisor" "elitea-inventory-engine" "elitea-deepwiki-engine-native" "elitea-vector" "elitea-doc-extractor" "elitea-workspace-runner" "elitea-browser-session" "elitea-browser-session-lite" "elitea-code-runner" "elitea-code-runner-rust")
           SUFFIXES=("linux-amd64" "linux-arm64")
           ORG="${{ github.repository_owner }}"
 

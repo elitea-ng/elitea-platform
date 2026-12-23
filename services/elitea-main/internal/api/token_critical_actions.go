@@ -54,6 +54,13 @@ func (g *tokenCriticalActions) middleware(next http.Handler) http.Handler {
 			// endpoint of its own admits it and runs the gates through
 			// adminaccess.Admit, with the scope, elevation and console-only
 			// rules the router's gates do not know (ADR-0064 decision 4).
+			// The one way in is a grouped read the step runner of that
+			// endpoint made itself, in this process: it has been through
+			// Admit with this token rule, and the route's own gates run next.
+			if _, inProcess := auth.InProcessPrincipal(r.Context()); inProcess {
+				next.ServeHTTP(w, r)
+				return
+			}
 			refuseMCPSession(w, r)
 			return
 		}

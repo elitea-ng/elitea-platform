@@ -159,6 +159,11 @@ type Dependencies struct {
 	// envelope: the cache the admin save drops. Nil: a cache of its own,
 	// refreshed by its TTL only.
 	AgentToolSettings agentexecutionapp.AgentToolSettingsSource
+	// ImageGenerationModel is the image model the deployment names for every
+	// project (ELITEA_IMAGE_GENERATION_MODEL, the worker's own setting too).
+	// A run that has the image_generation tool on and finds this empty is
+	// stamped with its project's own image model instead (issue 4233).
+	ImageGenerationModel string
 	// IndexScheduleMandates and IndexScheduleMandateGate make every index
 	// schedule occurrence mandate-bound (#1122): built at the composition
 	// root only with credential governance on. Nil: the executor keeps the
@@ -1002,6 +1007,20 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, fmt.Errorf("construct governed agent credentials: %w", governedErr)
 		}
 		agentAdmissions.WithGovernedCredentials(governedCredentials)
+		// The runtime mode (ADR-0039 Amendment 2): resolved once per
+		// admission. A governed continuation stays Enforce in every mode.
+		if governedCredentials != nil {
+			runGovernance, runGovernanceErr := repos.NewRunGovernance(dependencies.AdmissionPool)
+			if runGovernanceErr != nil {
+				return nil, fmt.Errorf("construct run governance reader: %w", runGovernanceErr)
+			}
+			agentAdmissions.WithCredentialModes(dependencies.CredentialProfile, runGovernance)
+			auditOnly, auditOnlyErr := auditOnlyEvaluator(dependencies.CredentialProfile, dependencies.AdmissionPool)
+			if auditOnlyErr != nil {
+				return nil, fmt.Errorf("construct audit only credential evaluation: %w", auditOnlyErr)
+			}
+			agentAdmissions.WithAuditOnlyEvaluator(auditOnly)
+		}
 		// Each turn's input freezes the newest platform preamble (ADR-0043
 		// decision 3): a prompt is data-plane content, never a command field.
 		preambleRevisions, preambleErr := repos.NewPlatformPreambleRevisions(dependencies.AdmissionPool)
@@ -1018,6 +1037,16 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			}, 0)
 		}
 		agentAdmissions.WithToolEnvelope(agentToolSettings)
+		// A project with an image model of its own and a deployment with none
+		// (issue 4233): the run is stamped with the project's model.
+		if catalog := dependencies.CurrentConfigurations.ModelCatalog(); catalog != nil {
+			projectImageModels, imageModelsErr := configurationapp.NewProjectImageModels(
+				catalog, dependencies.CurrentConfigurations.publicProjectID)
+			if imageModelsErr != nil {
+				return nil, fmt.Errorf("construct project image models: %w", imageModelsErr)
+			}
+			agentAdmissions.WithImageGenerationModel(dependencies.ImageGenerationModel, projectImageModels)
+		}
 		agentTargets, targetErr := newCurrentAgentStartRepository(
 			dependencies.AdmissionPool,
 			catalogueProjectID,
@@ -1691,6 +1720,21 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	settlements, err := executionapp.NewSettlementService(settlementsRepository, settlementOptions...)
 	if err != nil {
 		return nil, err
+	}
+	if config.AgentExecutionDispatchEnabled && dependencies.AdmissionPool != nil {
+		// #4419: a run its worker abandoned still ends without a person.
+		abandonedRuns, abandonedErr := repos.NewAbandonedRunsRepository(dependencies.AdmissionPool)
+		if abandonedErr != nil {
+			return nil, fmt.Errorf("construct abandoned runs: %w", abandonedErr)
+		}
+		abandonedSettler, abandonedErr := newAbandonedRunSettler(abandonedRuns, settlements, dependencies.Logger)
+		if abandonedErr != nil {
+			return nil, fmt.Errorf("construct abandoned run settler: %w", abandonedErr)
+		}
+		publisherRoot, err = newPublisherSet(publisherRoot, named("abandoned run settler", abandonedSettler))
+		if err != nil {
+			return nil, fmt.Errorf("compose abandoned run settler: %w", err)
+		}
 	}
 	var sandboxGrants *control.SandboxGrantIssuer
 	if len(config.SandboxAudiences) != 0 {
@@ -2444,6 +2488,16 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			if runnerErr != nil {
 				return nil, runnerErr
 			}
+			indexRunner.WithLogger(dependencies.Logger)
+			firstScans, firstScansErr := repos.NewScheduleOccurrenceRepository(dependencies.AdmissionPool)
+			if firstScansErr != nil {
+				return nil, fmt.Errorf("construct index schedule start: %w", firstScansErr)
+			}
+			indexRunner.WithSchedulingStart(func(ctx context.Context) (time.Time, error) {
+				return firstScans.FirstOccurrence(ctx, schedulingapp.RegisteredJob{
+					ID: currentIndexScheduleCapability, Revision: currentIndexScheduleRevision,
+				})
+			})
 			indexDueWork, dueWorkErr := newCurrentIndexScheduleDueWork(
 				indexRunner,
 			)
@@ -2491,10 +2545,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			// The retention sweeper (S14) piggybacks on this registry when the
 			// Go artifacts capability is enabled. Mixed deployments keep the
 			// current Centry artifacts capability authoritative, so a nil store
-			// deliberately omits only this job, not index scheduling itself.
+			// deliberately omits only this job, not index scheduling itself. This
+			// job and the two below also need MaintenanceSweepsEnabled.
 			var retentionHandler schedulingapp.Handler
 			var retentionSchedule schedulingapp.Schedule
-			if dependencies.ObjectStore != nil {
+			if config.MaintenanceSweepsEnabled && dependencies.ObjectStore != nil {
 				artifactBuckets, artifactBucketsErr := repos.NewArtifactBucketsRepository(dependencies.AdmissionPool)
 				if artifactBucketsErr != nil {
 					return nil, fmt.Errorf("construct artifact buckets repository: %w", artifactBucketsErr)
@@ -2544,7 +2599,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			// references and deletes from the object store, so it needs both.
 			var agentMediaHandler schedulingapp.Handler
 			var agentMediaSchedule schedulingapp.Schedule
-			if dependencies.ObjectStore != nil && dependencies.AdmissionPool != nil {
+			if config.MaintenanceSweepsEnabled && dependencies.ObjectStore != nil && dependencies.AdmissionPool != nil {
 				agentMediaReferences, agentMediaReferencesErr := repos.NewAgentMediaReferencesRepository(dependencies.AdmissionPool)
 				if agentMediaReferencesErr != nil {
 					return nil, fmt.Errorf("construct agent media references repository: %w", agentMediaReferencesErr)
@@ -2569,7 +2624,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			// cannot run.
 			var patExpiryHandler schedulingapp.Handler
 			var patExpirySchedule schedulingapp.Schedule
-			if dependencies.AdmissionPool != nil {
+			if config.MaintenanceSweepsEnabled && dependencies.AdmissionPool != nil {
 				patExpiryNotifier, patExpiryNotifierErr := repos.NewPATNotifier(dependencies.AdmissionPool)
 				if patExpiryNotifierErr != nil {
 					return nil, fmt.Errorf("construct personal access token expiry notifier: %w", patExpiryNotifierErr)

@@ -5166,11 +5166,13 @@ fn configure_runtime_agent_tools(
     for tool_name in delegated_authorization.tool_names() {
         builder = builder.require_tool_confirmation(tool_name);
     }
-    if internal_tools.ask_user_enabled() {
-        builder = builder.require_tool_confirmation(ASK_USER_TOOL_NAME);
-    }
     // ADR-0043 decision 4: a candidate call after an untrusted read asks.
     let tool_call_confirmation = sensitive_tools.untrusted_act_gate(tool_call_confirmation);
+    // `ask_user` pauses only when its arguments decode (#3944).
+    let tool_call_confirmation = super::internal_tools::ask_user_gate(
+        internal_tools.ask_user_enabled(),
+        tool_call_confirmation,
+    );
     bind_turn_hooks(builder, tool_call_confirmation, steering)
 }
 

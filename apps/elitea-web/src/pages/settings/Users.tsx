@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { usePermissionList } from '@/shared/api/generated/auth/auth';
 import { useUserList, useRoleList } from '@/shared/api/generated/admin/admin';
-import type { UserRecord } from '@/shared/api/generated/model';
+import type { UserListParams, UserRecord } from '@/shared/api/generated/model';
 import { unwrapList, unwrapListPage } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 import { PERMISSIONS } from '@/shared/lib/permissions';
@@ -21,6 +21,15 @@ import { useDebounce } from '@/shared/lib/useDebounce';
 const { useUsersActions, UsersPageContent } = usersFeature;
 
 const ROWS_PER_PAGE_DEFAULT = 20;
+
+/**
+ * The platform's internal `system` role. Every project defines it, but it is
+ * not something a project member is given: the project's own roles are admin,
+ * editor and viewer (plus any the project adds), so it is not offered here.
+ */
+function isInternalRole(name: string): boolean {
+  return name === 'system';
+}
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
@@ -64,6 +73,9 @@ interface UseUsersPageDataResult {
  * UPSERTS — refreshing rows an edit/delete's refetch touches instead of
  * silently going stale.
  */
+/** The longest `search` the contract declares for `userList`. */
+const USER_SEARCH_MAX_LENGTH = 100;
+
 function useUsersPageData(projectId: string, canView: boolean): UseUsersPageDataResult {
   const [page, setPage] = useState(0);
   const [loadedPage, setLoadedPage] = useState(0);
@@ -76,9 +88,15 @@ function useUsersPageData(projectId: string, canView: boolean): UseUsersPageData
   const [accumulatedUsers, setAccumulatedUsers] = useState<UserRecord[]>([]);
   const [serverTotal, setServerTotal] = useState(0);
 
+  // The server searches the whole member list; `search` is declared up to 100 characters (client contract 1.147).
+  const listParams: UserListParams = {
+    limit: pageSize,
+    offset: loadedPage * pageSize,
+    ...(debouncedSearch.trim() ? { search: debouncedSearch.trim().slice(0, USER_SEARCH_MAX_LENGTH) } : {}),
+  };
   const userListQuery = useUserList(
     projectId,
-    { limit: pageSize, offset: loadedPage * pageSize },
+    listParams,
     { query: { enabled: !!projectId && canView } },
   ) as { isFetching: boolean; isError: boolean; refetch?: () => void; data?: unknown };
 
@@ -87,6 +105,13 @@ function useUsersPageData(projectId: string, canView: boolean): UseUsersPageData
     { limit: 1000, offset: 0 },
     { query: { enabled: !!projectId && canView } },
   ) as { isFetching: boolean; isError: boolean; refetch?: () => void; data?: unknown };
+
+  // A new term empties the rows until its answer arrives, so a row that does
+  // not match is never left to act on. Before the data effect: a cached answer wins.
+  const searchTerm = debouncedSearch.trim();
+  useEffect(() => {
+    setAccumulatedUsers([]);
+  }, [searchTerm]);
 
   useEffect(() => {
     const resp = userListQuery.data;
@@ -127,20 +152,12 @@ function useUsersPageData(projectId: string, canView: boolean): UseUsersPageData
   }, [roleListQuery.data]);
 
   const rolesOptions = useMemo(
-    () => rawRoles.map((r) => ({ label: r.name, value: r.name })),
+    () => rawRoles.filter((r) => !isInternalRole(r.name)).map((r) => ({ label: r.name, value: r.name })),
     [rawRoles],
   );
 
-  const filteredUsers = useMemo(() => {
-    if (!debouncedSearch) return rawUsers;
-    const query = debouncedSearch.toLowerCase();
-    return rawUsers.filter(
-      (user) =>
-        user.name.toLowerCase().includes(query) ||
-        user.email.toLowerCase().includes(query) ||
-        user.roles.some((r) => r.toLowerCase().includes(query)),
-    );
-  }, [debouncedSearch, rawUsers]);
+  // The server already filtered: no second client filter to disagree with its total.
+  const filteredUsers = rawUsers;
 
   const sortedUsers = useMemo(() => {
     const sorted = [...filteredUsers];
@@ -208,7 +225,7 @@ export function Users({ projectId }: UsersProps) {
   // ── extracted data ───────────────────────────────────────────────────
   const pageData = useUsersPageData(projectId, canView);
   const {
-    rawUsers, rolesOptions, filteredUsers, pagedUsers, debouncedSearch,
+    rawUsers, rolesOptions, filteredUsers, pagedUsers,
     page, setPage, setLoadedPage, pageSize, setPageSize, serverTotal,
     selectedUsers, setSelectedUsers, sortField, setSortField,
     sortDirection, setSortDirection, searchText, setSearchText,
@@ -273,7 +290,6 @@ export function Users({ projectId }: UsersProps) {
           ? t('shared.ui.settings.users.multipleUsersDeleted', 'The users have been deleted')
           : t('shared.ui.settings.users.userDeleted', 'The user has been deleted'),
       );
-      userListQuery.refetch?.();
     },
     onDeleteError: (error: unknown) => {
       setToastType('error');
@@ -288,7 +304,6 @@ export function Users({ projectId }: UsersProps) {
       // deployment without outbound e-mail has ADDED the user (they sign in
       // on their own) and the toast must not claim otherwise (ADR-0024 WP7).
       setToastMessage(inviteSuccessMessage(outcome.summary));
-      userListQuery.refetch?.();
     },
     onInviteError: (error: unknown, outcome) => {
       // A 400 with rows is a PARTIAL result, not a rejected request: the `ok`
@@ -300,7 +315,6 @@ export function Users({ projectId }: UsersProps) {
         invite.showResults(outcome.rows);
         setToastType(outcome.summary.invited > 0 ? 'success' : 'error');
         setToastMessage(invitePartialMessage(outcome.summary));
-        userListQuery.refetch?.();
         return;
       }
       invite.clearResults();
@@ -348,9 +362,8 @@ export function Users({ projectId }: UsersProps) {
     <UsersPageContent
       data={{
         users: pagedUsers,
-        // Old-app parity (`Users.jsx`: `total={!search ? total : filteredUsers.length}`):
-        // show the real server total while unfiltered, the loaded+matched count while searching.
-        total: debouncedSearch ? filteredUsers.length : serverTotal,
+        // The server filters and counts, so its total is right with and without a search.
+        total: serverTotal,
         filteredUsers,
         selectedUsers,
       }}

@@ -185,6 +185,29 @@ func TestRevalidationLeavesTheStoredStatusAloneWhenTheDecisionDoesNotOwnIt(t *te
 	}
 }
 
+// #4235: a refused row says why, also when the stored status does not change.
+// The connection of such a credential can work, so a refusal with no reason
+// reads as a wrong check.
+func TestRevalidationReportsWhyARowIsNotUsable(t *testing.T) {
+	admission := &recordingAdmission{decision: configurationapp.CurrentProviderAdmissionDecision{
+		Managed: true, Refusal: configurationapp.CurrentProviderRefusedByPolicy,
+	}}
+	handler := NewHandler(revalidateClosedPool(t), WithProviderAdmission(admission))
+	snapshot, ok := configurationAdmissionSnapshot(
+		11, "11111111-1111-4111-8111-111111111111", 7, "OpenAI", "open_ai", "ai_credentials",
+		map[string]any{}, nil,
+	)
+	if !ok {
+		t.Fatal("the snapshot could not be built")
+	}
+
+	statusOK, refusal := handler.admitConfigurationWithRefusal(context.Background(), `"p_7"`, false, snapshot)
+
+	if statusOK || refusal != configurationapp.CurrentProviderRefusedByPolicy || refusal.Message() == "" {
+		t.Fatalf("status_ok = %v, refusal = %v (%q)", statusOK, refusal, refusal.Message())
+	}
+}
+
 // A typed-nil admission — a nil pointer boxed into the interface at a
 // composition root — costs the caller the decision, not the process.
 func TestRevalidationSurvivesATypedNilAdmission(t *testing.T) {

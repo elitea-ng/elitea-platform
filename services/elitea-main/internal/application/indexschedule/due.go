@@ -16,6 +16,12 @@ var (
 // occurrence, rather than the scan time, is the stable identity used by
 // scheduled admission retries.
 func DueOccurrence(schedule Schedule, now time.Time) (time.Time, bool, error) {
+	return DueOccurrenceSince(schedule, time.Time{}, now)
+}
+
+// DueOccurrenceSince is DueOccurrence for occurrences at or after start only. A
+// zero start keeps them all.
+func DueOccurrenceSince(schedule Schedule, start, now time.Time) (time.Time, bool, error) {
 	if schedule.CreatedBy <= 0 ||
 		strings.TrimSpace(schedule.Cron) == "" ||
 		len(schedule.Cron) > MaxCronBytes ||
@@ -31,6 +37,11 @@ func DueOccurrence(schedule Schedule, now time.Time) (time.Time, bool, error) {
 	lastRun, err := parseStoredLastRun(schedule.LastRun)
 	if err != nil {
 		return time.Time{}, false, err
+	}
+	// Next is strictly after its argument, so one second less keeps an
+	// occurrence that is exactly at start.
+	if before := start.Add(-time.Second); !start.IsZero() && lastRun.Before(before) {
+		lastRun = before
 	}
 	location, err := time.LoadLocation(schedule.Timezone)
 	if err != nil {

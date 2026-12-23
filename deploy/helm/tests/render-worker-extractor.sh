@@ -226,6 +226,18 @@ assert runtime["extractor_socket"].startswith(worker_mount["mountPath"] + "/"), 
 
 # No Service, NetworkPolicy or other object of its own.
 others = [d for d in docs if "doc-extractor" in d["metadata"]["name"] or "extractor" in d["metadata"]["name"]]
+# The one exception (#3899): with OTLP over mTLS on, the extractor's OWN client
+# Certificate, exactly: commonName elitea-doc-extractor, client auth, no SAN.
+certs = [d for d in others if d["kind"] == "Certificate"]
+assert len(certs) <= 1, [d["metadata"]["name"] for d in certs]
+for d in certs:
+    spec = d["spec"]
+    assert d["metadata"]["name"] == "elitea-otel-collector-client-doc-extractor", d["metadata"]["name"]
+    assert spec["commonName"] == "elitea-doc-extractor", spec["commonName"]
+    assert spec["usages"] == ["client auth"], spec["usages"]
+    assert not spec.get("dnsNames") and not spec.get("uris") and not spec.get("ipAddresses") and not spec.get("emailAddresses"), spec
+    assert spec["secretName"] == d["metadata"]["name"], spec["secretName"]
+others = [d for d in others if d not in certs]
 assert others == [], [(d["kind"], d["metadata"]["name"]) for d in others]
 PY
 

@@ -82,6 +82,8 @@ export const PERMISSIONS = {
    */
   skills: {
     publish: 'models.applications.skills.publish',
+    /** Binding an icon to a skill version (PUT upload_skill_icon); the publish check needs an icon. */
+    updateIcon: 'models.applications.skills.upload_icon.update',
   },
   users: {
     view: 'configuration.users.users.view',
@@ -174,6 +176,21 @@ export const PERMISSIONS = {
     runCreate: 'models.applications.evaluation.run.create',
     humanScoreRead: 'models.applications.evaluation.human_score.read',
     humanScoreCreate: 'models.applications.evaluation.human_score.create',
+  },
+  /**
+   * Project monitoring of agents (ADR-0040 Amendment 1, issue 4129), granted
+   * by `migrations/shared/0410_agent_monitoring.sql`: the list to project
+   * admin and editor, the rest to project admin only.
+   */
+  monitoring: {
+    read: 'models.applications.evaluation.monitoring.read',
+    manage: 'models.applications.evaluation.monitoring.manage',
+    consent: 'models.applications.evaluation.monitoring.consent',
+    analyze: 'models.applications.evaluation.monitoring.analyze',
+  },
+  /** The analytics reads: usage and cost, by user too. The server gates every analytics route on it. */
+  analytics: {
+    view: 'models.monitoring.tracing.view',
   },
   /**
    * The outbound project webhook registry (issue #876).

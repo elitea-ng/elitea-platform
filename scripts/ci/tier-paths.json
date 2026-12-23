@@ -100,6 +100,7 @@
       "tier": "fast",
       "paths": [
         "extensions/pi-elitea/**",
+        "libs/ts/elitea-client-core/**",
         "testdata/client-frames/**",
         "libs/jsonschema/runtime/v1/fixtures/fanout-*.json",
         "apps/elitea-mobile/src/features/chat/__fixtures__/**",
@@ -108,6 +109,18 @@
         "scripts/ci/check-pi-elitea-release.test.mjs",
         ".github/workflows/ci-pi-elitea.yml",
         ".github/actions/npm-cache/**"
+      ]
+    },
+    "ci-elitea-cli": {
+      "tier": "fast",
+      "paths": [
+        "apps/elitea-cli/**",
+        "libs/ts/elitea-client-core/**",
+        "extensions/pi-elitea/tests/support/**",
+        "testdata/client-frames/**",
+        "scripts/ci/check-pi-elitea-release.mjs",
+        "scripts/ci/check-pi-elitea-release.test.mjs",
+        ".github/workflows/ci-elitea-cli.yml"
       ]
     },
     "ci-go": {
@@ -217,7 +230,9 @@
         "scripts/ci/brand-output-scan.mjs",
         ".github/workflows/ci-web.yml",
         "blueprints/**",
-        "scripts/blueprints/**"
+        "scripts/blueprints/**",
+        "scripts/ci/npm-ci.mjs",
+        "scripts/ci/py-compat.mjs"
       ]
     },
     "ci-contract": {
@@ -246,6 +261,7 @@
         "conformance/llm-caller/contract.json",
         "libs/go/natsconn/**",
         "libs/go/secretstrength/**",
+        "libs/go/tenantschema/**",
         "libs/go/guardrailoutcome/**",
         "deploy/helm/elitea/values.yaml",
         "deploy/helm/elitea/values-nats-ha.yaml",
@@ -315,6 +331,7 @@
         ".github/workflows/publish.yml",
         ".github/workflows/nightly-image-scan.yml",
         ".github/image-scan-exempt.txt",
+        ".github/image-scan-waivers.txt",
         "scripts/ci/image-matrix.sh",
         "scripts/ci/image-scan-gate.sh",
         "scripts/ci/image-scan-gate-test.sh",
@@ -328,16 +345,25 @@
         "scripts/ci/check-image-pins.test.mjs",
         "scripts/ci/check-cargo-cache-clean.mjs",
         "scripts/ci/check-cargo-cache-clean.test.mjs",
+        "scripts/ci/check-target-platform-args.mjs",
+        "scripts/ci/check-target-platform-args.test.mjs",
         "services/elitea-worker-rust/Containerfile",
         "services/elitea-vector/Containerfile",
         "services/elitea-doc-extractor/Containerfile",
+        "services/elitea-main/Containerfile",
+        "services/elitea-llm-gateway/Containerfile",
+        "services/elitea-scheduler/Containerfile",
+        "services/elitea-egress-proxy/Containerfile",
+        "services/elitea-subapp-host/Containerfile",
         "services/elitea-deepwiki-engine/Containerfile",
         "services/elitea-inventory-engine/Containerfile",
         "libs/rust/browser-session/Containerfile",
         "libs/rust/workspace-runner/Containerfile",
         "apps/elitea-web/Containerfile",
         "services/elitea-code-runner/Containerfile",
-        ".github/workflows/image-matrix.yml"
+        ".github/workflows/image-matrix.yml",
+        "scripts/ci/debian-archive-stamp.mjs",
+        "scripts/ci/debian-archive-stamp.test.mjs"
       ]
     },
     "ci-rust-lint": {
@@ -475,7 +501,11 @@
         ".github/workflows/ci-build-once.yml",
         "scripts/ci/stack-image-hash.mjs",
         "blueprints/**",
-        "scripts/blueprints/**"
+        "scripts/blueprints/**",
+        "scripts/ci/apt-install.mjs",
+        "scripts/ci/debian-archive-stamp.mjs",
+        "scripts/ci/go-modules-ready.mjs",
+        "scripts/ci/npm-ci.mjs"
       ]
     },
     "ci-web-e2e-native": {
@@ -530,7 +560,11 @@
         "scripts/ci/check-native-stack-parity.mjs",
         "scripts/ci/check-runner-routing.mjs",
         "scripts/ci/cgroup-cpu-report.mjs",
-        ".github/workflows/ci-web-e2e-native.yml"
+        ".github/workflows/ci-web-e2e-native.yml",
+        "scripts/ci/apt-install.mjs",
+        "scripts/ci/debian-archive-stamp.mjs",
+        "scripts/ci/go-modules-ready.mjs",
+        "scripts/ci/npm-ci.mjs"
       ]
     },
     "ci-web-coverage": {
@@ -544,7 +578,9 @@
         "brand/sample/**",
         "scripts/brand/**",
         "scripts/ci/brand-output-scan.mjs",
-        ".github/workflows/ci-web-coverage.yml"
+        ".github/workflows/ci-web-coverage.yml",
+        "scripts/ci/npm-ci.mjs",
+        "scripts/ci/py-compat.mjs"
       ]
     },
     "ci-rust": {
@@ -597,7 +633,8 @@
         "scripts/ci/check-e2e-paths.mjs",
         ".github/workflows/ci-build-once.yml",
         "scripts/acceptance/etl/pipelines/**",
-        ".github/workflows/ci-rust.yml"
+        ".github/workflows/ci-rust.yml",
+        "scripts/ci/debian-archive-stamp.mjs"
       ]
     },
     "ci-rust-shared": {
@@ -643,7 +680,8 @@
         "services/elitea-subapp-host/internal/apps/deepwiki/**",
         "conformance/provider/fixtures/deepwiki/**",
         ".github/workflows/ci-deepwiki-engine.yml",
-        "scripts/go/declared-skips.txt"
+        "scripts/go/declared-skips.txt",
+        "scripts/ci/go-modules-ready.mjs"
       ]
     },
     "ci-inventory-engine": {
@@ -663,7 +701,8 @@
         "services/elitea-subapp-host/internal/apps/inventory/**",
         "conformance/provider/fixtures/inventory/**",
         ".github/workflows/ci-inventory-engine.yml",
-        "scripts/go/declared-skips.txt"
+        "scripts/go/declared-skips.txt",
+        "scripts/ci/go-modules-ready.mjs"
       ]
     },
     "ci-doc-extractor": {
@@ -718,7 +757,8 @@
         "libs/rust/rust-toolchain.toml",
         "libs/proto/elitea/runtime/v1/browser_session_agent_v1.md",
         ".github/workflows/ci-browser-session.yml",
-        ".github/actions/ubuntu-apt-sources/**"
+        ".github/actions/ubuntu-apt-sources/**",
+        "scripts/ci/apt-install.mjs"
       ]
     },
     "ci-desktop": {
@@ -762,7 +802,8 @@
         ".github/workflows/ci-desktop.yml",
         ".github/actions/desktop-host-checks/**",
         ".github/actions/ubuntu-apt-sources/**",
-        "scripts/ci/runner-acquired.mjs"
+        "scripts/ci/runner-acquired.mjs",
+        "scripts/ci/apt-install.mjs"
       ]
     },
     "ci-desktop-control": {
@@ -835,7 +876,8 @@
         ".github/actions/ubuntu-apt-sources/**",
         "brand/**",
         "scripts/brand/**",
-        "scripts/ci/brand-output-scan.mjs"
+        "scripts/ci/brand-output-scan.mjs",
+        "scripts/ci/apt-install.mjs"
       ]
     },
     "helm-install-smoke": {

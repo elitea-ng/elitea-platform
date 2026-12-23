@@ -19,7 +19,7 @@ impl KubernetesClient {
             .await?
             .ok_or(ControlError::Identity)?;
         let value = serde_json::to_value(&pod).map_err(|_| ControlError::Identity)?;
-        workspace::validate(&value, identity, &policy.image, root)?;
+        workspace::validate(&value, identity, policy, root)?;
         Ok(workspace::helper_completed(&value))
     }
 
@@ -45,7 +45,7 @@ impl KubernetesClient {
             .await?
             .ok_or(ControlError::Identity)?;
         let value = serde_json::to_value(&pod).map_err(|_| ControlError::Identity)?;
-        workspace::validate(&value, identity, &policy.image, root)?;
+        workspace::validate(&value, identity, policy, root)?;
         if workspace::helper_completed(&value) {
             return if matches!(operation, WorkspaceOperation::Release) {
                 Ok(Vec::new())
@@ -115,7 +115,7 @@ impl KubernetesClient {
             workspace::validate(
                 &serde_json::to_value(&current).map_err(|_| ControlError::Identity)?,
                 identity,
-                &policy.image,
+                policy,
                 root,
             )?;
             Ok(out)

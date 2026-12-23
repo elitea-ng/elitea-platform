@@ -20,14 +20,12 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * The rule discriminates on ONE thing: whether the participant's
  * `entity_meta.project_id` is the platform's public project. That project is
- * resolved from `ELITEA_AI_PROJECT_ID` and defaults to 1
- * (`internal/publicproject`), and 1 is also the project every seeded persona
- * works in — so an agent created the ordinary way is on the ACCEPTING side of
- * the rule and the refusing side is unreachable from there. Both sides are
- * exercised here by putting each fixture in the project the rule needs:
+ * resolved from `ELITEA_AI_PROJECT_ID` (`internal/publicproject`); on the rig
+ * it is project 99, `e2e-public`, where every persona holds a role. Both sides
+ * are exercised here by putting each fixture in the project the rule needs:
  *
- *   - the accepted cases build their agent in the seeded project, which IS the
- *     public project this deployment resolves;
+ *   - the accepted cases build their agent in the public project this
+ *     deployment resolves;
  *   - the refused cases build theirs in the persona's OWN project, a second
  *     real project the same persona owns, which is what "not published" means
  *     to this endpoint.
@@ -228,23 +226,24 @@ async function ownProjectId(request: APIRequestContext): Promise<string> {
 }
 
 /**
- * The accepting side needs an agent that LIVES in the public project, and the
- * only project these personas may author in is `DEFAULT_PROJECT_ID`. On the rig
- * the two are the same project (`ELITEA_AI_PROJECT_ID` defaults to 1). On a
- * deployed instance they are not — its public project holds real data and the
- * personas are not even members — so the accepting cases cannot be staged
- * there without writing into it, and are skipped rather than run against an
- * agent the rule correctly refuses. On the rig a mismatch is NOT skipped: the
- * cases run and fail on the refusal, which is the honest report of a rig whose
- * public project moved.
+ * The accepting side needs an agent that LIVES in the public project. On the
+ * rig that is project 99 (`e2e-public`): the server's `ELITEA_AI_PROJECT_ID`
+ * and the front end's `VITE_PUBLIC_PROJECT_ID` both name it (#3962), the
+ * personas hold roles there, and project 1 is an ordinary private project. On
+ * a deployed instance the public project holds real data and the personas are
+ * not even members, so the accepting cases cannot be staged there without
+ * writing into it, and are skipped rather than run against an agent the rule
+ * correctly refuses. On the rig a mismatch is NOT skipped. Returns the
+ * public project's id.
  */
-async function requirePersonaProjectIsPublic(request: APIRequestContext): Promise<void> {
+async function requirePersonaProjectIsPublic(request: APIRequestContext): Promise<string> {
   const catalogueProjectId = await resolveCatalogueProjectId(request);
   skipWhenDeploymentLacks(
     catalogueProjectId !== DEFAULT_PROJECT_ID,
-    `the public project (${catalogueProjectId}) is not the project the personas author in ` +
-      `(${DEFAULT_PROJECT_ID}), so no agent can be staged in it`,
+    `the public project (${catalogueProjectId}) is not the project the personas work in ` +
+      `(${DEFAULT_PROJECT_ID}); a deployed instance's public project holds real data, so no agent is staged in it`,
   );
+  return catalogueProjectId;
 }
 
 /* ── the accepting side: an agent in the public project ───────────────────── */
@@ -252,14 +251,14 @@ async function requirePersonaProjectIsPublic(request: APIRequestContext): Promis
 test('a model override is accepted for an agent in the public project and echoed back', async ({
   request,
 }) => {
-  await requirePersonaProjectIsPublic(request);
-  const fixture = await seedAgentParticipant(request, 'ovaccept', DEFAULT_PROJECT_ID);
+  const publicProjectId = await requirePersonaProjectIsPublic(request);
+  const fixture = await seedAgentParticipant(request, 'ovaccept', publicProjectId);
   try {
     const override = {
       version_id: fixture.versionId,
       llm_settings: {
         model_name: 'autotest-model-b',
-        model_project_id: DEFAULT_PROJECT_ID,
+        model_project_id: publicProjectId,
         reasoning_effort: 'high',
         max_tokens: 1024,
       },
@@ -305,8 +304,8 @@ test('a model override is accepted for an agent in the public project and echoed
 test('a second override fully replaces the first, and omitting the key clears it', async ({
   request,
 }) => {
-  await requirePersonaProjectIsPublic(request);
-  const fixture = await seedAgentParticipant(request, 'ovreplace', DEFAULT_PROJECT_ID);
+  const publicProjectId = await requirePersonaProjectIsPublic(request);
+  const fixture = await seedAgentParticipant(request, 'ovreplace', publicProjectId);
   const url = entitySettingsURL(fixture.projectId, fixture.conversationId, fixture.participantId);
   try {
     const first = await request.put(url, {
@@ -314,7 +313,7 @@ test('a second override fully replaces the first, and omitting the key clears it
         version_id: fixture.versionId,
         llm_settings: {
           model_name: 'autotest-model-b',
-          model_project_id: DEFAULT_PROJECT_ID,
+          model_project_id: publicProjectId,
           reasoning_effort: 'high',
           max_tokens: 2048,
         },
@@ -333,7 +332,7 @@ test('a second override fully replaces the first, and omitting the key clears it
         version_id: fixture.versionId,
         llm_settings: {
           model_name: 'autotest-model-b',
-          model_project_id: DEFAULT_PROJECT_ID,
+          model_project_id: publicProjectId,
           reasoning_effort: 'low',
         },
       },
@@ -379,14 +378,14 @@ test('a second override fully replaces the first, and omitting the key clears it
 test('an override stays applied through later writes to another participant', async ({
   request,
 }) => {
-  await requirePersonaProjectIsPublic(request);
-  const fixture = await seedAgentParticipant(request, 'ovpersist', DEFAULT_PROJECT_ID);
+  const publicProjectId = await requirePersonaProjectIsPublic(request);
+  const fixture = await seedAgentParticipant(request, 'ovpersist', publicProjectId);
   const secondName = autotestName('ovpersist2');
   const second = await createAgentWithVersion(
     request,
     secondName,
     { model: BASELINE_MODEL },
-    DEFAULT_PROJECT_ID,
+    publicProjectId,
   );
   try {
     const applied = await request.put(
@@ -396,7 +395,7 @@ test('an override stays applied through later writes to another participant', as
           version_id: fixture.versionId,
           llm_settings: {
             model_name: 'autotest-model-b',
-            model_project_id: DEFAULT_PROJECT_ID,
+            model_project_id: publicProjectId,
             reasoning_effort: 'medium',
           },
         },
@@ -411,7 +410,7 @@ test('an override stays applied through later writes to another participant', as
         data: [
           {
             entity_name: 'application',
-            entity_meta: { id: second.id, project_id: DEFAULT_PROJECT_ID, name: secondName },
+            entity_meta: { id: second.id, project_id: publicProjectId, name: secondName },
             entity_settings: { version_id: second.versionId },
           },
         ],
@@ -419,7 +418,7 @@ test('an override stays applied through later writes to another participant', as
     );
     expect(attached.status()).toBe(200);
     const rows = (await attached.json()) as readonly ApplicationParticipantRow[];
-    const otherParticipantId = String(applicationParticipant(rows, second.id, DEFAULT_PROJECT_ID)?.id ?? '');
+    const otherParticipantId = String(applicationParticipant(rows, second.id, publicProjectId)?.id ?? '');
     expect(otherParticipantId, 'the second agent did not become its own participant').not.toBe('');
     expect(otherParticipantId, 'the second agent must have a distinct participant').not.toBe(fixture.participantId);
 
@@ -632,19 +631,19 @@ test('switching version resends the version’s own settings and is not refused'
 test('a conversation elsewhere may write settings for a catalogue participant, not a stranger’s', async ({
   request,
 }) => {
-  await requirePersonaProjectIsPublic(request);
+  const publicProjectId = await requirePersonaProjectIsPublic(request);
   const ownProject = await ownProjectId(request);
   expect(
     ownProject,
     'the persona’s own project must not BE the public project, or the two halves of this rule are the same project',
-  ).not.toBe(DEFAULT_PROJECT_ID);
+  ).not.toBe(publicProjectId);
 
   const catalogueName = autotestName('xpubagent');
   const catalogueAgent = await createAgentWithVersion(
     request,
     catalogueName,
     { model: BASELINE_MODEL },
-    DEFAULT_PROJECT_ID,
+    publicProjectId,
   );
   const strangerName = autotestName('xprivagent');
   const strangerAgent = await createAgentWithVersion(
@@ -664,7 +663,7 @@ test('a conversation elsewhere may write settings for a catalogue participant, n
           entity_name: 'application',
           entity_meta: {
             id: catalogueAgent.id,
-            project_id: DEFAULT_PROJECT_ID,
+            project_id: publicProjectId,
             name: catalogueName,
           },
           entity_settings: { version_id: catalogueAgent.versionId },
@@ -684,7 +683,7 @@ test('a conversation elsewhere may write settings for a catalogue participant, n
     ).toBe(200);
 
     const rows = (await attached.json()) as readonly ApplicationParticipantRow[];
-    const catalogueParticipantId = String(applicationParticipant(rows, catalogueAgent.id, DEFAULT_PROJECT_ID)?.id ?? '');
+    const catalogueParticipantId = String(applicationParticipant(rows, catalogueAgent.id, publicProjectId)?.id ?? '');
     const strangerParticipantId = String(applicationParticipant(rows, strangerAgent.id, ownProject)?.id ?? '');
     expect(
       catalogueParticipantId,
@@ -702,7 +701,7 @@ test('a conversation elsewhere may write settings for a catalogue participant, n
           version_id: catalogueAgent.versionId,
           llm_settings: {
             model_name: 'autotest-model-b',
-            model_project_id: DEFAULT_PROJECT_ID,
+            model_project_id: publicProjectId,
             reasoning_effort: 'high',
           },
         },

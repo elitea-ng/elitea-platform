@@ -31,6 +31,8 @@ export const RESERVED_NODE_ID = '__elitea_subgraph_result_v1';
 export const BUILTIN_STATE_KEYS: ReadonlySet<string> = new Set([
   'input',
   'messages',
+  // The reader's context view (#1668): a node reads it and never writes it.
+  'chat_history',
   'output',
   'result',
   'router_output',

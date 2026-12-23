@@ -139,9 +139,19 @@ func (f *fakePlatform) mcp(w http.ResponseWriter, r *http.Request) {
 
 func start(t *testing.T, pki *grpcauthtest.PKI, handler http.Handler) string {
 	t.Helper()
+	return startConfigured(t, pki, handler, nil)
+}
+
+// startConfigured is start with a hook to configure the service before it
+// serves (the skill file, admit-launch and provider handlers).
+func startConfigured(t *testing.T, pki *grpcauthtest.PKI, handler http.Handler, configure func(*internaltoolgrpc.Server)) string {
+	t.Helper()
 	service, err := internaltoolgrpc.NewServer(handler, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if configure != nil {
+		configure(service)
 	}
 	clients, err := grpcauth.NewAllowlist([]string{"dns:" + workerName})
 	if err != nil {
@@ -455,5 +465,84 @@ func TestAdmitDelegatedLaunchNormalizesNullJSONPayloads(t *testing.T) {
 	}
 	if string(resp.GetFrozenApplicationJson()) != `{"tools":[]}` {
 		t.Fatalf("unexpected FrozenApplicationJson: %q", string(resp.GetFrozenApplicationJson()))
+	}
+}
+
+// #4391: a handler that breaks (a panic) is an action that failed, not an
+// outage. Every RPC that serves a handler in process answers it Internal, so
+// the worker does not report the service as unavailable, and the panic text
+// does not travel. A run whose stream ends without its answer is the same: the
+// service answered and the call may have run.
+func TestAHandlerThatBreaksIsInternalNotUnavailable(t *testing.T) {
+	pki := grpcauthtest.NewPKI(t)
+	broken := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("secret internal detail") })
+	address := startConfigured(t, pki, broken, func(service *internaltoolgrpc.Server) {
+		service.WithSkillFileHandler(broken)
+		service.WithAdmitLaunchHandler(broken)
+		service.WithProviderFacades(internaltoolgrpc.ProviderFacade{
+			InvokePath: "/p/invoke", InvocationPath: "/p/invocation", Types: []string{"wikis_query"},
+		})
+	})
+	tools := client(t, address, pki.ClientTLS(t, workerName))
+	ctx := bearer(context.Background(), token7)
+	manifest := strings.Repeat("a", 64)
+	drain := func(stream interface {
+		Recv() (*runtimev1.InternalToolCallFrameV1, error)
+	}, err error) error {
+		for err == nil {
+			_, err = stream.Recv()
+		}
+		return err
+	}
+	for name, call := range map[string]func() error{
+		"ListTools": func() error {
+			_, err := tools.ListTools(ctx, &runtimev1.InternalToolListRequestV1{Scope: scope})
+			return err
+		},
+		"CallTool": func() error {
+			stream, err := tools.CallTool(ctx, &runtimev1.InternalToolCallRequestV1{Scope: scope, Name: "builder_apply"})
+			if err != nil {
+				return err
+			}
+			return drain(stream, nil)
+		},
+		"InvokeToolkit": func() error {
+			stream, err := tools.InvokeToolkit(ctx, &runtimev1.InternalToolInvokeRequestV1{ProjectId: 7, ToolkitId: "42", ToolName: "read_file"})
+			if err != nil {
+				return err
+			}
+			for {
+				if _, err = stream.Recv(); err != nil {
+					return err
+				}
+			}
+		},
+		"SearchCapabilities": func() error {
+			_, err := tools.SearchCapabilities(ctx, &runtimev1.SearchCapabilitiesRequestV1{ProjectId: 7})
+			return err
+		},
+		"DescribeCapability": func() error {
+			_, err := tools.DescribeCapability(ctx, &runtimev1.DescribeCapabilityRequestV1{ProjectId: 7, Kind: "agent", Id: 1})
+			return err
+		},
+		"AdmitDelegatedLaunch": func() error {
+			_, err := tools.AdmitDelegatedLaunch(ctx, &runtimev1.AdmitDelegatedLaunchRequestV1{ProjectId: 7, Kind: "agent", Id: 1})
+			return err
+		},
+		"ReadSkillFile": func() error {
+			_, err := tools.ReadSkillFile(ctx, &runtimev1.ReadSkillFileRequestV1{ProjectId: 7, SkillId: 1, SkillVersionId: 1, ManifestSha256: manifest, Path: "references/guide.md", MaxBytes: 10})
+			return err
+		},
+		"ListProviderTools": func() error {
+			_, err := tools.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: 7, ToolkitId: "43"})
+			return err
+		},
+	} {
+		err := call()
+		if status.Code(err) != codes.Internal {
+			t.Errorf("%s: a panicking handler: %v", name, err)
+		} else if strings.Contains(err.Error(), "secret internal detail") {
+			t.Errorf("%s: the panic text travelled: %v", name, err)
+		}
 	}
 }

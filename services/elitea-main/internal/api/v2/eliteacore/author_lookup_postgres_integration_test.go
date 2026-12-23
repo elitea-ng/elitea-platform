@@ -94,7 +94,7 @@ func seedAuthorTenant(t *testing.T, pool *pgxpool.Pool, project, apps, pipelines
 	schema := fmt.Sprintf("p_%d", project)
 	authorExec(t, pool, fmt.Sprintf(`
 CREATE SCHEMA %[1]s;
-CREATE TABLE %[1]s.applications (id serial PRIMARY KEY, name varchar NOT NULL DEFAULT 'a');
+CREATE TABLE %[1]s.applications (id serial PRIMARY KEY, name varchar NOT NULL DEFAULT 'a', meta jsonb);
 CREATE TABLE %[1]s.application_versions (
     id serial PRIMARY KEY, application_id integer NOT NULL, author_id integer NOT NULL,
     agent_type varchar NOT NULL DEFAULT 'openai');
@@ -274,7 +274,7 @@ INSERT INTO public.auth_core__user (id, email, name) VALUES (10, 'author@example
 		project := 2000 + i
 		authorExec(t, pool, `INSERT INTO public.auth_core__project_user_role (project_id, user_id) VALUES ($1, 10)`, project)
 		authorExec(t, pool, fmt.Sprintf(`CREATE SCHEMA p_%[1]d;
-CREATE TABLE p_%[1]d.applications (id serial PRIMARY KEY);
+CREATE TABLE p_%[1]d.applications (id serial PRIMARY KEY, meta jsonb);
 CREATE TABLE p_%[1]d.application_versions (id serial PRIMARY KEY, application_id integer, author_id integer, agent_type varchar);
 CREATE TABLE p_%[1]d.elitea_tools (id serial PRIMARY KEY, author_id integer NOT NULL);
 INSERT INTO p_%[1]d.elitea_tools (author_id) VALUES (10);`, project))

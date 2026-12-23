@@ -152,6 +152,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
       createRoute({ getParentRoute: () => rootRoute, path: '/chat', component: () => <HarnessChat title="New chat" /> }),
       createRoute({ getParentRoute: () => rootRoute, path: '/chat/archived', component: ArchivedChatsPage }),
       createRoute({ getParentRoute: () => rootRoute, path: '/chat/$conversationId', component: () => <HarnessChat title="quick overview" /> }),
+      createRoute({ getParentRoute: () => rootRoute, path: '/$projectId/chat/$conversationId', component: () => <HarnessChat title="quick overview" /> }),
     ]),
     history: createMemoryHistory({ initialEntries: [params.get('at') ?? '/workspaces'] }),
     // The app router's error screen, so a crash in a route shows what the app shows (`crash('route')`).

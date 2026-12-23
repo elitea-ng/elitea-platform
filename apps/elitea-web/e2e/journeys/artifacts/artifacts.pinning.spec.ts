@@ -326,7 +326,7 @@ test.describe('artifacts bucket pinning', () => {
     await expect(nameField).toHaveValue(PIN_A);
     await expect(nameField).toHaveAttribute('readonly', '');
 
-    await page.getByLabel('Retention (days)').fill('30');
+    await page.getByLabel('Retention', { exact: true }).fill('30');
     await page.getByRole('button', { name: 'Save bucket' }).click();
     await page.waitForURL('**/artifacts**', { timeout: 15_000 });
 

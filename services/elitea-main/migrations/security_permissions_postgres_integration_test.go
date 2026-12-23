@@ -302,3 +302,29 @@ func TestSecurityPermissionsIsANoOpWithoutAuthCore(t *testing.T) {
 		t.Fatal("0327 created the seed table on a database without auth_core")
 	}
 }
+
+// Shared 0404 (ADR-0039 Amendment 2): the two credential governance mode
+// permissions go to super_admin and admin in the administration mode and to
+// no other role or mode.
+func TestCredentialGovernanceModePermissionsAreHeldByTheTwoAdministratorRoles(t *testing.T) {
+	pool := newMigratedPool(t)
+	names := []string{adminaccess.CredentialGovernanceModeManage, adminaccess.CredentialGovernanceModeApprove}
+	sets := builtInRoleSets(t, pool)
+	for _, role := range []string{adminaccess.RoleSuperAdmin, adminaccess.RoleAdmin} {
+		for _, name := range names {
+			if !slices.Contains(sets[role], name) {
+				t.Errorf("%s does not hold %s", role, name)
+			}
+		}
+	}
+	for _, grant := range allRoleGrants(t, pool) {
+		if !slices.Contains(names, grant.permission) {
+			continue
+		}
+		administrator := grant.mode == "administration" &&
+			(grant.role == adminaccess.RoleSuperAdmin || grant.role == adminaccess.RoleAdmin)
+		if !administrator {
+			t.Errorf("%s holds %s", grant, grant.permission)
+		}
+	}
+}

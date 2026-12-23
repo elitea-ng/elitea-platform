@@ -87,6 +87,7 @@ allowed allowed refused refused refused refused restricted restricted refused  r
 allowed allowed refused refused allowed refused allowed    allowed    allowed  read    GET /api/v2/admin/access/tokens -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/agent_identities -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/admin/agent_identities -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/agent_identities/definition_digest -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  approve POST /api/v2/admin/agent_identities/{id}:approve -
@@ -129,6 +130,14 @@ allowed allowed refused refused refused refused allowed    allowed    allowed  r
 allowed allowed refused refused refused refused allowed    allowed    allowed  approve POST /api/v2/admin/connector_requests/{requestID}/approve -
 allowed allowed refused refused refused refused allowed    allowed    allowed  approve POST /api/v2/admin/connector_requests/{requestID}/reject -
 allowed allowed allowed allowed allowed allowed allowed    allowed    allowed  read    GET /api/v2/admin/console -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/credential_governance -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/credential_governance/changes -
+allowed allowed refused refused refused refused restricted restricted refused  write   POST /api/v2/admin/credential_governance/changes -
+allowed allowed refused refused refused refused restricted restricted refused  write   POST /api/v2/admin/credential_governance/changes/{id}:cancel -
+allowed allowed refused refused refused refused restricted restricted refused  approve POST /api/v2/admin/credential_governance/changes/{id}:confirm -
+allowed allowed refused refused refused refused restricted restricted refused  approve POST /api/v2/admin/credential_governance/changes/{id}:decline -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/credential_governance/preflight -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/credential_governance/would_deny -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/credential_inventory -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/admin/credential_inventory/revoke -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/credential_references -
@@ -240,6 +249,7 @@ allowed allowed refused refused refused refused allowed    allowed    allowed  w
 allowed allowed allowed refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_schemas/{mode} -
 allowed allowed allowed refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_suggestions/{mode}/{key} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_lifecycle
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_monitoring
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_publishing
 allowed refused refused refused refused refused refused    allowed    refused  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agentic_administration
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agents
@@ -256,6 +266,7 @@ allowed allowed allowed refused refused refused allowed    allowed    allowed  r
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section client_telemetry
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section cloud_executor
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section code_packages
+allowed refused refused refused refused refused refused    allowed    refused  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section coding_clients
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section credential_review
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section dedicated_banner
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section default_secrets
@@ -288,6 +299,7 @@ allowed allowed refused refused refused refused allowed    allowed    allowed  r
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section web_search
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section worker_egress
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_lifecycle
+allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_monitoring
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_publishing
 allowed refused refused refused refused refused restricted restricted refused  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agentic_administration
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agents
@@ -304,6 +316,7 @@ allowed allowed allowed refused refused refused allowed    allowed    allowed  w
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section client_telemetry
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section cloud_executor
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section code_packages
+allowed refused refused refused refused refused restricted restricted refused  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section coding_clients
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section credential_review
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section dedicated_banner
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section default_secrets

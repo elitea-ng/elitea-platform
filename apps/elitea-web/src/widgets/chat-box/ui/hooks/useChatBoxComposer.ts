@@ -122,6 +122,7 @@ export function useChatBoxComposer(params: UseChatBoxComposerParams): ChatBoxCom
     onConversationCreated: params.onConversationCreated,
     onSkillsUnavailable: params.onSkillsUnavailable,
     takeAddressedTo: mentions.takeAddressedTo,
+    conversationUuid,
   });
   const { handleSend, handleClear } = actions;
   // Issue 3506: the editor's own gate only. ChatBox's participant gate also reads "closed" while an agent's details

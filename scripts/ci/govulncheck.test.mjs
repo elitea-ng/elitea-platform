@@ -114,7 +114,7 @@ test("a download retries with a 10/20/30 s backoff and gives up after four tries
   assert.equal(download({ dir: GATEWAY, workOff: true }, { root, run: down, out: quiet, err: (m) => errors.push(m), sleep: (s) => waits.push(s) }), false);
   assert.equal(n, DOWNLOAD_ATTEMPTS);
   assert.deepEqual(waits, [10, 20, 30]);
-  assert.match(errors.join(), /go mod download failed four times in services\/elitea-llm-gateway/);
+  assert.match(errors.join(), /loading the Go modules failed four times in services\/elitea-llm-gateway/);
 });
 
 test("a module whose download fails is not scanned and fails the run", () => {
@@ -195,4 +195,10 @@ test("once one module's outage lasted, later modules get a single attempt", () =
   assert.equal(main({ root, run: down, out: quiet, err: quiet, env: { GOVULN_SCOPE: "workspace" }, sleep: (s) => waits.push(s) }), 1);
   assert.equal(scans, SCAN_ATTEMPTS + (mods.length - 1));
   assert.deepEqual(waits, [10, 20, 30]);
+});
+
+test("the module step loads packages from the extracted trees, not `go mod download` (the CI Go cache has no module zips)", () => {
+  let args;
+  assert.equal(download({ dir: GATEWAY, workOff: true }, { root, run: (c, a) => ((args = [c, ...a]), { status: 0 }), out: () => {}, err: () => {}, sleep: () => {} }), true);
+  assert.deepEqual(args, ["go", "list", "-deps", "-test", "./..."]);
 });

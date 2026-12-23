@@ -1,0 +1,7 @@
+# Sign-in cookies are kept per attempt
+
+What changed: the OIDC sign-in cookies `oidc_state`, `oidc_nonce` and `oidc_pkce` now carry a suffix that names the attempt (for example `oidc_state_1a2b3c4d5e6f7a8b`). Sign-ins started in parallel in one browser no longer replace each other's cookies, and a repeated callback of a sign-in that already completed lands on its target instead of the page "Sign-in could not continue". A successful sign-in also leaves a signed completion cookie `oidc_done_<digest>` for 2 minutes, which lets a repeated callback of the same sign-in, from the same session, land on its target. A browser keeps at most 4 open attempts and 4 completion marks; a start beyond that drops the oldest. A return target longer than 512 bytes is replaced by `/`. The flags, the five-minute lifetime and the checks of the state, the nonce and the PKCE verifier are unchanged.
+
+Who is affected: people who start a sign-in at the moment of the upgrade (the sign-in finishes with the old cookie names only on the old version, so it has to be started again), and edge or proxy rules that match the three cookie names exactly.
+
+What to do: if a rule matches `oidc_state`, `oidc_nonce`, `oidc_pkce` or `oidc_done` by exact name, match the prefix. If the page "Sign-in could not continue" still appears, follow the checklist under "Sign-in could not continue at the callback" in the deployment configuration guide: the address people open must equal the host of `OIDC_REDIRECT_URI` (`global.publicUrl`), and the edge must forward `X-Forwarded-Proto: https`.

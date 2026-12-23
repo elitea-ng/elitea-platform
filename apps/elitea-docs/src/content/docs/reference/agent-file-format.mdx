@@ -28,7 +28,7 @@ Every key except `name` is optional. Export writes a key only when it has a valu
 | `version` | string | Version name | Only for a version other than `base`. |
 | `model` | string | `llm_settings.model_name` | Absent: the project's default model. |
 | `temperature` | number | `llm_settings.temperature` | 0 is a real value and is kept. |
-| `max_tokens` | integer | `llm_settings.max_tokens` | |
+| `max_tokens` | integer | `llm_settings.max_tokens` | Absent or `-1` means Auto. The export leaves the key out for Auto. |
 | `top_p` | number | `llm_settings.top_p` | |
 | `reasoning_effort` | string | `llm_settings.reasoning_effort` | `auto`, `off`, `low`, `medium` or `high`. |
 | `agent_type` | string | Agent type | `agent` or `pipeline`. Import (and fork) refuse any other value, for example `react`, and name the allowed values: the platform's runtime does not run other types. An agent already stored with another type is not changed. |

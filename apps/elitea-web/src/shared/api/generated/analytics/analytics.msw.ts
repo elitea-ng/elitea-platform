@@ -188,6 +188,8 @@ export const getGetProjectAnalyticsResponseMock = (
       prompt_tokens: faker.number.int(),
       completion_tokens: faker.number.int(),
       reasoning_tokens: 412,
+      cache_read_tokens: 96,
+      cache_write_tokens: 32,
       total_tokens: faker.number.int(),
       errors: faker.number.int(),
       avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -812,6 +814,8 @@ export const getGetExecutionAnalyticsResponseMock = (
       prompt_tokens: faker.number.int(),
       completion_tokens: faker.number.int(),
       reasoning_tokens: 412,
+      cache_read_tokens: 96,
+      cache_write_tokens: 32,
       total_tokens: faker.number.int(),
       errors: faker.number.int(),
       avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -847,6 +851,8 @@ export const getGetExecutionAnalyticsResponseMock = (
       prompt_tokens: faker.number.int(),
       completion_tokens: faker.number.int(),
       reasoning_tokens: 412,
+      cache_read_tokens: 96,
+      cache_write_tokens: 32,
       total_tokens: faker.number.int(),
       errors: faker.number.int(),
       avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -866,6 +872,22 @@ export const getGetExecutionAnalyticsResponseMock = (
       tool_calls: faker.helpers.arrayElement([faker.number.int(), undefined]),
       tool_cost: faker.helpers.arrayElement([
         faker.number.float({ fractionDigits: 2 }),
+        undefined,
+      ]),
+      settlement: faker.helpers.arrayElement([
+        {
+          state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          billed_nano_usd: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          expected_calls: faker.number.int(),
+          billed_calls: faker.number.int(),
+        },
         undefined,
       ]),
     })),
@@ -886,6 +908,8 @@ export const getGetExecutionAnalyticsResponseMock = (
       prompt_tokens: faker.number.int(),
       completion_tokens: faker.number.int(),
       reasoning_tokens: 412,
+      cache_read_tokens: 96,
+      cache_write_tokens: 32,
       total_tokens: faker.number.int(),
       errors: faker.number.int(),
       avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -905,6 +929,22 @@ export const getGetExecutionAnalyticsResponseMock = (
       tool_calls: faker.helpers.arrayElement([faker.number.int(), undefined]),
       tool_cost: faker.helpers.arrayElement([
         faker.number.float({ fractionDigits: 2 }),
+        undefined,
+      ]),
+      settlement: faker.helpers.arrayElement([
+        {
+          state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          billed_nano_usd: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          expected_calls: faker.number.int(),
+          billed_calls: faker.number.int(),
+        },
         undefined,
       ]),
     })),
@@ -966,6 +1006,8 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
       prompt_tokens: faker.number.int(),
       completion_tokens: faker.number.int(),
       reasoning_tokens: 412,
+      cache_read_tokens: 96,
+      cache_write_tokens: 32,
       total_tokens: faker.number.int(),
       errors: faker.number.int(),
       avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -996,6 +1038,8 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
       prompt_tokens: faker.number.int(),
       completion_tokens: faker.number.int(),
       reasoning_tokens: 412,
+      cache_read_tokens: 96,
+      cache_write_tokens: 32,
       total_tokens: faker.number.int(),
       errors: faker.number.int(),
       avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -1026,6 +1070,8 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
       prompt_tokens: faker.number.int(),
       completion_tokens: faker.number.int(),
       reasoning_tokens: 412,
+      cache_read_tokens: 96,
+      cache_write_tokens: 32,
       total_tokens: faker.number.int(),
       errors: faker.number.int(),
       avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -1050,6 +1096,54 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
     },
     undefined,
   ]),
+  settlement: faker.helpers.arrayElement([
+    {
+      state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reason: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      billed_nano_usd: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
+      expected_calls: faker.number.int(),
+      billed_calls: faker.number.int(),
+    },
+    undefined,
+  ]),
+  agent_settlement: faker.helpers.arrayElement([
+    {
+      state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reason: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      billed_nano_usd: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
+      expected_calls: faker.number.int(),
+      billed_calls: faker.number.int(),
+    },
+    undefined,
+  ]),
+  judge_settlement: faker.helpers.arrayElement([
+    {
+      state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reason: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      billed_nano_usd: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
+      expected_calls: faker.number.int(),
+      billed_calls: faker.number.int(),
+    },
+    undefined,
+  ]),
   by_case: faker.helpers.arrayElement([
     Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1061,6 +1155,8 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
         prompt_tokens: faker.number.int(),
         completion_tokens: faker.number.int(),
         reasoning_tokens: 412,
+        cache_read_tokens: 96,
+        cache_write_tokens: 32,
         total_tokens: faker.number.int(),
         errors: faker.number.int(),
         avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -1088,6 +1184,8 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
         prompt_tokens: faker.number.int(),
         completion_tokens: faker.number.int(),
         reasoning_tokens: 412,
+        cache_read_tokens: 96,
+        cache_write_tokens: 32,
         total_tokens: faker.number.int(),
         errors: faker.number.int(),
         avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -1110,6 +1208,67 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
           undefined,
         ]),
       },
+      agent_settlement: faker.helpers.arrayElement([
+        {
+          state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          billed_nano_usd: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          expected_calls: faker.number.int(),
+          billed_calls: faker.number.int(),
+        },
+        undefined,
+      ]),
+      judge_settlement: faker.helpers.arrayElement([
+        {
+          state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          billed_nano_usd: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          expected_calls: faker.number.int(),
+          billed_calls: faker.number.int(),
+        },
+        undefined,
+      ]),
+      by_agent: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          agent_depth: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          agent_name: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          models: Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+          llm_calls: faker.number.int(),
+          tool_calls: faker.number.int(),
+          prompt_tokens: faker.number.int(),
+          completion_tokens: faker.number.int(),
+          total_tokens: faker.number.int(),
+          billed_nano_usd: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+        })),
+        undefined,
+      ]),
     })),
     undefined,
   ]),
@@ -1128,6 +1287,8 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
       prompt_tokens: faker.number.int(),
       completion_tokens: faker.number.int(),
       reasoning_tokens: 412,
+      cache_read_tokens: 96,
+      cache_write_tokens: 32,
       total_tokens: faker.number.int(),
       errors: faker.number.int(),
       avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
@@ -1149,6 +1310,79 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
         faker.number.float({ fractionDigits: 2 }),
         undefined,
       ]),
+      settlement: faker.helpers.arrayElement([
+        {
+          state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          billed_nano_usd: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          expected_calls: faker.number.int(),
+          billed_calls: faker.number.int(),
+        },
+        undefined,
+      ]),
+    })),
+    undefined,
+  ]),
+  by_user: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      user_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      email: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      llm_calls: faker.number.int(),
+      prompt_tokens: faker.number.int(),
+      completion_tokens: faker.number.int(),
+      reasoning_tokens: 412,
+      cache_read_tokens: 96,
+      cache_write_tokens: 32,
+      total_tokens: faker.number.int(),
+      errors: faker.number.int(),
+      avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
+      unpriced_calls: faker.number.int(),
+      input_cost: faker.helpers.arrayElement([
+        faker.number.float({ fractionDigits: 2 }),
+        undefined,
+      ]),
+      output_cost: faker.helpers.arrayElement([
+        faker.number.float({ fractionDigits: 2 }),
+        undefined,
+      ]),
+      total_cost: faker.helpers.arrayElement([
+        faker.number.float({ fractionDigits: 2 }),
+        undefined,
+      ]),
+      tool_calls: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      tool_cost: faker.helpers.arrayElement([
+        faker.number.float({ fractionDigits: 2 }),
+        undefined,
+      ]),
+      settlement: faker.helpers.arrayElement([
+        {
+          state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          billed_nano_usd: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          expected_calls: faker.number.int(),
+          billed_calls: faker.number.int(),
+        },
+        undefined,
+      ]),
     })),
     undefined,
   ]),
@@ -1159,6 +1393,44 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
     ).map(() => ({
       error_code: faker.string.alpha({ length: { min: 10, max: 20 } }),
       requests: faker.number.int(),
+    })),
+    undefined,
+  ]),
+  step_coverage: faker.helpers.arrayElement([
+    { case_runs: faker.number.int(), recorded_runs: faker.number.int() },
+    undefined,
+  ]),
+  tools: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      toolkit_id: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      toolkit_name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      calls: faker.number.int(),
+      users: faker.number.int(),
+      errors: faker.number.int(),
+      avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
+    })),
+    undefined,
+  ]),
+  health: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      event_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      total: faker.number.int(),
+      errors: faker.number.int(),
+      error_rate: faker.number.float({ fractionDigits: 2 }),
+      avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
     })),
     undefined,
   ]),

@@ -37,3 +37,50 @@ func TestCurrentAgentInternalBuildersRequireClaimActorAuthority(t *testing.T) {
 	require.Error(t, err)
 	require.False(t, found)
 }
+
+// #4055: a pre-built MCP type used to drop max_tool_description_length because
+// the settings an agent run admits were a hard-coded list. Every name in the
+// shared list must survive for a catalogue type and for each internal builder.
+func TestEveryPrebuiltMCPTypeKeepsTheSharedMCPSettings(t *testing.T) {
+	settings := map[string]any{
+		"selected_tools": []any{"a"}, "excluded_tools": []any{"b"}, "enable_caching": false,
+		"cache_ttl": 120, "max_tool_description_length": 80, "unknown": "must-not-cross",
+	}
+	for _, name := range mcpregistry.PrebuiltPassthroughSettings {
+		if _, ok := settings[name]; !ok {
+			t.Fatalf("the test settings omit the shared setting %q; add a value for it", name)
+		}
+	}
+	issuer := &currentActorTokenIssuerStub{token: "tok"}
+	cases := map[string]struct {
+		store *currentPrebuiltMCPStoreStub
+		kind  string
+	}{
+		"catalogue": {&currentPrebuiltMCPStoreStub{entry: enabledPrebuiltMCPEntry()}, "mcp_release_intelligence"},
+	}
+	for _, builder := range mcpregistry.InternalBuilders() {
+		kind := mcpregistry.InternalBuilderTypePrefix + builder.Key
+		cases[kind] = struct {
+			store *currentPrebuiltMCPStoreStub
+			kind  string
+		}{&currentPrebuiltMCPStoreStub{err: mcpregistry.ErrPrebuiltNotFound}, kind}
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			resolver, err := newCurrentAgentRuntimePrebuiltMCP(tc.store, issuer)
+			require.NoError(t, err)
+			in := map[string]any{"server_name": tc.kind}
+			for key, value := range settings {
+				in[key] = value
+			}
+			resolved, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
+				context.Background(), 7, 42, tc.kind, in, identityPrebuiltMaterializer)
+			require.NoError(t, err)
+			require.True(t, found)
+			for _, setting := range mcpregistry.PrebuiltPassthroughSettings {
+				require.Equal(t, settings[setting], resolved[setting], setting)
+			}
+			require.NotContains(t, resolved, "unknown")
+		})
+	}
+}

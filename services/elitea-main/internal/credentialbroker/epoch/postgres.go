@@ -21,6 +21,7 @@ type Querier interface {
 //	grant              credential_use_grants.epoch, state active, unexpired
 //	credential_ref     credential_references.generation, state active or retiring
 //	external_identity  external_agent_identities.revocation_epoch, state active
+//	governance_mode    credential_governance_state.version
 //
 // Anything else answers Revoked.
 type PostgresStore struct{ db Querier }
@@ -55,6 +56,8 @@ SELECT k.ord, COALESCE(CASE k.kind
                                 WHERE c.id = k.id AND c.state IN ('active', 'retiring'))
     WHEN 'external_identity' THEN (SELECT e.revocation_epoch FROM elitea_identity.external_agent_identities e
                                    WHERE e.id = k.id AND e.state = 'active')
+    WHEN 'governance_mode' THEN (SELECT s.version FROM elitea_runtime.credential_governance_state s
+                                 WHERE s.id = k.id)
   END, -2)
 FROM unnest($1::text[], $2::uuid[]) WITH ORDINALITY AS k(kind, id, ord)
 ORDER BY k.ord`

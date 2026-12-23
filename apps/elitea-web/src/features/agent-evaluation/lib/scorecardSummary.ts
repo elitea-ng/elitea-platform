@@ -41,6 +41,20 @@ export function endedAtLimit(result: EvalRunResult): string | undefined {
   return typeof limit === 'string' && limit !== '' && limit !== 'case' ? limit : undefined;
 }
 
+/**
+ * The reason text on a result, if it has one.
+ *
+ * The verdict is free-form jsonb, so `verdict.reason` and `verdict.error` are
+ * both strings the server may write, and both are what a person reads: the
+ * first explains a score, the second explains why there is none.
+ */
+export function resultReason(result: EvalRunResult): string | undefined {
+  const verdict: Record<string, unknown> | undefined = result.verdict;
+  if (verdict === undefined) return undefined;
+  const reason = verdict['reason'] ?? verdict['error'];
+  return typeof reason === 'string' && reason !== '' ? reason : undefined;
+}
+
 /** The element id of a result's row, so another view can move the focus to it. */
 export function scorecardResultAnchor(resultId: string): string {
   return `scorecard-result-${resultId}`;

@@ -58,6 +58,31 @@ fn frozen_native_auto_marker_preserves_selection_for_both_entry_points() {
     }
 }
 
+/// Issue 4233: a project that has an image model of its own, and a deployment
+/// that names none. Main stamps the project's model on the input; the run's
+/// profile carries it to where the `image_generation` tool is built
+/// (`OrdinaryRuntime::materialize_runtime`), for a saved agent and for a chat.
+#[test]
+fn the_image_model_main_named_reaches_the_profile_of_both_entry_points() {
+    for kind in [AgentExecutionKind::Application, AgentExecutionKind::Adhoc] {
+        let mut input = ordinary_request(kind);
+        assert_eq!(
+            OrdinaryNoToolProfile::validate(&input)
+                .unwrap()
+                .image_generation_model(),
+            None,
+            "an input without one leaves the worker's own setting to decide"
+        );
+        input.payload.image_generation_model = Some("project-image-model".to_owned());
+        assert_eq!(
+            OrdinaryNoToolProfile::validate(&input)
+                .unwrap()
+                .image_generation_model(),
+            Some("project-image-model")
+        );
+    }
+}
+
 #[test]
 fn summary_model_admission_keeps_limits_separate_and_rejects_authored_controls() {
     use super::request::{ModelContextLimits, SummaryModelSnapshot};
@@ -250,6 +275,7 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
             recalled_memory: Vec::new(),
             recalled_memory_tag: None,
             run_caps_carried: None,
+            image_generation_model: None,
         },
     }
 }
@@ -2368,4 +2394,30 @@ fn trusted_skill_model_override_reconciles_model_provider() {
     assert_eq!(p3.model_name(), "claude-3-7-sonnet");
     assert_eq!(p3.model_provider(), OrdinaryModelProvider::NativeAnthropic);
     assert_eq!(p3.model_project_id(), 99);
+}
+
+/// #4229: Main freezes the catalogue's vision flag into the version, and the
+/// profile carries it to `read_file`. A version without it, or an ad-hoc
+/// turn, withholds images.
+#[test]
+fn the_profile_knows_whether_the_model_can_see_images() {
+    let image_input = |kind: AgentExecutionKind, flag: Option<bool>| {
+        let mut request = ordinary_request(kind);
+        if let (Some(flag), AgentExecutionKind::Application) = (flag, kind) {
+            request
+                .payload
+                .application
+                .get_mut("version_details")
+                .and_then(Value::as_object_mut)
+                .expect("application version")
+                .insert("supports_vision".to_owned(), json!(flag));
+        }
+        OrdinaryNoToolProfile::validate(&request)
+            .expect("admitted")
+            .image_input()
+    };
+    assert!(image_input(AgentExecutionKind::Application, Some(true)));
+    assert!(!image_input(AgentExecutionKind::Application, Some(false)));
+    assert!(!image_input(AgentExecutionKind::Application, None));
+    assert!(!image_input(AgentExecutionKind::Adhoc, None));
 }

@@ -234,6 +234,8 @@ export interface MessageGroupMetaWire {
   readonly skipped_capabilities?: unknown;
   /** The grounding indicator of a citing agent's answer (worker `grounding`); see `features/chat-messages/lib/grounding`. */
   readonly grounding?: unknown;
+  /** Client contract 1.121: the skills the run applied to the answer (`MessageInvokedSkill`); see `features/chat-messages/lib/appliedSkills`. */
+  readonly invoked_skills?: unknown;
   /** Client contract 1.48: the cloud answer's temporary sub-agents (`@elitea/client-core/stream` `parseSubAgentLanes`). */
   readonly subagents_v1?: unknown;
   /** Client contract 1.60: the answer's refused or narrowed delegations (`@elitea/client-core/stream` `parseDelegationNotices`). */

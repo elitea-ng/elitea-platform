@@ -206,3 +206,24 @@ func TestImportedAgentContextWindowFollowsThePinnedModel(t *testing.T) {
 		})
 	}
 }
+
+// #4229: the catalogue's vision flag is frozen with the limits, so read_file
+// can tell a model that sees images from one that does not. An unset flag
+// reads as the catalogue reads it (true).
+func TestCurrentModelSupportsVisionIsFrozenWithTheLimits(t *testing.T) {
+	yes, no := true, false
+	for name, tc := range map[string]struct {
+		flag *bool
+		want bool
+	}{"unset": {nil, true}, "yes": {&yes, true}, "no": {&no, false}} {
+		t.Run(name, func(t *testing.T) {
+			version := map[string]any{}
+			if err := freezeCurrentModelContextLimits(version, configurationapp.CurrentModelCatalogItem{SupportsVision: tc.flag}); err != nil {
+				t.Fatal(err)
+			}
+			if got, ok := version[currentModelSupportsVisionKey].(bool); !ok || got != tc.want {
+				t.Fatalf("supports_vision = %v, want %v", version[currentModelSupportsVisionKey], tc.want)
+			}
+		})
+	}
+}

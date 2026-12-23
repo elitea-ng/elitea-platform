@@ -552,6 +552,7 @@ export default function table(ctx) {
           ELITEA_INITIAL_GLOBAL_ADMINS: dd("ELITEA_INITIAL_GLOBAL_ADMINS", ""),
           STORAGE_BACKEND: "s3",
           STORAGE_CONTAINER: "elitea-artifacts",
+          STORAGE_GUID_COPIES: d("STORAGE_GUID_COPIES", ""),
           S3_ENDPOINT_URL: RUSTFS_ENDPOINT,
           S3_ACCESS_KEY: "elitea",
           S3_SECRET_KEY: "elitea-dev-secret",

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,7 +90,7 @@ func TestALimitedOIDCSignInBindsTheSessionThatStartedIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, c := range recorder.Result().Cookies() {
-			if c.Name == oidcStateCookie {
+			if strings.HasPrefix(c.Name, oidcStateCookie+"_") {
 				login, ok := handler.consumeState(c.Value, authorizeURL.Query().Get("state"))
 				if !ok {
 					t.Fatal("the state does not verify")

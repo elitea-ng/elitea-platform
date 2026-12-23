@@ -42,7 +42,11 @@ function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
  * narrower type, hence the cast.
  */
 function panelProps(panels: { readonly tools: ReactNode; readonly information?: ReactNode }) {
-  const element = panels.information as ReactElement<{
+  // A notice (public, no right) wraps the form in a fragment: banner first, form second.
+  const wrapped = panels.information as ReactElement<{ readonly children?: readonly ReactNode[] }>;
+  const children: unknown = wrapped.props.children;
+  const inner: unknown = Array.isArray(children) ? (children as readonly unknown[])[1] : panels.information;
+  const element = inner as ReactElement<{
     readonly onFieldChange: (path: string, value: unknown) => void;
     readonly generalSlots: { readonly tags: ReactElement<{ readonly value: readonly unknown[]; readonly onChange: (next: readonly { readonly name: string }[]) => void }> };
     readonly values: { readonly name: string; readonly description: string; readonly version_details: Record<string, unknown> };
@@ -57,6 +61,9 @@ function panelProps(panels: { readonly tools: ReactNode; readonly information?: 
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
+  // The deployment's public project is 1; the entities below live in project 7 (a number, as the server sends it).
+  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })),
+    http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json([{ name: 'models.applications.application.update', enabled: true }])));
 });
 
 afterEach(() => {
@@ -67,7 +74,7 @@ afterEach(() => {
 describe('useChatPipelineConfig — inactive (create mode / unresolvable ids)', () => {
   it('is inactive and offers no save when disabled', () => {
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '1' } }, enabled: false }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '1' } }, enabled: false }),
       { wrapper },
     );
     expect(result.current.onSaveVersion).toBeUndefined();
@@ -75,13 +82,13 @@ describe('useChatPipelineConfig — inactive (create mode / unresolvable ids)', 
   });
 
   it('is inactive when the participant is null', () => {
-    const { result } = renderHook(() => useChatPipelineConfig({ projectId: '7', participant: null, enabled: true }), { wrapper });
+    const { result } = renderHook(() => useChatPipelineConfig({ participant: null, enabled: true }), { wrapper });
     expect(result.current.onSaveVersion).toBeUndefined();
   });
 
   it('is inactive when the participant id is not a positive finite number', () => {
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: 'not-a-number' }, entity_settings: { version_id: '1' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: 'not-a-number' }, entity_settings: { version_id: '1' } }, enabled: true }),
       { wrapper },
     );
     expect(result.current.onSaveVersion).toBeUndefined();
@@ -89,15 +96,15 @@ describe('useChatPipelineConfig — inactive (create mode / unresolvable ids)', 
 
   it('is inactive when the version id is zero (not > 0)', () => {
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: 0 } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: 0 } }, enabled: true }),
       { wrapper },
     );
     expect(result.current.onSaveVersion).toBeUndefined();
   });
 
-  it('is inactive when projectId is undefined', () => {
+  it('is inactive when the participant names no project', () => {
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: undefined, participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '1' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '1' } }, enabled: true }),
       { wrapper },
     );
     expect(result.current.onSaveVersion).toBeUndefined();
@@ -106,7 +113,7 @@ describe('useChatPipelineConfig — inactive (create mode / unresolvable ids)', 
   it('renders an empty seed draft while nothing has loaded', () => {
     server.use(getGetApplicationVersionDetailMockHandler(() => new Promise(() => {})), getGetApplicationMockHandler(() => new Promise(() => {})));
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: null, enabled: true }),
+      () => useChatPipelineConfig({ participant: null, enabled: true }),
       { wrapper },
     );
     const { values, tagValue } = panelProps(result.current.renderConfigurationPanels());
@@ -138,7 +145,7 @@ describe('useChatPipelineConfig — seeding from a full stored version', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App name', description: 'App description', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
 
@@ -173,7 +180,7 @@ describe('useChatPipelineConfig — seeding from a full stored version', () => {
       getGetApplicationMockHandler(() => new Promise(() => {})),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
 
@@ -211,7 +218,7 @@ describe('useChatPipelineConfig — seeding from a full stored version', () => {
       getGetApplicationMockHandler({ id: '1', name: '', description: '', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
 
@@ -239,7 +246,7 @@ describe('useChatPipelineConfig — onFieldChange', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -298,7 +305,7 @@ describe('useChatPipelineConfig — onTagsChange', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -333,7 +340,7 @@ describe('useChatPipelineConfig — isConfigurationDirty', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -346,7 +353,7 @@ describe('useChatPipelineConfig — isConfigurationDirty', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -362,7 +369,7 @@ describe('useChatPipelineConfig — isConfigurationDirty', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -397,7 +404,7 @@ describe('useChatPipelineConfig — isConfigurationDirty', () => {
       getEditApplicationMockHandler(() => ({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z' })),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -434,7 +441,7 @@ describe('useChatPipelineConfig — onSaveVersion', () => {
       }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -460,7 +467,7 @@ describe('useChatPipelineConfig — onSaveVersion', () => {
       getEditApplicationMockHandler({ id: '1', name: 'Renamed', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z' }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -484,7 +491,7 @@ describe('useChatPipelineConfig — onSaveVersion', () => {
       getEditApplicationMockHandler({ id: '1', name: '', description: '', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z' }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.version_details['id']).toBe(10));
@@ -507,7 +514,7 @@ describe('useChatPipelineConfig — onSaveVersion', () => {
 
   it('does nothing when the ids cannot be resolved (guarded no-op)', () => {
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: 'nope' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: 'nope', project_id: 7 } }, enabled: true }),
       { wrapper },
     );
     expect(result.current.onSaveVersion).toBeUndefined();
@@ -524,7 +531,7 @@ describe('useChatPipelineConfig — onSaveVersion', () => {
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', () => HttpResponse.json({ error: 'boom' }, { status: 500 })),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ projectId: '7', participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -541,5 +548,162 @@ describe('useChatPipelineConfig — onSaveVersion', () => {
     expect(onSuccess).not.toHaveBeenCalled();
     // No refetch means no extra GET beyond the initial seed read.
     expect(versionGetCalls).toBe(callsBeforeSave);
+  });
+});
+
+/**
+ * Issue 3962: the beside-chat editor reads and saves the entity in ITS project (`entity_meta.project_id`, a number in
+ * real data). Ids are per project: under the selected project the same id names another agent, which was shown and
+ * could be saved over. The selected project is no longer an input at all.
+ */
+/** The banner the form shows above or instead of its fields, if any. */
+function noticeOf(config: ReturnType<typeof useChatPipelineConfig>): { readonly variant: string; readonly message: string } | undefined {
+  const element = config.renderConfigurationPanels() as { readonly information?: ReactElement<{ readonly message?: string; readonly variant?: string }> };
+  const first = element.information;
+  if (first?.props.message !== undefined) return { variant: first.props.variant ?? '', message: first.props.message };
+  const children = (first?.props as { readonly children?: readonly ReactElement<{ readonly message?: string; readonly variant?: string }>[] } | undefined)?.children;
+  const banner = children?.[0]?.props;
+  return banner?.message === undefined ? undefined : { variant: banner.variant ?? '', message: banner.message };
+}
+
+describe('useChatPipelineConfig — the entity\'s own project', () => {
+  const stored = { id: '10', application_id: '1', name: 'latest', status: 'draft', instructions: 'Do it' };
+  const app = { id: '1', name: 'Team agent', description: 'd', icon: '', owner_id: 'u', created_at: '2026-01-01T00:00:00Z', versions: [] };
+
+  function track(): { paths: string[]; writes: string[] } {
+    const seen = { paths: [] as string[], writes: [] as string[] };
+    server.use(
+      http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', ({ request }) => {
+        seen.paths.push(new URL(request.url).pathname);
+        return HttpResponse.json(stored);
+      }),
+      http.get('*/elitea_core/application/prompt_lib/:projectId/:applicationId', ({ request }) => {
+        seen.paths.push(new URL(request.url).pathname);
+        return HttpResponse.json(app);
+      }),
+      http.put('*/elitea_core/:kind/prompt_lib/:projectId/:applicationId/*', ({ request }) => {
+        seen.writes.push(new URL(request.url).pathname);
+        return HttpResponse.json(stored);
+      }),
+      http.put('*/elitea_core/application/prompt_lib/:projectId/:applicationId', ({ request }) => {
+        seen.writes.push(new URL(request.url).pathname);
+        return HttpResponse.json(app);
+      }),
+    );
+    return seen;
+  }
+
+  it('reads and saves in the project the agent lives in', async () => {
+    const seen = track();
+    const { result } = renderHook(
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 5 }, entity_settings: { version_id: '10' } }, enabled: true, entityType: 'application' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('Team agent'));
+    expect(seen.paths.every((path) => path.includes('/prompt_lib/5/1'))).toBe(true);
+    await act(async () => {
+      result.current.onSaveVersion?.(() => {});
+      await waitFor(() => expect(seen.writes.length).toBeGreaterThan(0));
+    });
+    expect(seen.writes.every((path) => path.includes('/prompt_lib/5/1'))).toBe(true);
+  });
+
+  it('reads a public agent through the public route, never the project-scoped one, and offers no save for it', async () => {
+    const seen = track();
+    let scopedCalls = 0;
+    server.use(
+      // The scoped read is refused for a person who is not a member of the public project.
+      http.get('*/elitea_core/version/prompt_lib/1/:applicationId/:versionId', () => {
+        scopedCalls += 1;
+        return HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 });
+      }),
+      http.get('*/elitea_core/application/prompt_lib/1/:applicationId', () => {
+        scopedCalls += 1;
+        return HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 });
+      }),
+      // The real shape of the public route (`publicApplicationDetail`): the agent with its newest published version.
+      http.get('*/elitea_core/public_application/prompt_lib/:applicationId', ({ request }) => {
+        seen.paths.push(new URL(request.url).pathname);
+        return HttpResponse.json({ id: '1', name: 'Catalogue agent', description: 'Public', version_details: { ...stored, id: '12', name: '1.0', status: 'published', instructions: 'Published text' } });
+      }),
+    );
+    const { result } = renderHook(
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 1 }, entity_settings: { version_id: '10' } }, enabled: true, entityType: 'application' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('Catalogue agent'));
+    expect(panelProps(result.current.renderConfigurationPanels()).values.version_details['instructions']).toBe('Published text');
+    expect(seen.paths).toEqual(['/api/v2/elitea_core/public_application/prompt_lib/1']);
+    expect(scopedCalls).toBe(0);
+    expect(result.current.onSaveVersion).toBeUndefined();
+    expect(noticeOf(result.current)?.message).toMatch(/read-only/);
+  });
+
+  it('shows the error of a refused or failed read instead of an empty form', async () => {
+    server.use(
+      http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', () => HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 })),
+      http.get('*/elitea_core/application/prompt_lib/:projectId/:applicationId', () => HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 })),
+    );
+    const { result } = renderHook(
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 5 }, entity_settings: { version_id: '10' } }, enabled: true, entityType: 'application' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(noticeOf(result.current)?.variant).toBe('error'));
+    expect(noticeOf(result.current)?.message).toMatch(/could not be loaded/);
+  });
+
+  it('shows the error of a failed public read, too', async () => {
+    server.use(http.get('*/elitea_core/public_application/prompt_lib/:applicationId', () => HttpResponse.json({ error: 'application not found' }, { status: 404 })));
+    const { result } = renderHook(
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 1 }, entity_settings: { version_id: '10' } }, enabled: true, entityType: 'application' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(noticeOf(result.current)?.variant).toBe('error'));
+  });
+
+  it('offers no save, with the reason, to a person without update in the entity\'s project', async () => {
+    const seen = track();
+    server.use(http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json([{ name: 'models.applications.application.details', enabled: true }])));
+    const { result } = renderHook(
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 5 }, entity_settings: { version_id: '10' } }, enabled: true, entityType: 'application' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('Team agent'));
+    expect(seen.paths.every((path) => path.includes('/prompt_lib/5/1'))).toBe(true);
+    expect(result.current.onSaveVersion).toBeUndefined();
+    expect(noticeOf(result.current)?.message).toMatch(/may not change/);
+  });
+
+  it('reads nothing for a participant that names no project and no conversation project is given', async () => {
+    const seen = track();
+    renderHook(() => useChatPipelineConfig({ participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } }, enabled: true }), { wrapper });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(seen.paths).toEqual([]);
+  });
+
+  it.each([
+    ['names no project', {}],
+    ['names a project that is not a number', { project_id: 'prompt_lib' }],
+  ])('a participant that %s is read in the conversation\'s own project, as the server reads it', async (_label, meta) => {
+    const seen = track();
+    const { result } = renderHook(
+      () => useChatPipelineConfig({ conversationProjectId: '7', participant: { entity_meta: { id: '1', ...meta }, entity_settings: { version_id: '10' } }, enabled: true, entityType: 'application' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('Team agent'));
+    expect(seen.paths.every((path) => path.includes('/prompt_lib/7/1'))).toBe(true);
+    await waitFor(() => expect(result.current.onSaveVersion).toBeDefined());
+  });
+
+  it('still lets people edit their own agents when the server names no public project', async () => {
+    server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
+    const seen = track();
+    const { result } = renderHook(
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: 5 }, entity_settings: { version_id: '10' } }, enabled: true, entityType: 'application' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('Team agent'));
+    expect(seen.paths.every((path) => path.includes('/prompt_lib/5/1'))).toBe(true);
+    await waitFor(() => expect(result.current.onSaveVersion).toBeDefined());
   });
 });

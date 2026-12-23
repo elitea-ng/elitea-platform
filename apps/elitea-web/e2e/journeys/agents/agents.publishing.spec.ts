@@ -33,7 +33,6 @@ import {
   neverOnLiveTarget,
   rethrowSkipAfterCleanup,
   skipWhenApplicationSkillsAbsent,
-  skipWhenDeploymentLacks,
 } from '../../fixtures/deployment';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 
@@ -57,8 +56,9 @@ function uniqueName(stem: string): string {
 async function createPublishableAgent(
   request: APIRequestContext,
   name: string,
+  projectId: string = DEFAULT_PROJECT_ID,
 ): Promise<{ readonly id: string; readonly versionId: string }> {
-  const response = await request.post(`${API_BASE}/elitea_core/applications/prompt_lib/${DEFAULT_PROJECT_ID}`, {
+  const response = await request.post(`${API_BASE}/elitea_core/applications/prompt_lib/${projectId}`, {
     data: {
       name,
       description: 'An agent created by the publishing journey, with enough content to pass validation.',
@@ -662,8 +662,9 @@ test.describe('the publish rules the wizard rests on', () => {
  * suite (cases PUB-31, PUB-36, PUB-38 and PUB-41).
  *
  * HERE, and not in `e2e/journeys/api/api.publish-immutability.spec.ts`,
- * because all four are about the project every persona already stands in —
- * which on this rig IS the catalogue. That is what makes them a distinct set:
+ * because all four are about authoring IN the catalogue project (the public
+ * project the server names; 99 on this rig, where the personas hold the same
+ * roles as in project 1). That is what makes them a distinct set:
  * a publish issued from the catalogue project writes NO twin (the clone it
  * makes is already in the schema the catalogue reads), so the question these
  * cases ask is whether the agent is then listed ONCE or twice. The immutability
@@ -674,20 +675,16 @@ test.describe('the publish rules the wizard rests on', () => {
  * and driving the wizard again would assert the dialog instead.
  */
 test.describe('publishing inside the catalogue project', () => {
-  // The premise of every case below is that the personas' project IS the
-  // catalogue. On the rig it is; on a deployed instance the personas work in a
-  // project of their own, where an "in-place" publish is really the
-  // cross-project path the immutability file owns — so the cases are skipped
-  // there. On the rig a mismatch is not skipped: the first case asserts it.
+  // Every case authors, publishes, lists and cleans up in the catalogue project
+  // itself, so the author project and the catalogue are the SAME schema by
+  // construction, whatever id the deployment gave it.
+  let catalogueProjectId = '';
+
   test.beforeEach(async ({ request }) => {
     // Never on a live run, triage included: an in-place publish there would
     // land in the deployment's real catalogue.
     neverOnLiveTarget("publishes into the deployment's public catalogue");
-    const catalogueProjectId = await resolveCatalogueProjectId(request);
-    skipWhenDeploymentLacks(
-      catalogueProjectId !== DEFAULT_PROJECT_ID,
-      `the personas' project (${DEFAULT_PROJECT_ID}) is not the catalogue (${catalogueProjectId})`,
-    );
+    catalogueProjectId = await resolveCatalogueProjectId(request);
   });
 
   /** Withdraw whatever is live, then delete — a live version refuses the delete. */
@@ -695,42 +692,38 @@ test.describe('publishing inside the catalogue project', () => {
     request: APIRequestContext,
     agentId: string,
   ): Promise<void> {
-    const versions = await readApplicationVersions(request, agentId, DEFAULT_PROJECT_ID);
+    const versions = await readApplicationVersions(request, agentId, catalogueProjectId);
     for (const version of versions) {
       if (version.status === 'published') {
         await request.post(
-          `${API_BASE}/elitea_core/unpublish/prompt_lib/${DEFAULT_PROJECT_ID}/${version.id}`,
+          `${API_BASE}/elitea_core/unpublish/prompt_lib/${catalogueProjectId}/${version.id}`,
           { data: {} },
         );
       }
     }
-    await deleteAgent(request, agentId);
+    await deleteAgent(request, agentId, catalogueProjectId);
   }
 
   /** The rows the owner's own Agents listing holds under this name. */
   async function ownerListing(request: APIRequestContext, name: string) {
-    const { rows } = await readAgentList(request, { query: name });
+    const { rows } = await readAgentList(request, { query: name, projectId: catalogueProjectId });
     return rows.filter((row) => row.name === name);
   }
 
   test('an in-place publish lists the agent once in the catalogue and once in the owner listing', async ({
     request,
   }) => {
-    // Asserted, not assumed. The whole point of these cases is that the author
-    // project and the catalogue are the SAME project here; on a deployment
-    // where they differ, this file's premise is gone and the cases below would
-    // silently be testing the cross-project path the other file owns.
-    expect(await resolveCatalogueProjectId(request)).toBe(DEFAULT_PROJECT_ID);
-
+    // The premise, asserted: the agent is authored in the catalogue project, so
+    // the publish below must write NO twin and answer with the SAME agent id.
     const name = uniqueName('inplace');
-    const agent = await createPublishableAgent(request, name);
+    const agent = await createPublishableAgent(request, name, catalogueProjectId);
 
     try {
       const before = await ownerListing(request, name);
       expect(before).toHaveLength(1);
 
       const published = await request.post(
-        `${API_BASE}/elitea_core/publish/prompt_lib/${DEFAULT_PROJECT_ID}/${agent.versionId}`,
+        `${API_BASE}/elitea_core/publish/prompt_lib/${catalogueProjectId}/${agent.versionId}`,
         { data: { version_name: `rel${String(Date.now()).slice(-6)}` } },
       );
       expect(published.status(), await published.text()).toBe(200);
@@ -756,13 +749,13 @@ test.describe('publishing inside the catalogue project', () => {
 
   test('the draft stays editable after an in-place publish', async ({ request }) => {
     const name = uniqueName('inplacedraft');
-    const agent = await createPublishableAgent(request, name);
+    const agent = await createPublishableAgent(request, name, catalogueProjectId);
     const edited =
       'You are a meeting preparation assistant, and this sentence was written after the publish.';
 
     try {
       const published = await request.post(
-        `${API_BASE}/elitea_core/publish/prompt_lib/${DEFAULT_PROJECT_ID}/${agent.versionId}`,
+        `${API_BASE}/elitea_core/publish/prompt_lib/${catalogueProjectId}/${agent.versionId}`,
         { data: { version_name: `rel${String(Date.now()).slice(-6)}` } },
       );
       expect(published.status(), await published.text()).toBe(200);
@@ -772,12 +765,12 @@ test.describe('publishing inside the catalogue project', () => {
       // wizard offers no way back — so this is the half that makes publishing
       // usable rather than final.
       const saved = await request.put(
-        `${API_BASE}/elitea_core/version/prompt_lib/${DEFAULT_PROJECT_ID}/${agent.id}/${agent.versionId}`,
+        `${API_BASE}/elitea_core/version/prompt_lib/${catalogueProjectId}/${agent.id}/${agent.versionId}`,
         { data: { instructions: edited } },
       );
       expect([200, 201], await saved.text()).toContain(saved.status());
 
-      const stored = await readVersion(request, agent.id, agent.versionId);
+      const stored = await readVersion(request, agent.id, agent.versionId, catalogueProjectId);
       expect(stored.instructions).toBe(edited);
       expect(stored.status, 'the publish moved the source version').toBe('draft');
     } finally {
@@ -789,11 +782,11 @@ test.describe('publishing inside the catalogue project', () => {
     request,
   }) => {
     const name = uniqueName('inplacewithdraw');
-    const agent = await createPublishableAgent(request, name);
+    const agent = await createPublishableAgent(request, name, catalogueProjectId);
 
     try {
       const published = await request.post(
-        `${API_BASE}/elitea_core/publish/prompt_lib/${DEFAULT_PROJECT_ID}/${agent.versionId}`,
+        `${API_BASE}/elitea_core/publish/prompt_lib/${catalogueProjectId}/${agent.versionId}`,
         { data: { version_name: `rel${String(Date.now()).slice(-6)}` } },
       );
       expect(published.status(), await published.text()).toBe(200);
@@ -803,7 +796,7 @@ test.describe('publishing inside the catalogue project', () => {
         .toBe(true);
 
       const withdrawn = await request.post(
-        `${API_BASE}/elitea_core/unpublish/prompt_lib/${DEFAULT_PROJECT_ID}/${cloneId}`,
+        `${API_BASE}/elitea_core/unpublish/prompt_lib/${catalogueProjectId}/${cloneId}`,
         { data: {} },
       );
       expect(withdrawn.status(), await withdrawn.text()).toBe(200);

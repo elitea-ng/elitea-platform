@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
 
@@ -151,6 +152,15 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID int64, options Dele
 		return result, err
 	}
 	governed := e.grants.governed != nil && e.grants.governed(ctx)
+	// A project that needs a second approver (the setting) attributes each
+	// edge to the person who last wrote the caller, as the governed profile
+	// does: a legacy grant the scan writes again after a revoke must not be
+	// approvable by that author alone. An edge nobody authored stays without
+	// a proposer and is not held back (the approval compares the last author).
+	secondRequired, err := e.grants.secondApproverRequiredNow(ctx, projectID)
+	if err != nil {
+		return result, err
+	}
 
 	type proposal struct {
 		pair     edgePair
@@ -172,11 +182,22 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID int64, options Dele
 			continue
 		}
 		proposer := options.Actor
+		if secondRequired && !governed {
+			author, err := e.lastAuthor(ctx, schema, pair.caller)
+			if err != nil {
+				return result, err
+			}
+			if author > 0 {
+				proposer = author
+			}
+		}
 		if governed {
 			// The maker is the person who last wrote the caller, not whoever
 			// armed the debounced sync: another person's later write may have
 			// made the edge, and maker-checker keys on the proposer.
-			if author := e.lastAuthor(ctx, schema, pair.caller); author > 0 {
+			// A failed read leaves the edge unattributed, which skips it: no
+			// grant is written, so none can be approved by the wrong person.
+			if author, err := e.lastAuthor(ctx, schema, pair.caller); err == nil && author > 0 {
 				proposer = author
 			}
 			if proposer <= 0 {
@@ -460,14 +481,8 @@ func (e *DelegationEdges) exceeding(ctx context.Context, projectID int64, pair e
 
 // lastAuthor is the person who last wrote a version of the caller, the proposer
 // of a governed legacy grant: the maker whose approval another person checks.
-func (e *DelegationEdges) lastAuthor(ctx context.Context, schema string, callerID int64) int64 {
-	var author *int64
-	if err := e.grants.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT author_id::bigint FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL ORDER BY id DESC LIMIT 1`, schema),
-		callerID).Scan(&author); err != nil || author == nil {
-		return 0
-	}
-	return *author
+func (e *DelegationEdges) lastAuthor(ctx context.Context, schema string, callerID int64) (int64, error) {
+	return lastAuthorOf(ctx, e.grants.pool, schema, callerID)
 }
 
 // notifyCallers tells the editors of each calling agent, once, which of its
@@ -560,7 +575,7 @@ func (s *DelegationGrants) ReviewQueue(ctx context.Context) ([]DelegationProject
 	rows, err := s.pool.Query(ctx, `
 SELECT p.id, COALESCE(to_jsonb(p)->>'name', '')
 FROM centry.project AS p
-WHERE to_regclass(format('%I.delegation_grants', 'p_' || p.id)) IS NOT NULL
+WHERE to_regclass(format('%I.delegation_grants', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
 ORDER BY p.id`)
 	if undefinedTable(err) {
 		return []DelegationProjectQueue{}, nil

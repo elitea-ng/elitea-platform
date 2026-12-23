@@ -244,3 +244,20 @@ func TestASavedTelemetryPolicyReachesTheNextTokenResponse(t *testing.T) {
 		t.Fatalf("after a save the next token response carries %q, want forbidden", got)
 	}
 }
+
+// The deployment-wide minimum is a version of the apps, and the discovery
+// document names the apps only.
+func TestAnMCPClientHasNoAppMinimum(t *testing.T) {
+	loader := &fakeLoader{policy: platformconfig.DefaultNativeClientPolicy()}
+	loader.policy.MinClientVersion = "1.5.0"
+	svc := NewWithLoader(loader.load, fakeClients{
+		{ClientID: "ai.elitea.desktop", Enabled: true},
+		{ClientID: "test.agent", Enabled: true, Kind: nativeauth.KindMCP},
+	})
+	if got, err := svc.MinimumFor(t.Context(), "test.agent"); err != nil || got != "" {
+		t.Fatalf("MinimumFor = %q, %v", got, err)
+	}
+	if _, mins, err := svc.Minimums(t.Context()); err != nil || len(mins) != 1 || mins["ai.elitea.desktop"] != "1.5.0" {
+		t.Fatalf("Minimums = %v, %v", mins, err)
+	}
+}

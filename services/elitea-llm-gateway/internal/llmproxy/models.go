@@ -10,6 +10,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 )
 
@@ -400,12 +401,12 @@ func NewModelResolver(cfg ModelResolverConfig) *ModelResolver {
 // position they held when the `llm` section was the only one read, and a model
 // id that two sections both carry resolves to the same row on every call.
 //
-// %q is the schema name. %s is the scope predicate: empty for the caller's own
+// The first %s is the quoted schema name, the second the scope predicate: empty for the caller's own
 // project, and sharedModelPredicate for the public project, whose rows are
 // visible to another project ONLY when the platform published them. `shared` is
 // selected so the public-scope result can be re-verified in Go.
 const modelsSQL = `SELECT COALESCE(c.elitea_title, ''), c.data, c.shared
-	FROM %q.configuration AS c
+	FROM %s.configuration AS c
 	JOIN unnest($1::text[], $2::text[]) WITH ORDINALITY AS s(section, type, ord)
 	  ON c.section = s.section AND c.type = s.type
 	WHERE c.status_ok = true%s
@@ -431,9 +432,9 @@ const credentialSection = "section = 'ai_credentials'"
 // id it reads here, and the account package matches on the id it reads there;
 // two different expressions would make every pin miss.
 //
-// %q is the schema name. %s is the scope predicate, exactly as in modelsSQL.
+// The first %s is the quoted schema name, the second the scope predicate, exactly as in modelsSQL.
 const credentialRefsSQL = `SELECT COALESCE(c.uuid::text, c.id::text), COALESCE(c.type, ''), COALESCE(c.elitea_title, ''), COALESCE(c.data->>'api_base', '')
-	FROM %q.configuration AS c
+	FROM %s.configuration AS c
 	WHERE c.` + credentialSection + ` AND c.status_ok = true%s
 	ORDER BY c.id`
 
@@ -454,7 +455,11 @@ func (m *ModelResolver) credentialRefs(
 	if sharedOnly {
 		predicate = sharedModelPredicate
 	}
-	q := fmt.Sprintf(credentialRefsSQL, "p_"+scopeProjectID, predicate)
+	schema, err := tenantschema.Quote(scopeProjectID)
+	if err != nil {
+		return nil, fmt.Errorf("query credentials for project %s: %w", scopeProjectID, err)
+	}
+	q := fmt.Sprintf(credentialRefsSQL, schema, predicate)
 	rows, err := m.db.Query(ctx, q)
 	if err != nil {
 		return nil, fmt.Errorf("query credentials for project %s: %w", scopeProjectID, err)
@@ -673,7 +678,11 @@ func (m *ModelResolver) queryScope(
 	// operator-configured public project. Both are numeric-validated before they
 	// reach here, so the fmt-built schema identifier is not an injection vector
 	// — the same guard the account package applies (design §5.3).
-	q := fmt.Sprintf(modelsSQL, "p_"+scopeProjectID, predicate)
+	schema, err := tenantschema.Quote(scopeProjectID)
+	if err != nil {
+		return fmt.Errorf("query models for project %s: %w", scopeProjectID, err)
+	}
+	q := fmt.Sprintf(modelsSQL, schema, predicate)
 	sections, types := modelSectionArgs()
 	rows, err := m.db.Query(ctx, q, sections, types)
 	if err != nil {

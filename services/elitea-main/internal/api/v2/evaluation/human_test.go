@@ -71,8 +71,11 @@ func TestRunStartPrefersTheAIEngineWhenBothAreAllowed(t *testing.T) {
 	if engine, ok := runEngine(dimension); !ok || engine != EngineAI {
 		t.Fatalf("engine = %q %v, want ai", engine, ok)
 	}
-	if _, ok := runEngine(Dimension{AllowedEngines: []string{EngineCode}}); ok {
-		t.Fatal("a code-only dimension must still be refused")
+	if engine, ok := runEngine(Dimension{AllowedEngines: []string{EngineCode}}); !ok || engine != EngineCode {
+		t.Fatalf("a code-only dimension is scored by the code engine, got %q %v", engine, ok)
+	}
+	if _, ok := runEngine(Dimension{}); ok {
+		t.Fatal("a dimension with no engine has none to score it")
 	}
 }
 

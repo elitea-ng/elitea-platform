@@ -20,6 +20,7 @@ import { codeBlockLabel, type ActionPlan, type MessageActionKey } from '@/featur
 import type { ChatMessage } from '@/features/chat/messageModel';
 import { useShareOut } from '@/security/policy';
 import { Button, haptic, ramp, Text, type IconName } from '@/ui';
+import { markdownToPlainText } from './plainText';
 
 export interface MessageActionsSheetProps {
   /** The message the sheet acts on; null hides it. */
@@ -47,6 +48,7 @@ export function MessageActionsSheet(props: MessageActionsSheetProps) {
 
 const LABELS: Record<Exclude<MessageActionKey, 'copy_code' | 'like' | 'dislike'>, string> = {
   copy: 'Copy',
+  copy_text: 'Copy as plain text',
   share: 'Share…',
   read_aloud: 'Read aloud',
   regenerate: 'Regenerate answer',
@@ -55,6 +57,7 @@ const LABELS: Record<Exclude<MessageActionKey, 'copy_code' | 'like' | 'dislike'>
 
 const ICONS: Record<Exclude<MessageActionKey, 'like' | 'dislike'>, IconName> = {
   copy: 'copy',
+  copy_text: 'copy',
   copy_code: 'code',
   share: 'share',
   read_aloud: 'readAloud',
@@ -137,6 +140,9 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
     switch (action) {
       case 'copy':
         rows.push({ key: 'copy', label: LABELS.copy, icon: ICONS.copy, onPress: () => void copy(message.text, 'Message') });
+        break;
+      case 'copy_text':
+        rows.push({ key: 'copy_text', label: LABELS.copy_text, icon: ICONS.copy_text, onPress: () => void copy(markdownToPlainText(message.text), 'Text') });
         break;
       case 'copy_code':
         plan.codeBlocks.forEach((block, index) =>

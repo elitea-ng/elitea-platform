@@ -34,7 +34,7 @@ use super::output_delivery::{
     AgentTerminalRecoveryConfig, AgentTerminalRecoveryError, AgentTerminalReplay,
     FRESH_CLAIM_TERMINAL_UNEXPECTED_CODE, NodeRecoveryOutput, OutputRecovery,
     UNRECOVERABLE_TERMINAL_CODE, publish_pre_invocation_terminal,
-    reconcile_empty_agent_output_recovery, recover_accepted_terminal,
+    reconcile_empty_agent_output_recovery, reconnectable_output, recover_accepted_terminal,
 };
 use crate::agents::runtime::NativeAgentAssembler;
 use crate::diagnostics::attach_command_trace_parent;
@@ -235,6 +235,7 @@ where
     ) -> DeliveryVerdict {
         let command = verified.command();
         let delivery_token = delivery.delivery_token().to_owned();
+        let delivered = delivery.delivered();
         let execution_id = command.execution_id.clone();
         let span = tracing::info_span!(
             parent: None,
@@ -296,6 +297,25 @@ where
                             );
                             DeliveryVerdict::Poison {
                                 reason: PoisonReason::TerminalRefused,
+                                delivery_token: Some(delivery_token),
+                            }
+                        } else if error.terminal_output_refusal_exhausted(delivered) {
+                            // #3945: Main refused the exact terminal on every
+                            // delivery up to the bound, in an answer that is not
+                            // retryable. Redelivering it each minute for ever
+                            // changes nothing: abandon it once, loudly, and count
+                            // it. A temporary failure (an unreachable Main, a
+                            // restarting database) is retryable and never counted.
+                            elitea_faults::fault!(
+                                tracing::Level::ERROR,
+                                code = elitea_faults::codes::AGENT_DELIVERY_TERMINAL_ABANDONED,
+                                event = "agent_delivery_terminal_abandoned",
+                                error_code = error.code(),
+                                delivered
+                            );
+                            crate::metrics::global().terminal_recovery_abandoned();
+                            DeliveryVerdict::Poison {
+                                reason: PoisonReason::TerminalAbandoned,
                                 delivery_token: Some(delivery_token),
                             }
                         } else {
@@ -1042,6 +1062,14 @@ fn report_retained_summaries(
     }
 }
 
+/// The delivery count at which a command whose terminal Main refuses in a
+/// non-retryable answer is abandoned (#3945). The count is the bus's, so it
+/// includes redeliveries for other reasons. The
+/// consumer redelivers about once a minute, so this is about ten minutes: long
+/// enough for a rollover to finish, short enough that a terminal Main will
+/// never accept does not come back for ever.
+const MAX_TERMINAL_REFUSAL_DELIVERIES: u64 = 10;
+
 pub(super) enum AgentDeliveryProcessError {
     Delivery(AgentDeliveryError),
     OutputPreflight(AgentOutputPreflightError),
@@ -1064,6 +1092,30 @@ impl AgentDeliveryProcessError {
                 OutputGrpcError::Protocol(OutputProtocolError::FrameRefused)
             ))
         )
+    }
+
+    /// Main refused the terminal output in an answer that is not retryable, on
+    /// a delivery at or after the [`MAX_TERMINAL_REFUSAL_DELIVERIES`]th (the bus's
+    /// delivery count, which also counts earlier redeliveries). Decided on the
+    /// typed output error, never on its text.
+    fn terminal_output_refusal_exhausted(&self, delivered: u64) -> bool {
+        let refused = match self {
+            Self::TerminalRecovery(AgentTerminalRecoveryError::Output(error))
+            | Self::FailureTerminal(AgentFailureTerminalError::Output(error)) => {
+                // Only an answer that is permanent by nature. A draining or
+                // overloaded Main, a cancellation, a deadline and an
+                // authorization failure can pass: a restart, a key or
+                // certificate rotation or a rollover all end in one.
+                matches!(
+                    error,
+                    OutputGrpcError::Protocol(
+                        OutputProtocolError::ResultRefused | OutputProtocolError::InvalidInput(_)
+                    )
+                ) && !reconnectable_output(error)
+            }
+            _ => false,
+        };
+        refused && delivered >= MAX_TERMINAL_REFUSAL_DELIVERIES
     }
 
     const fn code(&self) -> &'static str {
@@ -1284,5 +1336,57 @@ mod fault_line_tests {
             );
         });
         elitea_faults::logtest::child_ran();
+    }
+}
+
+/// #3945: a terminal Main keeps refusing is abandoned after a bound, and only
+/// then; a temporary failure never is.
+#[cfg(test)]
+mod terminal_abandon_tests {
+    use super::{
+        AgentDeliveryProcessError, AgentFailureTerminalError, AgentTerminalRecoveryError,
+        MAX_TERMINAL_REFUSAL_DELIVERIES, OutputGrpcError, OutputProtocolError,
+    };
+
+    fn refused() -> OutputGrpcError {
+        OutputGrpcError::Protocol(OutputProtocolError::InvalidInput(
+            "the output service rejected a frame or stream",
+        ))
+    }
+
+    fn recovery(error: OutputGrpcError) -> AgentDeliveryProcessError {
+        AgentDeliveryProcessError::TerminalRecovery(AgentTerminalRecoveryError::Output(error))
+    }
+
+    #[test]
+    fn a_refused_terminal_is_abandoned_only_at_the_bound() {
+        let error = recovery(refused());
+        assert!(!error.terminal_output_refusal_exhausted(1));
+        assert!(!error.terminal_output_refusal_exhausted(MAX_TERMINAL_REFUSAL_DELIVERIES - 1));
+        assert!(error.terminal_output_refusal_exhausted(MAX_TERMINAL_REFUSAL_DELIVERIES));
+        assert!(error.terminal_output_refusal_exhausted(MAX_TERMINAL_REFUSAL_DELIVERIES + 5));
+        let failure = AgentDeliveryProcessError::FailureTerminal(
+            AgentFailureTerminalError::Output(refused()),
+        );
+        assert!(failure.terminal_output_refusal_exhausted(MAX_TERMINAL_REFUSAL_DELIVERIES));
+    }
+
+    #[test]
+    fn a_temporary_failure_is_never_abandoned() {
+        for error in [
+            OutputGrpcError::Unavailable("Main is restarting"),
+            OutputGrpcError::Protocol(OutputProtocolError::DependencyUnavailable),
+            OutputGrpcError::Protocol(OutputProtocolError::Draining),
+            OutputGrpcError::Protocol(OutputProtocolError::DeadlineWon),
+            OutputGrpcError::Protocol(OutputProtocolError::AuthorizationFailed(
+                "the output stream was rejected",
+            )),
+        ] {
+            assert!(
+                !recovery(error)
+                    .terminal_output_refusal_exhausted(MAX_TERMINAL_REFUSAL_DELIVERIES * 100),
+                "a retryable failure must keep retrying"
+            );
+        }
     }
 }

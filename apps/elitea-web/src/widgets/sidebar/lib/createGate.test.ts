@@ -1,23 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { resetConfigForTests } from '@/shared/config/get-config';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 
 import { canCreate, isCreatable } from './createGate';
 
-const base = { projectId: '2', personalProjectId: '5', creatingChat: false } as const;
-
-beforeEach(() => {
-  resetConfigForTests();
-  vi.stubEnv('VITE_SERVER_URL', 'https://elitea.example');
-  vi.stubEnv('VITE_BASE_URI', '/app/');
-  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '11');
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  resetConfigForTests();
-});
+const base = { projectId: '2', personalProjectId: '5', creatingChat: false, isPublicProject: false } as const;
 
 describe('canCreate', () => {
   it('needs any one of the kind\'s create permissions', () => {
@@ -33,9 +20,10 @@ describe('canCreate', () => {
 
   it('creates nothing in the public project for a person with no personal project', () => {
     const permissions = new Set([PERMISSIONS.applications.create]);
-    expect(canCreate('agents', { ...base, permissions, projectId: '11', personalProjectId: undefined })).toBe(false);
-    expect(canCreate('artifacts', { ...base, permissions, projectId: '11', personalProjectId: '' })).toBe(false);
-    expect(canCreate('agents', { ...base, permissions, projectId: '11' })).toBe(true);
+    const inPublic = { ...base, permissions, projectId: '11', isPublicProject: true } as const;
+    expect(canCreate('agents', { ...inPublic, personalProjectId: undefined })).toBe(false);
+    expect(canCreate('artifacts', { ...inPublic, personalProjectId: '' })).toBe(false);
+    expect(canCreate('agents', inPublic)).toBe(true);
   });
 
   it('holds a new chat while one is being created', () => {

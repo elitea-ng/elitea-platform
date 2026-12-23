@@ -57,8 +57,14 @@ export const NativeTokenResponse = zod
     device_id: zod
       .string()
       .describe("The device session (refresh-token family) id."),
+    scope: zod
+      .string()
+      .optional()
+      .describe(
+        "The granted scopes, separated by spaces. Only for a client of the kind `mcp`, whose response has no client_policy.",
+      ),
     client_policy: NativeClientPolicy.optional().describe(
-      "The full native client policy, with `min_client_version` resolved for this client. Present on every token response; absent only if the policy could not be read since this server started, in which case the client keeps the policy it last received.",
+      "The full native client policy, with `min_client_version` resolved for this client. Present on every token response of an `app` client; absent only if the policy could not be read since this server started, in which case the client keeps the policy it last received.",
     ),
   })
   .describe(

@@ -21,6 +21,7 @@ import { EntityRowSlotProvider, type EntityListItem, type EntityRowSlot } from '
 import { NoticeToast } from '@/shared/ui/NoticeToast';
 
 import { entityFolderAccess } from '../lib/access';
+import { useCreateAndMove } from '../lib/useCreateAndMove';
 import { useEntityFolderDnd } from '../lib/entityDnd';
 import type { FolderReorder } from '../lib/useFolderReorder';
 
@@ -44,7 +45,9 @@ export interface EntityFolderScopeProps {
  */
 export function EntityFolderScope({ projectId, kind, permissions, children }: EntityFolderScopeProps): ReactNode {
   // No project (the public project's own lists pass none) means no folders to move into.
-  const canUpdate = entityFolderAccess(kind, permissions).canUpdate && projectId !== undefined;
+  const rights = entityFolderAccess(kind, permissions);
+  const canUpdate = rights.canUpdate && projectId !== undefined;
+  const access = useMemo(() => ({ update: canUpdate, create: rights.canCreate && canUpdate, project: projectId !== undefined }), [canUpdate, rights.canCreate, projectId]);
   const folders = useEntityFolders(projectId, kind).data;
   const { move, pin } = useEntityFolderMutations(projectId, kind);
   const { mutate: moveEntity } = move;
@@ -53,6 +56,9 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
   const reorder = useEntityFolderDnd()?.reorder;
   // A move from the card's folder menu says it worked, as the old app did (issue 3958).
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  // A new folder whose move then failed: the folder exists, the item did not move, and the person must not think it did.
+  const [halfDone, setHalfDone] = useState<string | undefined>(undefined);
+  const createAndMove = useCreateAndMove(projectId, kind, setNotice, setHalfDone);
   const slot = useMemo<EntityRowSlot>(() => {
     const known = folders ?? [];
     const pinned = new Set(pinnedIds ?? []);
@@ -62,7 +68,7 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
       return (
         <Box sx={controlsSx}>
           <DragHandle entityId={entityId} entityName={item.name} />
-          {projectId !== undefined && (
+          {access.project && (
             <PinToggle
               entityName={item.name}
               pinned={pinned.has(entityId)}
@@ -71,7 +77,7 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
               }}
             />
           )}
-          {canUpdate && (
+          {access.update && (
             <MoveToFolderControl
               entityName={item.name}
               folders={known}
@@ -79,6 +85,7 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
               onMove={(folderId) => {
                 moveEntity({ entityId, folderId }, { onSuccess: () => setNotice(movedNotice(item.name, folderId, known, current)) });
               }}
+              onCreate={access.create ? (name) => createAndMove(item.name, entityId, name) : undefined}
               step={stepOf(reorder, entityId)}
             />
           )}
@@ -104,7 +111,7 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
         );
       },
     };
-  }, [folders, pinnedIds, projectId, canUpdate, moveEntity, pinEntity, reorder]);
+  }, [folders, pinnedIds, access, moveEntity, pinEntity, createAndMove, reorder]);
   return (
     <EntityRowSlotProvider value={slot}>
       {children}
@@ -125,6 +132,23 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
           }}
         >
           {serverErrorOf(move.error ?? pin.error) ?? t('widgets.entityFolders.moveFailed', 'The item could not be moved to that folder.')}
+        </Alert>
+      </Snackbar>
+      <Snackbar
+        open={halfDone !== undefined}
+        autoHideDuration={10000}
+        onClose={(_event, reason) => {
+          if (reason !== 'clickaway') setHalfDone(undefined);
+        }}
+      >
+        <Alert
+          severity="warning"
+          data-testid="entity-folder-half-done"
+          onClose={() => {
+            setHalfDone(undefined);
+          }}
+        >
+          {halfDone}
         </Alert>
       </Snackbar>
       <NoticeToast

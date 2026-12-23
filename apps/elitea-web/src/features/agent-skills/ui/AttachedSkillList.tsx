@@ -27,6 +27,9 @@ export interface AttachedSkillListProps {
   readonly isDetaching: boolean;
   readonly onDetach: (skillId: number) => void;
   readonly onOpenSkill?: ((skillId: number) => void) | undefined;
+  readonly projectId?: string | undefined;
+  /** Moves a skill to another version; absent, the version is read-only. */
+  readonly onSwitchVersion?: ((skill: AgentSkill, toVersionId: number) => void) | undefined;
 }
 
 /**
@@ -34,7 +37,7 @@ export interface AttachedSkillListProps {
  * ATTACHED_SKILLS_SEARCH_THRESHOLD a search box filters them by name and
  * description; the section's counter keeps counting every attached skill.
  */
-export function AttachedSkillList({ skills, readOnly, isDetaching, onDetach, onOpenSkill }: AttachedSkillListProps): ReactNode {
+export function AttachedSkillList({ skills, readOnly, isDetaching, onDetach, onOpenSkill, projectId, onSwitchVersion }: AttachedSkillListProps): ReactNode {
   const [query, setQuery] = useState('');
   const searchable = skills.length > ATTACHED_SKILLS_SEARCH_THRESHOLD;
   // The box goes away at the threshold; so does its text, or it would come
@@ -66,6 +69,10 @@ export function AttachedSkillList({ skills, readOnly, isDetaching, onDetach, onO
           onOpen={onOpenSkill === undefined ? undefined : () => onOpenSkill(skill.id)}
           onDetach={readOnly ? undefined : () => onDetach(skill.id)}
           isDetaching={isDetaching}
+          projectId={projectId}
+          onSwitchVersion={
+            readOnly || onSwitchVersion === undefined ? undefined : (toVersionId) => onSwitchVersion(skill, toVersionId)
+          }
         />
       ))}
       {searchable && shown.length === 0 && (

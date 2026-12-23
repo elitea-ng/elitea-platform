@@ -507,7 +507,7 @@ On a `skip`, the platform is the actor of the decision. The ledger row has `acto
 | **Unattended Default** (`approvals.unattended_default`) | `fail`, `skip`, `notify_and_wait` | `fail` |
 | **Unattended Wait (hours)** (`approvals.unattended_wait_hours`) | 1 to 720 | 24 |
 
-**Per schedule and per trigger.** Set `on_approval_required` on the schedule or on the trigger of a pipeline version. If you do not set it, the platform default applies. The settings read shows the value that applies.
+**Per schedule and per trigger.** For a pipeline schedule, open the section **Triggers & schedules** of the pipeline and select **When a step needs an approval**: **End the run** (`fail`), **Skip the step and continue** (`skip`) or **Notify me and wait** (`notify_and_wait`). Through the API, set `on_approval_required` on the schedule or on the trigger of a pipeline version. If you do not set it, the platform default applies. The settings read shows the value that applies.
 
 | Method and path | Field |
 | --- | --- |
@@ -665,6 +665,8 @@ Each continued question and answer has `meta.continued_automatically` true and `
 | `ambiguity` | `low`, `medium` or `high` | — |
 
 Main validates the brief and cuts each field to its bound. Main removes control characters. Main stores the brief once, and nobody changes it after that. A request with nothing to check (a greeting or a short question) gets no conditions. Such a chain has no goal check.
+
+In a chat with several agents, an agent can hand the floor to another agent. Main does not check the goal while the message still waits for an agent's turn. The floor returns to the agent that asked, and Main checks the goal after its final answer. Each of these turns counts as one continuation of the chain.
 
 Main uses the project's low-tier default model. When the project has none, Main uses the project's default model. Each call has a timeout of 20 seconds. The gateway meters each call under the chain owner's project. The call counts against the chain's spend limit. A brief that fails or times out leaves the chain with no check. The chain then ends as before.
 

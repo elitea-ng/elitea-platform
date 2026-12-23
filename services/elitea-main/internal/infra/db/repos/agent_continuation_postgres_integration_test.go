@@ -381,14 +381,15 @@ WHERE id = 41`,
 			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = 41`,
 		},
 		{
-			// #3535: a toolkit participant is admitted (above); one whose
-			// toolkit row is gone still refuses (toolkit_invalid).
-			name: "conversation toolkit that no longer exists",
+			// #3535: a toolkit participant is admitted (above), also when its
+			// toolkit was deleted (#4081); one of another project still
+			// refuses (toolkit_invalid).
+			name: "conversation toolkit of another project",
 			apply: `WITH toolkit AS (
     INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
     VALUES (
         25, '70000000-0000-4000-8000-000000000039', 'toolkit',
-        '{"id":999,"project_id":1}'::jsonb
+        '{"id":999,"project_id":7}'::jsonb
     )
     RETURNING id
 )
@@ -2105,14 +2106,15 @@ func createCurrentAgentContinuationTables(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(t.Context(), `
 CREATE TABLE p_1.applications (
     id SERIAL PRIMARY KEY, name VARCHAR(128) NOT NULL,
-    description VARCHAR(2304), owner_id INTEGER NOT NULL
+    description VARCHAR(2304), owner_id INTEGER NOT NULL,
+    meta JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 ALTER TABLE p_1.application_versions
     ADD COLUMN application_id INTEGER NOT NULL,
     ADD COLUMN name VARCHAR(128) NOT NULL,
     ADD COLUMN status VARCHAR NOT NULL,
     ADD COLUMN author_id INTEGER NOT NULL,
-    ADD COLUMN uuid UUID NOT NULL UNIQUE,
+    ADD COLUMN IF NOT EXISTS uuid UUID NOT NULL UNIQUE,
     ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT now(),
     ADD COLUMN instructions VARCHAR,
     ADD COLUMN conversation_starters JSON NOT NULL DEFAULT '[]'::json,

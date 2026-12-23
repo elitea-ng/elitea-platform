@@ -274,7 +274,8 @@ func (p postgresToolSource) agentTools(
 		JOIN %[1]s.application_versions AS version ON version.application_id = application.id
 		JOIN %[1]s.application_version_tag_association AS association ON association.version_id = version.id
 		JOIN %[1]s.tags AS tag ON tag.id = association.tag_id
-		WHERE tag.name = 'mcp'`, schema)
+		WHERE tag.name = 'mcp'
+		  AND COALESCE(application.meta->>'system', '') = ''`, schema)
 	args := []any{}
 	if access.folderRestrictions {
 		args = append(args, access.actorID)
@@ -343,7 +344,8 @@ func (p postgresToolSource) agentToolForVersion(
 		SELECT application.id, application.name, COALESCE(application.description, '')
 		FROM %[1]s.application_versions AS version
 		JOIN %[1]s.applications AS application ON application.id = version.application_id
-		WHERE version.id = $1`, schema)
+		WHERE version.id = $1
+		  AND COALESCE(application.meta->>'system', '') = ''`, schema)
 	args := []any{versionID}
 	if access.folderRestrictions {
 		args = append(args, access.actorID)

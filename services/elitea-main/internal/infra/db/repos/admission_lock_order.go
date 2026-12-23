@@ -33,7 +33,9 @@ func existingAnswer(admission agentexecutionapp.Admission) string {
 //
 // answer names the answer the turn writes on. A new question passes "", and
 // the answers are those of the conversation with an open card, which the
-// question supersedes (supersedeEarlierTurnInterrupts).
+// question supersedes (supersedeEarlierTurnInterrupts), and the answers that
+// stream under an automatic continuation, which a person's question stops
+// (supersedeAutomaticContinuations, #4048).
 //
 // It decides nothing. The checks of the admission run after the conversation
 // lock and read the rows again.
@@ -41,9 +43,10 @@ func lockEarlierAnswers(ctx context.Context, tx sqlExecutor, projectID int64, co
 	earlier := `response.uuid = $2::uuid AND $3::bigint > 0`
 	if answer == "" {
 		// Driven by the open-card index (project_id, conversation_id).
-		earlier = `$2::text = '' AND response.uuid IN (
+		earlier = `$2::text = '' AND (response.uuid IN (
     SELECT card.root_response_id FROM elitea_runtime.execution_interrupts AS card
-    WHERE card.project_id = $3 AND card.conversation_id = conversation.id AND card.state IN ('PENDING', 'DECIDED'))`
+    WHERE card.project_id = $3 AND card.conversation_id = conversation.id AND card.state IN ('PENDING', 'DECIDED'))
+    OR (` + streamingContinuationLock + `))`
 	}
 	if _, err := tx.Exec(ctx, `
 SELECT job.execution_id

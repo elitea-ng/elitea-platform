@@ -37,6 +37,7 @@ use super::application::{
     APPLICATION_VISIT_STATE_KEY, ApplicationConfigurationError, ApplicationNode,
     ApplicationNodeDefinition, PipelineApplicationResolver, PipelineApplicationSelection,
 };
+use super::data_shaping::ShapingConfigurationError;
 use super::db_action::{
     DbActionConfigurationError, DbActionFrozenSnapshotV1, DbActionNodeDefinition,
 };
@@ -1601,16 +1602,18 @@ impl PipelineDefinition {
             raw_settings.declare_node_errors(validate_state(raw.state)?)?;
         let (nodes, node_ids) = parse_pipeline_nodes(raw.nodes, &state)?;
         if !node_ids.contains(&raw.entry_point) {
-            return Err(PipelineConfigurationError::Invalid(
-                "the pipeline entry point does not name a node",
-            ));
+            return Err(PipelineConfigurationError::InvalidAt {
+                place: "entry point".to_owned(),
+                reason: format!("the node {} does not exist", quoted_name(&raw.entry_point)),
+            });
         }
         for node in &nodes {
             for target in node.route_targets() {
                 if target != "END" && !node_ids.contains(target) {
-                    return Err(PipelineConfigurationError::Invalid(
-                        "a pipeline route target does not name a node",
-                    ));
+                    return Err(PipelineConfigurationError::InvalidAt {
+                        place: node_place(node.id()),
+                        reason: format!("the next node {} does not exist", quoted_name(target)),
+                    });
                 }
             }
         }
@@ -2884,7 +2887,8 @@ impl PipelineDefinition {
                 };
                 self.bind_settled_traced(
                     builder,
-                    DecisionNode::new(node.clone(), factory),
+                    DecisionNode::new(node.clone(), factory)
+                        .with_execution_id(runtimes.execution_id()),
                     super::pipeline_node_trace::PipelineTraceNodeType::Decision,
                     None,
                     runtimes,
@@ -2934,7 +2938,8 @@ impl PipelineDefinition {
                 let transition = node.transition().map(ToOwned::to_owned);
                 let node_id = node.id().to_owned();
                 let mut llm = LlmNode::new(node.clone(), self.state.clone(), factory)
-                    .with_execution_deadline(runtimes.execution_deadline());
+                    .with_execution_deadline(runtimes.execution_deadline())
+                    .with_execution_id(runtimes.execution_id());
                 if let Some(authority) = runtimes
                     .node_recovery
                     .clone()
@@ -4339,19 +4344,23 @@ fn parse_pipeline_nodes(
     let mut nodes = Vec::with_capacity(raw_nodes.len());
     let mut node_ids = BTreeSet::new();
     for raw_node in raw_nodes {
-        let node = parse_pipeline_node(&raw_node)?;
+        let node = parse_pipeline_node(&raw_node)
+            .map_err(|refusal| refusal.at(raw_node_place(&raw_node, nodes.len())))?;
+        let place = || node_place(node.id());
         if matches!(
             node.id(),
             SUBGRAPH_RESULT_NODE | SUBGRAPH_ENTRY_NODE | FINISHED_TURN_NODE
         ) {
             return Err(PipelineConfigurationError::Invalid(
                 "a pipeline node identifier is reserved",
-            ));
+            )
+            .at(place()));
         }
         if !node_ids.insert(node.id().to_owned()) {
             return Err(PipelineConfigurationError::Invalid(
                 "pipeline node identifiers must be unique",
-            ));
+            )
+            .at(place()));
         }
         nodes.push(node);
     }
@@ -4364,11 +4373,44 @@ fn parse_pipeline_nodes(
         .collect::<BTreeSet<_>>();
     for node in &nodes {
         if !map_owned.contains(node.id()) {
-            validate_node_state(node, state)?;
-            validate_shaping_channels(node, state)?;
+            validate_node_state(node, state)
+                .and_then(|()| validate_shaping_channels(node, state))
+                .map_err(|refusal| refusal.at(node_place(node.id())))?;
         }
     }
     Ok((nodes, node_ids))
+}
+
+/// How a refusal names a node, a state variable or a mapped key: quoted and
+/// short, so that a long name cannot fill the line.
+fn quoted_name(name: &str) -> String {
+    const MAX_CHARS: usize = 80;
+    let kept: String = name.chars().take(MAX_CHARS).collect();
+    let cut = if kept.len() < name.len() { "..." } else { "" };
+    format!("\"{kept}{cut}\"")
+}
+
+fn node_place(id: &str) -> String {
+    format!("node {}", quoted_name(id))
+}
+
+/// The place of a node that did not parse: its id, or its position.
+fn raw_node_place(raw_node: &serde_yaml_ng::Value, index: usize) -> String {
+    raw_node
+        .get("id")
+        .and_then(serde_yaml_ng::Value::as_str)
+        .map_or_else(|| format!("node number {}", index + 1), node_place)
+}
+
+/// A refusal of `node` about one variable it names.
+fn undeclared(node: &PipelineNodeDefinition, role: &str, key: &str) -> PipelineConfigurationError {
+    PipelineConfigurationError::InvalidAt {
+        place: node_place(node.id()),
+        reason: format!(
+            "the {role} {} is not declared in the pipeline state",
+            quoted_name(key)
+        ),
+    }
 }
 
 /// Whether the compiler has a parse arm for `node_type`: any refusal other than
@@ -4405,7 +4447,12 @@ fn parse_pipeline_node(
                 DecisionConfigurationError::ResourceExhausted => {
                     node_limit(PipelineNodeLimit::Decision)
                 }
-                _ => PipelineConfigurationError::Invalid("a Decision node is invalid"),
+                DecisionConfigurationError::Invalid(reason) => {
+                    PipelineConfigurationError::Invalid(reason)
+                }
+                DecisionConfigurationError::MalformedYaml { source } => {
+                    PipelineConfigurationError::MalformedYaml { source }
+                }
             }),
         "map" => MapNodeDefinition::from_yaml(&encoded)
             .map(PipelineNodeDefinition::Map)
@@ -4435,7 +4482,13 @@ fn parse_pipeline_node(
                 ApplicationConfigurationError::ResourceExhausted => {
                     node_limit(PipelineNodeLimit::Agent)
                 }
-                _ => PipelineConfigurationError::Invalid("an Agent node is invalid"),
+                ApplicationConfigurationError::Invalid(reason)
+                | ApplicationConfigurationError::Unsupported(reason) => {
+                    PipelineConfigurationError::Invalid(reason)
+                }
+                ApplicationConfigurationError::MalformedYaml { source } => {
+                    PipelineConfigurationError::MalformedYaml { source }
+                }
             }),
         "toolkit" | "mcp" => DirectToolNodeDefinition::from_yaml(&encoded)
             .map(PipelineNodeDefinition::DirectTool)
@@ -4443,7 +4496,13 @@ fn parse_pipeline_node(
                 DirectToolConfigurationError::ResourceExhausted => {
                     node_limit(PipelineNodeLimit::DirectTool)
                 }
-                _ => PipelineConfigurationError::Invalid("a direct-tool node is invalid"),
+                DirectToolConfigurationError::Invalid(reason)
+                | DirectToolConfigurationError::Unsupported(reason) => {
+                    PipelineConfigurationError::Invalid(reason)
+                }
+                DirectToolConfigurationError::MalformedYaml { source } => {
+                    PipelineConfigurationError::MalformedYaml { source }
+                }
             }),
         "hitl" => HitlNodeDefinition::from_yaml(&encoded)
             .map(PipelineNodeDefinition::Hitl)
@@ -4457,7 +4516,13 @@ fn parse_pipeline_node(
             .map(PipelineNodeDefinition::Llm)
             .map_err(|error| match error {
                 LlmConfigurationError::ResourceExhausted => node_limit(PipelineNodeLimit::Llm),
-                _ => PipelineConfigurationError::Invalid("an LLM node is invalid"),
+                LlmConfigurationError::Invalid(reason)
+                | LlmConfigurationError::Unsupported(reason) => {
+                    PipelineConfigurationError::Invalid(reason)
+                }
+                LlmConfigurationError::MalformedYaml { source } => {
+                    PipelineConfigurationError::MalformedYaml { source }
+                }
             }),
         "printer" => PrinterNodeDefinition::from_yaml(&encoded)
             .map(PipelineNodeDefinition::Printer)
@@ -4485,13 +4550,25 @@ fn parse_pipeline_node(
             }),
         "split_out" => SplitOutNodeDefinition::from_yaml(&encoded)
             .map(PipelineNodeDefinition::SplitOut)
-            .map_err(|_| PipelineConfigurationError::Invalid("a SplitOut node is invalid")),
+            .map_err(shaping_refusal),
         "aggregate" => AggregateNodeDefinition::from_yaml(&encoded)
             .map(PipelineNodeDefinition::Aggregate)
-            .map_err(|_| PipelineConfigurationError::Invalid("an Aggregate node is invalid")),
+            .map_err(shaping_refusal),
         _ => Err(PipelineConfigurationError::Unsupported(
             "the pipeline contains a node type that is not enabled",
         )),
+    }
+}
+
+fn shaping_refusal(error: ShapingConfigurationError) -> PipelineConfigurationError {
+    match error {
+        ShapingConfigurationError::Invalid(reason) => PipelineConfigurationError::Invalid(reason),
+        ShapingConfigurationError::MalformedYaml { source } => {
+            PipelineConfigurationError::MalformedYaml { source }
+        }
+        ShapingConfigurationError::ResourceExhausted => {
+            PipelineConfigurationError::Invalid("a data shaping node exceeds its limits")
+        }
     }
 }
 
@@ -4528,9 +4605,7 @@ fn validate_node_state(
 ) -> Result<(), PipelineConfigurationError> {
     for key in node.input_keys() {
         if !builtin_state_key(key) && !state.contains_key(key) {
-            return Err(PipelineConfigurationError::Invalid(
-                "a node input key is not declared in pipeline state",
-            ));
+            return Err(undeclared(node, "input", key));
         }
     }
     for key in node.output_keys().iter().chain(node.cleaned_keys()) {
@@ -4541,9 +4616,7 @@ fn validate_node_state(
             ));
         }
         if !builtin_state_key(key) && !state.contains_key(key) {
-            return Err(PipelineConfigurationError::Invalid(
-                "a node output or clean key is not declared in pipeline state",
-            ));
+            return Err(undeclared(node, "output", key));
         }
     }
     match node {
@@ -4580,51 +4653,43 @@ fn validate_node_state(
                 ));
             }
         }
-        PipelineNodeDefinition::Application(node) => {
-            if node
+        PipelineNodeDefinition::Application(application) => {
+            if let Some(key) = application
                 .mapped_variables()
-                .any(|key| !builtin_state_key(key) && !state.contains_key(key))
+                .find(|key| !builtin_state_key(key) && !state.contains_key(*key))
             {
-                return Err(PipelineConfigurationError::Invalid(
-                    "an Agent input mapping variable is not declared in pipeline state",
-                ));
+                return Err(undeclared(node, "mapped variable", key));
             }
         }
-        PipelineNodeDefinition::DirectTool(node) => {
-            for mapping in node.input_mapping().values() {
+        PipelineNodeDefinition::DirectTool(tool) => {
+            for mapping in tool.input_mapping().values() {
                 if let DirectToolInputMapping::Variable(key) = mapping
                     && !builtin_state_key(key)
                     && !state.contains_key(key)
                 {
-                    return Err(PipelineConfigurationError::Invalid(
-                        "a direct-tool input mapping variable is not declared in pipeline state",
-                    ));
+                    return Err(undeclared(node, "mapped variable", key));
                 }
             }
         }
-        PipelineNodeDefinition::Llm(node) => {
-            node.output_schema(state).map_err(|_| {
+        PipelineNodeDefinition::Llm(llm) => {
+            llm.output_schema(state).map_err(|_| {
                 PipelineConfigurationError::Invalid("an LLM node output schema is invalid")
             })?;
-            for mapping in node.input_mapping().values() {
+            for mapping in llm.input_mapping().values() {
                 if let super::llm::LlmInputMapping::Variable(key) = mapping
                     && !builtin_state_key(key)
                     && !state.contains_key(key)
                 {
-                    return Err(PipelineConfigurationError::Invalid(
-                        "an LLM input mapping variable is not declared in pipeline state",
-                    ));
+                    return Err(undeclared(node, "mapped variable", key));
                 }
             }
         }
-        PipelineNodeDefinition::Printer(node) => {
-            if let PrinterInputMapping::Variable(key) = node.mapping()
+        PipelineNodeDefinition::Printer(printer) => {
+            if let PrinterInputMapping::Variable(key) = printer.mapping()
                 && !builtin_state_key(key)
                 && !state.contains_key(key)
             {
-                return Err(PipelineConfigurationError::Invalid(
-                    "a Printer input mapping variable is not declared in pipeline state",
-                ));
+                return Err(undeclared(node, "mapped variable", key));
             }
         }
         PipelineNodeDefinition::Http(node) => {
@@ -4646,13 +4711,11 @@ fn validate_node_state(
         | PipelineNodeDefinition::SplitOut(_)
         | PipelineNodeDefinition::Aggregate(_) => {}
     }
-    if node
+    if let Some(key) = node
         .edit_state_key()
-        .is_some_and(|key| !state.contains_key(key))
+        .filter(|key| !state.contains_key(*key))
     {
-        return Err(PipelineConfigurationError::Invalid(
-            "the HITL edit key is not declared in pipeline state",
-        ));
+        return Err(undeclared(node, "edited variable", key));
     }
     Ok(())
 }
@@ -4714,13 +4777,15 @@ fn validate_state(
                 "a pipeline state key must be a string",
             ));
         };
+        let place = || format!("state variable {}", quoted_name(&key));
         let kind = serde_yaml_ng::from_value::<RawStateType>(raw_kind).map_err(|_| {
-            PipelineConfigurationError::Invalid("a pipeline state type is malformed")
+            PipelineConfigurationError::Invalid("a pipeline state type is malformed").at(place())
         })?;
         if !valid_output_key(&key) || reserved_user_state_key(&key) {
             return Err(PipelineConfigurationError::Invalid(
                 "a pipeline state key is malformed or reserved",
-            ));
+            )
+            .at(place()));
         }
         let normalized = match kind.name() {
             "str" | "string" => "str",
@@ -4739,18 +4804,22 @@ fn validate_state(
         if (key == "input" && normalized != "str") || (key == "messages" && normalized != "list") {
             return Err(PipelineConfigurationError::Invalid(
                 "a built-in pipeline state key has the wrong type",
-            ));
+            )
+            .at(place()));
         }
         let value = kind
             .configured_value()
             .cloned()
             .unwrap_or_else(|| default_state_value(normalized));
         if !state_value_matches(normalized, &value) {
-            return Err(PipelineConfigurationError::Invalid(
-                "a pipeline state default has the wrong type",
-            ));
+            return Err(PipelineConfigurationError::InvalidAt {
+                place: place(),
+                reason: format!("the default value is not of the type {normalized}"),
+            });
         }
-        if let Some(reducer) = typed_reducer(&key, &kind, normalized, &value)? {
+        if let Some(reducer) =
+            typed_reducer(&key, &kind, normalized, &value).map_err(|refusal| refusal.at(place()))?
+        {
             reducers.insert(key.clone(), reducer);
         }
         defaults.insert(key.clone(), value);
@@ -5234,6 +5303,10 @@ pub(crate) enum PipelineConfigurationError {
     },
     #[error("the stored pipeline is invalid: {0}")]
     Invalid(&'static str),
+    /// [`Self::Invalid`] of one node or state variable (#4245). `place` names
+    /// it and `reason` may name a variable; neither holds a state value.
+    #[error("the stored pipeline is invalid: {place}: {reason}")]
+    InvalidAt { place: String, reason: String },
     #[error("the stored pipeline requests an unavailable capability: {0}")]
     Unsupported(&'static str),
     #[error("the stored pipeline graph could not be compiled")]
@@ -5372,6 +5445,44 @@ impl std::fmt::Display for FanoutChildRefusal {
 }
 
 impl PipelineConfigurationError {
+    /// This refusal, with the node or state variable it is about. A refusal
+    /// that already names its place, or that has a text of its own, is kept.
+    fn at(self, place: String) -> Self {
+        match self {
+            Self::Invalid(reason) => Self::InvalidAt {
+                place,
+                reason: reason.to_owned(),
+            },
+            Self::MalformedYaml { .. } => Self::InvalidAt {
+                place,
+                reason: "a field is missing, unknown or has the wrong type".to_owned(),
+            },
+            other => other,
+        }
+    }
+
+    /// The line that tells the pipeline's author what to correct (#4245):
+    /// `None` for a refusal the author cannot correct in the definition or
+    /// that has a registered sentence of its own. A YAML error gives its
+    /// line only, because its text can quote a value.
+    #[must_use]
+    pub(crate) fn author_detail(&self) -> Option<String> {
+        match self {
+            Self::Invalid(reason) => Some(format!("{reason}.")),
+            Self::InvalidAt { place, reason } => Some(format!("{place}: {reason}.")),
+            Self::InvalidIdentifier(_) | Self::NodeSettings { .. } => Some(self.to_string()),
+            Self::MalformedYaml { source } => Some(source.location().map_or_else(
+                || "the pipeline YAML is malformed.".to_owned(),
+                |at| format!("the pipeline YAML is malformed at line {}.", at.line()),
+            )),
+            Self::ResourceExhausted
+            | Self::LimitExceeded(_)
+            | Self::Unsupported(_)
+            | Self::Graph(_)
+            | Self::FanoutChildUnsupported { .. } => None,
+        }
+    }
+
     #[must_use]
     pub(crate) fn code(&self) -> &'static str {
         match self {
@@ -5384,7 +5495,7 @@ impl PipelineConfigurationError {
             Self::LimitExceeded(PipelineLimit::Node(_)) => "graph.pipeline.node_limit_exceeded",
             Self::InvalidIdentifier(_) => "graph.pipeline.invalid_identifier",
             Self::MalformedYaml { .. } => "graph.pipeline.malformed_yaml",
-            Self::Invalid(_) => "graph.pipeline.invalid_configuration",
+            Self::Invalid(_) | Self::InvalidAt { .. } => "graph.pipeline.invalid_configuration",
             Self::Unsupported(message) if is_code_sandbox_unavailable(message) => {
                 CODE_SANDBOX_UNAVAILABLE_CODE
             }
@@ -5408,6 +5519,7 @@ impl PipelineConfigurationError {
             Self::ResourceExhausted
             | Self::MalformedYaml { .. }
             | Self::Invalid(_)
+            | Self::InvalidAt { .. }
             | Self::Unsupported(_)
             | Self::Graph(_) => None,
             Self::FanoutChildUnsupported { refusal, .. } => Some(match refusal {

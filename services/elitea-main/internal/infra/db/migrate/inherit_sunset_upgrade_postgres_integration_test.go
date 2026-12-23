@@ -78,7 +78,7 @@ func seedInheritTokens(t *testing.T, pool *pgxpool.Pool) inheritFixture {
 	f.inheritTwo = createPreviousReleasePAT(t, pool, f.administrator, "backup")
 	f.scoped = createPreviousReleasePAT(t, pool, f.administrator, "scoped")
 	f.none = createPreviousReleasePAT(t, pool, f.administrator, "none")
-	f.deviceAnchor = createNativeSession(t, pool, f.administrator)
+	f.deviceAnchor = createPreviousReleaseNativeSession(t, pool, f.administrator)
 	writeAccess(t, pool, f.inherit, "inherit")
 	writeAccess(t, pool, f.inheritTwo, "inherit")
 	writeAccess(t, pool, f.scoped, "scoped", "admin.auth.users", "admin.auth.users.view")

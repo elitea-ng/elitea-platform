@@ -343,10 +343,25 @@ func (repository *CurrentAgentStartRepository) resolveAfterCurrentResponseSettle
 	projectID int64,
 	conversationUUID pgtype.UUID,
 	resolve func() error,
+	supersede func() (bool, error),
 ) error {
 	err := resolve()
 	if !errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
 		return err
+	}
+	// A person's message wins over an automatic continuation that streams
+	// (#4048): stop it, and resolve again at once. No wait: the person did
+	// not ask for that answer, and it may run for minutes.
+	// Only for the refusal that the streaming answer causes: a message that is
+	// refused for another reason (not a participant, wrong agent) stops nothing.
+	if supersede != nil && refusedByTheAnswerInProgress(err) {
+		stopped, supersedeErr := supersede()
+		if supersedeErr != nil {
+			return supersedeErr
+		}
+		if stopped {
+			return resolve()
+		}
 	}
 	deadline := time.Now().Add(currentAgentSettleBudget)
 	for time.Now().Before(deadline) {
@@ -552,7 +567,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 						return applicationcomposition.ErrAtStart
 					}
 					if errors.Is(validationErr, errInvalidCurrentApplicationNesting) {
-						return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+						return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid)
 					}
 					return fmt.Errorf("validate current application nesting: %w", validationErr)
 				}
@@ -598,7 +613,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 						return contextErr
 					}
 					if errors.Is(queryErr, errInvalidCurrentApplicationNesting) {
-						return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+						return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid)
 					}
 					return fmt.Errorf("materialize current nested skills: %w", queryErr)
 				}
@@ -647,8 +662,15 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 		target.SourceVersionDetails = sourceVersionDetails
 		return nil
 	}
+	var supersede func() (bool, error)
+	if request.UnattendedContinuation == nil && request.FloorTurn == nil && !request.Heartbeat &&
+		!request.TriggerOrigin.Automated() {
+		supersede = func() (bool, error) {
+			return repository.stopAutomaticContinuation(ctx, request.ProjectID, request.ConversationUUID, request.ActorUserID)
+		}
+	}
 	if err := repository.resolveAfterCurrentResponseSettles(
-		ctx, request.ProjectID, conversationUUID, resolve,
+		ctx, request.ProjectID, conversationUUID, resolve, supersede,
 	); err != nil {
 		return agentexecutionapp.CurrentApplicationTarget{}, err
 	}
@@ -735,9 +757,10 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 	if repository == nil || repository.projects == nil ||
 		repository.catalogueProjectID <= 0 ||
 		reference.applicationID <= 0 || reference.versionID <= 0 {
-		return nil, nil, agentexecutionapp.ErrUnsupportedCurrentAgentStart
+		return nil, nil, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalCatalogueUnavailable)
 	}
 	var versionDetails, sourceVersionDetails json.RawMessage
+	var publisher cataloguePublisher
 	err := repository.projects.WithinProjectTx(
 		ctx,
 		int64(repository.catalogueProjectID),
@@ -795,7 +818,7 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 					return applicationcomposition.ErrAtStart
 				}
 				if errors.Is(validationErr, errInvalidCurrentApplicationNesting) {
-					return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid)
 				}
 				return fmt.Errorf("validate catalogue application nesting: %w", validationErr)
 			}
@@ -810,16 +833,35 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 					return contextErr
 				}
 				if errors.Is(materializeErr, errInvalidCurrentApplicationNesting) {
-					return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid)
 				}
 				return fmt.Errorf("materialize catalogue nested skills: %w", materializeErr)
 			}
 			versionDetails = materialized
-			return nil
+			// #3757: where the twin came from, for the skills it holds none of.
+			var originErr error
+			publisher, originErr = cataloguePublisherOf(ctx, tx, reference.applicationID, reference.versionID)
+			return originErr
 		},
 	)
 	if err != nil {
 		return nil, nil, err
+	}
+	// #3757: the twin holds no skills; the publisher's clone does. Read in its
+	// own transaction, after the catalogue one has closed.
+	skills, err := repository.readCataloguePublishedSkills(ctx, publisher)
+	if err != nil {
+		return nil, nil, err
+	}
+	if skills != nil {
+		if versionDetails, err = setVersionSkills(versionDetails, skills); err != nil {
+			return nil, nil, err
+		}
+		// The captured source holds them too, so a replay sees the same document. The flag in them is
+		// only ever read by the freeze of THIS run's runtime copy; it is never an authority taken from a store.
+		if sourceVersionDetails, err = setVersionSkills(sourceVersionDetails, skills); err != nil {
+			return nil, nil, err
+		}
 	}
 	return versionDetails, sourceVersionDetails, nil
 }
@@ -979,14 +1021,14 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 				chatHistory := json.RawMessage(row.ChatHistoryJson)
 				historyRefs, refsErr := agentexecutionapp.DecodeChatHistoryRefs(chatHistory, json.RawMessage(row.ChatHistoryRefsJson))
 				if refsErr != nil {
-					return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalHistoryInvalid)
 				}
 				conversationMeta := json.RawMessage(row.ConversationMetaJson)
 				if row.TargetParticipantID <= 0 ||
 					(request.TargetParticipantID > 0 && int64(row.TargetParticipantID) != request.TargetParticipantID) ||
 					!json.Valid(llmSettings) || !json.Valid(tools) || !json.Valid(chatHistory) ||
 					!json.Valid(conversationMeta) {
-					return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalTargetInvalid)
 				}
 				tools, queryErr = filterCurrentAdhocApplicationNesting(
 					ctx, nesting,
@@ -998,7 +1040,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 						return contextErr
 					}
 					if errors.Is(queryErr, errInvalidCurrentApplicationNesting) {
-						return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+						return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid)
 					}
 					return fmt.Errorf("validate current ad-hoc application nesting: %w", queryErr)
 				}
@@ -1012,8 +1054,14 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 			},
 		)
 	}
+	var supersede func() (bool, error)
+	if request.UnattendedContinuation == nil && !request.TriggerOrigin.Automated() {
+		supersede = func() (bool, error) {
+			return repository.stopAutomaticContinuation(ctx, request.ProjectID, request.ConversationUUID, request.ActorUserID)
+		}
+	}
 	if err := repository.resolveAfterCurrentResponseSettles(
-		ctx, request.ProjectID, conversationUUID, resolve,
+		ctx, request.ProjectID, conversationUUID, resolve, supersede,
 	); err != nil {
 		return agentexecutionapp.CurrentAdhocTarget{}, err
 	}
@@ -1383,3 +1431,14 @@ var (
 	_ localWorkThreadQuerier   = pgxExecutor{}
 	_ cloudRegenerationQuerier = pgxExecutor{}
 )
+
+// refusedByTheAnswerInProgress reports whether the answer that still streams
+// is the reason of the refusal.
+func refusedByTheAnswerInProgress(err error) bool {
+	for _, code := range agentexecutionapp.UnsupportedRefusalCodes(err) {
+		if code == agentexecutionapp.RefusalAnswerInProgress {
+			return true
+		}
+	}
+	return false
+}

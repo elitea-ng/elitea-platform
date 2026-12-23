@@ -884,6 +884,16 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 		// assistant of ADR-0064; every later story reads it on each call
 		// (agenticadmin.Settings, issue 3809).
 		"agentic_administration": true,
+		// coding_clients: the switches of the project MCP server and the model
+		// endpoint as resources of an `mcp` sign-in; the two resources, their
+		// discovery documents and the consent page read it on each call
+		// (codingclients.Settings, issue 4275).
+		"coding_clients": true,
+		// agent_monitoring: the switch and the caps of project monitoring;
+		// the read of chat turns, the consent and the watch list read it on
+		// each call (agentmonitoring.ParsePlatformSettings, issues 4129 and
+		// 4131).
+		"agent_monitoring": true,
 	}
 	for id := range want {
 		if !available[id] {
@@ -934,7 +944,7 @@ func TestEverySectionDeclaresWhichPageItBelongsTo(t *testing.T) {
 	}
 
 	want := []string{
-		"run_caps", "delegation", "agents", "proactivity",
+		"run_caps", "agent_monitoring", "delegation", "agents", "proactivity",
 		"approvals", "approval_policy", "notifications", "ai_disclosure",
 		"platform_preamble", "agent_lifecycle", "credential_review",
 		"code_packages", "browser", "remote_agents", "catalogue", "worker_egress",

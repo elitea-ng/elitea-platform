@@ -22,7 +22,7 @@
 //   2. Every step of one key FAMILY spells the same path list, line for line
 //      and in the same order (the hash is order-sensitive), and the same
 //      `enableCrossOsArchive`. A family is the literal start of the key
-//      (`go-v1-`, `node-cache-`); two families overlap when one starts with
+//      (`go-v2-`, `node-cache-`); two families overlap when one starts with
 //      the other, because restore-keys match by prefix. A key that is an
 //      expression is followed to its literal start:
 //        `${{ inputs.<x> }}` in a composite action: every caller's `<x>`, kept
@@ -55,7 +55,7 @@
 //      so a containerised job restores only.
 //
 // It fails, rather than passes, when it finds fewer cache steps than its floor,
-// or when a required family (go-v1-, node-cache-) has no writer and no reader:
+// or when a required family (go-v2-, node-cache-) has no writer and no reader:
 // "found nothing, therefore clean" is how a guard stops guarding in silence.
 
 import fs from "node:fs";
@@ -70,7 +70,7 @@ const REPOSITORY_ROOT = path.resolve(path.dirname(SELF), "..", "..");
 
 export const MINIMUM_CACHE_STEPS = 6;
 /** Families that must each have at least one saving and one restoring step. */
-export const REQUIRED_FAMILIES = ["go-v1-", "node-cache-"];
+export const REQUIRED_FAMILIES = ["go-v2-", "node-cache-"];
 
 const CACHE_ACTIONS = new Map([
   ["actions/cache", { saves: true, restores: true }],
@@ -298,7 +298,7 @@ export function check(docs, { requiredFamilies = REQUIRED_FAMILIES } = {}) {
       errors.push(`${s.where}: \`path:\` is an expression. The entry's version is a hash of the path STRINGS as written, and an expression resolves to an absolute path that no \`~/\` writer (and no other OS) spells the same way, so the restore misses. Write the writer's literal paths.`);
     }
     if (s.unfollowed) {
-      errors.push(`${s.where}: the key ${JSON.stringify(s.key.trim())} is built from a caller's input or a local action's output that this check cannot follow to a literal start, so it cannot name the writer to compare the path with. Start the key with its literal family (\`go-v1-...\`), or pass the whole key through one \`\${{ inputs.<x> }}\`.`);
+      errors.push(`${s.where}: the key ${JSON.stringify(s.key.trim())} is built from a caller's input or a local action's output that this check cannot follow to a literal start, so it cannot name the writer to compare the path with. Start the key with its literal family (\`go-v2-...\`), or pass the whole key through one \`\${{ inputs.<x> }}\`.`);
     }
   }
   const compared = steps.filter((s) => !s.expressionPath);

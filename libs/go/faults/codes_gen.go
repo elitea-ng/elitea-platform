@@ -10,12 +10,90 @@ const (
 	AdminPermissionNotHeld Code = "admin.permission_not_held"
 	// This agent client was not granted the scope this action needs, so it was refused.
 	AdminScopeMissing Code = "admin.scope_missing"
+	// The tool arguments are not valid for this tool, so nothing was run.
+	AdminMcpArgumentsInvalid Code = "admin_mcp.arguments_invalid"
+	// The administration step could not be recorded in the audit trail, so nothing was returned.
+	AdminMcpAuditUnavailable Code = "admin_mcp.audit_unavailable"
+	// The administration MCP endpoint needs a bearer token of a signed-in MCP client.
+	AdminMcpCredentialRequired Code = "admin_mcp.credential_required"
+	// Agentic administration is switched off on this deployment.
+	AdminMcpDisabled Code = "admin_mcp.disabled"
+	// An agent cannot act for a person who holds an active break-glass elevation.
+	AdminMcpElevationActive Code = "admin_mcp.elevation_active"
+	// A required MCP request header is missing or does not match the message, so the request was refused.
+	AdminMcpHeaderMismatch Code = "admin_mcp.header_mismatch"
+	// The request is not one valid MCP message.
+	AdminMcpInvalidRequest Code = "admin_mcp.invalid_request"
+	// The administration MCP endpoint answers POST requests only.
+	AdminMcpMethodNotAllowed Code = "admin_mcp.method_not_allowed"
+	// The administration MCP endpoint does not support this method.
+	AdminMcpMethodUnknown Code = "admin_mcp.method_unknown"
+	// No administration permission of this person is covered by the scopes this client was granted, so no tool is available.
+	AdminMcpNoAdministrationAccess Code = "admin_mcp.no_administration_access"
+	// The request came from a web origin this endpoint does not accept, so it was refused.
+	AdminMcpOriginRefused Code = "admin_mcp.origin_refused"
+	// This view returns personal data, and this deployment does not allow personal data reads for external clients.
+	AdminMcpPersonalDataExternalOff Code = "admin_mcp.personal_data_external_off"
+	// This view returns personal data, and this client was not granted the personal data scope.
+	AdminMcpPersonalDataScopeMissing Code = "admin_mcp.personal_data_scope_missing"
+	// Another apply of this plan is still running.
+	AdminMcpPlanApplying Code = "admin_mcp.plan_applying"
+	// There are too many open plans, so no new plan was made.
+	AdminMcpPlanCapReached Code = "admin_mcp.plan_cap_reached"
+	// This plan needs a confirmation that only you can give in the console.
+	AdminMcpPlanConfirmationRequired Code = "admin_mcp.plan_confirmation_required"
+	// No plan of yours has this identifier, or it was removed.
+	AdminMcpPlanNotFound Code = "admin_mcp.plan_not_found"
+	// This plan still waits for a value that only you can enter on its page in the console.
+	AdminMcpPlanNotReady Code = "admin_mcp.plan_not_ready"
+	// This plan was made by another client or another sign-in, so this client cannot apply it.
+	AdminMcpPlanOtherClient Code = "admin_mcp.plan_other_client"
+	// The apply of this plan was interrupted while a step ran, and it is not known whether that step finished, so the plan stopped.
+	AdminMcpPlanOutcomeUnknown Code = "admin_mcp.plan_outcome_unknown"
+	// This client made too many plans or applies in the last hour, so this call was refused.
+	AdminMcpPlanRateLimited Code = "admin_mcp.plan_rate_limited"
+	// This plan is out of date, because who you are or what it would change is no longer as it was when the plan was made, so it was expired.
+	AdminMcpPlanStale Code = "admin_mcp.plan_stale"
+	// A step of this plan failed, so the plan stopped and the steps after it did not run.
+	AdminMcpPlanStepFailed Code = "admin_mcp.plan_step_failed"
+	// This plan has ended and cannot be applied again.
+	AdminMcpPlanTerminal Code = "admin_mcp.plan_terminal"
+	// There is no administration prompt with this name for this client, or its argument is not valid.
+	AdminMcpPromptUnknown Code = "admin_mcp.prompt_unknown"
+	// The client asked for an MCP protocol version this endpoint does not support.
+	AdminMcpProtocolVersionUnsupported Code = "admin_mcp.protocol_version_unsupported"
+	// The record this read names does not exist, or you may not see it.
+	AdminMcpReadNotFound Code = "admin_mcp.read_not_found"
+	// This client made too many administration reads in the last hour, so this read was refused.
+	AdminMcpReadRateLimited Code = "admin_mcp.read_rate_limited"
+	// No refused request of yours has that request id, so there is nothing to explain.
+	AdminMcpRefusalNotFound Code = "admin_mcp.refusal_not_found"
+	// The reserved break-glass account cannot be used by an agent.
+	AdminMcpReservedAccount Code = "admin_mcp.reserved_account"
+	// There is no administration resource with this address for this client.
+	AdminMcpResourceUnknown Code = "admin_mcp.resource_unknown"
+	// The sign-in of this client has ended, was revoked, or its client is switched off.
+	AdminMcpSessionEnded Code = "admin_mcp.session_ended"
+	// This credential cannot run an administration step, so it was refused.
+	AdminMcpStepCredentialRefused Code = "admin_mcp.step_credential_refused"
+	// The credential was not issued for the administration MCP endpoint, so it was refused.
+	AdminMcpTokenNotAccepted Code = "admin_mcp.token_not_accepted"
+	// The access token is not valid or has expired.
+	AdminMcpTokenRejected Code = "admin_mcp.token_rejected"
+	// The administration tool could not complete, so nothing was returned.
+	AdminMcpToolFailed Code = "admin_mcp.tool_failed"
+	// There is no administration tool with this name for this client.
+	AdminMcpToolUnknown Code = "admin_mcp.tool_unknown"
+	// Changes through the administration endpoint are switched off on this deployment, so the plan was not touched.
+	AdminMcpWritesDisabled Code = "admin_mcp.writes_disabled"
 	// This agent uses more attached agents and pipelines, counted with the ones they use in turn, than one export can carry, so nothing was exported.
 	AgentExportTooLarge Code = "agent.export_too_large"
 	// An agent with Swarm Mode on cannot be attached as a tool of another agent or pipeline, because swarm agents run only in direct chat.
 	AgentSwarmToolRefused Code = "agent.swarm_tool_refused"
 	// The Worker left this run's command unacknowledged, so the command bus delivers it again after a delay and the run continues from its last checkpoint.
 	AgentDeliveryRetainedNoAck Code = "agent_delivery.retained_no_ack"
+	// The Worker stopped redelivering an agent command because Main kept refusing its terminal output with an answer that cannot succeed.
+	AgentDeliveryTerminalAbandoned Code = "agent_delivery.terminal_abandoned"
 	// The Worker's output delivery settings are invalid, so this run's output could not be prepared.
 	AgentOutputInvalidConfiguration Code = "agent_output.invalid_configuration"
 	// This run's saved output failed the Worker's validation, so it was not sent.
@@ -56,7 +134,7 @@ const (
 	AuditCursorInvalid Code = "audit.cursor_invalid"
 	// The Audit Trail event type filter names a type the Audit Trail does not have.
 	AuditEventTypeUnknown Code = "audit.event_type_unknown"
-	// An admin MCP token cannot be sent as an API key, so the request was refused.
+	// A token of an MCP client opens only the endpoint it was issued for, so the request was refused.
 	AuthMcpTokenNotAccepted Code = "auth.mcp_token_not_accepted"
 	// The assertion request has a missing or invalid login request cookie.
 	AuthSamlMissingCookie Code = "auth.saml_missing_cookie"
@@ -94,10 +172,68 @@ const (
 	CodeRegistrationFailed Code = "code.registration_failed"
 	// Main refused a Code visit or intent registration: a claim, permission, source, configuration, input or record check failed closed.
 	CodeRegistrationRefused Code = "code.registration_refused"
+	// Enforce would refuse runs that Audit only recorded, and the count was not acknowledged, so the change was not recorded.
+	CredentialGovernanceAcknowledgementRequired Code = "credential_governance.acknowledgement_required"
+	// The mode change waited longer than 24 hours, so it expired.
+	CredentialGovernanceChangeExpired Code = "credential_governance.change_expired"
+	// No such credential governance mode change exists, so nothing was changed.
+	CredentialGovernanceChangeNotFound Code = "credential_governance.change_not_found"
+	// The mode change is no longer waiting, so it was not changed.
+	CredentialGovernanceChangeNotPending Code = "credential_governance.change_not_pending"
+	// Another credential governance mode change is already waiting for its second person, so this one was not recorded.
+	CredentialGovernanceChangePending Code = "credential_governance.change_pending"
+	// The deployment locks the credential governance mode, so it cannot be changed here.
+	CredentialGovernanceModeLocked Code = "credential_governance.mode_locked"
+	// The credential governance mode is already the one asked for, so nothing was changed.
+	CredentialGovernanceModeUnchanged Code = "credential_governance.mode_unchanged"
+	// The change note is shorter than 10 or longer than 1000 characters, so the change was not recorded.
+	CredentialGovernanceNoteInvalid Code = "credential_governance.note_invalid"
+	// A preflight check blocks this change, so the mode was not changed.
+	CredentialGovernancePreflightBlocked Code = "credential_governance.preflight_blocked"
+	// The preflight result changed after the change was proposed, so it was not applied.
+	CredentialGovernancePreflightChanged Code = "credential_governance.preflight_changed"
+	// Only the person who proposed a mode change can cancel it, so it was refused.
+	CredentialGovernanceProposerOnly Code = "credential_governance.proposer_only"
+	// A mode change needs a second person, and the caller is the one who proposed it, so it was refused.
+	CredentialGovernanceSamePerson Code = "credential_governance.same_person"
+	// The target mode is not one of off, audit_only or enforce, so the request was refused.
+	CredentialGovernanceTargetInvalid Code = "credential_governance.target_invalid"
+	// This delegation grant needs a second approver and the caller proposed it, so it was not approved.
+	DelegationSecondApproverRequired Code = "delegation.second_approver_required"
 	// Main lost its database; requests that need it fail and Workers get retryable answers until it is back.
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// The case's input, output and expected output are too large to hand to validation code.
+	EvaluationCodeDataTooLarge Code = "evaluation.code_data_too_large"
+	// The code sandbox could not run the dimension's validation code for this case.
+	EvaluationCodeExecutionFailed Code = "evaluation.code_execution_failed"
+	// The dimension's validation code raised an error for this case.
+	EvaluationCodeRaised Code = "evaluation.code_raised"
+	// The dimension's validation code set a result that is not a number or a boolean, or is not a finite number.
+	EvaluationCodeResultInvalid Code = "evaluation.code_result_invalid"
+	// The dimension's validation code finished without setting result.
+	EvaluationCodeResultMissing Code = "evaluation.code_result_missing"
+	// The dimension's validation code set a result outside the dimension's scale.
+	EvaluationCodeResultOutOfScale Code = "evaluation.code_result_out_of_scale"
+	// This deployment has no code sandbox, so a dimension scored by code cannot be scored.
+	EvaluationCodeSandboxUnavailable Code = "evaluation.code_sandbox_unavailable"
+	// The dimension's validation code did not finish within its time limit for this case.
+	EvaluationCodeTimeout Code = "evaluation.code_timeout"
+	// The run recorded model calls that the gateway request log does not hold, so the cost of the evaluation run is unknown.
+	EvaluationCostCallsMissing Code = "evaluation.cost_calls_missing"
+	// This database has no usage ledger, so the evaluation run's billed cost cannot be read.
+	EvaluationCostLedgerUnavailable Code = "evaluation.cost_ledger_unavailable"
+	// At least one model call of the evaluation run was still not in the usage ledger 15 minutes after the run ended, so its cost is unknown.
+	EvaluationCostRowsMissing Code = "evaluation.cost_rows_missing"
+	// Every model call of the evaluation run is billed, so the cost is the billed cost.
+	EvaluationCostSettled Code = "evaluation.cost_settled"
+	// The evaluation run's billed cost is not final yet: the run has not finished, or some of its model calls are not billed yet.
+	EvaluationCostSettling Code = "evaluation.cost_settling"
+	// The evaluation run's billed cost cannot be determined.
+	EvaluationCostUnknown Code = "evaluation.cost_unknown"
+	// At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown.
+	EvaluationCostUnpriced Code = "evaluation.cost_unpriced"
 	// The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project.
 	EvaluationScheduleActorRefused Code = "evaluation.schedule.actor_refused"
 	// The scheduled evaluation did not start because the project's budget is used up.
@@ -114,6 +250,34 @@ const (
 	EvaluationScheduleStale Code = "evaluation.schedule.stale"
 	// The scheduled evaluation did not start because of an unexpected error.
 	EvaluationScheduleStartFailed Code = "evaluation.schedule.start_failed"
+	// The evaluation run's overall score is below 50.
+	EvaluationVerdictFailed Code = "evaluation.verdict_failed"
+	// The evaluation run has no verdict: it has not finished, or nothing was scored.
+	EvaluationVerdictNone Code = "evaluation.verdict_none"
+	// The evaluation run is complete, its score is 50 or more, and no result missed its target.
+	EvaluationVerdictPassed Code = "evaluation.verdict_passed"
+	// At least one case has a result with an error, so it was not fully scored.
+	EvaluationVerdictReasonCasesErrored Code = "evaluation.verdict_reason_cases_errored"
+	// At least one case has a result that is missing, skipped or waiting for a person.
+	EvaluationVerdictReasonCasesUnscored Code = "evaluation.verdict_reason_cases_unscored"
+	// The run reached its token or cost limit before every case was scored.
+	EvaluationVerdictReasonLimitReached Code = "evaluation.verdict_reason_limit_reached"
+	// Nothing in the run was scored.
+	EvaluationVerdictReasonNoScore Code = "evaluation.verdict_reason_no_score"
+	// No dimension of the run has a target, so the verdict is based on the score alone.
+	EvaluationVerdictReasonNoTargets Code = "evaluation.verdict_reason_no_targets"
+	// The run has not finished.
+	EvaluationVerdictReasonNotFinished Code = "evaluation.verdict_reason_not_finished"
+	// The run ended with an error.
+	EvaluationVerdictReasonRunFailed Code = "evaluation.verdict_reason_run_failed"
+	// The run was stopped before it finished.
+	EvaluationVerdictReasonRunStopped Code = "evaluation.verdict_reason_run_stopped"
+	// The overall score is below 50.
+	EvaluationVerdictReasonScoreLow Code = "evaluation.verdict_reason_score_low"
+	// At least one dimension missed its target.
+	EvaluationVerdictReasonTargetsMissed Code = "evaluation.verdict_reason_targets_missed"
+	// The evaluation run's score is not below 50, but a target was missed or some of the evidence is missing.
+	EvaluationVerdictWarning Code = "evaluation.verdict_warning"
 	// The project event source is temporarily unavailable.
 	EventsSourceUnavailable Code = "events.source_unavailable"
 	// The response writer does not support server-sent event streaming.
@@ -164,6 +328,8 @@ const (
 	HttpactionResponseLimitExceeded Code = "httpaction.response_limit_exceeded"
 	// The toolkit's Index data tool is turned off, so the index cannot be built.
 	IndexDataToolNotSelected Code = "index.data_tool_not_selected"
+	// Scheduled indexing is switched off on this deployment, so the schedule cannot be turned on.
+	IndexSchedulingDisabled Code = "index.scheduling_disabled"
 	// A component crashed on an unexpected condition; the request or task it was handling failed.
 	InternalPanic Code = "internal.panic"
 	// An unexpected error stopped this request.
@@ -188,11 +354,71 @@ const (
 	McpSseRequired Code = "mcp.sse_required"
 	// Toolkit run observation is not available on this server.
 	McpToolkitObservationUnavailable Code = "mcp.toolkit_observation_unavailable"
+	// The agent is not an agent of this project.
+	MonitoringAgentNotFound Code = "monitoring.agent_not_found"
+	// The project already watches the most agents it may watch.
+	MonitoringCapReached Code = "monitoring.cap_reached"
+	// A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read.
+	MonitoringCapsInvalid Code = "monitoring.caps_invalid"
+	// The project has not agreed that agent answers are scored from chat history, so no chat turn was read.
+	MonitoringConsentMissing Code = "monitoring.consent_missing"
+	// The platform setting for scoring chat history is off, so the project cannot agree to it.
+	MonitoringDisabledByPlatform Code = "monitoring.disabled_by_platform"
+	// The agent has too few eligible chat turns after the sampling caps, so it was not scored from chat history.
+	MonitoringHistoryTooThin Code = "monitoring.history_too_thin"
+	// The judge model answered in a form that the platform cannot read, so the turn has no score.
+	MonitoringJudgeUnparseable Code = "monitoring.judge_unparseable"
+	// The platform setting for scoring chat history is off, so no chat turn was read.
+	MonitoringPlatformDisabled Code = "monitoring.platform_disabled"
+	// This agent already has a monitoring run in progress.
+	MonitoringRunInProgress Code = "monitoring.run_in_progress"
+	// This agent was run less than five minutes ago.
+	MonitoringRunTooSoon Code = "monitoring.run_too_soon"
+	// Only a signed-in browser session can change the consent for scoring chat history.
+	MonitoringSessionRequired Code = "monitoring.session_required"
+	// The platform could not mask a chat turn with certainty, so it left the turn out of the sample.
+	MonitoringTurnUnmaskable Code = "monitoring.turn_unmaskable"
+	// This browser session cannot approve an MCP client.
+	NativeAuthBrowserSessionRefused Code = "native_auth.browser_session_refused"
+	// The kind of a registered client cannot change.
+	NativeAuthClientKindFixed Code = "native_auth.client_kind_fixed"
+	// An MCP client can only be disabled or deleted here.
+	NativeAuthClientKindNotEditable Code = "native_auth.client_kind_not_editable"
+	// The project this sign-in bills model calls to is no longer available to you.
+	NativeAuthDefaultProjectUnavailable Code = "native_auth.default_project_unavailable"
+	// A sign-in with a login and password cannot approve an MCP client on this deployment.
+	NativeAuthFormSessionRefused Code = "native_auth.form_session_refused"
+	// This sign-in does not hold the scope that this request needs.
+	NativeAuthInsufficientScope Code = "native_auth.insufficient_scope"
+	// The sign-in names a resource that is missing, unknown or not the one that was approved.
+	NativeAuthInvalidTarget Code = "native_auth.invalid_target"
+	// This server is not set up to sign in an MCP client.
+	NativeAuthMcpSignInUnavailable Code = "native_auth.mcp_sign_in_unavailable"
+	// The metadata document of this client could not be read or does not match its registration.
+	NativeAuthMetadataDocumentRefused Code = "native_auth.metadata_document_refused"
+	// To approve an MCP client you must have signed in recently.
+	NativeAuthRecentSignInRequired Code = "native_auth.recent_sign_in_required"
+	// This client may not use the host localhost as its return address.
+	NativeAuthRedirectHostRefused Code = "native_auth.redirect_host_refused"
+	// The app's return address is not registered with this server.
+	NativeAuthRedirectNotRegistered Code = "native_auth.redirect_not_registered"
+	// This deployment does not accept new client registrations, so the client was not registered.
+	NativeAuthRegistrationDisabled Code = "native_auth.registration_disabled"
+	// The registration asks for something this deployment never allows for a client, so it was refused.
+	NativeAuthRegistrationInvalid Code = "native_auth.registration_invalid"
+	// Too many clients registered from this address lately, so the client was not registered.
+	NativeAuthRegistrationRateLimited Code = "native_auth.registration_rate_limited"
+	// The endpoint this client signs in for is switched off, so no token was issued.
+	NativeAuthResourceDisabled Code = "native_auth.resource_disabled"
+	// This deployment does not allow a sign-in for that resource, so no token was issued.
+	NativeAuthResourceNotAllowed Code = "native_auth.resource_not_allowed"
+	// The sign-in asks for a permission that does not exist or that the person does not hold.
+	NativeAuthScopeRefused Code = "native_auth.scope_refused"
 	// Main refused a Worker output stream because its workload session could not be authorized.
 	OutputAuthorizationFailed Code = "output.authorization_failed"
 	// Main rejected an execution output frame from a Worker.
 	OutputFrameRejected Code = "output.frame_rejected"
-	// A run ended after its chat answer was deleted, so Main settled the run and wrote no message.
+	// A run ended after its chat answer was deleted or taken by a newer run, so Main settled the run and wrote no message.
 	OutputResponseMissing Code = "output.response_missing"
 	// A Worker reported a terminal runtime failure for an execution, and Main recorded it.
 	OutputRuntimeFailureRecorded Code = "output.runtime_failure_recorded"
@@ -230,6 +456,8 @@ const (
 	PipelineDbTimeout Code = "pipeline.db.timeout"
 	// The DB node could not reach its database dependency.
 	PipelineDbUnavailable Code = "pipeline.db.unavailable"
+	// The pipeline cannot start because its saved definition has an error.
+	PipelineDefinitionInvalid Code = "pipeline.definition_invalid"
 	// The HTTP Request node was refused by egress or authorization policy.
 	PipelineHttpEgressDenied Code = "pipeline.http.egress_denied"
 	// The HTTP Request node could not complete this call.
@@ -300,6 +528,8 @@ const (
 	PipelineToolkitFailed Code = "pipeline.toolkit.failed"
 	// The Toolkit node exceeded its execution timeout.
 	PipelineToolkitTimeout Code = "pipeline.toolkit.timeout"
+	// The run stopped reporting and the platform ended it, so its answer may be incomplete.
+	RunAbandoned Code = "run.abandoned"
 	// The person who started the run can no longer continue it, so the run did not continue after CI.
 	RunExternalWaitActorNotAllowed Code = "run.external_wait.actor_not_allowed"
 	// The run could not continue after waiting for CI, so its wait was closed.
@@ -452,12 +682,16 @@ const (
 	RuntimePipelineChildInputTypeInvalid Code = "runtime.pipeline_child_input_type_invalid"
 	// The pipeline stopped at a Code node. Check its source, selected input, and sandbox limits. Later nodes did not run. Share the support reference with your administrator before retrying.
 	RuntimePipelineCodeFailed Code = "runtime.pipeline_code_failed"
+	// The pipeline cannot start because its saved definition has an error, so open the pipeline, correct the error and run it again.
+	RuntimePipelineDefinitionInvalid Code = "runtime.pipeline_definition_invalid"
 	// The pipeline stopped because a tool node has invalid input or a stale approval decision. Check its input mapping and restart only after reviewing completed actions.
 	RuntimePipelineInputInvalid Code = "runtime.pipeline_input_invalid"
 	// The pipeline stopped because a tool node input exceeds its size limit. Reduce the mapped input or use smaller batches. This is not a model context limit.
 	RuntimePipelineInputLimit Code = "runtime.pipeline_input_limit"
 	// This pipeline uses a node type that is not available on this deployment. Open the pipeline to see which node, then remove or replace it.
 	RuntimePipelineNodeTypeNotAvailable Code = "runtime.pipeline_node_type_not_available"
+	// The pipeline stopped because the prompt of a node is larger than its limit, so make the mapped input smaller or process it in parts with a Map node.
+	RuntimePipelinePromptLimit Code = "runtime.pipeline_prompt_limit"
 	// The pipeline stopped because a tool result does not match the node output mapping. Check the required fields and their types. Later nodes did not run.
 	RuntimePipelineResultInvalid Code = "runtime.pipeline_result_invalid"
 	// The pipeline stopped because a tool result exceeds the node state size limit. Use smaller batches or reduce the returned data. Later nodes did not run.
@@ -496,10 +730,60 @@ const (
 	SandboxSignalReportUnconfigured Code = "sandbox.signal_report.unconfigured"
 	// The sandbox supervisor exited with an error.
 	SandboxSupervisorExitFailed Code = "sandbox.supervisor.exit_failed"
+	// This deployment cannot start a chat without an agent, so the message was refused.
+	StartAdhocUnavailable Code = "start.adhoc_unavailable"
+	// This deployment has no project for published agents, so the published agent could not start.
+	StartCatalogueUnavailable Code = "start.catalogue_unavailable"
+	// The chat was deleted before the message was stored, so the message was refused.
+	StartConversationGone Code = "start.conversation_gone"
+	// The database actions of the pipeline could not be authorized and frozen, so the message was refused.
+	StartDbActionInvalid Code = "start.db_action_invalid"
+	// A stored settings document of the turn is not one valid JSON value, so the message was refused.
+	StartDocumentInvalid Code = "start.document_invalid"
+	// The chat history and its message references do not agree, so the message was refused.
+	StartHistoryInvalid Code = "start.history_invalid"
+	// The HTTP actions of the pipeline could not be frozen, so the message was refused.
+	StartHttpActionInvalid Code = "start.http_action_invalid"
+	// The chat or the agent names an internal tool the platform does not have, so the message was refused.
+	StartInternalToolsInvalid Code = "start.internal_tools_invalid"
+	// The frozen model settings of the turn are not valid, so the message was refused.
+	StartModelSnapshotInvalid Code = "start.model_snapshot_invalid"
+	// An agent or a skill that the agent uses is missing or cannot be used from this project, so the message was refused.
+	StartNestedAgentInvalid Code = "start.nested_agent_invalid"
+	// The frozen project context of the turn is not valid, so the message was refused.
+	StartProjectContextInvalid Code = "start.project_context_invalid"
+	// The sender is not a participant of the chat, so the message was refused.
+	StartSenderNotParticipant Code = "start.sender_not_participant"
+	// The skills of the turn could not be read, so the message was refused.
+	StartSkillsInvalid Code = "start.skills_invalid"
+	// The frozen settings of the turn miss a required part, so the message was refused.
+	StartSnapshotInvalid Code = "start.snapshot_invalid"
+	// The definition of the turn could not be stored as an unchanged source, so the message was refused.
+	StartSourceRefused Code = "start.source_refused"
+	// The step limit of the agent is outside the allowed range, so the message was refused.
+	StartStepLimitInvalid Code = "start.step_limit_invalid"
+	// The saved data of the chat's responder is not in the form a turn needs, so the message was refused.
+	StartTargetInvalid Code = "start.target_invalid"
+	// The chat changed between the check and the store of the message, so the message was refused.
+	StartTurnNotStored Code = "start.turn_not_stored"
 	// The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved.
 	ToolkitAlwaysDraftInvalid Code = "toolkit.always_draft_invalid"
 	// The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit.
 	ToolkitCredentialUnavailable Code = "toolkit.credential_unavailable"
+	// The MCP server closed the connection before it answered, so its tools could not be listed.
+	ToolkitMcpConnectionClosed Code = "toolkit.mcp_connection_closed"
+	// The MCP server refused the connection, so its tools could not be listed.
+	ToolkitMcpConnectionRefused Code = "toolkit.mcp_connection_refused"
+	// The MCP server's host name does not resolve, or its host or port is not one this deployment connects to, so its tools could not be listed.
+	ToolkitMcpHostUnreachable Code = "toolkit.mcp_host_unreachable"
+	// The MCP server answered with an HTTP error status, so its tools could not be listed.
+	ToolkitMcpHttpStatus Code = "toolkit.mcp_http_status"
+	// The MCP server did not answer the secure connection with TLS, so its tools could not be listed.
+	ToolkitMcpNotTls Code = "toolkit.mcp_not_tls"
+	// The MCP server did not answer in time, so its tools could not be listed.
+	ToolkitMcpTimeout Code = "toolkit.mcp_timeout"
+	// The MCP server's TLS certificate is not trusted or does not match its host name, so its tools could not be listed.
+	ToolkitMcpTlsUntrusted Code = "toolkit.mcp_tls_untrusted"
 	// The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider.
 	ToolkitOauthDiscoveryFailed Code = "toolkit.oauth_discovery_failed"
 	// The server failed to complete the toolkit request.

@@ -83,6 +83,10 @@ func recordFacts(record executiondomain.Admission, admittedAt time.Time, applica
 // (#1115). A legacy admission returns the zero reference and, as before,
 // sends no statement when the deployment never ran governed.
 func admitExecutionProfile(ctx context.Context, tx pinExecutor, rows rowFunc, admission profile.Admission, pin admissionPin, facts securityContextFacts) (securitycontext.Reference, error) {
+	// The runtime mode (ADR-0039 Amendment 2): in Off and Audit only a fresh
+	// run is pinned as the legacy profile, so it gets no pin and no context.
+	// A governed continuation still copies its predecessor's pin.
+	admission = admission.Effective(ctx)
 	if err := pinExecutionAdmission(ctx, tx, admission, pin); err != nil {
 		return securitycontext.Reference{}, err
 	}
@@ -507,10 +511,20 @@ func admitChildExecutionProfile(ctx context.Context, tx pinExecutor, rows rowFun
 	if parentExecutionID == "" {
 		return admitExecutionProfile(ctx, tx, rows, admission, pin, facts)
 	}
-	if err := pinExecutionAdmission(ctx, tx, admission, pin); err != nil {
+	guard := admission.Governed() || admission.ContinuationGuard()
+	if admission.Governed() {
+		// In every mode a child copies its governed parent's pin
+		// (ADR-0039 Amendment 2, D3): lowering the mode must not let the
+		// toolkit calls of a run still in flight escape to the legacy path.
+		// With the flag off the child is what it was before the mode existed.
+		if err := copyParentPin(ctx, tx, pin, parentExecutionID); err != nil {
+			return securitycontext.Reference{}, err
+		}
+	}
+	if err := pinExecutionAdmission(ctx, tx, admission.Effective(ctx), pin); err != nil {
 		return securitycontext.Reference{}, err
 	}
-	if !admission.Governed() && !admission.ContinuationGuard() {
+	if !guard {
 		return securitycontext.Reference{}, nil
 	}
 	var (
@@ -589,4 +603,27 @@ INSERT INTO elitea_runtime.execution_security_contexts (
 		return securitycontext.Reference{}, fmt.Errorf("store execution security context: %w", err)
 	}
 	return reference, nil
+}
+
+// copyParentPin pins the child execution as its parent is pinned, when the
+// parent has a governed pin. An existing pin of the child stands. No parent
+// pin, or a legacy one, writes nothing.
+func copyParentPin(ctx context.Context, tx pinExecutor, pin admissionPin, parentExecutionID string) error {
+	var scope any
+	if pin.continuationScope != "" {
+		scope = pin.continuationScope
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO elitea_runtime.execution_admission_profiles (
+    execution_id, profile, policy_revision_id, policy_digest, continuation_scope
+)
+SELECT $1::text, profile, policy_revision_id, policy_digest, $3::text
+FROM elitea_runtime.execution_admission_profiles
+WHERE execution_id = $2 AND profile = 'elitea.credential-profile.governed.v1'
+ON CONFLICT (execution_id) DO NOTHING`,
+		pin.executionID, parentExecutionID, scope,
+	); err != nil {
+		return fmt.Errorf("copy the parent run's admission pin: %w", err)
+	}
+	return nil
 }

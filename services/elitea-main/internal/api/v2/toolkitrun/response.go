@@ -46,6 +46,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	toolkitdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 )
 
 // UseCase is the seam both handlers hold. A nil one means this deployment
@@ -420,6 +421,11 @@ func discoveryRefusal(err error) (status int, reason, sentence string, ok bool) 
 	if !errors.As(err, &failure) {
 		return 0, "", "", false
 	}
+	if failure.Code == runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEPENDENCY_UNAVAILABLE {
+		if reason, sentence, named := mcpCauseRefusal(failure); named {
+			return http.StatusServiceUnavailable, reason, sentence, true
+		}
+	}
 	switch failure.Code {
 	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEPENDENCY_UNAVAILABLE:
 		return http.StatusServiceUnavailable, ReasonDiscoveryFailed,
@@ -448,6 +454,41 @@ func discoveryRefusal(err error) (status int, reason, sentence string, ok bool) 
 			"The platform is busy and could not list this toolkit's tools. Try again in a moment.", true
 	}
 	return 0, "", "", false
+}
+
+// mcpCauseRefusal names the cause a worker gave for a failed MCP listing
+// (#4053), in the sentences Load Tools uses (mcpregistry). The cause is the
+// worker's typed field, never read from message text; one this Main does not
+// know, or none (an older worker), is not named and the caller keeps the
+// general answer.
+//
+// There is no cause for "the egress guard refused the host": a refused host
+// and a host that does not resolve arrive as the same cause, and so read the
+// same in the sentence and in the reason. The answer holds no host name,
+// address, certificate or worker text.
+func mcpCauseRefusal(failure *toolkitdiscoveryapp.RuntimeFailure) (reason, sentence string, named bool) {
+	switch failure.Cause {
+	case runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_HOST_UNREACHABLE:
+		return string(faults.ToolkitMcpHostUnreachable), mcpregistry.UnreachableHostMessage, true
+	case runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_NOT_TLS:
+		return string(faults.ToolkitMcpNotTls), mcpregistry.NotTLSMessage, true
+	case runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_TLS_UNTRUSTED:
+		return string(faults.ToolkitMcpTlsUntrusted), mcpregistry.TLSUntrustedMessage, true
+	case runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_TIMEOUT:
+		// The worker does not send the toolkit's timeout, so the sentence has no number.
+		return string(faults.ToolkitMcpTimeout), mcpregistry.TimeoutMessage(0), true
+	case runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_REFUSED:
+		return string(faults.ToolkitMcpConnectionRefused), mcpregistry.ConnectionRefusedMessage, true
+	case runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_CLOSED:
+		return string(faults.ToolkitMcpConnectionClosed), mcpregistry.ConnectionClosedMessage, true
+	case runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS:
+		if failure.HTTPStatus < 100 || failure.HTTPStatus > 599 {
+			return "", "", false
+		}
+		return string(faults.ToolkitMcpHttpStatus), mcpregistry.ServerStatusMessage(int(failure.HTTPStatus)), true
+	default:
+		return "", "", false
+	}
 }
 
 // WriteUnavailable is the answer where no runtime is composed. The body is

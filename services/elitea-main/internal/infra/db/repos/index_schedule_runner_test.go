@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+	"time"
 
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -204,5 +205,27 @@ func TestSameCurrentScheduleComparesNullableCredentialsByValue(t *testing.T) {
 	right.Credentials.Private = nil
 	if sameCurrentSchedule(left, right) {
 		t.Fatal("null and concrete private values were treated as equal")
+	}
+}
+
+// #3940: a schedule that the fallback PATCH route stored carries its creator as
+// a string. It must be a valid candidate, or it is on and never runs.
+func TestStoredScheduleWithATextCreatorIsRunnable(t *testing.T) {
+	t.Parallel()
+	candidates, err := currentToolkitScheduleCandidates(17, 9, "artifact", []byte(`{"docs":{"schedules":{"-1":{
+		"cron":"32 13 * * *","enabled":true,"created_by":"35","credentials":null,
+		"timezone":"Europe/Kiev","last_run":"2026-12-16T11:29:00Z"
+	}}}}`))
+	if err != nil || len(candidates) != 1 {
+		t.Fatalf("candidates=%+v err=%v", candidates, err)
+	}
+	if candidates[0].Schedule.CreatedBy != 35 || candidates[0].ScheduleUserID != -1 {
+		t.Fatalf("candidate=%+v", candidates[0])
+	}
+	// 13:32 in Kyiv is 11:32 UTC in winter.
+	due, ok, err := indexscheduleapp.DueOccurrence(
+		candidates[0].Schedule, time.Date(2026, 12, 16, 11, 32, 0, 0, time.UTC))
+	if err != nil || !ok || !due.Equal(time.Date(2026, 12, 16, 11, 32, 0, 0, time.UTC)) {
+		t.Fatalf("due=%v ok=%t err=%v", due, ok, err)
 	}
 }

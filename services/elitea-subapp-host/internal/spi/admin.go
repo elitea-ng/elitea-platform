@@ -80,6 +80,11 @@ const (
 	MetricInvocationsInFlight = "elitea_subapp_invocations_in_flight"
 	MetricInvocationSlots     = "elitea_subapp_invocation_slots"
 	MetricSlotRefusals        = "elitea_subapp_slot_refusals_total"
+	// MetricReplicaAdmitting is 1 while this replica admits new work and 0
+	// once it drains. A Prometheus scaler counts the replicas at 1 and holds
+	// the fleet at that many while any invocation runs (#3906), as the
+	// postgresql scaler does with host_replicas.
+	MetricReplicaAdmitting = "elitea_subapp_replica_admitting"
 )
 
 // MetricsText is the admin port's /metrics body, in the Prometheus text
@@ -91,6 +96,12 @@ func (s *Server) MetricsText() string {
 		MetricInvocationsInFlight, MetricInvocationsInFlight, MetricInvocationsInFlight, app, s.manager.InFlight())
 	fmt.Fprintf(&b, "# HELP %s Invocations one replica runs at once: <PREFIX>MAX_PARALLEL_WORKERS, the total its slots report.\n# TYPE %s gauge\n%s{app=%s} %d\n",
 		MetricInvocationSlots, MetricInvocationSlots, MetricInvocationSlots, app, s.settings.MaxParallelWorkers)
+	admitting := 0
+	if s.manager.Admitting() {
+		admitting = 1
+	}
+	fmt.Fprintf(&b, "# HELP %s 1 while this replica admits new invocations, 0 once it drains (SIGTERM). A scaler holds the fleet at the replicas that admit while any invocation runs.\n# TYPE %s gauge\n%s{app=%s} %d\n",
+		MetricReplicaAdmitting, MetricReplicaAdmitting, MetricReplicaAdmitting, app, admitting)
 	fmt.Fprintf(&b, "# HELP %s Slot-holding invocations this replica refused, by reason: fleet_full (every slot of the fleet was busy), draining (this replica was shutting down), local_full (every slot of this replica was busy, without a durable store).\n# TYPE %s counter\n",
 		MetricSlotRefusals, MetricSlotRefusals)
 	for _, reason := range RefusalReasons {

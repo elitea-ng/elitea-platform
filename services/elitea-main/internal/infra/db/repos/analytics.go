@@ -128,6 +128,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // analyticsReadTimeout bounds one dashboard read. Every statement below is
@@ -602,7 +603,7 @@ WHERE l.project_id = $1
 // detail); zero reads every caller, as the Agents tab does. human is
 // humanCallFilter's fragment for the detail, "" for the Agents tab.
 func agentUsage(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, actor int64, human string) ([]analytics.AgentAnalytics, bool, error) {
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(id, 10)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(id)
 
 	// The chat projection is REQUIRED — without it there is no execution-to-agent
 	// mapping at all. chat_message_group and chat_participants are created by

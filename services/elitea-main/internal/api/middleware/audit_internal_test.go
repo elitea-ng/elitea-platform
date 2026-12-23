@@ -493,8 +493,8 @@ func TestCredentialKindColumnMapsEveryKindAndNothingElse(t *testing.T) {
 		"SESSION":                  "",
 	}
 	for kind, want := range cases {
-		if got := credentialKindColumn(kind); got != want {
-			t.Errorf("credentialKindColumn(%q) = %q, want %q", kind, got, want)
+		if got := CredentialKindColumn(kind); got != want {
+			t.Errorf("CredentialKindColumn(%q) = %q, want %q", kind, got, want)
 		}
 		if want != "" && !audit.KnownCredentialKind(want) {
 			t.Errorf("%q is not a credential_kind value", want)

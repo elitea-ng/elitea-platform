@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DialogQueue } from "../src/decide.ts";
-import { Poller } from "../src/poller.ts";
+import { Poller } from "../src/core/poller.ts";
 import { registerRunTool } from "../src/run-tool.ts";
 import { MAX_ACTIVE_RUNS, registerRuns } from "../src/runs.ts";
 import { registerTools } from "../src/tools.ts";

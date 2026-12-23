@@ -42,6 +42,7 @@ import {
   unavailableMembers,
   type TeamChoices,
 } from './teamHireModel';
+import { SkillsTruncatedNotice } from './SkillsTruncatedNotice';
 import { useBindingTargets, type BindingOption } from './useBindingTargets';
 
 export interface TeamHireDialogProps {
@@ -201,6 +202,7 @@ export function TeamHireDialog(props: TeamHireDialogProps): ReactNode {
                   onChoose={state.choose}
                 />
               ))}
+              <SkillsTruncatedNotice show={targets.skillsTruncated} />
               {state.hire.isError && (
                 <Alert severity="error" data-testid="team-hire-error">
                   {teamHireErrorMessage(state.hire.error)}

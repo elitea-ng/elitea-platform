@@ -259,6 +259,38 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   shared fixture `libs/go/faults/testdata/legacy-scan-fixture.txt` exactly. Change a scan rule in both scanners
   and the fixture together. To shrink the baseline after a migration, run the script with `--write` and review
   the diff.
+- **Numeric ids only shrink.** Projects, chats, agents, agent versions, toolkits, skills, skill versions and agent
+  teams move from numbers to GUIDs (#4459). The step `Numeric ids only shrink` of `No Binaries` runs
+  `scripts/ci/check-numeric-ids.mjs` on every pull request. Two kinds fail the pull request, and the others print a
+  warning. It fails when the pull request adds:
+  - an integer `*_id` or `*_ids` column that is not in `services/elitea-main/migrations/id_columns.json`. Add the line
+    that the message prints. Set `decision` to `moves` for an id of one of these objects and to `stays` for any other
+    id. Set `on_deleted` to what happens to a reference whose object is gone. Write what you do not know in `unsure`;
+  - a tenant schema name built or parsed outside `libs/go/tenantschema`. In elitea-main, use
+    `internal/infra/db/tenantschema`.
+
+  It warns when the pull request adds an integer-typed id of these objects in Go, Rust, TypeScript, a `.proto` file or
+  `v2.yaml`. Use the id type of the object if the code has one. Do not turn the id into text only to remove the
+  warning: that makes the conversion harder. If the number belongs to another product, say so in the name
+  (`jiraProjectID`).
+
+  A warning becomes a failure when the typed ids of its kind are on `main`. The story that brings them sets the line
+  of the kind in `BLOCKING` (`scripts/ci/check-numeric-ids.mjs`) to `true`:
+
+  | Kind | Story |
+  |---|---|
+  | `go` | the last of #4464, #4465, #4466 and #4467 |
+  | `rust` | #4468 |
+  | `ts` | #4469 |
+  | `proto` | #4467 |
+  | `openapi` | #4464 |
+
+  The baseline is the base commit, not a file: the check counts the uses in the changed files before and after, per
+  kind and per area (`services/elitea-main`, `libs/go`, `apps/elitea-web`). Moved code passes, and so does a change
+  that removes as many uses as it adds. A use that is already on `main` is never reported. Before you push,
+  commit and run `node scripts/ci/check-numeric-ids.mjs --base origin/main`. `--report [path]` prints the counts of
+  the whole tree, and `--list [path]` prints each use. `TestIDColumnListMatchesTheMigratedDatabase` (ci-go) compares
+  the list with a freshly migrated database.
 - **Rust.** `ci-rust-lint.yml` runs `cargo fmt` and one `cargo clippy` per Cargo workspace in the fast tier. The
   test jobs no longer run them. Those runs use `--all-features`, which turns on the agent runtime's
   `test-support` and with it switches off its panic guard, so the `libs/rust` leg also lints the agent runtime
@@ -308,6 +340,9 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   48860091443 and 49009068691). Each such stage sets `CARGO_CACHE_AUTO_CLEAN_FREQUENCY=never`, and
   `scripts/ci/check-cargo-cache-clean.mjs` (run in `image-matrix.yml`) fails on a stage that mounts a cargo
   cache without it, either in the stage itself or in a stage it is built `FROM`.
+- **Platform arguments have no default.** `ARG TARGETARCH=amd64` replaces the platform that the builder passes in, so
+  the published arm64 images of the Go services held amd64 binaries (#4453). Declare it bare: `ARG TARGETARCH`.
+  `scripts/ci/check-target-platform-args.mjs` (run in `image-matrix.yml`) fails on a default.
 - **Go vet once.** `ci-go.yml` runs no standalone `go vet`: the `lint` job's golangci-lint runs `govet` over
   the same `go.work` modules, with the default build tags and the test files, and with golangci-lint's default
   analyzer set, which is `go tool vet help`'s Go 1.27 list less `loopclosure` (a no-op from go1.22, and every
@@ -381,15 +416,15 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   debug binary that `cargo test` built.
 - **Actions cache.** The cache has a 10 GB cap. `ci-image-cleanup.yml` runs
   `scripts/ci/prune-actions-caches.mjs` every night: it keeps one entry per key family, removes pull-request
-  copies, and removes the least recently used entries above 9 GiB. It then prints what main's entries hold by
+  copies, and removes the least recently used entries above 9.25 GiB. It then prints what main's entries hold by
   key family, warns when that differs from the plan by more than 1 GiB (update the measured sizes), and fails
-  when main's entries hold more than the 8 GiB budget. That failure is a real overrun: the next new entry makes
+  when main's entries hold more than the 9 GiB budget. That failure is a real overrun: the next new entry makes
   GitHub evict the least recently used ones, which are the ones pull requests restore. On 2026-11-23 main held
   8.33 GiB against a plan of 7.71, and a measured plan would have failed the check below.
 - **The cache plan.** `scripts/ci/check-cache-budget.mjs` derives every cache entry from the workflows, sizes it
   from `scripts/ci/cache-budget.json` (measured with `gh api repos/{owner}/{repo}/actions/caches`), and fails
   when:
-  - the plan is over 8 GiB;
+  - the plan is over 9 GiB;
   - a cache key has more than one writer (rust-cache and go-cache; every other job restores with
     `save: "false"` or `save-if: false`);
   - a reader's key has no writer on a schedule;
@@ -401,6 +436,84 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   Each size is looked up as `projected` (an entry a change resized that no nightly has measured yet, with the
   reason in `projectedWhy`), then `measured`, then the estimate. When the janitor prints the new sizes, move
   them to `measured`.
+
+  Re-measured 2026-12-22 (the janitor failed on main at 8.97 GiB against 8, and 10.16 GiB a few minutes later):
+  - CodeQL's "overlay-base" database was the new entry. The action saves it on a default-branch run and reads it
+    only on a pull request's analysis, and `codeql.yml` has no pull request arm: 1.18 GiB nothing reads, past
+    GitHub's 10 GiB cap. `codeql.yml` now sets `CODEQL_ACTION_OVERLAY_ANALYSIS=false` (and the JavaScript
+    variants), and the janitor deletes an entry of that family at once (`NEVER_KEPT` in
+    `scripts/ci/prune-actions-caches.mjs`; only keys that start `codeql-overlay-base-database-`). The variable
+    names come from the codeql-action source (`feature-flags.ts`), not from its documentation. If a later action
+    version ignores them, the nightly writes the entry again (1.18 GiB, between the CodeQL run at 03:37 UTC and
+    the janitor) and the janitor deletes it: the budget check after the prune stays green, but for those hours
+    the cache is over 10 GiB and GitHub may evict a hot entry. The sign is a `codeql-overlay-base-database-*`
+    line in the janitor's deletions.
+  - The rest was growth of entries every job reads: the workspace Go key 1.33 to 2.14 GiB (the `-race` build cache
+    of every module grows with the code), the gateway's 0.56 to 1.06, BuildKit's mounts 1.05 to 1.36. The plan,
+    re-measured, was 9.19 GiB. The first answer raised the budget to 9.25 and left 0.06 GiB of margin; the second
+    cut the plan instead (2026-12-23, below), so the budget is 9 (a full budget leaves 1 GiB under GitHub's 10
+    GiB cap) and the janitor trims at 9.25.
+
+  Module zips out of the Go caches (2026-12-23). Main's entries were all live (every one restored the day it
+  was measured), so nothing was stale to prune. The Go module cache holds each dependency twice, the zip
+  `go mod download` fetched and the tree extracted from it; a build reads the tree.
+  A shell `find` step deletes the zips before the save (the nightly writer in `ci-go.yml`, the
+  writer in `ci-gateway.yml`; shell because those jobs have no node on the pool and installing it costs more than the one `find`). The zips are 307 MiB for main's graph (319 modules) and 156 MiB for the
+  gateway's (119): the workspace key 2.14 to about 1.84 GiB, the gateway's 1.06 to about 0.91, the plan 9.19 to 8.74, projections until the first nightly prints the real sizes. Checked on a throwaway cache with the zips
+  removed and `GOPROXY=off`: `go list -deps`, `go build`, `go vet` and `go mod verify` pass;
+  `go mod download` fails ("module lookup disabled"), so it would fetch every zip.
+
+  Who ran `go mod download` against that cache, and what each does now:
+  - the cache action's own step (`go-cache`): only on a miss; it fetches the zips as before;
+  - `ci-deepwiki-engine.yml`, `ci-inventory-engine.yml`, `scripts/e2e/build-native-bin.sh` and
+    `scripts/ci/govulncheck.mjs` (dependency-scanning) ran it unconditionally. They would have fetched 307 MiB on
+    every run. They now run `go list -deps -test ./...` with the retry they had: in shell in the two engine jobs and
+    the build script (the pool's image has no node), through `scripts/ci/go-modules-ready.mjs` in govulncheck. It needs only the extracted trees, fetches only a module that is missing, and still fails on a go.sum
+    entry that is missing or wrong. The load asks for fewer modules than the download (only what the build and
+    its tests import), so these jobs are not slower and fetch less on a miss;
+  - `scripts/e2e/build-native-rust.sh` (the gateway) restores no Go cache and keeps `go mod download`;
+  - the BuildKit Containerfiles (elitea-main, scheduler, gateway, subapp-host, egress-proxy) run it through the
+    BuildKit Go mount, a separate cache. It is not trimmed: the zips there were about 0.11 GiB and every image
+    build would fetch them again. `ci-rust.yml` (egresslib) has no Go cache and is unchanged.
+
+  Cost per job: an exact hit restores about 0.3 GiB less (about 2 to 4 seconds on a hosted runner). A pull
+  request that changes a go.sum restores an older entry, misses, and the cache action's download step fetches the
+  zips (307 MiB, an estimated 10 to 20 seconds). The key family is now `go-v2-`: an exact hit never re-saves, so
+  the old entries would have kept their zips until a go.sum changed; the first nightly restores a go-v1 entry (last
+  `restore-keys` line) and saves a trimmed go-v2 one, and the janitor deletes go-v1 entries once both
+  go-v2 ones (workspace and gateway) exist. One Go key for the workspace and the gateway is the next lever if this is not enough (about 0.5 GiB: the
+  build output is content-addressed and would be shared). It needs one pinned Go patch version for every job
+  (the gateway job uses `check-latest`, so once a newer patch is out its key would differ and it would be cold
+  for good) and the 13 `go-cache` call sites to list the same files. Proof needs two real runs: the nightly on
+  main (the janitor's printed sizes), and a pull request that changes a go.sum (the fallback restore).
+
+  `apt-get upgrade` layers and Debian's fixes (#4397). `libs/rust/workspace-runner`, `libs/rust/browser-session`
+  and the runner stages of `services/elitea-code-runner` run `apt-get update && apt-get upgrade -y` to take
+  Debian's security fixes. The text of that command never changes, so the registry layer cache (`cache-from`) served
+  the layer for ever. Each declares `ARG DEBIAN_SECURITY_STAMP=unpinned` right before it and prints it in the RUN.
+  `scripts/ci/debian-archive-stamp.mjs` returns a hash of the `Date:` of the trixie, trixie-updates and
+  trixie-security Release files (with the newest date in front): the same while Debian has published nothing, so the
+  layer is reused; different after it has, so the layer and those after it are rebuilt. The `release` job of `publish.yml` asks once per release, and every image and platform build
+  takes that value (amd64 and arm64 of one image run in separate jobs, so a Debian publication or an unreachable
+  archive mid-release cannot give them different layers); the step cannot fail the release. It passes it
+  to every image whose Containerfile declares it (`--if-declared`), `docker-bake.hcl` takes it as a variable
+  (default `unpinned`: the same layer as before), and `.github/actions/code-runner-images` passes it and puts it in
+  the content address (`scripts/ci/stack-image-hash.mjs`: a build argument is an input). A consumer job takes the
+  producer's value from the digests file, so a Debian publication between the two jobs cannot make their addresses
+  differ. An image whose Containerfile does not declare it is given none, and its address does not move. When Debian
+  cannot be reached the stamp is `unreachable-<date>`: the layer is refreshed daily, the build does not fail.
+
+  A slow Ubuntu mirror (2026-12-22, job 157638699241). `ci-desktop.yml` downloaded 64.7 MB at 22.7 kB/s from
+  `azure.archive.ubuntu.com`: 47 minutes, then the job's 60-minute limit. The steps that install packages after
+  `.github/actions/ubuntu-apt-sources` (`ci-desktop.yml`, `ci-web-e2e.yml`, `desktop-package.yml`,
+  `ci-browser-session.yml`) now run `scripts/ci/apt-install.mjs`. Each attempt uses one mirror and is bounded:
+  `apt-get update` 3 minutes, the download alone (`--download-only`) 4 minutes. A stage that exceeds its bound is
+  killed (nothing is unpacked yet) and the next mirror (`archive.ubuntu.com`, `mirrors.edge.kernel.org`, then
+  `azure.archive.ubuntu.com`) is written into the Ubuntu archive URIs of the sources, where the job's later apt steps
+  read it. Only when everything is downloaded does the install run, unbounded by that timeout, because killing
+  dpkg half way breaks the system. A failed install is not retried on another mirror. The Debian pool image and a
+  non-amd64 host have no peer mirror: they get the same bounded attempts on their own sources. `mirror-buildkit.yml`
+  (sparse checkout, no `scripts/`) and `eng-runner-image.yml` (one `skopeo` install, guarded) keep plain apt.
 
   Three Rust jobs keep a target cache:
   - the worker tests (`ci-rust.yml` `test`);
@@ -547,7 +660,8 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-handoff-loadgate.yml` | `loadgate` |
 | `ci-governed-conformance.yml` | `unit` |
 | `ci-docs.yml`, `ci-mobile.yml` | `docs`, `check` |
-| `ci-pi-elitea.yml` | `pi-elitea` |
+| `ci-pi-elitea.yml` | `pi-elitea` (also runs the shared client core's tests, `libs/ts/elitea-client-core`) |
+| `ci-elitea-cli.yml` | `elitea-cli` (the `elitea` command line, `apps/elitea-cli`) |
 | `ci-build-once.yml` | `model-path-changes` |
 | `image-matrix.yml` | `gate-selftest`, `issue-script` |
 | `no-binaries.yml` | `repo-gates`, `history-gates` |

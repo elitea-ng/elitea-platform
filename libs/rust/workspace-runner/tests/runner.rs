@@ -368,3 +368,189 @@ async fn the_runner_neither_offers_nor_points_at_git_push() {
         answers[1]
     );
 }
+
+/// #4022: serve and unpack start on separate tasks, in either order. The
+/// session decides git or copy checkpoints when it opens, so it opens at the
+/// first request, after the unpack has made the repository: both orders give
+/// git checkpoints. The order is forced by the test, not by timing.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_checkpoint_kind_is_git_whichever_of_serve_and_unpack_starts_first() {
+    if !git_available() {
+        return;
+    }
+    for serve_first in [true, false] {
+        let checkout = tempfile::tempdir().unwrap();
+        fs::write(checkout.path().join("README.md"), "hello\n").unwrap();
+        let mut archive = Vec::new();
+        workspace_archive::write_tree(checkout.path(), &mut archive, LIMITS).unwrap();
+        let workspace = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let config = RunnerConfig {
+            root: workspace.path().to_path_buf(),
+            data_dir: data.path().to_path_buf(),
+            policy: RunnerPolicy::default(),
+            env: Vec::new(),
+        };
+        let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (mut to_runner, runner_in) = tokio::io::duplex(1 << 16);
+        let (runner_out, from_runner) = tokio::io::duplex(1 << 16);
+        let start_serve = |config: RunnerConfig| {
+            let opened = std::sync::Arc::clone(&opened);
+            tokio::spawn(elitea_workspace_runner::serve_lazy(
+                move || {
+                    let session = open_session(&config)?;
+                    opened.lock().unwrap().push(std::sync::Arc::clone(&session));
+                    Ok(session)
+                },
+                None,
+                tokio::io::BufReader::new(runner_in),
+                runner_out,
+            ))
+        };
+        let unpack_now = || {
+            unpack(&mut archive.as_slice(), workspace.path(), LIMITS).unwrap();
+        };
+        let runner = if serve_first {
+            let runner = start_serve(config);
+            unpack_now();
+            runner
+        } else {
+            unpack_now();
+            start_serve(config)
+        };
+        // Nothing has asked yet, so nothing has decided.
+        assert!(opened.lock().unwrap().is_empty());
+        let request = json!({"tool": "read_file", "call_id": "1", "args": {"path": "README.md"}});
+        to_runner
+            .write_all(format!("{request}\n").as_bytes())
+            .await
+            .unwrap();
+        let mut answers = tokio::io::BufReader::new(from_runner).lines();
+        let line = answers.next_line().await.unwrap().expect("an answer");
+        assert_eq!(
+            serde_json::from_str::<Value>(&line).unwrap()["status"],
+            "ok"
+        );
+        let kinds: Vec<_> = opened
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|session| session.checkpoints().kind())
+            .collect();
+        assert_eq!(kinds, ["git"], "serve_first = {serve_first}");
+        drop(to_runner);
+        runner.await.unwrap().unwrap();
+    }
+}
+
+fn runner_config(workspace: &std::path::Path, data: &std::path::Path) -> RunnerConfig {
+    RunnerConfig {
+        root: workspace.to_path_buf(),
+        data_dir: data.to_path_buf(),
+        policy: RunnerPolicy::default(),
+        env: Vec::new(),
+    }
+}
+
+/// A session that cannot open ends the runner with its code and answers no
+/// made-up tool result: the worker reads the exit.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_that_cannot_open_ends_serve_with_its_code_and_no_answer() {
+    let (mut to_runner, runner_in) = tokio::io::duplex(1 << 16);
+    let (runner_out, from_runner) = tokio::io::duplex(1 << 16);
+    let runner = tokio::spawn(elitea_workspace_runner::serve_lazy(
+        || Err(elitea_workspace_runner::WORKSPACE_UNAVAILABLE.to_owned()),
+        None,
+        tokio::io::BufReader::new(runner_in),
+        runner_out,
+    ));
+    to_runner
+        .write_all(b"{\"tool\":\"read_file\",\"call_id\":\"1\",\"args\":{}}\n")
+        .await
+        .unwrap();
+    let ended = runner.await.unwrap();
+    let Err(elitea_workspace_runner::ServeError::Open(code)) = ended else {
+        panic!("serve must end with the open failure");
+    };
+    assert_eq!(code, "runner.workspace_unavailable");
+    let mut answers = tokio::io::BufReader::new(from_runner).lines();
+    assert!(
+        answers.next_line().await.unwrap().is_none(),
+        "no answer line"
+    );
+}
+
+/// Two first requests arriving together open one session: the loop reads one
+/// line at a time and the open is a one-shot. The second line, arriving
+/// before the first is answered, ends the serve exactly as it always did (the
+/// worker never pipelines), without opening anything again.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_first_requests_at_once_open_one_session() {
+    if !git_available() {
+        return;
+    }
+    let workspace = tempfile::tempdir().unwrap();
+    fs::write(workspace.path().join("a.txt"), "a").unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let config = runner_config(workspace.path(), data.path());
+    let opens = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (mut to_runner, runner_in) = tokio::io::duplex(1 << 16);
+    let (runner_out, from_runner) = tokio::io::duplex(1 << 16);
+    let counter = std::sync::Arc::clone(&opens);
+    let runner = tokio::spawn(elitea_workspace_runner::serve_lazy(
+        move || {
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            open_session(&config)
+        },
+        None,
+        tokio::io::BufReader::new(runner_in),
+        runner_out,
+    ));
+    let one = json!({"tool": "read_file", "call_id": "1", "args": {"path": "a.txt"}});
+    let two = json!({"tool": "read_file", "call_id": "2", "args": {"path": "a.txt"}});
+    to_runner
+        .write_all(format!("{one}\n{two}\n").as_bytes())
+        .await
+        .unwrap();
+    // End of input also ends a serve that answered the first line in time.
+    drop(to_runner);
+    runner.await.unwrap().unwrap();
+    assert_eq!(opens.load(std::sync::atomic::Ordering::SeqCst), 1);
+    drop(from_runner);
+}
+
+/// A workspace an earlier runner served with copy checkpoints (no repository
+/// at the time) packs to the same archive as any other, and a new run of it
+/// opens git checkpoints and serves it: nothing of the checkpoint kind is
+/// stored with the workspace (the data directory is outside it).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workspace_served_with_copy_checkpoints_resumes_with_git_ones() {
+    if !git_available() {
+        return;
+    }
+    let first = tempfile::tempdir().unwrap();
+    let first_data = tempfile::tempdir().unwrap();
+    let old = open_session(&runner_config(first.path(), first_data.path())).unwrap();
+    assert_eq!(old.checkpoints().kind(), "copy");
+    let answers = serve_one_by_one(
+        &runner_config(first.path(), first_data.path()),
+        &[json!({"tool": "write_file", "call_id": "1", "args": {"path": "NEW.md", "content": "hi\n"}})],
+    )
+    .await;
+    assert_eq!(answers[0]["status"], "ok", "{}", answers[0]);
+    let mut archive = Vec::new();
+    elitea_workspace_runner::pack(first.path(), &mut archive, LIMITS).unwrap();
+
+    let resumed = tempfile::tempdir().unwrap();
+    let resumed_data = tempfile::tempdir().unwrap();
+    unpack(&mut archive.as_slice(), resumed.path(), LIMITS).unwrap();
+    let new = open_session(&runner_config(resumed.path(), resumed_data.path())).unwrap();
+    assert_eq!(new.checkpoints().kind(), "git");
+    let answers = serve_one_by_one(
+        &runner_config(resumed.path(), resumed_data.path()),
+        &[json!({"tool": "read_file", "call_id": "1", "args": {"path": "NEW.md"}})],
+    )
+    .await;
+    assert_eq!(answers[0]["status"], "ok", "{}", answers[0]);
+    assert!(answers[0].to_string().contains("hi"), "{}", answers[0]);
+}

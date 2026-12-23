@@ -13,9 +13,10 @@ import { useEffect, useRef, useState } from 'react';
  * Measures the chat-controls container (the ref'd element's grandparent —
  * baseline comment, preserved: "Structure: ButtonGroup -> Box (right side)
  * -> Box (chat controls)") against a fixed pixel threshold to decide
- * icon-only vs full-text view.
+ * icon-only vs full-text view. The baseline's threshold was 430; since the row
+ * wraps (`NewChatInputFooterContent`), the full view fits down to about 340.
  */
-const CHAT_CONTROLS_WIDTH_THRESHOLD = 430;
+const CHAT_CONTROLS_WIDTH_THRESHOLD = 340;
 
 function measure(container: HTMLElement | null): number | undefined {
   const chatControlsContainer = container?.parentElement?.parentElement;
@@ -34,8 +35,10 @@ export function useAgentEditorPanelFit(): {
     if (!container) return;
 
     const checkWidth = (): void => {
-      const totalControlsWidth = measure(container);
-      setIsSmallView(totalControlsWidth !== undefined && totalControlsWidth < CHAT_CONTROLS_WIDTH_THRESHOLD);
+      // The element on screen now, not the one of the mount: the loading skeleton is replaced once the details
+      // arrive, and its detached element has no row to measure (issue 4108).
+      const totalControlsWidth = measure(containerRef.current);
+      if (totalControlsWidth !== undefined) setIsSmallView(totalControlsWidth < CHAT_CONTROLS_WIDTH_THRESHOLD);
     };
 
     const parentToObserve = container.parentElement?.parentElement ?? container.parentElement ?? container;

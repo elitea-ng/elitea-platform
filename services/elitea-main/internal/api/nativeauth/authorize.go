@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -24,9 +25,12 @@ var (
 	clientVersionPattern = regexp.MustCompile(`^[0-9A-Za-z.+-]{0,32}$`)
 )
 
-// The parameters /authorize reads. `scope`, `nonce` and `prompt` are ignored in
-// v1; `prompt=login` and `max_age` are not supported (coordinator decision 12).
+// The parameters /authorize reads. `resource` and `scope` are for an `mcp`
+// client (mcp_consent.go); an `app` client's own scopes are ignored. `nonce` and
+// `prompt` are ignored; `prompt=login` and `max_age` are not supported
+// (coordinator decision 12).
 var authorizeParameters = []string{
+	"resource", "scope",
 	"response_type", "client_id", "redirect_uri", "code_challenge", "code_challenge_method",
 	"state", "device_name", "platform", "client_version",
 }
@@ -44,22 +48,32 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	clientID, redirectURI := query.Get("client_id"), query.Get("redirect_uri")
-	client, active, err := h.cfg.Registry.Active(r.Context(), clientID)
+	// An https client_id is matched against the registry like any other. An
+	// address that no entry names ends here, before any network call.
+	client, registered, err := h.cfg.Registry.Resolve(r.Context(), clientID)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "native authorization: client registry unavailable", "err", err)
 		h.errorPage(w, r, http.StatusServiceUnavailable, "The sign-in service is temporarily unavailable.")
 		return
 	}
-	if !active {
+	if !registered || !client.Enabled {
 		h.errorPage(w, r, http.StatusBadRequest, "This app is not registered with this server.")
+		return
+	}
+	agent := client.EffectiveKind() == domain.KindMCP
+	if !agent && client.EffectiveKind() != domain.KindApp || agent && h.cfg.Consent == nil {
+		h.refuseMCPSignIn(w, r)
 		return
 	}
 	if redirectURI == "" {
 		h.errorPage(w, r, http.StatusBadRequest, "The sign-in request names no return address for the app.")
 		return
 	}
-	if _, ok := domain.MatchingRedirect(client.RedirectURIs, redirectURI); !ok {
-		h.errorPage(w, r, http.StatusBadRequest, "The app's return address is not registered with this server.")
+	if !client.ValidRedirectURI(redirectURI) {
+		h.refuseRedirect(w, r, client, redirectURI)
+		return
+	}
+	if !h.describedRedirect(w, r, client, clientID, redirectURI) {
 		return
 	}
 	if h.cfg.PublicOrigin == "" {
@@ -75,8 +89,9 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	returnAddress := redirectURI // registered: checked above
 	redirectError := func(code, description string) {
-		http.Redirect(w, r, h.redirectWith(redirectURI, url.Values{
+		http.Redirect(w, r, h.redirectWith(returnAddress, url.Values{
 			"error": {code}, "error_description": {description}, "state": {state},
 		}), http.StatusFound)
 	}
@@ -99,12 +114,22 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) {
 		redirectError("invalid_request", "code_challenge must be 43 base64url characters")
 		return
 	}
-	deviceName := strings.TrimSpace(query.Get("device_name"))
+	resource, scopes, refused, code := h.requestedTarget(client, query)
+	if refused != "" {
+		redirectError(refused, code.Sentence()+" ("+string(code)+")")
+		return
+	}
+	deviceName, platform := strings.TrimSpace(query.Get("device_name")), query.Get("platform")
+	if agent && platform == "" {
+		platform = browserPlatform(r)
+	}
+	if agent && deviceName == "" {
+		deviceName = defaultSessionName(client, platform)
+	}
 	if !validDeviceName(deviceName) {
 		redirectError("invalid_request", "device_name must be 1 to 64 bytes without control characters")
 		return
 	}
-	platform := query.Get("platform")
 	if !domain.ValidPlatform(platform) {
 		redirectError("invalid_request", "platform must be ios, android, macos, windows, linux or other")
 		return
@@ -148,6 +173,7 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) {
 	handle, binder, err := h.cfg.Store.CreateAuthorizationBounded(r.Context(), domain.AuthorizationRequest{
 		ClientID: client.ClientID, RedirectURI: redirectURI, CodeChallenge: challenge, State: state,
 		DeviceName: deviceName, Platform: platform, ClientVersion: clientVersion,
+		Resource: resource, Scopes: scopes,
 	}, pendingCeiling)
 	if errors.Is(err, domain.ErrPendingCeiling) {
 		redirectError("temporarily_unavailable", "too many sign-in requests are pending; retry later")
@@ -205,6 +231,33 @@ func (h *Handler) loadBound(w http.ResponseWriter, r *http.Request, handle strin
 		return domain.Authorization{}, false
 	}
 	return authorization, true
+}
+
+// refuseRedirect answers a return address that no registered URI matches. A
+// `localhost` address that this client may not use gets its own code; every
+// other refusal is "not registered".
+func (h *Handler) refuseRedirect(w http.ResponseWriter, r *http.Request, client domain.Client, redirectURI string) {
+	code := faults.NativeAuthRedirectNotRegistered
+	if !client.AllowLocalhostRedirect && localhostRedirect(redirectURI) {
+		code = faults.NativeAuthRedirectHostRefused
+	}
+	slog.WarnContext(r.Context(), "native authorization refused: return address", "client_id", client.ClientID, "code", string(code))
+	h.faultPage(w, r, http.StatusBadRequest, code)
+}
+
+// localhostRedirect reports whether the address names the host `localhost`
+// over http, whatever its port or path.
+func localhostRedirect(redirectURI string) bool {
+	parsed, err := url.Parse(redirectURI)
+	return err == nil && parsed.Scheme == "http" && parsed.Hostname() == "localhost"
+}
+
+// refuseMCPSignIn answers the browser of an MCP client's sign-in on a server
+// that composes no consent for its resource.
+func (h *Handler) refuseMCPSignIn(w http.ResponseWriter, r *http.Request) {
+	code := faults.NativeAuthMcpSignInUnavailable
+	slog.WarnContext(r.Context(), "native authorization refused: no consent is composed for an MCP client", "code", string(code))
+	h.faultPage(w, r, http.StatusForbidden, code)
 }
 
 func (h *Handler) continueRoute(w http.ResponseWriter, r *http.Request) {
@@ -283,17 +336,30 @@ func (h *Handler) renderConsent(w http.ResponseWriter, r *http.Request, authoriz
 		h.errorPage(w, r, http.StatusBadRequest, "The signed-in account could not be identified.")
 		return
 	}
+	if authorization.Resource != "" {
+		if client, offer, ok := h.resourceConsent(w, r, authorization, handle, user, userID); ok {
+			h.renderResourceConsent(w, r, h.consentPage(client, authorization, handle, user, userID), authorization, offer, consentChoice{})
+		}
+		return
+	}
 	client, _, err := h.cfg.Registry.Active(r.Context(), authorization.ClientID)
 	if err != nil {
 		h.errorPage(w, r, http.StatusServiceUnavailable, "The sign-in service is temporarily unavailable.")
 		return
 	}
+	h.cfg.Pages.RenderConsent(w, r, h.consentPage(client, authorization, handle, user, userID))
+}
+
+// consentPage is the part of the page that both kinds share.
+func (h *Handler) consentPage(
+	client domain.Client, authorization domain.Authorization, handle string, user auth.User, userID int64,
+) browserauth.NativeConsent {
 	name := client.DisplayName
 	if name == "" {
 		name = authorization.ClientID
 	}
 	target := ContinuePath + "?" + url.Values{"request": {handle}}.Encode()
-	h.cfg.Pages.RenderConsent(w, r, browserauth.NativeConsent{
+	return browserauth.NativeConsent{
 		ClientName:       name,
 		ClientID:         authorization.ClientID,
 		Email:            user.Email,
@@ -305,7 +371,7 @@ func (h *Handler) renderConsent(w http.ResponseWriter, r *http.Request, authoriz
 		UserID:           strconv.FormatInt(userID, 10),
 		SwitchAccountURL: "/auth/logout?" + url.Values{"target_to": {target}}.Encode(),
 		FormAction:       domain.FormActionSource(authorization.RedirectURI),
-	})
+	}
 }
 
 /* ── decision ───────────────────────────────────────────────────────────── */
@@ -356,25 +422,32 @@ func (h *Handler) decision(w http.ResponseWriter, r *http.Request) {
 				"The signed-in account changed after this page was shown. No sign-in was approved.")
 			return
 		}
-		if choice == "allow" && !h.formMayApprove(w, r, user) {
+		if !h.consentAnswerIsThePages(w, r, authorization, handle, user) {
 			return
 		}
-		decision, err := h.cfg.Store.Decide(r.Context(), authorization.ID, choice == "allow", userID)
-		if errors.Is(err, domain.ErrNotPending) {
-			h.errorPage(w, r, http.StatusBadRequest, "This sign-in was already answered or has expired.")
-			return
+		deviceName := authorization.DeviceName
+		var decision domain.Decision
+		if choice == "allow" && authorization.Resource != "" {
+			var approved bool
+			if decision, deviceName, approved = h.approveResource(w, r, authorization, handle, user, userID); !approved {
+				return
+			}
+		} else {
+			if choice == "allow" && !h.formMayApprove(w, r, user) {
+				return
+			}
+			var err error
+			if decision, err = h.cfg.Store.Decide(r.Context(), authorization.ID, choice == "allow", userID); err != nil {
+				h.decisionFailed(w, r, err)
+				return
+			}
 		}
-		if err != nil {
-			slog.ErrorContext(r.Context(), "native authorization: decision not recorded", "err", err)
-			h.errorPage(w, r, http.StatusServiceUnavailable, "The sign-in service is temporarily unavailable.")
-			return
-		}
-		action := "Native sign-in denied: " + authorization.ClientID + " on " + authorization.DeviceName
+		action := "Native sign-in denied: " + authorization.ClientID + " on " + deviceName
 		if choice == "allow" {
-			action = "Native sign-in approved: " + authorization.ClientID + " on " + authorization.DeviceName
+			action = "Native sign-in approved: " + authorization.ClientID + " on " + deviceName
 		}
 		audit.Annotate(r.Context(), audit.Annotation{
-			Action: action, EntityType: "native_device", EntityName: authorization.DeviceName,
+			Action: action, EntityType: "native_device", EntityName: deviceName,
 		})
 		h.clearBinder(w)
 		values := url.Values{"state": {decision.State}}
@@ -386,6 +459,15 @@ func (h *Handler) decision(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, h.redirectWith(decision.RedirectURI, values), http.StatusFound)
 	}
 	h.browser(authorization, handle, apimw.Audit(h.cfg.Audit)(http.HandlerFunc(page)).ServeHTTP).ServeHTTP(w, r)
+}
+
+func (h *Handler) decisionFailed(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, domain.ErrNotPending) {
+		h.errorPage(w, r, http.StatusBadRequest, "This sign-in was already answered or has expired.")
+		return
+	}
+	slog.ErrorContext(r.Context(), "native authorization: decision not recorded", "err", err)
+	h.errorPage(w, r, http.StatusServiceUnavailable, "The sign-in service is temporarily unavailable.")
 }
 
 // formMayApprove refuses the approval of a native sign-in from a Form

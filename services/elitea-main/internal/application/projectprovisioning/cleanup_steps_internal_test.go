@@ -43,6 +43,7 @@ func TestActiveWorkCountsEveryCapabilityBothSidesAndTheSharedStates(t *testing.T
 func TestEveryCleanupStepNamesItsSentinel(t *testing.T) {
 	cause := errors.New("boom")
 	want := map[string]error{
+		StepWorkspaceStore:  ErrWorkspaceNotRemoved,
 		StepArtifactBuckets: ErrArtifactsNotRemoved,
 		StepProjectSchema:   ErrTenantSchemaNotRemoved,
 	}
@@ -69,7 +70,7 @@ func TestCleanupStepOrder(t *testing.T) {
 	for _, step := range cleanupSteps() {
 		names = append(names, step.name)
 	}
-	want := []string{StepArtifactBuckets, StepProjectSchema}
+	want := []string{StepWorkspaceStore, StepArtifactBuckets, StepProjectSchema}
 	if !slices.Equal(names, want) {
 		t.Fatalf("cleanup steps = %v, want %v", names, want)
 	}
@@ -106,7 +107,7 @@ func TestAJournalRowWrittenBeforeThePgvectorRetirementDecodes(t *testing.T) {
 		t.Fatalf("an open row that recorded a vector store must still owe the legacy drop: %v", stepNames(p.cleanupSteps(&cleanup)))
 	}
 
-	const finished = `{"had_vector_store":true,"done":{"artifact_buckets":true,"project_schema":true,"project_pgvector_drop":true},` +
+	const finished = `{"had_vector_store":true,"done":{"workspace_store":true,"artifact_buckets":true,"project_schema":true,"project_pgvector_drop":true},` +
 		`"notes":{"project_pgvector_drop":"skipped: no vector store"}}`
 	cleanup = deletionCleanup{}
 	if err := json.Unmarshal([]byte(finished), &cleanup); err != nil {
@@ -144,7 +145,7 @@ func TestTheLegacyDropIsOwedOnEvidenceOrWhereItCanRun(t *testing.T) {
 	}
 	wired := New(nil, nil, nil, WithLegacyVectorDatabases(&fakeLegacyDatabases{}))
 	names := stepNames(wired.cleanupSteps(&deletionCleanup{Apps: []string{"deepwiki"}}))
-	want := []string{StepArtifactBuckets, StepProjectSchema, StepProjectPgvectorDrop, "deepwiki_data"}
+	want := []string{StepWorkspaceStore, StepArtifactBuckets, StepProjectSchema, StepProjectPgvectorDrop, "deepwiki_data"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("steps = %v, want %v (the legacy drop after the base steps, before the engines)", names, want)
 	}
@@ -177,5 +178,27 @@ func TestTheLegacyDropStepRunsDropsClosesRetiredOrRefuses(t *testing.T) {
 	_, err = cleanupLegacyVectorDatabase(ctx, New(nil, nil, nil), 7, evidence)
 	if err == nil || !strings.Contains(err.Error(), LegacyPgvectorAdminURLEnv) || !strings.Contains(err.Error(), "project_7") {
 		t.Fatalf("no URL, not retired: err=%v, want a failure naming the database and %s", err, LegacyPgvectorAdminURLEnv)
+	}
+}
+
+// A row an older build recorded (no workspace_store key) that has not been
+// completed owes the new step: it is undone, so a run does it. A COMPLETED row
+// is never read for steps at all (ClaimNextDeletion, ResumeDeletion and
+// pendingFromJournal all stop at completed_at; see the Postgres tests).
+func TestAnOlderBuildsOpenRowOwesTheWorkspaceStep(t *testing.T) {
+	const older = `{"done":{"artifact_buckets":true,"project_schema":true}}`
+	var cleanup deletionCleanup
+	if err := json.Unmarshal([]byte(older), &cleanup); err != nil {
+		t.Fatal(err)
+	}
+	p := New(nil, nil, nil)
+	var undone []string
+	for _, step := range p.cleanupSteps(&cleanup) {
+		if !cleanup.Done[step.name] {
+			undone = append(undone, step.name)
+		}
+	}
+	if !slices.Equal(undone, []string{StepWorkspaceStore}) {
+		t.Fatalf("undone = %v, want only %s", undone, StepWorkspaceStore)
 	}
 }

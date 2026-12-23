@@ -26,16 +26,17 @@ describe('VersionSelector', () => {
     expect(screen.getByRole('menuitem', { name: 'v2' })).toBeInTheDocument();
   });
 
-  it('shows the version icon instead of the name in small view', () => {
-    renderWithTheme(
-      <VersionSelector
-        versions={versions}
-        selectedVersion={versions[0]}
-        onSelect={vi.fn()}
-        isSmallView
-      />,
-    );
-    expect(screen.queryByText('base')).not.toBeInTheDocument();
+  it('keeps the width of a short name, and shortens only a long one with its full name in the tooltip (issue 4108)', async () => {
+    const long = { id: '3', name: 'release-candidate-2026-12-22', status: 'draft', agentType: 'chat', createdAt: '2024-03-01' };
+    const button = () => screen.getByRole('button', { name: /^version selector menu/ });
+    const { rerender } = renderWithTheme(<VersionSelector versions={[...versions, long]} selectedVersion={versions[0]} onSelect={vi.fn()} />);
+    expect(button()).toHaveTextContent('base');
+    expect(button()).toHaveStyle({ 'flex-shrink': '0' });
+
+    rerender(<VersionSelector versions={[...versions, long]} selectedVersion={long} onSelect={vi.fn()} />);
+    expect(button()).toHaveStyle({ 'flex-shrink': '1' });
+    fireEvent.mouseOver(button());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Version selector: release-candidate-2026-12-22');
   });
 
   it('selects a version and closes the editor when there is no dirty-editor guard', () => {

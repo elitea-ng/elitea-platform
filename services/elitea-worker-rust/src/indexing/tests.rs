@@ -1962,6 +1962,66 @@ async fn a_reconnected_extractor_serves_the_documents_a_crash_skipped() {
     let _ = std::fs::remove_file(&socket);
 }
 
+// #4238: the summary names the documents behind a skip reason, a few per
+// reason, cleaned: no query string, no control characters, a bounded length.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_skipped_document_is_named_in_the_summary() {
+    let harness = harness(4, None).await;
+    let long = format!("{}.pdf", "n".repeat(300));
+    let mut documents = vec![
+        binary_document("policy.pdf", b"x"),
+        binary_document("https://h/dir/odd\tname\n.pdf?sig=SECRET#part", b"x"),
+        binary_document(&long, b"x"),
+        document("kept.md", "v1", "# Kept\n\nIndexed as usual.\n"),
+    ];
+    documents.extend((0..6).map(|n| binary_document(&format!("many-{n}.pdf"), b"x")));
+    let summary = run(
+        &harness,
+        documents,
+        &command(NS, None),
+        &parameters(false, json!({})),
+        &Always,
+    )
+    .await
+    .expect("summary");
+    assert_eq!(summary.indexed_documents, 1, "{summary:?}");
+    assert_eq!(
+        summary.skipped.get("extractor_not_enabled"),
+        Some(&8),
+        "{summary:?}"
+    );
+    let names = &summary.skipped_names["extractor_not_enabled"].names;
+    assert_eq!(names.len(), 5, "{names:?}");
+    for name in names {
+        assert!(name.len() <= 120, "{name}");
+        assert!(
+            !name.contains("SECRET") && !name.contains(['\t', '\n']),
+            "{name}"
+        );
+    }
+    // Whichever five were met first, the cleaned form of a messy key is
+    // checked directly by naming it alone.
+    let alone = run(
+        &harness,
+        vec![binary_document(
+            "https://h/dir/odd\tname\n.pdf?sig=SECRET#part",
+            b"x",
+        )],
+        &command(NS, None),
+        &parameters(false, json!({})),
+        &Always,
+    )
+    .await
+    .expect("summary");
+    // Whatever reason the odd extension lands under, its name is the cleaned one.
+    let cleaned: Vec<&String> = alone
+        .skipped_names
+        .values()
+        .flat_map(|sampled| &sampled.names)
+        .collect();
+    assert_eq!(cleaned, vec!["https://h/dir/odd name .pdf"], "{alone:?}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn without_an_extractor_a_document_is_extractor_not_enabled() {
     // No sidecar configured: the document's type is supported, the add-on that

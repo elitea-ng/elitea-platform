@@ -149,12 +149,12 @@ Deno.test("preparation transport rejects unknown, duplicate, and execution field
     const value = JSON.stringify(job()[field]);
     await rejects(
       () =>
-        decode(serialized.replace("{", `{${JSON.stringify(field)}:${value},`)),
+        decode(`{${JSON.stringify(field)}:${value},${serialized.slice(1)}`),
       "invalid_preparation",
     );
   }
   await rejects(
-    () => decode(serialized.replace("{", '{"\\u0072evision":1,')),
+    () => decode('{"\\u0072evision":1,' + serialized.slice(1)),
     "invalid_preparation",
   );
   await rejects(

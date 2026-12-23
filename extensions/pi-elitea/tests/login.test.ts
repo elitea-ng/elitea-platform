@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { OAuthLoginCallbacks } from "@earendil-works/pi-ai/oauth";
 import { createExtension, LOGIN_TIMEOUT_MESSAGE } from "../src/extension.ts";
-import { TokenError } from "../src/auth.ts";
+import { TokenError } from "../src/core/auth.ts";
 import { json, startStub, type StubHandler, type StubRequest } from "./support/stub.ts";
 
 const ENV_KEYS = ["ELITEA_ORIGIN", "ELITEA_API_KEY"] as const;

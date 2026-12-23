@@ -69,7 +69,15 @@ pub(crate) struct OrdinaryNoToolProfile {
     step_compaction: Option<super::context_management::CompactionPolicy>,
     context_budget: Option<super::context_budget::RequestContextBudget>,
     summary_model: Option<Arc<SummaryModelProfile>>,
+    /// The image model Main named for this run (`image_generation_model` of
+    /// the input), a project's own model when the deployment names none. A
+    /// nested agent inherits its root's.
+    image_generation_model: Option<String>,
     internal_tools: InternalToolCatalog,
+    /// Whether the run's model can see images (the catalogue's
+    /// `supports_vision`, frozen by Main). Only the root agent's model is
+    /// known here; a nested agent and a pipeline shell carry false.
+    image_input: bool,
     instruction_plan: super::instruction_authority::InstructionPlan,
     /// The version's `meta.edit_format` (`auto`, `str_replace`, `patch`),
     /// when it names one: with the model it picks the workspace's edit
@@ -321,6 +329,7 @@ impl OrdinaryNoToolProfile {
         check_temperature(&model, request.payload.model_reasoning)?;
         let internal_tools = application_internal_tools(request)?;
         Ok(Self {
+            image_generation_model: request.payload.image_generation_model.clone(),
             summary_model: request
                 .payload
                 .summary_model
@@ -349,6 +358,7 @@ impl OrdinaryNoToolProfile {
             context_management: common.context_management,
             step_compaction: common.step_compaction,
             internal_tools,
+            image_input: false,
             instruction_plan: super::instruction_authority::InstructionPlan::admit(request)?,
             edit_format: application_edit_format(request),
             output_contract: None,
@@ -406,6 +416,7 @@ impl OrdinaryNoToolProfile {
             }
         };
         Ok(Self {
+            image_generation_model: request.payload.image_generation_model.clone(),
             summary_model,
             context_budget: super::context_budget::RequestContextBudget::resolve(
                 request.payload.model_context_limits,
@@ -426,6 +437,7 @@ impl OrdinaryNoToolProfile {
             context_management: common.context_management,
             step_compaction: common.step_compaction,
             internal_tools,
+            image_input: application_supports_vision(request),
             instruction_plan,
             edit_format: application_edit_format(request),
             output_contract: application_output_contract(request)?,
@@ -503,6 +515,7 @@ impl OrdinaryNoToolProfile {
         let model_reasoning = nested_model_reasoning(version, fallback, &model)?;
         check_temperature(&model, model_reasoning)?;
         Ok(Self {
+            image_generation_model: fallback.image_generation_model.clone(),
             summary_model: fallback.summary_model.clone(),
             context_budget: {
                 let limits = match version.get("model_context_limits") {
@@ -543,6 +556,7 @@ impl OrdinaryNoToolProfile {
             context_management: fallback.context_management.clone(),
             step_compaction: None,
             internal_tools,
+            image_input: false,
             instruction_plan: super::instruction_authority::InstructionPlan::nested(
                 version,
                 &fallback.instruction_plan,
@@ -758,9 +772,21 @@ impl OrdinaryNoToolProfile {
         }
     }
 
+    /// The image model Main named for this run, if it did (see the field).
+    #[must_use]
+    pub(crate) fn image_generation_model(&self) -> Option<&str> {
+        self.image_generation_model.as_deref()
+    }
+
     #[must_use]
     pub(crate) const fn internal_tools(&self) -> InternalToolCatalog {
         self.internal_tools
+    }
+
+    /// Whether the run's model can see images (#4229).
+    #[must_use]
+    pub(crate) const fn image_input(&self) -> bool {
+        self.image_input
     }
 }
 
@@ -1301,6 +1327,21 @@ fn application_internal_tools(
     let conversation = InternalToolCatalog::from_names(&request.payload.internal_tools)
         .map_err(internal_tool_profile_error)?;
     Ok(configured.merge(conversation))
+}
+
+/// Whether the version's model can see images: the catalogue's flag, which
+/// Main freezes into `version_details.supports_vision` (#4229). A version
+/// frozen before the flag, and an ad-hoc turn, have none, and no image is
+/// shown on their account.
+fn application_supports_vision(request: &AgentExecutionRequest) -> bool {
+    request.kind == AgentExecutionKind::Application
+        && request
+            .payload
+            .application
+            .get("version_details")
+            .and_then(|details| details.get("supports_vision"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
 }
 
 /// An application version's `meta.edit_format`, when it is a string; an

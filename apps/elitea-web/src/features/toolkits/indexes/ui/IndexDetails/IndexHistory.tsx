@@ -8,8 +8,10 @@ import { format, fromUnixTime } from 'date-fns';
 
 import { SortArrowsIcon } from '@/shared/ui/icons/sort-arrows-icon';
 
-import { IndexHistoryItemsLabels } from '../../lib/constants/indexDetails.constants';
-import { withInitialRunFlag } from '../../lib/hooks/useIndexHistory.hooks';
+import { t } from '@/shared/i18n';
+
+import { IndexHistoryItemsLabels, IndexStatuses } from '../../lib/constants/indexDetails.constants';
+import { INITIAL_RUN_KEY, withInitialRunFlag } from '../../lib/hooks/useIndexHistory.hooks';
 import { useIndexesStore } from '../../model/indexesStore';
 
 import { resolveIndexingReport } from '../../lib/helpers/indexingReport.serialize';
@@ -180,8 +182,27 @@ function showStoredError(entry: Record<string, unknown>): boolean {
   return (resolveIndexingReport(entry)?.errors.length ?? 0) === 0;
 }
 
+/**
+ * Main writes a permanent "created" entry before an index's first run. It has no
+ * result, so once a run is recorded the list shows only the runs: a new index is
+ * one event, as in v1 (#4239). An index with no run yet keeps the entry.
+ */
+function runEntries(history: readonly IndexHistoryItem[]): readonly IndexHistoryItem[] {
+  const runs = history.filter((item) => item.state !== IndexStatuses.created);
+  return runs.length > 0 ? runs : history;
+}
+
+/** The first finished run built the index, so it is not a reindex (#4239). */
+function eventLabel(history: readonly IndexHistoryItem[], item: IndexHistoryItem): string {
+  if (item.state === IndexStatuses.success && withInitialRunFlag(history, item)[INITIAL_RUN_KEY] === true) {
+    return t('features.toolkits.indexHistory.eventIndexed', 'Indexed');
+  }
+  return IndexHistoryItemsLabels[item.state ?? ''] ?? item.state ?? '';
+}
+
 export function IndexHistory(props: IndexHistoryProps): ReactNode {
-  const { history } = props;
+  const { history: storedHistory } = props;
+  const history = useMemo(() => runEntries(storedHistory), [storedHistory]);
 
   const selectHistoryItem = useIndexesStore((state) => state.selectHistoryItem);
   const selectedHistoryItem = useIndexesStore((state) => state.selectedHistoryItem);
@@ -199,14 +220,10 @@ export function IndexHistory(props: IndexHistoryProps): ReactNode {
 
   const sortFunctions = useMemo(
     () => ({
-      event: (a: IndexHistoryItem, b: IndexHistoryItem) => {
-        const labelA = IndexHistoryItemsLabels[a.state ?? ''] ?? a.state ?? '';
-        const labelB = IndexHistoryItemsLabels[b.state ?? ''] ?? b.state ?? '';
-        return labelA.localeCompare(labelB);
-      },
+      event: (a: IndexHistoryItem, b: IndexHistoryItem) => eventLabel(history, a).localeCompare(eventLabel(history, b)),
       date: (a: IndexHistoryItem, b: IndexHistoryItem) => a.updated_on - b.updated_on,
     }),
-    [],
+    [history],
   );
 
   const sortedHistory = useMemo(() => getSortedData(history, sortFunctions), [history, getSortedData, sortFunctions]);
@@ -251,7 +268,7 @@ export function IndexHistory(props: IndexHistoryProps): ReactNode {
                 color="text.secondary"
                 sx={{ width: '6.5rem' }}
               >
-                {IndexHistoryItemsLabels[historyItem.state ?? ''] ?? historyItem.state}
+                {eventLabel(history, historyItem)}
               </Typography>
               <Typography
                 variant="bodyMedium"

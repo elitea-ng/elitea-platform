@@ -2349,6 +2349,7 @@ pub(crate) mod tests {
             code: code as i32,
             safe_message: String::new(),
             retryable,
+            ..Default::default()
         });
         rejection
     }
@@ -2386,6 +2387,7 @@ pub(crate) mod tests {
             code: code as i32,
             safe_message: safe_message.to_owned(),
             retryable,
+            ..Default::default()
         });
         rejection
     }
@@ -2429,6 +2431,7 @@ pub(crate) mod tests {
                 code: code as i32,
                 safe_message: safe_message.to_owned(),
                 retryable: matches!(kind, RecoveryKind::Deadline),
+                ..Default::default()
             },
         ));
         replacement.settlement_proposal = Some(SettlementProposalV1 {
@@ -3887,11 +3890,13 @@ pub(crate) mod tests {
                 as i32,
             safe_message: "busy".to_owned(),
             retryable: true,
+            ..Default::default()
         };
         let stale = RuntimeErrorV1 {
             code: crate::protocol::elitea::runtime::v1::RuntimeErrorCodeV1::StaleFence as i32,
             safe_message: "stale".to_owned(),
             retryable: false,
+            ..Default::default()
         };
         for (answers, attempts, delivered) in [
             (

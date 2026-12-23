@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  PUBLIC_PROJECT_ID,
-  canEditPipeline,
   getPipelineId,
-  isPublicPipeline,
   pipelineDisplayName,
   pipelineViewMode,
 } from './pipelineEditorViewState';
@@ -25,22 +22,6 @@ describe('getPipelineId', () => {
   it('returns undefined for null/undefined pipeline', () => {
     expect(getPipelineId(null)).toBeUndefined();
     expect(getPipelineId(undefined)).toBeUndefined();
-  });
-});
-
-describe('isPublicPipeline', () => {
-  it('is true only when entity_meta.project_id is the public project id', () => {
-    expect(isPublicPipeline({ entity_meta: { project_id: PUBLIC_PROJECT_ID } })).toBe(true);
-    expect(isPublicPipeline({ entity_meta: { project_id: 'proj-1' } })).toBe(false);
-    expect(isPublicPipeline(null)).toBe(false);
-  });
-});
-
-describe('canEditPipeline', () => {
-  it('requires non-public AND edit permission', () => {
-    expect(canEditPipeline(false, true)).toBe(true);
-    expect(canEditPipeline(true, true)).toBe(false);
-    expect(canEditPipeline(false, false)).toBe(false);
   });
 });
 

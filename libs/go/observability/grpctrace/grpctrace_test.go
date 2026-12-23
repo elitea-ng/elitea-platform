@@ -191,7 +191,7 @@ func TestAPanicIsTheRecoveredFaultStatusAndAnErrorOnTheServerSpan(t *testing.T) 
 	}
 	found := false
 	for _, attribute := range span.Attributes() {
-		if attribute.Key == "rpc.response.status_code" && attribute.Value.AsString() == "INTERNAL" {
+		if attribute.Key == "rpc.status_code" && attribute.Value.AsString() == "INTERNAL" {
 			found = true
 		}
 	}

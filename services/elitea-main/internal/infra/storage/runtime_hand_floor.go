@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -79,6 +80,9 @@ type FloorHandWrite struct {
 	// Queue are the agents handed the floor, in order.
 	Queue   []int64
 	Message string
+	// Return queues the floor's return to the calling agent behind Queue
+	// (turntaking.FloorReturns).
+	Return bool
 	// Stop is the guard that stops the exchange, with its system message.
 	Stop     string
 	StopText string
@@ -152,7 +156,8 @@ func (service *RuntimeHandFloorService) Hand(ctx context.Context, claim ContentC
 
 // DecideHandFloor is the decision of one call on a locked exchange: the
 // tool result and the write. The decision is turntaking.DecideHand, which
-// the desktop's handLocalFloor answers too (ADR-0061 decision 3c).
+// the desktop's handLocalFloor answers too (ADR-0061 decision 3c); the floor's
+// return, and the refusal of a hand-off that has none, are the cloud's own.
 func DecideHandFloor(
 	view FloorExchangeView, from int64, targets []int64, message string,
 ) (RuntimeHandFloorResult, FloorHandWrite) {
@@ -174,7 +179,20 @@ func DecideHandFloor(
 	case outcome.StopText != "":
 		return result, FloorHandWrite{Stop: outcome.Stopped, StopText: outcome.StopText}
 	case len(outcome.Handed) > 0:
-		return result, FloorHandWrite{Queue: outcome.Handed, Message: message}
+		write := FloorHandWrite{Queue: outcome.Handed, Message: message,
+			Return: turntaking.FloorReturns(view.Exchange, from, outcome.Handed)}
+		switch {
+		case write.Return:
+			result.Message = turntaking.ReturnsMessage
+		case slices.ContainsFunc(outcome.Handed, func(to int64) bool { return !slices.Contains(view.Exchange.Owed, to) }):
+			// It asks an agent and has no turn left to get the answer:
+			// refused, so the caller finishes the request itself.
+			result.HandedTo, result.Message = []RuntimeHandFloorTarget{}, turntaking.NoReturnMessage
+			return result, FloorHandWrite{}
+		default:
+			result.Message = turntaking.HandBackMessage
+		}
+		return result, write
 	}
 	return result, FloorHandWrite{}
 }

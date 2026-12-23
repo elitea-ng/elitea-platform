@@ -591,13 +591,13 @@ func buildVerifiedSkillFileSlice(
 	if offsetBytes > total {
 		return skills.VerifiedSkillFileSlice{}, apierr.BadRequest("offset_bytes exceeds file size")
 	}
-	start := int(offsetBytes)
-	if !allowBinary && start < len(data) && !utf8.RuneStart(data[start]) {
+	start := offsetBytes
+	if !allowBinary && start < total && !utf8.RuneStart(data[start]) {
 		return skills.VerifiedSkillFileSlice{}, apierr.BadRequest("offset_bytes must align on a UTF-8 character boundary")
 	}
-	end := len(data)
-	if uint64(end-start) > reqMax {
-		end = start + int(reqMax)
+	end := total
+	if end-start > reqMax {
+		end = start + reqMax
 		if !allowBinary {
 			for end > start && !utf8.Valid(data[start:end]) {
 				end--
@@ -610,8 +610,8 @@ func buildVerifiedSkillFileSlice(
 		ManifestSHA256: manifestSHA,
 		Content:        append([]byte(nil), sliceBytes...),
 		OffsetBytes:    offsetBytes,
-		EOF:            end >= len(data),
-		Truncated:      end < len(data),
+		EOF:            end >= total,
+		Truncated:      end < total,
 	}, nil
 }
 
@@ -1006,12 +1006,12 @@ const DefaultSkillSweepBatchLimit = 128
 // skill_file_content_refs without opening an outer transaction across tenants.
 func (r *SkillsRepo) SkillFileTenantProjects(ctx context.Context) ([]int64, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT substring(namespace.nspname FROM 3)::bigint AS project_id
+		SELECT `+tenantschema.SQLProjectID("namespace.nspname")+` AS project_id
 		FROM pg_class AS relation
 		JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
 		WHERE relation.relname = 'skill_file_content_refs'
 		  AND relation.relkind = 'r'
-		  AND namespace.nspname ~ '^p_[0-9]+$'
+		  AND `+tenantschema.SQLIsSchema("namespace.nspname")+`
 		ORDER BY 1`)
 	if err != nil {
 		return nil, fmt.Errorf("skills: list tenant schemas: %w", err)

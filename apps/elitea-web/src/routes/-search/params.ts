@@ -150,6 +150,8 @@ export const paramSchemas = {
   history_run_id: text(),
   /** The callee agent id of a delegation edge: the editor opens that edge's review dialog on arrival (the chat notice's Review delegation link). */
   review_delegation: text(),
+  /** `runs` opens the agent editor on Evaluation, Runs: where the Analytics page of a run returns to. */
+  evaluation_view: text(),
 
   // ── marketplace + the legacy catalogue redirects (PARAM-021) ─────────────
   /** The shared agent deep link's key: `/agents-hub` and `/elitea-catalog` read it to open that agent's listing page. */
@@ -160,6 +162,9 @@ export const paramSchemas = {
    * which maps it to the Marketplace's `kind`. Free text rather than an enum so
    * an unknown value reaches the redirect, which degrades it to agents instead
    * of rewriting the URL.
+   *
+   * The Analytics page of an evaluation run keeps its open tab under the same
+   * key (`costs`, `tokens`, `tools`, `health`); any other value is Costs.
    */
   tab: text(),
   /**

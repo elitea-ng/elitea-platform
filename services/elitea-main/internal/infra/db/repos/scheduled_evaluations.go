@@ -162,7 +162,8 @@ func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjec
 			         (cv.name = '`+defaultVersionName+`') DESC, cv.id
 			LIMIT 1
 		) AS v
-		WHERE a.id = ANY($1::bigint[])`, schema), applicationIDs)
+		WHERE a.id = ANY($1::bigint[])
+		  AND COALESCE(a.meta->>'system', '') = ''`, schema), applicationIDs)
 	if err == nil {
 		var application int64
 		var version scheduledeval.Version

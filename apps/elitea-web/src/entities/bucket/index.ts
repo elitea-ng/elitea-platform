@@ -10,3 +10,4 @@ export {
   sortBucketsPinnedFirst,
 } from './model/selectors';
 export { normaliseBucket, normaliseBuckets } from './lib/normalise';
+export { daysToRetention, retentionMeasureLabel, retentionText, retentionToDays } from './lib/retention';

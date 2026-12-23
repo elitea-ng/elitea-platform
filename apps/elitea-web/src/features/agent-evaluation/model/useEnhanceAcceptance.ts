@@ -3,9 +3,13 @@ import { useEffect, useState } from 'react';
 
 import type { EvalEnhanceProposal } from '@/shared/api/generated/model';
 
+import type { VersionSave } from '../api/evaluationInsightsApi';
+
 /** Everything is accepted by default: the reviewer unticks what they do not want. */
 export function useAcceptance(proposal: EvalEnhanceProposal | undefined) {
   const [instructions, setInstructions] = useState(true);
+  const [versionName, setVersionName] = useState('');
+  const [inPlace, setInPlace] = useState(false);
   const [dimensionIds, setDimensionIds] = useState<ReadonlySet<string>>(new Set());
   const [caseIds, setCaseIds] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
@@ -19,8 +23,14 @@ export function useAcceptance(proposal: EvalEnhanceProposal | undefined) {
     else copy.delete(id);
     return copy;
   };
+  const version: VersionSave = inPlace ? { mode: 'in_place' } : { mode: 'new', name: versionName };
   return {
     instructions,
+    version,
+    versionName,
+    inPlace,
+    setVersionName,
+    setInPlace,
     dimensionIds,
     caseIds,
     setInstructions,

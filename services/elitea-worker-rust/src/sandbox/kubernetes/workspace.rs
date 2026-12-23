@@ -48,7 +48,7 @@ impl PodPolicy {
                     .cloned(),
             );
         pod["spec"]["initContainers"] = json!([{
-         "name":HELPER,"image":self.image,"imagePullPolicy":"Never",
+         "name":HELPER,"image":self.image,"imagePullPolicy":self.image_pull_policy.as_str(),
          "command":["/bin/sh","-c","while [ ! -f /workspace/repository/.elitea-workspace-release ]; do sleep 0.1; done"],
          "resources":pod["spec"]["containers"][0]["resources"],"env":environment(identity,root),
          "securityContext":{"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"]}},
@@ -61,7 +61,7 @@ impl PodPolicy {
 pub(super) fn validate(
     pod: &Value,
     identity: &PodIdentity,
-    image: &str,
+    policy: &PodPolicy,
     root: &str,
 ) -> Result<(), InvalidWorkload> {
     if !valid(root)
@@ -94,8 +94,8 @@ pub(super) fn validate(
     }
     let helper = &helpers[0];
     if helper["name"] != HELPER
-        || helper["image"] != image
-        || helper["imagePullPolicy"] != "Never"
+        || helper["image"] != policy.image
+        || helper["imagePullPolicy"] != policy.image_pull_policy.as_str()
         || helper["env"] != environment(identity, root)
         || helper["command"]
             != json!([
@@ -242,6 +242,12 @@ mod tests {
             image: format!("registry.example/runner@sha256:{}", "a".repeat(64)),
             runtime_class: "isolated".into(),
             node_selector: BTreeMap::from([("sandbox".into(), "true".into())]),
+            tolerations: Vec::new(),
+            image_pull_policy: crate::sandbox::kubernetes::ImagePullPolicy::default(),
+            image_pull_secrets: Vec::new(),
+            startup_timeout_seconds: None,
+            allow_empty_node_selector: false,
+            expanded_harvester_resources: false,
             memory_bytes: 512 << 20,
             workspace_bytes: 256 << 20,
             cpu_millis: 1000,
@@ -254,12 +260,25 @@ mod tests {
         let identity = PodIdentity::new(&[1; 32], &[2; 32]);
         let root = "c".repeat(64);
         let mut pod = p.workload_repository(&identity, &root).unwrap();
-        validate(&pod, &identity, &p.image, &root).unwrap();
+        validate(&pod, &identity, &p, &root).unwrap();
         pod["spec"]["containers"][0]["volumeMounts"][2]["readOnly"] = json!(false);
-        assert!(validate(&pod, &identity, &p.image, &root).is_err());
+        assert!(validate(&pod, &identity, &p, &root).is_err());
         let mut pod = p.workload_repository(&identity, &root).unwrap();
         pod["spec"]["initContainers"][0]["env"][0]["value"] = json!("other-job");
-        assert!(validate(&pod, &identity, &p.image, &root).is_err());
+        assert!(validate(&pod, &identity, &p, &root).is_err());
+    }
+    #[test]
+    fn helper_pull_policy_must_match_the_profile_policy() {
+        let mut p = policy();
+        let identity = PodIdentity::new(&[1; 32], &[2; 32]);
+        let root = "c".repeat(64);
+        let pod = p.workload_repository(&identity, &root).unwrap();
+        assert_eq!(pod["spec"]["initContainers"][0]["imagePullPolicy"], "Never");
+        // The same Pod no longer validates once the profile asks for another policy.
+        p.image_pull_policy = crate::sandbox::kubernetes::ImagePullPolicy::IfNotPresent;
+        assert!(validate(&pod, &identity, &p, &root).is_err());
+        let pod = p.workload_repository(&identity, &root).unwrap();
+        validate(&pod, &identity, &p, &root).unwrap();
     }
     #[test]
     fn init_stop_proof_requires_kubelet_failure_and_never_initialized_code() {

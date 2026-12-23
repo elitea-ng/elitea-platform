@@ -105,6 +105,12 @@ type SnapshotDimension struct {
 	// with the rest: a run scored against one rubric must not be explained by a
 	// different one later.
 	Description string `json:"description"`
+	// Code and ReturnContract are a code dimension's validation script and
+	// how its result is read (issue 4128). They are frozen like the rubric: a
+	// run scored by one script is not re-explained by an edited one. Code never
+	// leaves the server in a run's response (withoutFrozenAgent).
+	Code           string `json:"code,omitempty"`
+	ReturnContract string `json:"return_contract,omitempty"`
 }
 
 // SnapshotBinding is what the suite table will hold when it exists. In this
@@ -130,6 +136,9 @@ type SnapshotBinding struct {
 type SnapshotCase struct {
 	ID         string `json:"id"`
 	OrderIndex int    `json:"order_index"`
+	// ExpectedPath is the case's tool path rules as they were when the run
+	// started (issue 4135): editing the case later changes no run.
+	ExpectedPath *ExpectedPath `json:"expected_path,omitempty"`
 }
 
 // SnapshotAgent is the agent turn's instructions and model, frozen when the
@@ -167,6 +176,12 @@ type RunSnapshot struct {
 	// the weighted rule: its headline is the plain mean it was stored with,
 	// and the scorecard says so (issue 4146).
 	HeadlineRule string `json:"headline_rule,omitempty"`
+	// SuiteOverrides records what the run's suite changed for this run only:
+	// the dimensions whose weight or target it overrode and the cases it left
+	// out (issues 4140, 4148). The bindings and the case list above already
+	// carry the result; this says that they differ from the library, so a
+	// comparison can tell two runs apart. Absent when no suite changed anything.
+	SuiteOverrides *SnapshotSuiteOverrides `json:"suite_overrides,omitempty"`
 }
 
 // Run is one stored run row.
@@ -203,6 +218,9 @@ type Run struct {
 	CreatedAt      string `json:"created_at"`
 	StartedAt      string `json:"started_at,omitempty"`
 	FinishedAt     string `json:"finished_at,omitempty"`
+	// Summary is the verdict and its counts (SummarizeRun). The list and the
+	// single read carry it; the answer to a start or a cancel does not.
+	Summary *RunSummary `json:"summary,omitempty"`
 }
 
 // RunProgress is the reference's `progress{done,total}`.

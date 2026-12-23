@@ -1261,6 +1261,16 @@ enum RunEnd {
 struct RunStepSink {
     recorder: std::sync::Arc<crate::protocol::run_steps::RunStepRecorder>,
     root: bool,
+    agent: StepAgent,
+}
+
+/// Which agent of the run a projector's steps belong to (#4154). The root is
+/// depth 0 and has no parent call.
+#[derive(Clone, Default)]
+struct StepAgent {
+    depth: u32,
+    name: String,
+    parent_call_id: String,
 }
 
 const MAX_CONTINUATION_OVERLAP_CHARS: usize = 150;
@@ -2103,7 +2113,8 @@ impl AgentEventProjector {
                 application.guards.delegated_authorization.clone(),
                 application.child_tools.clone(),
             )?;
-            projector.run_steps = self.descendant_run_steps();
+            projector.run_steps =
+                self.descendant_run_steps(&application.display_name, parent_call_id);
             let _start = projector.start(event.timestamp)?;
             self.descendants.insert(
                 parent_call_id.to_owned(),
@@ -3367,7 +3378,7 @@ impl AgentEventProjector {
         }
         let (event_id, timestamp_start, previous_content, previous_thinking) = match &self.state {
             ProjectionState::Started | ProjectionState::Complete(_) => {
-                (event.id.as_str(), timestamp.as_str(), "", "")
+                (event.id.as_str(), run_steps::turn_sent_at(event), "", "")
             }
             ProjectionState::Active(turn) => {
                 if turn.event_id != event.id {
@@ -3375,7 +3386,7 @@ impl AgentEventProjector {
                 }
                 (
                     turn.event_id.as_str(),
-                    turn.timestamp_start.as_str(),
+                    turn.timestamp_start.clone(),
                     turn.content.as_str(),
                     turn.thinking.as_str(),
                 )
@@ -3412,11 +3423,10 @@ impl AgentEventProjector {
             merge_stream_value(previous_content, model_content, aggregate)?;
         let (next_thinking, thinking_delta) =
             merge_stream_value(previous_thinking, model_thinking, aggregate)?;
-        let next_timestamp_start = timestamp_start.to_owned();
 
         let mut batch = ProjectedAgentEventBatch::new();
         if starts_turn {
-            batch.push(self.model_start_event(event, &timestamp)?)?;
+            batch.push(self.model_start_event(event, &timestamp_start)?)?;
         }
 
         self.push_model_chunks(&mut batch, event, content_delta, thinking_delta)?;
@@ -3428,7 +3438,7 @@ impl AgentEventProjector {
                 "type": "ChatGeneration",
                 "text": next_content,
                 "thinking": next_thinking,
-                "timestamp_start": next_timestamp_start,
+                "timestamp_start": timestamp_start,
                 "timestamp_finish": timestamp,
                 "message": {"response_metadata": {
                     "model_name": self.context.model_name,
@@ -3439,7 +3449,7 @@ impl AgentEventProjector {
             self.project_model_steps(&mut batch, event, &step)?;
             self.record_model_step(&run_steps::ClosedModelTurn {
                 event,
-                timestamp_start: &next_timestamp_start,
+                timestamp_start: &timestamp_start,
                 timestamp_finish: &timestamp,
                 content: &next_content,
                 output_limited,
@@ -3459,7 +3469,7 @@ impl AgentEventProjector {
         } else {
             self.state = ProjectionState::Active(ActiveModelTurn {
                 event_id: event.id.clone(),
-                timestamp_start: next_timestamp_start,
+                timestamp_start,
                 content: next_content,
                 thinking: next_thinking,
                 streamed_parts,
@@ -3925,10 +3935,16 @@ impl AgentEventProjector {
     ) -> Result<(), AgentEventProjectionError> {
         // The call's typed refusal, for its blocked notice (ADR-0058 E6.9):
         // taken once, whichever frame the result becomes.
+        // A tool result that carries an image (`read_file` of a picture) is
+        // shown to the model only: the bytes never reach a browser event, a
+        // stored message or the run's steps, which a frame limit and the
+        // chat history would carry for as long as they live (#4229).
+        let shown = elitea_agent_runtime::image_result::without_image(result.response);
+        let response: &Value = &shown;
         let notice = self.tool_notice_kind(id);
-        let error_summary = extract_tool_error_summary(result.response);
+        let error_summary = extract_tool_error_summary(response);
         if error_summary.is_some() {
-            let redacted_response = redact_tool_error_json(result.response);
+            let redacted_response = redact_tool_error_json(response);
             let serialized = serde_json::to_string(&redacted_response)
                 .map_err(|_| AgentEventProjectionError::invalid_state())?;
             if serialized.len() > MAX_TOOL_EVENT_VALUE_BYTES {
@@ -4004,10 +4020,10 @@ impl AgentEventProjector {
         )?;
         batch.push(self.tool_partial_event(id, &entry, event.timestamp)?)?;
         if error_for_step {
-            let redacted_step = redact_tool_error_json(result.response);
+            let redacted_step = redact_tool_error_json(response);
             self.record_tool_step(id, active, &redacted_step, timestamp_finish);
         } else {
-            self.record_tool_step(id, active, result.response, timestamp_finish);
+            self.record_tool_step(id, active, response, timestamp_finish);
         }
         if let Some(notice) = self.delegation_notice_event(id, active, event.timestamp)? {
             batch.push(notice)?;
@@ -4135,11 +4151,11 @@ impl AgentEventProjector {
         timestamp_finish: &str,
         result: &adk_rust::ToolResultView<'_>,
     ) -> Result<CompletedToolProjection, AgentEventProjectionError> {
-        let error = extract_tool_error_summary(result.response);
-        let redacted_response = error
-            .as_ref()
-            .map(|_| redact_tool_error_json(result.response));
-        let response_for_output = redacted_response.as_ref().unwrap_or(result.response);
+        let shown = elitea_agent_runtime::image_result::without_image(result.response);
+        let response: &Value = &shown;
+        let error = extract_tool_error_summary(response);
+        let redacted_response = error.as_ref().map(|_| redact_tool_error_json(response));
+        let response_for_output = redacted_response.as_ref().unwrap_or(response);
         let output = Some(
             serde_json::to_string(response_for_output)
                 .map_err(|_| AgentEventProjectionError::invalid_state())?,

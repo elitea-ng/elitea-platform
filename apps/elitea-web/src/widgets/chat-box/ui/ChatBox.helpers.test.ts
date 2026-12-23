@@ -4,6 +4,7 @@ import type { Participant } from '@/entities/participant';
 
 import {
   buildAgentEditorProps,
+  buildCanvasProps,
   buildTtsProps,
   buildUserParticipant,
   deriveChatBoxIds,
@@ -405,5 +406,14 @@ describe('resolveConversationStarters', () => {
 
   it('returns empty when messages exist', () => {
     expect(resolveConversationStarters(false, 5, starters)).toEqual([]);
+  });
+});
+
+describe('buildCanvasProps', () => {
+  // #4106: the builder chip's opener reaches the transcript through the canvas group.
+  it('hands the builder-entity opener to the transcript', () => {
+    const onOpenBuilderEntity = vi.fn();
+    expect(buildCanvasProps({ onOpenBuilderEntity }).onOpenBuilderEntity).toBe(onOpenBuilderEntity);
+    expect(buildCanvasProps(undefined).onOpenBuilderEntity).toBeUndefined();
   });
 });

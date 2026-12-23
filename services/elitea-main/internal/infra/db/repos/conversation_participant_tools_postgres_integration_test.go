@@ -262,7 +262,8 @@ ALTER TABLE p_1.application_versions
     ADD COLUMN IF NOT EXISTS application_id INTEGER,
     ADD COLUMN IF NOT EXISTS agent_type VARCHAR,
     ADD COLUMN IF NOT EXISTS instructions TEXT;
-CREATE TABLE IF NOT EXISTS p_1.applications (id SERIAL PRIMARY KEY, name VARCHAR(128));`); err != nil {
+CREATE TABLE IF NOT EXISTS p_1.applications (id SERIAL PRIMARY KEY, name VARCHAR(128));
+ALTER TABLE p_1.applications ADD COLUMN IF NOT EXISTS meta JSONB;`); err != nil {
 		t.Fatalf("prepare the application composition columns: %v", err)
 	}
 }

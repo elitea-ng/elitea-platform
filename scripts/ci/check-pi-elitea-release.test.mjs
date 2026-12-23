@@ -52,6 +52,15 @@ test("a src change without a bump fails", () => {
   assert.match(checkRelease(s)[0], /not above the base branch's 0\.1\.0/);
 });
 
+test("a change to the shared client core alone, which the package ships, needs a bump", () => {
+  const s = withBase();
+  s.base.changedFiles = ["core:token-store.ts"];
+  s.pkg.version = "0.1.0";
+  s.lock = { version: "0.1.0", packages: { "": { version: "0.1.0" } } };
+  s.changelog = "## 0.1.0 - 2026-12-20\n";
+  assert.match(checkRelease(s)[0], /not above the base branch's 0\.1\.0/);
+});
+
 test("a src change with a bump and a dated changelog entry passes", () => {
   const s = withBase();
   s.changelog = "## 0.2.0 - 2026-12-21\n";

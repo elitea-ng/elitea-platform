@@ -49,6 +49,10 @@ export const ADMIN_ACTION = {
   securitySignalsReidentify: 'security_signals_reidentify',
   /** Throttle user from a signal drawer, with the review action (llm.policy.manage). */
   llmPolicyManage: 'llm_policy_manage',
+  /** Propose and cancel a change of the credential governance mode (no item carries it). */
+  credentialGovernanceModeManage: 'credential_governance_mode_manage',
+  /** Confirm and decline a change of the credential governance mode (no item carries it). */
+  credentialGovernanceModeApprove: 'credential_governance_mode_approve',
 } as const satisfies Record<string, AdminConsoleAction>;
 
 export const ADMIN_ITEM = {

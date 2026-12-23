@@ -65,7 +65,18 @@ describe('summarizeEfficiency', () => {
       available: true,
       totals: { llm_calls: 4, prompt_tokens: 600, completion_tokens: 400, total_tokens: 1000, errors: 0, avg_duration_ms: 1, unpriced_calls: 0, total_cost: 0.5 },
     });
-    expect(efficiency).toMatchObject({ p50Ms: 100, p95Ms: 300, timeouts: 1, tokensPerCase: 500, costPerCase: 0.25 });
+    expect(efficiency).toMatchObject({ p50Ms: 100, p95Ms: 300, timeouts: 1, tokensPerCase: 500, costPerCase: { state: 'estimate', usd: 0.25 } });
+  });
+
+  it('takes the final-answer p50 over the finished cases whose last model step is known', () => {
+    const turns = caseTurns([
+      result('a', '1', 80, { agent_latency_ms: 9000, final_answer_ms: 100 }),
+      result('b', '1', 80, { agent_latency_ms: 9000, final_answer_ms: 300 }),
+      result('c', '1', 80, { agent_latency_ms: 9000 }),
+      result('d', '1', 80, { agent_latency_ms: 9000, final_answer_ms: 1, agent_timed_out: true }),
+    ]);
+    expect(summarizeEfficiency(turns, undefined)).toMatchObject({ finalAnswerP50Ms: 100, finalAnswerCases: 2, totalCases: 4 });
+    expect(summarizeEfficiency(caseTurns([result('a', '1', 80)]), undefined).finalAnswerP50Ms).toBeUndefined();
   });
 
   it('reads no cost from an unavailable analytics answer', () => {

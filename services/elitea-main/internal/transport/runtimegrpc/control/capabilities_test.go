@@ -570,3 +570,35 @@ func (f claimRepoFunc) AbortClaim(context.Context, runtimedomain.Fence, executio
 func (f claimRepoFunc) DesiredState(context.Context, string, uint64) (runtimedomain.DesiredState, error) {
 	return "", nil
 }
+
+// #4053: only a tool listing's claim advertises that this Main reads the
+// typed discovery cause, because frames with unknown fields are refused.
+func TestOnlyAToolListingAdvertisesTheDiscoveryCause(t *testing.T) {
+	t.Parallel()
+
+	calls := []string{}
+	server, err := NewServer(
+		testControlServerConfig(),
+		workloadAuthorizerStub{calls: &calls},
+		staticCommandVerifier{command: &runtimev1.WorkerCommandV1{}, calls: &calls},
+		claimControllerStub{calls: &calls, lease: validLease()},
+		inputResolverStub{calls: &calls},
+		&settlementControllerStub{calls: &calls},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for capability, want := range map[string]bool{
+		executiondomain.ToolkitAvailableToolsCapability: true,
+		executiondomain.ToolkitCallToolCapability:       false,
+		executiondomain.AgentApplicationCapability:      false,
+	} {
+		caps, err := server.serverCapabilitiesForClaim(&runtimev1.WorkerCommandV1{CapabilityId: capability})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.Contains(caps, runtimedomain.CapabilityToolkitDiscoveryCause); got != want {
+			t.Errorf("%s: advertised=%v want %v", capability, got, want)
+		}
+	}
+}

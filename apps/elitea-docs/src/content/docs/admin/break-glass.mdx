@@ -344,6 +344,10 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `-` | `POST /api/v2/admin/audit_export/sinks/{sink_id}/test` | refused (`deny`) |
 | `delete` | `POST /api/v2/admin/auth_users/{mode}` | allowed and flagged (`flag`) |
 | `set_admin_role` | `POST /api/v2/admin/auth_users/{mode}` | allowed and flagged (`flag`) |
+| `-` | `POST /api/v2/admin/credential_governance/changes` | refused (`deny`) |
+| `-` | `POST /api/v2/admin/credential_governance/changes/{id}:cancel` | refused (`deny`) |
+| `-` | `POST /api/v2/admin/credential_governance/changes/{id}:confirm` | refused (`deny`) |
+| `-` | `POST /api/v2/admin/credential_governance/changes/{id}:decline` | refused (`deny`) |
 | `-` | `PUT /api/v2/admin/email/administration` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/gateway/providers` | allowed and flagged (`flag`) |
 | `route` | `PUT /api/v2/admin/gateway/providers/{configID}` | allowed and flagged (`flag`) |
@@ -363,6 +367,8 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `agentic_administration:widen` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
 | `agentic_administration:widen_critical` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
 | `break_glass` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
+| `coding_clients:narrow` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
+| `coding_clients:widen` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
 | `email` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
 | `maintenance:on` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | allowed and flagged (`flag`) |
 | `maintenance:other` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | allowed and flagged (`flag`) |

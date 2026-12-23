@@ -11,7 +11,11 @@
         <div class="form-signin">
           <h1 id="native-error-title">Sign-in could not continue</h1>
           <p class="login-error" role="alert" data-testid="native-error">{{template "error-icon"}}<span>{{.Message}}</span></p>
+          {{- if .LinkURL}}
+          <a class="consent-switch" href="{{.LinkURL}}" data-testid="native-error-link">{{.LinkText}}</a>
+          {{- else}}
           <p class="consent-muted">Return to the app and try again.</p>
+          {{- end}}
         </div>
       </main>
     </div>

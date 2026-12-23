@@ -1268,11 +1268,77 @@ impl Tool for AskUserTool {
     async fn execute(
         &self,
         _context: Arc<dyn ToolContext>,
-        _arguments: Value,
+        arguments: Value,
     ) -> adk_rust::Result<Value> {
+        // A call whose arguments decode never reaches here: it pauses for the
+        // person (`AskUserGate`). Only a malformed call runs, and it is told what
+        // was expected so the model can send the call again (#3944).
+        if let Err(error) = AskUserRequest::from_arguments(&arguments) {
+            return Err(AdkError::tool(ask_user_arguments_refusal(error)));
+        }
         Err(AdkError::agent(
             "ask_user must be resumed through its durable clarification decision",
         ))
+    }
+}
+
+/// What the model is told when its `ask_user` arguments do not decode. It names
+/// the expected shape and the bound that was crossed, and echoes nothing the
+/// model sent.
+fn ask_user_arguments_refusal(error: InternalToolError) -> String {
+    let problem = match error {
+        InternalToolError::ResourceExhausted => format!(
+            "the call has no questions, more than {MAX_QUESTIONS} questions, or is too large"
+        ),
+        InternalToolError::InvalidInput | InternalToolError::UnsupportedCapability => {
+            "the arguments have the wrong shape, an unknown key or a value of the wrong type"
+                .to_owned()
+        }
+    };
+    format!(
+        "ask_user was not shown to the user because {problem}. Send exactly one object with the \
+         key \"questions\": an array of 1 to {MAX_QUESTIONS} questions. Each question has \"question\" \
+         (text, required) and may have \"header\" (text), \"options\" (up to {MAX_OPTIONS} objects \
+         with \"label\" and \"description\"), \"multi_select\" (boolean), \"allow_other\" (boolean) \
+         and \"optional\" (boolean). No other keys are accepted. Correct the call and ask again, or \
+         continue without asking."
+    )
+}
+
+/// Pauses an `ask_user` call for the person only when its arguments decode, so
+/// a malformed call runs the tool instead and the model gets a tool error it
+/// can retry (#3944). Every other call is left to the gate it wraps. The turn's
+/// own iteration limit bounds the retries.
+struct AskUserGate {
+    next: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+}
+
+#[async_trait]
+impl adk_rust::agent::ToolCallConfirmation for AskUserGate {
+    async fn requires_confirmation(&self, tool_name: &str, args: &Value) -> bool {
+        // A call that decodes pauses for the person. A malformed one is not shown,
+        // but the wrapped gate (an untrusted read, ADR-0043) still gets its say.
+        if tool_name == ASK_USER_TOOL_NAME && AskUserRequest::from_arguments(args).is_ok() {
+            return true;
+        }
+        match &self.next {
+            Some(next) => next.requires_confirmation(tool_name, args).await,
+            None => false,
+        }
+    }
+}
+
+/// `next` with the `ask_user` argument gate in front of it, when `enabled` (the
+/// run serves `ask_user`, or a sub-agent is interactive); `next` itself otherwise. The one place the three agent paths
+/// (root, sub-agent, saved agent) decide whether an `ask_user` call pauses.
+pub(crate) fn ask_user_gate(
+    enabled: bool,
+    next: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+) -> Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>> {
+    if enabled {
+        Some(Arc::new(AskUserGate { next }))
+    } else {
+        next
     }
 }
 
@@ -2280,5 +2346,59 @@ mod tests {
             })
             .contains("agent_internal_tool_skipped")
         );
+    }
+
+    struct AlwaysAsk;
+
+    #[async_trait]
+    impl adk_rust::agent::ToolCallConfirmation for AlwaysAsk {
+        async fn requires_confirmation(&self, _tool_name: &str, _args: &Value) -> bool {
+            true
+        }
+    }
+
+    /// #3944: only an `ask_user` call whose arguments decode pauses for the
+    /// person; every other tool is left to the gate the ask-user gate wraps.
+    #[tokio::test]
+    async fn the_ask_user_gate_pauses_only_a_call_that_decodes() {
+        let valid = json!({"questions": [{"question": "Which one?"}]});
+        let invalid = json!({"question": "Which one?"});
+        let gate = ask_user_gate(true, None).expect("an enabled gate");
+        assert!(gate.requires_confirmation(ASK_USER_TOOL_NAME, &valid).await);
+        assert!(
+            !gate
+                .requires_confirmation(ASK_USER_TOOL_NAME, &invalid)
+                .await
+        );
+        assert!(!gate.requires_confirmation("other", &valid).await);
+        let wrapped = ask_user_gate(true, Some(Arc::new(AlwaysAsk))).expect("a wrapped gate");
+        assert!(wrapped.requires_confirmation("other", &valid).await);
+        // A malformed call is not shown, but the wrapped gate still has its say.
+        assert!(
+            wrapped
+                .requires_confirmation(ASK_USER_TOOL_NAME, &invalid)
+                .await
+        );
+        assert!(ask_user_gate(false, None).is_none());
+    }
+
+    /// #3944: a call that does not decode runs the tool, which answers with an
+    /// error naming the expected arguments and none of what the model sent.
+    #[tokio::test]
+    async fn a_malformed_ask_user_call_gets_a_tool_error_naming_the_arguments() {
+        let context: Arc<dyn ToolContext> = Arc::new(SimpleToolContext::new("internal-tools-test"));
+        for arguments in [
+            json!({"question": "SECRET-MODEL-TEXT"}),
+            json!({"questions": []}),
+            json!("SECRET-MODEL-TEXT"),
+        ] {
+            let error = AskUserTool
+                .execute(Arc::clone(&context), arguments)
+                .await
+                .expect_err("a malformed call is refused");
+            let text = error.to_string();
+            assert!(text.contains("\"questions\""), "{text}");
+            assert!(!text.contains("SECRET-MODEL-TEXT"), "{text}");
+        }
     }
 }

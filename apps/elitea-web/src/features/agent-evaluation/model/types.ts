@@ -13,6 +13,8 @@ export const EVAL_ENGINE = {
   ai: 'ai',
   human: 'human',
   code: 'code',
+  /** The built-in expected-path check: platform code, no model (issue 4135). Not authorable. */
+  path: 'path',
 } as const;
 export type EvalEngine = (typeof EVAL_ENGINE)[keyof typeof EVAL_ENGINE];
 

@@ -1286,7 +1286,9 @@ impl HttpClient {
     /// the worker ([`is_refusal`] tells it apart), and the tool call fails
     /// with [`EGRESS_HOST_NOT_ALLOWED`].
     pub async fn execute(&self, request: reqwest::Request) -> reqwest::Result<reqwest::Response> {
+        let sending = crate::call_effects::sending(request.method());
         if self.egress.check_url(request.url()).is_err() {
+            sending.not_sent();
             return Err(self.refusal_error().await);
         }
         let url = request.url().clone();
@@ -1295,9 +1297,11 @@ impl HttpClient {
             .guarded(&url, self.client.execute(request))
             .await
         else {
+            sending.not_sent();
             return Err(self.refusal_error().await);
         };
         let response = sent?;
+        sending.answered(response.status());
         self.egress.record_reached(&url);
         Ok(response)
     }
@@ -1321,15 +1325,18 @@ impl HttpClient {
         request: reqwest::Request,
         operator: Option<Arc<PrivatePermit>>,
     ) -> reqwest::Result<reqwest::Response> {
+        let sending = crate::call_effects::sending(request.method());
         let url = request.url().clone();
         let Ok(sent) = self
             .egress
             .guarded_with(&url, operator, self.client.execute(request))
             .await
         else {
+            sending.not_sent();
             return Err(self.refusal_error().await);
         };
         let response = sent?;
+        sending.answered(response.status());
         self.egress.record_reached(&url);
         Ok(response)
     }
@@ -1423,14 +1430,18 @@ impl EgressTransport {
 #[async_trait]
 impl Transport for EgressTransport {
     async fn execute(&self, request: Request) -> Result<Response, TransportError> {
+        let sending = crate::call_effects::sending(request.method());
         if self.egress.check_url(request.url()).is_err() {
+            sending.not_sent();
             return Err(TransportError::egress_refused());
         }
         let url = request.url().clone();
         let Ok(sent) = self.egress.guarded(&url, self.inner.execute(request)).await else {
+            sending.not_sent();
             return Err(TransportError::egress_refused());
         };
         let response = sent?;
+        sending.answered(response.status());
         self.egress.record_reached(&url);
         Ok(response)
     }

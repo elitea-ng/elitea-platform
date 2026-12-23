@@ -26,9 +26,9 @@
  *    `ListViewToggle`, mounted by `pages/agents/Applications.tsx`), so the use
  *    cases are journeys rather than disclosures.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, request as apiRequest } from '@playwright/test';
 
-import { BASE_URL } from '../../../playwright.config';
+import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import {
   API_BASE,
   AUTOTEST_PREFIX,
@@ -427,6 +427,24 @@ test('J14c: each chat starter counts its own field, and filling one leaves the o
   }
 });
 
+/**
+ * Deletes an agent through a request context of its own.
+ *
+ * The `request` fixture is torn down with the page when a test times out, and a
+ * cleanup that used it failed with "apiRequestContext.delete: Target page,
+ * context or browser has been closed" (#3659): the agent stayed behind and the
+ * report named the cleanup, not the timeout. A context made here outlives the
+ * test's own.
+ */
+async function deleteAgentFromOwnContext(id: string): Promise<void> {
+  const own = await apiRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.member });
+  try {
+    await deleteAgent(own, id);
+  } finally {
+    await own.dispose();
+  }
+}
+
 /*
  * Legacy: the FULLSCREEN half of `agents/test_agent_character_limits.py`
  * (`test_welcome_message_fullscreen_counter_and_warning` and its siblings),
@@ -480,11 +498,11 @@ test('J14c: the instructions editor opens full screen, and what is typed there i
           const body = await detail.json();
           return String(body?.version_details?.instructions ?? '');
         },
-        { timeout: 30_000, message: 'the instructions typed in the fullscreen editor never reached the server' },
+        { timeout: 15_000, message: 'the instructions typed in the fullscreen editor never reached the server' },
       )
       .toContain(typed);
   } finally {
-    await deleteAgent(request, agent.id);
+    await deleteAgentFromOwnContext(agent.id);
   }
 });
 

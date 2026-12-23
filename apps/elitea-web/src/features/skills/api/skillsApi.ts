@@ -148,7 +148,11 @@ export function updateSkill(
 export function createSkillVersion(
   projectId: string,
   skillId: string,
-  input: Pick<SkillWriteInput, 'instructions' | 'tags' | 'frontmatter_json' | 'run_settings'> & { readonly name: string },
+  input: Pick<SkillWriteInput, 'instructions' | 'tags' | 'frontmatter_json' | 'run_settings'> & {
+    readonly name: string;
+    /** The version the new one starts from: it keeps that version's package files (#4389). */
+    readonly source_version_id?: string;
+  },
 ): Promise<SkillRecord> {
   return fetchData<SkillRecord>(
     `/elitea_core/skill/prompt_lib/${projectId}/${skillId}`,

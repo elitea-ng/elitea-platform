@@ -50,6 +50,7 @@ import {
 } from '../fixtures/api';
 import { openParticipants } from '../fixtures/sidePanel';
 import { expectSkillInstructions } from '../fixtures/skillEditor';
+import { expectChatAddress, openChatNumber } from '../fixtures/chatAddress';
 
 const API = `${BASE_URL}/api/v2`;
 
@@ -151,6 +152,12 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
     expect(authoredVersionId, 'the created skill must carry its base version').not.toBe('');
     cleanup.push(() => page.request.delete(`${API}/elitea_core/skill/prompt_lib/${projectId}/${authored.id}`));
 
+    // A skill without a custom icon is refused at publish (#4392).
+    const bound = await page.request.put(`${API}/elitea_core/upload_skill_icon/prompt_lib/${projectId}/${authoredVersionId}`, {
+      data: { name: 'e2e-icon.png', url: '/icons/e2e-icon.png' },
+    });
+    expect(bound.status(), `the icon was not bound: ${(await bound.text()).slice(0, 300)}`).toBeLessThan(300);
+
     const published = await page.request.post(`${API}/elitea_core/publish_skill/prompt_lib/${projectId}/${authored.id}/${authoredVersionId}`, {
       data: { version_name: `rel${String(Date.now()).slice(-6)}`, release_notes: 'Published by the skills journey.' },
     });
@@ -212,8 +219,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
 
       // ── 2. Try it: a chat with the listing pinned by reference ─────────
       await listingPage.getByTestId('marketplace-try-skill').click();
-      await listingPage.waitForURL(/\/app\/chat\/(\d+)/, { timeout: 30_000 });
-      trySkillConversationId = /\/app\/chat\/(\d+)/.exec(listingPage.url())?.[1] ?? '';
+      trySkillConversationId = await openChatNumber(listingPage, { timeout: 30_000 });
       expect(trySkillConversationId).not.toBe('');
       cleanup.push(() => page.request.delete(`${API}/elitea_core/conversation/prompt_lib/${projectId}/${trySkillConversationId}`));
       const tryPins = await pinsOf(page, projectId, trySkillConversationId);
@@ -286,7 +292,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
     cleanup.push(() => page.request.delete(`${API}/elitea_core/conversation/prompt_lib/${projectId}/${conversationId}`));
     expect((await openStart).status(), 'the opening turn must be admitted').toBe(200);
     await expectStoredAssistantAnswer(page, projectId, conversationId, { timeout: 120_000, contains: opening, message: 'the opening answer was never stored' });
-    await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 60_000 });
+    await expectChatAddress(page, conversationId, { timeout: 60_000 });
     await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 30_000 });
     await waitForTurnToEnd(page);
     expect(await pinsOf(page, projectId, conversationId), 'nothing is pinned yet').toEqual([]);

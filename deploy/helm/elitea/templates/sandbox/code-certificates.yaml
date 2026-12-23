@@ -1,0 +1,62 @@
+{{- $c := .Values.sandboxKubernetes.code | default dict -}}
+{{- $cm := $c.certManager | default dict -}}
+{{- if and $c.enabled $cm.enabled -}}
+{{- if not (.Capabilities.APIVersions.Has "cert-manager.io/v1") }}{{ fail "sandboxKubernetes.code.certManager.enabled requires cert-manager.io/v1 (pass --api-versions cert-manager.io/v1 with helm template)" }}{{ end -}}
+{{- $profiles := include "elitea-sandbox.codeProfiles" . | fromJsonArray -}}
+{{- range $profiles }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .serverSecretName }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+  labels:
+    {{- include "elitea-sandbox-supervisor.selectorLabels" $ | nindent 4 }}
+spec:
+  secretName: {{ .serverSecretName }}
+  duration: {{ $cm.duration | default "2160h" }}
+  renewBefore: {{ $cm.renewBefore | default "360h" }}
+  isCA: false
+  usages:
+    - server auth
+  dnsNames:
+    - {{ .serviceName }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    {{- include "elitea.issuerRef" (dict "ctx" $ "ref" ($cm.issuerRef | default dict) "ca" "runtime") | nindent 4 }}
+    group: cert-manager.io
+{{- if .hasContent }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .contentSecretName }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+  labels:
+    {{- include "elitea-sandbox-supervisor.selectorLabels" $ | nindent 4 }}
+spec:
+  secretName: {{ .contentSecretName }}
+  duration: {{ $cm.duration | default "2160h" }}
+  renewBefore: {{ $cm.renewBefore | default "360h" }}
+  isCA: false
+  usages:
+    - client auth
+  dnsNames:
+    - {{ .serviceName }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    {{- include "elitea.issuerRef" (dict "ctx" $ "ref" ($cm.issuerRef | default dict) "ca" "runtime") | nindent 4 }}
+    group: cert-manager.io
+{{- end }}
+{{- end }}
+{{- end }}

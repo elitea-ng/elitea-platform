@@ -196,6 +196,19 @@ func (h *Handler) validateImportedVersion(ctx context.Context, project int64, pa
 	return nil, nil
 }
 
+// autoMaxTokens is the stored llm_settings.max_tokens of "Auto": no limit of
+// the author's own. An absent key means the same.
+const autoMaxTokens = -1
+
+// dropAutoMaxTokens leaves the Auto marker out of an exported llm_settings: an
+// absent key means Auto to every reader, and an import of an earlier release
+// refuses the marker (#4078).
+func dropAutoMaxTokens(llm map[string]any) {
+	if number, ok := llm["max_tokens"].(float64); ok && number == autoMaxTokens {
+		delete(llm, "max_tokens")
+	}
+}
+
 // validateImportedLLMSettings checks the types of the settings the editor
 // writes and the reasoning_effort enum (ADR-0038). The model-aware rules of
 // the version save (a level on a model that cannot think) are not applied:
@@ -232,6 +245,13 @@ func validateImportedLLMSettings(path string, raw any) *fieldError {
 			continue
 		}
 		number, isNumber := value.(float64)
+		// -1 is Auto: the editors store it, so every file they wrote holds it (#4078).
+		if key == "max_tokens" && isNumber && number == autoMaxTokens {
+			continue
+		}
+		if key == "max_tokens" && (!isNumber || number < 0) {
+			return refuseField(path+"."+key, ruleLLMSettings, "must be a whole number, or -1 for Auto")
+		}
 		if !isNumber || number < 0 {
 			return refuseField(path+"."+key, ruleLLMSettings, "must be a non-negative number")
 		}

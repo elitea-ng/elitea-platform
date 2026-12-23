@@ -11,19 +11,20 @@ import type { RefreshModelsContext } from "@earendil-works/pi-ai";
 import type { OAuthCredentials, OAuthLoginCallbacks } from "@earendil-works/pi-ai/oauth";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { requestHeaders } from "./headers.ts";
-import { ApiClient, withTimeout } from "./api.ts";
-import { DiscoveryError, fetchDiscovery, versionProblem, type Discovery } from "./discovery.ts";
-import { CALLBACK_PATH, CLIENT_ID, REGISTRATION_HINT, TokenError, exchangeCode, refreshToken } from "./auth.ts";
+import { CLIENT_ID, CLIENT_VERSION } from "./profile.ts";
+import { requestHeaders } from "./core/headers.ts";
+import { ApiClient, withTimeout } from "./core/api.ts";
+import { DiscoveryError, fetchDiscovery, versionProblem, type Discovery } from "./core/discovery.ts";
+import { CALLBACK_PATH, TokenError, registrationHint, exchangeCode, refreshToken } from "./core/auth.ts";
 import { CLIENT_SESSION_HEADER, NO_SESSION } from "./client-session.ts";
 import { resolveConfigValue } from "./config-value.ts";
 import { catalogueRow, readCatalogue, reasoningControl, registerThinkingNotice, toPiModel, type CatalogueItem, type ChatModelConfig, type ReasoningControl } from "./models.ts";
-import { generatePkce, generateState } from "./pkce.ts";
-import { startLoopbackCallback, type LoopbackCallback } from "./loopback.ts";
-import { isSafe } from "./safe-text.ts";
+import { generatePkce, generateState } from "./core/pkce.ts";
+import { startLoopbackCallback, type LoopbackCallback } from "./core/loopback.ts";
+import { isSafe } from "./core/safe-text.ts";
 
 /** The extension's own version, sent as X-Client-Version on every request. */
-export const CLIENT_VERSION = requestHeaders()["x-client-version"] ?? "0.0.0";
+export { CLIENT_VERSION };
 
 interface EliteaConfig {
   /** models.json `elitea` entry (canonical). */
@@ -52,7 +53,7 @@ export const LOGIN_TIMEOUT_MS = 5 * 60_000;
 const MODEL_LIST_TIMEOUT_MS = 15_000;
 
 export const LOGIN_TIMEOUT_MESSAGE =
-  `Browser sign-in did not complete. If the browser showed "This app is not registered", ${REGISTRATION_HINT}. ` +
+  `Browser sign-in did not complete. If the browser showed "This app is not registered", ${registrationHint()}. ` +
   "Or skip the browser: set ELITEA_API_KEY to a personal access token and run /login elitea again.";
 
 function stripJsonComments(text: string): string {
@@ -190,7 +191,7 @@ interface ExtensionState {
   /** The discovery document the login used, cached across refresh calls. */
   discovery?: Discovery;
   /** In-process last-success model list (offline fallback). */
-  lastModels?: ChatModelConfig[];
+  lastModels?: { origin: string | undefined; models: ChatModelConfig[] };
   /** The last catalogue that was read, so one failed read does not change a model's limits. */
   catalogue?: { origin: string; items: CatalogueItem[] };
 }
@@ -220,6 +221,8 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     const configured = (await readEliteaConfig(getAgentDir())).origin;
     let typed: string | undefined;
     const credentials = await signIn(callbacks, (origin) => { typed = origin; });
+    // The person may be another one. An empty list also keeps Pi's saved one out until the next refresh.
+    state.lastModels = { origin: configured ?? typed, models: [] };
     // Kept only after a sign-in that worked.
     if (configured === undefined && typed !== undefined) await saveOrigin(getAgentDir(), typed);
     return credentials;
@@ -321,7 +324,7 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
       url: url.toString(),
       instructions:
         "Continue in your browser. If the browser is on another machine, paste the final redirect URL here. " +
-        `If the browser says this app is not registered, ${REGISTRATION_HINT}.`,
+        `If the browser says this app is not registered, ${registrationHint()}.`,
     });
 
     // Race the browser callback against a manual paste; either path wins.
@@ -451,15 +454,28 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     return reasoningControl(catalogueRow(state.catalogue?.items ?? [], modelId));
   }
 
+  /** The last list, but only when it was read from the deployment that is configured now. */
+  async function inMemory(): Promise<ChatModelConfig[] | undefined> {
+    if (!state.lastModels) return undefined;
+    return state.lastModels.origin === (await readEliteaConfig(getAgentDir())).origin ? state.lastModels.models : undefined;
+  }
+
+  /** The list Pi saved, but only when it is of the configured deployment: Pi sends the bearer to a model's address. */
+  async function cachedModels(context: RefreshModelsContext): Promise<ProviderModelConfig[]> {
+    const origin = originOf((await readEliteaConfig(getAgentDir())).origin);
+    if (!origin) return [];
+    return (context.stored?.models ?? []).filter((model) => originOf(model.baseUrl) === origin && typeof model.api === "string") as ProviderModelConfig[];
+  }
+
   async function refreshModels(context: RefreshModelsContext): Promise<ProviderModelConfig[]> {
-    if (!context.allowNetwork) {
-      if (state.lastModels && state.lastModels.length > 0) return state.lastModels;
-      throw new Error("No Elitea model list is available offline");
-    }
+    // Pi runs this step after every login and before every network refresh. An error here fails the
+    // login message and stops the refresh, so "nothing cached yet" is an empty list.
+    if (!context.allowNetwork) return await inMemory() ?? await cachedModels(context);
     const baseUrl = await resolveBaseUrl(context.signal);
     if (!baseUrl) {
       // Nothing configured — keep the in-process list or fail closed.
-      if (state.lastModels && state.lastModels.length > 0) return state.lastModels;
+      const last = await inMemory();
+      if (last && last.length > 0) return last;
       throw new Error("No Elitea baseUrl is configured");
     }
     const credential = context.credential;
@@ -485,10 +501,13 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     if (models.length === 0) {
       // An empty list must not clear the previously registered models — keep
       // the last successful list (pi-models-discovery's rule).
-      if (state.lastModels && state.lastModels.length > 0) return state.lastModels;
+      const last = await inMemory();
+      if (last && last.length > 0) return last;
       throw new Error("Model discovery returned no models");
     }
-    state.lastModels = models;
+    state.lastModels = { origin: (await readEliteaConfig(getAgentDir())).origin, models };
+    // For the next start of Pi. The models work without it.
+    await context.publish({ persist: { models: models.map((model) => ({ ...model, provider: "elitea" })) as never, checkedAt: Date.now() } }).catch(() => false);
     return models;
   }
 

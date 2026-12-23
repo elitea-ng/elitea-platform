@@ -52,6 +52,24 @@ const (
 	// KindAuthnThrottled is access.authn_throttled: the sign-in attempt
 	// limiter refused an attempt (E2.1, #2357). Pre-authentication budget.
 	KindAuthnThrottled Kind = "access.authn_throttled"
+	// KindAgentAdminRefused is access.agent_admin_refused: a call of the
+	// administration MCP endpoint, or a token grant for it, was refused to a
+	// person and a client that were both authenticated (ADR-0064 decision
+	// 5). Reason is the severity attribute; EntityKind EntityMCPClient and
+	// EntityID name the client. Authenticated budget.
+	KindAgentAdminRefused Kind = "access.agent_admin_refused"
+	// KindResourceRateLimited is resource.rate_limited: a limit refused a call
+	// of an authenticated person (ADR-0058 decision 1). The administration
+	// step runner raises it when the read limit of a person and client is
+	// reached (ADR-0064 decision 5, "Rate limits"). EntityKind
+	// EntityMCPClient and EntityID name the client, and Reason the limit.
+	KindResourceRateLimited Kind = "resource.rate_limited"
+	// KindAgentAdminClientAuthorized is access.agent_admin_client_authorized:
+	// a person approved an administration MCP client. It is the one kind that
+	// is not a refusal; it takes the same path, because the same request
+	// raises it. Reason is the scope class, the severity attribute; Scopes are
+	// the granted scopes; EntityID names the client.
+	KindAgentAdminClientAuthorized Kind = "access.agent_admin_client_authorized"
 )
 
 // Check is what the signal's consumer must establish, off the request path,
@@ -80,6 +98,10 @@ const (
 // conversation uuid (a chat attachment route names its conversation, so it
 // is checked as the conversation).
 const EntityConversation = "conversation"
+
+// EntityMCPClient is the entity kind of a KindAgentAdminRefused refusal: the
+// registered client id.
+const EntityMCPClient = "mcp_client"
 
 // Refusal is one refused request, as the code that refused it saw it. It
 // holds ids, enumerations and registry names only: never the caller's own
@@ -110,7 +132,8 @@ type Refusal struct {
 	TraceID string
 	// Time is when the refusal was decided; zero means now.
 	Time time.Time
-	// Reason is why a KindCrossTenant or KindAuthnFailed refusal was made
+	// Reason is why a KindCrossTenant, KindAuthnFailed or
+	// KindAgentAdminRefused refusal was made
 	// (the refusing code's closed enumeration, never caller text).
 	Reason string
 	// Check is what the consumer must establish for KindCrossTenant.
@@ -120,6 +143,9 @@ type Refusal struct {
 	// in the signal.
 	EntityKind string
 	EntityID   string
+	// Scopes are the granted scopes of a KindAgentAdminClientAuthorized
+	// (registered names only).
+	Scopes []string
 	// Plane names where an authentication refusal was decided
 	// (KindAuthnFailed, KindAuthnThrottled): a sign-in plane (form, oidc,
 	// saml) or the credential source of the middleware (session_cookie,

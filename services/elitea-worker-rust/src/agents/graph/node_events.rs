@@ -224,6 +224,21 @@ impl PipelineNodeEventSender {
             .map_err(|_| pipeline_node_event_channel_error())
     }
 
+    /// [`Self::send_execution_failure`] for a failure the pipeline's author
+    /// corrects: `detail` (names and sizes, never a state value) follows the
+    /// registered sentence of `code` in the run's terminal.
+    pub(crate) async fn send_authoring_failure(
+        &self,
+        code: &'static str,
+        execution_id: Option<&str>,
+        detail: &str,
+    ) -> adk_rust::Result<()> {
+        if let (false, Some(execution_id)) = (self.fanout_member, execution_id) {
+            crate::protocol::pipeline_detail::note(execution_id, detail);
+        }
+        self.send_execution_failure(code).await
+    }
+
     /// End the run with a registered approved-call stop: the call may already
     /// have started (`RECOVERY_REFUSED_UPSTREAM_CODE`, not repeated), or its
     /// dispatch record could not be written (`DISPATCH_UNRECORDED_CODE`, it never

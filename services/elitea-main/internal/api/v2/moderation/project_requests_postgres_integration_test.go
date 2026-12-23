@@ -332,6 +332,52 @@ func TestProjectRequestRefusesAnEmptyNameOrDescription(t *testing.T) {
 	}
 }
 
+func TestProjectRequestAppliesTheReservedNameRule(t *testing.T) {
+	pool := newProjectRequestPool(t)
+	handler := newProjectRequestHandler(t, pool)
+	const requesterID int64 = 90011
+	const operatorID int64 = 90012
+	seedUser(t, pool, requesterID, "requester-reserved@example.com")
+	seedUser(t, pool, operatorID, "operator-reserved@example.com")
+	requester := projectRequestRouter(handler, auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)})
+	operator := projectRequestRouter(handler, auth.User{ID: fmt.Sprint(operatorID), UserID: fmt.Sprint(operatorID)})
+
+	for _, name := range []string{"project_user_90012", " Project_User_90012 "} {
+		refused := doJSON(t, requester, http.MethodPost, projectRequestCreateURL,
+			map[string]string{"name": name, "description": "Reserved."})
+		if refused.Code != http.StatusBadRequest {
+			t.Errorf("filing %q: status = %d, want 400", name, refused.Code)
+		}
+	}
+
+	// A row filed before the rule existed is refused at approval and stays
+	// pending, so an operator can still reject it.
+	created := doJSON(t, requester, http.MethodPost, projectRequestCreateURL,
+		map[string]string{"name": "Ordinary name", "description": "Filed earlier."})
+	var row struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || created.Code != http.StatusCreated {
+		t.Fatalf("create: status = %d, err = %v, body = %s", created.Code, err, created.Body.String())
+	}
+	const reserved = "project_user_900129"
+	if _, err := pool.Exec(t.Context(), `UPDATE centry.moderation_state SET entity_id = $1 WHERE id = $2`, reserved, row.ID); err != nil {
+		t.Fatal(err)
+	}
+	approval := doJSON(t, operator, http.MethodPut, projectRequestDecideURL, map[string]any{"id": row.ID, "status": "approved"})
+	if approval.Code != http.StatusConflict {
+		t.Fatalf("approve: status = %d, want 409, body = %s", approval.Code, approval.Body.String())
+	}
+	if n := countProjectsNamed(t, pool, reserved); n != 0 {
+		t.Errorf("projects named %q = %d, want none", reserved, n)
+	}
+	rejection := doJSON(t, operator, http.MethodPut, projectRequestDecideURL,
+		map[string]any{"id": row.ID, "status": "rejected", "rejection_comment": "Choose another name."})
+	if rejection.Code != http.StatusOK {
+		t.Fatalf("reject: status = %d, body = %s", rejection.Code, rejection.Body.String())
+	}
+}
+
 /* ── decide: approve ───────────────────────────────────────────────────── */
 
 func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *testing.T) {

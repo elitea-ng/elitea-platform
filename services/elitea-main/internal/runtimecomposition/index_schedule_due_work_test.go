@@ -43,12 +43,6 @@ func TestCurrentIndexScheduleDueWorkDoesNotAcknowledgeIncompleteScan(t *testing.
 		result indexscheduleapp.TickResult
 	}{
 		{
-			name: "partial dependency failure",
-			result: indexscheduleapp.TickResult{
-				Admitted: 1, DependencyErrors: 1,
-			},
-		},
-		{
 			name:   "local overlap",
 			result: indexscheduleapp.TickResult{SkippedOverlap: true},
 		},
@@ -75,6 +69,21 @@ func TestCurrentIndexScheduleDueWorkDoesNotAcknowledgeIncompleteScan(t *testing.
 				t.Fatalf("outcome=%q error=%v", outcome, err)
 			}
 		})
+	}
+}
+
+// #3940: one schedule that keeps failing kept its scan, and every later one,
+// pending. The oldest four were claimed on each tick, so no new scan ran.
+func TestCurrentIndexScheduleDueWorkSettlesAScanWithOneFailingSchedule(t *testing.T) {
+	work, err := newCurrentIndexScheduleDueWork(&currentIndexScheduleScannerStub{
+		result: indexscheduleapp.TickResult{Admitted: 1, DependencyErrors: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := work.Execute(context.Background(), currentIndexScheduledOccurrence(time.Now()))
+	if err != nil || outcome != schedulingapp.OutcomeDurablyAdmitted {
+		t.Fatalf("outcome=%q error=%v", outcome, err)
 	}
 }
 

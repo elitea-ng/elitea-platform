@@ -58,7 +58,7 @@ func insertApplicationToolReference(
 	ctx context.Context, q relationQuerier, schema string,
 	parentVersionID int64, name string,
 	childAppID, childVersionID int64,
-	ownerProjectID int, authorID int,
+	ownerProjectID, authorID int64,
 ) error {
 	settingsJSON, err := json.Marshal(map[string]any{
 		"application_id":         childAppID,
@@ -314,6 +314,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 			FROM %s.applications AS app
 			JOIN %s.application_versions AS version ON version.application_id = app.id
 			WHERE app.id = $1 AND version.id = $2
+			  AND COALESCE(app.meta->>'system', '') = ''
 			FOR SHARE OF version`, repos.SwarmModeSQL("version.meta"), s, s),
 			childAppID, childVersionID).Scan(&childName, &childAuthorID, &childHasSwarm)
 		if err != nil {
@@ -357,7 +358,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 		if err := insertApplicationToolReference(
 			ctx, transaction, s, parentVersionID, childName,
 			childAppNumber, childVersionNumber,
-			ownerProjectID, childAuthorID,
+			int64(ownerProjectID), int64(childAuthorID),
 		); err != nil {
 			slog.ErrorContext(ctx, "application relation: attach failed", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "relation write failed"})

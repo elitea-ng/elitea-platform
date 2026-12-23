@@ -145,7 +145,7 @@ test.describe('Skills version selector', () => {
   });
 
   /* onetest: ELITEA-3290 (#917) — the selected row carries a checkmark and the selected-row styling, which is
-     `AgentPipelineVersionSelector`'s `CheckIcon`. The bare `<MenuItem>` the header used before had neither. */
+     `AgentPipelineVersionSelector`'s `CheckIcon` (a row also draws pins, #3894). The bare `<MenuItem>` the header used before had neither. */
   test('the selected version shows a checkmark and highlight in the open dropdown', async ({ page, request }) => {
     const name = uniqueName('checkmark');
     const skillId = await createSkillViaForm(page, name, 'Base instructions.');
@@ -153,10 +153,10 @@ test.describe('Skills version selector', () => {
       await addNamedVersion(page, skillId, 'draft-v1', 'Draft instructions.');
       const menu = await openVersionMenu(page);
       const selectedOption = menu.getByRole('menuitem', { name: /draft-v1/ });
-      await expect(selectedOption.locator('svg')).toBeVisible();
+      await expect(selectedOption.getByTestId('agent-version-selected-marker')).toBeVisible();
       // The check is on the SELECTED row only — an icon on every row would
       // pass the assertion above while marking nothing.
-      await expect(menu.getByRole('menuitem', { name: 'base', exact: true }).locator('svg')).toHaveCount(0);
+      await expect(menu.getByTestId('agent-version-selected-marker')).toHaveCount(1);
     } finally {
       await deleteSkill(request, skillId);
     }

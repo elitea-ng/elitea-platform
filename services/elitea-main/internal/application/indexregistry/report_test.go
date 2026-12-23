@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -502,5 +503,59 @@ func TestExtractorNotEnabledIsItsOwnNamedGroup(t *testing.T) {
 	want := "extractor_not_enabled|Document extractor not enabled on this deployment|2,unsupported_format|Unsupported format|1"
 	if strings.Join(got, ",") != want {
 		t.Fatalf("not-indexed groups: %v", got)
+	}
+}
+
+// #4238: the summary names the files behind a group, up to five, and a group
+// that several reasons share lists the first distinct names of all of them.
+func TestReportNamesTheFilesBehindEachGroup(t *testing.T) {
+	row := started(t, nil, 1)
+	next, _, mismatch, err := applyResult(row, resultFor(1, okSummary(func(s *outputapp.IndexIngestSummary) {
+		s.Status = outputapp.IndexIngestStatusPartlyIndexed
+		s.TerminalState = outputapp.IndexIngestTerminalPartlyIndexed
+		s.IndexedDocuments = 1
+		s.IndexedChunks = 1
+		s.SkippedJSON = `{"fetch_failed":3,"unreadable":4,"unsupported_type":1}`
+		s.SkippedNamesJSON = outputapp.NewIndexSkippedNames(map[string][]string{
+			"unsupported_type": {"qa5-broken.bin"},
+			"unreadable":       {"a.png", "b.png", "c.png", "d.png"},
+			"fetch_failed":     {"b.png", "e.png", "f.png"},
+		}, map[string]uint64{"fetch_failed": 3, "unreadable": 4, "unsupported_type": 1})
+		s.TotalsPresent = true
+		s.TotalDocuments = 1
+		s.TotalChunks = 1
+	})))
+	if err != nil || mismatch != nil {
+		t.Fatalf("apply: %v %v", err, mismatch)
+	}
+	report := reportOf(t, next)
+	notIndexed := report.Categories[2].Groups
+	if len(notIndexed) != 1 || !slices.Equal(notIndexed[0].Items, []string{"qa5-broken.bin"}) {
+		t.Fatalf("not indexed groups: %+v", notIndexed)
+	}
+	failed := report.Categories[3].Groups
+	if len(failed) != 1 || failed[0].Count != 7 {
+		t.Fatalf("failed groups: %+v", failed)
+	}
+	// Five of the seven, fetch_failed first, then unreadable, with the repeated name once.
+	if !slices.Equal(failed[0].Items, []string{"b.png", "e.png", "f.png", "a.png", "c.png"}) {
+		t.Errorf("shared group items = %v", failed[0].Items)
+	}
+	// The history list form carries them too, so a row opens with its names.
+	slim := report.Slim()
+	encoded, err := json.Marshal(slim)
+	if err != nil || !strings.Contains(string(encoded), `"items":["qa5-broken.bin"]`) {
+		t.Errorf("slim report lost the names: %s %v", encoded, err)
+	}
+}
+
+func TestReportWithoutNamesKeepsEmptyItems(t *testing.T) {
+	report := reportOf(t, rustRunRow(t))
+	for _, category := range report.Categories {
+		for _, group := range category.Groups {
+			if group.Items == nil || len(group.Items) != 0 {
+				t.Errorf("%s/%s items = %#v, want an empty list", category.Kind, group.Reason, group.Items)
+			}
+		}
 	}
 }

@@ -14,5 +14,6 @@ export {
   useConversationModelSkills,
   useConversationSkillMutations,
   useConversationSkills,
+  usePinToNewConversation,
   useSetConversationModelSkills,
 } from './model/useConversationSkills';

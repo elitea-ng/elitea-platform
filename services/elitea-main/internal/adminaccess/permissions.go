@@ -53,8 +53,16 @@ const (
 	AgentIdentityMandatesManage  = "models.agent_identity.mandates.manage"
 	AgentIdentityMandatesApprove = "models.agent_identity.mandates.approve"
 	AgentIdentityExternalManage  = "models.agent_identity.external.manage"
-	SafetySuspend                = "safety.suspend"
-	ToolkitCatalogueTypeManage   = "toolkit_catalogue.type.manage"
+	// CredentialGovernanceModeManage and CredentialGovernanceModeApprove are
+	// the two central permissions of the credential governance runtime mode
+	// (ADR-0039 Amendment 2, A2.7; shared 0404): propose and cancel a change
+	// of the mode, and confirm or decline it. No project role carries them,
+	// and they are separate from the agent identity pair above, so an agent
+	// identity administrator does not thereby control the mode.
+	CredentialGovernanceModeManage  = "models.credential_governance.mode.manage"
+	CredentialGovernanceModeApprove = "models.credential_governance.mode.approve"
+	SafetySuspend                   = "safety.suspend"
+	ToolkitCatalogueTypeManage      = "toolkit_catalogue.type.manage"
 	// AgentsGovernanceView and AgentsGovernanceManage are the agent
 	// governance pair of ADR-0059 decision 2 (story R0.15, shared 0279): the
 	// agent registry, the delegation review, the worker egress hosts and the
@@ -246,6 +254,8 @@ func tableRows() []Permission {
 		row(AgentIdentityMandatesManage, AreaAgentsGovernance, ClassWrite),
 		row(AgentIdentityMandatesApprove, AreaAgentsGovernance, ClassApprove),
 		row(AgentIdentityExternalManage, AreaAgentsGovernance, ClassWrite),
+		row(CredentialGovernanceModeManage, AreaAgentsGovernance, ClassWrite),
+		row(CredentialGovernanceModeApprove, AreaAgentsGovernance, ClassApprove),
 		row(SafetySuspend, AreaAgentsGovernance, ClassWrite),
 		row(ToolkitCatalogueTypeManage, AreaAgentsGovernance, ClassWrite),
 

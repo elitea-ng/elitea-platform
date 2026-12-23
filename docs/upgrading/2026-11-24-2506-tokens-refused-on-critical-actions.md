@@ -42,6 +42,7 @@ does not match the registry.
 |---|---|---|---|---|
 | `POST` | `/api/v2/admin/access/legacy_permissions/{role}/replace` |  | refused | yes |
 | `POST` | `/api/v2/admin/auth_users/{mode}` | `set_admin_role` | refused | yes |
+| `POST` | `/api/v2/admin/credential_governance/changes/{id}:confirm` |  | refused |  |
 | `POST` | `/api/v2/admin/gateway/governance` | `guardrail` | refused |  |
 | `DELETE` | `/api/v2/admin/gateway/governance/{id}` | `guardrail` | refused |  |
 | `PUT` | `/api/v2/admin/gateway/governance/{id}` | `guardrail` | refused |  |

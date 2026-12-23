@@ -167,10 +167,13 @@ impl KubernetesRuntime {
                 .await?;
             Ok(())
         };
-        tokio::time::timeout(Duration::from_mins(1), operation)
-            .await
-            .map_err(|_| failure(ControlError::Timeout))?
-            .map_err(failure)
+        tokio::time::timeout(
+            self.policy.startup_timeout(Duration::from_mins(1)),
+            operation,
+        )
+        .await
+        .map_err(|_| failure(ControlError::Timeout))?
+        .map_err(failure)
     }
 
     async fn prepare_repository(
@@ -410,8 +413,16 @@ impl CodeJobRuntime for KubernetesRuntime {
                 .create_skill_script(&self.policy, &identity, spec)
                 .await?;
             let uid = pod.metadata.uid.clone().ok_or(ControlError::Identity)?;
+            let startup_timeout = self.policy.startup_timeout(Duration::from_mins(1));
             self.client
-                .hydrate_skill_script(&identity, &uid, skill_tar, input_tar, wheels_tar)
+                .hydrate_skill_script(
+                    &identity,
+                    &uid,
+                    skill_tar,
+                    input_tar,
+                    wheels_tar,
+                    startup_timeout,
+                )
                 .await?;
             loop {
                 if pod
@@ -451,10 +462,13 @@ impl CodeJobRuntime for KubernetesRuntime {
                 .await?;
             Ok(())
         };
-        tokio::time::timeout(Duration::from_mins(2), operation)
-            .await
-            .map_err(|_| failure(ControlError::Timeout))?
-            .map_err(failure)
+        tokio::time::timeout(
+            self.policy.startup_timeout(Duration::from_mins(2)),
+            operation,
+        )
+        .await
+        .map_err(|_| failure(ControlError::Timeout))?
+        .map_err(failure)
     }
     async fn export_skill_outputs(&self, job: &CodeJobIdentity) -> Result<Vec<u8>, SandboxError> {
         let (identity, uid) = self.bound(job).map_err(failure)?;
@@ -565,7 +579,7 @@ impl CodeJobRuntime for KubernetesRuntime {
                     .await?
                     .ok_or(ControlError::Identity)?;
                 let value = serde_json::to_value(&pod).map_err(|_| ControlError::Identity)?;
-                super::workspace::validate(&value, &identity, &self.policy.image, root)?;
+                super::workspace::validate(&value, &identity, &self.policy, root)?;
                 if !super::workspace::helper_completed(&value) {
                     return Err(ControlError::Identity);
                 }
@@ -600,10 +614,13 @@ impl CodeJobRuntime for KubernetesRuntime {
                 .await?;
             Ok(())
         };
-        tokio::time::timeout(Duration::from_mins(1), operation)
-            .await
-            .map_err(|_| failure(ControlError::Timeout))?
-            .map_err(failure)
+        tokio::time::timeout(
+            self.policy.startup_timeout(Duration::from_mins(1)),
+            operation,
+        )
+        .await
+        .map_err(|_| failure(ControlError::Timeout))?
+        .map_err(failure)
     }
     async fn workspace_volume_identity(
         &self,
@@ -620,7 +637,7 @@ impl CodeJobRuntime for KubernetesRuntime {
         super::workspace::validate(
             &serde_json::to_value(&pod).map_err(|_| failure(ControlError::Identity))?,
             &identity,
-            &self.policy.image,
+            &self.policy,
             root,
         )
         .map_err(|_| failure(ControlError::Identity))?;
@@ -659,7 +676,7 @@ impl CodeJobRuntime for KubernetesRuntime {
             super::workspace::validate(
                 &serde_json::to_value(&pod).map_err(|_| failure(ControlError::Identity))?,
                 &identity,
-                &self.policy.image,
+                &self.policy,
                 &receipt.manifest_sha256,
             )
             .map_err(|_| failure(ControlError::Identity))?;
@@ -912,6 +929,12 @@ mod tests {
                     "sandbox".into(),
                     "true".into(),
                 )]),
+                tolerations: Vec::new(),
+                image_pull_policy: crate::sandbox::kubernetes::ImagePullPolicy::default(),
+                image_pull_secrets: Vec::new(),
+                startup_timeout_seconds: None,
+                allow_empty_node_selector: false,
+                expanded_harvester_resources: false,
                 memory_bytes: 512 * 1024 * 1024,
                 workspace_bytes: 256 * 1024 * 1024,
                 cpu_millis: 1000,

@@ -38,6 +38,9 @@ const DEVICES = [
     revoked_at: null,
     revoke_reason: null,
     current: false,
+    resource: null,
+    default_project_id: null,
+    default_project_name: null,
     user_id: 12,
     email: 'cy@example.com',
   },
@@ -53,6 +56,9 @@ const DEVICES = [
     revoked_at: '2026-08-03T10:00:00Z',
     revoke_reason: 'client_disabled',
     current: false,
+    resource: null,
+    default_project_id: null,
+    default_project_name: null,
     user_id: 12,
     email: 'cy@example.com',
   },
@@ -128,6 +134,35 @@ describe('Admin › Users → Devices', () => {
 
     await user.click(within(confirm).getByTestId('native-device-revoke-confirm'));
     await waitFor(() => expect(revoked).toEqual([DEVICES[0]!.id]));
+  });
+  it('names the endpoint and the project of a coding sign-in, and the project only when the server named it', async () => {
+    const model = {
+      ...DEVICES[0]!,
+      id: '6f1c2b1e-0000-4000-8000-000000000003',
+      device_name: 'Agent on macOS',
+      resource: 'https://elitea.example.test/llm',
+      default_project_id: 7,
+      default_project_name: 'Team Alpha',
+    };
+    const unnamed = { ...model, id: '6f1c2b1e-0000-4000-8000-000000000004', device_name: 'Agent on Linux', default_project_name: null };
+    server.use(
+      http.get('*/admin/native_devices/administration', ({ request }) => {
+        const rows = new URL(request.url).searchParams.get('state') === 'revoked' ? [] : [DEVICES[0]!, model, unnamed];
+        return HttpResponse.json({ rows, total: rows.length });
+      }),
+    );
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminUsers />);
+    await screen.findByText('Cy Client');
+    await user.click(screen.getByTestId('admin-user-devices-12'));
+    const drawer = await screen.findByTestId('admin-user-devices-drawer');
+
+    const named = await within(drawer).findByTestId(`native-device-row-${model.id}`);
+    expect(within(named).getByText('Model endpoint')).toBeVisible();
+    expect(within(named).getByText('Bills Team Alpha')).toBeVisible();
+    const other = within(drawer).getByTestId(`native-device-row-${unnamed.id}`);
+    expect(within(other).getByText('Bills project 7')).toBeVisible();
+    expect(within(other).queryByText(/Team Alpha/)).not.toBeInTheDocument();
   });
   // Regression: a failed revoke showed the server's machine word.
   it('reports a failed revoke in words, not the server code', async () => {

@@ -163,7 +163,10 @@ export function createSocketClient(cfg: SocketClientConfig): SocketClient {
     // boolean — matches the old app's own `!!socket?.emit(...)` coercion
     // (hooks/useSocket.jsx:42): "emitted" means "a socket existed to write
     // to", not a delivery acknowledgement.
-    socket.emit(event, payload);
+    // String(event) for the reason given at `on()` below: TypeScript 7.1 no
+    // longer resolves socket.io-client's `Parameters<DefaultEventsMap[E]>` for
+    // the unresolved generic `E`.
+    socket.emit(String(event), payload);
     return true;
   }
 

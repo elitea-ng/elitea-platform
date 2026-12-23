@@ -1,0 +1,196 @@
+# The grouped read catalogue of the administration MCP endpoint (ADR-0064
+# decision 3). It is the one committed list of reads an agent may make: a tool
+# is a group of views, a view is ONE reviewed GET route.
+#
+# A route that is not here cannot be reached. A view that leaves out
+# `personal_data`, names a permission that is not in the registry, or has no
+# generated schema stops the build (reads.Load).
+#
+# Each view's output schema is generated from the 200 response of its
+# `operation` in services/elitea-main/api/openapi/v2.yaml into
+# admin_mcp_reads_schemas.json. To regenerate after the contract changes:
+#
+#   UPDATE_GOLDEN=1 go test ./internal/agenticadmin/reads -run TestGeneratedSchemasAreCurrent
+#
+# What this file never lists, and a test proves from the route list of the
+# administration surface: secrets and sealed credentials, streams, exports,
+# the gateway request log, re-identification, evidence references, and any
+# route whose action entry is `token: never` or `elevation: deny`.
+#
+# Areas not listed yet: projects, agents_governance, platform, and the
+# gateway routes (providers, models, usage, governance). Those routes are not
+# in the contract yet, so they have no schema to generate.
+version: 1
+tools:
+  - name: read_users
+    area: people_access
+    title: Read users
+    summary: Reads the people of this deployment, their administration modes and their signed-in devices.
+    views:
+      - name: accounts
+        summary: A page of user accounts, with the administration roles of each.
+        route: /api/v2/admin/auth_users/{mode}
+        operation: listAdminAuthUsers
+        permission: admin.auth.users
+        personal_data: true
+        path: { mode: administration }
+        arguments:
+          - { name: search, in: query, type: string, max_length: 100, summary: Part of a name. }
+        paging: { style: offset, limit: limit, offset: offset, max: 100, items: rows, total: total }
+      - name: mode_roles
+        summary: The users that hold a role in an administration mode.
+        route: /api/v2/admin/modes/administration
+        operation: listUserModeRoles
+        permission: modes.users
+        personal_data: true
+        paging: { style: none }
+      - name: devices
+        summary: The signed-in devices and agent sessions of the people.
+        route: /api/v2/admin/native_devices/administration
+        operation: listNativeDevicesAdministration
+        permission: admin.auth.users
+        personal_data: true
+        arguments:
+          - { name: user_id, in: query, type: integer, summary: One person's id. }
+          - { name: client_id, in: query, type: string, max_length: 128, pattern: '^[A-Za-z0-9_.:-]{1,128}$', summary: One client id. }
+        paging: { style: offset, limit: limit, offset: offset, max: 100, items: rows, total: total }
+
+  - name: read_access
+    area: people_access
+    title: Read access
+    summary: Reads who holds administration roles, what each role opens, the access posture and the history of role changes.
+    views:
+      - name: administrators
+        summary: The people who hold an administration role, with their roles.
+        route: /api/v2/admin/access/roles
+        operation: listAdministrationRoleHolders
+        permission: access.roles.view
+        personal_data: true
+        paging: { style: none }
+      - name: role_definitions
+        summary: What each administration role can do, by area, and whether the caller may hand it out.
+        route: /api/v2/admin/access/role-definitions
+        operation: getAccessRoleDefinitions
+        permission: access.roles.view
+        personal_data: false
+        paging: { style: none }
+      - name: role_comparison
+        summary: Two administration roles side by side.
+        route: /api/v2/admin/access/role-definitions/compare
+        operation: compareAccessRoleDefinitions
+        permission: access.roles.view
+        personal_data: false
+        arguments:
+          - { name: role_a, in: query, as: a, type: string, required: true, max_length: 64, pattern: '^[A-Za-z0-9_.-]{1,64}$', summary: A role name. }
+          - { name: role_b, in: query, as: b, type: string, required: true, max_length: 64, pattern: '^[A-Za-z0-9_.-]{1,64}$', summary: A role name. }
+        paging: { style: none }
+      - name: posture
+        summary: The access posture checks and their state.
+        route: /api/v2/admin/access/posture
+        operation: getAccessPosture
+        permission: access.roles.view
+        personal_data: true
+        omit: [credentials]
+        paging: { style: none }
+      - name: role_suggestion
+        summary: Which narrow roles would cover one person's recent actions.
+        route: /api/v2/admin/access/roles/{user_id}/suggestion
+        operation: getAdministratorRoleSuggestion
+        permission: access.roles.view
+        personal_data: true
+        arguments:
+          - { name: user_id, in: path, type: integer, required: true, summary: The person's id. }
+        paging: { style: none }
+      - name: history
+        summary: Role changes, elevations and central overrides, newest first.
+        route: /api/v2/admin/access/history
+        operation: listAdministrationRoleHistory
+        permission: access.roles.view
+        personal_data: true
+        arguments:
+          - { name: user_id, in: query, type: integer, summary: One person's id. }
+          - { name: role, in: query, type: string, max_length: 64, pattern: '^[A-Za-z0-9_.-]{1,64}$', summary: One role name. }
+        omit: [credential_kind]
+        paging: { style: cursor, limit: limit, cursor: cursor, max: 100, items: rows, next: next_cursor }
+
+  - name: read_budgets
+    area: models_spend
+    title: Read budgets
+    summary: Reads the spending budgets of projects.
+    views:
+      - name: project_budgets
+        summary: A page of the budgets of projects, with their spend.
+        route: /api/v2/elitea_core/project_budgets/administration
+        operation: listProjectBudgets
+        permission: models.admin.project_budgets.view
+        personal_data: true
+        arguments:
+          - { name: search, in: query, type: string, max_length: 100, summary: Part of a project name. }
+        paging: { style: offset, limit: limit, offset: offset, max: 100, items: rows, total: total }
+
+  - name: read_security
+    area: security
+    title: Read security
+    summary: Reads the audit trail and the security signals.
+    views:
+      - name: audit_event_types
+        summary: The event types the audit trail knows.
+        route: /api/v2/admin/audit/event_types
+        operation: listAuditEventTypes
+        permission: models.admin.audit_trail.view
+        personal_data: false
+        paging: { style: none }
+      - name: audit_trail
+        summary: A page of audit records, newest first.
+        route: /api/v2/elitea_core/audit/{mode}
+        operation: listAuditSpans
+        permission: models.admin.audit_trail.view
+        personal_data: true
+        path: { mode: administration }
+        arguments:
+          - { name: user_id, in: query, type: integer, summary: One person's id. }
+          - { name: project_id, in: query, type: integer, summary: One project's id. }
+          - { name: is_error, in: query, type: boolean, summary: Only failed requests. }
+          - { name: date_from, in: query, type: string, max_length: 40, pattern: '^[0-9T:.+Z-]{8,40}$', summary: Start of the period (ISO date and time). }
+          - { name: date_to, in: query, type: string, max_length: 40, pattern: '^[0-9T:.+Z-]{8,40}$', summary: End of the period (ISO date and time). }
+        paging: { style: offset, limit: limit, offset: offset, max: 100, items: rows, total: total }
+      - name: signals
+        summary: A page of security signals, newest first.
+        route: /api/v2/admin/security_signals
+        operation: listSecuritySignals
+        permission: security.signals.view
+        personal_data: true
+        arguments:
+          - { name: category, in: query, type: string, max_length: 64, pattern: '^[A-Za-z0-9_.-]{1,64}$', summary: One signal category. }
+          - { name: type, in: query, type: string, max_length: 96, pattern: '^[A-Za-z0-9_.-]{1,96}$', summary: One signal type. }
+          - { name: triage_state, in: query, type: string, max_length: 24, pattern: '^[a-z_]{1,24}$', summary: One triage state. }
+          - { name: since, in: query, type: string, max_length: 40, pattern: '^[0-9T:.+Z-]{8,40}$', summary: Start of the period (ISO date and time). }
+          - { name: until, in: query, type: string, max_length: 40, pattern: '^[0-9T:.+Z-]{8,40}$', summary: End of the period (ISO date and time). }
+        paging: { style: cursor, limit: limit, cursor: cursor, max: 100, items: signals, next: next_cursor }
+      - name: signal
+        summary: One security signal.
+        route: /api/v2/admin/security_signals/{signal_id}
+        operation: getSecuritySignal
+        permission: security.signals.view
+        personal_data: true
+        omit: [evidence]
+        arguments:
+          - { name: signal_id, in: path, type: string, required: true, max_length: 64, pattern: '^[A-Za-z0-9_-]{1,64}$', summary: The signal id. }
+        paging: { style: none }
+      - name: signal_aggregates
+        summary: Counts of security signals over time.
+        route: /api/v2/admin/security_signals/aggregates
+        operation: getSecuritySignalAggregates
+        permission: security.signals.view
+        personal_data: false
+        arguments:
+          - { name: since, in: query, type: string, max_length: 40, pattern: '^[0-9T:.+Z-]{8,40}$', summary: Start of the period (ISO date and time). }
+          - { name: until, in: query, type: string, max_length: 40, pattern: '^[0-9T:.+Z-]{8,40}$', summary: End of the period (ISO date and time). }
+        paging: { style: none }
+      - name: signals_posture
+        summary: The posture of the security signal pipeline.
+        route: /api/v2/admin/security_signals/posture
+        operation: getSecuritySignalPosture
+        permission: security.signals.view
+        personal_data: false
+        paging: { style: none }

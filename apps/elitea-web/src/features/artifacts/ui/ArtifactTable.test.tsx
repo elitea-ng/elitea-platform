@@ -198,6 +198,18 @@ describe('ArtifactTable', () => {
     expect(screen.getByText('1 - 3 of 3')).toBeInTheDocument();
   });
 
+  /* #4075: a search with no match is not an empty bucket. */
+  it('keeps the table header and says that no file matches the search', async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await user.type(screen.getByPlaceholderText('Search'), 'zzz-nothing');
+
+    expect(screen.getByRole('status')).toHaveTextContent('No files match your search.');
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.queryByText('No files in this bucket')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('artifact-table-empty')).not.toBeInTheDocument();
+  });
+
   it('renders loading, error, breadcrumbs, and empty states', async () => {
     const user = userEvent.setup();
     const props = renderTable({

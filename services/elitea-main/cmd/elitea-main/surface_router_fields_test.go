@@ -53,6 +53,8 @@ var surfaceRouterUnsetFields = map[string]string{
 	"SealedSignIn": "the sealed break-glass sign-in page (ADR-0059 R2.7b): a public page under /auth, outside " +
 		"the authentication middleware, that makes no administration decision",
 	"MCPInternalOBO": reasonMCP,
+	"ProjectImageModels": "the image model a project holds, read by the runtime capabilities answer after its default-mode " +
+		"project gate admitted the caller (issue 4233); a read of the catalogue, no administration decision",
 	"GovernedProviderToolkits": "the provider bridge's governed toolkit reads (#4015, ADR-0039 A1.6): bound, never " +
 		"mounted on the router, served only to InternalToolService's in-process calls for a run token, gated in the " +
 		"default mode against {projectID}; no administration decision",
@@ -68,6 +70,9 @@ var surfaceRouterUnsetFields = map[string]string{
 		"the page (adminui resolvePermissions), never a decision, and every route the SPA calls resolves again",
 	"AgentAssertionWellKnown": "the public well-known document of the native agent assertion issuer; " +
 		"no permission decision",
+	"AgentMonitoring": "the project's watched agents and their consent (ADR-0040 Amendment 1, issue 4129): project " +
+		"routes that mount behind default-mode project gates (monitoring.read, .manage, .consent), no " +
+		"administration decision; the platform switch is an ordinary Configuration section",
 	"AgentHeartbeatMandates": "the mandate check of the project heartbeat routes, which mount without it " +
 		"behind their default-mode gates",
 	"PostureInitialGlobalAdmins": "the configured bootstrap list one access posture check reads; the " +
@@ -99,6 +104,7 @@ var surfaceRouterUnsetFields = map[string]string{
 	"LegacyVectorDatabases":   reasonProjectDeletion,
 	"MemoryData":              reasonProjectDeletion,
 	"ProjectVectorData":       reasonProjectDeletion,
+	"WorkspaceStore":          reasonProjectDeletion,
 	"OnProjectProvisioner":    "a callback that starts the deletion reconciler with the provisioner; no route",
 	"OnToolkitCleanupJournal": "a callback that starts the toolkit deletion reconciler; no route",
 	"ProjectCleanupContext":   "the lifetime of the deletion reconcilers; no route",

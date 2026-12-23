@@ -63,7 +63,7 @@ installCodeMirrorTestPolyfills();
 
 const globals = globalThis as unknown as Record<string, unknown>;
 
-/** Same fixture shape `lib/isPublicPipelinesProject.test.ts` already establishes for this exact config surface. */
+/** Same fixture shape the shared hook's tests establish for this exact config surface. */
 function setPublicProjectId(publicProjectId: string): void {
   globals['elitea_ui_config'] = {
     vite_server_url: 'https://elitea.example',
@@ -697,7 +697,7 @@ describe('talking to the pipeline', () => {
       expect(participantBodies).toHaveLength(1);
     });
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/chat/7');
+      expect(router.state.location.pathname).toBe('/9/chat/7');
     });
     const captured = participantBodies[0] as {
       conversationId: string;

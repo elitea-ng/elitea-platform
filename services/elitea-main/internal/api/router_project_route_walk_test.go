@@ -85,6 +85,11 @@ var projectRouteAllowlist = map[string]string{
 	"GET /api/v2/agent_media/{projectID}/{file}":  "agent avatar media fetched by a browser <img>/<video>, which carries no credential; public by design, same as /icons. Content-addressed display artwork that passed the avatar validator",
 	"HEAD /api/v2/agent_media/{projectID}/{file}": "the HEAD of the agent avatar media route above",
 
+	// Discovery, read before a client holds a token (RFC 9728). The document is
+	// built from the path and the configuration alone, never from the project,
+	// so a project that does not exist answers exactly like one that does.
+	"GET /.well-known/oauth-protected-resource/app/{projectID}/mcp": "RFC 9728 metadata of the project MCP server; public by design, no project data and no project lookup",
+
 	// Inbound pipeline triggers, authenticated by the secret in the request.
 	"POST /api/v2/pipeline_trigger/{projectID}/{tokenID}":            "inbound trigger mounted above the session auth group; its credential is the per-pipeline secret, checked by the handler against the named project",
 	"POST /api/v2/pipeline_trigger/{projectID}/{tokenID}/{provider}": "inbound provider trigger, same credential as above",

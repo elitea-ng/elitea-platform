@@ -1,8 +1,9 @@
 /**
- * The slice's public API: ONE component.
+ * The slice's public API: TWO components, one for each place that mounts it.
  *
- * `EvaluationPanel` is the whole of what the agent editor mounts, and every
- * other symbol in this slice is reached through it. An earlier draft of this
+ * `EvaluationPanel` is the whole of what the agent editor mounts, and
+ * `RunAnalyticsView` the whole of a run's Analytics page (issue 4144). Every
+ * other symbol in this slice is reached through them. An earlier draft of this
  * barrel re-exported the library view, the editor dialog, five form helpers,
  * the dimension hooks and every run hook — 25 symbols for one consumer.
  *
@@ -14,3 +15,4 @@
  * quietly.
  */
 export { EvaluationPanel } from './ui/EvaluationPanel';
+export { RunAnalyticsView } from './ui/RunAnalyticsView';

@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
@@ -245,12 +246,24 @@ type AdmissionService struct {
 	retired RetiredAgents
 	// governed freezes governed credential references (WithGovernedCredentials).
 	governed *GovernedCredentials
+	// modes resolves the runtime mode of each admission
+	// (WithCredentialModes); nil keeps the flag-on behaviour of before the
+	// mode existed, which is Enforce.
+	modes *credentialModes
+	// auditOnly records what Enforce would refuse while the mode is Audit
+	// only (WithAuditOnlyEvaluator).
+	auditOnly AuditOnlyEvaluator
 	// preamble freezes the platform preamble into the input
 	// (WithPlatformPreamble, ADR-0043 decision 3).
 	preamble PlatformPreambleSource
 	// toolSettings freezes the tool envelope under the platform's agents
 	// ceilings into the input (WithToolEnvelope, ADR-0050 decision 3).
 	toolSettings AgentToolSettingsSource
+	// imageModels names a project's own image model for a run that has the
+	// image_generation tool on (WithImageGenerationModel, issue 4233);
+	// deploymentImageModel is the deployment's, which wins when set.
+	imageModels          ProjectImageModelSource
+	deploymentImageModel string
 }
 
 func NewAdmissionService(
@@ -305,7 +318,12 @@ func (s *AdmissionService) Submit(
 		}
 		// Before the bundle is built: the frozen references are part of the
 		// request entry, so the bundle digest covers them (#1119).
-		input, freeze, err := s.governed.Freeze(ctx, request)
+		//
+		// The mode is resolved here, once (ADR-0039 Amendment 2): the freeze,
+		// the pin and the security context of this admission all follow it.
+		resolution := s.resolveCredentialMode(ctx, request)
+		ctx = profile.WithResolution(ctx, resolution)
+		input, freeze, err := s.freezeForMode(ctx, request, resolution)
 		if err != nil {
 			return executionapp.AdmissionOutcome{}, err
 		}
@@ -320,6 +338,11 @@ func (s *AdmissionService) Submit(
 	}
 	request.Input = stamped
 	stamped, err = s.stampToolEnvelope(ctx, request.CapabilityID, request.Input)
+	if err != nil {
+		return executionapp.AdmissionOutcome{}, err
+	}
+	request.Input = stamped
+	stamped, err = s.stampImageGenerationModel(ctx, request.Identity.ResourceProjectID, request.Input)
 	if err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}
@@ -553,7 +576,7 @@ func agentRequestDigest(request SubmitRequest, content []byte) runtimedomain.Dig
 		[]byte(request.SIOEvent),
 		content,
 	}
-	material := make([]byte, 0, len(content)+512)
+	material := make([]byte, 0, len(content))
 	material = append(material, agentRequestDigestDomain...)
 	for _, value := range values {
 		var length [8]byte

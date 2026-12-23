@@ -159,7 +159,7 @@ impl KubernetesClient {
         }
         if let Some(root) = repository {
             let value = serde_json::to_value(&created).map_err(|_| ControlError::Identity)?;
-            super::workspace::validate(&value, identity, &policy.image, root)?;
+            super::workspace::validate(&value, identity, policy, root)?;
         }
         Ok(created)
     }
@@ -346,6 +346,7 @@ impl KubernetesClient {
         skill_tar: &[u8],
         input_tar: &[u8],
         wheels_tar: Option<&[u8]>,
+        startup_timeout: Duration,
     ) -> Result<(), ControlError> {
         let operation = async {
             loop {
@@ -396,7 +397,7 @@ impl KubernetesClient {
             .await?;
             Ok(())
         };
-        tokio::time::timeout(Duration::from_mins(1), operation)
+        tokio::time::timeout(startup_timeout, operation)
             .await
             .map_err(|_| ControlError::Timeout)?
     }
@@ -1597,6 +1598,12 @@ mod tests {
                     "sandbox".into(),
                     "true".into(),
                 )]),
+                tolerations: Vec::new(),
+                image_pull_policy: crate::sandbox::kubernetes::ImagePullPolicy::default(),
+                image_pull_secrets: Vec::new(),
+                startup_timeout_seconds: None,
+                allow_empty_node_selector: false,
+                expanded_harvester_resources: false,
                 memory_bytes: 512 * 1024 * 1024,
                 workspace_bytes: 256 * 1024 * 1024,
                 cpu_millis: 1000,
@@ -1683,6 +1690,12 @@ mod tests {
             image,
             runtime_class: "gvisor".into(),
             node_selector: std::collections::BTreeMap::from([("sandbox".into(), "true".into())]),
+            tolerations: Vec::new(),
+            image_pull_policy: crate::sandbox::kubernetes::ImagePullPolicy::default(),
+            image_pull_secrets: Vec::new(),
+            startup_timeout_seconds: None,
+            allow_empty_node_selector: false,
+            expanded_harvester_resources: false,
             memory_bytes: 512 * 1024 * 1024,
             workspace_bytes: 256 * 1024 * 1024,
             cpu_millis: 1000,

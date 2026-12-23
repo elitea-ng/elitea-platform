@@ -24,11 +24,21 @@ const standaloneClient = new QueryClient({ defaultOptions: { queries: { retry: f
  * internal tool the worker could not run answered as if nothing had
  * happened. This hook is what both surfaces now read instead.
  */
-export function useRuntimeCapabilities(): RuntimeCapabilities | undefined {
+export function useRuntimeCapabilities(projectId?: string | number): RuntimeCapabilities | undefined {
   // The app always mounts a provider; a surface rendered on its own (the
   // pipeline add-node menu in a unit test) reads through this private client
   // instead of throwing.
-  const query = useGetRuntimeCapabilities(undefined, useContext(QueryClientContext) ?? standaloneClient);
+  //
+  // Client contract 1.147: with a project the answer is about that project of the caller (an image model the
+  // project holds itself turns image generation on). A project that is not a positive whole number is no project.
+  const project = Number(projectId);
+  const params = Number.isSafeInteger(project) && project >= 1 ? { project_id: project } : undefined;
+  const client = useContext(QueryClientContext) ?? standaloneClient;
+  const projectQuery = useGetRuntimeCapabilities(params, { query: { enabled: params !== undefined } }, client);
+  // A member whose role cannot read the project's configuration is refused the project's answer; they still get the
+  // deployment's, so no tool flag falls back to its default because the project asked.
+  const deploymentQuery = useGetRuntimeCapabilities(undefined, { query: { enabled: params === undefined || projectQuery.isError } }, client);
+  const query = params !== undefined && !projectQuery.isError ? projectQuery : deploymentQuery;
   // Same unwrap contract useIsMcpVisible.ts documents: `eliteaFetch` throws
   // rather than resolving with the error-envelope variant `.data.data`'s
   // declared type still carries, so the cast below is never reached on the

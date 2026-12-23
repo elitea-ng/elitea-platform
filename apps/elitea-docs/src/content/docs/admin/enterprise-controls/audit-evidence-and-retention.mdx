@@ -24,7 +24,7 @@ Every agent run now produces a **step record** for each thing it did, in order. 
 | `error` | The failure a run ends on | Error code |
 | `output` | Final answer | Size, and the retrieval steps and document ids the answer cites |
 
-Every record also carries the run id, its position (`seq`), the agent and its **release** and **definition digest** (see [Agent lifecycle](/admin/enterprise-controls/agent-lifecycle)), the actor (`user:<id>`, or `agent:<binding>` for a governed agent), the pipeline node, and the start and end times.
+Every record also carries the run id, its position (`seq`), the agent and its **release** and **definition digest** (see [Agent lifecycle](/admin/enterprise-controls/agent-lifecycle)), the actor (`user:<id>`, or `agent:<binding>` for a governed agent), the pipeline node, and the start and end times. A `model_call` starts when its request is sent to the model. Records from before the release of December 2026 that adds the billed cost of evaluation runs start at the first part of the answer instead, so their duration is shorter: do not compare the two.
 
 **Citations.** An output step cites a retrieval step when the answer contains one of that retrieval's document ids or sources verbatim (four characters or more). This is a textual match: it shows which retrieved sources the answer names, not which ones the model relied on.
 
@@ -847,6 +847,8 @@ A **detection-weakening change** is any change after which the platform detects,
 | `markdown_images_widened` | The [markdown image host list](/admin/enterprise-controls/content-controls#markdown-image-hosts) is switched to `open`, or a host is added to it in `allowlist` mode | Yes |
 | `project_sinks_disabled` | The Security Signals key `project_sinks_enabled` is turned off, which stops delivery to every [project export sink](/admin/audit-trail#project-export-sinks) | Yes |
 | `agentic_admin_widened` | An access-widening change of agentic administration (ADR-0064): a setting of the [Agentic Administration section](/admin/agentic-administration) turned on, or a limit of it raised | Yes, from a save of that section (registering an MCP client will raise it too, in a later release) |
+| `credential_governance_weakened` | The [credential governance mode](/deployment/credential-governance#runtime-mode) is lowered, from `enforce` to `audit` or `off` or from `audit` to `off`, by a confirmed change in the console or by a boot change | Yes |
+| `delegation_second_approver_off` | The delegation setting that [requires a second approver](/admin/enterprise-controls/least-privilege-and-trust#a-second-approver) is turned off | Yes |
 | `store_disabled`, `hmac_key_rotated`, `helm_value_changed` | The signal store is switched off, the deployment key changes, or a chart value of the signal pipeline changes between two starts | Yes, at start-up (see [Changes between two starts](#changes-between-two-starts-and-the-security-contact)) |
 | `rule_disabled`, `rule_threshold_raised`, `rule_confidence_raised` | A detection rule is disabled, needs more signals (a higher threshold, a shorter window or a higher baseline multiple) or needs surer ones (a higher minimum confidence) | Yes (see [Detection rules](/admin/enterprise-controls/security-signals#detection-rules)) |
 | `route_removed`, `route_narrowed` | A notification route is deleted, emptied or narrowed | No: comes with notification routes |

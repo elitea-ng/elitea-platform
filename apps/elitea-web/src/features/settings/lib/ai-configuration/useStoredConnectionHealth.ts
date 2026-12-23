@@ -119,6 +119,18 @@ function clearedEntries(ids: readonly string[]): Record<string, StoredConnection
 }
 
 
+function withKnownStatus(
+  next: Readonly<Record<string, StoredConnectionHealth>>,
+  prev: Readonly<Record<string, StoredConnectionHealth>>,
+): Record<string, StoredConnectionHealth> {
+  return Object.fromEntries(
+    Object.entries(next).map(([id, entry]) => {
+      const statusOk = prev[id]?.statusOk;
+      return [id, statusOk === undefined ? entry : { ...entry, statusOk }];
+    }),
+  );
+}
+
 /**
  * One configuration row's id as a string key.
  *
@@ -183,13 +195,14 @@ export function useStoredConnectionHealth(
   const checkAll = useCallback((): void => {
     if (ids.length === 0) return;
     setCheckError('');
-    setHealth((prev) => ({ ...prev, ...checkingEntries(ids) }));
+    setHealth((prev) => ({ ...prev, ...withKnownStatus(checkingEntries(ids), prev) }));
     void runBatch({ projectId, ids })
       .then((response) => {
         if (response.status !== 200) return;
         const updates: Record<string, StoredConnectionHealth> = {};
         for (const row of response.data) updates[rowKey(row.id)] = toHealth(row);
-        setHealth((prev) => ({ ...prev, ...updates }));
+        // A connection check does not re-derive `status_ok`: keep the last answer.
+        setHealth((prev) => ({ ...prev, ...withKnownStatus(updates, prev) }));
       })
       .catch(() => {
         setHealth((prev) => ({ ...prev, ...clearedEntries(ids) }));

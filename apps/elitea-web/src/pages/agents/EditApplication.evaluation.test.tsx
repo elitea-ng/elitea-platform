@@ -189,4 +189,10 @@ describe('EditApplication — the Evaluation tab', () => {
     expect(screen.getByTestId('scorecard-execution-mode')).toHaveTextContent('Tools and toolkits were not used');
     expect(screen.getByTestId('scorecard-unavailable')).toHaveTextContent('no human-score surface');
   }, testTimeout(20_000));
+
+  it('opens on Evaluation, Runs when the address says so', async () => {
+    renderAgentsRoute(<EditApplication />, '/agents/all/42?evaluation_view=runs', { projectId: '9' });
+
+    expect(await screen.findByTestId('evaluation-run-row-9', {}, { timeout: testTimeout(5_000) })).toBeInTheDocument();
+  }, testTimeout(20_000));
 });

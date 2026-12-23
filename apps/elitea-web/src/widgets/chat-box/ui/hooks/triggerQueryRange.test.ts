@@ -14,6 +14,12 @@ describe('triggerQueryEnd (#6774)', () => {
     expect(triggerQueryEnd(content, 0, '#', '#')).toBe(2);
   });
 
+  it('covers a query with a space, and leaves the text after it (issue 4079)', () => {
+    const content = 'ask #case conv now';
+    expect(content.slice(4, triggerQueryEnd(content, 4, '#', '#case conv'))).toBe('#case conv');
+    expect(content.slice(4, triggerQueryEnd(content, 4, '#', '#case '))).toBe('#case ');
+  });
+
   it('runs to the end of the text when nothing follows the query', () => {
     expect(triggerQueryEnd('@ana', 0, '@', '@')).toBe(4);
   });

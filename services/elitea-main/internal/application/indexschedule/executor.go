@@ -127,13 +127,15 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 			refused *ExecutionOutcome
 			err     error
 		)
-		ctx, accessUserID, refused, err = executor.admitMandate(ctx, candidate, accessUserID)
+		ctx, accessUserID, refused, governed, err = executor.admitMandate(ctx, candidate, accessUserID)
 		if err != nil {
 			return ExecutionOutcome{}, dependencyError(ctx, err)
 		}
 		if refused != nil {
 			return *refused, nil
 		}
+		// Off and Audit only (governed is false now): the mandate was a stop
+		// check, and the rest of the fire is the legacy schedule's.
 	}
 	toolkit, found, err := executor.toolkits.GetCurrentToolkit(
 		ctx,

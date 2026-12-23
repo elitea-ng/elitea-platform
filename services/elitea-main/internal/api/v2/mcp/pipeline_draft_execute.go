@@ -1412,6 +1412,7 @@ func (h *Handler) resolveProjectAgentVersionForLink(
 		JOIN %[1]s.application_versions v ON v.application_id = a.id
 		WHERE a.name = $1
 		  AND a.id <> $2
+		  AND COALESCE(a.meta->>'system', '') = ''
 		ORDER BY (v.status = 'published') DESC, v.id DESC
 		LIMIT 1`, schema)
 	err = h.pool.QueryRow(ctx, resolveQ, alias, parentAppID).Scan(&childAppID, &childVerID)

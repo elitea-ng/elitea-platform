@@ -165,7 +165,9 @@ function toToolItems(
       return { key: tool.name, label: tool.title, checked: false, disabled: true, ...(tool.unavailableReason ? { reason: tool.unavailableReason } : {}) };
     }
     const isEnabled = enabledToolNames.includes(tool.name);
-    return { key: tool.name, label: tool.title, checked: isEnabled, onClick: () => onChange?.({ key: tool.name, value: !isEnabled }) };
+    // Issue 4335: there is no switch of its own for the Project Context builder; its row says where it is.
+    const secondary = tool.name === 'internal_mcp' ? t('widgets.chat.plusChatButton.builderIncludes', 'Includes the Skills builder and the Project Context builder') : undefined;
+    return { key: tool.name, label: tool.title, checked: isEnabled, ...(secondary !== undefined ? { secondary } : {}), onClick: () => onChange?.({ key: tool.name, value: !isEnabled }) };
   });
 }
 
@@ -332,6 +334,8 @@ export function resolveActiveSubmenuView(
     readonly entities: PlusChatButtonEntitySubmenus | undefined;
     readonly availableTools: readonly ToolOption[];
     readonly enabledToolNames: readonly string[] | undefined;
+    /** The modules to list; absent: every one of `availableTools`. */
+    readonly offeredToolNames?: readonly string[] | undefined;
     readonly onInternalToolsConfigChange?: ((config: { key: string; value: boolean }) => void) | undefined;
     readonly onSelect: (participant: unknown) => void;
     readonly onToggle: (participant: unknown) => void;
@@ -347,7 +351,7 @@ export function resolveActiveSubmenuView(
     activeSubmenu,
     participants: params.participants ?? [],
     entities: params.entities ?? {},
-    availableTools: params.availableTools,
+    availableTools: params.availableTools.filter((tool) => params.offeredToolNames?.includes(tool.name) !== false),
     enabledToolNames: params.enabledToolNames ?? [],
     onInternalToolsConfigChange: params.onInternalToolsConfigChange,
     onSelect: params.onSelect,

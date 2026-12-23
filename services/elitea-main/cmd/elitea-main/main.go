@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
@@ -40,6 +42,7 @@ import (
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/browsersessions"
 	v2canvaspresence "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/canvaspresence"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	configurationapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
@@ -49,6 +52,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2entityfolders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation/runtimeplane"
 	v2events "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/events"
 	v2folders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	v2httpactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/httpactions"
@@ -103,6 +107,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/guidnames"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -190,6 +195,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == plaintextCredentialsCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		code := runPlaintextCredentials(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
+	// The status of the storage copies under names with GUIDs
+	// (storage_guid_copies.go, #4471): it runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == storageGUIDCopiesCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runStorageGUIDCopies(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
 	}
@@ -484,10 +498,21 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	// The stored runtime mode (ADR-0039 Amendment 2): reconciled with the boot
+	// configuration before any admission path exists; nothing with the flag off.
+	var credentialModeReader *profile.CachedModeReader
+	var credentialModeBoot profile.ModeBoot
+	credentialAdmission, credentialModeReader, credentialModeBoot, err = credentialGovernanceModeAtBoot(
+		ctx, os.LookupEnv, credentialAdmission, credentialRevision, credentialGovernanceStore, pool, logger)
+	if err != nil {
+		return err
+	}
 	logger.Info("credential governance profile resolved",
 		"profile", string(credentialAdmission.Profile()),
 		"policy_revision", credentialRevision.ID,
-		"continuation_guard", credentialAdmission.ContinuationGuard())
+		"continuation_guard", credentialAdmission.ContinuationGuard(),
+		"mode", string(credentialModeBoot.State.Mode),
+		"mode_lock", credentialModeBoot.Lock)
 	// The runtime safety metrics (ADR-0041: active suspensions, breaker
 	// trips), served on the main metrics listener with the audit export's.
 	safetyMetrics := breaker.NewMetrics()
@@ -561,6 +586,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	listenGovernanceModeInvalidation(securityInvalidations, credentialModeReader)
 	credentialProbeHandler, err := credentialProbeAdmin(credentialAdmission, pool)
 	if err != nil {
 		return err
@@ -815,17 +841,23 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The hosts a presigned artifact URL names: the markdown image host
 	// list adds them in allowlist mode (ADR-0058 E3.13).
 	var artifactImageHosts []string
+	var guidCopies *guidnames.Set
 	if os.Getenv("ELITEA_ARTIFACTS_ENABLED") != "false" {
 		storageCfg, err := storage.ConfigFromEnv(os.LookupEnv)
 		if err != nil {
 			return fmt.Errorf("load storage configuration: %w", err)
 		}
 		artifactImageHosts = storage.PublicImageHosts(storageCfg)
-		workspaceInputs, err = workspaceStorageFromEnv(ctx, storageCfg, os.LookupEnv)
+		copyMode, err := guidnames.ModeFromEnv(os.LookupEnv)
 		if err != nil {
 			return err
 		}
-		objectStore, err = newObjectStore(ctx, storageCfg)
+		guidCopies = guidnames.NewSet(pool, copyMode, logger)
+		workspaceInputs, err = workspaceStorageFromEnv(ctx, storageCfg, os.LookupEnv, guidCopies)
+		if err != nil {
+			return err
+		}
+		objectStore, err = newObjectStore(ctx, storageCfg, guidCopies)
 		if err != nil {
 			return fmt.Errorf("create object store: %w", err)
 		}
@@ -939,10 +971,32 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// exists, so its routes are mounted and answer 404 until a client is
 	// registered; the access-token validator joins the API group, the /auth
 	// edge endpoint and the Form graph's gateway edge below.
-	native, err := nativeAuthFromEnv(ctx, os.Getenv, pool, publicOrigin, logger)
+	//
+	// The coding resources (the project MCP server and the model endpoint) are
+	// closed unless the boot switch is on; the issuer is filled in below, once
+	// it is resolved, before the first request is served.
+	codingEnabled, err := codingmeta.ResolveEnabled(strings.TrimSpace(os.Getenv(codingmeta.EnabledEnv)))
+	if err != nil {
+		return err
+	}
+	codingConsentMaxAge, err := codingmeta.ResolveConsentMaxAge(strings.TrimSpace(os.Getenv(codingmeta.ConsentMaxAgeEnv)))
+	if err != nil {
+		return err
+	}
+	native, err := nativeAuthFromEnv(ctx, os.Getenv, pool, publicOrigin, api.CodingAdmission(), logger)
 	if err != nil {
 		return fmt.Errorf("load native authorization: %w", err)
 	}
+	agenticadmin.OnNarrowed(revokeAdminMCPOnSwitchOff(native.store, logger))
+	agenticadmin.BeforeEnabled(revokeAdminMCPBeforeSwitchOn(native.store))
+	codingclients.OnNarrowed(codingclients.RevokeOnSwitchOff(native.store, logger))
+	codingclients.BeforeEnabled(codingclients.RevokeBeforeSwitchOn(native.store))
+	// Turning agentic administration off expires every open plan and deletes its
+	// inputs (ADR-0064 section 11); turning it on again expires what a failed
+	// switch-off left. Every apply reads the settings again, so these are the
+	// cleanup and never the only guard.
+	agenticadmin.OnNarrowed(plans.ExpireOnSwitchOff(pool, logger))
+	agenticadmin.BeforeEnabled(plans.ExpireOnSwitchOn)
 
 	// Outbound e-mail (ADR-0024 WP7, gap G7). The environment is the BOOTSTRAP
 	// DEFAULT; the admin E-mail page's rows lay over it, and the resolver
@@ -1256,6 +1310,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	credentialGovernanceAdmin, err := credentialGovernanceModeAdmin(credentialAdmission, credentialRevision, credentialModeBoot,
+		credentialGovernancePrerequisites(os.LookupEnv, pool), pool, securityInvalidations)
+	if err != nil {
+		return err
+	}
 	if agentIdentity.Reconciler != nil {
 		go agentIdentity.Reconciler.Run(ctx)
 	}
@@ -1290,6 +1349,25 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		mcpAuthorizationEgressGuard, logger)
 	if err != nil {
 		return err
+	}
+	// Which authorization server the project MCP metadata names (ADR-0064
+	// Amendment 2, A2.2). An unknown value stops the start.
+	projectMCPIssuer, err := codingmeta.ResolveIssuer(strings.TrimSpace(os.Getenv(codingmeta.IssuerEnv)),
+		governedMCPComposed.Inbound != nil)
+	if err != nil {
+		return err
+	}
+	// The coding resources are the coding_clients section, read at every
+	// request; the three boot variables are its flag and its defaults.
+	codingclients.WirePool(pool, codingclients.Boot{
+		ForceOff:           codingEnabled == codingmeta.EnabledForcedOff,
+		DefaultOn:          codingEnabled == codingmeta.EnabledByDefault,
+		Issuer:             projectMCPIssuer,
+		GovernedConfigured: governedMCPComposed.Inbound != nil,
+		ConsentMaxAge:      codingConsentMaxAge,
+	}, logger)
+	if codingEnabled == codingmeta.EnabledForcedOff {
+		logger.Warn("coding clients are forced off by the boot flag", "flag", codingmeta.EnabledEnv)
 	}
 	// Inbound remote agents (ADR-0044 decision 4): delegation assertions
 	// on the MCP endpoint and the governed agent invocation policy.
@@ -2051,6 +2129,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := validateRuntimeComposition(currentConfigurationsConfig, runtimeConfig); err != nil {
 		return err
 	}
+	retentionBuckets, err := dbrepos.NewArtifactBucketsRepository(pool)
+	if err != nil {
+		return fmt.Errorf("construct artifact buckets repository: %w", err)
+	}
+	runtimecomposition.WarnRetentionNotEnforced(ctx, runtimeConfig, retentionBuckets, logger)
 	// The ONE native policy reader, built here because the /llm edge's
 	// execution verifier and the workspace handoff need it too: it stops
 	// attributing an uncommitted local turn the moment `local_work.allowed`
@@ -2083,6 +2166,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		workspaceTurnCanceller, workspaceTurnStarter, auditRecorder, apiGroupAuth, newHandoffLiveEvents(workspaceBus), workspaceForgeExpander, logger)
 	if err != nil {
 		return fmt.Errorf("compose workspace handoff routes: %w", err)
+	}
+	// Assigned only from a composed store, never a typed nil: the delete's
+	// workspace step purges through the store the writer uses (#3853).
+	var workspaceStorePurger projectprovisioning.WorkspaceStorePurger
+	if workspaceHandoff.Store != nil {
+		workspaceStorePurger = workspaceHandoff.Store
 	}
 	workspaceExecutor, err := composeWorkspaceExecutor(pool, workspaceHandoff, workspaceInputs.Resources, logger)
 	if err != nil {
@@ -2724,6 +2813,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			ApprovalPolicySettings:           runSafetySections.approvalPolicy,
 			ContentControlsSettings:          runSafetySections.contentControls,
 			AgentToolSettings:                runSafetySections.agentTools,
+			ImageGenerationModel:             os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
 			RunCapsSettings:                  runSafetySections.runCaps,
 			IndexScheduleMandates:            governedTriggers.IndexMandates,
 			IndexScheduleMandateGate:         governedTriggers.IndexGate,
@@ -3313,6 +3403,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if runner := composeEvalAgentRunner(pool, objectStore, evalAgentStart, evalAgentCancel,
 			dbrepos.NewAnalyticsRepo(pool), legacyrbac.NewPostgresResolver(pool), logger); runner != nil {
 			orchestrator.WithAgentRunner(runner)
+			// Code dimensions (issue 4128) run their validation in the code
+			// sandbox as runs of a one-node pipeline, through this same runner.
+			if scorerStore, storeErr := dbrepos.NewEvalCodeScorerStore(pool); storeErr == nil {
+				orchestrator.WithCodeExecutor(runtimeplane.NewCodeRunner(runner, scorerStore),
+					v2evaluation.DefaultCodeConcurrency, v2evaluation.DefaultCodeTimeLimit)
+			} else {
+				logger.Warn("evaluation: the code scorer store is not composed; Code dimensions are refused", "error", storeErr)
+			}
 		}
 		// Started with the PROCESS context, so the workers and the recovery
 		// sweep stop on SIGTERM. A run in flight then hands its row back to
@@ -3335,6 +3433,27 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		releaseGate, err = composeReleaseGate(ctx, pool, evalRunsRepo, evalDimensionsRepository(pool),
 			evalOrchestrator, legacyrbac.NewPostgresResolver(pool), logger)
 		if err != nil {
+			return err
+		}
+	}
+	// Project monitoring of agents: the watch list and the consent.
+	agentMonitoringHandler, err := composeAgentMonitoring(pool)
+	if err != nil {
+		return err
+	}
+	if err := startMonitoringEvidenceSweeper(ctx, pool, logger); err != nil {
+		return err
+	}
+	// The routine that starts the due monitoring runs. Nil without a model
+	// gateway: nothing is scored and nothing is read.
+	if pool != nil {
+		monitoringScheduler, err := startAgentMonitoring(ctx, pool, predictCompleter, legacyrbac.NewPostgresResolver(pool),
+			evalDimensionsRepository(pool), monitoringLive(pool, evalRunsRepo, evalOrchestrator), logger)
+		if err != nil {
+			return err
+		}
+		// Run now goes through the same scheduler; without one it answers 503.
+		if err := wireMonitoringRunNow(agentMonitoringHandler, monitoringScheduler, pool); err != nil {
 			return err
 		}
 	}
@@ -3576,6 +3695,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return fmt.Errorf("compose step retention: %w", err)
 	}
 	startSkillBlobGC(ctx, pool, objectStore, logger)
+	startStorageGUIDCopies(ctx, pool, guidCopies, logger)
 
 	credentialConsentHandler, err := withEntraReconsent(providerOAuthGoverned.Consent, entraGoverned,
 		credentialAuthorizationContinuer, os.Getenv("COOKIE_SECURE") != "false", logger)
@@ -3628,6 +3748,19 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// sandbox name from a version's internal_tools however the write arrives.
 	codeSandboxLanguages := strings.Split(os.Getenv("ELITEA_CODE_SANDBOX_LANGUAGES"), ",")
 	internaltools.SetSandboxAvailable(internaltools.SandboxAvailable(workerImplementation, codeSandboxLanguages))
+	// A project's own image model (issue 4233): the Modules toggle of a
+	// project with no deployment-wide image model reads it through
+	// GET /elitea_core/runtime_capabilities?project_id=.
+	var projectImageModels v2toolkits.ProjectImageModelSource
+	if currentConfigurationsRoot != nil {
+		if catalog := currentConfigurationsRoot.ModelCatalog(); catalog != nil {
+			models, modelsErr := configurationapp.NewProjectImageModels(catalog, currentConfigurationsConfig.PublicProjectID)
+			if modelsErr != nil {
+				return fmt.Errorf("compose the project image models: %w", modelsErr)
+			}
+			projectImageModels = models
+		}
+	}
 	r := api.NewRouter(api.RouterConfig{
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
@@ -3672,7 +3805,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ElevationStart:                elevationStartControls(browserSessionStore, formGraph.FormSessionStore()),
 		SealedSignIn:                  sealedSignIn,
 		AgentIdentityAdmin:            agentIdentity.Admin,
+		CredentialGovernanceAdmin:     credentialGovernanceAdmin,
 		CredentialGrantsAdmin:         credentialGrantsAdminHandler,
+		AgentMonitoring:               agentMonitoringHandler,
 		CredentialProbe:               credentialProbeHandler,
 		CredentialConsent:             credentialConsentHandler,
 		ExternalAgentIdentityAdmin:    agentIdentity.ExternalAdmin,
@@ -3695,6 +3830,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ProjectDeleteBudget:           projectDeleteBudget,
 		ApplicationData:               applicationData,
 		ProjectVectorData:             projectVectorData,
+		WorkspaceStore:                workspaceStorePurger,
 		MemoryData:                    memoryData,
 		MemoryDataRecorded:            runtimeConfig.RustIndexing(),
 		ProjectVectorDataRecorded:     vectorStepRecorded,
@@ -3738,6 +3874,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DelegatedAuthToolkitSettings: delegatedAuthToolkitSettings,
 		WorkerImplementation:         workerImplementation,
 		ImageGenerationModel:         os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
+		ProjectImageModels:           projectImageModels,
 		CodeSandboxLanguages:         codeSandboxLanguages,
 		// Readiness is the database (every pool), NATS and the runtime
 		// runners (FU-275); see mainReadinessChecks. The Form graph's sign-in

@@ -213,12 +213,7 @@ func (source *currentAgentPrebuiltMCP) ResolveCurrentAgentPrebuiltMCP(
 		}
 		resolved["headers"] = headers
 	}
-	for _, name := range []string{
-		"selected_tools",
-		"excluded_tools",
-		"enable_caching",
-		"cache_ttl",
-	} {
+	for _, name := range mcpregistry.PrebuiltPassthroughSettings {
 		if value, ok := parameters[name]; ok {
 			resolved[name] = value
 		}
@@ -291,8 +286,8 @@ func selectPrebuiltSettings(
 	if err != nil {
 		return nil, err
 	}
-	names = append(names,
-		"server_name", "selected_tools", "excluded_tools", "enable_caching", "cache_ttl")
+	names = append(names, "server_name")
+	names = append(names, mcpregistry.PrebuiltPassthroughSettings...)
 	selected := make(map[string]any, len(names))
 	for _, name := range names {
 		if value, ok := settings[name]; ok {

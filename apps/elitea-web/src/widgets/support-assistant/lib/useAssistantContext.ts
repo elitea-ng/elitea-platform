@@ -29,7 +29,8 @@
  */
 import { useMemo } from 'react';
 
-import { useRouterState } from '@tanstack/react-router';
+
+import { useSectionPathname } from '@/shared/lib/chatAddress';
 
 import type { TSupportAssistantContext } from '../vendor/lib/types';
 
@@ -96,7 +97,7 @@ export function deriveAssistantPageContext(pathname: string): {
 
 /** Build the context payload for the current route and project. */
 export function useAssistantContext(project?: AssistantContextProject): TSupportAssistantContext {
-  const pathname = useRouterState({ select: (routerState) => routerState.location.pathname });
+  const pathname = useSectionPathname();
   const projectId = project?.id;
   const projectName = project?.name;
 

@@ -128,7 +128,13 @@ FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af6
 # `apt-get upgrade` first: the pinned base digest trails trixie-security, and
 # `install` leaves an already-present package (zlib1g, #2140 / #2142) at the
 # digest's version.
-RUN apt-get update && \
+# DEBIAN_SECURITY_STAMP (#4397): the release build passes what Debian has published
+# (scripts/ci/debian-archive-stamp.mjs), so this layer is rebuilt when a fix lands
+# and reused from the registry cache while nothing new has. Unset (CI, a local
+# build) it is the same layer as before.
+ARG DEBIAN_SECURITY_STAMP=unpinned
+RUN echo "Debian archive stamp: ${DEBIAN_SECURITY_STAMP}" && \
+    apt-get update && \
     apt-get upgrade -y && \
     apt-get install --no-install-recommends -y \
         ca-certificates fonts-liberation \

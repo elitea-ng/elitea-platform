@@ -13,6 +13,7 @@ import {
   PublicSkillsCatalog,
   SkillImportButton,
   SkillsList,
+  flattenSkillPages,
   useSkillBulkActions,
   useSkillMutations,
   useSkills,
@@ -30,6 +31,7 @@ import { usePermissionSet } from '@/widgets/sidebar';
 
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { useSkillChatActions } from './lib/useSkillChatActions';
+import { SkillsLoadMore } from './SkillsLoadMore';
 
 /**
  * Client-side tag filter for the skills list.
@@ -123,7 +125,7 @@ export function Skills(): ReactNode {
   const visibleSkills = useMemo(
     () =>
       sortSkills(
-        filterSkillsByTags(skills.data?.items ?? [], selectedTags).filter((skill) => folderFilter.includes(skill.id)),
+        filterSkillsByTags(flattenSkillPages(skills.data?.pages), selectedTags).filter((skill) => folderFilter.includes(skill.id)),
         search.sort_by,
         search.sort_order === 'asc',
         pinnedIds,
@@ -250,7 +252,7 @@ export function Skills(): ReactNode {
               <SkillsList
                 items={visibleSkills}
                 isLoading={skills.isFetching && skills.data === undefined}
-                isError={skills.isError}
+                isError={skills.isError && skills.data === undefined}
                 query={query}
                 onSelect={(skillId) => {
                   void navigate({
@@ -265,6 +267,12 @@ export function Skills(): ReactNode {
                 onTry={chat.onTry}
                 onUseInChat={chat.onUseInChat}
                 onCreate={openCreate}
+              />
+              <SkillsLoadMore
+                hasMore={skills.hasNextPage}
+                isLoadingMore={skills.isFetchingNextPage}
+                failed={skills.isFetchNextPageError}
+                onLoadMore={() => void skills.fetchNextPage()}
               />
             </EntityFolderScope>
           </EntitySelectionProvider>

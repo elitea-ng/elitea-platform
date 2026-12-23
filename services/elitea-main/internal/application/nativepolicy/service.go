@@ -150,6 +150,10 @@ func (s *Service) MinimumFor(ctx context.Context, clientID string) (string, erro
 	}
 	for _, client := range clients {
 		if client.ClientID == clientID {
+			if client.EffectiveKind() != nativeauth.KindApp {
+				// The deployment-wide minimum is a version of the apps.
+				return client.MinClientVersion, nil
+			}
 			return clientversion.Max(policy.MinClientVersion, client.MinClientVersion), nil
 		}
 	}
@@ -174,7 +178,8 @@ func (s *Service) Minimums(ctx context.Context) (platformconfig.NativeClientPoli
 		return platformconfig.NativeClientPolicy{}, nil, err
 	}
 	for _, client := range clients {
-		if !client.Enabled {
+		if !client.Enabled || client.EffectiveKind() != nativeauth.KindApp {
+			// The document is for the apps: an `mcp` client is not named in it.
 			continue
 		}
 		if minimum := clientversion.Max(policy.MinClientVersion, client.MinClientVersion); minimum != "" {

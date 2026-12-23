@@ -68,6 +68,7 @@ interface ChatBoxInputSlotsInternalTools {
   readonly disabled: boolean;
   readonly tools: readonly InternalToolItem[];
   readonly onToolChange: ComponentProps<typeof ChatInternalToolsConfigButton>['onToolChange'] | undefined;
+  readonly projectId?: string | undefined;
 }
 
 interface ChatBoxInputSlotsModel {
@@ -320,11 +321,11 @@ export function buildChatBoxInputSlots({
       onToolChange ? ({ key, value }: { key: string; value: boolean }) => { onToolChange(key, value); } : undefined,
     ),
     internal_tools: internalTools.tools.filter((tool) => tool.enabled).map((tool) => tool.key),
-    ...optField('entitySubmenus', entitySubmenus),
+    offeredModules: internalTools.tools.map((tool) => tool.key),
+    ...optField('projectId', internalTools.projectId), ...optField('entitySubmenus', entitySubmenus),
     ...optField('participants', participants ? [...participants] : undefined),
     ...optField('onCreateAgent', onCreateAgent),
-    ...optField('onCreatePipeline', onCreatePipeline),
-    ...optField('onCreateToolkit', onCreateToolkit),
+    ...optField('onCreatePipeline', onCreatePipeline), ...optField('onCreateToolkit', onCreateToolkit),
     ...optField('skills', skills),
   };
   const webSlots: ChatBoxInputSlotsResult = {
@@ -355,8 +356,7 @@ export function buildChatBoxInputSlots({
     // BESIDE the "+" that already contains it. The composition root is what
     // withholds it, exactly as that component's own doc comment specifies.
     internalToolsConfig: isAgentsPage ? <ChatInternalToolsConfigButton {...internalToolsConfigProps} /> : undefined,
-    // The mirror image of the line above, and withheld for the same kind of
-    // reason: the agent/pipeline editor surface already renders a clear
+    // Withheld for the same kind of reason: the agent/pipeline editor surface already renders a clear
     // control of its own beside the panel (`features/pipelines/ui/
     // ChatPanel.tsx`'s `renderClearChatButton`), so supplying one here would
     // put two on the same screen.

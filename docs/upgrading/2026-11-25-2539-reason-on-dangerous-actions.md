@@ -59,6 +59,10 @@ reason on every write of it.
 | `POST /api/v2/admin/auth_users/{mode}` | `delete` | dangerous |
 | `POST /api/v2/admin/auth_users/{mode}` | `set_admin_role` | critical |
 | `DELETE /api/v2/admin/branding/administration` | whole route | dangerous |
+| `POST /api/v2/admin/credential_governance/changes/{id}:cancel` | whole route | dangerous |
+| `POST /api/v2/admin/credential_governance/changes/{id}:confirm` | whole route | critical |
+| `POST /api/v2/admin/credential_governance/changes/{id}:decline` | whole route | dangerous |
+| `POST /api/v2/admin/credential_governance/changes` | whole route | dangerous |
 | `POST /api/v2/admin/credential_inventory/revoke` | whole route | dangerous |
 | `POST /api/v2/admin/execution_suspensions` | `platform` | dangerous |
 | `POST /api/v2/admin/gateway/governance` | `guardrail` | critical |
@@ -81,6 +85,7 @@ reason on every write of it.
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `agentic_administration:widen` | dangerous |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `agentic_administration:widen_critical` | critical |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `break_glass` | critical |
+| `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `coding_clients:widen` | dangerous |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `maintenance:on` | dangerous |
 | `PUT /api/v2/admin/retention/policies/{dataClass}` | `shorten` | critical |
 | `DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID}` | `shorten` | critical |

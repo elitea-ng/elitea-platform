@@ -674,6 +674,8 @@ impl Llm for EliteaOpenAiCompatibleModel {
         // ADR-0058 E7.5 (#2685): each tool result's recorded step, for its
         // envelope header.
         let request = super::tool_envelope::with_step_refs(request, &self.execution_id);
+        // #4229, #4087: the pictures as the provider is to read them.
+        let request = super::tool_images::for_provider(request).await;
         let turn = self
             .calls
             .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
@@ -935,6 +937,9 @@ fn encode_request_body(
     stream: bool,
     invocation: &ModelFacadeInvocation,
 ) -> Result<Vec<u8>, AdkError> {
+    // #4229: a tool's image is sent as a picture after the tool messages.
+    let rendered = super::tool_images::rendered(request);
+    let request: &LlmRequest = &rendered;
     let contents = validate_llm_request(request, stream, invocation)?;
     let mut body = serde_json::Map::new();
     body.insert(
@@ -2383,6 +2388,9 @@ fn encode_responses_request_body(
     stream: bool,
     invocation: &ModelFacadeInvocation,
 ) -> Result<Vec<u8>, AdkError> {
+    // #4229: a tool's image is sent as a picture after the tool messages.
+    let rendered = super::tool_images::rendered(request);
+    let request: &LlmRequest = &rendered;
     let contents = validate_llm_request(request, stream, invocation)?;
     let instructions = leading_system_text(
         invocation.preamble.as_deref(),

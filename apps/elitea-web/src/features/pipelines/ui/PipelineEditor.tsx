@@ -3,7 +3,7 @@ import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState
 
 import type { ApplicationCreatedResponse } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
-import { PERMISSIONS } from '@/shared/lib/permissions';
+import { useEntityEditAccess } from '@/shared/lib/hooks/useEntityProject';
 
 import { PipelineNoticeToast, useSavedNotice } from './PipelineNoticeToast';
 import { PipelineEditorBody, PipelineEditorSaveButton, PipelineEditorTabs, type EditorPanelHandle, type PipelineEditorDeps } from './PipelineEditorParts';
@@ -18,15 +18,11 @@ import {
 import { useSelectedProjectId } from '../lib/flow-editor/hooks/useSelectedProjectId';
 import { useIsPipelineYamlCodeDirty } from '../lib/hooks/useIsPipelineYamlCodeDirty';
 import {
-  PUBLIC_PROJECT_ID,
-  canEditPipeline,
   getPipelineId,
-  isPublicPipeline,
   pipelineDisplayName,
   pipelineViewMode,
   type PipelineEditorPipelineLike,
 } from '../lib/pipelineEditorViewState';
-import { useHasPermission } from '../lib/useHasPermission';
 import { usePipelineEditorCreate } from '../lib/usePipelineEditorCreate';
 
 export type { PipelineEditorDeps, PipelineEditorShellProps, PipelineCreateFormSlotProps } from './PipelineEditorParts';
@@ -238,11 +234,6 @@ function resolveEditorTitle(isCreateMode: boolean, pipeline: PipelineEditorPipel
 }
 
 /** Split out purely to keep `PipelineEditorInner`'s own branch count under the oxlint complexity budget. */
-function resolveValidateProjectId(entityProjectId: string | number | undefined, projectId: string | undefined): string | undefined {
-  return typeof entityProjectId === 'string' ? entityProjectId : projectId;
-}
-
-/** Split out purely to keep `PipelineEditorInner`'s own branch count under the oxlint complexity budget. */
 function hasNothingToRender(pipeline: PipelineEditorPipelineLike | null | undefined, isCreateMode: boolean): boolean {
   return !pipeline && !isCreateMode;
 }
@@ -272,20 +263,20 @@ const PipelineEditorInner = (
   const editorPanelRef = useRef<EditorPanelHandle | null>(null);
 
   const projectId = useSelectedProjectId();
-  const hasEditPermission = useHasPermission(projectId, PERMISSIONS.applications.update);
+  // The pipeline's OWN project decides who may edit it and where it is read and written (issue 3962).
+  const { entity, canEdit: canEditIt } = useEntityEditAccess(pipeline?.entity_meta?.project_id, projectId, isCreateMode);
+  const { ownProjectId, isPublic, known } = entity;
 
   const [isDirty, setIsDirty] = useState(false);
   const [isYamlDirty, setIsYamlDirty] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
 
-  const isPublic = isPublicPipeline(pipeline);
-  const canEditIt = canEditPipeline(isPublic, hasEditPermission);
+  // Nothing is editable while the public project is unknown, or for a pipeline that names no project.
   const viewMode = pipelineViewMode(canEditIt);
 
   const pipelineId = getPipelineId(pipeline);
   const versionId = pipeline?.entity_settings?.version_id;
-  const entityProjectId = pipeline?.entity_meta?.project_id;
-  const isPublishedPipeline = entityProjectId === PUBLIC_PROJECT_ID;
+  const entityProjectId = ownProjectId;
 
   const handle = usePipelineEditorHandle<EditorPanelHandle>({ editorPanelRef, pipelineId, activeParticipantId, stopRunOnNodeStop });
   useImperativeHandle(ref, () => handle, [handle]);
@@ -302,12 +293,13 @@ const PipelineEditorInner = (
   usePipelineIdentityReset({ isCreateMode, pipelineEntityId: pipeline?.entity_meta?.id, onReset: onIdentityReset });
 
   const { versionDetails, fetchError, refetchPrivate } = usePipelineVersionQuery({
-    projectId,
+    projectId: ownProjectId,
     pipelineId,
     versionId,
     isVisible,
     isCreateMode,
-    isPublishedPipeline,
+    isPublishedPipeline: isPublic,
+    publicKnown: known,
   });
   usePipelineVersionSync({ isCreateMode, versionDetails, versionId });
 
@@ -339,7 +331,7 @@ const PipelineEditorInner = (
 
   const editorTitle = resolveEditorTitle(isCreateMode, pipeline);
   const editorSubtitle = resolveEditorSubtitle(isCreateMode, versionDetails?.name);
-  const validateProjectId = resolveValidateProjectId(entityProjectId, projectId);
+  const validateProjectId = ownProjectId;
 
   const saveButton = (
     <PipelineEditorSaveButton

@@ -150,6 +150,8 @@ export async function settleDelegation({ projectId, applicationId, calleeId, ite
     // A governed pending grant is decided in its change request; a governed stale one
     // records its re-approval request when approve is asked (the 409 below).
     if (grant.governed && grant.state === 'pending') return { kind: 'awaiting' };
+    // The proposer of a grant that needs a second approver cannot approve it: it stays pending for someone else.
+    if (grant.approve_blocked_reason !== undefined && grant.approve_blocked_reason !== '') return { kind: 'awaiting' };
     await approveDelegationGrant(projectId, applicationId, grant.id, items === undefined ? undefined : { items: [...items] });
     return { kind: 'approved' };
   } catch (error) {

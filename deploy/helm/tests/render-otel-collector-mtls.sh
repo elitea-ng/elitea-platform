@@ -198,8 +198,8 @@ render "${FULL[@]}" "${MTLS[@]}" > "$TMP/mtls2.yaml"
 if cmp -s "$TMP/mtls.yaml" "$TMP/mtls2.yaml"; then ok "two mtls renders are identical"
 else bad "two mtls renders differ"; fi
 
-if "$PYTHON" - "$TMP/off.yaml" "$TMP/mtls.yaml" <<'PY'
-import sys, yaml
+if REPO_ROOT="$(cd "$DIR/.." && pwd)" "$PYTHON" - "$TMP/off.yaml" "$TMP/mtls.yaml" <<'PY'
+import os, sys, yaml
 
 COLLECTOR = "elitea-otel-collector"
 VARS = {
@@ -289,19 +289,81 @@ for dep_name, suffix in EXPORTERS.items():
         continue
     pvols = {v["name"]: v for v in dep["spec"]["template"]["spec"].get("volumes", [])}
     check(pvols.get("otel-client-tls", {}).get("secret", {}).get("secretName") == secret, f"{dep_name}: Secret volume {secret}")
-    # The document extractor sidecar has no gRPC exporter and must NOT hold the
-    # client key (it parses untrusted documents); it is asserted below.
-    exporting = [c for c in containers(dep) if c["name"] != "doc-extractor" and env_of(c, cms).get("OTEL_EXPORTER_OTLP_ENDPOINT")]
-    for c in containers(dep):
-        if c["name"] == "doc-extractor":
-            check("otel-client-tls" not in [x["name"] for x in c.get("volumeMounts", [])], f"{dep_name}/doc-extractor: no OTLP client key mounted")
+    # The document extractor sidecar is built with the gRPC exporter (#3899)
+    # and mounts its OWN pair (checked below), not the worker's.
+    exporting = [c for c in containers(dep) if env_of(c, cms).get("OTEL_EXPORTER_OTLP_ENDPOINT")]
     check(bool(exporting), f"{dep_name}: has an exporting container")
     for c in exporting:
         env = env_of(c, cms)
         m = {x["name"]: x for x in c.get("volumeMounts", [])}
-        check(m.get("otel-client-tls", {}).get("mountPath") == "/etc/elitea/otel-client", f"{dep_name}/{c['name']}: Secret mounted")
+        mount = m.get("otel-client-tls-extractor" if c["name"] == "doc-extractor" else "otel-client-tls", {})
+        check(mount.get("mountPath") == "/etc/elitea/otel-client", f"{dep_name}/{c['name']}: Secret mounted")
         check(all(env.get(k) == v for k, v in VARS.items()), f"{dep_name}/{c['name']}: the protocol and the three OTLP certificate variables")
         check(env.get("OTEL_EXPORTER_OTLP_ENDPOINT") == f"https://{COLLECTOR}:4317", f"{dep_name}/{c['name']}: endpoint is https on the gRPC port")
+
+# #3899: every container given OTEL_EXPORTER_OTLP_PROTOCOL=grpc runs an image
+# built with the OTLP/gRPC exporter. Without it the exporter refuses to start
+# ("this build has no OTLP/gRPC exporter") and the container exports nothing.
+# A Rust image is named here with the manifest whose features decide it; a
+# container whose image is in neither list fails the test until it is classified.
+RUST_IMAGES = {
+    # image -> (manifest, how it links the exporter: through the sidecar crate's telemetry-grpc feature, or opentelemetry-otlp's grpc-tonic)
+    "elitea-doc-extractor": ("services/elitea-doc-extractor/Cargo.toml", "sidecar"),
+    "elitea-vector": ("services/elitea-vector/Cargo.toml", "sidecar"),
+    "elitea-deepwiki-engine-native": ("services/elitea-deepwiki-engine/Cargo.toml", "sidecar"),
+    "elitea-inventory-engine": ("services/elitea-inventory-engine/Cargo.toml", "sidecar"),
+    "elitea-worker-rust": ("services/elitea-worker-rust/Cargo.toml", "otlp"),
+}
+# Images built from a Go module: the Go exporter reads the protocol itself.
+GO_IMAGES = {"elitea-main", "elitea-scheduler", "elitea-llm-gateway", "elitea-egress-proxy", "elitea-subapp-host"}
+REPO = os.environ["REPO_ROOT"]
+
+def has_grpc_exporter(manifest, how):
+    """Whether the manifest links the OTLP/gRPC exporter. The sidecar crate's own default features
+    carry telemetry-grpc, so naming the crate without `default-features = false` counts."""
+    text = open(os.path.join(REPO, manifest)).read()
+    if how == "otlp":
+        return any(line.strip().startswith("opentelemetry-otlp") and '"grpc-tonic"' in line for line in text.splitlines())
+    for line in text.splitlines():
+        if line.strip().startswith("elitea-engine-sidecar"):
+            return '"telemetry-grpc"' in line or "default-features = false" not in line
+    return False
+
+grpc_containers = 0
+for dep_name, dep in deps.items():
+    for c in containers(dep):
+        if env_of(c, cms).get("OTEL_EXPORTER_OTLP_PROTOCOL") != "grpc":
+            continue
+        grpc_containers += 1
+        image = c.get("image", "").rsplit("/", 1)[-1].split(":")[0].split("@")[0]
+        if image in RUST_IMAGES:
+            manifest, how = RUST_IMAGES[image]
+            check(has_grpc_exporter(manifest, how), f"{dep_name}/{c['name']}: image {image} is built with the OTLP/gRPC exporter ({manifest})")
+        else:
+            check(image in GO_IMAGES, f"{dep_name}/{c['name']}: image {image} is classified (RUST_IMAGES or GO_IMAGES)")
+check(grpc_containers > 0, "the gRPC-protocol containers were found")
+check(any(c["name"] == "doc-extractor" and env_of(c, cms).get("OTEL_EXPORTER_OTLP_PROTOCOL") == "grpc"
+          for dep in deps.values() for c in containers(dep)), "the document extractor is among them")
+
+# #3899: the extractor has its own client certificate, and only it mounts it.
+ext_secret = f"{COLLECTOR}-client-doc-extractor"
+ext_cert = certs.get(ext_secret)
+check(ext_cert is not None and ext_cert["spec"]["commonName"] == "elitea-doc-extractor"
+      and ext_cert["spec"]["usages"] == ["client auth"], "doc-extractor: its own client Certificate (commonName elitea-doc-extractor)")
+check(ext_cert is not None and ext_cert["metadata"]["annotations"].get("argocd.argoproj.io/sync-wave")
+      == certs[f"{COLLECTOR}-client-worker"]["metadata"]["annotations"].get("argocd.argoproj.io/sync-wave"),
+      "doc-extractor: its Certificate is in the same sync wave as the other clients")
+wspec = deps["elitea-worker"]["spec"]["template"]["spec"]
+wvols = {v["name"]: v.get("secret", {}).get("secretName") or "" for v in wspec.get("volumes", [])}
+for c in wspec["containers"]:
+    mounted = {wvols.get(x["name"]) for x in c.get("volumeMounts", []) if (wvols.get(x["name"]) or "").startswith(f"{COLLECTOR}-client-")}
+    if c["name"] == "doc-extractor":
+        check(mounted == {ext_secret}, f"doc-extractor mounts only its own client Secret (got {sorted(mounted)})")
+    else:
+        check(ext_secret not in mounted, f"{c['name']}: does not mount the extractor's client Secret")
+for secret, cert in certs.items():
+    if secret.startswith(f"{COLLECTOR}-client-"):
+        check(not cert["spec"].get("dnsNames") and not cert["spec"].get("uris"), f"{secret}: no dnsNames and no uris (no other mTLS service accepts it)")
 
 main_env = env_of(deps["elitea-main"]["spec"]["template"]["spec"]["containers"][0], cms)
 check(main_env.get("ELITEA_TRACING_COLLECTOR_ENDPOINT") == f"http://{COLLECTOR}:4318", "elitea-main: browser relay keeps the HTTP port")

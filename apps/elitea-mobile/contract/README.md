@@ -179,6 +179,46 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.149
+
+| Area | What |
+|---|---|
+| Evaluation suites and expected-path rules of a case (issues 4135, 4140, 4148) | The app does not change and has no evaluation screen. The spec gains `expected_path` on an evaluation case, `dimension_overrides` and `excluded_case_ids` on an evaluation suite, `suite_overrides` on a run snapshot and the `path` binding engine. None of those operations is in the client subset, so the generated file changes only in the contract version it records. |
+| Credential governance mode, second approver of a delegation grant (issues 4133, 4134) | The app has no administration screen. On the delegations screen, a grant with `approve_blocked_reason` shows **Approve** and **Re-approve** disabled, with the reason. The spec gains the credential governance mode routes under `/admin/credential_governance`, the console actions `credential_governance_mode_manage` and `credential_governance_mode_approve`, the agent definition digest read, and `second_approver_required` and `approve_blocked_reason` on a delegation grant. Only the delegation grant is in the client subset: its schema gains the two optional fields, and the lock follows. |
+| Project monitoring of agents (issue 4129, ADR-0040 Amendment 1) | The app does not change and has no monitoring screen. The spec gains four operations under `/projects/{project_id}/agent_monitoring` (the Monitoring tab, watch an agent, stop watching it, and the project's consent) and their schemas. None of them is in the client subset, so the generated file changes only in the contract version it records. |
+| Notice in the chat (issue 4131, ADR-0040 Amendment 1) | `getMonitoringNotice` answers `chat_history_scored`. While it is true, the chat shows one line: this project may score agent answers from chat history (`src/features/chat/MonitoringNotice.tsx`). A failed read, or a server before 1.149, shows no line. |
+| Project monitoring of agents, runs (issue 4131, ADR-0040 Amendment 1) | The app has no monitoring screen. The spec gains three operations under `/projects/{project_id}/agent_monitoring/agents/{application_id}/runs` (run now, one run as figures, the masked reading of one turn) and their schemas. None of them is in the client subset, so the generated file changes only in the contract version it records. |
+
+## Client contract 1.147
+
+| Area | What |
+|---|---|
+| Project image model, run history filters, declared user search (issues 4233, 3941) | The app does not change. `getRuntimeCapabilities` takes an optional `project_id`; `userList` declares `search`; `listConversations` takes `trigger` (`chat_message`, `schedule`, `webhook`) and `version_id`, both optional, and answers 400 for any other value. Only `listConversations` is in the client subset, so the generated file gains those two parameters and the lock follows. The app has no run history screen. |
+
+## Client contract 1.146
+
+| Area | What |
+|---|---|
+| Resources of an `mcp` sign-in (ADR-0064, issue 4270) | For agent clients only; the app does not change. Descriptions only: `resource` of `authorizeNativeClient` and `exchangeNativeToken` is one of three addresses (`/mcp/admin`, `/app/{project}/mcp`, `/llm`), compared in its canonical form; anything else is `invalid_target`. No field, operation or error is added. |
+
+## Client contract 1.145
+
+| Area | What |
+|---|---|
+| The `mcp` client kind (ADR-0064, issues 3811 and 3812) | For agent clients only; the app does not change. `exchangeNativeToken` takes an optional `resource` and answers an optional `scope`. New errors `invalid_target` (400) and `access_denied` (403), with an optional `code`. `authorizeNativeClient` takes `resource` and `scope`; `device_name` and `platform` are optional there, and still required for an `app` client. An `app` client that sends `resource` gets `invalid_target`. A device may have the revoke reason `setting_off`. |
+
+## Client contract 1.144
+
+| Area | What |
+|---|---|
+| Agent Evaluation verdict and run analytics (issues 4144 and 4145) | Web and the evaluation API only: the app has no Agent Evaluation screen, and the client subset and its lock are unchanged, so only the generated header moves. `EvalRun` gains `summary` (the verdict, its reasons and the case counts). The evaluation run analytics gain `by_user`, `tools`, `health` and `step_coverage`, `settlement` on the rows by model and by user, and `cache_read_tokens` and `cache_write_tokens` on every usage figure. |
+
+## Client contract 1.143
+
+| Area | What |
+|---|---|
+| Agent Evaluation run detail (issues 4142, 4147, 4149, 4154 and 4163) | Web and the evaluation API only: the app has no Agent Evaluation screen, and the client subset and its lock are unchanged, so only the generated header moves. The evaluation run analytics gain `settlement`, `agent_settlement` and `judge_settlement` (the billed cost and its state) on the run and on each case, and `by_agent` on each case. The result evidence gains `final_answer_ms`, and `evidence.trajectory.items[]` gains `agent_depth`, `agent`, `parent_seq` and `input`. |
+
 ## Client contract 1.142
 
 | Area | What |

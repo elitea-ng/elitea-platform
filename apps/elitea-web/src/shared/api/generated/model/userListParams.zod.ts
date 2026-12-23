@@ -48,6 +48,8 @@ export const userListParamsLimitMax = 1000;
 export const userListParamsOffsetDefault = 0;
 export const userListParamsOffsetMin = 0;
 
+export const userListParamsSearchMax = 100;
+
 export const UserListParams = zod.object({
   limit: zod
     .int()
@@ -58,6 +60,7 @@ export const UserListParams = zod.object({
     .int()
     .min(userListParamsOffsetMin)
     .default(userListParamsOffsetDefault),
+  search: zod.string().max(userListParamsSearchMax).optional(),
 });
 
 export type UserListParams = zod.input<typeof UserListParams>;

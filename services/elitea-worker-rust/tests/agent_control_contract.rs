@@ -707,6 +707,7 @@ async fn every_registered_runtime_rejection_maps_without_rederiving_retryability
                 code: code as i32,
                 safe_message: "never exposed".to_owned(),
                 retryable,
+                ..Default::default()
             }),
         };
         let claim = fresh_claim(&control).await;
@@ -729,6 +730,7 @@ async fn mixed_control_response_shapes_fail_closed() {
             code: RuntimeErrorCodeV1::Internal as i32,
             safe_message: String::new(),
             retryable: false,
+            ..Default::default()
         }),
     };
     let claim = fresh_claim(&control).await;
@@ -749,6 +751,7 @@ async fn mixed_control_response_shapes_fail_closed() {
             code: RuntimeErrorCodeV1::Internal as i32,
             safe_message: String::new(),
             retryable: false,
+            ..Default::default()
         }),
     };
     let claim = fresh_claim(&control).await;

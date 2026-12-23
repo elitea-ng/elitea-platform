@@ -12,7 +12,6 @@
  * `../../lib/ai-configuration/useModelOptions`, which is what the baseline
  * always read.
  */
-import { isPublicProject } from '@/entities/project';
 import { getConfig } from '@/shared/config';
 
 import type { ModelsApiResponse } from '../../api/ai-configuration/api';
@@ -39,7 +38,10 @@ export function tierDefaultValueOf(name: string | undefined, tierProjectId: stri
  * `include_shared: projectId != PUBLIC_PROJECT_ID`. Extracted to a
  * top-level function (rather than an inline `useMemo` callback) to keep
  * `ConfigurationsPanel` itself under the complexity budget. */
-export function computeProjectGating(projectId: string): { includeShared: boolean; canCreateConfiguration: boolean } {
+export function computeProjectGating(
+  isPublic: boolean,
+  publicSettled: boolean,
+): { includeShared: boolean; canCreateConfiguration: boolean } {
   const result = getConfig();
   if (result.status !== 'ok') {
     // Defensive fallback only — `app/App.tsx` renders `MissingEnvPage`
@@ -47,10 +49,11 @@ export function computeProjectGating(projectId: string): { includeShared: boolea
     // identical posture on this branch).
     return { includeShared: true, canCreateConfiguration: true };
   }
-  const isPublic = isPublicProject(projectId, result.config.vite_public_project_id);
+  // `isPublic` is the shared hook's answer (the server's public project). The
+  // button is offered in the public project only once the server has said so.
   return {
     includeShared: !isPublic,
-    canCreateConfiguration: result.config.allow_project_own_llms !== false || isPublic,
+    canCreateConfiguration: result.config.allow_project_own_llms !== false || (isPublic && publicSettled),
   };
 }
 

@@ -50,6 +50,62 @@
       "owner": "elitea-main"
     },
     {
+      "code": "toolkit.mcp_host_unreachable",
+      "sentence": "The MCP server's host name does not resolve, or its host or port is not one this deployment connects to, so its tools could not be listed.",
+      "action": "Check the host name and port in the URL; an administrator can allow a private host in the egress rules.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_not_tls",
+      "sentence": "The MCP server did not answer the secure connection with TLS, so its tools could not be listed.",
+      "action": "Check the scheme and the port in the URL: an https URL must name a port that serves HTTPS.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_tls_untrusted",
+      "sentence": "The MCP server's TLS certificate is not trusted or does not match its host name, so its tools could not be listed.",
+      "action": "Check the URL, or ask an administrator to add the server's certificate authority.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_timeout",
+      "sentence": "The MCP server did not answer in time, so its tools could not be listed.",
+      "action": "Check that the server is running and the URL is right, or raise the toolkit's timeout.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_connection_refused",
+      "sentence": "The MCP server refused the connection, so its tools could not be listed.",
+      "action": "Check the port in the URL and that the server is running.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_connection_closed",
+      "sentence": "The MCP server closed the connection before it answered, so its tools could not be listed.",
+      "action": "Check that the URL names an MCP endpoint.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_http_status",
+      "sentence": "The MCP server answered with an HTTP error status, so its tools could not be listed.",
+      "action": "Read the status in the message: check the path and the credentials in the headers, or try again later for a 429 or 5xx.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "code.registration_failed",
       "sentence": "Main could not complete a Code visit or intent registration because a dependency failed, so it answered it as retryable.",
       "action": "Read stage and cause; check Main's database if it repeats. The Worker tries the same registration again.",
@@ -139,10 +195,18 @@
     },
     {
       "code": "output.response_missing",
-      "sentence": "A run ended after its chat answer was deleted, so Main settled the run and wrote no message.",
-      "action": "No action: a user or the retention sweep deleted the answer while the run was live. Many of these with no deletes point to lost chat rows; find the run by support_ref.",
+      "sentence": "A run ended after its chat answer was deleted or taken by a newer run, so Main settled the run and wrote no message.",
+      "action": "No action: a user or the retention sweep deleted the answer, or a newer run took it (answer=superseded), while the run was live. Many with no deletes or retries point to lost chat rows; find the run by support_ref.",
       "audience": "operator",
       "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "run.abandoned",
+      "sentence": "The run stopped reporting and the platform ended it, so its answer may be incomplete.",
+      "action": "Send the message again. An operator finds the run by its support reference; a worker log line agent_delivery.terminal_abandoned with the same reference shows why the worker gave up.",
+      "audience": "both",
+      "retryable": "yes",
       "owner": "elitea-main"
     },
     {
@@ -223,6 +287,14 @@
       "action": "Check whether the execution is still running and try again; if it persists, report the support reference.",
       "audience": "both",
       "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "pipeline.definition_invalid",
+      "sentence": "The pipeline cannot start because its saved definition has an error.",
+      "action": "Correct the node or state variable that the message names, then save the pipeline and run it again.",
+      "audience": "user",
+      "retryable": "no",
       "owner": "elitea-main"
     },
     {
@@ -538,6 +610,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "index.scheduling_disabled",
+      "sentence": "Scheduled indexing is switched off on this deployment, so the schedule cannot be turned on.",
+      "action": "Reindex by hand, or ask an operator to turn index scheduling on (it needs index ingest dispatch, and ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED must not be false).",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "index.data_tool_not_selected",
       "sentence": "The toolkit's Index data tool is turned off, so the index cannot be built.",
       "action": "Select the Index data tool in the toolkit's configuration, save it, then start the index again.",
@@ -651,7 +731,7 @@
     },
     {
       "code": "auth.mcp_token_not_accepted",
-      "sentence": "An admin MCP token cannot be sent as an API key, so the request was refused.",
+      "sentence": "A token of an MCP client opens only the endpoint it was issued for, so the request was refused.",
       "action": "Use the admin MCP endpoint with that client, or create a personal access token for the API.",
       "audience": "both",
       "retryable": "no",
@@ -858,6 +938,238 @@
       "owner": "elitea-main"
     },
     {
+      "code": "evaluation.cost_settling",
+      "sentence": "The evaluation run's billed cost is not final yet: the run has not finished, or some of its model calls are not billed yet.",
+      "action": "Wait: the page reads the cost again until it is settled.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_settled",
+      "sentence": "Every model call of the evaluation run is billed, so the cost is the billed cost.",
+      "action": "Nothing to do.",
+      "audience": "both",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_unknown",
+      "sentence": "The evaluation run's billed cost cannot be determined.",
+      "action": "Read the reason next to it; the estimated cost is still shown.",
+      "audience": "both",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_unpriced",
+      "sentence": "At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown.",
+      "action": "Ask an administrator to set the model's price in the model catalogue; a later run then has a cost.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_rows_missing",
+      "sentence": "At least one model call of the evaluation run was still not in the usage ledger 15 minutes after the run ended, so its cost is unknown.",
+      "action": "Check the usage write-back of the LLM gateway and the scheduler; the cost settles if the missing rows arrive later.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_ledger_unavailable",
+      "sentence": "This database has no usage ledger, so the evaluation run's billed cost cannot be read.",
+      "action": "Run the shared database migrations of the platform.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_calls_missing",
+      "sentence": "The run recorded model calls that the gateway request log does not hold, so the cost of the evaluation run is unknown.",
+      "action": "Check the request log of the LLM gateway: it dropped calls while the run was going.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_sandbox_unavailable",
+      "sentence": "This deployment has no code sandbox, so a dimension scored by code cannot be scored.",
+      "action": "Ask an administrator to enable the code sandbox, or score the dimension with the AI or human engine.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_raised",
+      "sentence": "The dimension's validation code raised an error for this case.",
+      "action": "Read the error shown with the result, fix the validation code in the library, and run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_timeout",
+      "sentence": "The dimension's validation code did not finish within its time limit for this case.",
+      "action": "Make the validation code faster or simpler, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_result_missing",
+      "sentence": "The dimension's validation code finished without setting result.",
+      "action": "Set the variable result in the validation code, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_result_invalid",
+      "sentence": "The dimension's validation code set a result that is not a number or a boolean, or is not a finite number.",
+      "action": "Set result to a number or a boolean in the validation code, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_result_out_of_scale",
+      "sentence": "The dimension's validation code set a result outside the dimension's scale.",
+      "action": "Keep result between the scale's minimum and maximum, or change the scale, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_execution_failed",
+      "sentence": "The code sandbox could not run the dimension's validation code for this case.",
+      "action": "Run the evaluation again; if it repeats, ask an administrator to check the code sandbox.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_data_too_large",
+      "sentence": "The case's input, output and expected output are too large to hand to validation code.",
+      "action": "Shorten the case, or score the dimension with the AI or human engine.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_passed",
+      "sentence": "The evaluation run is complete, its score is 50 or more, and no result missed its target.",
+      "action": "Nothing to do.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_warning",
+      "sentence": "The evaluation run's score is not below 50, but a target was missed or some of the evidence is missing.",
+      "action": "Read the reasons next to it, then the results that missed a target or have no score.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_failed",
+      "sentence": "The evaluation run's overall score is below 50.",
+      "action": "Read the results with a low score, then change the agent and run the evaluation again.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_none",
+      "sentence": "The evaluation run has no verdict: it has not finished, or nothing was scored.",
+      "action": "Wait for the run to finish, or read the results to see why there is no score.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_score_low",
+      "sentence": "The overall score is below 50.",
+      "action": "Read the results with a low score.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_targets_missed",
+      "sentence": "At least one dimension missed its target.",
+      "action": "Read the results that say Missed.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_cases_errored",
+      "sentence": "At least one case has a result with an error, so it was not fully scored.",
+      "action": "Read the reason on the results that were not scored.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_cases_unscored",
+      "sentence": "At least one case has a result that is missing, skipped or waiting for a person.",
+      "action": "Record the human scores that are waiting, or run the evaluation again.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_limit_reached",
+      "sentence": "The run reached its token or cost limit before every case was scored.",
+      "action": "Raise the run limit, or use fewer cases.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_run_failed",
+      "sentence": "The run ended with an error.",
+      "action": "Read the error on the run, correct the cause and run the evaluation again.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_run_stopped",
+      "sentence": "The run was stopped before it finished.",
+      "action": "Run the evaluation again to get a full verdict.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_no_targets",
+      "sentence": "No dimension of the run has a target, so the verdict is based on the score alone.",
+      "action": "Set a target on the dimensions to check them.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_no_score",
+      "sentence": "Nothing in the run was scored.",
+      "action": "Read the results to see why there is no score.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_not_finished",
+      "sentence": "The run has not finished.",
+      "action": "Wait for the run to finish.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
       "code": "evaluation.schedule.new",
       "sentence": "The scheduler evaluated the agent because its default version had no scheduled score.",
       "action": "No action is needed.",
@@ -919,6 +1231,806 @@
       "action": "No action is needed; the scheduler tries again after one day.",
       "audience": "operator",
       "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.disabled",
+      "sentence": "Agentic administration is switched off on this deployment.",
+      "action": "Ask a global administrator to enable it in Configuration.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.method_not_allowed",
+      "sentence": "The administration MCP endpoint answers POST requests only.",
+      "action": "Use a client that supports the streamable HTTP transport without a server stream.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.origin_refused",
+      "sentence": "The request came from a web origin this endpoint does not accept, so it was refused.",
+      "action": "Register the https redirect address of the hosted client, or connect from a client that runs on your computer.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.credential_required",
+      "sentence": "The administration MCP endpoint needs a bearer token of a signed-in MCP client.",
+      "action": "Connect the client again and sign in.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.token_rejected",
+      "sentence": "The access token is not valid or has expired.",
+      "action": "Let the client refresh its token, or connect it again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.token_not_accepted",
+      "sentence": "The credential was not issued for the administration MCP endpoint, so it was refused.",
+      "action": "Connect the client to this endpoint and sign in; a personal access token or an app token does not work here.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.session_ended",
+      "sentence": "The sign-in of this client has ended, was revoked, or its client is switched off.",
+      "action": "Connect the client again and sign in.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.elevation_active",
+      "sentence": "An agent cannot act for a person who holds an active break-glass elevation.",
+      "action": "End the elevation in the console, then try again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.reserved_account",
+      "sentence": "The reserved break-glass account cannot be used by an agent.",
+      "action": "Sign in with your own administrator account.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.protocol_version_unsupported",
+      "sentence": "The client asked for an MCP protocol version this endpoint does not support.",
+      "action": "Update the client to a version the answer lists as supported.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.header_mismatch",
+      "sentence": "A required MCP request header is missing or does not match the message, so the request was refused.",
+      "action": "Update the client; it must send the MCP headers of the protocol version it uses.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.invalid_request",
+      "sentence": "The request is not one valid MCP message.",
+      "action": "Send one message per request, in the form of the protocol version the client uses.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.method_unknown",
+      "sentence": "The administration MCP endpoint does not support this method.",
+      "action": "Use only the methods the endpoint announces.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.tool_unknown",
+      "sentence": "There is no administration tool with this name for this client.",
+      "action": "List the tools again and use a name from the list.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.resource_unknown",
+      "sentence": "There is no administration resource with this address for this client.",
+      "action": "List the resources again and use an address from the list.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.prompt_unknown",
+      "sentence": "There is no administration prompt with this name for this client, or its argument is not valid.",
+      "action": "List the prompts again, use a name from the list and send only the arguments it names.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.tool_failed",
+      "sentence": "The administration tool could not complete, so nothing was returned.",
+      "action": "Try again; if it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.read_rate_limited",
+      "sentence": "This client made too many administration reads in the last hour, so this read was refused.",
+      "action": "Wait the time the answer names, then call the tool again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.audit_unavailable",
+      "sentence": "The administration step could not be recorded in the audit trail, so nothing was returned.",
+      "action": "Try again; if it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.no_administration_access",
+      "sentence": "No administration permission of this person is covered by the scopes this client was granted, so no tool is available.",
+      "action": "Connect the client again with a scope for an area the person administers.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.step_credential_refused",
+      "sentence": "This credential cannot run an administration step, so it was refused.",
+      "action": "Use an administration MCP client, the assistant or the console.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.arguments_invalid",
+      "sentence": "The tool arguments are not valid for this tool, so nothing was run.",
+      "action": "Send the arguments the tool's input schema describes.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.refusal_not_found",
+      "sentence": "No refused request of yours has that request id, so there is nothing to explain.",
+      "action": "Check the request id of the refused call and ask again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.personal_data_scope_missing",
+      "sentence": "This view returns personal data, and this client was not granted the personal data scope.",
+      "action": "Connect the client again and allow personal data on the consent page.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.personal_data_external_off",
+      "sentence": "This view returns personal data, and this deployment does not allow personal data reads for external clients.",
+      "action": "Ask a global administrator to allow personal data reads for external clients in Configuration, or read a view without personal data.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.read_not_found",
+      "sentence": "The record this read names does not exist, or you may not see it.",
+      "action": "Check the identifier and read a list view to find the right one.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.writes_disabled",
+      "sentence": "Changes through the administration endpoint are switched off on this deployment, so the plan was not touched.",
+      "action": "Ask a global administrator to turn on writes in the agentic administration settings, or make the change in the console.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_not_found",
+      "sentence": "No plan of yours has this identifier, or it was removed.",
+      "action": "Check the identifier, or make a new plan.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_stale",
+      "sentence": "This plan is out of date, because who you are or what it would change is no longer as it was when the plan was made, so it was expired.",
+      "action": "Make a new plan from the current state.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_terminal",
+      "sentence": "This plan has ended and cannot be applied again.",
+      "action": "Read the plan to see what ran, then make a new plan from the current state.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_applying",
+      "sentence": "Another apply of this plan is still running.",
+      "action": "Wait a minute, then call the tool again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_not_ready",
+      "sentence": "This plan still waits for a value that only you can enter on its page in the console.",
+      "action": "Open the plan page in the console and fill in what is missing.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_other_client",
+      "sentence": "This plan was made by another client or another sign-in, so this client cannot apply it.",
+      "action": "Apply it from the console, or make a new plan with this client.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_cap_reached",
+      "sentence": "There are too many open plans, so no new plan was made.",
+      "action": "Discard plans you no longer need, or wait for them to expire.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_rate_limited",
+      "sentence": "This client made too many plans or applies in the last hour, so this call was refused.",
+      "action": "Wait the time the answer names, then call the tool again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_step_failed",
+      "sentence": "A step of this plan failed, so the plan stopped and the steps after it did not run.",
+      "action": "Read the plan to see what ran, then make a new plan from the current state.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_outcome_unknown",
+      "sentence": "The apply of this plan was interrupted while a step ran, and it is not known whether that step finished, so the plan stopped.",
+      "action": "Check the console for that change, then make a new plan from the current state.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_confirmation_required",
+      "sentence": "This plan needs a confirmation that only you can give in the console.",
+      "action": "Open the plan page in the console, confirm it there, then call the tool again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.invalid_target",
+      "sentence": "The sign-in names a resource that is missing, unknown or not the one that was approved.",
+      "action": "Connect the client again with the address this deployment publishes.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.resource_disabled",
+      "sentence": "The endpoint this client signs in for is switched off, so no token was issued.",
+      "action": "Ask a global administrator to enable it, then connect the client again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.resource_not_allowed",
+      "sentence": "This deployment does not allow a sign-in for that resource, so no token was issued.",
+      "action": "Connect the client to an endpoint this deployment publishes.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.registration_disabled",
+      "sentence": "This deployment does not accept new client registrations, so the client was not registered.",
+      "action": "Ask a global administrator to enable a preset for the client, or to allow registration.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.registration_rate_limited",
+      "sentence": "Too many clients registered from this address lately, so the client was not registered.",
+      "action": "Wait an hour and register the client again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.registration_invalid",
+      "sentence": "The registration asks for something this deployment never allows for a client, so it was refused.",
+      "action": "Register a public client with a loopback or https redirect and only the coding scopes.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.default_project_unavailable",
+      "sentence": "The project this sign-in bills model calls to is no longer available to you.",
+      "action": "Connect the client again and choose a project you belong to.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.insufficient_scope",
+      "sentence": "This sign-in does not hold the scope that this request needs.",
+      "action": "Connect the client again and allow the scope named in the WWW-Authenticate header.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.mcp_sign_in_unavailable",
+      "sentence": "This server is not set up to sign in an MCP client.",
+      "action": "Report it to the platform team with the time of the attempt.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.client_kind_fixed",
+      "sentence": "The kind of a registered client cannot change.",
+      "action": "Delete the client and register it again with the other kind.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.client_kind_not_editable",
+      "sentence": "An MCP client can only be disabled or deleted here.",
+      "action": "Send the client unchanged with enabled off, or delete it.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.scope_refused",
+      "sentence": "The sign-in asks for a permission that does not exist or that the person does not hold.",
+      "action": "Start the sign-in again and choose from the permissions the page offers.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.metadata_document_refused",
+      "sentence": "The metadata document of this client could not be read or does not match its registration.",
+      "action": "Check the document address and the redirect addresses of the registered client.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.redirect_not_registered",
+      "sentence": "The app's return address is not registered with this server.",
+      "action": "Register the exact return address of the client, then connect it again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.redirect_host_refused",
+      "sentence": "This client may not use the host localhost as its return address.",
+      "action": "Use the loopback address 127.0.0.1 or [::1], or ask an administrator to allow localhost for this client's entry in the client registry file.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.browser_session_refused",
+      "sentence": "This browser session cannot approve an MCP client.",
+      "action": "Sign in with single sign-on or with a login and password, then connect the client again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.form_session_refused",
+      "sentence": "A sign-in with a login and password cannot approve an MCP client on this deployment.",
+      "action": "Sign in with single sign-on, then connect the client again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.recent_sign_in_required",
+      "sentence": "To approve an MCP client you must have signed in recently.",
+      "action": "Sign in again and return to the page.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.consent_missing",
+      "sentence": "The project has not agreed that agent answers are scored from chat history, so no chat turn was read.",
+      "action": "Ask a project administrator to grant the consent first.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.platform_disabled",
+      "sentence": "The platform setting for scoring chat history is off, so no chat turn was read.",
+      "action": "Ask a platform administrator to turn the setting on.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.history_too_thin",
+      "sentence": "The agent has too few eligible chat turns after the sampling caps, so it was not scored from chat history.",
+      "action": "Wait until more chats with the current version exist.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.caps_invalid",
+      "sentence": "A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read.",
+      "action": "Correct the monitoring caps in the platform settings.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.cap_reached",
+      "sentence": "The project already watches the most agents it may watch.",
+      "action": "Stop watching another agent first.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.disabled_by_platform",
+      "sentence": "The platform setting for scoring chat history is off, so the project cannot agree to it.",
+      "action": "Ask a platform administrator to turn the setting on.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.session_required",
+      "sentence": "Only a signed-in browser session can change the consent for scoring chat history.",
+      "action": "Sign in to the web app as a project administrator and change it there.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.agent_not_found",
+      "sentence": "The agent is not an agent of this project.",
+      "action": "Choose an agent of this project.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.run_too_soon",
+      "sentence": "This agent was run less than five minutes ago.",
+      "action": "Wait a few minutes, then run it again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.run_in_progress",
+      "sentence": "This agent already has a monitoring run in progress.",
+      "action": "Wait for the run to finish, then start another.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.judge_unparseable",
+      "sentence": "The judge model answered in a form that the platform cannot read, so the turn has no score.",
+      "action": "No action is needed; the next run judges the turn again.",
+      "audience": "both",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.turn_unmaskable",
+      "sentence": "The platform could not mask a chat turn with certainty, so it left the turn out of the sample.",
+      "action": "No action is needed.",
+      "audience": "operator",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.mode_locked",
+      "sentence": "The deployment locks the credential governance mode, so it cannot be changed here.",
+      "action": "Change the mode through the deployment configuration and restart.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.mode_unchanged",
+      "sentence": "The credential governance mode is already the one asked for, so nothing was changed.",
+      "action": "Pick a different target mode.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.note_invalid",
+      "sentence": "The change note is shorter than 10 or longer than 1000 characters, so the change was not recorded.",
+      "action": "Write a note of 10 to 1000 characters that says why the mode changes.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.change_pending",
+      "sentence": "Another credential governance mode change is already waiting for its second person, so this one was not recorded.",
+      "action": "Confirm, decline or cancel the waiting change first.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.preflight_blocked",
+      "sentence": "A preflight check blocks this change, so the mode was not changed.",
+      "action": "Fix the failing check shown in the preflight and propose the change again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.preflight_changed",
+      "sentence": "The preflight result changed after the change was proposed, so it was not applied.",
+      "action": "Read the preflight again and propose the change again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.acknowledgement_required",
+      "sentence": "Enforce would refuse runs that Audit only recorded, and the count was not acknowledged, so the change was not recorded.",
+      "action": "Send the would-deny count shown in the preflight with the change.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.same_person",
+      "sentence": "A mode change needs a second person, and the caller is the one who proposed it, so it was refused.",
+      "action": "Ask another person with the approve permission to decide it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.change_not_pending",
+      "sentence": "The mode change is no longer waiting, so it was not changed.",
+      "action": "Read the history for how it ended.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.change_expired",
+      "sentence": "The mode change waited longer than 24 hours, so it expired.",
+      "action": "Propose the change again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.change_not_found",
+      "sentence": "No such credential governance mode change exists, so nothing was changed.",
+      "action": "Read the history for the change ids.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.proposer_only",
+      "sentence": "Only the person who proposed a mode change can cancel it, so it was refused.",
+      "action": "Ask the proposer to cancel it, or decline it as a second person.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.target_invalid",
+      "sentence": "The target mode is not one of off, audit_only or enforce, so the request was refused.",
+      "action": "Use one of the three modes.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "delegation.second_approver_required",
+      "sentence": "This delegation grant needs a second approver and the caller proposed it, so it was not approved.",
+      "action": "Ask another person who can approve agents in the project to approve it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.adhoc_unavailable",
+      "sentence": "This deployment cannot start a chat without an agent, so the message was refused.",
+      "action": "Check that the agent runtime is configured on Main.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.target_invalid",
+      "sentence": "The saved data of the chat's responder is not in the form a turn needs, so the message was refused.",
+      "action": "Look at the chat and its participants in the database; report the support reference if they look healthy.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.history_invalid",
+      "sentence": "The chat history and its message references do not agree, so the message was refused.",
+      "action": "Look at the chat's messages in the database; report the support reference.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.document_invalid",
+      "sentence": "A stored settings document of the turn is not one valid JSON value, so the message was refused.",
+      "action": "Save the agent or the chat settings again; report the support reference if it repeats.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.snapshot_invalid",
+      "sentence": "The frozen settings of the turn miss a required part, so the message was refused.",
+      "action": "Report the support reference to the platform team.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.model_snapshot_invalid",
+      "sentence": "The frozen model settings of the turn are not valid, so the message was refused.",
+      "action": "Check the model, its limits and its reasoning settings in the model catalogue.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.project_context_invalid",
+      "sentence": "The frozen project context of the turn is not valid, so the message was refused.",
+      "action": "Save the project context again; report the support reference if it repeats.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.source_refused",
+      "sentence": "The definition of the turn could not be stored as an unchanged source, so the message was refused.",
+      "action": "Report the support reference; the stored definition or its receipt does not match this turn.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.internal_tools_invalid",
+      "sentence": "The chat or the agent names an internal tool the platform does not have, so the message was refused.",
+      "action": "Correct the internal tools of the chat or the agent.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.step_limit_invalid",
+      "sentence": "The step limit of the agent is outside the allowed range, so the message was refused.",
+      "action": "Correct the step limit of the agent and save it.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.skills_invalid",
+      "sentence": "The skills of the turn could not be read, so the message was refused.",
+      "action": "Save the skills of the agent again; report the support reference if it repeats.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.http_action_invalid",
+      "sentence": "The HTTP actions of the pipeline could not be frozen, so the message was refused.",
+      "action": "Check the HTTP nodes of the pipeline and save it.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.db_action_invalid",
+      "sentence": "The database actions of the pipeline could not be authorized and frozen, so the message was refused.",
+      "action": "Check the database nodes of the pipeline, their rules and the person's access.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.nested_agent_invalid",
+      "sentence": "An agent or a skill that the agent uses is missing or cannot be used from this project, so the message was refused.",
+      "action": "Open the agent and remove or replace the agents and skills that no longer exist.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.catalogue_unavailable",
+      "sentence": "This deployment has no project for published agents, so the published agent could not start.",
+      "action": "Check that the public project is configured on Main.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.conversation_gone",
+      "sentence": "The chat was deleted before the message was stored, so the message was refused.",
+      "action": "No action is needed; the person can start a new chat.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.turn_not_stored",
+      "sentence": "The chat changed between the check and the store of the message, so the message was refused.",
+      "action": "The person can send the message again; report the support reference if it repeats.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.sender_not_participant",
+      "sentence": "The sender is not a participant of the chat, so the message was refused.",
+      "action": "Add the person to the chat if access is intended.",
+      "audience": "operator",
+      "retryable": "no",
       "owner": "elitea-main"
     }
   ]

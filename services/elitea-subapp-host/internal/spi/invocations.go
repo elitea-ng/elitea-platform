@@ -411,6 +411,14 @@ func (m *Manager) SetAdmitting(admitting bool) {
 	m.draining = !admitting
 }
 
+// Admitting reports whether this process admits new slot holders: false once
+// SetAdmitting(false) was called (SIGTERM), when the replica is leaving.
+func (m *Manager) Admitting() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return !m.draining
+}
+
 // LocalHolders is the number of slot-holding invocations this process has
 // admitted and not ended.
 func (m *Manager) LocalHolders() int {

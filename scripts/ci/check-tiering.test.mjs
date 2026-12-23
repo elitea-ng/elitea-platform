@@ -29,7 +29,7 @@ function model() {
   }
   jobs["ci-gate"] = { if: `always() && ${GATE_DRAFT_SKIP}`, needs: Object.keys(jobs) };
   for (const id of [...fast, ...heavy]) {
-    workflows[`${id}.yml`] = { parsed: { on: { workflow_call: null, workflow_dispatch: null } }, text: `concurrency:\n  group: ${id}-\${{ github.ref }}\n` };
+    workflows[`${id}.yml`] = { parsed: { on: { workflow_call: null, workflow_dispatch: null }, concurrency: { group: `${id}-\${{ github.ref }}` } }, text: "" };
   }
   return { ci: { jobs }, tiers: { jobs: tierJobs }, workflows };
 }
@@ -135,8 +135,11 @@ test("a workflow that starts on a pull request outside ci.yml is refused, the al
 
 test("a concurrency group built from github.workflow is refused in a called workflow", () => {
   const m = model();
-  m.workflows["fast-4.yml"].text = "concurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true\n";
-  has(check(m), "fast-4.yml: its concurrency group uses github.workflow");
+  const group = "${{ github.workflow }}-${{ github.ref }}";
+  for (const concurrency of [group, { group, "cancel-in-progress": true }]) {
+    m.workflows["fast-4.yml"].parsed.concurrency = concurrency;
+    has(check(m), "fast-4.yml: its concurrency group uses github.workflow");
+  }
 });
 
 function unionModel() {

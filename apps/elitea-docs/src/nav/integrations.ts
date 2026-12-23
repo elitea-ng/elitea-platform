@@ -68,6 +68,7 @@ export const integrationsTab: NavTab = {
         { kind: 'page', slug: 'integrations/apps/wikis', title: 'Wikis (DeepWiki)' },
         { kind: 'page', slug: 'integrations/apps/inventory', title: 'Inventory' },
         { kind: 'page', slug: 'integrations/apps/pi-extension', title: 'Pi extension' },
+        { kind: 'page', slug: 'integrations/apps/elitea-cli', title: 'Elitea command line' },
       ],
     },
     {

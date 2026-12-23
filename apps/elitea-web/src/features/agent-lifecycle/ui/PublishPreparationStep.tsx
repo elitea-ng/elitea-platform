@@ -1,19 +1,14 @@
 import type { ReactNode } from 'react';
 
-import Box from '@mui/material/Box';
-import FormControlLabel from '@mui/material/FormControlLabel';
 import FormHelperText from '@mui/material/FormHelperText';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 import TextField from '@mui/material/TextField';
-import Typography from '@mui/material/Typography';
-import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
-import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
+import { PublishingTerms } from '@/shared/ui/PublishingTerms';
 
 import { PUBLISH_CATEGORIES, type PublishCategory } from '../lib/publishValidation';
-import { getPublishingTerms } from '../lib/publishingTerms';
 
 /**
  * Step 1 of the publish wizard: the version name, the category and the terms.
@@ -109,50 +104,7 @@ export function PublishPreparationStep({
           fullWidth
         />
       )}
-      <Typography variant="labelMedium">{t('features.agentLifecycle.publish.terms', 'Publishing Terms')}</Typography>
-      <Box sx={termsSx}>
-        {getPublishingTerms().map((term) => (
-          <Box key={term.heading}>
-            {/*
-              `component="div"` on every line. The `labelSmall` and `bodySmall`
-              variants map to <span> in this theme, so the heading and its
-              lines rendered as one run-on sentence — measured in the browser:
-              "1 - Exclusions NoticeWhen publishing, certain components…".
-            */}
-            <Typography component="div" variant="labelSmall">
-              {term.heading}
-            </Typography>
-            {term.lines.map((line) => (
-              <Typography key={line} component="div" variant="bodySmall">
-                {line}
-              </Typography>
-            ))}
-          </Box>
-        ))}
-      </Box>
-      <FormControlLabel
-        control={
-          <BaseCheckbox
-            checked={agreed}
-            onChange={(_event, checked) => onAgreedChange(checked)}
-            data-testid="publish-terms-agree"
-          />
-        }
-        label={t('features.agentLifecycle.publish.agree', 'I agree with the Publishing Terms.')}
-      />
-      {termsMissing && (
-        <FormHelperText error data-testid="publish-terms-error">
-          {t('features.agentLifecycle.publish.termsMissing', 'Accept the Publishing Terms to continue.')}
-        </FormHelperText>
-      )}
+      <PublishingTerms kind="agent" agreed={agreed} onAgreedChange={onAgreedChange} showError={termsMissing} />
     </>
   );
 }
-
-const termsSx: SxProps<Theme> = {
-  maxHeight: '10rem',
-  overflowY: 'auto',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '0.5rem',
-};

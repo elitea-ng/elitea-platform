@@ -71,7 +71,7 @@ pub enum OfficeFailure {
     TooLarge,
     /// The model call was refused for budget.
     BudgetRefused,
-    /// The run binds no chat model (a pipeline node).
+    /// The run binds no chat model.
     NoModel,
     /// The run has a chat model, but it cannot be bound for this tool's call
     /// (its configuration or invocation is not usable here).

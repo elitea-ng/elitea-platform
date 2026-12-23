@@ -334,6 +334,12 @@ type RunStepV1 struct {
 	ToolkitId string `protobuf:"bytes,7,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	// Small structured fields per kind as a JSON object, at most 8 KiB: for
 	// example model, token counts, decision, cap value, error code.
+	// A model_call and a tool step (tool_call, retrieval, delegation) also say
+	// which agent of the run they belong to: "agent_depth" (0 is the run's own
+	// agent, 1 its sub-agent, and so on), and for a sub-agent "agent_name" and
+	// "parent_tool_call_id", the "tool_call_id" of the parent's step that
+	// started it. A worker from before these keys sends none of them, and a
+	// reader must then show the steps without an agent.
 	SummaryJson string `protobuf:"bytes,8,opt,name=summary_json,json=summaryJson,proto3" json:"summary_json,omitempty"`
 	// Set for retrieval steps.
 	Retrieval *RetrievalSummaryV1 `protobuf:"bytes,9,opt,name=retrieval,proto3" json:"retrieval,omitempty"`

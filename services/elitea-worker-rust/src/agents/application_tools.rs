@@ -5645,11 +5645,10 @@ impl LazyNestedAgent {
         for tool_name in authorization.tool_names() {
             builder = builder.require_tool_confirmation(tool_name);
         }
-        if self.internal_tools.ask_user_enabled() {
-            builder = builder.require_tool_confirmation(ASK_USER_TOOL_NAME);
-        }
-        if let Some(gate) = &self.untrusted_act_gate {
-            builder = builder.tool_call_confirmation(Arc::clone(gate));
+        if let Some(gate) =
+            saved_agent_call_gate(self.internal_tools, self.untrusted_act_gate.clone())
+        {
+            builder = builder.tool_call_confirmation(gate);
         }
         if let Some(steering) = current_child_turn_steering() {
             let source: Arc<dyn adk_rust::agent::SteeringSource> = steering;
@@ -8559,6 +8558,42 @@ mod live_nested_events_tests {
                 .expect("untouched")
                 .len(),
             1
+        );
+    }
+}
+
+/// The argument-aware confirmation gate of a saved agent run as a tool: its
+/// untrusted-act gate, with `ask_user` pausing only when its arguments decode
+/// (#3944).
+fn saved_agent_call_gate(
+    internal_tools: InternalToolCatalog,
+    untrusted_act_gate: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+) -> Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>> {
+    super::internal_tools::ask_user_gate(internal_tools.ask_user_enabled(), untrusted_act_gate)
+}
+
+/// #3944: a saved agent pauses an `ask_user` call only when its arguments decode.
+#[cfg(test)]
+mod saved_agent_gate_tests {
+    use super::{InternalToolCatalog, saved_agent_call_gate};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn a_saved_agent_pauses_only_a_decodable_ask_user_call() {
+        let gate = saved_agent_call_gate(InternalToolCatalog::empty().with_ask_user(), None)
+            .expect("a saved agent that serves ask_user is gated");
+        assert!(
+            gate.requires_confirmation("ask_user", &json!({"questions": [{"question": "Which?"}]}))
+                .await
+        );
+        assert!(
+            !gate
+                .requires_confirmation("ask_user", &json!({"question": "Which?"}))
+                .await
+        );
+        assert!(
+            saved_agent_call_gate(InternalToolCatalog::empty(), None).is_none(),
+            "no ask_user, no gate"
         );
     }
 }

@@ -58,6 +58,7 @@ import { PlusChatSubmenu } from './PlusChatSubmenu';
  *   - `limits`                       — optional overrides merged onto `ATTACHMENT_LIMITS` (see `AttachmentButton`'s own doc comment)
  *   - `onInternalToolsConfigChange`  — toggles a tool on/off
  *   - `internal_tools`               — currently-enabled tool names
+ *   - `offeredModules`               — the module names the Modules submenu lists; absent: every available one
  *   - `onCreateAgent`                — navigate/create an agent
  *   - `onCreatePipeline`             — navigate/create a pipeline
  *   - `onCreateToolkit`              — navigate/create a toolkit (`isMcp` for the MCPs category's "create new")
@@ -80,6 +81,8 @@ export interface PlusChatButtonProps {
   onError?: ((message: string) => void) | undefined;
   onInternalToolsConfigChange?: (config: { key: string; value: boolean }) => void;
   internal_tools?: string[];
+  /** Issue 4109: while the Orchestrator answers, the modules it always has are not listed. */
+  offeredModules?: readonly string[] | undefined;
   onCreateAgent?: () => void;
   onCreatePipeline?: () => void;
   onCreateToolkit?: (isMcp?: boolean) => void;
@@ -88,6 +91,8 @@ export interface PlusChatButtonProps {
   attachmentButtonRef?: RefObject<AttachmentButtonHandle | null>;
   /** The desktop composer's look: the trigger is a plain `ComposerIconButton`; the menu is the same. */
   native?: boolean;
+  /** The project the Modules submenu answers for: an image model the project holds itself turns image creation on (client contract 1.147). */
+  projectId?: string | undefined;
   /** The "Skills" submenu (ADR-0050 amendment 3, decision 9): a pick pins the skill to the conversation. Absent: no row. */
   skills?: PlusChatButtonSkills | undefined;
 }
@@ -104,6 +109,7 @@ export const PlusChatButton = memo(
     onError,
     onInternalToolsConfigChange,
     internal_tools,
+    offeredModules,
     onCreateAgent,
     onCreatePipeline,
     onCreateToolkit,
@@ -112,6 +118,7 @@ export const PlusChatButton = memo(
     attachmentButtonRef,
     native = false,
     skills,
+    projectId,
   }: PlusChatButtonProps) => {
     const [menuOpen, setMenuOpen] = useState(false);
     const [activeSubmenu, setActiveSubmenu] = useState<SubmenuKey | null>(null);
@@ -126,7 +133,7 @@ export const PlusChatButton = memo(
     // Issue 4093: the focus Escape hands back is not the user's; it must not reopen the tooltip.
     const quietFocusRef = useRef(false);
 
-    const availableTools = agentEditorHooks.useAvailableInternalTools();
+    const availableTools = agentEditorHooks.useAvailableInternalTools({ projectId });
     const isMcpVisible = agentEditorHooks.useIsMcpVisible();
 
     const { onOpen, onSearch, invite } = entitySubmenus ?? NO_SUBMENUS;
@@ -234,6 +241,7 @@ export const PlusChatButton = memo(
       entities: entitySubmenus,
       availableTools,
       enabledToolNames: internal_tools,
+      offeredToolNames: offeredModules,
       onInternalToolsConfigChange,
       onSelect: handleSelectParticipant,
       onToggle: handleToggleParticipant,

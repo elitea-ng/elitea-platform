@@ -6,9 +6,9 @@
  * defaults, because a wrong context window or price is worse than a default.
  */
 import type { ExtensionAPI, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
-import type { ApiClient } from "./api.ts";
-import { asRecord, asString } from "./pause.ts";
-import { safeLine } from "./safe-text.ts";
+import type { ApiClient } from "./core/api.ts";
+import { asRecord, asString } from "./core/pause.ts";
+import { safeLine } from "./core/safe-text.ts";
 
 /** Pi does not export its chat model type by name. */
 export type ChatModelConfig = Extract<ProviderModelConfig, { maxTokens: number }>;

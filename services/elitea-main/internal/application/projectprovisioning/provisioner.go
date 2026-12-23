@@ -41,6 +41,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // TenantMigrator applies the embedded tenant history to one project's schema.
@@ -134,6 +135,17 @@ type ArtifactBootstrapper interface {
 	TeardownProjectBuckets(ctx context.Context, projectID string) error
 }
 
+// WorkspaceStorePurger deletes the objects of a project's workspace segments,
+// from the physical store each lives in, and marks their rows purged. It is
+// satisfied by internal/application/workspacestore.Service, the store the
+// workspace writer uses (#3853).
+type WorkspaceStorePurger interface {
+	PurgeProject(ctx context.Context, projectID int64) error
+	// PurgeOrphanedProjects purges the segments of projects that are gone and
+	// whose delete is recorded as completed; it answers the projects it purged.
+	PurgeOrphanedProjects(ctx context.Context, limit int) ([]int64, error)
+}
+
 // ProjectVaultBootstrapper creates and removes a project's secrets vault. It is
 // satisfied by internal/api/v2/secrets.Handler.
 //
@@ -177,6 +189,9 @@ type Provisioner struct {
 	migrator TenantMigrator
 	buckets  ArtifactBootstrapper
 	vault    ProjectVaultBootstrapper
+	// workspace purges the project's workspace segments on delete; nil where
+	// no workspace store is composed (cleanupWorkspaceStore).
+	workspace WorkspaceStorePurger
 	// commit ends the deciding transaction of a delete. Nil is tx.Commit; a test
 	// replaces it to simulate a commit that reports an error.
 	commit        func(context.Context, pgx.Tx) error
@@ -229,6 +244,13 @@ type Option func(*Provisioner)
 // artifact_buckets step is inert — see createArtifactBuckets.
 func WithArtifactBuckets(buckets ArtifactBootstrapper) Option {
 	return func(p *Provisioner) { p.buckets = buckets }
+}
+
+// WithWorkspaceStore supplies the store that purges a deleted project's
+// workspace segments. Without it a delete of a project that holds segment
+// objects leaves the workspace_store step pending (#3853).
+func WithWorkspaceStore(purger WorkspaceStorePurger) Option {
+	return func(p *Provisioner) { p.workspace = purger }
 }
 
 // WithProjectVault supplies the secrets-vault bootstrapper (#373). It is an
@@ -522,12 +544,9 @@ func (s *provisionState) projectIDString() string {
 }
 
 // tenantSchema is the tenant schema name for the project being provisioned.
-// The `p_<id>` convention is fixed across this repository — see
-// migrate.Runner.ApplyTenant and tenant.BindProject, which derive it the same
-// way. The id is an int64 from a SERIAL column, so it cannot carry an
-// identifier-breaking character; the DDL path still quotes it.
-func (s *provisionState) tenantSchema() string {
-	return "p_" + strconv.FormatInt(s.projectID, 10)
+// The DDL path still quotes it.
+func (s *provisionState) tenantSchema() (string, error) {
+	return tenantschema.NameInt(s.projectID)
 }
 
 // safeStepMessage is what the caller is told about a failed step.
@@ -586,10 +605,11 @@ WHERE target_kind = 'tenant' AND target_id = $1`,
 // dropTenantSchema removes the project's tenant ledger rows, then its schema
 // and everything in it, as one owner operation.
 func (p *Provisioner) dropTenantSchema(ctx context.Context, projectID int64) error {
-	schema := "p_" + strconv.FormatInt(projectID, 10)
-	// pgx cannot parameterise an identifier, so the name is quoted rather than
-	// interpolated. It is derived from an int64 id, never from caller input.
-	statement := "DROP SCHEMA IF EXISTS " + pgx.Identifier{schema}.Sanitize() + " CASCADE"
+	schema, err := tenantschema.QuoteInt(projectID)
+	if err != nil {
+		return fmt.Errorf("drop tenant schema: %w", err)
+	}
+	statement := "DROP SCHEMA IF EXISTS " + schema + " CASCADE"
 	return p.ownerDDL(ctx, projectID, OperationTenantSchemaDrop, func(pool *pgxpool.Pool) error {
 		// Ledger first: if the DROP succeeds and this fails, the ledger would
 		// claim a corpus is applied to a schema that no longer exists.

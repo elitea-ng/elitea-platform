@@ -207,7 +207,8 @@ func (s *CompositionSource) Prefetch(ctx context.Context, ids []applicationcompo
 		FROM unnest($1::bigint[], $2::bigint[]) AS wanted(application_id, version_id)
 		JOIN %s.application_versions AS version
 		  ON version.id = wanted.version_id AND version.application_id = wanted.application_id
-		JOIN %s.applications AS app ON app.id = version.application_id`, s.schema, s.schema),
+		JOIN %s.applications AS app ON app.id = version.application_id
+		WHERE COALESCE(app.meta->>'system', '') = ''`, s.schema, s.schema),
 		applicationIDs, versionIDs, pipelinelimits.MaxInstructionsBytes)
 	if err != nil {
 		return fmt.Errorf("composition: read versions: %w", err)

@@ -9,7 +9,9 @@
 import JSZip from 'jszip';
 import { describe, expect, it, vi } from 'vitest';
 
-import { XLSX_MIME, buildSheetXml, columnName, exportTable, tableToCsv, tableToXlsxBlob } from './tableExport';
+import { XLSX_MIME } from '@/shared/lib/xlsx';
+
+import { exportTable, tableToCsv, tableToXlsxBlob } from './tableExport';
 
 const TABLE = {
   headers: ['Metric', 'Value, with comma'],
@@ -31,27 +33,6 @@ describe('tableToCsv', () => {
   });
 });
 
-describe('columnName', () => {
-  it('runs past Z the way a spreadsheet does', () => {
-    expect([0, 1, 25, 26, 27, 51, 52].map(columnName)).toEqual(['A', 'B', 'Z', 'AA', 'AB', 'AZ', 'BA']);
-  });
-});
-
-describe('buildSheetXml', () => {
-  it('escapes the five XML characters instead of writing a broken part', () => {
-    const xml = buildSheetXml({ headers: ['a & b'], rows: [['<tag>']] });
-    expect(xml).toContain('a &amp; b');
-    expect(xml).toContain('&lt;tag&gt;');
-    expect(xml).not.toContain('<tag>');
-  });
-
-  it('writes every cell as an inline string, so a version number stays text', () => {
-    const xml = buildSheetXml({ headers: ['v'], rows: [['1.10']] });
-    expect(xml).toContain('t="inlineStr"');
-    expect(xml).toContain('<t xml:space="preserve">1.10</t>');
-  });
-});
-
 describe('tableToXlsxBlob', () => {
   it('produces a zip carrying the five parts a reader needs, with the data in the sheet', async () => {
     const blob = await tableToXlsxBlob(TABLE);
@@ -62,6 +43,10 @@ describe('tableToXlsxBlob', () => {
     const sheet = await zip.file('xl/worksheets/sheet1.xml')?.async('string');
     expect(sheet).toContain('<c r="A1" t="inlineStr"><is><t xml:space="preserve">Metric</t></is></c>');
     expect(sheet).toContain('日本語');
+    // Verbatim: the app's own import reads this file back.
+    const formula = await tableToXlsxBlob({ headers: ['v'], rows: [['=1+1']] });
+    const formulaZip = await JSZip.loadAsync(await formula.arrayBuffer());
+    expect(await formulaZip.file('xl/worksheets/sheet1.xml')?.async('string')).toContain('>=1+1<');
     expect(blob.type).toBe(XLSX_MIME);
   });
 });

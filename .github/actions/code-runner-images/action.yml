@@ -124,6 +124,25 @@ runs:
         digest_of() {
           docker buildx imagetools inspect "$1" --format '{{json .Manifest.Digest}}' 2>/dev/null | tr -d '"'
         }
+        # What Debian has published (scripts/ci/debian-archive-stamp.mjs), for a
+        # Containerfile that declares DEBIAN_SECURITY_STAMP (#4397): the runner
+        # stages run `apt-get upgrade`, and a cached layer would keep the fixes of
+        # the day it was built. It is a build argument, so it is part of the
+        # content address below. A consumer takes the producer's value from
+        # the digests file (it was in the producer's address), so a Debian
+        # publication between the two jobs cannot make the addresses differ;
+        # without that file it asks for the current one. Empty while the
+        # Containerfile does not declare it: the address is then unchanged.
+        stamp_of() {
+          local listed=""
+          if [ "$PUBLISH" != "true" ] && [ -n "$DIGESTS_FILE" ] && [ -f "$DIGESTS_FILE" ]; then
+            listed="$(node -e 'const e = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[process.argv[2]]; if (e && typeof e.stamp === "string") console.log("S:" + e.stamp)' "$DIGESTS_FILE" "$1")"
+          fi
+          case "$listed" in
+            S:*) echo "${listed#S:}" ;;
+            *) node scripts/ci/debian-archive-stamp.mjs --if-declared services/elitea-code-runner/Containerfile ;;
+          esac
+        }
         any_build=false
         deadline=$((SECONDS + WAIT_MINUTES * 60))
         for target in "${targets[@]}"; do
@@ -131,8 +150,11 @@ runs:
           build=true
           ref=""
           digest=""
+          stamp="$(stamp_of "$target")"
+          stamp_arg=()
+          [ -z "$stamp" ] || stamp_arg=("DEBIAN_SECURITY_STAMP=$stamp")
           if [ "$REGISTRY" = "true" ]; then
-            hash="$(node scripts/ci/stack-image-hash.mjs "$GITHUB_WORKSPACE" services/elitea-code-runner Containerfile "$target")"
+            hash="$(node scripts/ci/stack-image-hash.mjs "$GITHUB_WORKSPACE" services/elitea-code-runner Containerfile "$target" "${stamp_arg[@]}")"
             ref="${REPO}:${target}-cas-${hash}"
             if [ "$PUBLISH" = "true" ] && [ "$WRITE" = "true" ]; then
               echo "  build $ref (this run writes the layer cache)"
@@ -179,6 +201,8 @@ runs:
             echo "${target}-ref=${ref}"
             echo "${target}-digest=${digest}"
             echo "${target}-tag=${tag}"
+            echo "${target}-stamp=${stamp}"
+            echo "${target}-build-arg=${stamp_arg[*]:-}"
           } >> "$GITHUB_OUTPUT"
         done
         echo "any-build=${any_build}" >> "$GITHUB_OUTPUT"
@@ -214,6 +238,7 @@ runs:
         provenance: false
         tags: ${{ inputs.publish == 'true' && steps.resolve.outputs.verification-ref || steps.resolve.outputs.verification-tag }}
         platforms: linux/amd64
+        build-args: ${{ steps.resolve.outputs.verification-build-arg }}
         cache-from: |
           type=gha,scope=elitea-code-runner-verification-linux-amd64
           type=gha,scope=elitea-code-runner-default-linux-amd64
@@ -232,6 +257,7 @@ runs:
         provenance: false
         tags: ${{ inputs.publish == 'true' && steps.resolve.outputs.verification-ref || steps.resolve.outputs.verification-tag }}
         platforms: linux/amd64
+        build-args: ${{ steps.resolve.outputs.verification-build-arg }}
 
     - name: Build the code runner Deno/Pyodide image
       id: build-default
@@ -247,6 +273,7 @@ runs:
         provenance: false
         tags: ${{ inputs.publish == 'true' && steps.resolve.outputs.default-ref || steps.resolve.outputs.default-tag }}
         platforms: linux/amd64
+        build-args: ${{ steps.resolve.outputs.default-build-arg }}
         cache-from: |
           type=gha,scope=elitea-code-runner-verification-linux-amd64
           type=gha,scope=elitea-code-runner-default-linux-amd64
@@ -265,6 +292,7 @@ runs:
         provenance: false
         tags: ${{ inputs.publish == 'true' && steps.resolve.outputs.default-ref || steps.resolve.outputs.default-tag }}
         platforms: linux/amd64
+        build-args: ${{ steps.resolve.outputs.default-build-arg }}
 
     # The Rust language image (vendored Cargo tree + the Rust adapter).
     - name: Build the code runner Rust image
@@ -281,6 +309,7 @@ runs:
         provenance: false
         tags: ${{ inputs.publish == 'true' && steps.resolve.outputs.rust-runtime-ref || steps.resolve.outputs.rust-runtime-tag }}
         platforms: linux/amd64
+        build-args: ${{ steps.resolve.outputs.rust-runtime-build-arg }}
         cache-from: |
           type=gha,scope=elitea-code-runner-verification-linux-amd64
           type=gha,scope=elitea-code-runner-default-linux-amd64
@@ -299,6 +328,7 @@ runs:
         provenance: false
         tags: ${{ inputs.publish == 'true' && steps.resolve.outputs.rust-runtime-ref || steps.resolve.outputs.rust-runtime-tag }}
         platforms: linux/amd64
+        build-args: ${{ steps.resolve.outputs.rust-runtime-build-arg }}
 
     # Publish mode: the digest of every target, built or reused, for the
     # consumers. Each was pushed under its content tag above, or already had it.
@@ -329,7 +359,7 @@ runs:
               console.log("::error::no digest for the " + t + " image (ref " + (ref || "none") + ")");
               process.exit(1);
             }
-            out[t] = { ref, digest };
+            out[t] = { ref, digest, stamp: resolved[t + "-stamp"] ?? "" };
             console.log(t + ": " + ref + " " + digest);
           }
           require("fs").writeFileSync(file, JSON.stringify(out, null, 2));

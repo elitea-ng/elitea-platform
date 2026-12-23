@@ -108,24 +108,16 @@ export const UsersTable = memo(function UsersTable({
 
   const handleSelectionModelChange = useCallback(
     (model: GridRowSelectionModel) => {
-      const idsArray = Array.from(model.ids).map((id) => String(id));
-      /* Use the parent's onSelectRow callback for each row. */
-      const selectedRows = users.filter((u) => idsArray.includes(u.id));
-      if (idsArray.length > 0) {
-        selectedRows.forEach((u) => {
-          const isAlreadySelected = selectedIds.has(u.id);
-          if (!isAlreadySelected) {
-            onSelectRow?.(u, true);
-          }
-        });
-      } else {
-        /* Deselect all on this page. */
-        users.forEach((u) => {
-          if (selectedIds.has(u.id)) {
-            onSelectRow?.(u, false);
-          }
-        });
-      }
+      const next = new Set(Array.from(model.ids).map((id) => String(id)));
+      /* Reconcile this page's rows with the grid's model in BOTH directions.
+         Only ever adding rows meant a click on an already-selected row (one of
+         several) changed nothing, so a row could never be deselected. */
+      users.forEach((u) => {
+        const wanted = next.has(u.id);
+        if (wanted !== selectedIds.has(u.id)) {
+          onSelectRow?.(u, wanted);
+        }
+      });
     },
     [users, onSelectRow, selectedIds],
   );

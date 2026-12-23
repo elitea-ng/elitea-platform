@@ -119,6 +119,17 @@ describe('resolveActiveSubmenuView', () => {
     expect(onConfig).toHaveBeenCalledWith({ key: 'planner', value: true });
   });
 
+  // Issue 4335: the Project Context builder has no switch of its own; the builder module's row says it holds it.
+  it('says on the Agent & Pipeline Builder row that it includes the Project Context builder', () => {
+    const result = resolveActiveSubmenuView('tools', {
+      ...baseParams(),
+      availableTools: [{ name: 'internal_mcp', title: 'Agent & Pipeline Builder' }, { name: 'planner', title: 'Planner' }],
+      enabledToolNames: [],
+    });
+    expect(result.items[0]?.secondary).toContain('Project Context builder');
+    expect(result.items[1]?.secondary).toBeUndefined();
+  });
+
   it('returns empty items for attachments submenu', () => {
     const result = resolveActiveSubmenuView('attachments', baseParams());
     expect(result.items).toEqual([]);

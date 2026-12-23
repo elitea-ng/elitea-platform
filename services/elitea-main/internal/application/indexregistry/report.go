@@ -3,6 +3,7 @@ package indexregistry
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -34,8 +35,9 @@ type reportGroupSpec struct {
 // (IndexIngestSummaryV1.skipped; services/elitea-worker-rust pipeline.rs) onto
 // the SDK report's categories and groups. Reasons that share a group (the SDK
 // has one "read_error" for both a failed fetch and an unreadable file) are
-// summed. The Rust runtime records counts, never names, so a group has no
-// sampled items.
+// summed. The Rust runtime sends counts and, for each reason, up to five
+// sampled document names (IndexIngestSummaryV1.skipped_names); an older worker
+// sends none, and its group has no items.
 var skipReasonGroups = map[string]reportGroupSpec{
 	"unsupported_type":      {kindNotIndexed, "unsupported_format", "Unsupported format"},
 	"extractor_not_enabled": {kindNotIndexed, "extractor_not_enabled", "Document extractor not enabled on this deployment"},
@@ -105,10 +107,14 @@ type runRecord struct {
 	Indexed uint64 `json:"indexed"`
 	// Unchanged is the documents the run listed and found already indexed. It
 	// is zero for a run that did not complete.
-	Unchanged    uint64            `json:"unchanged,omitempty"`
-	Skipped      map[string]uint64 `json:"skipped,omitempty"`
-	FailedChunks uint64            `json:"failed_chunks,omitempty"`
-	Errors       []string          `json:"errors,omitempty"`
+	Unchanged uint64            `json:"unchanged,omitempty"`
+	Skipped   map[string]uint64 `json:"skipped,omitempty"`
+	// SkippedNames are some of the documents behind Skipped, by the same
+	// reasons, at most MaxIndexSkippedNamesPerReason each (see
+	// outputapp.NewIndexSkippedNames). Absent from a run of an older worker.
+	SkippedNames map[string][]string `json:"skipped_names,omitempty"`
+	FailedChunks uint64              `json:"failed_chunks,omitempty"`
+	Errors       []string            `json:"errors,omitempty"`
 }
 
 // failedRun reports a run that did not complete (error or cancelled).
@@ -142,6 +148,9 @@ func resultRecord(summary outputapp.IndexIngestSummary, status string) runRecord
 		Indexed:      indexed,
 		Skipped:      summary.Skipped(),
 		FailedChunks: summary.FailedChunks,
+	}
+	if names := summary.SkippedNames(); len(names) > 0 {
+		record.SkippedNames = names
 	}
 	switch status {
 	case statusError:
@@ -252,8 +261,12 @@ func (r runRecord) Report() Report {
 		}
 		if at, ok := index[key]; ok {
 			groups[spec.kind][at].Count += count
+			groups[spec.kind][at].Items = mergeItems(groups[spec.kind][at].Items, r.SkippedNames[reason])
 		} else {
-			group := ReportGroup{Reason: spec.reason, Label: spec.label, Count: count, Items: []string{}, Counted: true}
+			group := ReportGroup{
+				Reason: spec.reason, Label: spec.label, Count: count, Counted: true,
+				Items: mergeItems([]string{}, r.SkippedNames[reason]),
+			}
 			if !known {
 				group.Code = reason
 			}
@@ -304,6 +317,24 @@ func (r runRecord) Report() Report {
 	}
 }
 
+// mergeItems appends the names of one more skip reason to a group that several
+// reasons share, keeping the first MaxIndexSkippedNamesPerReason distinct ones.
+// The names are cleaned again: a stored record is read back as it was written,
+// and the report is the one place a name leaves the server.
+func mergeItems(items, names []string) []string {
+	for _, raw := range names {
+		if len(items) >= outputapp.MaxIndexSkippedNamesPerReason {
+			break
+		}
+		name := outputapp.CleanIndexSkippedName(raw)
+		if name == "" || slices.Contains(items, name) {
+			continue
+		}
+		items = append(items, name)
+	}
+	return items
+}
+
 // Slim is the report without what the web client defaults and without the
 // empty categories: the form history entries take in a list response, which
 // repeats one per run. normalizeIndexingReport renders it the same.
@@ -318,6 +349,9 @@ func (r Report) Slim() map[string]any {
 			slim := map[string]any{"reason": group.Reason, "label": group.Label, "count": group.Count, "counted": group.Counted}
 			if group.Code != "" {
 				slim["code"] = group.Code
+			}
+			if len(group.Items) > 0 {
+				slim["items"] = group.Items
 			}
 			groups = append(groups, slim)
 		}

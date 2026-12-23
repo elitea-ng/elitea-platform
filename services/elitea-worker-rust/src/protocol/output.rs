@@ -20,7 +20,8 @@ use super::{
         NodeEventV1, RuntimeErrorCodeV1, RuntimeErrorV1, SettlementProposalV1,
         ToolkitAuthorizationRequiredV1, ToolkitAvailableToolsResultV1, ToolkitCallToolCommandV1,
         ToolkitCallToolResultV1, ToolkitCallToolStatusV1, ToolkitCallToolSummaryV1,
-        ToolkitExecuteReadResultV1, execution_output_frame_v1, worker_command_v1,
+        ToolkitDiscoveryCauseV1, ToolkitExecuteReadResultV1, execution_output_frame_v1,
+        worker_command_v1,
     },
 };
 
@@ -43,6 +44,21 @@ pub enum ModelBudgetScope {
     Unknown,
     Project,
     Member,
+}
+
+/// The terminal a Main that does not advertise `discovery_cause` accepts
+/// (#4053): a failed listing is the plain registered `DependencyUnavailable`
+/// failure, with no typed cause.
+pub(crate) fn terminal_without_discovery_cause(
+    terminal: ToolkitExecuteReadTerminalOutput,
+    main_reads_cause: bool,
+) -> ToolkitExecuteReadTerminalOutput {
+    match terminal {
+        ToolkitExecuteReadTerminalOutput::DiscoveryFailure(_) if !main_reads_cause => {
+            ToolkitExecuteReadTerminalOutput::Failure(RuntimeFailureKind::DependencyUnavailable)
+        }
+        other => other,
+    }
 }
 
 /// The terminal in the shape THIS claim's Main reads. A Main that advertised
@@ -101,6 +117,12 @@ pub enum RuntimeFailureKind {
     /// FU-244: the versions a saved composition loads exceed the Worker's byte budget.
     ApplicationCompositionTooLarge,
     PipelineInputLimit,
+    /// #4243: the prompt a model node renders is larger than its limit; the
+    /// failure names the node, the size and the limit.
+    PipelinePromptLimit,
+    /// #4245: the worker refuses the saved definition; the failure names the
+    /// node or state variable and the reason.
+    PipelineDefinitionInvalid,
     PipelineToolUnavailable,
     PipelineToolFailed,
     /// FU-288: a fan-out (Map item or Parallel branch) failed under On Error
@@ -206,6 +228,21 @@ pub(crate) enum ToolkitExecuteReadTerminalOutput {
     ConfigurationValidation(Box<ConfigurationValidationResultV1>),
     IndexIngest(Box<IndexIngestResultV1>),
     Failure(RuntimeFailureKind),
+    /// #4053: a tool listing whose MCP server could not be reached or did not
+    /// answer, with the typed cause (and the HTTP status for
+    /// `HttpStatus`). On the wire it is the registered `DependencyUnavailable`
+    /// failure plus the two typed fields. Main refuses frames with unknown
+    /// fields, so it is sent only to a Main that advertises
+    /// `runtime.toolkit_discovery_cause.v1` (`terminal_without_discovery_cause`).
+    DiscoveryFailure(DiscoveryCause),
+}
+
+/// The typed cause of a failed MCP tool listing (#4053) and, for
+/// `HttpStatus`, the status the server answered.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct DiscoveryCause {
+    pub(crate) cause: ToolkitDiscoveryCauseV1,
+    pub(crate) http_status: u32,
 }
 
 /// Fully validated semantic shape of one restored agent output frame.
@@ -737,6 +774,13 @@ pub fn build_agent_terminal_output_frame(
             {
                 error.safe_message = super::model_detail::with_model(&error.safe_message, &model);
             }
+            // #4243, #4245: what the pipeline's author has to correct.
+            if is_pipeline_authoring_failure(kind)
+                && let Some(detail) = super::pipeline_detail::take(&verified.command().execution_id)
+            {
+                error.safe_message =
+                    super::pipeline_detail::with_detail(&error.safe_message, &detail);
+            }
             let bytes = error.encode_to_vec();
             (
                 ExecutionOutputEventTypeV1::RuntimeError,
@@ -793,8 +837,22 @@ pub fn build_agent_terminal_output_frame(
     Ok(frame)
 }
 
+fn check_direct_terminal_identity(
+    sequence: u64,
+    occurred_at_unix_millis: i64,
+    claim_handoff_watermark: u64,
+) -> Result<(), ProtocolError> {
+    if sequence == 0 || occurred_at_unix_millis <= 0 || claim_handoff_watermark >= sequence {
+        return Err(ProtocolError::InvalidInput(
+            "the direct toolkit terminal identity is malformed",
+        ));
+    }
+    Ok(())
+}
+
 /// Bind one direct read result or registered safe failure to the exact claim.
-/// The returned terminal is small enough for the v1 inline output frame.
+/// The returned terminal is small enough for the v1 inline output frame. An
+/// invalid configuration is a successful validation.
 pub(crate) fn build_toolkit_execute_read_terminal_output_frame(
     verified: &VerifiedToolkitExecuteReadCommand,
     fence: &ExecutionFenceV1,
@@ -803,11 +861,7 @@ pub(crate) fn build_toolkit_execute_read_terminal_output_frame(
     occurred_at_unix_millis: i64,
     claim_handoff_watermark: u64,
 ) -> Result<ExecutionOutputFrameV1, ProtocolError> {
-    if sequence == 0 || occurred_at_unix_millis <= 0 || claim_handoff_watermark >= sequence {
-        return Err(ProtocolError::InvalidInput(
-            "the direct toolkit terminal identity is malformed",
-        ));
-    }
+    check_direct_terminal_identity(sequence, occurred_at_unix_millis, claim_handoff_watermark)?;
     validate_fence(fence)?;
     let (event_type, payload, payload_bytes, requested_outcome) = match outcome {
         ToolkitExecuteReadTerminalOutput::Result(result) => {
@@ -847,7 +901,6 @@ pub(crate) fn build_toolkit_execute_read_terminal_output_frame(
                 ExecutionOutputEventTypeV1::ConfigurationValidationResult,
                 execution_output_frame_v1::Payload::ConfigurationValidation(*result),
                 bytes,
-                // An invalid configuration is a successful validation.
                 ExecutionOutcomeV1::Succeeded,
             )
         }
@@ -862,6 +915,7 @@ pub(crate) fn build_toolkit_execute_read_terminal_output_frame(
             )
         }
         ToolkitExecuteReadTerminalOutput::Failure(kind) => failure_terminal_parts(kind),
+        ToolkitExecuteReadTerminalOutput::DiscoveryFailure(failure) => failure.terminal_parts(),
     };
     let payload_digest = sha256(&payload_bytes);
     let command = verified.command();
@@ -930,6 +984,30 @@ fn failure_terminal_parts(
     )
 }
 
+/// The terminal of a tool listing that failed for a stated cause (#4053): the
+/// registered `DependencyUnavailable` failure, unchanged, plus the typed cause.
+impl DiscoveryCause {
+    fn terminal_parts(
+        self,
+    ) -> (
+        ExecutionOutputEventTypeV1,
+        execution_output_frame_v1::Payload,
+        Vec<u8>,
+        ExecutionOutcomeV1,
+    ) {
+        let mut error = runtime_error(RuntimeFailureKind::DependencyUnavailable);
+        error.discovery_cause = self.cause as i32;
+        error.discovery_http_status = self.http_status;
+        let bytes = error.encode_to_vec();
+        (
+            ExecutionOutputEventTypeV1::RuntimeError,
+            execution_output_frame_v1::Payload::RuntimeError(error),
+            bytes,
+            ExecutionOutcomeV1::Failed,
+        )
+    }
+}
+
 #[allow(clippy::too_many_lines, reason = "one table of upstream codes")]
 pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
     // A run cap refused a tool call or a model turn (ADR-0041 decision 3).
@@ -945,6 +1023,7 @@ pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
         }
         Some("pipeline.input_invalid") => RuntimeFailureKind::PipelineInputInvalid,
         Some("pipeline.input_limit") => RuntimeFailureKind::PipelineInputLimit,
+        Some(PIPELINE_PROMPT_LIMIT_UPSTREAM_CODE) => RuntimeFailureKind::PipelinePromptLimit,
         Some("pipeline.tool_unavailable" | "pipeline.db.marker_table_missing") => {
             RuntimeFailureKind::PipelineToolUnavailable
         }
@@ -1116,6 +1195,8 @@ impl RuntimeFailureKind {
             Self::FanoutAgentToolPipelineUnsupported => Some(Self::FanoutAgentCallsPipeline),
             Self::RecoveryFrontierAgentStep => Some(Self::RecoveryFrontierUnsupported),
             Self::ModelResponseUnreadable => Some(Self::ModelResponseInvalid),
+            Self::PipelinePromptLimit => Some(Self::PipelineInputLimit),
+            Self::PipelineDefinitionInvalid => Some(Self::InvalidInput),
             // A new wire code: a Main before it refuses the frame, and the
             // refusal is read as the provider's rejection it was before.
             Self::ModelGuardrailBlocked => Some(Self::ModelRequestRejected),
@@ -1266,6 +1347,19 @@ pub(crate) const fn cap_reached_message(cap: RunCap) -> &'static str {
 /// admits the model's name after it (`model_detail::SEPARATOR`).
 pub(crate) const MODEL_RESPONSE_UNREADABLE_MESSAGE: &str = "The model's provider answered in a format the platform could not read; select another model, or ask an administrator to check which provider serves this model.";
 
+/// Upstream code of [`RuntimeFailureKind::PipelinePromptLimit`].
+pub(crate) const PIPELINE_PROMPT_LIMIT_UPSTREAM_CODE: &str = "pipeline.prompt_limit";
+
+/// Registered text of [`RuntimeFailureKind::PipelinePromptLimit`] (#4243).
+/// Main holds the same text (`outputapp.PipelinePromptLimitSentence`) and
+/// admits one line after it (`pipeline_detail::SEPARATOR`).
+pub(crate) const PIPELINE_PROMPT_LIMIT_MESSAGE: &str = "The pipeline stopped because the prompt of a node is larger than its limit, so make the mapped input smaller or process it in parts with a Map node.";
+
+/// Registered text of [`RuntimeFailureKind::PipelineDefinitionInvalid`]
+/// (#4245). Main holds the same text
+/// (`outputapp.PipelineDefinitionInvalidSentence`) and admits one line after it.
+pub(crate) const PIPELINE_DEFINITION_INVALID_MESSAGE: &str = "The pipeline cannot start because its saved definition has an error, so open the pipeline, correct the error and run it again.";
+
 /// Registered text of [`RuntimeFailureKind::OutputContractViolation`]. Main
 /// holds the same text (`internal/domain/outputcontract`
 /// `ViolationSafeMessage`) and maps it to `OUTPUT_CONTRACT_VIOLATION`.
@@ -1338,6 +1432,16 @@ pub(crate) fn runtime_error_policy(
         RuntimeFailureKind::PipelineInputLimit => (
             RuntimeErrorCodeV1::PipelineInputLimit,
             "The pipeline stopped because a tool node input exceeds its size limit. Reduce the mapped input or use smaller batches. This is not a model context limit.",
+            false,
+        ),
+        RuntimeFailureKind::PipelinePromptLimit => (
+            RuntimeErrorCodeV1::PipelineInputLimit,
+            PIPELINE_PROMPT_LIMIT_MESSAGE,
+            false,
+        ),
+        RuntimeFailureKind::PipelineDefinitionInvalid => (
+            RuntimeErrorCodeV1::InvalidInput,
+            PIPELINE_DEFINITION_INVALID_MESSAGE,
             false,
         ),
         RuntimeFailureKind::PipelineToolUnavailable => (
@@ -1566,6 +1670,7 @@ pub(crate) fn runtime_error(kind: RuntimeFailureKind) -> RuntimeErrorV1 {
         code: code as i32,
         safe_message: safe_message.to_owned(),
         retryable,
+        ..Default::default()
     }
 }
 
@@ -1595,6 +1700,8 @@ const REGISTERED_RUNTIME_FAILURES: &[RuntimeFailureKind] = &[
     RuntimeFailureKind::ApplicationCompositionInvalid,
     RuntimeFailureKind::ApplicationCompositionTooLarge,
     RuntimeFailureKind::PipelineInputLimit,
+    RuntimeFailureKind::PipelinePromptLimit,
+    RuntimeFailureKind::PipelineDefinitionInvalid,
     RuntimeFailureKind::PipelineToolUnavailable,
     RuntimeFailureKind::PipelineToolFailed,
     RuntimeFailureKind::FanoutMemberFailed,
@@ -1671,6 +1778,31 @@ fn is_unreadable_with_model(error: &RuntimeErrorV1) -> bool {
         && super::model_detail::model_of(&error.safe_message, &registered.safe_message).is_some()
 }
 
+/// The failures that may carry one line for the pipeline's author.
+const fn is_pipeline_authoring_failure(kind: RuntimeFailureKind) -> bool {
+    matches!(
+        kind,
+        RuntimeFailureKind::PipelinePromptLimit | RuntimeFailureKind::PipelineDefinitionInvalid
+    )
+}
+
+/// The authoring failure `error` is, when it is that registered failure
+/// followed by its line (#4243, #4245), as Main admits it.
+fn pipeline_failure_with_detail(error: &RuntimeErrorV1) -> Option<RuntimeFailureKind> {
+    [
+        RuntimeFailureKind::PipelinePromptLimit,
+        RuntimeFailureKind::PipelineDefinitionInvalid,
+    ]
+    .into_iter()
+    .find(|kind| {
+        let registered = runtime_error(*kind);
+        error.code == registered.code
+            && error.retryable == registered.retryable
+            && super::pipeline_detail::detail_of(&error.safe_message, &registered.safe_message)
+                .is_some()
+    })
+}
+
 fn canonical_runtime_failure(error: &RuntimeErrorV1) -> Option<RuntimeFailureKind> {
     // #2227: the Code failure with its program's output is that kind's own
     // frame, so it validates, restores and replays exactly like a registered one.
@@ -1680,10 +1812,20 @@ fn canonical_runtime_failure(error: &RuntimeErrorV1) -> Option<RuntimeFailureKin
     if is_unreadable_with_model(error) {
         return Some(RuntimeFailureKind::ModelResponseUnreadable);
     }
+    if let Some(kind) = pipeline_failure_with_detail(error) {
+        return Some(kind);
+    }
+    // The discovery cause (#4053) rides on a registered failure without
+    // changing which one it is.
+    let bare = RuntimeErrorV1 {
+        discovery_cause: 0,
+        discovery_http_status: 0,
+        ..error.clone()
+    };
     REGISTERED_RUNTIME_FAILURES
         .iter()
         .copied()
-        .find(|kind| runtime_error(*kind) == *error)
+        .find(|kind| runtime_error(*kind) == bare)
 }
 
 fn validate_result_command_binding(
@@ -2370,6 +2512,7 @@ mod continuation_failure_tests {
                 code: code as i32,
                 safe_message: policy["message"].as_str().unwrap().to_owned(),
                 retryable: policy["retryable"].as_bool().unwrap(),
+                ..Default::default()
             };
             assert!(error.safe_message.len() <= 256);
             let kind = canonical_runtime_failure(&error).expect("registered replay policy");
@@ -3031,6 +3174,14 @@ mod deadline_admission_failure_tests {
                 RuntimeFailureKind::ModelGuardrailBlocked,
                 RuntimeFailureKind::ModelRequestRejected,
             ),
+            (
+                RuntimeFailureKind::PipelinePromptLimit,
+                RuntimeFailureKind::PipelineInputLimit,
+            ),
+            (
+                RuntimeFailureKind::PipelineDefinitionInvalid,
+                RuntimeFailureKind::InvalidInput,
+            ),
         ] {
             assert_eq!(refused_terminal_replacement(&terminal(kind)), Some(older));
             if !WIRE_CODE_CHANGING_FALLBACKS.contains(&(kind, older)) {
@@ -3053,6 +3204,8 @@ mod deadline_admission_failure_tests {
                     | RuntimeFailureKind::CodePackageLockMismatch
                     | RuntimeFailureKind::ModelResponseUnreadable
                     | RuntimeFailureKind::ModelGuardrailBlocked
+                    | RuntimeFailureKind::PipelinePromptLimit
+                    | RuntimeFailureKind::PipelineDefinitionInvalid
             ) {
                 assert_eq!(
                     refused_terminal_replacement(&terminal(*kind)),
@@ -3222,6 +3375,47 @@ mod model_response_unreadable_tests {
         assert_eq!(canonical_runtime_failure(&retryable), None);
     }
 
+    /// #4243, #4245: each sentence alone or followed by one clean line is
+    /// that kind's own frame, and Main holds the same texts and bound.
+    #[test]
+    fn a_pipeline_authoring_failure_carries_one_clean_line() {
+        let main =
+            include_str!("../../../elitea-main/internal/application/output/runtime_failure.go");
+        for (kind, older) in [
+            (
+                RuntimeFailureKind::PipelinePromptLimit,
+                RuntimeFailureKind::PipelineInputLimit,
+            ),
+            (
+                RuntimeFailureKind::PipelineDefinitionInvalid,
+                RuntimeFailureKind::InvalidInput,
+            ),
+        ] {
+            let registered = runtime_error(kind);
+            assert!(registered.safe_message.len() <= MAX_RUNTIME_FAILURE_SAFE_MESSAGE_BYTES);
+            assert!(main.contains(&format!("= \"{}\"\n", registered.safe_message)));
+            let with = |detail: &str| RuntimeErrorV1 {
+                safe_message: crate::protocol::pipeline_detail::with_detail(
+                    &registered.safe_message,
+                    detail,
+                ),
+                ..registered.clone()
+            };
+            assert_eq!(canonical_runtime_failure(&registered), Some(kind));
+            assert_eq!(
+                canonical_runtime_failure(&with("node \"echo\": input `x` is not declared")),
+                Some(kind)
+            );
+            assert_eq!(canonical_runtime_failure(&with("a\nb")), None);
+            assert_eq!(kind.older_main_fallback(), Some(older));
+        }
+        assert!(main.contains("PipelineDetailSeparator           = \"\\n\\nDetails: \"\n"));
+        assert!(main.contains(&format!(
+            "MaxPipelineDetailRunes            = {}\n",
+            crate::protocol::pipeline_detail::MAX_DETAIL_CHARS
+        )));
+    }
+
     /// Main admits the same sentence, separator and name bound.
     #[test]
     fn the_unreadable_failure_matches_mains() {
@@ -3236,5 +3430,71 @@ mod model_response_unreadable_tests {
             "MaxModelNameDetailRunes         = {}\n",
             crate::protocol::model_detail::MAX_MODEL_CHARS
         )));
+    }
+}
+
+#[cfg(test)]
+mod discovery_cause_tests {
+    use super::*;
+
+    /// #4053: a failed tool listing is still the registered
+    /// `DependencyUnavailable` failure (so an older Main admits it), with the
+    /// cause and the status as typed fields.
+    #[test]
+    fn a_discovery_failure_is_the_registered_failure_with_a_typed_cause() {
+        let (event, payload, bytes, outcome) = DiscoveryCause {
+            cause: ToolkitDiscoveryCauseV1::HttpStatus,
+            http_status: 404,
+        }
+        .terminal_parts();
+        assert_eq!(event, ExecutionOutputEventTypeV1::RuntimeError);
+        assert_eq!(outcome, ExecutionOutcomeV1::Failed);
+        let execution_output_frame_v1::Payload::RuntimeError(error) = payload else {
+            panic!("a runtime error payload");
+        };
+        assert_eq!(bytes, error.encode_to_vec());
+        assert_eq!(
+            error.discovery_cause,
+            ToolkitDiscoveryCauseV1::HttpStatus as i32
+        );
+        assert_eq!(error.discovery_http_status, 404);
+        let registered = runtime_error(RuntimeFailureKind::DependencyUnavailable);
+        assert_eq!(error.code, registered.code);
+        assert_eq!(error.safe_message, registered.safe_message);
+        assert_eq!(error.retryable, registered.retryable);
+        assert_eq!(
+            canonical_runtime_failure(&error),
+            Some(RuntimeFailureKind::DependencyUnavailable)
+        );
+    }
+
+    /// A Main that does not advertise the capability gets the registered failure.
+    #[test]
+    fn the_cause_is_sent_only_to_a_main_that_reads_it() {
+        let cause = || {
+            ToolkitExecuteReadTerminalOutput::DiscoveryFailure(DiscoveryCause {
+                cause: ToolkitDiscoveryCauseV1::HostUnreachable,
+                http_status: 0,
+            })
+        };
+        assert!(matches!(
+            terminal_without_discovery_cause(cause(), true),
+            ToolkitExecuteReadTerminalOutput::DiscoveryFailure(_)
+        ));
+        assert!(matches!(
+            terminal_without_discovery_cause(cause(), false),
+            ToolkitExecuteReadTerminalOutput::Failure(RuntimeFailureKind::DependencyUnavailable)
+        ));
+    }
+
+    /// A worker that sends no cause sends the registered failure alone.
+    #[test]
+    fn the_registered_failure_carries_no_cause() {
+        let error = runtime_error(RuntimeFailureKind::DependencyUnavailable);
+        assert_eq!(
+            error.discovery_cause,
+            ToolkitDiscoveryCauseV1::Unspecified as i32
+        );
+        assert_eq!(error.discovery_http_status, 0);
     }
 }

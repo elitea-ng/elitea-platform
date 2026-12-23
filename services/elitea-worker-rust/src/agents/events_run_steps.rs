@@ -9,7 +9,7 @@
 //! caps and errors.
 
 use adk_rust::Event;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 
 use super::{ActiveToolCall, AgentEventProjector, pipeline_node_name};
@@ -25,6 +25,35 @@ pub(super) struct ClosedModelTurn<'a> {
     pub(super) output_limited: bool,
 }
 
+/// When a model turn started: when its request was sent (#4149). ADK names the
+/// turn's events `<invocation>_llm_<unix nanoseconds>` just before it sends the
+/// request, after the callbacks that prepare it, so the wait for the first
+/// token is part of the turn. An event without that name made no request (a
+/// replayed answer, a pipeline's result): it starts at its own time. So does
+/// one whose clock was set back meanwhile.
+pub(super) fn turn_sent_at(event: &Event) -> String {
+    event
+        .id
+        .rsplit_once("_llm_")
+        .and_then(|(_, nanos)| nanos.parse::<i64>().ok())
+        .map(DateTime::from_timestamp_nanos)
+        .filter(|sent| *sent > DateTime::UNIX_EPOCH && *sent <= event.timestamp)
+        .unwrap_or(event.timestamp)
+        .to_rfc3339_opts(SecondsFormat::AutoSi, false)
+}
+
+/// `step` with the agent it belongs to (#4154, `RunStepV1.summary_json`):
+/// `agent_depth` on every step, and `agent_name` and `parent_tool_call_id` on
+/// a sub-agent's.
+fn agent_step(step: StepDraft, agent: &super::StepAgent) -> StepDraft {
+    let step = step.summary("agent_depth", json!(agent.depth));
+    if agent.depth == 0 {
+        return step;
+    }
+    step.summary("agent_name", json!(agent.name))
+        .summary("parent_tool_call_id", json!(agent.parent_call_id))
+}
+
 impl AgentEventProjector {
     /// Record into `recorder` from now on, as the run's root projector:
     /// sub-agent projectors created later share it.
@@ -35,15 +64,26 @@ impl AgentEventProjector {
         self.run_steps = Some(super::RunStepSink {
             recorder,
             root: true,
+            agent: super::StepAgent::default(),
         });
     }
 
     /// A sub-agent's projector records into the root's recorder, but never
-    /// the run's output.
-    pub(super) fn descendant_run_steps(&self) -> Option<super::RunStepSink> {
-        self.run_steps.clone().map(|sink| super::RunStepSink {
+    /// the run's output. Its steps name the sub-agent and the parent's tool
+    /// call that started it.
+    pub(super) fn descendant_run_steps(
+        &self,
+        agent_name: &str,
+        parent_call_id: &str,
+    ) -> Option<super::RunStepSink> {
+        self.run_steps.as_ref().map(|sink| super::RunStepSink {
+            recorder: std::sync::Arc::clone(&sink.recorder),
             root: false,
-            ..sink
+            agent: super::StepAgent {
+                depth: sink.agent.depth.saturating_add(1),
+                name: agent_name.to_owned(),
+                parent_call_id: parent_call_id.to_owned(),
+            },
         })
     }
 
@@ -59,9 +99,10 @@ impl AgentEventProjector {
     /// pipeline replay), which that generation already reported. Neither is
     /// recorded as a model call.
     pub(super) fn record_model_step(&self, turn: &ClosedModelTurn<'_>) {
-        let Some(recorder) = self.run_steps.as_ref().map(|sink| &sink.recorder) else {
+        let Some(sink) = self.run_steps.as_ref() else {
             return;
         };
+        let recorder = &sink.recorder;
         let event = turn.event;
         let usage = event.llm_response.usage_metadata.as_ref();
         let calls = event.tool_calls();
@@ -78,10 +119,13 @@ impl AgentEventProjector {
             .unwrap_or_default()
             .to_owned();
         let model = self.context.model_name.clone();
-        let mut step = StepDraft::new(
-            RunStepKindV1::ModelCall,
-            model.clone(),
-            rfc3339_unix_ms(turn.timestamp_start),
+        let mut step = agent_step(
+            StepDraft::new(
+                RunStepKindV1::ModelCall,
+                model.clone(),
+                rfc3339_unix_ms(turn.timestamp_start),
+            ),
+            &sink.agent,
         )
         .summary("model", json!(model))
         .summary(
@@ -145,9 +189,10 @@ impl AgentEventProjector {
         response: &Value,
         timestamp_finish: &str,
     ) {
-        let Some(recorder) = self.run_steps.as_ref().map(|sink| &sink.recorder) else {
+        let Some(sink) = self.run_steps.as_ref() else {
             return;
         };
+        let recorder = &sink.recorder;
         let shown = active.display_name.as_deref().unwrap_or(&active.name);
         let error = response
             .as_object()
@@ -177,13 +222,16 @@ impl AgentEventProjector {
             (None, Some(_)) => (RunStepKindV1::Retrieval, shown.to_owned()),
             (None, None) => (RunStepKindV1::ToolCall, shown.to_owned()),
         };
-        let mut step = StepDraft::new(kind, name, rfc3339_unix_ms(&active.timestamp_start))
-            .summary("tool_call_id", json!(call_id))
-            .summary(
-                "status",
-                json!(if error.is_some() { "error" } else { "ok" }),
-            )
-            .summary("error", error.map_or(Value::Null, |error| json!(error)));
+        let mut step = agent_step(
+            StepDraft::new(kind, name, rfc3339_unix_ms(&active.timestamp_start)),
+            &sink.agent,
+        )
+        .summary("tool_call_id", json!(call_id))
+        .summary(
+            "status",
+            json!(if error.is_some() { "error" } else { "ok" }),
+        )
+        .summary("error", error.map_or(Value::Null, |error| json!(error)));
         if let Some(application) = active.application.as_ref() {
             step = step
                 .summary("agent_type", json!(application.agent_type))

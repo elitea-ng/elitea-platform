@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -55,6 +56,21 @@ type FloorTurn struct {
 	ReplyToQuestionID string
 	// Position is the turn's agent_floor_turns position.
 	Position int
+	// Returned: the floor is back with an agent that handed it, and Answers
+	// are what it reads. Cause is the cause of the agent's own turn: it
+	// answers whoever asked it.
+	Returned bool
+	Answers  []FloorPeerAnswer
+	// FloorReturns: the agent that handed the floor gets it back after
+	// this turn.
+	FloorReturns bool
+}
+
+// FloorPeerAnswer is one peer's message to the agent the floor returns to.
+type FloorPeerAnswer struct {
+	// Name is the peer's display name.
+	Name string
+	Text string
 }
 
 func (turn *FloorTurn) valid() bool {
@@ -145,10 +161,24 @@ func FloorTurnQuestionID(questionID string, position int) string {
 // FloorPeerUserInput is the model-facing user input of an agent-to-agent
 // turn: the peer's message, fenced as data (ADR-0044 decision 4 framing).
 func FloorPeerUserInput(fromName, message string) string {
+	return turntaking.UntrustedPreamble + peerMessageFence(fromName, message)
+}
+
+func peerMessageFence(fromName, message string) string {
 	encoded, _ := json.Marshal(message)
 	from, _ := json.Marshal(fromName)
 	// from is a JSON string; the attribute takes its quoted form.
-	return turntaking.UntrustedPreamble + "<peer_message from=" + string(from) + ">\n" + string(encoded) + "\n</peer_message>"
+	return "<peer_message from=" + string(from) + ">\n" + string(encoded) + "\n</peer_message>"
+}
+
+// floorReturnUserInput is the model-facing user input of the turn in which
+// the floor is back: the peers' answers, fenced as data.
+func floorReturnUserInput(answers []FloorPeerAnswer) string {
+	fences := make([]string, 0, len(answers))
+	for _, answer := range answers {
+		fences = append(fences, peerMessageFence(answer.Name, answer.Text))
+	}
+	return turntaking.ReturnPreamble + strings.Join(fences, "\n")
 }
 
 // floorPlan is one start's turn-taking view.
@@ -380,10 +410,17 @@ func currentMessageID(request CurrentApplicationStartRequest) *string {
 }
 
 // floorModelInput is the user input the model sees: a peer's message
-// fenced as untrusted data on an agent-to-agent turn, else the request's.
+// fenced as untrusted data on an agent-to-agent turn, the peers' answers
+// when the floor is back, else the request's.
 func floorModelInput(request CurrentApplicationStartRequest) string {
-	if request.FloorTurn != nil && request.FloorTurn.Cause == turntaking.CauseAgentMention {
-		return FloorPeerUserInput(request.FloorTurn.FromName, request.UserInput)
+	turn := request.FloorTurn
+	switch {
+	case turn != nil && turn.Returned:
+		return floorReturnUserInput(turn.Answers)
+	case turn != nil && turn.Cause == turntaking.CauseAgentMention && turn.FloorReturns:
+		return turntaking.FloorReturnsNote + FloorPeerUserInput(turn.FromName, request.UserInput)
+	case turn != nil && turn.Cause == turntaking.CauseAgentMention:
+		return FloorPeerUserInput(turn.FromName, request.UserInput)
 	}
 	return request.UserInput
 }

@@ -124,6 +124,13 @@ import type {
   ListAgentScorecards200,
   ListAgentWorkforceProposals200,
   MarkAgentProposalCreated200,
+  MonitoringAgent,
+  MonitoringConsentResult,
+  MonitoringNotice,
+  MonitoringOverview,
+  MonitoringRunFigures,
+  MonitoringRunStarted,
+  MonitoringTurnReading,
   OkResponse,
   PermissionTrimmingRemoveResult,
   PermissionTrimmingReport,
@@ -258,6 +265,55 @@ export const getGetEvalDatasetResponseMock = (): EvalDatasetDetail => ({
       ] as const),
       order_index: faker.number.int(),
       excluded: faker.datatype.boolean(),
+      expected_path: faker.helpers.arrayElement([
+        faker.helpers.arrayElement([
+          {
+            required_calls: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 20 }) },
+                (_, i) => i + 1,
+              ).map(() => ({
+                tool: faker.string.alpha({ length: { min: 10, max: 128 } }),
+                arguments: faker.helpers.arrayElement([{}, undefined]),
+              })),
+              undefined,
+            ]),
+            forbidden_tools: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 50 }) },
+                (_, i) => i + 1,
+              ).map(() =>
+                faker.string.alpha({ length: { min: 10, max: 128 } }),
+              ),
+              undefined,
+            ]),
+            max_tool_calls: faker.helpers.arrayElement([
+              faker.helpers.arrayElement([
+                faker.number.int({ min: 0, max: 1000 }),
+                null,
+              ]),
+              undefined,
+            ]),
+            match: faker.helpers.arrayElement([
+              faker.helpers.arrayElement([
+                "superset",
+                "in_order",
+                "exact",
+              ] as const),
+              undefined,
+            ]),
+            allowed_repeats: faker.helpers.arrayElement([
+              faker.helpers.arrayElement([
+                faker.number.int({ min: 0, max: 1000 }),
+                null,
+              ]),
+              undefined,
+            ]),
+          },
+          null,
+        ]),
+        undefined,
+      ]),
       created_at: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -314,6 +370,53 @@ export const getAddEvalDatasetCaseResponseMock = (
   ] as const),
   order_index: faker.number.int(),
   excluded: faker.datatype.boolean(),
+  expected_path: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      {
+        required_calls: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 20 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            tool: faker.string.alpha({ length: { min: 10, max: 128 } }),
+            arguments: faker.helpers.arrayElement([{}, undefined]),
+          })),
+          undefined,
+        ]),
+        forbidden_tools: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 50 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 10, max: 128 } })),
+          undefined,
+        ]),
+        max_tool_calls: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.number.int({ min: 0, max: 1000 }),
+            null,
+          ]),
+          undefined,
+        ]),
+        match: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            "superset",
+            "in_order",
+            "exact",
+          ] as const),
+          undefined,
+        ]),
+        allowed_repeats: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.number.int({ min: 0, max: 1000 }),
+            null,
+          ]),
+          undefined,
+        ]),
+      },
+      null,
+    ]),
+    undefined,
+  ]),
   created_at: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -348,6 +451,53 @@ export const getImportEvalDatasetCasesResponseMock = (
     ] as const),
     order_index: faker.number.int(),
     excluded: faker.datatype.boolean(),
+    expected_path: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([
+        {
+          required_calls: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 20 }) },
+              (_, i) => i + 1,
+            ).map(() => ({
+              tool: faker.string.alpha({ length: { min: 10, max: 128 } }),
+              arguments: faker.helpers.arrayElement([{}, undefined]),
+            })),
+            undefined,
+          ]),
+          forbidden_tools: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 50 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 128 } })),
+            undefined,
+          ]),
+          max_tool_calls: faker.helpers.arrayElement([
+            faker.helpers.arrayElement([
+              faker.number.int({ min: 0, max: 1000 }),
+              null,
+            ]),
+            undefined,
+          ]),
+          match: faker.helpers.arrayElement([
+            faker.helpers.arrayElement([
+              "superset",
+              "in_order",
+              "exact",
+            ] as const),
+            undefined,
+          ]),
+          allowed_repeats: faker.helpers.arrayElement([
+            faker.helpers.arrayElement([
+              faker.number.int({ min: 0, max: 1000 }),
+              null,
+            ]),
+            undefined,
+          ]),
+        },
+        null,
+      ]),
+      undefined,
+    ]),
     created_at: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
@@ -398,6 +548,53 @@ export const getAddEvalDatasetCaseFromTurnResponseMock = (
   ] as const),
   order_index: faker.number.int(),
   excluded: faker.datatype.boolean(),
+  expected_path: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      {
+        required_calls: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 20 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            tool: faker.string.alpha({ length: { min: 10, max: 128 } }),
+            arguments: faker.helpers.arrayElement([{}, undefined]),
+          })),
+          undefined,
+        ]),
+        forbidden_tools: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 50 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 10, max: 128 } })),
+          undefined,
+        ]),
+        max_tool_calls: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.number.int({ min: 0, max: 1000 }),
+            null,
+          ]),
+          undefined,
+        ]),
+        match: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            "superset",
+            "in_order",
+            "exact",
+          ] as const),
+          undefined,
+        ]),
+        allowed_repeats: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.number.int({ min: 0, max: 1000 }),
+            null,
+          ]),
+          undefined,
+        ]),
+      },
+      null,
+    ]),
+    undefined,
+  ]),
   created_at: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -427,6 +624,53 @@ export const getUpdateEvalDatasetCaseResponseMock = (
   ] as const),
   order_index: faker.number.int(),
   excluded: faker.datatype.boolean(),
+  expected_path: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      {
+        required_calls: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 20 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            tool: faker.string.alpha({ length: { min: 10, max: 128 } }),
+            arguments: faker.helpers.arrayElement([{}, undefined]),
+          })),
+          undefined,
+        ]),
+        forbidden_tools: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 50 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 10, max: 128 } })),
+          undefined,
+        ]),
+        max_tool_calls: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.number.int({ min: 0, max: 1000 }),
+            null,
+          ]),
+          undefined,
+        ]),
+        match: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            "superset",
+            "in_order",
+            "exact",
+          ] as const),
+          undefined,
+        ]),
+        allowed_repeats: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.number.int({ min: 0, max: 1000 }),
+            null,
+          ]),
+          undefined,
+        ]),
+      },
+      null,
+    ]),
+    undefined,
+  ]),
   created_at: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -493,6 +737,56 @@ export const getListEvalRunsResponseMock = (
               faker.number.int(),
               undefined,
             ]),
+            expected_path: faker.helpers.arrayElement([
+              {
+                ...{
+                  required_calls: faker.helpers.arrayElement([
+                    Array.from(
+                      { length: faker.number.int({ min: 1, max: 20 }) },
+                      (_, i) => i + 1,
+                    ).map(() => ({
+                      tool: faker.string.alpha({
+                        length: { min: 10, max: 128 },
+                      }),
+                      arguments: faker.helpers.arrayElement([{}, undefined]),
+                    })),
+                    undefined,
+                  ]),
+                  forbidden_tools: faker.helpers.arrayElement([
+                    Array.from(
+                      { length: faker.number.int({ min: 1, max: 50 }) },
+                      (_, i) => i + 1,
+                    ).map(() =>
+                      faker.string.alpha({ length: { min: 10, max: 128 } }),
+                    ),
+                    undefined,
+                  ]),
+                  max_tool_calls: faker.helpers.arrayElement([
+                    faker.helpers.arrayElement([
+                      faker.number.int({ min: 0, max: 1000 }),
+                      null,
+                    ]),
+                    undefined,
+                  ]),
+                  match: faker.helpers.arrayElement([
+                    faker.helpers.arrayElement([
+                      "superset",
+                      "in_order",
+                      "exact",
+                    ] as const),
+                    undefined,
+                  ]),
+                  allowed_repeats: faker.helpers.arrayElement([
+                    faker.helpers.arrayElement([
+                      faker.number.int({ min: 0, max: 1000 }),
+                      null,
+                    ]),
+                    undefined,
+                  ]),
+                },
+              },
+              undefined,
+            ]),
           })),
           undefined,
         ]),
@@ -544,7 +838,12 @@ export const getListEvalRunsResponseMock = (
               undefined,
             ]),
             engine: faker.helpers.arrayElement([
-              faker.helpers.arrayElement(["ai", "human", "code"] as const),
+              faker.helpers.arrayElement([
+                "ai",
+                "human",
+                "code",
+                "path",
+              ] as const),
               undefined,
             ]),
             weight: faker.helpers.arrayElement([
@@ -620,6 +919,25 @@ export const getListEvalRunsResponseMock = (
           faker.string.alpha({ length: { min: 10, max: 20 } }),
           undefined,
         ]),
+        suite_overrides: faker.helpers.arrayElement([
+          {
+            dimensions: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 10 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+              undefined,
+            ]),
+            excluded_cases: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 10 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+              undefined,
+            ]),
+          },
+          undefined,
+        ]),
         execution_note: faker.helpers.arrayElement([
           faker.string.alpha({ length: { min: 10, max: 20 } }),
           undefined,
@@ -658,6 +976,24 @@ export const getListEvalRunsResponseMock = (
     ]),
     finished_at: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    summary: faker.helpers.arrayElement([
+      {
+        verdict: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        reasons: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        cases: faker.number.int(),
+        met_all_targets: faker.number.int(),
+        missed: faker.number.int(),
+        errors: faker.number.int(),
+        unscored: faker.number.int(),
+        no_targets: faker.number.int(),
+        targets: faker.number.int(),
+        targets_missed: faker.number.int(),
+      },
       undefined,
     ]),
   })),
@@ -716,6 +1052,54 @@ export const getStartEvalRunResponseMock = (
             faker.number.int(),
             undefined,
           ]),
+          expected_path: faker.helpers.arrayElement([
+            {
+              ...{
+                required_calls: faker.helpers.arrayElement([
+                  Array.from(
+                    { length: faker.number.int({ min: 1, max: 20 }) },
+                    (_, i) => i + 1,
+                  ).map(() => ({
+                    tool: faker.string.alpha({ length: { min: 10, max: 128 } }),
+                    arguments: faker.helpers.arrayElement([{}, undefined]),
+                  })),
+                  undefined,
+                ]),
+                forbidden_tools: faker.helpers.arrayElement([
+                  Array.from(
+                    { length: faker.number.int({ min: 1, max: 50 }) },
+                    (_, i) => i + 1,
+                  ).map(() =>
+                    faker.string.alpha({ length: { min: 10, max: 128 } }),
+                  ),
+                  undefined,
+                ]),
+                max_tool_calls: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    faker.number.int({ min: 0, max: 1000 }),
+                    null,
+                  ]),
+                  undefined,
+                ]),
+                match: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    "superset",
+                    "in_order",
+                    "exact",
+                  ] as const),
+                  undefined,
+                ]),
+                allowed_repeats: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    faker.number.int({ min: 0, max: 1000 }),
+                    null,
+                  ]),
+                  undefined,
+                ]),
+              },
+            },
+            undefined,
+          ]),
         })),
         undefined,
       ]),
@@ -767,7 +1151,12 @@ export const getStartEvalRunResponseMock = (
             undefined,
           ]),
           engine: faker.helpers.arrayElement([
-            faker.helpers.arrayElement(["ai", "human", "code"] as const),
+            faker.helpers.arrayElement([
+              "ai",
+              "human",
+              "code",
+              "path",
+            ] as const),
             undefined,
           ]),
           weight: faker.helpers.arrayElement([
@@ -843,6 +1232,25 @@ export const getStartEvalRunResponseMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
       ]),
+      suite_overrides: faker.helpers.arrayElement([
+        {
+          dimensions: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+          excluded_cases: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
       execution_note: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -881,6 +1289,24 @@ export const getStartEvalRunResponseMock = (
   ]),
   finished_at: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  summary: faker.helpers.arrayElement([
+    {
+      verdict: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reasons: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      cases: faker.number.int(),
+      met_all_targets: faker.number.int(),
+      missed: faker.number.int(),
+      errors: faker.number.int(),
+      unscored: faker.number.int(),
+      no_targets: faker.number.int(),
+      targets: faker.number.int(),
+      targets_missed: faker.number.int(),
+    },
     undefined,
   ]),
   ...overrideResponse,
@@ -937,6 +1363,54 @@ export const getGetEvalRunResponseMock = (
             faker.number.int(),
             undefined,
           ]),
+          expected_path: faker.helpers.arrayElement([
+            {
+              ...{
+                required_calls: faker.helpers.arrayElement([
+                  Array.from(
+                    { length: faker.number.int({ min: 1, max: 20 }) },
+                    (_, i) => i + 1,
+                  ).map(() => ({
+                    tool: faker.string.alpha({ length: { min: 10, max: 128 } }),
+                    arguments: faker.helpers.arrayElement([{}, undefined]),
+                  })),
+                  undefined,
+                ]),
+                forbidden_tools: faker.helpers.arrayElement([
+                  Array.from(
+                    { length: faker.number.int({ min: 1, max: 50 }) },
+                    (_, i) => i + 1,
+                  ).map(() =>
+                    faker.string.alpha({ length: { min: 10, max: 128 } }),
+                  ),
+                  undefined,
+                ]),
+                max_tool_calls: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    faker.number.int({ min: 0, max: 1000 }),
+                    null,
+                  ]),
+                  undefined,
+                ]),
+                match: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    "superset",
+                    "in_order",
+                    "exact",
+                  ] as const),
+                  undefined,
+                ]),
+                allowed_repeats: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    faker.number.int({ min: 0, max: 1000 }),
+                    null,
+                  ]),
+                  undefined,
+                ]),
+              },
+            },
+            undefined,
+          ]),
         })),
         undefined,
       ]),
@@ -988,7 +1462,12 @@ export const getGetEvalRunResponseMock = (
             undefined,
           ]),
           engine: faker.helpers.arrayElement([
-            faker.helpers.arrayElement(["ai", "human", "code"] as const),
+            faker.helpers.arrayElement([
+              "ai",
+              "human",
+              "code",
+              "path",
+            ] as const),
             undefined,
           ]),
           weight: faker.helpers.arrayElement([
@@ -1064,6 +1543,25 @@ export const getGetEvalRunResponseMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
       ]),
+      suite_overrides: faker.helpers.arrayElement([
+        {
+          dimensions: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+          excluded_cases: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
       execution_note: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -1102,6 +1600,24 @@ export const getGetEvalRunResponseMock = (
   ]),
   finished_at: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  summary: faker.helpers.arrayElement([
+    {
+      verdict: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reasons: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      cases: faker.number.int(),
+      met_all_targets: faker.number.int(),
+      missed: faker.number.int(),
+      errors: faker.number.int(),
+      unscored: faker.number.int(),
+      no_targets: faker.number.int(),
+      targets: faker.number.int(),
+      targets_missed: faker.number.int(),
+    },
     undefined,
   ]),
   ...overrideResponse,
@@ -1158,6 +1674,54 @@ export const getCancelEvalRunResponseMock = (
             faker.number.int(),
             undefined,
           ]),
+          expected_path: faker.helpers.arrayElement([
+            {
+              ...{
+                required_calls: faker.helpers.arrayElement([
+                  Array.from(
+                    { length: faker.number.int({ min: 1, max: 20 }) },
+                    (_, i) => i + 1,
+                  ).map(() => ({
+                    tool: faker.string.alpha({ length: { min: 10, max: 128 } }),
+                    arguments: faker.helpers.arrayElement([{}, undefined]),
+                  })),
+                  undefined,
+                ]),
+                forbidden_tools: faker.helpers.arrayElement([
+                  Array.from(
+                    { length: faker.number.int({ min: 1, max: 50 }) },
+                    (_, i) => i + 1,
+                  ).map(() =>
+                    faker.string.alpha({ length: { min: 10, max: 128 } }),
+                  ),
+                  undefined,
+                ]),
+                max_tool_calls: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    faker.number.int({ min: 0, max: 1000 }),
+                    null,
+                  ]),
+                  undefined,
+                ]),
+                match: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    "superset",
+                    "in_order",
+                    "exact",
+                  ] as const),
+                  undefined,
+                ]),
+                allowed_repeats: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    faker.number.int({ min: 0, max: 1000 }),
+                    null,
+                  ]),
+                  undefined,
+                ]),
+              },
+            },
+            undefined,
+          ]),
         })),
         undefined,
       ]),
@@ -1209,7 +1773,12 @@ export const getCancelEvalRunResponseMock = (
             undefined,
           ]),
           engine: faker.helpers.arrayElement([
-            faker.helpers.arrayElement(["ai", "human", "code"] as const),
+            faker.helpers.arrayElement([
+              "ai",
+              "human",
+              "code",
+              "path",
+            ] as const),
             undefined,
           ]),
           weight: faker.helpers.arrayElement([
@@ -1285,6 +1854,25 @@ export const getCancelEvalRunResponseMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
       ]),
+      suite_overrides: faker.helpers.arrayElement([
+        {
+          dimensions: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+          excluded_cases: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
       execution_note: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -1323,6 +1911,24 @@ export const getCancelEvalRunResponseMock = (
   ]),
   finished_at: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  summary: faker.helpers.arrayElement([
+    {
+      verdict: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reasons: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      cases: faker.number.int(),
+      met_all_targets: faker.number.int(),
+      missed: faker.number.int(),
+      errors: faker.number.int(),
+      unscored: faker.number.int(),
+      no_targets: faker.number.int(),
+      targets: faker.number.int(),
+      targets_missed: faker.number.int(),
+    },
     undefined,
   ]),
   ...overrideResponse,
@@ -1380,6 +1986,56 @@ export const getGetEvalScorecardResponseMock = (
               faker.number.int(),
               undefined,
             ]),
+            expected_path: faker.helpers.arrayElement([
+              {
+                ...{
+                  required_calls: faker.helpers.arrayElement([
+                    Array.from(
+                      { length: faker.number.int({ min: 1, max: 20 }) },
+                      (_, i) => i + 1,
+                    ).map(() => ({
+                      tool: faker.string.alpha({
+                        length: { min: 10, max: 128 },
+                      }),
+                      arguments: faker.helpers.arrayElement([{}, undefined]),
+                    })),
+                    undefined,
+                  ]),
+                  forbidden_tools: faker.helpers.arrayElement([
+                    Array.from(
+                      { length: faker.number.int({ min: 1, max: 50 }) },
+                      (_, i) => i + 1,
+                    ).map(() =>
+                      faker.string.alpha({ length: { min: 10, max: 128 } }),
+                    ),
+                    undefined,
+                  ]),
+                  max_tool_calls: faker.helpers.arrayElement([
+                    faker.helpers.arrayElement([
+                      faker.number.int({ min: 0, max: 1000 }),
+                      null,
+                    ]),
+                    undefined,
+                  ]),
+                  match: faker.helpers.arrayElement([
+                    faker.helpers.arrayElement([
+                      "superset",
+                      "in_order",
+                      "exact",
+                    ] as const),
+                    undefined,
+                  ]),
+                  allowed_repeats: faker.helpers.arrayElement([
+                    faker.helpers.arrayElement([
+                      faker.number.int({ min: 0, max: 1000 }),
+                      null,
+                    ]),
+                    undefined,
+                  ]),
+                },
+              },
+              undefined,
+            ]),
           })),
           undefined,
         ]),
@@ -1431,7 +2087,12 @@ export const getGetEvalScorecardResponseMock = (
               undefined,
             ]),
             engine: faker.helpers.arrayElement([
-              faker.helpers.arrayElement(["ai", "human", "code"] as const),
+              faker.helpers.arrayElement([
+                "ai",
+                "human",
+                "code",
+                "path",
+              ] as const),
               undefined,
             ]),
             weight: faker.helpers.arrayElement([
@@ -1507,6 +2168,25 @@ export const getGetEvalScorecardResponseMock = (
           faker.string.alpha({ length: { min: 10, max: 20 } }),
           undefined,
         ]),
+        suite_overrides: faker.helpers.arrayElement([
+          {
+            dimensions: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 10 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+              undefined,
+            ]),
+            excluded_cases: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 10 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+              undefined,
+            ]),
+          },
+          undefined,
+        ]),
         execution_note: faker.helpers.arrayElement([
           faker.string.alpha({ length: { min: 10, max: 20 } }),
           undefined,
@@ -1545,6 +2225,24 @@ export const getGetEvalScorecardResponseMock = (
     ]),
     finished_at: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    summary: faker.helpers.arrayElement([
+      {
+        verdict: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        reasons: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        cases: faker.number.int(),
+        met_all_targets: faker.number.int(),
+        missed: faker.number.int(),
+        errors: faker.number.int(),
+        unscored: faker.number.int(),
+        no_targets: faker.number.int(),
+        targets: faker.number.int(),
+        targets_missed: faker.number.int(),
+      },
       undefined,
     ]),
   },
@@ -1653,6 +2351,38 @@ export const getListEvalSuitesResponseMock = (
       faker.datatype.boolean(),
       undefined,
     ]),
+    dimension_overrides: faker.helpers.arrayElement([
+      {
+        [faker.string.alphanumeric(5)]: {
+          weight: faker.helpers.arrayElement([
+            faker.number.float({ fractionDigits: 2 }),
+            undefined,
+          ]),
+          target: faker.helpers.arrayElement([
+            faker.helpers.arrayElement([
+              faker.number.float({ fractionDigits: 2 }),
+              null,
+            ]),
+            undefined,
+          ]),
+          target_operator: faker.helpers.arrayElement([
+            faker.helpers.arrayElement([
+              faker.helpers.arrayElement([">=", ">", "<=", "<", "=="] as const),
+              null,
+            ]),
+            undefined,
+          ]),
+        },
+      },
+      undefined,
+    ]),
+    excluded_case_ids: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 200 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      undefined,
+    ]),
     created_at: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
@@ -1718,6 +2448,38 @@ export const getCreateEvalSuiteResponseMock = (
     faker.datatype.boolean(),
     undefined,
   ]),
+  dimension_overrides: faker.helpers.arrayElement([
+    {
+      [faker.string.alphanumeric(5)]: {
+        weight: faker.helpers.arrayElement([
+          faker.number.float({ fractionDigits: 2 }),
+          undefined,
+        ]),
+        target: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.number.float({ fractionDigits: 2 }),
+            null,
+          ]),
+          undefined,
+        ]),
+        target_operator: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.helpers.arrayElement([">=", ">", "<=", "<", "=="] as const),
+            null,
+          ]),
+          undefined,
+        ]),
+      },
+    },
+    undefined,
+  ]),
+  excluded_case_ids: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 200 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    undefined,
+  ]),
   created_at: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -1779,6 +2541,38 @@ export const getUpdateEvalSuiteResponseMock = (
   ]),
   store_tool_outputs: faker.helpers.arrayElement([
     faker.datatype.boolean(),
+    undefined,
+  ]),
+  dimension_overrides: faker.helpers.arrayElement([
+    {
+      [faker.string.alphanumeric(5)]: {
+        weight: faker.helpers.arrayElement([
+          faker.number.float({ fractionDigits: 2 }),
+          undefined,
+        ]),
+        target: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.number.float({ fractionDigits: 2 }),
+            null,
+          ]),
+          undefined,
+        ]),
+        target_operator: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.helpers.arrayElement([">=", ">", "<=", "<", "=="] as const),
+            null,
+          ]),
+          undefined,
+        ]),
+      },
+    },
+    undefined,
+  ]),
+  excluded_case_ids: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 200 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
     undefined,
   ]),
   created_at: faker.helpers.arrayElement([
@@ -2110,6 +2904,14 @@ export const getListDelegationGrantsResponseMock = (
       },
       undefined,
     ]),
+    second_approver_required: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
+    approve_blocked_reason: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
   })),
   ...overrideResponse,
 });
@@ -2199,6 +3001,14 @@ export const getProposeDelegationGrantResponseMock = (
         ]),
       })),
     },
+    undefined,
+  ]),
+  second_approver_required: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  approve_blocked_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
   ...overrideResponse,
@@ -2353,6 +3163,14 @@ export const getPreviewDelegationGrantResponseMock = (
         },
         undefined,
       ]),
+      second_approver_required: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      approve_blocked_reason: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
     },
     undefined,
   ]),
@@ -2446,6 +3264,14 @@ export const getGetDelegationGrantResponseMock = (
     },
     undefined,
   ]),
+  second_approver_required: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  approve_blocked_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -2536,6 +3362,14 @@ export const getRevokeDelegationGrantResponseMock = (
     },
     undefined,
   ]),
+  second_approver_required: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  approve_blocked_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -2624,6 +3458,14 @@ export const getApproveDelegationGrantResponseMock = (
         ]),
       })),
     },
+    undefined,
+  ]),
+  second_approver_required: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  approve_blocked_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
   ...overrideResponse,
@@ -16513,6 +17355,113 @@ export const getGetProjectStatisticsResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetAgentMonitoringResponseMock = (): MonitoringOverview => ({
+  platform_enabled: true,
+  consent: {
+    state: "granted",
+    active: true,
+    decided_at: "2026-12-22T09:00:00Z",
+  },
+  caps: {
+    lookback_days: 30,
+    max_turns_per_agent: 50,
+    max_turns_per_conversation: 3,
+    max_user_share_percent: 25,
+    min_turns: 3,
+    max_judged_turns_per_project_per_day: 500,
+    max_watched_agents: 25,
+    reevaluate_days: 1,
+  },
+  watched_limit: 25,
+  can_manage: true,
+  can_consent: true,
+  agents: [],
+});
+
+export const getGetMonitoringNoticeResponseMock = (
+  overrideResponse: Partial<Extract<MonitoringNotice, object>> = {},
+): MonitoringNotice => ({ chat_history_scored: false, ...overrideResponse });
+
+export const getPutMonitoredAgentResponseMock = (): MonitoringAgent =>
+  faker.helpers.arrayElement([
+    {
+      application_id: 5,
+      name: "Capital cities",
+      mode: "history",
+      status: "passed",
+      score: 82.5,
+      trend: [
+        {
+          run_id: 9,
+          mode: "history",
+          score: 82.5,
+          finished_at: "2026-12-22T09:00:00Z",
+        },
+      ],
+      last_run_id: 9,
+      last_run_status: "finished",
+      last_run_mode: "history",
+      last_run_at: "2026-12-22T09:00:00Z",
+      judged_turns: 12,
+      updated_at: "2026-12-20T09:00:00Z",
+    },
+    {
+      application_id: 5,
+      name: "Capital cities",
+      mode: "history",
+      status: "passed",
+      score: 82.5,
+      trend: [
+        {
+          run_id: 9,
+          mode: "history",
+          score: 82.5,
+          finished_at: "2026-12-22T09:00:00Z",
+        },
+      ],
+      last_run_id: 9,
+      last_run_status: "finished",
+      last_run_mode: "history",
+      last_run_at: "2026-12-22T09:00:00Z",
+      judged_turns: 12,
+      updated_at: "2026-12-20T09:00:00Z",
+    },
+  ]);
+
+export const getRunMonitoredAgentNowResponseMock =
+  (): MonitoringRunStarted => ({ status: "accepted" });
+
+export const getGetMonitoringRunResponseMock = (): MonitoringRunFigures => ({
+  id: 9,
+  mode: "history",
+  trigger: "scheduled",
+  status: "finished",
+  outcome: "passed",
+  headline: 81,
+  judged_turns: 1,
+  sampled_turns: 1,
+  finished_at: "2026-12-22T10:00:00Z",
+  created_at: "2026-12-22T09:58:00Z",
+  turns: [],
+});
+
+export const getGetMonitoringTurnResponseMock = (): MonitoringTurnReading => ({
+  id: 31,
+  run_id: 9,
+  rationale: "The answer was on topic and in the agent's role.",
+});
+
+export const getPutMonitoringConsentResponseMock =
+  (): MonitoringConsentResult => ({
+    platform_enabled: true,
+    consent: {
+      state: "revoked",
+      active: false,
+      inactive_reason: "consent_missing",
+      decided_at: "2026-12-22T10:00:00Z",
+    },
+  });
+
 export const getGetProjectContextResponseMock = (
   overrideResponse: Partial<Extract<ProjectContext, object>> = {},
 ): ProjectContext => ({
@@ -20769,6 +21718,210 @@ export const getGetProjectStatisticsMockHandler = (
   );
 };
 
+export const getGetAgentMonitoringMockHandler = (
+  overrideResponse?:
+    | MonitoringOverview
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<MonitoringOverview> | MonitoringOverview),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/agent_monitoring",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAgentMonitoringResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetMonitoringNoticeMockHandler = (
+  overrideResponse?:
+    | MonitoringNotice
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<MonitoringNotice> | MonitoringNotice),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/agent_monitoring/notice",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetMonitoringNoticeResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getPutMonitoredAgentMockHandler = (
+  overrideResponse?:
+    | MonitoringAgent
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<MonitoringAgent> | MonitoringAgent),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/projects/:projectId/agent_monitoring/agents/:applicationId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getPutMonitoredAgentResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteMonitoredAgentMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/projects/:projectId/agent_monitoring/agents/:applicationId",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getRunMonitoredAgentNowMockHandler = (
+  overrideResponse?:
+    | MonitoringRunStarted
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<MonitoringRunStarted> | MonitoringRunStarted),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/projects/:projectId/agent_monitoring/agents/:applicationId/runs",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRunMonitoredAgentNowResponseMock(),
+        { status: 202 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetMonitoringRunMockHandler = (
+  overrideResponse?:
+    | MonitoringRunFigures
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<MonitoringRunFigures> | MonitoringRunFigures),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/agent_monitoring/agents/:applicationId/runs/:runId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetMonitoringRunResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetMonitoringTurnMockHandler = (
+  overrideResponse?:
+    | MonitoringTurnReading
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<MonitoringTurnReading> | MonitoringTurnReading),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/agent_monitoring/agents/:applicationId/runs/:runId/turns/:turnId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetMonitoringTurnResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getPutMonitoringConsentMockHandler = (
+  overrideResponse?:
+    | MonitoringConsentResult
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<MonitoringConsentResult> | MonitoringConsentResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/projects/:projectId/agent_monitoring/consent",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getPutMonitoringConsentResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetProjectContextMockHandler = (
   overrideResponse?:
     | ProjectContext
@@ -21392,6 +22545,14 @@ export const getApplicationsMock = () => [
   getGetProjectQuotaMockHandler(),
   getSetProjectQuotaMockHandler(),
   getGetProjectStatisticsMockHandler(),
+  getGetAgentMonitoringMockHandler(),
+  getGetMonitoringNoticeMockHandler(),
+  getPutMonitoredAgentMockHandler(),
+  getDeleteMonitoredAgentMockHandler(),
+  getRunMonitoredAgentNowMockHandler(),
+  getGetMonitoringRunMockHandler(),
+  getGetMonitoringTurnMockHandler(),
+  getPutMonitoringConsentMockHandler(),
   getGetProjectContextMockHandler(),
   getUpdateProjectContextMockHandler(),
   getDeleteProjectContextMockHandler(),

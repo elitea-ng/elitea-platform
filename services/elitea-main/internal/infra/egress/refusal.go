@@ -79,13 +79,17 @@ const (
 	// reads (ADR-0045 Amendment 1, A1.4): the host must be on the allowlist
 	// the Code workspace copy uses.
 	SurfaceExternalCondition Surface = "external_condition"
+	// SurfaceClientMetadata is the client ID metadata document of a
+	// registered MCP client (ADR-0064): public https hosts only, with no
+	// allowlist.
+	SurfaceClientMetadata Surface = "client_metadata"
 )
 
 // Surfaces lists every surface, in a fixed order.
 func Surfaces() []Surface {
 	return []Surface{SurfaceWebhook, SurfaceMCPOAuth, SurfaceMCP, SurfaceToolkitCheck, SurfaceWebPush,
 		SurfaceAuditExport, SurfaceCodeWorkspace, SurfaceGovernedMCP, SurfaceAccessNotice,
-		SurfaceIdentityProvider, SurfaceHTTPAction, SurfaceDBAction, SurfaceExternalCondition}
+		SurfaceIdentityProvider, SurfaceHTTPAction, SurfaceDBAction, SurfaceExternalCondition, SurfaceClientMetadata}
 }
 
 // Valid reports a surface of the closed set.

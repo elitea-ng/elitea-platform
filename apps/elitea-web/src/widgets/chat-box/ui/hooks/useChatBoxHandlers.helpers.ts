@@ -42,7 +42,7 @@ export interface UpdatedMessageItem { readonly uuid?: string | undefined; readon
  * `useChatBoxActions`'s `handleSend`.
  */
 /** `questionId` is the client-generated `question_id` this turn was admitted under — the value the start route persists as the question row's own uuid, so a caller still recognises the row after a reload (A17's queue marks its interjections with it). */
-export interface SendResult { readonly success: boolean; readonly notice?: string; readonly createdConversation?: { readonly id?: string | number; readonly uuid?: string }; readonly questionId?: string }
+export interface SendResult { readonly success: boolean; readonly notice?: string; /** The refusal is about the message's skills: the composer gets the message back (#4090). */ readonly editMessage?: true; readonly createdConversation?: { readonly id?: string | number; readonly uuid?: string }; readonly questionId?: string }
 export interface SendQuestionParams {
   readonly question: string;
   readonly attachments?: readonly File[];
@@ -166,7 +166,7 @@ export type StreamStartOutcome =
   | { readonly started: false; readonly reason: 'no-transport' | 'retry-later' }
   | { readonly started: false; readonly reason: 'posted'; readonly ignored?: readonly string[] }
   | { readonly started: false; readonly reason: 'already-resolved'; readonly code: 'agent_hitl_already_resolved' | 'agent_authorization_already_resolved' }
-  | { readonly started: false; readonly reason: 'rejected'; readonly message: string; readonly grantsOff?: true; readonly blockedNotice?: BlockedNotice };
+  | { readonly started: false; readonly reason: 'rejected'; readonly message: string; readonly grantsOff?: true; readonly editMessage?: true; readonly blockedNotice?: BlockedNotice };
 /** No REST start happened; the socket emit is the fallback. */
 export const NO_STREAM_TRANSPORT: StreamStartOutcome = { started: false, reason: 'no-transport' };
 /**
@@ -226,7 +226,7 @@ export function noticeOf(blockedNotice: BlockedNotice | undefined): Pick<ChatMes
 /** Result of the handlers hook. `regenerateAnswer`: baseline never emits a separate socket event — the REST call's `sid` links it to the live stream. */
 export interface UseChatBoxHandlersResult {
   readonly sendQuestion: (params: SendQuestionParams) => Promise<SendResult>;
-  readonly copyToClipboard: (message: ChatMessage) => Promise<boolean>;
+  readonly copyToClipboard: (message: ChatMessage, format?: 'markdown' | 'text') => Promise<boolean>;
   readonly regenerateAnswer: (messageId: string, updatedItems?: readonly UpdatedMessageItem[]) => Promise<void>;
   readonly deleteAnswer: (messageId: string) => Promise<void>;
   readonly clearChat: () => Promise<void>;

@@ -28,22 +28,13 @@
  * baseline's own "Everyone" entry has no participant data to read an
  * avatar from).
  *
- * **Keyboard nav — preserved as-is, not migrated to a shared pipeline.**
- * The baseline self-manages `ArrowUp`/`ArrowDown`/`Enter` via a raw
- * `document.addEventListener('keydown', handler, true)` (capture phase),
- * rather than going through `useSlashCommandHandler`'s
- * `onKeyDown`/`itemCountRef`/`onConfirmActiveRef` pipeline every other
- * mention type in this unit uses. Still correct in this architecture: this
- * component owns its own DOM-level listener independent of whatever
- * textarea `onKeyDown` prop C6 wires up, so it works regardless of which
- * element has focus while the popup is open (matching the baseline's own
- * apparent intent — a document-capture listener beats focus assumptions).
- * Kept verbatim rather than retrofitted onto the ref-based pipeline, since
- * unlike "/"/"~" there is no committed-mention text-replacement state
- * machine here to synchronise with.
+ * **Keyboard nav.** The arrows and Enter go through `useListKeyboardPick`,
+ * shared with the "#" project picker: a `document` capture listener, so it
+ * works whichever element has the focus while the list is open, and a picking
+ * Enter never reaches the composer.
  */
 import type { MouseEvent, ReactNode } from 'react';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
@@ -53,6 +44,7 @@ import type { Theme } from '@mui/material/styles';
 
 import { getInitials, stringToColor } from '@/shared/lib/string';
 import { t } from '@/shared/i18n';
+import { pickListProps, pickRowProps, useListKeyboardPick } from '@/shared/lib/hooks/useListKeyboardPick';
 
 /** One user selectable from the "@" dropdown — see the module doc comment for why this flattens the baseline's `{id, name, participant: {meta: {...}}}` shape. */
 export interface UserMentionCandidate {
@@ -88,8 +80,8 @@ const UserMentionItem = memo(function UserMentionItem({ user, onClick, isActive 
   // when inactive) so the rows do not shift as the pick moves.
   return (
     <Box
+      {...pickRowProps(isActive)}
       data-mention-row=""
-      data-active={isActive}
       onClick={handleClick}
       sx={(theme: Theme) => ({
         display: 'flex',
@@ -154,8 +146,6 @@ export interface UserMentionListProps {
 }
 
 export function UserMentionList({ users = [], query, onSelectUser, onClose, title, testId }: UserMentionListProps): ReactNode {
-  const [activeIndex, setActiveIndex] = useState(0);
-
   const filteredUsers = useMemo(() => {
     if (!users.length) return [];
     const searchStr = query?.slice(1).toLowerCase() ?? '';
@@ -163,37 +153,23 @@ export function UserMentionList({ users = [], query, onSelectUser, onClose, titl
     return users.filter((u) => u.name.toLowerCase().includes(searchStr));
   }, [users, query]);
 
-  useEffect(() => {
-    setActiveIndex(0);
-  }, [filteredUsers]);
-
-  useEffect(() => {
-    if (!filteredUsers.length) return;
-
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        setActiveIndex((prev) => (prev + 1) % filteredUsers.length);
-      } else if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        setActiveIndex((prev) => (prev - 1 + filteredUsers.length) % filteredUsers.length);
-      } else if (event.key === 'Enter') {
-        event.preventDefault();
-        event.stopPropagation();
-        const active = filteredUsers[activeIndex];
-        if (active) onSelectUser(active);
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown, true);
-    return () => document.removeEventListener('keydown', handleKeyDown, true);
-  }, [filteredUsers, activeIndex, onSelectUser]);
+  const keys = useMemo(() => filteredUsers.map((user) => user.id), [filteredUsers]);
+  const onPick = useCallback(
+    (index: number) => {
+      const user = filteredUsers[index];
+      if (user) onSelectUser(user);
+    },
+    [filteredUsers, onSelectUser],
+  );
+  const { activeIndex, listRef } = useListKeyboardPick({ keys, query: query ?? '', onPick });
+  const heading = title ?? t('chatInput.userMentionList.participants', 'Participants');
 
   if (!filteredUsers.length) return null;
 
   return (
     <ClickAwayListener onClickAway={onClose}>
       <Box
+        ref={listRef}
         data-testid={testId}
         sx={(theme: Theme) => ({
           border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
@@ -215,10 +191,10 @@ export function UserMentionList({ users = [], query, onSelectUser, onClose, titl
             variant="subtitle"
             color="text.primary"
           >
-            {title ?? t('chatInput.userMentionList.participants', 'Participants')}
+            {heading}
           </Typography>
         </Box>
-        <Box sx={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
+        <Box {...pickListProps(heading)} sx={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
           {filteredUsers.map((user, index) => (
             <UserMentionItem
               key={user.id}

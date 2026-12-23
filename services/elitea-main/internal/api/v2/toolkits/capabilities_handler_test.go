@@ -11,7 +11,9 @@ package toolkits_test
 // SAME pinned snapshots and cannot silently drift apart.
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -249,5 +251,103 @@ func TestRuntimeCapabilitiesWorkerUnsetReportsEmpty(t *testing.T) {
 	body := getCapabilities(t, catalogueOptions(t, "")...)
 	if body.Worker != "" {
 		t.Errorf("worker=%q, want empty when never configured", body.Worker)
+	}
+}
+
+// fakeProjectImageModels names an image model per project, as the project's
+// catalogue would, and records which projects were asked.
+type fakeProjectImageModels struct {
+	byProject map[int32]string
+	err       error
+	asked     []int32
+}
+
+func (f *fakeProjectImageModels) ProjectImageModel(_ context.Context, projectID int32) (string, error) {
+	f.asked = append(f.asked, projectID)
+	return f.byProject[projectID], f.err
+}
+
+func getProjectCapabilities(t *testing.T, target string, opts ...toolkits.Option) toolkits.RuntimeCapabilitiesResponse {
+	t.Helper()
+	handler := toolkits.NewHandlerWithRepo(&mockRepo{}, append(catalogueOptions(t, "rust"), opts...)...)
+	response := httptest.NewRecorder()
+	handler.RuntimeCapabilities(response, httptest.NewRequest(http.MethodGet, target, nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200: %s", response.Code, response.Body.String())
+	}
+	var body toolkits.RuntimeCapabilitiesResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v (%s)", err, response.Body.String())
+	}
+	return body
+}
+
+// Issue 4233: an image model added only to a project turns the project's
+// image_generation module on. With no deployment model the answer depends on
+// the project the request names; the deployment's own answer (no project_id)
+// stays off, and nothing else in the answer moves with the project.
+func TestRuntimeCapabilitiesImageGenerationFollowsTheProjectsOwnModel(t *testing.T) {
+	t.Parallel()
+
+	projects := &fakeProjectImageModels{byProject: map[int32]string{7: "team-images"}}
+	options := []toolkits.Option{
+		toolkits.WithWorkerImplementation("rust"),
+		toolkits.WithProjectImageModels(projects),
+	}
+	cases := map[string]bool{
+		"/runtime_capabilities":                false,
+		"/runtime_capabilities?project_id=7":   true,
+		"/runtime_capabilities?project_id=8":   false,
+		"/runtime_capabilities?project_id=abc": false,
+	}
+	for target, want := range cases {
+		body := getProjectCapabilities(t, target, options...)
+		if got := body.InternalTools["image_generation"]; got != want {
+			t.Errorf("%s: internal_tools[image_generation]=%v, want %v", target, got, want)
+		}
+	}
+	without := getProjectCapabilities(t, "/runtime_capabilities", options...)
+	with := getProjectCapabilities(t, "/runtime_capabilities?project_id=7", options...)
+	with.InternalTools["image_generation"] = without.InternalTools["image_generation"]
+	if !reflect.DeepEqual(without, with) {
+		t.Errorf("the project changed more than image_generation:\n%+v\n%+v", without, with)
+	}
+	for _, id := range projects.asked {
+		if id != 7 && id != 8 {
+			t.Errorf("asked for project %d, a project the request did not name", id)
+		}
+	}
+}
+
+// A deployment that names an image model answers the same for every project,
+// and never reads a project's models.
+func TestRuntimeCapabilitiesDeploymentImageModelDoesNotAskTheProject(t *testing.T) {
+	t.Parallel()
+
+	projects := &fakeProjectImageModels{}
+	body := getProjectCapabilities(t, "/runtime_capabilities?project_id=7",
+		toolkits.WithWorkerImplementation("rust"),
+		toolkits.WithImageGenerationModel("gpt-image-1"),
+		toolkits.WithProjectImageModels(projects),
+	)
+	if !body.InternalTools["image_generation"] {
+		t.Error("a deployment image model must keep the module on")
+	}
+	if len(projects.asked) != 0 {
+		t.Errorf("the project's models were read although the deployment names one: %v", projects.asked)
+	}
+}
+
+// A failed read of the project's models is the deployment's answer, not an
+// error: the Modules menu must not break on a transient catalogue failure.
+func TestRuntimeCapabilitiesProjectModelReadFailureKeepsTheDeploymentAnswer(t *testing.T) {
+	t.Parallel()
+
+	body := getProjectCapabilities(t, "/runtime_capabilities?project_id=7",
+		toolkits.WithWorkerImplementation("rust"),
+		toolkits.WithProjectImageModels(&fakeProjectImageModels{err: errors.New("catalogue down")}),
+	)
+	if body.InternalTools["image_generation"] {
+		t.Error("an unreadable project catalogue must not turn the module on")
 	}
 }

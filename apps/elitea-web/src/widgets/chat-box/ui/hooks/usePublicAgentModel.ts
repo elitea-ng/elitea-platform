@@ -17,8 +17,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { isPublicProject } from '@/entities/project';
 import { useUpdateParticipantLlmSettingsMutation } from '@/entities/participant';
-import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { isApplicationParticipant } from './useChatBoxSend.helpers';
 
@@ -40,11 +40,6 @@ export interface PublicAgentModel {
 
 /** No chat model and no setter: what the composer had with no `llm` prop. */
 const NO_MODEL: PublicAgentModel = {};
-
-function publicProjectId(): string {
-  const result = getConfig();
-  return result.status === 'ok' ? result.config.vite_public_project_id : '';
-}
 
 /** The target row when it is an agent or pipeline of the public project; undefined otherwise. */
 export function publicAgentRow(target: unknown, publicId: string): ParticipantRow | undefined {
@@ -89,7 +84,8 @@ export function usePublicAgentModel(params: {
   readonly fallback: PublicAgentModel | undefined;
 }): PublicAgentModel {
   const { projectId, conversationId, target, versionDetails, fallback } = params;
-  const row = useMemo(() => publicAgentRow(target, publicProjectId()), [target]);
+  const publicProjectId = usePublicProjectId();
+  const row = useMemo(() => publicAgentRow(target, publicProjectId), [target, publicProjectId]);
   const { mutate } = useUpdateParticipantLlmSettingsMutation();
   // The pick shows at once; the stored row replaces it once the refetch lands.
   const [pending, setPending] = useState<Readonly<Record<string, unknown>> | undefined>(undefined);

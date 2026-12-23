@@ -36,12 +36,22 @@ const (
 	KindGrant            Kind = "grant"
 	KindCredentialRef    Kind = "credential_ref"
 	KindExternalIdentity Kind = "external_identity"
+	// KindGovernanceMode is the stored runtime mode of credential governance
+	// (ADR-0039 Amendment 2): one record, GovernanceModeID, whose epoch is
+	// the version of the state row. A replica that receives it reads the mode
+	// again at once instead of waiting for its cache to expire. A replica
+	// that does not know the kind drops the message and relies on the cache.
+	KindGovernanceMode Kind = "governance_mode"
 )
+
+// GovernanceModeID is the id of the one governance_mode record: the id of the
+// credential_governance_state row.
+const GovernanceModeID = "5c1d0f3e-7a44-4c52-9b0e-0a6f2f4c9d01"
 
 // Valid reports whether k is a known kind.
 func (k Kind) Valid() bool {
 	switch k {
-	case KindBinding, KindMandate, KindDelegation, KindGrant, KindCredentialRef, KindExternalIdentity:
+	case KindBinding, KindMandate, KindDelegation, KindGrant, KindCredentialRef, KindExternalIdentity, KindGovernanceMode:
 		return true
 	}
 	return false

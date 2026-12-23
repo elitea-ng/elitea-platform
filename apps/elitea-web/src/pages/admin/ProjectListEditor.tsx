@@ -19,11 +19,8 @@
  * (`ProjectType` — no `public` value exists there; the public project is an
  * ordinary team-typed row at a well-known id). This control adds that third
  * bucket client-side: `isPublicProject(row.id, publicProjectId)` checked
- * BEFORE `row.is_personal`, using the same `VITE_PUBLIC_PROJECT_ID` config
- * value `AgentEditorPanel.derive.ts`'s `resolvePublicProjectId` reads
- * (reproduced locally here rather than imported — that function lives in
- * `features/chat-input`, not a shared/entities home, and duplicating a
- * two-line config read is cheaper than promoting it for one more caller).
+ * BEFORE `row.is_personal`, using the shared `usePublicProjectId` answer (the
+ * server's public project, the build-time copy as the fallback).
  */
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
@@ -35,16 +32,10 @@ import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 
 import { isPublicProject } from '@/entities/project';
-import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { useAdminProjects, type AdminProjectRow } from './api/adminProjectsApi';
-
-/** Same 2-line read `AgentEditorPanel.derive.ts`'s `resolvePublicProjectId` uses — see module doc for why it is not imported from there instead. */
-function resolvePublicProjectId(): string {
-  const result = getConfig();
-  return result.status === 'ok' ? result.config.vite_public_project_id : '';
-}
 
 /** The three-way filter this control adds on top of `useAdminProjects`'s own team/personal split. */
 export type ProjectListFilter = 'all' | 'team' | 'private' | 'public';
@@ -83,7 +74,7 @@ export interface ProjectListEditorProps {
 export function ProjectListEditor({ fieldKey, label, value, disabled = false, onChange }: ProjectListEditorProps): ReactNode {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ProjectListFilter>('all');
-  const publicProjectId = resolvePublicProjectId();
+  const publicProjectId = usePublicProjectId();
 
   const projectsQuery = useAdminProjects({ limit: PICKER_PAGE_SIZE, offset: 0, search: search === '' ? undefined : search });
   const allRows = useMemo(() => projectsQuery.data?.rows ?? [], [projectsQuery.data]);

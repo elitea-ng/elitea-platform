@@ -72,6 +72,12 @@ export const NativeTokenRequest = zod
       .describe(
         "The client's version, recorded on the device (refresh_token grant).",
       ),
+    resource: zod
+      .string()
+      .optional()
+      .describe(
+        "RFC 8707. Required from a client of the kind `mcp`, on both grants: the audience the person approved, which is one of the three resources of this deployment, `{origin}/mcp/admin`, `{origin}/app/{project}/mcp` (the numeric project id) and `{origin}/llm`. It is compared in its canonical form (scheme and host in lower case, no default port, no trailing slash, unreserved characters unescaped), so a trailing slash or a different case of the host names the same resource. A URI with a dot segment, an escaped separator, a query, a fragment or user information names none. A refresh keeps the resource of its session: it cannot move to another resource or project. A client of the kind `app` must not send it. Any other value, or one that is not the approved one, is invalid_target.",
+      ),
   })
   .describe(
     "The token request form. NOTE(W2): internal/api/nativeauth/token.go:40 (`tokenParameters`).",

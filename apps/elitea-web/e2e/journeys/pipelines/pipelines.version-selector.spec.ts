@@ -79,14 +79,10 @@ test('the version selector lists every version and checks the one currently open
   await expect(newVersionRow).toBeVisible();
 
   // 3275: the row for the version the editor has open right now carries the
-  // checkmark; the other row does not. No `data-testid` names the icon
-  // (`@mui/icons-material`'s own dev-only one is stripped under
-  // `NODE_ENV=production`, the E2E image's build), so the CHECKMARK ROW is
-  // the discriminator instead: the "Set as default"/"Delete version" command
-  // rows below it carry icons of their own, but a VERSION row (`base` or a
-  // named one) only ever contains an `<svg>` when its checkmark is showing.
-  await expect(newVersionRow.locator('svg')).toHaveCount(1);
-  await expect(menu.getByRole('menuitem', { name: 'base', exact: true }).locator('svg')).toHaveCount(0);
+  // checkmark; the other row does not. The checkmark is asked for by name: a
+  // row also draws the pin of the default version (#3894).
+  await expect(newVersionRow.getByTestId('agent-version-selected-marker')).toBeVisible();
+  await expect(menu.getByTestId('agent-version-selected-marker')).toHaveCount(1);
 });
 
 /* onetest: ELITEA-3276 — the default version carries a visible "Default" marker in the dropdown, and the marker moves after "Set as default". */
@@ -102,11 +98,10 @@ test('"Set as default" moves the dropdown\'s Default marker to the new version',
 
   await page.getByTestId('version-selector-trigger').click();
   let menu = page.getByRole('menu');
-  // Before "Set as default": a freshly created pipeline's `versions[]` carries
-  // no explicit `is_default` row yet (`resolveDefaultVersionId` only reads that
-  // flag — it does not fall back to `base` the way the read API's
-  // `GetDefaultVersion` route does), so NEITHER row carries the marker yet.
-  await expect(menu.getByTestId('agent-version-default-marker')).toHaveCount(0);
+  // Before "Set as default" no default is recorded, and `base` is the version
+  // that runs, so `base` carries the marker (#4255).
+  await expect(menu.getByTestId('agent-version-default-marker')).toHaveCount(1);
+  await expect(menu.getByRole('menuitem', { name: 'base', exact: true }).getByTestId('agent-version-default-marker')).toBeVisible();
 
   const patched = page.waitForResponse(
     (response) => response.request().method() === 'PATCH' && response.url().includes('/default_version/prompt_lib/') && response.status() < 400,

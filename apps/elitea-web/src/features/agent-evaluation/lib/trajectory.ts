@@ -21,6 +21,26 @@ export interface TrajectoryItem {
   readonly durationMs: number | undefined;
   readonly error: string | undefined;
   readonly output: string | undefined;
+  /** The arguments of a tool call, masked and cut by the server (issue 4147). */
+  readonly input: string | undefined;
+  /** 0 for the run's own agent, 1 for its sub-agent; `undefined` when the run did not record it (issue 4154). */
+  readonly agentDepth: number | undefined;
+  readonly agent: string | undefined;
+  /** The step that started this step's agent. */
+  readonly parentSeq: number | undefined;
+}
+
+/** A step and the sub-agent steps it started. */
+export interface StepNode {
+  readonly item: TrajectoryItem;
+  readonly children: readonly StepNode[];
+}
+
+/** Steps in a row that share one agent, or a plain list when the run names no agents. */
+export interface StepGroup {
+  /** The sub-agent whose parent step is not known; `undefined` for the normal list. */
+  readonly orphanOf: { readonly agent: string | undefined } | undefined;
+  readonly nodes: readonly StepNode[];
 }
 
 interface ToolFigures {
@@ -74,6 +94,8 @@ export interface CaseTrajectory {
   readonly truncated: boolean;
   readonly timedOut: boolean;
   readonly stepLimit: boolean;
+  /** Duration of the last model step of the case's own agent; `undefined` is Unknown (issue 4149). */
+  readonly finalAnswerMs: number | undefined;
 }
 
 export interface TrajectorySummary {
@@ -142,6 +164,10 @@ function parseItem(raw: unknown): TrajectoryItem | undefined {
     durationMs: count(raw, 'duration_ms'),
     error: text(raw, 'error'),
     output: text(raw, 'output'),
+    input: text(raw, 'input'),
+    agentDepth: count(raw, 'agent_depth'),
+    agent: text(raw, 'agent'),
+    parentSeq: count(raw, 'parent_seq'),
   };
 }
 
@@ -196,6 +222,7 @@ function parseCase(result: EvalRunResult): CaseTrajectory | undefined {
     truncated: raw['truncated'] === true,
     timedOut: evidence?.['agent_timed_out'] === true,
     stepLimit: evidence?.['agent_step_limit'] === true,
+    finalAnswerMs: evidence === undefined ? undefined : count(evidence, 'final_answer_ms'),
   };
 }
 
@@ -294,4 +321,41 @@ export function summarizeTrajectory(results: readonly EvalRunResult[]): Trajecto
     stepLimitCases: stepLimit.size,
     stepLimitCaseIds: [...stepLimit],
   };
+}
+
+/** The step that started `item`, when it is in the list and really is one level up. */
+function parentOf(item: TrajectoryItem, bySeq: ReadonlyMap<number, TrajectoryItem>): TrajectoryItem | undefined {
+  if (item.parentSeq === undefined || item.agentDepth === undefined) return undefined;
+  const parent = bySeq.get(item.parentSeq);
+  // A parent is always of a lower depth, so a bad record cannot make a loop.
+  return parent?.agentDepth !== undefined && parent.agentDepth < item.agentDepth ? parent : undefined;
+}
+
+/**
+ * The steps of a case, each sub-agent step under the step that started it
+ * (issue 4154). Nothing is guessed: a step that names no agent stays in the
+ * flat list, and a sub-agent step whose parent is not known (not recorded, or
+ * cut from the list) goes to a group that names its agent.
+ */
+export function groupSteps(items: readonly TrajectoryItem[]): StepGroup[] {
+  const bySeq = new Map(items.map((item) => [item.seq, item]));
+  const children = new Map<number, TrajectoryItem[]>();
+  const top: TrajectoryItem[] = [];
+  for (const item of items) {
+    const parent = parentOf(item, bySeq);
+    if (parent === undefined) top.push(item);
+    else children.set(parent.seq, [...(children.get(parent.seq) ?? []), item]);
+  }
+  const node = (item: TrajectoryItem): StepNode => ({ item, children: (children.get(item.seq) ?? []).map(node) });
+  const groups: { orphanOf: StepGroup['orphanOf']; nodes: StepNode[] }[] = [];
+  for (const item of top) {
+    const orphanOf = item.agentDepth !== undefined && item.agentDepth > 0 ? { agent: item.agent } : undefined;
+    const last = groups.at(-1);
+    if (last !== undefined && (last.orphanOf === undefined) === (orphanOf === undefined) && last.orphanOf?.agent === orphanOf?.agent) {
+      last.nodes.push(node(item));
+    } else {
+      groups.push({ orphanOf, nodes: [node(item)] });
+    }
+  }
+  return groups;
 }

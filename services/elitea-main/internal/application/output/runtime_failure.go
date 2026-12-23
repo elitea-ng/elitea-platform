@@ -78,15 +78,56 @@ const (
 	MaxModelNameDetailRunes         = 200
 )
 
+// Two failures of a pipeline are for its author (issues #4243 and #4245): the
+// prompt a node renders is too large, and the saved definition is refused.
+// Each has its own registered sentence, alone or followed by the separator and
+// one line that names the node or the state variable and the reason. The line
+// holds names and sizes from the pipeline's own definition, never a state
+// value; the worker bounds it to MaxPipelineDetailRunes characters and Main
+// refuses anything else.
+const (
+	PipelineInputLimitCode            = "PIPELINE_INPUT_LIMIT"
+	PipelineDefinitionInvalidCode     = "INVALID_INPUT"
+	PipelinePromptLimitSentence       = "The pipeline stopped because the prompt of a node is larger than its limit, so make the mapped input smaller or process it in parts with a Map node."
+	PipelineDefinitionInvalidSentence = "The pipeline cannot start because its saved definition has an error, so open the pipeline, correct the error and run it again."
+	PipelineDetailSeparator           = "\n\nDetails: "
+	MaxPipelineDetailRunes            = 300
+)
+
+// pipelineFailureSentences are the sentences a pipeline detail may follow, by
+// the public code they are stored under.
+var pipelineFailureSentences = map[string]string{
+	PipelineInputLimitCode:        PipelinePromptLimitSentence,
+	PipelineDefinitionInvalidCode: PipelineDefinitionInvalidSentence,
+}
+
+// PipelineAuthoringFailure reports whether message is the authoring failure of
+// this public code: its sentence, alone or followed by an admitted detail.
+func PipelineAuthoringFailure(code, message string) bool {
+	sentence, ok := pipelineFailureSentences[code]
+	if !ok {
+		return false
+	}
+	if message == sentence {
+		return true
+	}
+	detail, ok := strings.CutPrefix(message, sentence+PipelineDetailSeparator)
+	return ok && validSingleLineDetail(detail, MaxPipelineDetailRunes)
+}
+
 // ValidModelNameDetail reports whether name is a model name Main admits after
 // the unreadable-answer sentence: non-empty single-line text with no control
 // character and no surrounding space, within the character bound.
 func ValidModelNameDetail(name string) bool {
-	if name == "" || strings.TrimSpace(name) != name || !utf8.ValidString(name) ||
-		utf8.RuneCountInString(name) > MaxModelNameDetailRunes {
+	return validSingleLineDetail(name, MaxModelNameDetailRunes)
+}
+
+func validSingleLineDetail(detail string, maxRunes int) bool {
+	if detail == "" || strings.TrimSpace(detail) != detail || !utf8.ValidString(detail) ||
+		utf8.RuneCountInString(detail) > maxRunes {
 		return false
 	}
-	for _, r := range name {
+	for _, r := range detail {
 		if unicode.IsControl(r) {
 			return false
 		}
@@ -111,8 +152,9 @@ func ValidCodeFailureDetail(detail string) bool {
 
 // SafeMessageAdmitted reports whether message is a safe message a failure of
 // this public code may carry: within the fixed-sentence bound, the Code
-// failure's registered sentence followed by the program's bounded output, or
-// the unreadable-answer sentence followed by the model's name.
+// failure's registered sentence followed by the program's bounded output, the
+// unreadable-answer sentence followed by the model's name, or a pipeline
+// authoring failure followed by its detail.
 func SafeMessageAdmitted(code, message string) bool {
 	if code == CodeFailureCode {
 		// The Code failure's shape is judged whatever its length.
@@ -125,6 +167,9 @@ func SafeMessageAdmitted(code, message string) bool {
 		if name, ok := strings.CutPrefix(message, ModelResponseUnreadableSentence+ModelNameDetailSeparator); ok {
 			return ValidModelNameDetail(name)
 		}
+	}
+	if PipelineAuthoringFailure(code, message) {
+		return true
 	}
 	return len(message) <= MaxRuntimeFailureSafeMessageBytes
 }

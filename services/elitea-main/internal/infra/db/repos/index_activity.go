@@ -5,14 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
-	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/jackc/pgx/v5"
+
+	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 const (
@@ -584,7 +585,7 @@ func currentProjectSchema(projectID int64) (string, error) {
 	if projectID <= 0 {
 		return "", errors.New("invalid current project schema")
 	}
-	return pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize(), nil
+	return tenantschema.QuoteInt(projectID)
 }
 
 func validCurrentActivityText(value string, maxBytes int) bool {

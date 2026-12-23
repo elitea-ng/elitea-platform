@@ -371,7 +371,8 @@ FROM unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS wanted(position, versio
 WHERE NOT EXISTS (
 	SELECT 1 FROM %[1]s.application_versions AS version
 	JOIN %[1]s.applications AS application ON application.id = version.application_id
-	WHERE version.id = wanted.version_id AND version.application_id = wanted.application_id)`, schema),
+	WHERE version.id = wanted.version_id AND version.application_id = wanted.application_id
+	  AND COALESCE(application.meta->>'system', '') = '')`, schema),
 		positions, versions, applications).Scan(&missing); err != nil {
 		return 0, fmt.Errorf("agent teams: read the members: %w", err)
 	}

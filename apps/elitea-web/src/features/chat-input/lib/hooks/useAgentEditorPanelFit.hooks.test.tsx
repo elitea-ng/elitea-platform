@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAgentEditorPanelFit } from './useAgentEditorPanelFit.hooks';
@@ -51,5 +51,29 @@ describe('useAgentEditorPanelFit', () => {
     } finally {
       if (originalDescriptor) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', originalDescriptor);
     }
+  });
+
+  it('follows a resize after the loading skeleton was replaced (issue 4108)', () => {
+    const callbacks: (() => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { callbacks.push(callback); }
+      observe(): void {}
+      disconnect(): void {}
+    });
+    let width = 800;
+    // Only an element on the page has a width, as in a browser.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function measured(this: HTMLElement) { return this.isConnected ? width : 0; });
+    function Panel({ loading }: { readonly loading: boolean }) {
+      const { containerRef, isSmallView } = useAgentEditorPanelFit();
+      const text = isSmallView ? 'small' : 'full';
+      return <div><div>{loading ? <div key="skeleton" ref={containerRef}>{text}</div> : <div key="panel" ref={containerRef}>{text}</div>}</div></div>;
+    }
+    const { rerender } = render(<Panel loading />);
+    rerender(<Panel loading={false} />);
+    expect(screen.getByText('full')).toBeInTheDocument();
+    width = 300;
+    act(() => { callbacks.forEach((callback) => callback()); });
+    expect(screen.getByText('small')).toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 });

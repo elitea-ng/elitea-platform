@@ -243,7 +243,9 @@ func fileClient() domain.Client {
 func newStack(t *testing.T, options ...stackOption) *stack {
 	t.Helper()
 	pool := newPool(t)
-	s := &stack{t: t, pool: pool, audit: &recordingAudit{}, now: time.Now().UTC()}
+	// PostgreSQL stores microseconds: a finer clock would round a stored
+	// expiry and make a remaining time one second short.
+	s := &stack{t: t, pool: pool, audit: &recordingAudit{}, now: time.Now().UTC().Truncate(time.Microsecond)}
 	storeConfig := domain.DefaultConfig()
 	authConfig := apimw.AuthConfig{
 		Validator:          authsvc.NewNativeAwareValidator(nil, domain.NewAccessValidator(pool)),

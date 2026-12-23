@@ -25,6 +25,13 @@ export interface BuilderEntity {
   readonly op: 'created' | 'updated' | undefined;
 }
 
+/**
+ * Opens what the builder made in the editor beside the chat (#4106, #3936).
+ * Resolves `false` when it cannot (no editor in this view, or the entity could
+ * not be read), and the chip then follows its link instead.
+ */
+export type BuilderEntityOpener = (entity: BuilderEntity) => Promise<boolean>;
+
 const BUILDER_TOOL_NAMES = ['builder_apply', 'create_or_update_skill'] as const;
 
 const SEGMENT_TYPE: Readonly<Record<string, BuilderEntityType>> = { agents: 'agent', pipelines: 'pipeline', skills: 'skill' };

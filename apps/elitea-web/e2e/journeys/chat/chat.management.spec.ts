@@ -89,13 +89,13 @@ import {
   deleteAgent,
   deleteConversation,
 } from '../../fixtures/api';
+import { chatIds, chatPath, expectChatAddress } from '../../fixtures/chatAddress';
 
 /** Every entity this file creates carries this suffix (concurrent-agent hygiene). */
 const SUFFIX = '-mgmt';
 
 const CONVERSATION_PATH = `/elitea_core/conversation/prompt_lib/${DEFAULT_PROJECT_ID}`;
 const PARTICIPANTS_PATH = `/elitea_core/participants/prompt_lib/${DEFAULT_PROJECT_ID}`;
-const PARTICIPANT_PATH = `/elitea_core/participant/prompt_lib/${DEFAULT_PROJECT_ID}`;
 
 function uniqueName(tag: string): string {
   return `${AUTOTEST_PREFIX}${tag}-${Date.now()}${SUFFIX}`;
@@ -238,7 +238,7 @@ test('M1: deleting a conversation removes its rail row, blanks the route and 404
   // Open it: deleting the OPEN conversation is what navigates away from its
   // transcript (`widgets/chat-rail/model/useRowActions.ts`'s `remove`).
   await row.locator('.shell-row-main').click();
-  await expect(page).toHaveURL(new RegExp(`/app/chat/${conversationId}$`), { timeout: 15_000 });
+  await expectChatAddress(page, conversationId, { timeout: 15_000 });
 
   // Anything set on this page object dies with a reload or a navigation that
   // is not client-side. It is read back after the delete below.
@@ -256,8 +256,9 @@ test('M1: deleting a conversation removes its rail row, blanks the route and 404
   await expect(dialog).toContainText("This can't be undone.");
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
 
+  const deletePath = chatPath(await chatIds(page.request, conversationId), 'conversation');
   const deleted = page.waitForResponse(
-    (r) => r.url().includes(`${CONVERSATION_PATH}/${conversationId}`) && r.request().method() === 'DELETE',
+    (r) => deletePath.test(r.url()) && r.request().method() === 'DELETE',
     { timeout: 20_000 },
   );
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -346,10 +347,9 @@ test('M2: an agent participant renders in the rail and the rail control removes 
   await expect(dialog).toBeVisible({ timeout: 5_000 });
   await expect(dialog).toContainText(agentName);
 
+  const removePath = chatPath(await chatIds(page.request, conversationId), 'participant', `/${participantId}`);
   const removed = page.waitForResponse(
-    (r) =>
-      r.url().includes(`${PARTICIPANT_PATH}/${conversationId}/${participantId}`) &&
-      r.request().method() === 'DELETE',
+    (r) => removePath.test(r.url()) && r.request().method() === 'DELETE',
     { timeout: 20_000 },
   );
   await dialog.getByRole('button', { name: 'Remove' }).click();
@@ -432,8 +432,9 @@ test('M3: a cold deep link resolves a foreign participant server-side and captio
 
   // Cold: armed before the navigation, so what is asserted is the payload the
   // ROUTE fetched for itself.
+  const detailPath = chatPath(await chatIds(page.request, conversationId), 'conversation');
   const detail = page.waitForResponse(
-    (r) => r.url().includes(`${CONVERSATION_PATH}/${conversationId}`) && r.request().method() === 'GET',
+    (r) => detailPath.test(r.url()) && r.request().method() === 'GET',
     { timeout: 30_000 },
   );
   await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
@@ -453,7 +454,7 @@ test('M3: a cold deep link resolves a foreign participant server-side and captio
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('Something went wrong.')).toHaveCount(0);
   await expect(page.getByTestId('chat-message-input')).toBeEditable();
-  expect(page.url()).toContain(`/app/chat/${conversationId}`);
+  await expectChatAddress(page, conversationId);
 
   // The payload really drove the screen: BOTH the conversation's agent and
   // its user participant are rendered. The user row is the participants-rail
@@ -525,9 +526,10 @@ test('M1b: cancelling the delete confirmation leaves the conversation on the rai
   // No DELETE may leave the browser at all — not before the confirmation, and
   // not because of the Cancel. Registered here so a request the arming click
   // itself issued would already have been counted.
+  const deletePath = chatPath(await chatIds(page.request, conversationId), 'conversation');
   const deletes: string[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'DELETE' && request.url().includes(`${CONVERSATION_PATH}/${conversationId}`)) {
+    if (request.method() === 'DELETE' && deletePath.test(request.url())) {
       deletes.push(request.url());
     }
   });
@@ -549,7 +551,13 @@ test('M1b: cancelling the delete confirmation leaves the conversation on the rai
   expect(read.status(), 'a cancelled delete must leave the conversation resolvable').toBe(200);
   expect(((await read.json()) as { name?: string }).name).toBe(name);
 
-  await deleteConversation(page.request, conversationId);
+  // The same listener does see a delete: without this, a filter that matches
+  // nothing would pass the check above.
+  await openRowMenu(page, conversationId);
+  await page.getByRole('menuitem', { name: 'Delete…' }).click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect.poll(() => deletes.length, { timeout: 20_000, message: 'a confirmed delete must be counted' }).toBe(1);
+  await expect(row).toHaveCount(0, { timeout: 15_000 });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -720,8 +728,9 @@ test('M2c: the participants panel adds a person by name and removes them again, 
 
   const confirm = picker.getByTestId('add-participants-confirm');
   await expect(confirm).toBeEnabled();
+  const attachPath = chatPath(await chatIds(page.request, conversationId), 'participants');
   const attachedResponse = page.waitForResponse(
-    (r) => r.url().includes(`${PARTICIPANTS_PATH}/${conversationId}`) && r.request().method() === 'POST',
+    (r) => attachPath.test(r.url()) && r.request().method() === 'POST',
     { timeout: 20_000 },
   );
   await confirm.click();
@@ -764,10 +773,9 @@ test('M2c: the participants panel adds a person by name and removes them again, 
 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible({ timeout: 10_000 });
+  const removePath = chatPath(await chatIds(page.request, conversationId), 'participant', `/${participantId}`);
   const removed = page.waitForResponse(
-    (r) =>
-      r.url().includes(`${PARTICIPANT_PATH}/${conversationId}/${participantId}`) &&
-      r.request().method() === 'DELETE',
+    (r) => removePath.test(r.url()) && r.request().method() === 'DELETE',
     { timeout: 20_000 },
   );
   await dialog.getByRole('button', { name: 'Remove' }).click();

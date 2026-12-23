@@ -16,6 +16,7 @@ import type { Page } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { readStoredAssistantAnswer, fillComposer } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
@@ -57,7 +58,7 @@ test('#6654: a reload mid-turn shows the final answer without another reload', a
   const conversationId = ((await createdResponse.json()) as { id?: string }).id ?? '';
   expect(conversationId).toMatch(/^\d+$/);
   expect((await started).status(), 'the turn must be admitted').toBe(200);
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 60_000 });
+  await expectChatAddress(page, conversationId, { timeout: 60_000 });
 
   await expect
     .poll(async () => (await readStoredAssistantAnswer(page, projectId, conversationId)).content, {

@@ -40,6 +40,7 @@ import { test } from './lib/test';
 import { BASE_URL } from '../../playwright.config';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, settle, shellSettled, volatileRegions } from './lib/settle';
+import { chatPath } from '../fixtures/chatAddress';
 
 /** No tenant holds this id; the three reads below are served for it. */
 const CONVERSATION_ID = '990101';
@@ -52,8 +53,8 @@ const ICON_PNG = Buffer.from(
   'base64',
 );
 
-const routeFor = (resource: string): RegExp =>
-  new RegExp(`/api/v2/elitea_core/${resource}/prompt_lib/[^/?#]+/${CONVERSATION_ID}(?:[/?#]|$)`);
+const CONVERSATION_UUID = '00000000-0000-4000-8000-000000990101';
+const routeFor = (resource: string): RegExp => chatPath({ number: CONVERSATION_ID, guid: CONVERSATION_UUID }, resource);
 
 const PARTICIPANTS = [
   { id: '1', entity_name: 'user', kind: 'human', entity_meta: { id: 1 }, meta: { user_name: 'Visual Reader' } },
@@ -155,7 +156,6 @@ async function serveConversation(page: Page): Promise<void> {
  * with one, its pins under it, and the project's skills. Registered after
  * `serveConversation`, so these answer first.
  */
-const CONVERSATION_UUID = '00000000-0000-4000-8000-000000990101';
 
 async function serveSkillsMenu(page: Page): Promise<void> {
   const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
@@ -164,7 +164,7 @@ async function serveSkillsMenu(page: Page): Promise<void> {
       ? route.fulfill(json({ id: Number(CONVERSATION_ID), uuid: CONVERSATION_UUID, name: CONVERSATION_NAME, is_private: true, participants: PARTICIPANTS, meta: {} }))
       : route.fallback(),
   );
-  await page.route(new RegExp(`/api/v2/elitea_core/conversation_skills/prompt_lib/[^/?#]+/${CONVERSATION_UUID}(?:[/?#]|$)`), (route) =>
+  await page.route(routeFor('conversation_skills'), (route) =>
     route.request().method() === 'GET'
       ? route.fulfill(json({
           rows: [{ id: 1, kind: 'project', skill_id: 11, name: 'Release checklist', description: '', trust: { state: 'trusted' }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' }],

@@ -104,6 +104,43 @@ describe('compareRuns: scores', () => {
   });
 });
 
+describe('compareRuns: runs that scored with different weights or targets (issue 4140)', () => {
+  const weighted = (weight: number, target = 4, operator = '>='): Partial<EvalRun> => ({
+    headline_score: 70,
+    snapshot: {
+      headline_rule: 'weighted_per_case',
+      bindings: [{ dimension_id: '1', engine: 'ai', weight, target, target_operator: operator }],
+    },
+  });
+
+  it('gives no overall delta when a weight differs, and says so', () => {
+    const comparison = compareRuns(
+      { run: run('2', weighted(5)), results: [], analytics: undefined },
+      { run: run('1', weighted(1)), results: [], analytics: undefined },
+    );
+    expect(comparison.headline).toBeUndefined();
+    expect(comparison.scoringDiffers).toBe(true);
+  });
+
+  it('gives no overall delta when a target differs', () => {
+    expect(
+      compareRuns(
+        { run: run('2', weighted(1, 3)), results: [], analytics: undefined },
+        { run: run('1', weighted(1, 4)), results: [], analytics: undefined },
+      ).scoringDiffers,
+    ).toBe(true);
+  });
+
+  it('compares the overall score when the weights and targets are the same', () => {
+    const comparison = compareRuns(
+      { run: run('2', { ...weighted(2), headline_score: 80 }), results: [], analytics: undefined },
+      { run: run('1', weighted(2)), results: [], analytics: undefined },
+    );
+    expect(comparison.scoringDiffers).toBe(false);
+    expect(comparison.headline).toBe(10);
+  });
+});
+
 describe('compareRuns: latency verdicts over the matched cases', () => {
   it('judges the p50 and p95 and flags the run Slower than reference', () => {
     const comparison = compareRuns(
@@ -280,5 +317,60 @@ describe('compareRuns: review fixes', () => {
     );
     expect(rowOf(comparison, 'p95')).toMatchObject({ judged: 5, leftOut: 1 });
     expect(rowOf(comparison, 'p95').change.verdict).toBe('unchanged');
+  });
+});
+
+describe('compareRuns: final-answer time (issue 4149)', () => {
+  const agentRun = (id: string): EvalRun => run(id, { execution_mode: 'runtime_plane' });
+  const answers = (value: number, timedOut: readonly string[] = [], missing: readonly string[] = []): EvalRunResult[] =>
+    SIX.map((id) =>
+      result(id, '1', 80, {
+        agent_latency_ms: 60_000,
+        ...(missing.includes(id) ? {} : { final_answer_ms: value }),
+        ...(timedOut.includes(id) ? { agent_timed_out: true } : {}),
+      }),
+    );
+  const compare = (now: EvalRunResult[], before: EvalRunResult[]): RunComparison =>
+    compareRuns({ run: agentRun('2'), results: now, analytics: undefined }, { run: agentRun('1'), results: before, analytics: undefined });
+
+  it('is judged by the latency rule and does not set the Slower badge', () => {
+    const comparison = compare(answers(9_000), answers(4_000));
+    expect(rowOf(comparison, 'finalAnswer').change).toMatchObject({ current: 9_000, previous: 4_000, verdict: 'worse' });
+    expect(comparison.slower).toBe(false);
+    expect(rowOf(compare(answers(5_500), answers(4_000)), 'finalAnswer').change.verdict).toBe('within_noise');
+  });
+
+  it('leaves out a case that timed out in either run and a case whose final step is unknown', () => {
+    expect(rowOf(compare(answers(4_000, ['1']), answers(4_000)), 'finalAnswer')).toMatchObject({ judged: 5, leftOut: 1 });
+    expect(rowOf(compare(answers(4_000), answers(4_000, ['2'])), 'finalAnswer')).toMatchObject({ judged: 5, leftOut: 1 });
+    expect(rowOf(compare(answers(4_000), answers(4_000, [], ['3'])), 'finalAnswer')).toMatchObject({ judged: 5, leftOut: 1 });
+  });
+
+  it('is Not comparable against a run that did not record it, and absent for a run without steps', () => {
+    expect(rowOf(compare(answers(4_000), answers(4_000, [], SIX)), 'finalAnswer')).toMatchObject({ reason: 'no_values', change: { verdict: 'not_comparable' } });
+    const plain = compareRuns({ run: run('2'), results: answers(1), analytics: undefined }, { run: run('1'), results: answers(1), analytics: undefined });
+    expect(plain.rows.map((row) => row.key)).not.toContain('finalAnswer');
+  });
+});
+
+describe('compareRuns: billed cost (issue 4142)', () => {
+  const calls = { expected_calls: 1, billed_calls: 1 };
+  const settledRun = (nano: number, state = 'evaluation.cost_settled'): AnalyticsEvaluationRun => {
+    const settlement = state === 'evaluation.cost_settled' ? { state, billed_nano_usd: nano, ...calls } : { state, ...calls };
+    const base = analytics(Object.fromEntries(SIX.map((id) => [id, { tokens: 100, cost: 1 }])));
+    return { ...base, agent_settlement: settlement, by_case: base.by_case?.map((entry) => ({ ...entry, agent_settlement: settlement })) };
+  };
+  const cost = (now: AnalyticsEvaluationRun, before: AnalyticsEvaluationRun) =>
+    rowOf(compareRuns({ run: run('2'), results: results(flat(1)), analytics: now }, { run: run('1'), results: results(flat(1)), analytics: before }), 'cost');
+
+  it('compares what was billed, not the estimate', () => {
+    // Both estimates are 1 USD per case; the billed cost doubled.
+    expect(cost(settledRun(2_000_000), settledRun(1_000_000)).change).toMatchObject({ current: 0.012, previous: 0.006, verdict: 'worse' });
+  });
+
+  it('has no verdict while either run is settling, or when a billed cost is unknown', () => {
+    expect(cost(settledRun(0, 'evaluation.cost_settling'), settledRun(1))).toMatchObject({ reason: 'settling_cost', change: { verdict: 'not_comparable' } });
+    expect(cost(settledRun(1), settledRun(0, 'evaluation.cost_settling')).reason).toBe('settling_cost');
+    expect(cost(settledRun(1), settledRun(0, 'evaluation.cost_unknown')).reason).toBe('unknown_cost');
   });
 });

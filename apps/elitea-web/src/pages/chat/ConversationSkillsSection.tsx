@@ -65,13 +65,26 @@ function skillRowId(raw: unknown): number | undefined {
   return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : undefined;
 }
 
-/** The project's skills the add menu offers: one page of the project's own list, by name. */
+/** One page of the project's skills (the server's largest), and the most pages read: past it the rest are not offered. */
+const OPTIONS_PAGE_SIZE = 100;
+const OPTIONS_MAX = 1000;
+
+async function readSkillOptionRows(projectId: string): Promise<SkillRow[]> {
+  const rows: SkillRow[] = [];
+  for (let page = 1; rows.length < OPTIONS_MAX; page += 1) {
+    const read = unwrapListPage<SkillRow>(await listSkills(projectId, { page, page_size: OPTIONS_PAGE_SIZE }), 'conversationSkillOptions');
+    rows.push(...read.rows);
+    if (read.rows.length < OPTIONS_PAGE_SIZE || rows.length >= read.total) break;
+  }
+  return rows.slice(0, OPTIONS_MAX);
+}
+
+/** The project's skills the add menu offers: every page of the project's own list (up to 1000), by name. */
 function useProjectSkillOptions(projectId: string | undefined, enabled: boolean) {
   return useQuery({
     queryKey: ['conversation-skills-options', projectId ?? ''],
     queryFn: async (): Promise<readonly { readonly id: number; readonly name: string }[]> =>
-      unwrapListPage<SkillRow>(await listSkills(projectId ?? '', { page: 1, page_size: 100 }), 'conversationSkillOptions')
-        .rows.flatMap((row) =>
+      (await readSkillOptionRows(projectId ?? '')).flatMap((row) =>
           // `listSkills` answers the id as a string ("12"); a number is accepted too.
           skillRowId(row.id) !== undefined && typeof row.name === 'string' && row.name.trim() !== ''
             ? [{ id: skillRowId(row.id) as number, name: row.name }]

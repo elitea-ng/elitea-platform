@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -78,5 +79,17 @@ func TestAuthAnswersALegacyFormatTokenWithItsReason(t *testing.T) {
 	if recorder.Code != http.StatusUnauthorized || json.Unmarshal(recorder.Body.Bytes(), &nested) != nil ||
 		nested.Error.Code != "legacy_pat_format" || nested.Error.Message == "" {
 		t.Fatalf("legacy format refusal = %d %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+// A token of an MCP client is 403 on every general route, and stays a rejection
+// for a caller that only knows "rejected" (ADR-0064 decision 4).
+func TestAuthRefusesATokenOfAnMCPClient(t *testing.T) {
+	recorder := bearerStatus(t, fmt.Errorf("wrapped: %w", auth.ErrMCPTokenNotAccepted))
+	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), "auth.mcp_token_not_accepted") {
+		t.Fatalf("answer = %d %s", recorder.Code, recorder.Body.String())
+	}
+	if !errors.Is(auth.ErrMCPTokenNotAccepted, auth.ErrCredentialRejected) {
+		t.Fatal("ErrMCPTokenNotAccepted must stay a rejection")
 	}
 }

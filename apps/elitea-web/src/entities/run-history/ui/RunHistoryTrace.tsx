@@ -17,7 +17,7 @@ import type {
 import { t } from "@/shared/i18n";
 import { NoResultsMessage } from "@/shared/ui/NoResultsMessage";
 
-import { editorTestRunKey } from "./RunHistoryList";
+import { editorTestRunKey } from "./EditorTestRunTable";
 import { RunHistoryTraceSteps } from "./RunHistoryTraceSteps";
 
 export interface RunHistoryTraceProps {

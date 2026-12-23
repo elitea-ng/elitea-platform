@@ -24,7 +24,7 @@ const stalledDeadline = 2 * time.Second
 // oidcStateRefusal is a callback whose state cookie is not this server's.
 func oidcStateRefusal(ctx context.Context) *http.Request {
 	request := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback?code=c&state=s", nil).WithContext(ctx)
-	request.AddCookie(&http.Cookie{Name: oidcStateCookie, Value: "not-this-servers"})
+	request.AddCookie(&http.Cookie{Name: oidcAttemptCookie(oidcStateCookie, "s"), Value: "not-this-servers"})
 	return request
 }
 

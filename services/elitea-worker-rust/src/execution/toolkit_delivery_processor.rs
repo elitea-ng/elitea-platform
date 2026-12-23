@@ -43,10 +43,12 @@ use crate::protocol::elitea::runtime::v1::{
     ConfigurationValidationResultV1, DigestV1, ExecutionInputEntryV1, IndexIngestCommandV1,
     IndexIngestInputBindingV1, IndexIngestResultV1, IndexIngestStatusV1, IndexIngestSummaryV1,
     ToolkitAuthorizationRequiredV1, ToolkitAvailableToolsResultV1, ToolkitCallToolResultV1,
-    ToolkitCallToolStatusV1, ToolkitCallToolSummaryV1, ToolkitExecuteReadResultV1,
-    worker_command_v1,
+    ToolkitCallToolStatusV1, ToolkitCallToolSummaryV1, ToolkitDiscoveryCauseV1,
+    ToolkitExecuteReadResultV1, worker_command_v1,
 };
-use crate::protocol::output::{RuntimeFailureKind, ToolkitExecuteReadTerminalOutput};
+use crate::protocol::output::{
+    DiscoveryCause, RuntimeFailureKind, ToolkitExecuteReadTerminalOutput,
+};
 use crate::toolkits::{
     DirectToolkitRequest, DirectToolkitRequestErrorCode, DirectToolkitRuntime,
     DirectToolkitRuntimeErrorCode, IndexToolSupport, IndexToolsWithheld,
@@ -1499,7 +1501,7 @@ where
 
     /// The Office-host authority for a direct call of a `pptx` or `imagegen`
     /// toolkit. `pptx` redeems the claim's PAT for the platform object API,
-    /// with no chat model (a direct call binds none, as in a pipeline node).
+    /// with no chat model (a direct call binds none).
     /// `imagegen` redeems nothing and calls nothing: its tools write
     /// artifacts, this path runs read-only tools only, and the runtime
     /// answers `EffectfulToolUnavailable` before one runs. `None` for any
@@ -1625,10 +1627,7 @@ where
             .run_pre_invocation(operation)
             .await
             .map_err(|error| lease_failure(&error))?;
-        lease
-            .check_now()
-            .await
-            .map_err(|error| lease_failure(&error))?;
+        check_lease_now(lease).await?;
         if deadline_exceeded(verified, self.clock.as_ref()) {
             return Err(RuntimeFailureKind::DeadlineExceeded);
         }
@@ -1656,7 +1655,8 @@ where
                     .ok_or(RuntimeFailureKind::AuthorizationFailed)?;
                 discovery_authorization_result(&challenge)?
             }
-            outcome => outcome.map_err(|error| runtime_failure(error.code()))?,
+            Ok(value) => value,
+            Err(error) => return discovery_failure_terminal(&error),
         };
         let artifact_bytes =
             serde_json::to_vec(&value).map_err(|_| RuntimeFailureKind::InvalidInput)?;
@@ -2451,6 +2451,44 @@ const fn runtime_failure(code: DirectToolkitRuntimeErrorCode) -> RuntimeFailureK
     }
 }
 
+/// The lease is still held, or the run stops with the failure that says why.
+async fn check_lease_now(lease: &mut ClaimLeaseMonitor) -> Result<(), RuntimeFailureKind> {
+    lease
+        .check_now()
+        .await
+        .map_err(|error| lease_failure(&error))
+}
+
+/// The terminal of a failed tool listing (#4053). A server that could not be
+/// reached, with the cause its transport named, publishes that cause as a
+/// typed field of the registered `DependencyUnavailable` failure; every other
+/// failure is the plain registered one, as before.
+fn discovery_failure_terminal(
+    error: &crate::toolkits::DirectToolkitRuntimeError,
+) -> Result<ToolkitExecuteReadTerminalOutput, RuntimeFailureKind> {
+    use crate::toolkits::McpFailureCause;
+
+    let (DirectToolkitRuntimeErrorCode::DependencyUnavailable, Some(cause)) =
+        (error.code(), error.discovery_cause())
+    else {
+        return Err(runtime_failure(error.code()));
+    };
+    let (cause, http_status) = match cause {
+        McpFailureCause::HostUnreachable => (ToolkitDiscoveryCauseV1::HostUnreachable, 0),
+        McpFailureCause::NotTls => (ToolkitDiscoveryCauseV1::NotTls, 0),
+        McpFailureCause::TlsUntrusted => (ToolkitDiscoveryCauseV1::TlsUntrusted, 0),
+        McpFailureCause::Timeout => (ToolkitDiscoveryCauseV1::Timeout, 0),
+        McpFailureCause::ConnectionRefused => (ToolkitDiscoveryCauseV1::ConnectionRefused, 0),
+        McpFailureCause::ConnectionClosed => (ToolkitDiscoveryCauseV1::ConnectionClosed, 0),
+        McpFailureCause::HttpStatus(status) => {
+            (ToolkitDiscoveryCauseV1::HttpStatus, u32::from(status))
+        }
+    };
+    Ok(ToolkitExecuteReadTerminalOutput::DiscoveryFailure(
+        DiscoveryCause { cause, http_status },
+    ))
+}
+
 const fn runtime_error_code(code: DirectToolkitRuntimeErrorCode) -> &'static str {
     match code {
         DirectToolkitRuntimeErrorCode::InvalidInput => "toolkit_runtime.invalid_input",
@@ -2524,6 +2562,12 @@ const fn runtime_failure_code(failure: RuntimeFailureKind) -> &'static str {
         RuntimeFailureKind::ModelProviderFailure => "runtime.model_provider_failure",
         RuntimeFailureKind::PipelineInputInvalid => "pipeline.input_invalid",
         RuntimeFailureKind::PipelineInputLimit => "pipeline.input_limit",
+        RuntimeFailureKind::PipelinePromptLimit => {
+            elitea_faults::codes::RUNTIME_PIPELINE_PROMPT_LIMIT.as_str()
+        }
+        RuntimeFailureKind::PipelineDefinitionInvalid => {
+            elitea_faults::codes::RUNTIME_PIPELINE_DEFINITION_INVALID.as_str()
+        }
         RuntimeFailureKind::PipelineToolUnavailable => "pipeline.tool_unavailable",
         RuntimeFailureKind::PipelineToolFailed => "pipeline.tool_failed",
         RuntimeFailureKind::FanoutMemberFailed => "graph.fanout.member_failed",

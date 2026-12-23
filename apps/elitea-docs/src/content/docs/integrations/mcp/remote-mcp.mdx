@@ -58,7 +58,7 @@ When the tools cannot be loaded, the message says what to check:
 - **HTTP 404**: there is no MCP endpoint at that path; it usually ends in `/mcp`. Other HTTP statuses are named too, for example 403 for refused credentials.
 - **This MCP has no server URL**: add the URL and save.
 
-When the page reads the tool list of a saved MCP and the MCP's server cannot be reached, the banner above the form and the **Test Settings** tool picker show the same kind of sentence, with **Retry**. An MCP with no server URL says so and offers no **Retry**: add the URL and save. The message ends with a support reference to give an administrator when the cause is on the platform's side.
+When the page reads the tool list of a saved MCP and the MCP's server cannot be reached, the banner above the form and the **Test Settings** tool picker name the cause with the same sentences as **Load Tools** (host not reached, refused connection, secure connection failed, no TLS, timeout, or the HTTP status), with **Retry**. A host this deployment does not connect to reads exactly like a host that does not resolve. An MCP with no server URL says so and offers no **Retry**: add the URL and save. The message ends with a support reference to give an administrator when the cause is on the platform's side.
 </Note>
 
 <Note>
@@ -70,7 +70,7 @@ With caching enabled, the tool list is reused for **Cache TTL** seconds (60 to 3
 </Note>
 
 <Note>
-**Max Tool Description Length** limits how many characters of each tool's description the agent sees. The default, 0, keeps the full description. A positive value shortens longer descriptions at a sentence, line or word boundary, ends them with `...`, and keeps the line that names the MCP server. Use it when a server publishes very long descriptions that fill the model's context. An MCP that was saved before a setting existed opens with the default of that setting and runs with it. The value is stored when you change it.
+**Max Tool Description Length** limits how many characters of each tool's description the agent sees. The default, 0, keeps the full description. A positive value shortens longer descriptions at a sentence, line or word boundary, ends them with `...`, and keeps the line that names the MCP server. Use it when a server publishes very long descriptions that fill the model's context. The setting is on every MCP type, including the pre-built MCP servers. An MCP that was saved before a setting existed opens with the default of that setting and runs with it. The value is stored when you change it.
 </Note>
 
 <Note>

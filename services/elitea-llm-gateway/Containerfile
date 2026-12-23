@@ -51,6 +51,7 @@ COPY libs/go/guardrailoutcome ./libs/go/guardrailoutcome
 COPY libs/go/natsconn ./libs/go/natsconn
 COPY libs/go/observability ./libs/go/observability
 COPY libs/go/secretstrength ./libs/go/secretstrength
+COPY libs/go/tenantschema ./libs/go/tenantschema
 COPY libs/proto/gen/go ./libs/proto/gen/go
 COPY services/elitea-llm-gateway/go.mod services/elitea-llm-gateway/go.sum ./services/elitea-llm-gateway/
 WORKDIR /src/services/elitea-llm-gateway
@@ -77,8 +78,10 @@ WORKDIR /src/services/elitea-llm-gateway
 # and `go build` fetches the whole graph itself with no retry (seen in CI).
 COPY services/elitea-llm-gateway/ ./
 
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
+# No default: a default here replaces the platform the builder passes in, and an
+# arm64 image then holds an amd64 binary (check-target-platform-args.mjs).
+ARG TARGETOS
+ARG TARGETARCH
 # VERSION is declared for build-time labelling only; no version symbol exists in
 # the source tree, so it is NOT injected via -X.
 ARG VERSION=dev

@@ -148,6 +148,27 @@ describe('a new chat inherits the Default Modules for chats (#3717)', () => {
     expect(edit).not.toHaveBeenCalled();
   });
 
+  it('a send before the profile is read waits for the defaults instead of losing them (issue 3935)', async () => {
+    personalization = { default_ask_user_enabled: true, default_pyodide_enabled: true };
+    const read = deferred();
+    server.use(http.get('/api/v2/social/author', async () => {
+      await read.promise;
+      return HttpResponse.json({ ...getGetCurrentAuthorResponseMock(), personalization });
+    }));
+    const { result } = await mount(newChat);
+    expect(enabled(result, 'ask_user')).toBe(false);
+    const sending = result.current.getInternalToolsForSend();
+    read.resolve();
+    expect(await sending).toEqual(['ask_user', 'pyodide']);
+  });
+
+  it('sends what the menu shows when the profile cannot be read', async () => {
+    server.use(http.get('/api/v2/social/author', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
+    const { result } = await mount(newChat);
+    expect(await result.current.getInternalToolsForSend()).toEqual([]);
+    expect(enabled(result, 'ask_user')).toBe(false);
+  });
+
   it('keeps the person’s own choice in the new chat', async () => {
     const { result } = await mount(newChat);
     await waitFor(() => expect(enabled(result, 'ask_user')).toBe(true));

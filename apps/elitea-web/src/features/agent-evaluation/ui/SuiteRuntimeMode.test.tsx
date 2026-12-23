@@ -45,7 +45,9 @@ describe('the suite editor and the execution mode (issue 2013, step 2)', () => {
 
     expect(screen.getByTestId('suite-steps-per-case')).toBeInTheDocument();
     expect(screen.getByTestId('suite-time-per-case')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Store tool outputs in the results' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Store tool inputs and outputs in the results' })).toBeChecked();
+    // Inputs are stored too, so the control says it (issue 4147).
+    expect(screen.getByRole('checkbox', { name: 'Store tool inputs and outputs in the results' })).toHaveAccessibleDescription(/what each tool was asked.*masked before they are stored/);
     expect(screen.getByTestId('suite-runtime-note')).toHaveTextContent(/approval/i);
 
     await chooseMode('One model call (instructions and model only)');
@@ -67,7 +69,7 @@ describe('the suite editor and the execution mode (issue 2013, step 2)', () => {
     await chooseMode('Agent run (tools, steps and trajectory)');
     await userEvent.type(screen.getByTestId('suite-steps-per-case'), '12');
     await userEvent.type(screen.getByTestId('suite-time-per-case'), '90');
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Store tool outputs in the results' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Store tool inputs and outputs in the results' }));
     await userEvent.click(screen.getByTestId('suite-save'));
 
     await waitFor(() =>
@@ -100,6 +102,6 @@ describe('the suite editor and the execution mode (issue 2013, step 2)', () => {
 
     expect(screen.getByTestId('suite-steps-per-case')).toHaveValue('12');
     expect(screen.getByTestId('suite-time-per-case')).toHaveValue('90');
-    expect(screen.getByRole('checkbox', { name: 'Store tool outputs in the results' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Store tool inputs and outputs in the results' })).not.toBeChecked();
   });
 });

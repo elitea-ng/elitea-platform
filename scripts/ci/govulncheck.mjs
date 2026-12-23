@@ -19,7 +19,8 @@
 // date, fails. govulncheck itself has no ignore file, so the text output's
 // `Vulnerability #N: GO-YYYY-NNNN` lines are compared with it.
 //
-// DOWNLOAD FIRST. Each module's `go mod download` runs before its govulncheck,
+// DOWNLOAD FIRST. Each module's packages are loaded (`go list -deps -test`, see go-modules-ready.mjs; a cache
+// saved without module zips has no zip for `go mod download`) before its govulncheck,
 // four tries with a 10/20/30 s backoff (as .github/actions/go-cache retries it),
 // so govulncheck never fetches a module itself. The gateway leg has no module
 // cache, and one proxy.golang.org stream error inside govulncheck failed
@@ -38,6 +39,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { LIST_ARGS } from "./go-modules-ready.mjs";
 
 import { isEntrypoint } from "./py-compat.mjs";
 
@@ -114,10 +117,11 @@ function pause(seconds) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
 }
 
-// `go mod download` in one module, retried. Returns true when it succeeded.
+// The module's packages loaded (`go list -deps -test`, which needs only the extracted trees of a cache saved
+// without module zips; `go mod download` would fetch them all again), retried. Returns true when it succeeded.
 export function download({ dir, workOff }, { root = ROOT, run = spawnSync, out = console.log, err = console.error, sleep = pause } = {}) {
   for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt += 1) {
-    const result = run("go", ["mod", "download"], {
+    const result = run("go", LIST_ARGS, {
       cwd: path.join(root, dir),
       encoding: "utf8",
       maxBuffer: 1 << 27,
@@ -127,10 +131,10 @@ export function download({ dir, workOff }, { root = ROOT, run = spawnSync, out =
     if (attempt === DOWNLOAD_ATTEMPTS) {
       const text = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
       if (text) out(text);
-      err(`::error::go mod download failed four times in ${dir}`);
+      err(`::error::loading the Go modules failed four times in ${dir}`);
       return false;
     }
-    out(`::warning::go mod download failed in ${dir} (attempt ${attempt}); retrying`);
+    out(`::warning::loading the Go modules failed in ${dir} (attempt ${attempt}); retrying`);
     sleep(attempt * 10);
   }
   return false;

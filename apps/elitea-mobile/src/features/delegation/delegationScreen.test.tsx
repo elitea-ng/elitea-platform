@@ -6,7 +6,7 @@ import { Alert } from 'react-native';
 import { discoveryDocument13 } from '@/api/__fixtures__/nativeClient';
 import { DiscoveryDocumentSchema } from '@/api/discovery';
 import AgentDelegationsScreen from '@/app/(app)/agent-delegations/[id]';
-import { DelegationGrantsView, GOVERNED_NOTE, LEGACY_BANNER, REAPPROVAL_GOVERNED_NOTE } from '@/features/delegation/DelegationGrantsView';
+import { DelegationGrantsView, GOVERNED_NOTE, LEGACY_BANNER, REAPPROVAL_GOVERNED_NOTE, SECOND_APPROVER_NOTE } from '@/features/delegation/DelegationGrantsView';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
@@ -230,6 +230,7 @@ describe('DelegationGrantsView', () => {
     items: [{ kind: 'toolkit', name: 'toolkit:7', toolkit: null }],
     omitted: [],
     drift: [],
+    approveBlockedReason: null,
     ...extra,
   });
 
@@ -238,6 +239,16 @@ describe('DelegationGrantsView', () => {
     expect(screen.getByText(GOVERNED_NOTE)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Approve delegation/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Revoke delegation/ })).toBeNull();
+  });
+
+  it('disables Approve for the proposer when a second approver is required, and says why', async () => {
+    const onApprove = jest.fn();
+    await render(<DelegationGrantsView {...base} onApprove={onApprove} status={{ kind: 'ready' }} grants={[view(1, { approveBlockedReason: 'second_approver_required' })]} />);
+    const approve = screen.getByRole('button', { name: 'Approve delegation to Agent 61' });
+    expect(approve).toBeDisabled();
+    await fireEvent.press(approve);
+    expect(onApprove).not.toHaveBeenCalled();
+    expect(screen.getByText(SECOND_APPROVER_NOTE)).toBeTruthy();
   });
 
   it('lists what was left out apart from what the grant covers', async () => {

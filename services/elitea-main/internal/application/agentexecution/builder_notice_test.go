@@ -16,9 +16,9 @@ func TestBuilderNoticeFollowsSelectedModules(t *testing.T) {
 		{"nothing selected", `{}`, nil, builderOffNotice},
 		{"unrelated module", `{"internal_tools":["planner"]}`, nil, builderOffNotice},
 		{"skills only", `{"internal_tools":["skills_builder"]}`, nil, builderSkillsOnlyNotice},
-		{"unified builder attached", `{"internal_tools":["elitea_builder"]}`, []any{map[string]any{"type": "mcp_elitea_internal_builder"}}, ""},
+		{"unified builder attached", `{"internal_tools":["elitea_builder"]}`, []any{map[string]any{"type": "mcp_elitea_internal_builder"}}, builderAskNotice},
 		{"unified builder selected but blocked by policy", `{"internal_tools":["skills_builder","elitea_builder"]}`, nil, builderBlockedNotice},
-		{"internal mcp attached", `{"internal_tools":["internal_mcp","ask_user"]}`, []any{map[string]any{"type": "mcp_elitea_internal_builder"}}, ""},
+		{"internal mcp attached", `{"internal_tools":["internal_mcp","ask_user"]}`, []any{map[string]any{"type": "mcp_elitea_internal_builder"}}, builderAskNotice},
 		{"unreadable meta", `not json`, nil, builderOffNotice},
 	} {
 		if got := builderNoticeFor(json.RawMessage(tc.meta), tc.tools); got != tc.want {
@@ -45,7 +45,7 @@ func TestBuilderNoticeOffersTheSwitchAndNoDefinition(t *testing.T) {
 	}
 }
 
-func TestAdhocInstructionsCarryNoticeOnlyWithoutBuilder(t *testing.T) {
+func TestAdhocInstructionsCarryTheNoticeOfTheBuilderState(t *testing.T) {
 	instructionsFor := func(meta string, tools string) string {
 		frozen := json.RawMessage(`{"llm_settings":{"model_name":"m","openai_compatible":false},"tools":` + tools + `}`)
 		input, err := currentAdhocInput(validCurrentAdhocStartRequest(), CurrentAdhocTarget{
@@ -63,7 +63,7 @@ func TestAdhocInstructionsCarryNoticeOnlyWithoutBuilder(t *testing.T) {
 	if got := instructionsFor(`{}`, `[]`); !strings.HasPrefix(got, "Base\n\n") || !strings.Contains(got, "cannot create or change agents, pipelines or skills") {
 		t.Fatalf("module off: instructions=%q", got)
 	}
-	if got := instructionsFor(`{"internal_tools":["elitea_builder"]}`, `[{"type":"mcp_elitea_internal_builder"}]`); got != "Base" {
+	if got := instructionsFor(`{"internal_tools":["elitea_builder"]}`, `[{"type":"mcp_elitea_internal_builder"}]`); !strings.HasPrefix(got, "Base\n\n") || !strings.Contains(got, "ask the person first") || !strings.Contains(got, "ask_user") || strings.Contains(got, "cannot create") {
 		t.Fatalf("module on: instructions=%q", got)
 	}
 }

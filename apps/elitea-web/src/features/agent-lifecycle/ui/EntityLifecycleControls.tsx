@@ -13,7 +13,7 @@ import { isChangeRequestRequired } from '../lib/governanceRefusal';
 import { buildEntityShareLink, getLifecycleBasename, type LifecycleEntity } from '../lib/shareLink';
 import { lifecycleErrorMessage, useEntityLifecycle } from '../model/useEntityLifecycle';
 import { useAgentPublishPolicy, useLifecycleGrants, type AgentPublishPolicy, type LifecycleGrants } from '../model/useLifecycleGates';
-import { EntityLifecycleMenu, type PublishMenuActions } from './EntityLifecycleMenu';
+import { EntityLifecycleMenu, type EntityMenuActions, type PublishMenuActions } from './EntityLifecycleMenu';
 import { ForkEntityDialog, type ForkTargetProject } from './ForkEntityDialog';
 import { GovernanceDialog } from './GovernanceDialog';
 import { tierNeedsChangeRequest } from './governanceLabels';
@@ -60,10 +60,11 @@ export interface EntityLifecycleControlsProps {
   readonly activeVersionNotes?: string | undefined;
   /** #1997 — adds "Compare versions" to the menu's VERSION group. The caller owns the comparison modal. */
   readonly onCompareVersions?: () => void;
-  /** Adds an Export item to the menu's ENTITY group. Omitted where the editor already carries an Export button. */
-  readonly onExport?: () => void;
-  /** Adds a Delete item to the menu's ENTITY group. The caller owns the confirmation dialog. */
-  readonly onDelete?: () => void;
+  /**
+   * Items of the menu's ENTITY group: Export (omitted where the editor already carries an Export button),
+   * Delete (the caller owns the confirmation dialog) and Run history (#3894).
+   */
+  readonly entityActions?: EntityMenuActions;
 }
 
 export function EntityLifecycleControls({
@@ -76,8 +77,7 @@ export function EntityLifecycleControls({
   activeVersionId,
   activeVersionStatus,
   activeVersionNotes,
-  onExport,
-  onDelete,
+  entityActions,
   onCompareVersions,
 }: EntityLifecycleControlsProps): ReactNode {
   const [notice, setNotice] = useState<string>();
@@ -135,7 +135,7 @@ export function EntityLifecycleControls({
         {...(versionId === undefined ? {} : { onShareVersion: () => share(versionId) })}
         onShareEntity={() => share(undefined)}
         {...(entity === 'pipelines' ? { shareEntityLabel: t('features.agentLifecycle.menu.sharePipeline', 'Share pipeline link') } : {})}
-        entityActions={entityActionHandlers(onExport, onDelete)}
+        {...(entityActions === undefined ? {} : { entityActions })}
         {...(onCompareVersions === undefined ? {} : { onCompareVersions })}
         {...releaseHistoryHandler(entity, () => setHistoryOpen(true))}
         {...governanceHandler(entity, () => setGovernanceOpen(true))}
@@ -308,24 +308,6 @@ function publishMenuActions(
     };
   }
   return { ...unpublish, onPublish: open.publish };
-}
-
-/**
- * The two optional ENTITY-group handlers, as one spreadable object.
- *
- * Lives outside the component for the §3.5 cyclomatic-complexity budget (12),
- * which two inline `undefined` checks take the component past — the same
- * reason `pages/agents/ui/EditApplicationActions.tsx` moved its own optional
- * unwrapping out of its call site.
- */
-function entityActionHandlers(
-  onExport: (() => void) | undefined,
-  onDelete: (() => void) | undefined,
-): { onExport?: () => void; onDelete?: () => void } {
-  return {
-    ...(onExport === undefined ? {} : { onExport }),
-    ...(onDelete === undefined ? {} : { onDelete }),
-  };
 }
 
 /** Fork, only for a caller who holds `models.applications.fork.post` (issue 3466). */

@@ -5,13 +5,8 @@
  * `RouteToSideBarItemMap`.
  *
  * `skills`' visibility gate ("hide skills on the public project", old app's
- * `isSelectedProjectPublic`) is wired below via `computeIsSelectedProjectPublic`
- * — `entities/project`'s `isPublicProject` selector plus `shared/config`'s
- * `getConfig()` are both legitimately-downward imports from a widget (same
- * reasoning `pages/agents/lib/isPublicAgentsProject.ts` already documents
- * for the identical two-line body), and neither needs a React hook (`getConfig`
- * is a plain memoized sync read), so this stays a pure function callable
- * straight from `SidebarBody`'s existing `useMemo`.
+ * `isSelectedProjectPublic`) is a flag the caller passes (`useIsSelectedProjectPublic`, which reads the
+ * shared public-project hook), so this file stays pure.
  *
  * `mcps`' visibility gate (`useIsMcpVisible`, reading the real
  * `PlatformSettings.mcp_enabled` flag) is NOT wired here: unlike the skills
@@ -27,9 +22,7 @@
  * longer accurate — it CAN be reached, wiring it safely just needs a change
  * outside this file's ownership fence).
  */
-import { isPublicProject } from '@/entities/project';
 import { t } from '@/shared/i18n';
-import { getConfig } from '@/shared/config';
 import { PERMISSION_GROUPS } from '@/shared/lib/permissions';
 
 export type NavItemValue =
@@ -123,19 +116,6 @@ export function visibleNavSections(
       }),
     }))
     .filter((section) => section.items.length > 0);
-}
-
-/**
- * Old app: `projectId == PUBLIC_PROJECT_ID` (`SidebarBody.jsx`'s
- * `isSelectedProjectPublic`, via `common/constants.js`'s
- * `PUBLIC_PROJECT_ID = +VITE_PUBLIC_PROJECT_ID`). `undefined` (no project
- * selected yet, or the runtime config isn't resolved) is never "public".
- */
-export function computeIsSelectedProjectPublic(selectedProjectId: string | undefined): boolean {
-  if (selectedProjectId === undefined) return false;
-  const config = getConfig();
-  if (config.status !== 'ok') return false;
-  return isPublicProject(selectedProjectId, config.config.vite_public_project_id);
 }
 
 /**

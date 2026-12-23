@@ -2,7 +2,6 @@ import type { Participant } from '@/entities/participant';
 import type { VersionSummary } from '@/entities/version';
 import { selectDefaultVersion } from '@/entities/version';
 import { isPublicProject } from '@/entities/project';
-import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
 
 import type { AgentEditorParticipantDetails } from './AgentEditorPanel.types';
@@ -46,18 +45,6 @@ export function resolveSelectedVersion(
 export function isPublicParticipant(activeParticipant: Participant | undefined, publicProjectId: string): boolean {
   const projectId = activeParticipant?.entityMeta?.projectId;
   return projectId !== undefined && isPublicProject(projectId, publicProjectId);
-}
-
-/**
- * `getConfig()` returns a `{status: 'ok', config} | {status: 'error', ...}`
- * result, not the raw config object — matches `features/agents/lib/
- * basename.ts`'s `getAgentsBasename()`'s own established pattern for
- * reading `shared/config` from a `features/`-layer file (same safe empty-
- * string fallback while config has not resolved yet).
- */
-export function resolvePublicProjectId(): string {
-  const result = getConfig();
-  return result.status === 'ok' ? result.config.vite_public_project_id : '';
 }
 
 /**

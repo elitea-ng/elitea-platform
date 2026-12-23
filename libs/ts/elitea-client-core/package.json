@@ -1,0 +1,24 @@
+{
+  "name": "elitea-client-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The TypeScript core every Elitea coding client shares: sign-in, token store, API client, project resolver and event stream. No dependency on any host.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit --pretty false",
+    "check": "npm run typecheck && npm test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@types/node": "^24",
+    "tsx": "^4",
+    "typescript": "^5"
+  }
+}

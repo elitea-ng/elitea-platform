@@ -421,8 +421,10 @@ async fn a_locked_writer_table_answers_retryable_and_admits_once_released() {
 /// its `durable_delegation_pending` record replaces the root's
 /// `tool_may_have_started` record one for one; what is new per call is the
 /// fenced admission (one activation transaction) and the latest-row read
-/// (C3). Each sample is a fresh call on a fresh member family, the minimum of
-/// `REPEATS` runs; the gate is p99 ≤ `CHILD_OVERHEAD_P99` (30 ms).
+/// (C3). Each sample is the minimum of `REPEATS` fresh calls, one per round
+/// over all samples: a stall of the database disk slows neighbouring calls, so
+/// repeats made back to back would all carry it. The gate is
+/// p99 ≤ `CHILD_OVERHEAD_P99` (30 ms).
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
 async fn the_per_call_nested_admission_cost_is_within_the_child_overhead_budget() {
@@ -437,12 +439,10 @@ async fn the_per_call_nested_admission_cost_is_within_the_child_overhead_budget(
     let first = member(&family).await;
     let mut agent = format!("{}/fetch_short", first.thread_id);
     let mut admission = first.tool_pipelines.clone().unwrap();
-    let mut costs = Vec::new();
+    let mut best = [std::time::Duration::MAX; SAMPLES + 1];
     let mut call = 0_usize;
-    // One warm-up sample is discarded.
-    for sample in 0..=SAMPLES {
-        let mut best = std::time::Duration::MAX;
-        for _ in 0..REPEATS {
+    for _ in 0..REPEATS {
+        for sample in &mut best {
             // Another member every 8 calls keeps each within its durable D3 bound.
             if call > 0 && call.is_multiple_of(MAX_TOOL_PIPELINE_THREADS_PER_MEMBER) {
                 let next = member_at(
@@ -465,13 +465,15 @@ async fn the_per_call_nested_admission_cost_is_within_the_child_overhead_budget(
                 .load(&admitted.thread_id)
                 .await
                 .expect("read");
-            best = best.min(started.elapsed());
+            *sample = (*sample).min(started.elapsed());
             assert!(latest.is_none());
         }
-        if sample > 0 {
-            costs.push(best.as_secs_f64() * 1e3);
-        }
     }
+    // The first sample is the warm-up and is discarded.
+    let mut costs: Vec<f64> = best[1..]
+        .iter()
+        .map(|cost| cost.as_secs_f64() * 1e3)
+        .collect();
     costs.sort_by(f64::total_cmp);
     let p = |percentile: usize| costs[(costs.len() * percentile).div_ceil(100).saturating_sub(1)];
     let (p50, p99) = (p(50), p(99));

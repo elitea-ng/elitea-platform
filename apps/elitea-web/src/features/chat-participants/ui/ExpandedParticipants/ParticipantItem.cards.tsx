@@ -12,6 +12,7 @@ import AttachFileIcon from '@mui/icons-material/AttachFile';
 import IconButton from '@mui/material/IconButton';
 
 import { t } from '@/shared/i18n';
+import { useEntityProject } from '@/shared/lib/hooks/useEntityProject';
 
 import ParticipantActions from '../ParticipantActions/ParticipantActions';
 import ParticipantWarning from './ParticipantWarning';
@@ -124,6 +125,12 @@ export function renderNormalCard({
   );
 }
 
+/** "Viewing..." for a public entity (read-only there), "Editing..." otherwise; the public project is the server's answer, compared as strings (issue 3962). */
+function EditingLabel({ projectId }: { readonly projectId: string | number | undefined }): React.ReactElement {
+  const { isPublic } = useEntityProject(projectId);
+  return <>{isPublic ? t('chat-participants.participant.viewing', 'Viewing...') : t('chat-participants.participant.editing', 'Editing...')}</>;
+}
+
 // ---------------------------------------------------------------------------
 // Attention (error) card
 // ---------------------------------------------------------------------------
@@ -155,7 +162,7 @@ export function renderAttentionCard({
             </Typography>
             {isBeingEdited && (
               <Typography variant="bodyMedium" color="primary.main" sx={s.attentionEditingText}>
-                {entityMeta?.project_id === 'public' ? t('chat-participants.participant.viewing', 'Viewing...') : t('chat-participants.participant.editing', 'Editing...')}
+                <EditingLabel projectId={entityMeta?.['project_id'] as string | number | undefined} />
               </Typography>
             )}
           </Box>

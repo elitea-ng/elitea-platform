@@ -2,7 +2,8 @@ name: CI — Pi extension
 
 # The Pi extension (extensions/pi-elitea, published as pi-elitea-ng). It is its
 # own npm package with its own lockfile, so a change to it starts this workflow
-# and nothing else. It runs the extension's own `npm run check` (typecheck, the
+# and nothing else. So does a change to the shared client core it ships
+# (libs/ts/elitea-client-core), which `prepack` copies into the tarball. It runs the extension's own `npm run check` (typecheck, the
 # tests, and a dry-run pack), and the release consistency check: package.json,
 # package-lock.json and CHANGELOG.md must name the same version
 # (scripts/ci/check-pi-elitea-release.mjs). publish.yml runs the same two steps
@@ -59,9 +60,26 @@ jobs:
         run: node scripts/ci/check-pi-elitea-release.mjs ${BASE:+--base "$BASE"}
       - name: Release check script tests
         run: node --test scripts/ci/check-pi-elitea-release.test.mjs
+      # The shared client core (libs/ts/elitea-client-core) has its own tests,
+      # among them two-process tests of the token store lock. The extension
+      # ships a copy of it (made by `prepack`), so a change to it runs here.
+      - name: Client core — install (locked), typecheck and tests
+        working-directory: libs/ts/elitea-client-core
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
       - name: Install (locked)
         working-directory: extensions/pi-elitea
         run: npm ci --no-audit --no-fund
       - name: Typecheck, tests and package contents
         working-directory: extensions/pi-elitea
         run: npm run check
+      # What `pi install npm:pi-elitea-ng` gets: the tarball, installed into an
+      # empty directory with its peer dependencies, loads in Pi's ModelRuntime.
+      - name: Install the packed tarball in an empty directory and load it
+        working-directory: extensions/pi-elitea
+        env:
+          NPM_CONFIG_FETCH_RETRIES: "6"
+          NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+          NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
+        run: node scripts/check-installed.mjs

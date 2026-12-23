@@ -146,7 +146,7 @@ function DeviceRow({
       style={[accessibilityLayout ? styles.stacked : styles.row, { backgroundColor: colors.surface }]}>
       <View
         accessible
-        accessibilityLabel={[device.name, device.current ? 'this device' : null, meta, detail].filter(Boolean).join(', ')}
+        accessibilityLabel={[device.name, device.current ? 'this device' : null, meta, device.endpoint, device.billing, detail].filter(Boolean).join(', ')}
         accessibilityActions={a11y?.accessibilityActions}
         onAccessibilityAction={a11y?.onAccessibilityAction}
         accessibilityState={a11y?.busy ? { busy: true } : undefined}
@@ -157,6 +157,11 @@ function DeviceRow({
           <Text variant="footnote" tone="secondary">
             {meta}
           </Text>
+          {device.endpoint ? (
+            <Text variant="footnote" tone="secondary">
+              {[device.endpoint, device.billing].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
           {/* Under the platform line at every size: the trailing column is the Sign out button's. */}
           {detailText}
         </View>

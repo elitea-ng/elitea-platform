@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -153,4 +154,48 @@ WHERE invocation_id = $1`, seed.InvocationID).Scan(&state, &outcome, &attempts);
 
 func postgresScheduleInvocationID() string {
 	return "53d0f89019b9525bf0b2135e304a9f443c848b07f31da065c9758ba477414268"
+}
+
+// Two replicas plan the first scan of a revision in turn. Both must read the
+// same start, it must not move with later scans or an outage, and an older
+// revision must not count.
+func TestFirstOccurrenceIsOneStablePointForEveryReplica(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	ctx := context.Background()
+	first, err := NewScheduleOccurrenceRepository(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewScheduleOccurrenceRepository(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const jobID = "scheduler.postgres.first.v1"
+	job := schedulingapp.RegisteredJob{ID: jobID, Revision: "r2"}
+	if got, err := first.FirstOccurrence(ctx, job); err != nil || !got.IsZero() {
+		t.Fatalf("before any scan: %s, %v", got, err)
+	}
+	start := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	for i, planned := range []struct {
+		revision string
+		due      time.Time
+	}{
+		{"r1", start.Add(-240 * time.Hour)},
+		{"r2", start},
+		{"r2", start.Add(time.Minute)},
+		{"r2", start.Add(48 * time.Hour)},
+	} {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO elitea_runtime.scheduled_occurrences
+				(invocation_id, job_id, schedule_revision, due_at, outcome_mode, next_attempt_at)
+			VALUES ($1, $2, $3, $4, 'durable_admission', $4)`,
+			fmt.Sprintf("%064d", i+1), jobID, planned.revision, planned.due); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, replica := range map[string]*ScheduleOccurrenceRepository{"first": first, "second": second} {
+		if got, err := replica.FirstOccurrence(ctx, job); err != nil || !got.Equal(start) {
+			t.Fatalf("%s replica: %s, %v; want %s", name, got, err, start)
+		}
+	}
 }

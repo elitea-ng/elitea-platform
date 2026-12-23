@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"sync/atomic"
@@ -371,7 +372,7 @@ func verifyPublishValidationToken(token, versionID, contentHash string, now time
 	if !signed {
 		return publishTokenForged
 	}
-	if now.Unix() > int64(expiry) { //nolint:gosec // the expiry this process signed fits an int64
+	if expiry > math.MaxInt64 || now.Unix() > int64(expiry) {
 		return publishTokenExpired
 	}
 	if contentHash == "" || !hmac.Equal([]byte(carriedHash), []byte(contentHash)) {

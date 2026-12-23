@@ -88,6 +88,8 @@ COPY libs/go/secretstrength ./libs/go/secretstrength
 COPY libs/go/vaultkey ./libs/go/vaultkey
 # The guardrail outcome vocabulary, shared with the LLM gateway (issue 2487).
 COPY libs/go/guardrailoutcome ./libs/go/guardrailoutcome
+# The tenant schema names (issue 4463).
+COPY libs/go/tenantschema ./libs/go/tenantschema
 COPY services/elitea-main/go.mod services/elitea-main/go.sum ./services/elitea-main/
 WORKDIR /src/services/elitea-main
 # A TRANSIENT proxy.golang.org failure must not fail the build.
@@ -113,8 +115,10 @@ WORKDIR /src/services/elitea-main
 # and `go build` fetches the whole graph itself with no retry (seen in CI).
 COPY services/elitea-main/ ./
 
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
+# No default: a default here replaces the platform the builder passes in, and an
+# arm64 image then holds an amd64 binary (check-target-platform-args.mjs).
+ARG TARGETOS
+ARG TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     for attempt in 1 2 3 4 5; do \

@@ -1,14 +1,17 @@
 package nativeauth
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
@@ -40,6 +43,7 @@ func formSingle(w http.ResponseWriter, r *http.Request, names []string) (url.Val
 
 var tokenParameters = []string{
 	"grant_type", "code", "redirect_uri", "client_id", "code_verifier", "refresh_token", "client_version",
+	"resource",
 }
 
 // token serves both grants. Public clients: no client authentication, and an
@@ -69,6 +73,11 @@ func (h *Handler) token(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "client_id is required")
 		return
 	}
+	clientID, err := h.registeredID(r.Context(), clientID)
+	if err != nil {
+		h.unavailable(w, r, err)
+		return
+	}
 
 	address, known := h.address(r)
 	keys := []string{clientAddressKey(clientID, address, known), "token|" + addressKey(address, known)}
@@ -82,7 +91,7 @@ func (h *Handler) token(w http.ResponseWriter, r *http.Request) {
 	// Failures are counted and judged only for a KNOWN address: an unknown
 	// one is the same key for every caller, so counting it would turn ordinary
 	// invalid_grant answers into a deployment-wide 429.
-	fail := func(status int, code, description, reason string) {
+	refuse := func(reason string, write func()) {
 		// The refusal is the signal, also when it is the failure that
 		// reaches the limit and the answer is 429.
 		signalFailed(r, reason)
@@ -94,7 +103,10 @@ func (h *Handler) token(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeOAuthError(w, status, code, description)
+		write()
+	}
+	fail := func(status int, code, description, reason string) {
+		refuse(reason, func() { writeOAuthError(w, status, code, description) })
 	}
 
 	if !h.clientVersionAccepted(w, r, form, clientID) {
@@ -102,10 +114,71 @@ func (h *Handler) token(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if grantType == "authorization_code" {
-		h.exchangeCode(w, r, form, clientID, fail)
+		h.exchangeCode(w, r, form, clientID, fail, refuse)
 		return
 	}
-	h.refresh(w, r, form, clientID, fail)
+	h.refresh(w, r, form, clientID, fail, refuse)
+}
+
+// registeredID is the registered id behind a presented client_id: a client that
+// signed in with the URL of its metadata document sends that URL here too. An
+// address that no entry names stays as it is, and every caller refuses it as an
+// unknown client. Nothing is fetched.
+func (h *Handler) registeredID(ctx context.Context, presented string) (string, error) {
+	client, ok, err := h.cfg.Registry.Resolve(ctx, presented)
+	if err != nil || !ok {
+		return presented, err
+	}
+	return client.ClientID, nil
+}
+
+// appSentResource reports a `resource` from an `app` client, an empty one
+// included: an app has no audience, and a parameter it did not mean to send is
+// refused rather than ignored (ADR-0064 decision 4).
+func appSentResource(form url.Values, client domain.Client) bool {
+	return client.EffectiveKind() == domain.KindApp && form.Has("resource")
+}
+
+// resourceRefusal answers the refusals of an audience (RFC 8707) and reports
+// whether err was one. userID is 0 when the grant was refused before its
+// person was read.
+//
+// Only a wrong audience counts for the failure limits. The others say nothing
+// about a guessed credential, and an agent that retries through a switched-off
+// endpoint must not lock the apps behind the same address out.
+func (h *Handler) resourceRefusal(
+	w http.ResponseWriter, r *http.Request, err error, clientID, deviceName, resourceURI string, userID int64,
+	refuse func(string, func()),
+) bool {
+	person := func(reason string, code faults.Code) {
+		signalAgentAdminRefused(r, reason, clientID, userID)
+		h.record(r.Context(), audit.Event{
+			UserID: int64Ptr(userID), Action: h.refusedAction(resourceURI, reason),
+			HTTPRoute: TokenPath, StatusCode: int32Ptr(http.StatusForbidden), IsError: true,
+			EntityName: deviceName, CredentialKind: audit.CredentialKindMCP,
+			Via: audit.ViaMCP, MCPClient: clientID,
+		})
+		writeOAuthFault(w, r, http.StatusForbidden, "access_denied", code)
+	}
+	switch {
+	case errors.Is(err, domain.ErrInvalidTarget):
+		refuse(SignalReasonInvalidTarget, func() {
+			writeOAuthFault(w, r, http.StatusBadRequest, "invalid_target", faults.NativeAuthInvalidTarget)
+		})
+	case errors.Is(err, domain.ErrResourceDisabled):
+		signalFailed(r, SignalReasonResourceDisabled)
+		writeOAuthFault(w, r, http.StatusBadRequest, "invalid_target", faults.NativeAuthResourceDisabled)
+	case errors.Is(err, domain.ErrResourceNotAllowed):
+		signalFailed(r, SignalReasonInvalidTarget)
+		writeOAuthFault(w, r, http.StatusBadRequest, "invalid_target", faults.NativeAuthResourceNotAllowed)
+	case errors.Is(err, domain.ErrElevationActive):
+		person("elevation_active", faults.AdminMcpElevationActive)
+	case errors.Is(err, domain.ErrReservedAccount):
+		person("reserved_account", faults.AdminMcpReservedAccount)
+	default:
+		return false
+	}
+	return true
 }
 
 // clientVersionAccepted applies the minimum client version (ADR-0025 WP4)
@@ -154,7 +227,7 @@ func (h *Handler) tokenBlocked(keys []string) (bool, time.Duration) {
 
 func (h *Handler) exchangeCode(
 	w http.ResponseWriter, r *http.Request, form url.Values, clientID string,
-	fail func(int, string, string, string),
+	fail func(int, string, string, string), refuse func(string, func()),
 ) {
 	code, redirectURI, verifier := form.Get("code"), form.Get("redirect_uri"), form.Get("code_verifier")
 	if code == "" || redirectURI == "" || verifier == "" {
@@ -166,17 +239,32 @@ func (h *Handler) exchangeCode(
 			"code_verifier must be 43 to 128 unreserved characters")
 		return
 	}
-	if _, active, err := h.cfg.Registry.Active(r.Context(), clientID); err != nil {
+	client, active, err := h.cfg.Registry.Active(r.Context(), clientID)
+	if err != nil {
 		h.unavailable(w, r, err)
 		return
-	} else if !active {
+	}
+	if !active {
 		fail(http.StatusUnauthorized, "invalid_client", "the client is not registered or is disabled", SignalReasonInvalidClient)
 		return
 	}
+	if appSentResource(form, client) {
+		h.resourceRefusal(w, r, domain.ErrInvalidTarget, clientID, "", form.Get("resource"), 0, refuse)
+		return
+	}
+	fileClient, _ := h.cfg.Registry.FileClient(clientID)
 	grant, replay, err := h.cfg.Store.ExchangeCode(r.Context(), domain.ExchangeRequest{
 		Code: code, ClientID: clientID, RedirectURI: redirectURI, Verifier: verifier,
-		FileClientEnabled: h.cfg.Registry.FileActive(clientID),
+		FileClientEnabled: fileClient.Enabled, FileClientKind: fileClient.Kind,
+		Resource: form.Get("resource"),
 	})
+	var person domain.ReplayInfo
+	if replay != nil {
+		person = *replay
+	}
+	if h.resourceRefusal(w, r, err, clientID, person.DeviceName, form.Get("resource"), person.UserID, refuse) {
+		return
+	}
 	switch {
 	case errors.Is(err, domain.ErrCodeReplay):
 		if replay != nil {
@@ -209,7 +297,7 @@ func (h *Handler) exchangeCode(
 
 func (h *Handler) refresh(
 	w http.ResponseWriter, r *http.Request, form url.Values, clientID string,
-	fail func(int, string, string, string),
+	fail func(int, string, string, string), refuse func(string, func()),
 ) {
 	refreshToken := form.Get("refresh_token")
 	if refreshToken == "" {
@@ -221,14 +309,22 @@ func (h *Handler) refresh(
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "client_version is malformed")
 		return
 	}
-	_, active, err := h.cfg.Registry.Active(r.Context(), clientID)
+	client, active, err := h.cfg.Registry.Active(r.Context(), clientID)
 	if err != nil {
 		h.unavailable(w, r, err)
 		return
 	}
+	if active && appSentResource(form, client) {
+		h.resourceRefusal(w, r, domain.ErrInvalidTarget, clientID, "", form.Get("resource"), 0, refuse)
+		return
+	}
 	grant, outcome, err := h.cfg.Store.Refresh(r.Context(), domain.RefreshRequest{
 		RefreshToken: refreshToken, ClientID: clientID, ClientVersion: clientVersion, ClientActive: active,
+		ClientKind: client.Kind, Resource: form.Get("resource"),
 	})
+	if h.resourceRefusal(w, r, err, clientID, outcome.DeviceName, form.Get("resource"), outcome.UserID, refuse) {
+		return
+	}
 	switch {
 	case errors.Is(err, domain.ErrFamilyRevoked):
 		reason := SignalReasonDeviceRevoked
@@ -265,6 +361,13 @@ func (h *Handler) writeGrant(w http.ResponseWriter, r *http.Request, grant domai
 		"refresh_token_expires_in": int64(grant.RefreshExpiresIn / time.Second),
 		"device_id":                grant.DeviceID,
 	}
+	if grant.Resource != "" {
+		// An `mcp` grant (RFC 6749 section 5.1): the scopes the person
+		// granted. It carries no client policy, which is for the apps.
+		body["scope"] = strings.Join(grant.Scopes, " ")
+		writeJSON(w, http.StatusOK, body)
+		return
+	}
 	if h.cfg.Decorate != nil {
 		if err := h.cfg.Decorate(r.Context(), grant.ClientID, grant.Platform, body); err != nil {
 			slog.ErrorContext(r.Context(), "native token: response decoration failed", "err", err)
@@ -287,6 +390,15 @@ func writeTooManyFailures(w http.ResponseWriter, retry time.Duration) {
 // writeOAuthError renders RFC 6749 §5.2.
 func writeOAuthError(w http.ResponseWriter, status int, code, description string) {
 	writeJSON(w, status, map[string]string{"error": code, "error_description": description})
+}
+
+// writeOAuthFault is writeOAuthError with a registered fault code: the OAuth
+// error a library reads, and the `code` a person can look up.
+func writeOAuthFault(w http.ResponseWriter, r *http.Request, status int, oauthError string, code faults.Code) {
+	slog.WarnContext(r.Context(), "native token: the grant was refused", "code", string(code), "error", oauthError)
+	writeJSON(w, status, map[string]string{
+		"error": oauthError, "error_description": code.Sentence(), "code": string(code),
+	})
 }
 
 /* ── revoke (RFC 7009) ──────────────────────────────────────────────────── */
@@ -314,6 +426,11 @@ func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) {
 	token, clientID := form.Get("token"), form.Get("client_id")
 	if token == "" || clientID == "" {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "token and client_id are required")
+		return
+	}
+	clientID, err := h.registeredID(r.Context(), clientID)
+	if err != nil {
+		h.unavailable(w, r, err)
 		return
 	}
 	if _, registered, err := h.cfg.Registry.Lookup(r.Context(), clientID); err != nil {

@@ -434,6 +434,11 @@ prometheus.io/path: {{ .path }}
                      increase(elitea_subapp_slot_refusals_total{reason=
                      "fleet_full"}[5m]) from the
                      host's admin /metrics, divided by MAX_PARALLEL_WORKERS.
+                     While any invocation runs it is at least the replicas
+                     that admit work (those with an invocation_slots series
+                     and no elitea_subapp_replica_admitting of 0) x
+                     MAX_PARALLEL_WORKERS, so it never scales in under
+                     running work (#3906).
                      Needs KEDA, scaling.prometheus.serverAddress and a scrape.
     keda-postgresql  count(*) of the host's invocations rows that are running
                      (finished_at IS NULL) or were refused with busy_reason
@@ -443,7 +448,10 @@ prometheus.io/path: {{ .path }}
                      is unfinished it is at least the live admitting
                      replicas (host_replicas) x MAX_PARALLEL_WORKERS, so it
                      never scales in under running work (#3904).
-    cpu              a CPU HorizontalPodAutoscaler (metrics-server).
+    cpu              a CPU HorizontalPodAutoscaler (metrics-server). CPU
+                     cannot see a run, so it scales out only; autoscaling.
+                     cpuScaleIn: true allows scale-in when the drain covers
+                     the longest run (#3906).
   `auto` takes the first that is available, in that order.
 */}}
 {{- define "elitea.scaling.subappSource" -}}
@@ -605,7 +613,9 @@ cpu
 ---
 # CPU, the fallback: no KEDA trigger source is available (see
 # {{ .key }}.autoscaling). An invocation's work is mostly the engine's, which
-# shows on CPU, but a replica waiting on a model call looks idle.
+# shows on CPU, but a replica waiting on a model call looks idle. CPU cannot
+# tell a busy replica from an idle one, so this HPA does not scale in unless
+# {{ .key }}.autoscaling.cpuScaleIn is true (#3906).
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -631,6 +641,10 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: {{ $a.cooldownSeconds | default 600 }}
+      {{- /* CPU cannot see a run (#3906): a replica that waits on a model call looks idle, and the ReplicaSet deletes the newest pod, busy or not. So by default this HPA only scales out; cpuScaleIn: true is the operator saying the drain covers the longest run. */}}
+      {{- if not $a.cpuScaleIn }}
+      selectPolicy: Disabled
+      {{- end }}
 {{- else }}
 {{- if eq $source "keda-postgresql" }}
 ---
@@ -683,13 +697,27 @@ spec:
     # elitea_subapp_invocations_in_flight from every replica's admin /metrics,
     # plus the generations refused busy in the last 5 minutes. `or vector(0)`
     # keeps one absent series from making the whole sum empty.
+    #
+    # Scale-in waits for idle (#3906), as the postgresql source does (#3904).
+    # The ReplicaSet deletes the newest pod, not the idle one, and the drain
+    # of a replica that still runs an invocation cancels it. So while ANY
+    # invocation runs, the value is at least the replicas that admit work
+    # (the replicas that publish elitea_subapp_invocation_slots, less those
+    # whose elitea_subapp_replica_admitting is 0: a draining replica is
+    # leaving and is not held) x the per-replica target: the HPA never asks
+    # for fewer replicas than are alive. The replicas are counted from the
+    # slots series, which every version of the host publishes, so a fleet
+    # that is only partly updated (a rollout, an older image) is still held;
+    # `count by (instance)` counts a pod once however many series it has.
+    # The `part` label only lets `or` keep both terms for max(). Idle, the
+    # floor is 0 and the demand term decides.
     {{- $sel := include "elitea.scaling.promSelector" (dict "ctx" $ctx "matchers" (list (printf "app=%q" $app))) }}
     {{- /* Only a fleet-full refusal is demand: a draining replica's refusal leaves with the replica. */}}
     {{- $refusedSel := include "elitea.scaling.promSelector" (dict "ctx" $ctx "matchers" (list (printf "app=%q" $app) "reason=\"fleet_full\"")) }}
     - type: prometheus
       metadata:
         serverAddress: {{ include "elitea.scaling.prometheusAddress" $ctx | quote }}
-        query: {{ ($a.prometheus | default dict).query | default (printf "(sum(elitea_subapp_invocations_in_flight%s) or vector(0)) + (sum(increase(elitea_subapp_slot_refusals_total%s[5m])) or vector(0))" $sel $refusedSel) | quote }}
+        query: {{ ($a.prometheus | default dict).query | default (printf "max(label_replace((sum(elitea_subapp_invocations_in_flight%s) or vector(0)) + (sum(increase(elitea_subapp_slot_refusals_total%s[5m])) or vector(0)), \"part\", \"demand\", \"\", \"\") or label_replace((sum(elitea_subapp_invocations_in_flight%s) > bool 0) * (count(count by (instance) (elitea_subapp_invocation_slots%s)) - (count(count by (instance) (elitea_subapp_replica_admitting%s == 0)) or vector(0))) * %s, \"part\", \"floor\", \"\", \"\"))" $sel $refusedSel $sel $sel $sel $slots) | quote }}
         threshold: {{ $slots | quote }}
         ignoreNullValues: "true"
     {{- else }}

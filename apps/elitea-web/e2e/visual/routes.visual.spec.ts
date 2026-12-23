@@ -259,6 +259,24 @@ const ROUTES: readonly VisualRoute[] = [
       page.getByTestId('project-context-body').or(page.getByTestId('project-context-empty-state')),
   },
   {
+    // @covers /settings/environment
+    name: 'settings-environment',
+    path: '/app/settings/environment',
+    // The first field row, NOT `settings-environment`: that wrapper renders
+    // while the configuration list is still in flight, so it is satisfied by
+    // the spinner-era shell. The row exists only once the available types have
+    // answered (#3946: this screen had no baseline because it rendered nothing
+    // on a stack whose build-time and server public project ids differed).
+    // THE BASELINE PNG MUST BE GENERATED in the pinned container (README).
+    //
+    // The PUBLIC project (#3962). Environment exists only there, and the
+    // server's and the front end's public project are both 99 (`e2e-public`)
+    // on this stack, so the shot is taken in it. Project 1, where every other
+    // shot stands, is private: Project Context shows and Environment is hidden.
+    project: { id: '99', name: 'e2e-public' },
+    landmark: (page) => page.getByLabel('Error toast duration'),
+  },
+  {
     // @covers /settings/project-general
     name: 'settings-project-general',
     path: '/app/settings/project-general',

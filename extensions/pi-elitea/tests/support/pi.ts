@@ -52,14 +52,17 @@ export interface FakePi {
   token: string | null;
   call(name: string, params?: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult>;
   run(name: string, args?: string): Promise<string>;
-  emit(event: string, payload?: unknown): Promise<void>;
+  /** Runs the handlers of an event; returns the first result that a handler gave. */
+  emit(event: string, payload?: unknown): Promise<unknown>;
+  flags: Map<string, boolean | string>;
+  reloads: number;
 }
 
-export function makePi(options: { hasUI?: boolean; entries?: Entry[] } = {}): FakePi {
+export function makePi(options: { hasUI?: boolean; entries?: Entry[]; cwd?: string; trusted?: boolean; flags?: Record<string, string> } = {}): FakePi {
   const handlers = new Map<string, Array<(event: unknown, ctx: unknown) => unknown>>();
   const entries = options.entries ?? [];
   const self: Partial<FakePi> = {
-    tools: new Map(), commands: new Map(), entries, sent: [], notes: [], status: new Map(), mcp: [], dialogs: [], answers: [], token: TOKEN,
+    tools: new Map(), commands: new Map(), entries, sent: [], notes: [], status: new Map(), mcp: [], dialogs: [], answers: [], token: TOKEN, flags: new Map(Object.entries(options.flags ?? {})), reloads: 0,
   };
   const fake = self as FakePi;
   const ask = async (dialog: Dialog, signal?: AbortSignal) => {
@@ -76,6 +79,8 @@ export function makePi(options: { hasUI?: boolean; entries?: Entry[] } = {}): Fa
     },
     registerCommand: (name: string, def: CommandDef) => { fake.commands.set(name, def); },
     registerTool: (def: ToolDef) => { fake.tools.set(def.name, def); },
+    registerFlag: () => {},
+    getFlag: (name: string) => fake.flags.get(name),
     registerMcpServer: (_name: string, server: { url: string }) => { fake.mcp.push(server.url); },
     unregisterMcpServer: () => { fake.mcp.push("(unregistered)"); },
     registerMessageRenderer: () => {},
@@ -88,7 +93,9 @@ export function makePi(options: { hasUI?: boolean; entries?: Entry[] } = {}): Fa
   fake.ctx = {
     hasUI: options.hasUI ?? true,
     mode: options.hasUI === false ? "print" : "tui",
-    cwd: tmpdir(),
+    cwd: options.cwd ?? tmpdir(),
+    isProjectTrusted: () => options.trusted ?? true,
+    reload: async () => { fake.reloads++; },
     signal: undefined,
     isIdle: () => true,
     sessionManager: { getEntries: () => entries, getBranch: () => entries },
@@ -114,7 +121,12 @@ export function makePi(options: { hasUI?: boolean; entries?: Entry[] } = {}): Fa
     return fake.notes.at(-1) ?? "";
   };
   fake.emit = async (event, payload = {}) => {
-    for (const handler of handlers.get(event) ?? []) await handler(payload, fake.ctx);
+    let first: unknown;
+    for (const handler of handlers.get(event) ?? []) {
+      const result = await handler(payload, fake.ctx);
+      if (first === undefined && result !== undefined) first = result;
+    }
+    return first;
   };
   return fake;
 }

@@ -105,6 +105,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"sort"
@@ -112,9 +113,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -397,8 +401,26 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		return
 	}
 
+	// The agent monitoring caps and the switch (ADR-0040 Amendment 1).
+	if section.id == agentmonitoring.Section {
+		stored, err := h.loadSectionValues(r, section.id)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{
+				"error": "could not read the platform configuration store",
+			})
+			return
+		}
+		if reason := validateAgentMonitoringValues(section.id, stored, body.Values); reason != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
+			return
+		}
+	}
+
 	// The break-glass caps, ceilings and approval switch (ADR-0059 R2.2a).
 	var beforeWrite storeHook
+	if section.id == agentmonitoring.Section {
+		beforeWrite = prepareAgentMonitoringSave
+	}
 	if section.id == platformconfig.SectionBreakGlass {
 		hook, status, reason := h.prepareBreakGlassSave(r, body.Values)
 		if status != 0 {
@@ -415,9 +437,20 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 	}
 
 	if err := h.storeSectionValues(r, section.id, body.Values, author, beforeWrite); err != nil {
-		if errors.Is(err, errAgenticReasonRequired) {
+		var invalid *codingClientsInvalid
+		if errors.As(err, &invalid) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": invalid.reason})
+			return
+		}
+		if errors.Is(err, errAgenticReasonRequired) || errors.Is(err, errCodingClientsReasonRequired) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "this administration action needs a reason_code", "code": adminaccess.CodeReasonRequired,
+			})
+			return
+		}
+		if errors.Is(err, errAgentMonitoringSession) {
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"error": err.Error(), "code": string(faults.MonitoringSessionRequired),
 			})
 			return
 		}
@@ -633,10 +666,8 @@ func (h *Handler) storeSectionValues(
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if beforeWrite != nil {
-		extended := make(map[string]any, len(values)+1)
-		for key, value := range values {
-			extended[key] = value
-		}
+		extended := make(map[string]any, len(values))
+		maps.Copy(extended, values)
 		if err := beforeWrite(ctx, tx, extended); err != nil {
 			return err
 		}
@@ -663,6 +694,13 @@ func (h *Handler) storeSectionValues(
 		return err
 	}
 
+	// The delegation section as stored before the save: the second approver
+	// setting is audited when a save changes it.
+	delegationPrior, err := readDelegationPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+
 	// The agentic_administration section as stored before the save: its audit
 	// event says what the save widened, and a kill switch turned off runs the
 	// subscribers once the save has committed.
@@ -670,10 +708,35 @@ func (h *Handler) storeSectionValues(
 	if err != nil {
 		return err
 	}
+	// The coding_clients section as stored before the save: its audit event
+	// says what the save widened, a resource closed runs the subscribers once
+	// the save has committed, and one opened first clears what an earlier
+	// switch-off left.
+	codingPrior, err := readCodingClientsPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+	if err := validateCodingClientsValues(section, codingPrior, values); err != nil {
+		return err
+	}
+	if err := requireCodingClientsReason(ctx, section, codingPrior, values); err != nil {
+		return err
+	}
+	if section == codingclients.Section {
+		if err := codingclients.RunBeforeEnabled(ctx, tx,
+			codingclients.OpeningOfSave(codingPrior, values, codingclients.BootState())); err != nil {
+			return err
+		}
+	}
 	// A save that widens needs a reason code (ADR-0059 decision 6): the
 	// middleware cannot tell without the stored row, so it is asked here.
 	if err := requireAgenticReason(ctx, section, agenticPrior, values); err != nil {
 		return err
+	}
+	if section == agenticadmin.Section && agenticadmin.TurnsOn(agenticPrior, values) {
+		if err := agenticadmin.RunBeforeEnabled(ctx, tx); err != nil {
+			return err
+		}
 	}
 
 	// Sorted so the statement order is deterministic — two admins saving the
@@ -726,13 +789,25 @@ func (h *Handler) storeSectionValues(
 	if err := recordShareLinksTx(ctx, tx, section, shareLinksPrior, values, author); err != nil {
 		return err
 	}
+	// A delegation save that changes the second approver setting is one
+	// config.changed event; turning it off raises platform.control_disabled.
+	if err := recordDelegationTx(ctx, tx, section, delegationPrior, values, author); err != nil {
+		return err
+	}
 	// Every agentic_administration save is one config.changed event; a
 	// widening one raises platform.control_disabled (ADR-0064 section 9).
 	if err := recordAgenticAdministrationTx(ctx, tx, section, agenticPrior, values, author); err != nil {
 		return err
 	}
+	if err := recordCodingClientsTx(ctx, tx, section, codingPrior, values, author); err != nil {
+		return err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
+	}
+	if section == codingclients.Section {
+		_ = codingclients.NotifyNarrowed(context.WithoutCancel(ctx),
+			codingclients.NarrowingOfSave(codingPrior, values, codingclients.BootState()), slog.Default())
 	}
 	if section == agenticadmin.Section {
 		// The surface reads the section on every call, so it is closed at the

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -142,7 +143,7 @@ var (
 func compiledBuilderSchema(op internalBuilderOperation) (*jsonschema.Schema, error) {
 	builderSchemasOnce.Do(func() {
 		builderSchemas = make(map[internalBuilderOperation]*jsonschema.Schema)
-		for _, tool := range internalBuilderTools() {
+		for _, tool := range append(internalBuilderTools(), internalApplicationBuilderTools()...) {
 			schemaBytes, err := json.Marshal(tool.InputSchema)
 			if err != nil {
 				builderSchemasErr = err
@@ -274,6 +275,11 @@ func (h *Handler) executeBuilderOperation(
 		}
 		return h.executeBuilderRef(args)
 	case internalBuilderGetPipelineDocs:
+		return h.executeGetPipelineDocs(actorPermissions, args)
+	case internalBuilderReferenceAlias:
+		if topic, _ := args["topic"].(string); strings.TrimSpace(topic) == "" {
+			args["topic"] = "overview"
+		}
 		return h.executeGetPipelineDocs(actorPermissions, args)
 	case internalBuilderDraftPipelineInit:
 		return h.executeDraftPipelineInit(ctx, projectID, actorID, actorPermissions, args)
@@ -1821,10 +1827,8 @@ func validateBuilderCreateFields(entityType string, fields map[string]any) strin
 }
 
 func mergeAllowedFields(entityType string, before, changes map[string]any) (map[string]any, string) {
-	after := make(map[string]any, len(before)+len(changes))
-	for k, v := range before {
-		after[k] = v
-	}
+	after := make(map[string]any, len(before))
+	maps.Copy(after, before)
 	for k, v := range changes {
 		var allowed bool
 		switch entityType {

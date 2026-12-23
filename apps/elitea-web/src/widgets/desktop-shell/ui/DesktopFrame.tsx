@@ -33,7 +33,7 @@ import Tooltip from '@mui/material/Tooltip';
 import type { Project } from '@/entities/project';
 import { t } from '@/shared/i18n';
 import { PageChromeProvider } from '@/shared/ui/page-chrome';
-import { computeIsSelectedProjectPublic } from '@/widgets/sidebar';
+import { useIsSelectedProjectPublic } from '@/widgets/sidebar';
 
 import { eliteaItems } from '../lib/eliteaSections';
 import { ChatRailProvider } from '../model/chatRail';
@@ -105,7 +105,8 @@ export function DesktopFrame({ children, permissions, projects, selectedProjectI
   useActivityFeedSources();
   const location = useShellLocation();
   const sidebarOpen = useDesktopLayout((state) => state.sidebarOpen);
-  const items = useMemo(() => eliteaItems(permissions, computeIsSelectedProjectPublic(selectedProjectId)), [permissions, selectedProjectId]);
+  const isSelectedProjectPublic = useIsSelectedProjectPublic(selectedProjectId);
+  const items = useMemo(() => eliteaItems(permissions, isSelectedProjectPublic), [permissions, isSelectedProjectPublic]);
   const inspector = useInspectorHost(ipc);
   const inspectorOpen = useDesktopLayout((state) => state.changesOpen);
   const maximized = useDesktopLayout((state) => state.inspectorMaximized);

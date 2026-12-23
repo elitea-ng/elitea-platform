@@ -11,7 +11,10 @@ export function agentEditorPanelStyles(isSmallView: boolean) {
       borderRadius: theme.vars.shape.radiusPill,
       border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
       minWidth: 0,
-      maxWidth: '100%',
+      // The row wraps when this width does not fit (`NewChatInputFooterContent`);
+      // from there the group grows to its content, so the name shortens first.
+      flex: '1 1 16rem',
+      maxWidth: 'max-content',
       // A14 (ELITEA-0386): `ButtonGroup`'s own `overflow: visible` means a
       // flex-shrunk group does not clip its overflowing children — they
       // render PAST the group's own (shrunk) box, visually landing on top
@@ -28,13 +31,16 @@ export function agentEditorPanelStyles(isSmallView: boolean) {
     buttonRow: {
       display: 'flex',
       alignItems: 'center',
-      // Stops the group being flex-shrunk below its buttons' real content
-      // width in the first place — see `outerContainer`'s own comment for
-      // what shrinking it silently caused. No `maxWidth: 100%` either: in a
-      // narrow composer that cap did the same, the last buttons spilling
-      // out under `SwitchToModelButton` (ELITEA-0386 timed out on it).
-      flexShrink: 0,
+      minWidth: 0,
+      // The name gives way first, with an ellipsis, and then a long version
+      // name (`nameButton`, `VersionSelector`). Every other button keeps its size, so the group
+      // never spills out under `SwitchToModelButton` (ELITEA-0386).
+      '& > *': { flexShrink: 0 },
+      // A narrow row takes the room from the paddings, so the version name still shows (issue 4108).
+      ...(isSmallView ? { '&& > button': { paddingInline: 1 } } : {}),
     },
+    // The factor makes the name take the whole shortage, down to its minimum, before a long version name loses any.
+    nameButton: { '&&': { flexShrink: 1_000_000, minWidth: isSmallView ? '2rem' : '4rem' } },
     entityIconWrapper: {
       marginRight: isSmallView ? 0 : '.5rem',
       display: 'inline-flex',

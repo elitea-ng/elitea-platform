@@ -33,6 +33,8 @@ describe('INTERNAL_TOOLS_LIST / INTERNAL_TOOL_ICONS', () => {
 
     expect(internalMcp).toBeDefined();
     expect(internalMcp?.infoTooltip.text).toContain('skills, and project context');
+    // Issue 4335: there is no switch of its own, so the module's text says where the Project Context builder is.
+    expect(internalMcp?.infoTooltip.text).toContain('Project Context builder');
     expect(internalMcp?.agentOnly).toBeUndefined();
     expect(skills).toBeUndefined();
     expect(projectContext).toBeUndefined();
@@ -222,6 +224,19 @@ describe('useAvailableInternalTools', () => {
     expect(result.current.find((entry) => entry.name === 'swarm')?.unavailableReason).toBe(
       'Not available on the Rust worker',
     );
+    vi.restoreAllMocks();
+  });
+
+  // Issue 4233: an image model added only to a project turns the module on for that project; the answer is
+  // asked about the project, not only about the deployment.
+  it('asks the capabilities about the project it is given, and the deployment when it is given none', () => {
+    vi.spyOn(isMcpVisibleModule, 'useIsMcpVisible').mockReturnValue(true);
+    const capabilities = vi.spyOn(runtimeCapabilitiesModule, 'useRuntimeCapabilities').mockReturnValue(undefined);
+
+    renderHookWithProviders(() => useAvailableInternalTools({ projectId: 42 }));
+    expect(capabilities).toHaveBeenLastCalledWith(42);
+    renderHookWithProviders(() => useAvailableInternalTools());
+    expect(capabilities).toHaveBeenLastCalledWith(undefined);
     vi.restoreAllMocks();
   });
 });

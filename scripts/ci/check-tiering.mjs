@@ -122,6 +122,7 @@ export const DESKTOP_PACKAGE_PATHS = [
   "brand/**",
   "scripts/brand/**",
   "scripts/ci/brand-output-scan.mjs",
+  "scripts/ci/apt-install.mjs",
 ];
 const PR_ONLY = "${{ github.event_name == 'pull_request' }}";
 // A heavy job's own if must not lean on the implicit success(): that is false when ANY
@@ -184,7 +185,8 @@ export function check({ ci, tiers, workflows }) {
     for (const event of ["pull_request", "pull_request_target"]) {
       if (event in on) errors.push(`${file}: called by ci.yml but still starts on its own \`${event}\` (it would run twice, untiered)`);
     }
-    const group = /^concurrency:\s*\n(?:[ \t]+.*\n)*?[ \t]+group:\s*(.*)$/m.exec(called.text)?.[1] ?? "";
+    const { concurrency } = called.parsed;
+    const group = String((typeof concurrency === "string" ? concurrency : concurrency?.group) ?? "");
     if (group.includes("github.workflow")) {
       errors.push(`${file}: its concurrency group uses github.workflow, which is "CI" in a called workflow — every called workflow would share one group`);
     }

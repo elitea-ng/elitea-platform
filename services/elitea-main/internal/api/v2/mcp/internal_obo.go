@@ -632,6 +632,8 @@ var endpointOperations = map[string]EndpointOperationPolicy{
 	"get_elitea_core_applications":               {Class: OBOOpRead},
 	"get_elitea_core_application":                {Class: OBOOpRead},
 	"get_elitea_core_version":                    {Class: OBOOpRead},
+	"get_elitea_core_builder_reference":          {Class: OBOOpRead},
+	"post_elitea_core_validate_pipeline":         {Class: OBOOpRead},
 	"post_elitea_core_applications":              {Class: OBOOpBuild},
 	"post_elitea_core_versions":                  {Class: OBOOpBuild},
 	"put_elitea_core_version":                    {Class: OBOOpBuild},

@@ -9,7 +9,7 @@ import {
   createTestQueryClient,
   renderHookWithProviders,
 } from '../__tests__/testUtils';
-import { skillQueryKeys, useSkill, useSkillMutations, useSkills } from './useSkills';
+import { flattenSkillPages, skillQueryKeys, useAllSkills, useSkill, useSkillMutations, useSkills } from './useSkills';
 
 const BASE = '/api/v2';
 const skill = {
@@ -44,7 +44,7 @@ describe('skills query hooks', () => {
       ),
     );
     const list = renderHookWithProviders(() => useSkills('project-1', 'review'));
-    await waitFor(() => expect(list.result.current.data?.items).toHaveLength(1));
+    await waitFor(() => expect(list.result.current.data?.pages[0]?.items).toHaveLength(1));
     const detail = renderHookWithProviders(() => useSkill('project-1', 'skill-1'));
     await waitFor(() => expect(detail.result.current.data?.name).toBe('Review'));
 
@@ -89,5 +89,65 @@ describe('skills query hooks', () => {
 
     expect(hook.result.current.generate.data?.name).toBe('Draft');
     expect(queryClient.getQueryState(skillQueryKeys.all('project-1'))).toBeUndefined();
+  });
+});
+
+describe('skills paging (issue 3778 class)', () => {
+  const rowOf = (n: number) => ({ ...skill, id: `skill-${n}`, name: `Skill ${n}` });
+  const pageOf = (page: number, size: number, total: number) => ({
+    items: Array.from({ length: Math.min(size, total - (page - 1) * size) }, (_, i) => rowOf((page - 1) * size + i + 1)),
+    total,
+    page,
+    page_size: size,
+    total_pages: Math.ceil(total / size),
+  });
+
+  it('adds the next page, starts again for a new search, and flattens without repeats', async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get(`${BASE}/elitea_core/skills/prompt_lib/:projectId`, ({ request }) => {
+        const url = new URL(request.url);
+        asked.push(`${url.searchParams.get('query') ?? ''}:${url.searchParams.get('page')}`);
+        return HttpResponse.json(pageOf(Number(url.searchParams.get('page')), 20, 45));
+      }),
+    );
+    let query = '';
+    const view = renderHookWithProviders(() => useSkills('project-1', query));
+    await waitFor(() => expect(view.result.current.data?.pages).toHaveLength(1));
+    await act(async () => {
+      await view.result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(flattenSkillPages(view.result.current.data?.pages)).toHaveLength(40));
+    expect(view.result.current.hasNextPage).toBe(true);
+    const first = view.result.current.data?.pages[0];
+    expect(first && flattenSkillPages([first, first])).toHaveLength(20);
+    query = 'zz';
+    view.rerender();
+    await waitFor(() => expect(asked).toContain('zz:1'));
+    expect(asked).not.toContain('zz:2');
+  });
+
+  it('reads every page up to the bound and says when the project has more', async () => {
+    server.use(
+      http.get(`${BASE}/elitea_core/skills/prompt_lib/:projectId`, ({ request }) =>
+        HttpResponse.json(pageOf(Number(new URL(request.url).searchParams.get('page')), 100, 650)),
+      ),
+    );
+    const view = renderHookWithProviders(() => useAllSkills('project-1'));
+    await waitFor(() => expect(view.result.current.data).toBeDefined());
+    expect(view.result.current.data?.items).toHaveLength(500);
+    expect(view.result.current.data?.truncated).toBe(true);
+  });
+
+  it('reads all of a project below the bound without the notice', async () => {
+    server.use(
+      http.get(`${BASE}/elitea_core/skills/prompt_lib/:projectId`, ({ request }) =>
+        HttpResponse.json(pageOf(Number(new URL(request.url).searchParams.get('page')), 100, 230)),
+      ),
+    );
+    const view = renderHookWithProviders(() => useAllSkills('project-1'));
+    await waitFor(() => expect(view.result.current.data).toBeDefined());
+    expect(view.result.current.data?.items).toHaveLength(230);
+    expect(view.result.current.data?.truncated).toBe(false);
   });
 });

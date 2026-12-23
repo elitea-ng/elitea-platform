@@ -21,6 +21,9 @@ type Admission struct {
 	// or it was on before this boot): a continuation then copies a governed
 	// predecessor's pin instead of downgrading (spec item 5.2).
 	continuationGuard bool
+	// modes reads the stored runtime mode (WithModeReader). Nil means
+	// Enforce; it is never called with the flag off.
+	modes ModeReader
 }
 
 // LegacyAdmission is the flag-off admission: no pin rows are written.

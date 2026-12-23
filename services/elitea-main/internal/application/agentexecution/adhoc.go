@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -189,7 +190,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		return CurrentApplicationStartOutcome{}, err
 	}
 	if service.adhocResolver == nil {
-		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
+		return CurrentApplicationStartOutcome{}, UnsupportedStartRefused(RefusalAdhocUnavailable)
 	}
 	if request.TargetParticipantID == 0 && request.OrchestratorEnabled {
 		lead, leadErr := service.adhocLead(ctx, request)
@@ -231,7 +232,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		target.TargetParticipantID <= 0 || target.TargetParticipantID > math.MaxInt32 ||
 		!validJSONObject(target.LLMSettings) || !validJSONArray(target.Tools) ||
 		!validJSONArray(target.ChatHistory) || !validJSONObject(target.ConversationMeta) {
-		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
+		return CurrentApplicationStartOutcome{}, UnsupportedStartRefused(RefusalTargetInvalid)
 	}
 	// Project skills the message picked: read here, by id, under the
 	// caller's visibility; a pick the caller cannot read refuses the turn.
@@ -423,11 +424,9 @@ func currentAdhocSnapshot(
 	// Merge override onto dummy BEFORE validating so explicit nil values clear
 	// conflicting temperature/reasoning_effort keys stuck on dummy, and stale
 	// dummy fields do not block a turn whose override supplies a valid model.
-	merged := make(map[string]any, len(rawBase)+len(rawOverride))
+	merged := make(map[string]any, len(rawBase))
+	maps.Copy(merged, rawBase)
 	fromOverride := make(map[string]bool, len(rawOverride))
-	for key, value := range rawBase {
-		merged[key] = value
-	}
 	if overrideSuppliesValidModel && overrideModel != baseModel {
 		delete(merged, "temperature")
 		delete(merged, "reasoning_effort")
@@ -590,11 +589,11 @@ func currentAdhocInputWithView(
 	}
 	settings, ok := snapshot["llm_settings"].(map[string]any)
 	if !ok || settings == nil {
-		return nil, ReaderView{}, ErrUnsupportedCurrentAgentStart
+		return nil, ReaderView{}, UnsupportedStartRefused(RefusalSnapshotInvalid)
 	}
 	tools, ok := snapshot["tools"].([]any)
 	if !ok {
-		return nil, ReaderView{}, ErrUnsupportedCurrentAgentStart
+		return nil, ReaderView{}, UnsupportedStartRefused(RefusalSnapshotInvalid)
 	}
 	llm, err := currentAdhocRuntimeLLM(settings)
 	if err != nil {
@@ -602,7 +601,7 @@ func currentAdhocInputWithView(
 	}
 	toolsJSON, err := json.Marshal(tools)
 	if err != nil {
-		return nil, ReaderView{}, ErrUnsupportedCurrentAgentStart
+		return nil, ReaderView{}, UnsupportedStartRefused(RefusalSnapshotInvalid)
 	}
 	// #870: appended in the SAME position ResolveCurrentAdhocTurn's own SQL
 	// already uses for `default_instructions` (agent_chat.sql) — see
@@ -618,13 +617,13 @@ func currentAdhocInputWithView(
 	applicationFields := map[string]any{"instructions": instructions}
 	if target.OriginalSource != nil {
 		if target.OriginalSource.Validate() != nil {
-			return nil, ReaderView{}, ErrUnsupportedCurrentAgentStart
+			return nil, ReaderView{}, UnsupportedStartRefused(RefusalSourceRefused)
 		}
 		applicationFields["source_definition"] = target.OriginalSource
 	}
 	application, err := json.Marshal(applicationFields)
 	if err != nil {
-		return nil, ReaderView{}, ErrUnsupportedCurrentAgentStart
+		return nil, ReaderView{}, UnsupportedStartRefused(RefusalSnapshotInvalid)
 	}
 	userInput, err := json.Marshal(request.UserInput)
 	if err != nil {
@@ -663,7 +662,7 @@ func currentAdhocInputWithView(
 	// when it is a party).
 	view, err := BuildReaderView(contextview.Default, target.ChatHistory, target.ChatHistoryRefs)
 	if err != nil {
-		return nil, ReaderView{}, ErrUnsupportedCurrentAgentStart
+		return nil, ReaderView{}, UnsupportedStartRefused(RefusalHistoryInvalid)
 	}
 	threadID := request.ConversationUUID
 	conversationID := request.ConversationUUID
@@ -712,7 +711,7 @@ func currentAdhocRuntimeInternalTools(meta json.RawMessage) ([]byte, error) {
 		InternalTools json.RawMessage `json:"internal_tools"`
 	}
 	if !validJSONObject(meta) || json.Unmarshal(meta, &decoded) != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalInternalToolsInvalid)
 	}
 	if len(decoded.InternalTools) == 0 {
 		return []byte(`[]`), nil
@@ -784,13 +783,13 @@ func decodeCurrentJSON(source []byte, target any) error {
 	decoder := json.NewDecoder(bytes.NewReader(source))
 	decoder.UseNumber()
 	if err := decoder.Decode(target); err != nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalDocumentInvalid)
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); err == nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalDocumentInvalid)
 	} else if !errors.Is(err, io.EOF) {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalDocumentInvalid)
 	}
 	return nil
 }

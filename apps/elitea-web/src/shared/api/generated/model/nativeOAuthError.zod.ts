@@ -47,9 +47,15 @@ export const NativeOAuthError = zod
     error: zod
       .string()
       .describe(
-        "invalid_request, invalid_client, invalid_grant, unsupported_grant_type, temporarily_unavailable or not_found.",
+        "invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_target, access_denied, temporarily_unavailable or not_found.",
       ),
     error_description: zod.string().optional(),
+    code: zod
+      .string()
+      .optional()
+      .describe(
+        "The registered fault code of an invalid_target or access_denied refusal. Absent on the others.",
+      ),
   })
   .describe(
     "RFC 6749 section 5.2 error of the native authorization endpoints. NOTE(W2): internal/api/nativeauth/token.go:271 (`writeOAuthError`).",

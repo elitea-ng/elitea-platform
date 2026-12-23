@@ -40,3 +40,21 @@ func TestNamedVersionsKeepsEveryNamedVersion(t *testing.T) {
 		t.Fatal("names that match no version must be reported")
 	}
 }
+
+// #4334: the document carries the toolkits of the versions it carries. A
+// published version has its own copy of the sub-agent, so the two references
+// name one sub-agent by two ids.
+func TestToolkitsOfVersionsDropsTheToolkitsOfOtherVersions(t *testing.T) {
+	toolkits := []map[string]any{
+		{"import_uuid": "tool-1", "type": "application"},
+		{"import_uuid": "tool-2", "type": "application"},
+		{"import_uuid": "tool-3", "type": "github"},
+	}
+	published := map[string]any{"id": "2", "tools": []map[string]any{{"import_uuid": "tool-2"}, {"import_uuid": "tool-3"}}}
+
+	kept := toolkitsOfVersions(toolkits, []map[string]any{published})
+
+	if len(kept) != 2 || kept[0]["import_uuid"] != "tool-2" || kept[1]["import_uuid"] != "tool-3" {
+		t.Fatalf("toolkits = %v, want the two of the published version", kept)
+	}
+}

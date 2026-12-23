@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -24,12 +25,21 @@ func main() {
 	flag.Int64Var(&projectID, "tenant-project", 0, "apply tenant history for this project after the shared history")
 	flag.BoolVar(&allTenants, "all-tenants", false, "apply tenant history for every existing legacy project after the shared history")
 	flag.BoolVar(&agentState, "agentstate", false, "apply only the native agent history to AGENTSTATE_DATABASE_URL")
+	var guidStatus bool
+	flag.BoolVar(&guidStatus, "guid-status", false, "print the state of the GUIDs of all objects as JSON, change nothing, and exit 3 when it is not complete")
 	flag.Parse()
 	if projectID > 0 && allTenants {
 		exitError(fmt.Errorf("-tenant-project and -all-tenants are mutually exclusive"))
 	}
 	if agentState && (projectID > 0 || allTenants) {
 		exitError(fmt.Errorf("-agentstate cannot be combined with tenant migration flags"))
+	}
+
+	if guidStatus {
+		if projectID > 0 || allTenants || agentState {
+			exitError(fmt.Errorf("-guid-status cannot be combined with other flags"))
+		}
+		os.Exit(runGUIDStatus(os.Stdout, os.Stderr))
 	}
 
 	// The shared handler (FU-299): the same JSON lines and level as before,
@@ -120,6 +130,13 @@ func main() {
 			}
 		}
 		tenantCount = len(projectIDs)
+	}
+	// What the histories leave for a step outside their transactions: NOT NULL
+	// on large tables and GUIDs that two objects share (issue 4470).
+	if allTenants {
+		if err := guids.Finish(ctx, pool, slog.Default()); err != nil {
+			exitError(err)
+		}
 	}
 	// After the histories, on every run: the tables this run created in an
 	// existing schema get their grants, and so does an install that switched

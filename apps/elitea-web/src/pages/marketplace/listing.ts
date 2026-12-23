@@ -7,7 +7,6 @@
  * cares which kind it holds.
  */
 import type { MarketplaceListingSummary, PublicApplicationSummary } from '@/shared/api/generated/model';
-import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
 
 import type { ListingCardData, MarketplaceKind } from './types';
@@ -76,21 +75,10 @@ export function listingParams(card: ListingCardData): { readonly kind: Marketpla
   return { kind: card.kind, listingId: card.id };
 }
 
-/**
- * The public project id: per-deployment `VITE_PUBLIC_PROJECT_ID` runtime
- * config. `App.tsx` renders `MissingEnvPage` instead of mounting any route when
- * the config is missing, so the `'1'` fallback is unreachable in practice and
- * exists only so this stays a total function.
- */
-export function resolvePublicProjectId(): string {
-  const config = getConfig();
-  return config.status === 'ok' ? config.config.vite_public_project_id : '1';
-}
-
 /** The catalogue row Try in chat and the like button read, rebuilt from a listing: the public copy at its current version. */
-export function publicApplicationOf(row: MarketplaceListingSummary): PublicApplicationSummary {
+export function publicApplicationOf(row: MarketplaceListingSummary, publicProjectId: string): PublicApplicationSummary {
   return {
-    project_id: resolvePublicProjectId(),
+    project_id: publicProjectId,
     id: row.entity_id,
     name: row.name,
     description: row.description,

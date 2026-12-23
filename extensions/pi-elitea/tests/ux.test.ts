@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerAccount, formatDevices } from "../src/account.ts";
 import { registerGreeting, ONBOARDING } from "../src/greeting.ts";
-import { ApiError } from "../src/api.ts";
-import { compareVersions, versionProblem } from "../src/discovery.ts";
+import { ApiError } from "../src/core/api.ts";
+import { compareVersions, versionProblem } from "../src/core/discovery.ts";
 import { createExtension, CLIENT_VERSION } from "../src/extension.ts";
-import { ProjectResolver } from "../src/projects.ts";
+import { ProjectResolver } from "../src/core/projects.ts";
 import { registerTools } from "../src/tools.ts";
-import { refreshToken } from "../src/auth.ts";
+import { refreshToken } from "../src/core/auth.ts";
 import { json, startStub } from "./support/stub.ts";
 
 type Cmd = { handler: (args: string, ctx: unknown) => Promise<void> };
@@ -21,6 +21,8 @@ function makePi() {
     registerCommand(name: string, def: Cmd) { commands.set(name, def); },
     on(event: string, h: (event: unknown, ctx: unknown) => unknown) { handlers.set(event, h); return () => {}; },
     registerTool() {},
+    registerFlag() {},
+    getFlag() { return undefined; },
     registerMcpServer() {},
   } as never;
   const notes: string[] = [];
@@ -33,6 +35,8 @@ function makePi() {
       setStatus: (_k: string, t: string | undefined) => { status.push(t); },
     },
     signal: new AbortController().signal,
+    cwd: "/tmp",
+    isProjectTrusted: () => true,
   };
   return { pi, commands, handlers, notes, status, ctx };
 }

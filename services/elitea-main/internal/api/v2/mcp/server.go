@@ -14,20 +14,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcpwire"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
-
-// maxRequestBytes bounds one JSON-RPC message. MCP messages are tool names and
-// arguments; a megabyte is far above any real `tools/call` payload and far
-// below anything that would matter to the process.
-const maxRequestBytes = 1 << 20
 
 // supportedProtocolVersions are the MCP revisions this server will name in an
 // initialize result, newest first.
@@ -78,20 +73,20 @@ func (h *Handler) Endpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBytes+1))
+	body, err := mcpwire.ReadBody(r)
+	if errors.Is(err, mcpwire.ErrBodyTooLarge) {
+		writeRPC(w, http.StatusOK, newError(nil, codeInvalidRequest, "request body too large"))
+		return
+	}
 	if err != nil {
 		writeRPC(w, http.StatusOK, newError(nil, codeParseError, "could not read request body"))
 		return
 	}
-	if len(body) > maxRequestBytes {
-		writeRPC(w, http.StatusOK, newError(nil, codeInvalidRequest, "request body too large"))
-		return
-	}
 
-	message, err := decodeMessage(body)
+	message, err := mcpwire.DecodeMessage(body)
 	if err != nil {
 		code, text := codeParseError, "invalid JSON"
-		if errors.Is(err, errBatchUnsupported) {
+		if errors.Is(err, mcpwire.ErrBatchUnsupported) {
 			code, text = codeInvalidRequest,
 				"JSON-RPC batches are not supported; send one message per request"
 		}
@@ -109,7 +104,7 @@ func (h *Handler) Endpoint(w http.ResponseWriter, r *http.Request) {
 	// sends this server is `notifications/initialized`, which is an
 	// acknowledgement, and a stateless server has no handshake state to
 	// advance with it.
-	if message.isNotification() {
+	if message.IsNotification() {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
@@ -119,6 +114,9 @@ func (h *Handler) Endpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if message.Method == "tools/call" && !h.credentialMayCall(w, r, schema, requestScope, message) {
+		return
+	}
 	if message.Method == "tools/call" && h.resumeCodec != nil && strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
 		h.streamToolCall(w, r, schema, requestScope, message)
 		return
@@ -196,6 +194,7 @@ func (h *Handler) listTools(r *http.Request, schema string, s scope, message rpc
 		// gets a typed message and never `err.Error()`.
 		return newError(message.ID, codeInternalError, "tool listing is temporarily unavailable")
 	}
+	tools = visibleToCredential(r, tools)
 	for index := range tools {
 		tools[index] = withEndpointProjectSchema(tools[index])
 	}
@@ -284,6 +283,11 @@ func (h *Handler) callToolWithObservers(r *http.Request, schema string, s scope,
 		return newError(message.ID, codeInvalidParams, "unknown tool: "+params.Name)
 	}
 
+	if missingScope(r, target) != "" {
+		// Unreachable through Endpoint, which refuses with 403 before this; it
+		// holds for every other way in.
+		return newError(message.ID, codeInvalidParams, "unknown tool: "+params.Name)
+	}
 	projectID, ok := runProjectID(r)
 	if !ok {
 		// Unreachable in practice: Endpoint already refused a project id that
@@ -400,6 +404,22 @@ func (h *Handler) callInternalApplicationTool(
 		return errorResult("this deployment cannot execute internal application tools; nothing was executed")
 	}
 	return h.callInternalTool(r, projectID, target, arguments, "application", func(actorID int64) (internalApplicationExecution, error) {
+		// Linking a toolkit is its own permission on the REST route; a version
+		// update that links at least one must hold it too. Checked after the
+		// tool's own permission, so a caller who holds neither is told about
+		// that one.
+		if tools, _ := arguments["tools"].([]any); target.internalApplicationOperation == internalUpdateVersion && len(tools) > 0 {
+			allowed, err := h.hasPermissionsForActor(r.Context(), projectID, actorID, toolLinkPermission)
+			if err != nil {
+				return internalApplicationExecution{}, err
+			}
+			if !allowed {
+				return jsonExecution(http.StatusForbidden, map[string]any{
+					"error": "linking toolkits in this project requires the '" + toolLinkPermission +
+						"' permission, which this caller does not hold. Nothing was executed.",
+				})
+			}
+		}
 		return h.internalApplications.Execute(
 			r.Context(), projectID, actorID, target.internalApplicationOperation, arguments,
 		)
@@ -640,7 +660,32 @@ func runProjectID(r *http.Request) (int64, bool) {
 }
 
 func writeRPC(w http.ResponseWriter, status int, response rpcResponse) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(response)
+	mcpwire.Write(w, status, response)
+}
+
+// credentialMayCall refuses, with 403 and the scope named in WWW-Authenticate,
+// a tools/call that names a tool the credential's scopes do not cover. It
+// answers false when it wrote the refusal. A name that is no tool, and a body
+// that is no call, are left to dispatch. Every credential but an `mcp` session
+// passes without a lookup.
+func (h *Handler) credentialMayCall(w http.ResponseWriter, r *http.Request, schema string, s scope, message rpcMessage) bool {
+	if _, scoped := scopedCredential(r); !scoped {
+		return true
+	}
+	var params struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(message.Params, &params) != nil || params.Name == "" {
+		return true
+	}
+	tools, err := h.source.tools(r.Context(), schema, s)
+	if err != nil {
+		return true
+	}
+	for _, tool := range tools {
+		if tool.Name == params.Name {
+			return !refuseScope(w, r, tool)
+		}
+	}
+	return true
 }

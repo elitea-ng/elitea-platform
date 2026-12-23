@@ -1,11 +1,17 @@
-/** The composer's orchestrator-mode toggle: on for each conversation opened, none on the agents page. */
-import { useCallback, useEffect, useState } from 'react';
+/** The composer's orchestrator-mode toggle: on in each new conversation, then the person's choice for it (issue 4089); none on the agents page. */
+import { useCallback } from 'react';
 
-export function useOrchestratorModeState(conversationUuid: string | undefined, isAgentsPage: boolean | undefined) {
-  const [enabled, setEnabled] = useState(true);
-  useEffect(() => {
-    setEnabled(true);
-  }, [conversationUuid]);
-  const onToggle = useCallback(() => setEnabled((prev) => !prev), []);
+import { createConversationChoiceStore } from './conversationChoiceStore';
+import { useConversationChoice, type ConversationKey } from './useConversationChoice';
+
+const kept = createConversationChoiceStore<boolean>({
+  storageKey: 'chat.orchestrator',
+  parse: (raw) => (typeof raw === 'boolean' ? raw : null),
+});
+const on = (): boolean => true;
+
+export function useOrchestratorModeState(conversation: ConversationKey, isAgentsPage: boolean | undefined) {
+  const [enabled, setEnabled] = useConversationChoice(kept, conversation, on);
+  const onToggle = useCallback(() => setEnabled(!enabled), [enabled, setEnabled]);
   return isAgentsPage ? { enabled: undefined, binding: undefined } : { enabled, binding: { enabled, onToggle } };
 }

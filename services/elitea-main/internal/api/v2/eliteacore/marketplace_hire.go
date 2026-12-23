@@ -152,7 +152,7 @@ RETURNING id`, schema),
 // installNested writes the agents a snapshot's agent uses as tools: each as an
 // embedded application and version, linked to its parent as a sub-agent
 // reference, as a publish embeds them.
-func installNested(ctx context.Context, q relationQuerier, schema string, ownerProject int, authorID int64,
+func installNested(ctx context.Context, q relationQuerier, schema string, ownerProject, authorID int64,
 	parentVersionID int64, node marketplace.DefinitionNode) error {
 	for _, nested := range node.NestedAgents {
 		child := nested.Node
@@ -170,7 +170,7 @@ VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNIN
 			return err
 		}
 		if err := insertApplicationToolReference(ctx, q, schema, parentVersionID, nested.ToolName,
-			childApp, childVersion, ownerProject, int(authorID)); err != nil {
+			childApp, childVersion, ownerProject, authorID); err != nil {
 			return err
 		}
 		if err := installNested(ctx, q, schema, ownerProject, authorID, childVersion, child); err != nil {
@@ -468,7 +468,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 			return nil, fail()
 		}
 	}
-	if err := installNested(ctx, tx, schema, int(owner.Int64()), in.ActorID, versionRow, node); err != nil {
+	if err := installNested(ctx, tx, schema, owner.Int64(), in.ActorID, versionRow, node); err != nil {
 		slog.ErrorContext(ctx, "marketplace hire: write the nested agents failed", "schema", schema, "error", err)
 		return nil, fail()
 	}

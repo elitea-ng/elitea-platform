@@ -29,6 +29,10 @@ import (
 const (
 	TypeAuthzDenied       = "access.authz_denied"
 	TypeEscalationRefused = "access.escalation_refused"
+	// TypeResourceRateLimited is the gateway's rate limit type, which the
+	// administration step runner also raises for the read limit of an admin
+	// MCP client (ADR-0064 decision 5).
+	TypeResourceRateLimited = "resource.rate_limited"
 )
 
 // The labels of an access refusal.
@@ -129,6 +133,33 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 		if r.Plane != "" {
 			in.Labels = append(in.Labels, LabelPlane+r.Plane)
 		}
+	case accesssignal.KindAgentAdminRefused:
+		if r.Reason == "" {
+			return Input{}, false
+		}
+		in = Input{Type: TypeAgentAdminRefused, AttributeValue: r.Reason}
+		in.Labels = append(in.Labels, LabelReason+r.Reason)
+		if r.EntityKind == accesssignal.EntityMCPClient && r.EntityID != "" {
+			// What the refusal burst rule groups by, with the person.
+			in.Target = &Target{Type: TargetTypeMCPClient, ID: r.EntityID}
+		}
+	case accesssignal.KindResourceRateLimited:
+		in = Input{Type: TypeResourceRateLimited}
+		if r.Reason != "" {
+			in.Labels = append(in.Labels, LabelReason+r.Reason)
+		}
+		if r.EntityKind == accesssignal.EntityMCPClient && r.EntityID != "" {
+			in.Target = &Target{Type: TargetTypeMCPClient, ID: r.EntityID}
+		}
+	case accesssignal.KindAgentAdminClientAuthorized:
+		if r.Reason == "" || r.EntityKind != accesssignal.EntityMCPClient || r.EntityID == "" {
+			return Input{}, false
+		}
+		in = Input{Type: TypeAgentAdminClientAuthorized, AttributeValue: r.Reason,
+			Target: &Target{Type: TargetTypeMCPClient, ID: r.EntityID}}
+		for _, scope := range r.Scopes {
+			in.Labels = append(in.Labels, LabelScope+scope)
+		}
 	case accesssignal.KindCrossTenant:
 		var ok bool
 		if in, ok = crossTenantInput(r); !ok {
@@ -159,9 +190,15 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 	}
 	in.TraceID = traceIDOf(r.TraceID)
 	in.Disposition = DispositionRejected
-	if r.Kind == accesssignal.KindAuthnThrottled {
+	if r.Kind == accesssignal.KindAuthnThrottled || r.Kind == accesssignal.KindResourceRateLimited {
 		// The registry admits only throttled for the limiter's refusal.
 		in.Disposition = DispositionThrottled
+	}
+	switch r.Kind {
+	case accesssignal.KindAgentAdminRefused:
+		in.Disposition = DispositionBlocked
+	case accesssignal.KindAgentAdminClientAuthorized:
+		in.Disposition = DispositionObserved
 	}
 	// The matched route template; ingest keeps it only when the router's
 	// table holds it (Ingester.SetRoutes).

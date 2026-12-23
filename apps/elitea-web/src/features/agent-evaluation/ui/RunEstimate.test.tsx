@@ -73,7 +73,7 @@ function usage(overrides: Partial<Totals> = {}): Totals {
 }
 
 /** The usage of each run by id; a run left out answers "not recorded". */
-function mockUsage(byRun: Readonly<Record<string, Totals>>): string[] {
+function mockUsage(byRun: Readonly<Record<string, Totals>>, settlements: Readonly<Record<string, unknown>> = {}): string[] {
   const asked: string[] = [];
   server.use(
     http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, ({ params }) => {
@@ -83,7 +83,7 @@ function mockUsage(byRun: Readonly<Record<string, Totals>>): string[] {
       return HttpResponse.json({
         run_id: id,
         available: totals !== undefined,
-        ...(totals === undefined ? { unavailable_reason: 'log_pruned' } : { totals }),
+        ...(totals === undefined ? { unavailable_reason: 'log_pruned' } : { totals, settlement: settlements[id] }),
       });
     }),
   );
@@ -175,6 +175,37 @@ describe('the run estimate', () => {
     expect(await screen.findByTestId('run-estimate-cost')).toHaveTextContent(
       `Range ${usd(0.06)}–${usd(0.09)} over 2 runs`,
     );
+  });
+
+  // Issue 4142: the form and the scorecard of the same run give one cost.
+  it('uses the billed cost of a settled run, and leaves unsettled runs out of the range', async () => {
+    const calls = { expected_calls: 4, billed_calls: 4 };
+    mockUsage(
+      { '9': usage(), '8': usage(), '7': usage({ total_cost: 9 }) },
+      {
+        '9': { state: 'evaluation.cost_settled', billed_nano_usd: 40_000_000, ...calls },
+        '8': { state: 'evaluation.cost_settled', billed_nano_usd: 80_000_000, ...calls },
+        '7': { state: 'evaluation.cost_unknown', reason: 'evaluation.cost_rows_missing', ...calls },
+      },
+    );
+    renderForm([run('9'), run('8'), run('7')]);
+    await fillForm();
+    // Two cases cost 0.04 USD; the form would run three.
+    await waitFor(() => expect(screen.getByTestId('run-estimate-cost')).toHaveTextContent(`Estimated ${usd(0.06)}`));
+    expect(screen.getByTestId('run-estimate-cost')).toHaveTextContent('over 2 runs');
+  });
+
+  it.each([
+    [{ state: 'evaluation.cost_settling' }, 'Unknown until the billed cost of run 9 is settled'],
+    [{ state: 'evaluation.cost_unknown', reason: 'evaluation.cost_calls_missing' }, 'The billed cost of run 9 is unknown'],
+    [{ state: 'evaluation.cost_unknown', reason: 'evaluation.cost_unpriced' }, 'made a model call that has no price'],
+  ])('gives no cost for a basis run whose billed cost is %o', async (settlement, text) => {
+    mockUsage({ '9': usage() }, { '9': { expected_calls: 4, billed_calls: 1, ...settlement } });
+    renderForm([run('9')]);
+    await fillForm();
+    await waitFor(() => expect(screen.getByTestId('run-estimate-cost')).toHaveTextContent(text));
+    expect(screen.getByTestId('run-estimate-cost')).not.toHaveTextContent('$');
+    expect(screen.getByTestId('run-estimate-tokens')).toHaveTextContent('1,500 tokens');
   });
 
   it('shows no range from one run', async () => {

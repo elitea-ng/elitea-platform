@@ -75,13 +75,15 @@ pub(crate) fn pipeline_configuration_assembly_error(
         }
         PipelineConfigurationError::MalformedYaml { .. }
         | PipelineConfigurationError::Invalid(_)
+        | PipelineConfigurationError::InvalidAt { .. }
         | PipelineConfigurationError::InvalidIdentifier(_)
         | PipelineConfigurationError::NodeSettings { .. } => {
             NativeAgentAssemblyErrorCode::InvalidInput
         }
         PipelineConfigurationError::Graph(_) => NativeAgentAssemblyErrorCode::InvalidConfiguration,
     };
-    let assembled = NativeAgentAssemblyError::new(code, message);
+    let assembled =
+        NativeAgentAssemblyError::new(code, message).with_author_detail(error.author_detail());
     match error.cause_detail() {
         Some(detail) => assembled.with_cause(error.code(), Some(detail)),
         None => assembled,

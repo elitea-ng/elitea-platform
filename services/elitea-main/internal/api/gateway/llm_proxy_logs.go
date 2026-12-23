@@ -275,7 +275,7 @@ func (h *LLMProxyHandler) queryLogs(ctx context.Context, filters logFilters) ([]
 	}
 	defer rows.Close()
 
-	items := make([]RequestLogRow, 0, filters.page.limit)
+	items := []RequestLogRow{}
 	for rows.Next() {
 		var row RequestLogRow
 		var occurredAt time.Time

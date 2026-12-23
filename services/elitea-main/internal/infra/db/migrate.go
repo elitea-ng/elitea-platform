@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -198,7 +199,7 @@ func RunMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 	// Tenant schemas are named p_<numeric project id>. Do not use LIKE 'p_%':
 	// its underscore is a wildcard and matches PostgreSQL's pg_catalog and the
 	// public schema, which would skip baseline migrations on a fresh database.
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.schemata WHERE schema_name ~ '^p_[0-9]+$'`).Scan(&schemaCount); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.schemata WHERE `+tenantschema.SQLIsSchema("schema_name")).Scan(&schemaCount); err != nil {
 		return fmt.Errorf("migrate: count tenant schemas: %w", err)
 	}
 	if schemaCount > 0 {

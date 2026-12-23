@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ApiClient } from "../src/api.ts";
-import { MAX_ANSWER_CHARS, createConversation, describeOutcome, newQuestionId, sendQuestion, startedIds, webLink } from "../src/ask.ts";
-import { followTurn, type FollowOptions } from "../src/turn.ts";
+import "../src/profile.ts";
+import { ApiClient } from "../src/core/api.ts";
+import { MAX_ANSWER_CHARS, createConversation, describeOutcome, newQuestionId, sendQuestion, startedIds, webLink } from "../src/core/ask.ts";
+import { followTurn, type FollowOptions } from "../src/core/turn.ts";
 import {
   AGENT, ANSWER, CONVERSATION, PARTICIPANT, PROJECT, TOKEN, capturedStream, captured, chunk, failed, finished, node, startElitea, type FakeElitea, type Run,
 } from "./support/elitea.ts";

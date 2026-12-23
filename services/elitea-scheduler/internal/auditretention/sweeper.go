@@ -655,9 +655,25 @@ func (s *Sweeper) runOnce(ctx context.Context) (string, error) {
 	// address forever too. A failed catch-up is logged, not the pass's
 	// outcome: the sweep it follows did its work.
 	defer s.catchUpErasure(ctx)
+	// The inputs of a plan that ran out of time are deleted whatever the audit
+	// policy says (ADR-0064 section 5). A failure is logged: the sweep above
+	// did its work.
+	if closed, err := s.ClosePlans(passCtx); err != nil {
+		s.logger.Warn("auditretention: closing the expired plans failed", "err", err)
+	} else if closed > 0 {
+		s.logger.Info("auditretention: expired plans closed and their inputs deleted", "closed", closed)
+	}
 	if stats.KeptForever {
 		s.logger.Info("auditretention: the retention policy keeps audit events forever; not sweeping")
 		return routines.OutcomeOK, nil
+	}
+	// The records of administration plans go with the audit rows that name
+	// them, never before (ADR-0064 section 5). A failure is logged: the audit
+	// sweep above did its work.
+	if deleted, err := s.DeletePlanRecords(passCtx, stats.Cutoff); err != nil {
+		s.logger.Warn("auditretention: the plan record sweep failed", "err", err)
+	} else if deleted > 0 {
+		s.logger.Info("auditretention: plan records removed with their audit rows", "deleted", deleted)
 	}
 
 	// One line per pass, always — this is the only place an operator sees that

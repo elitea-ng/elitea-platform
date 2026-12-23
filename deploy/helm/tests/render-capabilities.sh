@@ -83,6 +83,8 @@ main:
     indexScheduling:
       enabled: true
       instanceId: elitea-main-0
+    maintenanceSweeps:
+      enabled: true
 YAML
 helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   -f "$CHART/values-standalone.yaml" -f "$WORK/all-planes.yaml" \
@@ -958,6 +960,18 @@ $output"
   fi
 }
 
+# Bucket retention deletes files for good. By default the chart must not render a
+# value for it, so elitea-main keeps what the deployment ran before (#3940).
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+  -f "$CHART/values-standalone.yaml" --set main.runtime.maintenanceSweeps.enabled=true >"$WORK/sweeps.yaml"
+if [ "$(data ELITEA_RUNTIME_MAINTENANCE_SWEEPS_ENABLED "$WORK/standalone.yaml")" = "" ] &&
+  [ "$(data ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED "$WORK/standalone.yaml")" = "" ] &&
+  [ "$(data ELITEA_RUNTIME_MAINTENANCE_SWEEPS_ENABLED "$WORK/sweeps.yaml")" = "true" ]; then
+  pass "the maintenance sweeps render only when the operator sets them"
+else
+  fail "the maintenance sweeps setting renders without being set, or does not render when set"
+fi
+
 refuses "a runtime block with no command stream" \
   "commandStream" \
   -f "$CHART/values-standalone.yaml" --set main.runtime.commandStream=""
@@ -1028,6 +1042,12 @@ refuses "index scheduling without index ingest" \
   --set main.runtime.indexScheduling.enabled=true \
   --set main.runtime.indexScheduling.instanceId=elitea-main-0 \
   --set main.runtime.indexIngestDispatch.enabled=false
+
+refuses "the maintenance sweeps without index scheduling" \
+  "runtime.maintenanceSweeps.enabled=true needs index scheduling" \
+  -f "$CHART/values-standalone.yaml" \
+  --set main.runtime.indexScheduling.enabled=false \
+  --set main.runtime.maintenanceSweeps.enabled=true
 
 runtime_off_stays_dark "a dispatch plane enabled while the runtime is off" \
   --set main.runtime.agentExecutionDispatch.enabled=true

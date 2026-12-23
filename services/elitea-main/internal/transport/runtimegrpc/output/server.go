@@ -1112,6 +1112,10 @@ func indexIngestSummaryDomain(summary *runtimev1.IndexIngestSummaryV1) (outputap
 	if err != nil {
 		return outputapp.IndexIngestSummary{}, err
 	}
+	skippedNames := make(map[string][]string, len(summary.GetSkippedNames()))
+	for reason, sampled := range summary.GetSkippedNames() {
+		skippedNames[reason] = sampled.GetNames()
+	}
 	// The totals are optional fields set together or not at all; their
 	// presence is what the registry acts on, so half a pair is malformed.
 	if (summary.TotalDocuments == nil) != (summary.TotalChunks == nil) {
@@ -1129,6 +1133,7 @@ func indexIngestSummaryDomain(summary *runtimev1.IndexIngestSummaryV1) (outputap
 		IndexedChunks:      summary.GetIndexedChunks(),
 		FailedChunks:       summary.GetFailedChunks(),
 		SkippedJSON:        skippedJSON,
+		SkippedNamesJSON:   outputapp.NewIndexSkippedNames(skippedNames, skipped),
 		EmbeddingModel:     summary.GetEmbeddingModel(),
 		EmbeddingDimension: summary.GetEmbeddingDimension(),
 		TotalsPresent:      summary.TotalDocuments != nil,
@@ -1411,6 +1416,15 @@ func runtimeFailurePolicyForError(payload *runtimev1.RuntimeErrorV1) (runtimeFai
 	// release.
 	if payload.GetCode() == runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_MODEL_RESPONSE_INVALID && payload.GetSafeMessage() == outputcontract.ViolationSafeMessage {
 		return runtimeFailurePolicy{Code: outputcontract.ViolationCode, SafeMessage: outputcontract.ViolationSafeMessage}, true
+	}
+	// What a pipeline's author has to correct (#4243, #4245): a sentence of
+	// its own under the older code, alone or followed by one line that names
+	// the node and the reason.
+	if payload.GetCode() == runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_INPUT_LIMIT && outputapp.PipelineAuthoringFailure(outputapp.PipelineInputLimitCode, payload.GetSafeMessage()) {
+		return runtimeFailurePolicy{Code: outputapp.PipelineInputLimitCode, SafeMessage: payload.GetSafeMessage()}, true
+	}
+	if payload.GetCode() == runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_INVALID_INPUT && outputapp.PipelineAuthoringFailure(outputapp.PipelineDefinitionInvalidCode, payload.GetSafeMessage()) {
+		return runtimeFailurePolicy{Code: outputapp.PipelineDefinitionInvalidCode, SafeMessage: payload.GetSafeMessage()}, true
 	}
 	// The model's provider answered in a format the platform could not read
 	// (#4114): one fixed sentence under MODEL_RESPONSE_INVALID, retryable

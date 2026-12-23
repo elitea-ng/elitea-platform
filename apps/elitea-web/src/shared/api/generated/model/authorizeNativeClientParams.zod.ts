@@ -49,9 +49,11 @@ export const AuthorizeNativeClientParams = zod.object({
   code_challenge: zod.string(),
   code_challenge_method: zod.string(),
   state: zod.string(),
-  device_name: zod.string(),
-  platform: zod.string(),
+  device_name: zod.string().optional(),
+  platform: zod.string().optional(),
   client_version: zod.string().optional(),
+  resource: zod.string().optional(),
+  scope: zod.string().optional(),
 });
 
 export type AuthorizeNativeClientParams = zod.input<

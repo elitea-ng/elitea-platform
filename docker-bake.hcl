@@ -19,6 +19,18 @@ variable "REGISTRY" {
   default = "ghcr.io/elitea-ng"
 }
 
+# What Debian has published (scripts/ci/debian-archive-stamp.mjs), for the
+# images that run `apt-get upgrade` to take its security fixes (#4397). The
+# command text never changes, so a layer cache that holds the layer would serve
+# it for ever; a release build sets this
+# (`DEBIAN_SECURITY_STAMP=$(node scripts/ci/debian-archive-stamp.mjs) docker buildx bake ...`),
+# and the layer is rebuilt when Debian has published something and reused
+# when it has not. The default is the Containerfiles' own: the same layer as
+# before. A Containerfile that does not declare the ARG ignores it.
+variable "DEBIAN_SECURITY_STAMP" {
+  default = "unpinned"
+}
+
 group "default" {
   targets = ["elitea-main", "elitea-web", "elitea-scheduler", "elitea-llm-gateway"]
 }
@@ -242,6 +254,9 @@ target "elitea-workspace-runner" {
     "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-workspace-runner:release-linux-amd64",
     "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-workspace-runner:linux-amd64",
   ]
+  args = {
+    DEBIAN_SECURITY_STAMP = DEBIAN_SECURITY_STAMP
+  }
   platforms  = ["linux/amd64", "linux/arm64"]
 }
 
@@ -262,6 +277,9 @@ target "elitea-browser-session" {
     "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-browser-session:release-linux-amd64",
     "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-browser-session:linux-amd64",
   ]
+  args = {
+    DEBIAN_SECURITY_STAMP = DEBIAN_SECURITY_STAMP
+  }
   platforms  = ["linux/amd64", "linux/arm64"]
 }
 
@@ -282,6 +300,50 @@ target "elitea-browser-session-lite" {
     "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-browser-session:release-linux-amd64",
     "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-browser-session:linux-amd64",
   ]
+  args = {
+    DEBIAN_SECURITY_STAMP = DEBIAN_SECURITY_STAMP
+  }
+  platforms  = ["linux/amd64", "linux/arm64"]
+}
+
+# Code sandbox runner (Python 3.12 + Deno 2.5.4 for Python/JS/TS, plus
+# prepare_skill_python.py): the `default` stage of
+# services/elitea-code-runner/Containerfile. Debian 13 (python:3.12-slim-trixie),
+# so its scan is exempt (.github/image-scan-exempt.txt).
+#
+# Not in `group "default"`: it compiles from source.
+target "elitea-code-runner" {
+  context    = "services/elitea-code-runner"
+  dockerfile = "Containerfile"
+  target     = "default"
+  tags       = ["${REGISTRY}/elitea-code-runner:${TAG}"]
+  cache-from = [
+    "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-code-runner:release-linux-amd64",
+    "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-code-runner:linux-amd64",
+  ]
+  args = {
+    DEBIAN_SECURITY_STAMP = DEBIAN_SECURITY_STAMP
+  }
+  platforms  = ["linux/amd64", "linux/arm64"]
+}
+
+# Code sandbox runner for Rust (toolchain + vendored wrappers): the
+# `rust-runtime` stage of services/elitea-code-runner/Containerfile. Debian 13
+# (rust:1.99.1-trixie), so its scan is exempt (.github/image-scan-exempt.txt).
+#
+# Not in `group "default"`: it compiles from source.
+target "elitea-code-runner-rust" {
+  context    = "services/elitea-code-runner"
+  dockerfile = "Containerfile"
+  target     = "rust-runtime"
+  tags       = ["${REGISTRY}/elitea-code-runner-rust:${TAG}"]
+  cache-from = [
+    "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-code-runner-rust:release-linux-amd64",
+    "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-code-runner-rust:linux-amd64",
+  ]
+  args = {
+    DEBIAN_SECURITY_STAMP = DEBIAN_SECURITY_STAMP
+  }
   platforms  = ["linux/amd64", "linux/arm64"]
 }
 

@@ -290,6 +290,26 @@ describe('EditPipelineTriggersPanel', () => {
     expect(recorded.saved[0]).toEqual({ cron: '0 3 * * *', active: true, timezone: 'Asia/Tokyo' });
   });
 
+  it('shows the approval rule that applies and saves only a rule the person chose (issue 4082)', async () => {
+    const user = userEvent.setup();
+    const recorded = serve({ schedule: { ...CONFIGURED_SCHEDULE, on_approval_required: 'fail' } });
+    renderPanel();
+
+    const field = await screen.findByRole('combobox', { name: 'When a step needs an approval' });
+    await waitFor(() => expect(field).toHaveTextContent('End the run'));
+    await user.click(screen.getByTestId('pipeline-schedule-save'));
+    await waitFor(() => expect(recorded.saved).toHaveLength(1));
+    // Untouched: the platform default keeps applying to this schedule.
+    expect(recorded.saved[0]).not.toHaveProperty('on_approval_required');
+
+    await waitFor(() => expect(field).not.toHaveAttribute('aria-disabled', 'true'));
+    await user.click(field);
+    await user.click(await screen.findByRole('option', { name: 'Notify me and wait' }));
+    await user.click(screen.getByTestId('pipeline-schedule-save'));
+    await waitFor(() => expect(recorded.saved).toHaveLength(2));
+    expect(recorded.saved[1]).toMatchObject({ on_approval_required: 'notify_and_wait' });
+  });
+
   it('defaults a new schedule to the browser time zone', async () => {
     const user = userEvent.setup();
     vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
@@ -371,7 +391,7 @@ describe('EditPipelineTriggersPanel', () => {
     await waitFor(() => expect(screen.getByTestId('pipeline-schedule-thread')).toHaveTextContent('Runs on Nightly checks'));
     expect(screen.getByTestId('pipeline-trigger-thread')).toHaveTextContent('Runs on Nightly checks');
     const link = screen.getAllByRole('link', { name: 'Nightly checks' })[0];
-    expect(link).toHaveAttribute('href', expect.stringContaining(`conversation=${thread}`));
+    expect(link).toHaveAttribute('href', expect.stringContaining(`/chat/${thread}`));
   });
 
   // Issue 3782: the help follows the stored type instead of always naming a bearer header.

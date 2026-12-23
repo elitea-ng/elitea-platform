@@ -232,7 +232,7 @@ fn model_sentence(failure: OfficeFailure) -> String {
         OfficeFailure::ReplyDeclined => "The model declined to answer (its safety filter ended the reply). Tell the user; do not retry unchanged.".to_owned(),
         OfficeFailure::ReplyEmpty => "The model answered with no text. Tell the user; it may work if tried again.".to_owned(),
         OfficeFailure::ModelUnusable => "The run's chat model cannot be used for this tool (its configuration is not usable for a tool's model call). Pick another model for the agent, or turn picture description off.".to_owned(),
-        OfficeFailure::NoModel => "This tool needs a chat model and none is bound in this run (a pipeline node binds none). Run it from an agent, or turn picture description off.".to_owned(),
+        OfficeFailure::NoModel => "This tool needs a chat model and none is bound in this run. Run it from an agent, or turn picture description off.".to_owned(),
         OfficeFailure::RateLimited => "The model gateway is rate-limiting this call. Try again shortly.".to_owned(),
         OfficeFailure::Timeout => "The model call timed out. It may work if tried again.".to_owned(),
         OfficeFailure::Conflict => "The model gateway reported a conflict. It may work if tried again.".to_owned(),
@@ -294,6 +294,7 @@ impl AttachmentHost {
         media_type: &str,
         bytes: Vec<u8>,
     ) -> Result<ArtifactStored, AttachmentError> {
+        crate::call_effects::note_possible_change();
         let stored = self
             .host
             .write_object(bucket, key, media_type, bytes, false)
@@ -382,6 +383,7 @@ impl AttachmentHost {
     /// success). A host that cannot create buckets, or a refusal, is reported
     /// as the write's failure: nothing was stored.
     pub(crate) async fn ensure_bucket(&self, bucket: &str) -> Result<(), AttachmentError> {
+        crate::call_effects::note_possible_change();
         match self.host.create_bucket(bucket, None).await {
             Ok(_) => Ok(()),
             Err(error) if error.kind() == OfficeFailure::AlreadyExists => Ok(()),

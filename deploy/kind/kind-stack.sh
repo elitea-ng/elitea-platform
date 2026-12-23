@@ -360,10 +360,15 @@ install_infra() {
   # configureObjectStoreRetentionLifecycle has no tolerance for a missing
   # bucket, and it is the Deployment that crash-loops, after the install
   # already looked green (values.yaml says this at length).
+  #
+  # The job waits for the SERVICE address, up to a minute. The rollout above
+  # proves the pod, but the node routes the Service to a new pod a moment
+  # later and refuses connections until then. A failed first pod stays behind
+  # and fails check 1 of `verify`.
   kc -n "$NS" delete job rustfs-bucket-init --ignore-not-found >/dev/null
   kc -n "$NS" create job rustfs-bucket-init --image=rustfs/rc:latest \
     --dry-run=client -o json -- sh -c \
-    'rc alias set rustfs http://rustfs:9000 elitea elitea-dev-secret && rc mb --ignore-existing rustfs/elitea-artifacts' \
+    'n=0; until rc alias set rustfs http://rustfs:9000 elitea elitea-dev-secret && rc mb --ignore-existing rustfs/elitea-artifacts; do n=$((n + 1)); [ "$n" -lt 30 ] || exit 1; sleep 2; done' \
     | python3 -c 'import json,sys; j=json.load(sys.stdin); j["spec"]["template"]["spec"]["containers"][0]["imagePullPolicy"]="IfNotPresent"; j["spec"]["backoffLimit"]=6; print(json.dumps(j))' \
     | kc apply -f -
   kc -n "$NS" wait --for=condition=complete --timeout=180s job/rustfs-bucket-init

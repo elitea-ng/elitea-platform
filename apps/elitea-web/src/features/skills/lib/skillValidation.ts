@@ -1,6 +1,7 @@
 import { exceedsLimit } from '@/shared/lib/textLimits';
 
 import type { SkillDraft, SkillWriteInput } from '../model/types';
+
 import { brokenHeaderMessage } from './skillImport';
 
 export const SKILL_NAME_MAX_LENGTH = 128;

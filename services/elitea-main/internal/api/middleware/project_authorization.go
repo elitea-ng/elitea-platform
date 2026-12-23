@@ -133,6 +133,12 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 			// Accept the cost of that dependency. If the table is ever absent,
 			// this middleware answers 503 on EVERY project-scoped route.
 			// Before this change only the RBAC resolver failed.
+			// A gate that already admitted this member to this project on this
+			// request (RefuseSystemApplications asks first) is not asked twice.
+			if verified, ok := r.Context().Value(projectVerifiedKey{}).([2]int); ok && verified == [2]int{projectID, userID} {
+				next.ServeHTTP(w, r.WithContext(egress.WithProject(r.Context(), int64(projectID))))
+				return
+			}
 			var allowed, projectExists bool
 			err = pool.QueryRow(r.Context(),
 				"SELECT "+projectaccess.Membership(1, 2)+", "+projectaccess.ProjectExists(1),
@@ -157,7 +163,21 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 				apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(egress.WithProject(r.Context(), int64(projectID))))
+			admitted := context.WithValue(r.Context(), projectVerifiedKey{}, [2]int{projectID, userID})
+			next.ServeHTTP(w, r.WithContext(egress.WithProject(admitted, int64(projectID))))
 		})
 	}
+}
+
+// projectVerifiedKey carries (project, user) once the membership query
+// admitted them, so a second project gate on the same request asks nothing.
+type projectVerifiedKey struct{}
+
+// carryProjectVerified copies the admission from the context a membership gate
+// admitted to the context the request continues with.
+func carryProjectVerified(to, from context.Context) context.Context {
+	if verified, ok := from.Value(projectVerifiedKey{}).([2]int); ok {
+		return context.WithValue(to, projectVerifiedKey{}, verified)
+	}
+	return to
 }

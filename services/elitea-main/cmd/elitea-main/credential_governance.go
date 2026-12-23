@@ -40,12 +40,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/reconcile"
 	v2agentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentidentity"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
+	v2credentialgovernance "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgovernance"
 	v2credentialgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/authzcompose"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialadapters"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/cache"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/modechange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity/governance"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -93,6 +95,66 @@ func credentialGovernanceAtBoot(
 		}
 	}
 	return profile.Boot(ctx, cfg, store, store, checks)
+}
+
+// credentialGovernanceModeAtBoot reconciles the stored runtime mode with the
+// boot configuration (ADR-0039 Amendment 2, A2.4) and hands the admission its
+// mode reader. With the flag off it does nothing: no mode row is read or
+// written and the admission is returned as it is. With the flag on, a store
+// that cannot be read or written refuses boot, and a reader that cannot read
+// later answers Enforce.
+func credentialGovernanceModeAtBoot(
+	ctx context.Context,
+	lookup func(string) (string, bool),
+	admission profile.Admission,
+	revision profile.PolicyRevision,
+	pins profile.GovernedPinProbe,
+	pool *pgxpool.Pool,
+	logger *slog.Logger,
+) (profile.Admission, *profile.CachedModeReader, profile.ModeBoot, error) {
+	if !admission.Governed() {
+		return admission, nil, profile.ModeBoot{}, nil
+	}
+	cfg, err := profile.ConfigFromEnv(lookup)
+	if err != nil {
+		return profile.Admission{}, nil, profile.ModeBoot{}, err
+	}
+	appender, err := securityaudit.NewPostgresAppender("elitea-main")
+	if err != nil {
+		return profile.Admission{}, nil, profile.ModeBoot{}, fmt.Errorf("%w: construct the credential governance mode audit appender: %w", profile.ErrBootRefused, err)
+	}
+	// No invalidation notice at boot: the hub does not exist yet, and a
+	// replica reads the mode again within its cache TTL.
+	store, err := repos.NewCredentialGovernanceModeStore(pool, appender, nil)
+	if err != nil {
+		return profile.Admission{}, nil, profile.ModeBoot{}, fmt.Errorf("%w: %w", profile.ErrBootRefused, err)
+	}
+	boot, err := profile.ReconcileMode(ctx, cfg, revision.ID, store, pins, logger)
+	if err != nil {
+		return profile.Admission{}, nil, profile.ModeBoot{}, err
+	}
+	reader, err := profile.NewCachedModeReader(store, profile.DefaultModeTTL, nil, func(err error) {
+		// A read that failed is Enforce until it succeeds; say so.
+		logger.Warn("credential governance mode unreadable; new admissions are Enforce", "err", err)
+	})
+	if err != nil {
+		return profile.Admission{}, nil, profile.ModeBoot{}, fmt.Errorf("%w: %w", profile.ErrBootRefused, err)
+	}
+	return admission.WithModeReader(reader), reader, boot, nil
+}
+
+// listenGovernanceModeInvalidation makes a governance_mode invalidation read
+// the stored mode again at once. Without a hub (the flag is off) it does
+// nothing.
+func listenGovernanceModeInvalidation(hub *epoch.Hub, reader *profile.CachedModeReader) {
+	if hub == nil || reader == nil {
+		return
+	}
+	hub.Listen(func(change epoch.Change) {
+		if change.Epoch.Kind == epoch.KindGovernanceMode {
+			reader.Invalidate()
+		}
+	})
 }
 
 // credentialGovernancePrerequisites builds the governed dependencies' boot
@@ -794,4 +856,89 @@ func entraGovernanceAtBoot(
 	logger.Info("Entra delegation custody enabled", "provider", provider.Key,
 		"classic_obo", governed.ClassicOBO != nil, "agent_obo", governed.AgentOBO != nil)
 	return governed, nil
+}
+
+// credentialGovernanceModeAdmin builds the runtime mode admin API (ADR-0039
+// Amendment 2, A2.5 to A2.8). With the flag off it builds nothing and the
+// router mounts none of the routes.
+//
+// The preflight probes read what this replica can read: the revision it runs
+// under, the boot prerequisites (secret store, audit outbox), the bindings, the
+// would-deny aggregate and the run counts. Whether a governed worker is bound
+// is not probed here; the preflight then shows it as not checked, never as
+// passed.
+func credentialGovernanceModeAdmin(
+	admission profile.Admission,
+	revision profile.PolicyRevision,
+	boot profile.ModeBoot,
+	prerequisites func(context.Context) ([]profile.Prerequisite, error),
+	pool *pgxpool.Pool,
+	invalidations *epoch.Hub,
+) (*v2credentialgovernance.Handler, error) {
+	if !admission.Governed() {
+		return nil, nil
+	}
+	if pool == nil {
+		return nil, errors.New("credential governance mode admin needs the platform database")
+	}
+	appender, err := securityaudit.NewPostgresAppender("elitea-main")
+	if err != nil {
+		return nil, fmt.Errorf("construct the credential governance mode audit appender: %w", err)
+	}
+	var notify epoch.Notifier
+	if invalidations != nil {
+		notify = invalidations
+	}
+	store, err := repos.NewCredentialGovernanceChanges(pool, appender, notify)
+	if err != nil {
+		return nil, err
+	}
+	wouldDeny, err := repos.NewCredentialWouldDenyStore(pool, appender)
+	if err != nil {
+		return nil, err
+	}
+	facts, err := repos.NewCredentialGovernanceFacts(pool)
+	if err != nil {
+		return nil, err
+	}
+	probes := modechange.Probes{
+		Revision:             func(context.Context) error { return nil },
+		ActiveBindings:       facts.ActiveBindings,
+		WouldDeny:            wouldDeny.CountSince,
+		PausedLegacyRuns:     facts.PausedLegacyRuns,
+		GovernedRunsInFlight: facts.GovernedRunsInFlight,
+		UserIdentityVerified: func(context.Context) (bool, error) {
+			return len(revision.Document.AssertedUserIdentityModes) > 0, nil
+		},
+	}
+	if prerequisites != nil {
+		probes.SecretStore = prerequisiteProbe(prerequisites, revision, "secretstore.vault")
+		probes.AuditOutbox = prerequisiteProbe(prerequisites, revision, "security-audit-outbox")
+	}
+	service, err := modechange.NewService(store, probes, boot.Lock, revision.ID)
+	if err != nil {
+		return nil, err
+	}
+	ignored := make([]string, 0, len(boot.Ignored))
+	for _, variable := range boot.Ignored {
+		ignored = append(ignored, variable.Name)
+	}
+	return v2credentialgovernance.New(service, wouldDeny, facts, ignored)
+}
+
+// prerequisiteProbe runs one named boot prerequisite as a preflight probe. A
+// prerequisite the build does not have is a refusal, never a pass.
+func prerequisiteProbe(build func(context.Context) ([]profile.Prerequisite, error), revision profile.PolicyRevision, name string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		checks, err := build(ctx)
+		if err != nil {
+			return err
+		}
+		for _, check := range checks {
+			if check.Name() == name {
+				return check.Check(ctx, revision)
+			}
+		}
+		return fmt.Errorf("prerequisite %s is not configured", name)
+	}
 }

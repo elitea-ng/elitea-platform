@@ -46,6 +46,17 @@ class RuntimeErrorCodeV1(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     RUNTIME_ERROR_CODE_V1_GOVERNED_CONTEXT_MISSING: _ClassVar[RuntimeErrorCodeV1]
     RUNTIME_ERROR_CODE_V1_RECOVERY_FRONTIER_UNSUPPORTED: _ClassVar[RuntimeErrorCodeV1]
     RUNTIME_ERROR_CODE_V1_MODEL_GUARDRAIL_BLOCKED: _ClassVar[RuntimeErrorCodeV1]
+
+class ToolkitDiscoveryCauseV1(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    TOOLKIT_DISCOVERY_CAUSE_V1_UNSPECIFIED: _ClassVar[ToolkitDiscoveryCauseV1]
+    TOOLKIT_DISCOVERY_CAUSE_V1_HOST_UNREACHABLE: _ClassVar[ToolkitDiscoveryCauseV1]
+    TOOLKIT_DISCOVERY_CAUSE_V1_NOT_TLS: _ClassVar[ToolkitDiscoveryCauseV1]
+    TOOLKIT_DISCOVERY_CAUSE_V1_TLS_UNTRUSTED: _ClassVar[ToolkitDiscoveryCauseV1]
+    TOOLKIT_DISCOVERY_CAUSE_V1_TIMEOUT: _ClassVar[ToolkitDiscoveryCauseV1]
+    TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_REFUSED: _ClassVar[ToolkitDiscoveryCauseV1]
+    TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_CLOSED: _ClassVar[ToolkitDiscoveryCauseV1]
+    TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS: _ClassVar[ToolkitDiscoveryCauseV1]
 RUNTIME_ERROR_CODE_V1_UNSPECIFIED: RuntimeErrorCodeV1
 RUNTIME_ERROR_CODE_V1_UNSUPPORTED_CAPABILITY: RuntimeErrorCodeV1
 RUNTIME_ERROR_CODE_V1_INCOMPATIBLE_VERSION: RuntimeErrorCodeV1
@@ -85,13 +96,25 @@ RUNTIME_ERROR_CODE_V1_GOVERNED_WORKER_REQUIRED: RuntimeErrorCodeV1
 RUNTIME_ERROR_CODE_V1_GOVERNED_CONTEXT_MISSING: RuntimeErrorCodeV1
 RUNTIME_ERROR_CODE_V1_RECOVERY_FRONTIER_UNSUPPORTED: RuntimeErrorCodeV1
 RUNTIME_ERROR_CODE_V1_MODEL_GUARDRAIL_BLOCKED: RuntimeErrorCodeV1
+TOOLKIT_DISCOVERY_CAUSE_V1_UNSPECIFIED: ToolkitDiscoveryCauseV1
+TOOLKIT_DISCOVERY_CAUSE_V1_HOST_UNREACHABLE: ToolkitDiscoveryCauseV1
+TOOLKIT_DISCOVERY_CAUSE_V1_NOT_TLS: ToolkitDiscoveryCauseV1
+TOOLKIT_DISCOVERY_CAUSE_V1_TLS_UNTRUSTED: ToolkitDiscoveryCauseV1
+TOOLKIT_DISCOVERY_CAUSE_V1_TIMEOUT: ToolkitDiscoveryCauseV1
+TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_REFUSED: ToolkitDiscoveryCauseV1
+TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_CLOSED: ToolkitDiscoveryCauseV1
+TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS: ToolkitDiscoveryCauseV1
 
 class RuntimeErrorV1(_message.Message):
-    __slots__ = ("code", "safe_message", "retryable")
+    __slots__ = ("code", "safe_message", "retryable", "discovery_cause", "discovery_http_status")
     CODE_FIELD_NUMBER: _ClassVar[int]
     SAFE_MESSAGE_FIELD_NUMBER: _ClassVar[int]
     RETRYABLE_FIELD_NUMBER: _ClassVar[int]
+    DISCOVERY_CAUSE_FIELD_NUMBER: _ClassVar[int]
+    DISCOVERY_HTTP_STATUS_FIELD_NUMBER: _ClassVar[int]
     code: RuntimeErrorCodeV1
     safe_message: str
     retryable: bool
-    def __init__(self, code: _Optional[_Union[RuntimeErrorCodeV1, str]] = ..., safe_message: _Optional[str] = ..., retryable: _Optional[bool] = ...) -> None: ...
+    discovery_cause: ToolkitDiscoveryCauseV1
+    discovery_http_status: int
+    def __init__(self, code: _Optional[_Union[RuntimeErrorCodeV1, str]] = ..., safe_message: _Optional[str] = ..., retryable: _Optional[bool] = ..., discovery_cause: _Optional[_Union[ToolkitDiscoveryCauseV1, str]] = ..., discovery_http_status: _Optional[int] = ...) -> None: ...

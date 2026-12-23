@@ -14,8 +14,8 @@ use std::process::ExitCode;
 
 use elitea_agent_runtime::workspace_archive::ArchiveLimits;
 use elitea_workspace_runner::{
-    RunnerConfig, RunnerPolicy, WorkspaceCap, open_session, pack_capped, parse_env_line,
-    serve_capped, unpack,
+    RunnerConfig, RunnerPolicy, ServeError, WorkspaceCap, open_session, pack_capped,
+    parse_env_line, serve_lazy, unpack,
 };
 
 struct Args {
@@ -109,18 +109,25 @@ async fn main() -> ExitCode {
                     Err(code) => return fail(&code),
                 };
             }
-            let session = match open_session(&RunnerConfig {
+            // The session opens at the first request, after the worker's
+            // unpack has made the workspace a git repository (#4022).
+            let config = RunnerConfig {
                 root: args.root,
                 data_dir: args.data_dir,
                 policy: args.policy,
                 env,
-            }) {
-                Ok(session) => session,
-                Err(code) => return fail(&code),
             };
-            match serve_capped(session, cap, input, tokio::io::stdout()).await {
+            match serve_lazy(
+                move || open_session(&config),
+                cap,
+                input,
+                tokio::io::stdout(),
+            )
+            .await
+            {
                 Ok(()) => ExitCode::SUCCESS,
-                Err(_) => fail("runner.stream_failed"),
+                Err(ServeError::Open(code)) => fail(&code),
+                Err(ServeError::Io(_)) => fail("runner.stream_failed"),
             }
         }
         _ => ExitCode::from(2),

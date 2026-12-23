@@ -37,11 +37,17 @@ func withAppliedEntityLink(res internalApplicationExecution, entityType, op stri
 		id = *entityID
 	default:
 		// A create answers with the new row; its id is the only place it exists.
-		number, _ := body["id"].(float64)
-		if number < 1 {
+		// Applications answer a number; a skill answers its id as a string
+		// ("847"), which is why a skill had no link (#4390).
+		switch raw := body["id"].(type) {
+		case float64:
+			id = int64(raw)
+		case string:
+			id, _ = strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+		}
+		if id < 1 {
 			return res
 		}
-		id = int64(number)
 	}
 	// The changeset's own name wins: an update answers with its LAST sub-step,
 	// which can be a version row whose `name` is the version ("base").

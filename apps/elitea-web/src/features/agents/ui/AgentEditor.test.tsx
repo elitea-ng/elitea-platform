@@ -74,6 +74,8 @@ function renderEditor(props: Partial<AgentEditorProps> = {}): { queryClient: Que
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(getPermissionListMockHandler([{ name: PERMISSIONS.applications.update, enabled: true }]));
+  // Real-shaped data: the server names the public project by NUMBER (1), and entities carry numeric `entity_meta.project_id`.
+  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })));
   server.use(
     http.get('*/elitea_core/version_validator/prompt_lib/:projectId/:applicationId/:versionId', () =>
       HttpResponse.json({ valid: true }, { status: 200 }),
@@ -417,22 +419,68 @@ describe('AgentEditor', () => {
   it('enables the model selector for a public agent only once a conversation LLM override is supplied', async () => {
     const renderLlmModelSelector = vi.fn(() => <div data-testid="llm-selector" />);
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1, project_id: 'public' }, name: 'Public Agent' },
+      agent: { id: 1, entity_meta: { id: 1, project_id: 1 }, name: 'Public Agent' },
       deps: stubShell({ renderLlmModelSelector }),
     });
-    await waitFor(() => expect(renderLlmModelSelector).toHaveBeenCalled());
-    expect(renderLlmModelSelector).toHaveBeenCalledWith(expect.objectContaining({ disabled: true }));
+    await waitFor(() => expect(renderLlmModelSelector).toHaveBeenCalledWith(expect.objectContaining({ isPublic: true })));
+    expect(renderLlmModelSelector).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
 
     renderLlmModelSelector.mockClear();
     const onConversationLlmOverride = vi.fn();
     renderEditor({
-      agent: { id: 1, entity_meta: { id: 1, project_id: 'public' }, name: 'Public Agent' },
+      agent: { id: 1, entity_meta: { id: 1, project_id: 1 }, name: 'Public Agent' },
       onConversationLlmOverride,
       deps: stubShell({ renderLlmModelSelector }),
     });
-    await waitFor(() => expect(renderLlmModelSelector).toHaveBeenCalled());
-    expect(renderLlmModelSelector).toHaveBeenCalledWith(
-      expect.objectContaining({ disabled: false, onConversationLlmOverride }),
+    await waitFor(() =>
+      expect(renderLlmModelSelector).toHaveBeenCalledWith(expect.objectContaining({ disabled: false, isPublic: true, onConversationLlmOverride })),
     );
+  });
+
+  describe('the agent\'s own project decides (issue 3962, numeric project ids as the server sends them)', () => {
+    const own = { id: 7, entity_meta: { id: 7, project_id: 5 }, name: 'Team Agent' };
+
+    it('is read-only for a public agent although the person may update agents in their selected project', async () => {
+      const renderLlmModelSelector = vi.fn(() => <div />);
+      renderEditor({ agent: { id: 7, entity_meta: { id: 7, project_id: 1 }, name: 'Catalogue Agent' }, deps: stubShell({ renderLlmModelSelector }) });
+      await waitFor(() => expect(renderLlmModelSelector).toHaveBeenCalledWith(expect.objectContaining({ isPublic: true })));
+      expect(renderLlmModelSelector).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
+    });
+
+    it('offers nothing editable while the public project is still unknown', async () => {
+      server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => new Promise(() => undefined)));
+      const renderLlmModelSelector = vi.fn(() => <div />);
+      renderEditor({ agent: own, deps: stubShell({ renderLlmModelSelector }) });
+      await waitFor(() => expect(renderLlmModelSelector).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(renderLlmModelSelector).not.toHaveBeenCalledWith(expect.objectContaining({ disabled: false }));
+    });
+
+    it('asks for the update permission in the agent\'s own project, not the selected one', async () => {
+      const asked: string[] = [];
+      server.use(
+        http.get('*/auth/permissions/*', ({ request }) => {
+          asked.push(new URL(request.url).pathname);
+          return HttpResponse.json([]);
+        }),
+      );
+      renderEditor({ agent: own, deps: stubShell() });
+      await waitFor(() => expect(asked.length).toBeGreaterThan(0));
+      expect(asked.every((path) => path.endsWith('/5'))).toBe(true);
+    });
+
+    it('is editable for the person who may update agents in the agent\'s own project', async () => {
+      const renderLlmModelSelector = vi.fn(() => <div />);
+      renderEditor({ agent: own, deps: stubShell({ renderLlmModelSelector }) });
+      await waitFor(() => expect(renderLlmModelSelector).toHaveBeenCalledWith(expect.objectContaining({ disabled: false, isPublic: false })));
+    });
+
+    it('is not editable for an agent that names no project', async () => {
+      const renderLlmModelSelector = vi.fn(() => <div />);
+      renderEditor({ agent: { id: 7, entity_meta: { id: 7 }, name: 'No project' }, deps: stubShell({ renderLlmModelSelector }) });
+      await waitFor(() => expect(renderLlmModelSelector).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(renderLlmModelSelector).not.toHaveBeenCalledWith(expect.objectContaining({ disabled: false }));
+    });
   });
 });

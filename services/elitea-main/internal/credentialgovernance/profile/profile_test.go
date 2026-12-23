@@ -232,7 +232,7 @@ func TestProfileIsReadFromTheEnvironmentOnly(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		for _, needle := range []string{EnvEnabled, EnvPolicyRevision, "profile.ConfigFromEnv", "profile.EnvEnabled"} {
+		for _, needle := range []string{EnvEnabled, EnvPolicyRevision, EnvMode, EnvBootGeneration, EnvModeLock, "profile.ConfigFromEnv", "profile.EnvEnabled"} {
 			if strings.Contains(string(body), needle) {
 				t.Errorf("%s names %s: the credential profile is chosen only at the composition root", rel, needle)
 			}

@@ -1,7 +1,7 @@
 /** The `elitea_run` tool: start a background run and return its ids at once. */
 import { Type } from "typebox";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { errorText } from "./api.ts";
+import { errorText } from "./core/api.ts";
 import { requireAgent, requireConversation, requireQuestion } from "./ask-tools.ts";
 import { shortId, type Runs } from "./runs.ts";
 

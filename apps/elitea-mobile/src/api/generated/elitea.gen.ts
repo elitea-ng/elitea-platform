@@ -4,8 +4,8 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.142
- * operations sha256:  761eda6c8726c8db0bf513d796168902a207af77c75763e760e1fda078ce689f
+ * client contract:    1.149
+ * operations sha256:  8cc3f43433de1919b1cebe24bbe5a95e108cd4ca1eb1c768e2a1fc84fbe1f9b1
  */
 export interface paths {
     "/.well-known/elitea-client": {
@@ -244,7 +244,12 @@ export interface paths {
          *     `client_version` is used when the header is absent and it parses).
          *     Below the minimum for `client_id` the endpoint answers 426 BEFORE the
          *     code or refresh token is consumed, so the same credential works once
-         *     the app is updated. Every 200 carries the full `client_policy`.
+         *     the app is updated. Every 200 of an `app` client carries the full
+         *     `client_policy`.
+         *
+         *     A client of the kind `mcp` (ADR-0064) sends `resource` on both grants
+         *     and gets `scope` back. A refusal of the audience or of the person does
+         *     not consume the code or the refresh token.
          *     NOTE(W2): internal/api/nativeauth/token.go:47.
          */
         post: operations["exchangeNativeToken"];
@@ -2580,6 +2585,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/agent_monitoring/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Whether the chat must say that answers may be scored
+         * @description One boolean for the chat screen (ADR-0040 Amendment 1): true while the project's consent to score agents from chat history is in force, so the chat shows a one-line notice. The answer says nothing about agents, runs or the person who decided. Requires `models.chat.conversations.list`, the permission to read chats of the project, so a viewer is told too. When the consent cannot be read, the answer is an error, never `false`.
+         */
+        get: operations["getMonitoringNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/project/default/{public_project_id}": {
         parameters: {
             query?: never;
@@ -4672,6 +4700,8 @@ export interface components {
         };
         /** @description The grant of one composition edge (ADR-0044 amendment 1). `items` is what the approver approved; `requested_items` is what the callee held when the grant was proposed; `omitted` is the part of the second that is not in the first. */
         DelegationGrant: {
+            /** @description Client contract 1.149. Set for the signed-in person when they may not approve this grant, so a client shows Approve disabled with the reason. `second_approver_required`: they proposed it. Absent when they may. */
+            approve_blocked_reason?: string;
             /** Format: date-time */
             approved_at?: string;
             /** Format: int64 */
@@ -4718,6 +4748,8 @@ export interface components {
             revoked_at?: string;
             /** Format: int64 */
             revoked_by?: number;
+            /** @description Client contract 1.149. True when approving this grant needs a person other than its proposer: the platform setting `require_second_approver` was on when the grant was proposed, or is on now for a grant not yet approved. Always false for a governed grant, whose change request has its own maker-checker. The server refuses the proposer's approval whatever a client shows. */
+            second_approver_required?: boolean;
             /** @description `pending` (not approved yet), `approved`, `stale` (the callee now holds more than the grant recorded, see `drift`; the grant still covers what it recorded and the callee runs without the new items), `superseded` (replaced by a re-approval) or `revoked`. */
             state: string;
             /** Format: int64 */
@@ -5496,6 +5528,13 @@ export interface components {
             tool_inputs?: unknown;
             tool_output?: string | null;
         };
+        MonitoringNotice: {
+            /**
+             * @description True while answers in the project's chats may be scored.
+             * @example false
+             */
+            chat_history_scored: boolean;
+        };
         /** @description Endpoints of the native authorization server (ADR-0025 decision 3). Every URL is absolute. NOTE(W2): internal/api/v2/discovery/document.go:54 (`NativeAuth`). */
         NativeAuthEndpoints: {
             authorization_endpoint: string;
@@ -5557,6 +5596,13 @@ export interface components {
             created_at: string;
             /** @description The device whose token authenticated this request. */
             current: boolean;
+            /**
+             * Format: int64
+             * @description Client contract 1.148. The project a model endpoint sign-in bills. Null for every other session.
+             */
+            default_project_id: number | null;
+            /** @description Client contract 1.148. The name of that project, given only to a viewer who belongs to it. Null when there is no default project or the viewer is not a member: the id is then all a client has. */
+            default_project_name: string | null;
             /** @description The name the app claimed at sign-in. */
             device_name: string;
             /** Format: uuid */
@@ -5565,7 +5611,9 @@ export interface components {
             last_seen_at: string;
             /** @description ios, android, macos, windows, linux or other. */
             platform: string;
-            /** @description signed_out, user, admin, refresh_reuse, code_replay, user_deactivated, client_disabled, client_removed or expired. */
+            /** @description Client contract 1.148. The endpoint an `mcp` sign-in is for (the administration endpoint, a project's MCP server, or the model endpoint), as the address it was signed in for. Null for an application session. */
+            resource: string | null;
+            /** @description signed_out, user, admin, refresh_reuse, code_replay, user_deactivated, client_disabled, client_removed, expired or setting_off (the endpoint of an `mcp` session was turned off). */
             revoke_reason: string | null;
             /** Format: date-time */
             revoked_at: string | null;
@@ -5576,7 +5624,9 @@ export interface components {
         };
         /** @description RFC 6749 section 5.2 error of the native authorization endpoints. NOTE(W2): internal/api/nativeauth/token.go:271 (`writeOAuthError`). */
         NativeOAuthError: {
-            /** @description invalid_request, invalid_client, invalid_grant, unsupported_grant_type, temporarily_unavailable or not_found. */
+            /** @description The registered fault code of an invalid_target or access_denied refusal. Absent on the others. */
+            code?: string;
+            /** @description invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_target, access_denied, temporarily_unavailable or not_found. */
             error: string;
             error_description?: string;
         };
@@ -5602,12 +5652,14 @@ export interface components {
             redirect_uri?: string;
             /** @description The current refresh token (refresh_token grant). */
             refresh_token?: string;
+            /** @description RFC 8707. Required from a client of the kind `mcp`, on both grants: the audience the person approved, which is one of the three resources of this deployment, `{origin}/mcp/admin`, `{origin}/app/{project}/mcp` (the numeric project id) and `{origin}/llm`. It is compared in its canonical form (scheme and host in lower case, no default port, no trailing slash, unreserved characters unescaped), so a trailing slash or a different case of the host names the same resource. A URI with a dot segment, an escaped separator, a query, a fragment or user information names none. A refresh keeps the resource of its session: it cannot move to another resource or project. A client of the kind `app` must not send it. Any other value, or one that is not the approved one, is invalid_target. */
+            resource?: string;
         };
         /** @description A native token pair. Both tokens are opaque. NOTE(W2): internal/api/nativeauth/token.go:242 (`writeGrant`). */
         NativeTokenResponse: {
             /** @description Opaque bearer token, prefix elnat_. */
             access_token: string;
-            /** @description The full native client policy, with `min_client_version` resolved for this client. Present on every token response; absent only if the policy could not be read since this server started, in which case the client keeps the policy it last received. */
+            /** @description The full native client policy, with `min_client_version` resolved for this client. Present on every token response of an `app` client; absent only if the policy could not be read since this server started, in which case the client keeps the policy it last received. */
             client_policy?: components["schemas"]["NativeClientPolicy"];
             /** @description The device session (refresh-token family) id. */
             device_id: string;
@@ -5623,6 +5675,8 @@ export interface components {
              * @description Seconds of idle time before the device must sign in again.
              */
             refresh_token_expires_in: number;
+            /** @description The granted scopes, separated by spaces. Only for a client of the kind `mcp`, whose response has no client_policy. */
+            scope?: string;
             /** @description Always Bearer. */
             token_type: string;
         };
@@ -7357,7 +7411,7 @@ export interface operations {
                     "application/json": components["schemas"]["NativeTokenResponse"];
                 };
             };
-            /** @description invalid_request (including an X-Client-Version that does not parse), unsupported_grant_type or invalid_grant. */
+            /** @description invalid_request (including an X-Client-Version that does not parse), unsupported_grant_type, invalid_grant or invalid_target. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7373,6 +7427,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NativeOAuthError"] | components["schemas"]["DeviceRevokedError"];
+                };
+            };
+            /** @description access_denied: an `mcp` client may not act for this person now (an active elevation, or the reserved break-glass account). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeOAuthError"];
                 };
             };
             /** @description No native client is registered on this deployment. */
@@ -8831,6 +8894,10 @@ export interface operations {
                 offset?: number;
                 /** @description Filter by `chat_conversations.source`. Values written by the platform include `deepwiki` (the DeepWiki chat drawer) and `inventory` (the Inventory Ask panel, issue 3973); both are hidden conversations with a `toolkit` participant, listed with `entity_name=toolkit&entity_meta_id=<toolkit id>&hidden=only&mine=true`. */
                 source?: string;
+                /** @description Client contract 1.147, the run history's trigger filter. How the run was started: `chat_message` (a person sent a message, the Test chat included), `schedule` (a pipeline schedule fired) or `webhook` (an inbound trigger fired). A value that is none of the three answers 400. Together with `entity_name` and `entity_meta_id` the filter also finds the runs a schedule or a webhook started for that entity: those conversations name their pipeline in their participant, not in `meta.single_participant`. `total` counts only the matches. Part of a delta list's identity, like `source`. */
+                trigger?: "chat_message" | "schedule" | "webhook";
+                /** @description Client contract 1.147, the run history's version filter: only the conversations of that saved version of the entity (the version a Test context was made on, or the version a schedule or a webhook pinned, or the version the conversation's participant runs). A value that is not a positive whole number answers 400. `total` counts only the matches. Part of a delta list's identity, like `source`. */
+                version_id?: string;
             };
             header?: {
                 /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
@@ -11678,6 +11745,40 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationErrorResponse"];
                 };
             };
+        };
+    };
+    getMonitoringNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether chat history of the project may be scored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoringNotice"];
+                };
+            };
+            /** @description A bad project id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
         };
     };
     listProjects: {

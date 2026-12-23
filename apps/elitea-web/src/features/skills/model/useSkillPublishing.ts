@@ -29,8 +29,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useGetPlatformSettings } from '@/shared/api/generated/admin/admin';
-import { isPublicProject } from '@/entities/project';
-import { getConfig } from '@/shared/config';
+import { useIsPublicProject } from '@/shared/lib/hooks/usePublicProjectId';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 
 import {
@@ -75,16 +74,8 @@ function useSkillPublishPolicy(projectId: string | undefined): {
   // guardrail pairs it carries are platform-wide rows rather than per-project
   // ones. The project id is still needed HERE, to test the whitelist against.
   const settings = useGetPlatformSettings();
-  // `entities/project`'s selector + `shared/config`, not
-  // `src/routes/-guards/publicProject.ts`: that module has the same two-line
-  // body but lives in a layer `features/` must not depend on (routes compose
-  // features, not the other way around) — the same call
-  // `pages/agents/lib/isPublicAgentsProject.ts` makes for the same reason.
-  const config = getConfig();
-  const isAdminPublish =
-    projectId !== undefined &&
-    config.status === 'ok' &&
-    isPublicProject(projectId, config.config.vite_public_project_id);
+  // The shared hook, so this agrees with every other "is this the public project" question.
+  const isAdminPublish = useIsPublicProject(projectId);
 
   return useMemo(() => {
     const values = settings.data?.data as
@@ -116,6 +107,8 @@ export interface SkillPublishingState {
   /** …and the platform is not refusing publishes from this project. */
   readonly canPublish: boolean;
   readonly blockedByPolicy: boolean;
+  /** The caller may bind an icon to the skill, which the publish check requires. */
+  readonly canSetIcon: boolean;
   readonly canUnpublish: boolean;
   readonly isOpen: boolean;
   readonly step: PublishStep;
@@ -123,6 +116,8 @@ export interface SkillPublishingState {
   readonly versionNameError: string | undefined;
   readonly category: string;
   readonly releaseNotes: string;
+  /** The person ticked "I agree with the Publishing Terms" in this dialog. */
+  readonly agreed: boolean;
   readonly categories: readonly SkillCategory[];
   readonly report: SkillValidationReport | undefined;
   readonly error: string | undefined;
@@ -134,6 +129,7 @@ export interface SkillPublishingState {
   readonly setVersionName: (value: string) => void;
   readonly setCategory: (value: string) => void;
   readonly setReleaseNotes: (value: string) => void;
+  readonly setAgreed: (value: boolean) => void;
   /** Clears a refusal that was surfaced outside the dialog (unpublish). */
   readonly dismissError: () => void;
   readonly validate: () => Promise<void>;
@@ -159,6 +155,8 @@ export function useSkillPublishing(
   const [category, setCategoryState] = useState('');
   // Not part of the validation verdict: notes do not change what the gate checks.
   const [releaseNotes, setReleaseNotes] = useState('');
+  // Never kept between openings: the terms are agreed to for one publish.
+  const [agreed, setAgreed] = useState(false);
   const [report, setReport] = useState<SkillValidationReport>();
   const [token, setToken] = useState<string>();
   const [error, setError] = useState<string>();
@@ -256,6 +254,7 @@ export function useSkillPublishing(
     setVersionNameState('');
     setCategoryState('');
     setReleaseNotes('');
+    setAgreed(false);
     setReport(undefined);
     setToken(undefined);
     setError(undefined);
@@ -313,6 +312,7 @@ export function useSkillPublishing(
     canShowPublish,
     canPublish: canShowPublish && !policy.blocked,
     blockedByPolicy: policy.blocked,
+    canSetIcon: permissions.has(PERMISSIONS.skills.updateIcon),
     canUnpublish,
     isOpen,
     step,
@@ -320,6 +320,7 @@ export function useSkillPublishing(
     versionNameError,
     category,
     releaseNotes,
+    agreed,
     categories: categories.data ?? [],
     report,
     error,
@@ -331,6 +332,7 @@ export function useSkillPublishing(
     setVersionName,
     setCategory,
     setReleaseNotes,
+    setAgreed,
     dismissError,
     validate,
     publish,

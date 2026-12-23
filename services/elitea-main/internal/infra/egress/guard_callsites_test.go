@@ -128,4 +128,5 @@ var surfaceConstants = map[egress.Surface]string{
 	egress.SurfaceHTTPAction:        "SurfaceHTTPAction",
 	egress.SurfaceDBAction:          "SurfaceDBAction",
 	egress.SurfaceExternalCondition: "SurfaceExternalCondition",
+	egress.SurfaceClientMetadata:    "SurfaceClientMetadata",
 }

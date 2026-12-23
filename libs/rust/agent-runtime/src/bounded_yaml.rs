@@ -58,14 +58,24 @@ pub enum BoundedYamlError {
 ///
 /// [`BoundedYamlError::BudgetExceeded`] names the first bound the expansion crossed;
 /// [`BoundedYamlError::Malformed`] carries the parser error.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the only parser entry point; both passes run under the budget"
-)]
 pub fn from_str<T: DeserializeOwned>(
     yaml: &str,
     budget: YamlBudget,
 ) -> Result<T, BoundedYamlError> {
+    parse(yaml, budget).map_err(|(error, _)| error)
+}
+
+/// [`from_str`], and on a refusal also the nodes the meter had counted, which
+/// never exceed the budget. The one place that reaches the parser: both
+/// passes run under the budget.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the only parser entry point; both passes run under the budget"
+)]
+fn parse<T: DeserializeOwned>(
+    yaml: &str,
+    budget: YamlBudget,
+) -> Result<T, (BoundedYamlError, usize)> {
     let meter = Meter {
         budget,
         nodes: Cell::new(0),
@@ -81,12 +91,26 @@ pub fn from_str<T: DeserializeOwned>(
             .exceeded
             .get()
             .or_else(|| parser_expansion_guard(&source));
-        return Err(limit.map_or(
-            BoundedYamlError::Malformed(source),
-            BoundedYamlError::BudgetExceeded,
+        return Err((
+            limit.map_or(
+                BoundedYamlError::Malformed(source),
+                BoundedYamlError::BudgetExceeded,
+            ),
+            meter.nodes.get(),
         ));
     }
-    T::deserialize(serde_yaml_ng::Deserializer::from_str(yaml)).map_err(BoundedYamlError::Malformed)
+    T::deserialize(serde_yaml_ng::Deserializer::from_str(yaml))
+        .map_err(|source| (BoundedYamlError::Malformed(source), meter.nodes.get()))
+}
+
+/// Test view of a refusal: the limit crossed and the nodes counted before it.
+/// Counted nodes are the work done, so a test can bound the work without a clock.
+#[cfg(test)]
+pub(crate) fn refusal_work(yaml: &str, budget: YamlBudget) -> Option<(YamlBudgetLimit, usize)> {
+    match parse::<de::IgnoredAny>(yaml, budget) {
+        Err((BoundedYamlError::BudgetExceeded(limit), nodes)) => Some((limit, nodes)),
+        _ => None,
+    }
 }
 
 /// The text `serde_yaml_ng` (0.10) gives its own alias-repetition guard.

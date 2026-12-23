@@ -439,6 +439,7 @@ async fn a_fatal_failure_after_cancellation_becomes_authoritative() {
             code: RuntimeErrorCodeV1::Internal as i32,
             safe_message: "must not be exposed".to_owned(),
             retryable: true,
+            ..Default::default()
         }),
     };
     let fatal = monitor
@@ -498,6 +499,7 @@ async fn the_lease_probe_is_the_cloud_execution_guard() {
             code: RuntimeErrorCodeV1::Internal as i32,
             safe_message: "must not be exposed".to_owned(),
             retryable: true,
+            ..Default::default()
         }),
     };
     monitor

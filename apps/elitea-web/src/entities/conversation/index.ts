@@ -6,13 +6,13 @@
  * at the 20 cap. Per the C1 brief's own guidance ("export cohesive hook
  * bundles/objects where sensible rather than every individual mutation as
  * its own top-level export"), 6 of the 13 are curated OBJECT BUNDLES
- * (`conversationApi`, `contextManagementApi`, `conversationNavigation`,
+ * (`conversationApi`, `contextManagementApi`,
  * `chatHelpers`, `newConversationHelpers` — each a plain object of related
  * functions, ONE named export per §3.5's `countExports` regardless of how
  * many properties it carries) rather than ~30 individual named exports for
  * the REST/helper layer this unit built (`../api/{conversationApi,
  * messageApi,contextManagementApi}.ts`, `./lib/{chat,newConversation}.
- * helpers.ts`, `./lib/hooks/navigation.ts`).
+ * helpers.ts`).
  *
  * **Type-export budget trade-off, disclosed:** only `ConversationWire` (the
  * central REST-layer wire shape) is re-exported by name here — the cap left
@@ -39,6 +39,7 @@ import {
   continueAgentExecution,
   conversationCreate,
   conversationDetails,
+  conversationDetailsKey,
   conversationEdit,
   deleteConversation,
   regenerate,
@@ -93,13 +94,6 @@ import {
   useUpdateSummaryMutation,
 } from './api/contextManagementApi';
 import {
-  buildClearConversationUrl,
-  buildConversationUrlChange,
-  buildCreateConversationUrl,
-  buildResetSearchParams,
-  resolveConversationIdFromUrl,
-} from './lib/hooks/navigation';
-import {
   buildHitlInterruptFromRaw,
   calculateDuration,
   canDeleteThisAIMessage,
@@ -133,6 +127,7 @@ export const conversationApi = {
   edit: conversationEdit,
   remove: deleteConversation,
   details: conversationDetails,
+  detailsKey: conversationDetailsKey,
   select: selectConversation,
   unselect: unselectConversation,
   regenerate,
@@ -202,15 +197,6 @@ export const contextManagementApi = {
 export { useChatSessionStore } from './model/chatSessionStore';
 
 export { useConversationLifecycle } from './lib/hooks/useConversationLifecycle';
-
-/** Pure URL-target builders ported from `useConversationNavigation.hooks.js`/`useResetCreateFlag.js` — see `./lib/hooks/navigation.ts`'s module doc for why these are plain functions, not a router-calling hook. */
-export const conversationNavigation = {
-  resolveConversationIdFromUrl,
-  buildUrlChange: buildConversationUrlChange,
-  buildClearUrl: buildClearConversationUrl,
-  buildCreateUrl: buildCreateConversationUrl,
-  buildResetSearchParams,
-} as const;
 
 export { useChatStreaming } from './lib/hooks/useChatStreaming';
 export { useAttachmentState } from './lib/hooks/useAttachmentState';

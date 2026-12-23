@@ -295,7 +295,8 @@ export function PipelineEditorBody({
   const { pipelineId, projectId, entityProjectId, validateProjectId, versionId } = identity;
   const { versionTools, llmSettings } = useFlowEditorVersionInputs(versionDetails);
   const triggerScope: PipelineTriggerScope = {
-    projectId,
+    // The pipeline's OWN project (issue 3962), not the selected one: ids are per project.
+    projectId: validateProjectId,
     versionId: versionId === undefined ? undefined : Number(versionId),
     versionInstructions: versionDetails?.instructions ?? undefined,
   };

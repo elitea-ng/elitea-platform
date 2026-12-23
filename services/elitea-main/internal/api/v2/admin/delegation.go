@@ -1,9 +1,13 @@
 package admin
 
 import (
+	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
 // The delegation policy section (ADR-0044 decision 3, #1501). It is LIVE:
@@ -91,6 +95,22 @@ func delegationSection() map[string]any {
 				"section": section,
 				"default": defaults.PrincipalBound,
 			},
+			{
+				"key":   platformconfig.KeyDelegationRequireSecondApprover,
+				"type":  "boolean",
+				"title": "Require A Second Approver For Delegation Grants",
+				"description": "Off by default: an editor of the calling agent may approve the delegation grant " +
+					"they proposed. When on, a person other than the proposer must approve it, the Approve " +
+					"button is disabled for the proposer with the reason, and the server refuses the proposer's " +
+					"approval on every path that approves a grant. A grant proposed while this is on keeps the " +
+					"requirement if you turn it off later. Turn it on only when each project has at least two " +
+					"people who can approve grants: a project with one such person cannot approve the grants " +
+					"it proposes. A personal project, which has one member, is exempt unless the governed " +
+					"credential profile is on. The governed profile always requires a second approver. Turning " +
+					"this off is recorded in the audit and raises a security signal.",
+				"section": section,
+				"default": defaults.RequireSecondApprover,
+			},
 		},
 	}
 }
@@ -119,5 +139,36 @@ func validateDelegationValues(section string, values map[string]any) string {
 			return fmt.Sprintf("%q must be true or false", platformconfig.KeyDelegationPrincipalBound)
 		}
 	}
+	if raw, present := values[platformconfig.KeyDelegationRequireSecondApprover]; present {
+		if _, isBool := raw.(bool); !isBool {
+			return fmt.Sprintf("%q must be true or false", platformconfig.KeyDelegationRequireSecondApprover)
+		}
+	}
 	return ""
+}
+
+// readDelegationPriorTx reads the section as stored before a save, under a
+// transaction lock, so the audit event measures the change against the values
+// the save replaces. nil for every other section.
+func readDelegationPriorTx(ctx context.Context, tx pgx.Tx, section string) (platformconfig.Values, error) {
+	if section != platformconfig.SectionDelegation {
+		return nil, nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('centry.platform_config:delegation'))`); err != nil {
+		return nil, err
+	}
+	return platformconfig.LoadVia(ctx, func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
+		return tx.Query(ctx, sql, args...)
+	}, section)
+}
+
+// recordDelegationTx appends the config.changed event of a save that changes
+// the second approver setting; turning it off raises platform.control_disabled
+// (change delegation_second_approver_off). Every other save of the section
+// keeps its existing behaviour and writes no event here.
+func recordDelegationTx(ctx context.Context, tx pgx.Tx, section string, prior platformconfig.Values, values map[string]any, author string) error {
+	if section != platformconfig.SectionDelegation {
+		return nil
+	}
+	return signalconfig.RecordDelegationSecondApproverChangeTx(ctx, tx, prior, values, markdownImagesPrincipal(ctx, author))
 }

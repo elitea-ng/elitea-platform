@@ -14,9 +14,9 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import { EliteaApiError } from '@/shared/api/generated/mutator';
 import type { EvalScorecard } from '@/shared/api/generated/model';
 
+import { gapOf } from '../lib/analyticsGap';
 import { compareRuns } from '../lib/runComparison';
 import { limitRows } from '../lib/runLimits';
 import { caseTurns, summarizeEfficiency } from '../lib/runInsights';
@@ -24,17 +24,12 @@ import { summarizeTrajectory } from '../lib/trajectory';
 import { isRunTerminal } from '../model/useEvalRuns';
 import { usePreviousRun, useRunAnalytics } from '../model/useRunInsights';
 import { ComparisonCard } from './RunComparisonCard';
+import { RunCaseUsageCard } from './RunCaseUsageCard';
 import { ConsumptionCard, EfficiencyStrip } from './RunInsightCards';
 import { RunLimitsCard } from './RunLimitsCard';
 import { TrajectoryCard } from './TrajectoryCard';
 
 const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
-
-function gapOf(error: unknown): 'forbidden' | 'unavailable' | undefined {
-  if (!(error instanceof EliteaApiError) || error.failure.kind !== 'http') return undefined;
-  if (error.failure.status === 403) return 'forbidden';
-  return error.failure.status === 501 || error.failure.status === 404 ? 'unavailable' : undefined;
-}
 
 export interface RunInsightsProps {
   readonly projectId: string | undefined;
@@ -83,6 +78,7 @@ export function RunInsights({ projectId, scorecard, dimensionNames }: RunInsight
         </Typography>
       )}
       <ConsumptionCard analytics={analyticsQuery.data} gap={gapOf(analyticsQuery.error)} />
+      <RunCaseUsageCard analytics={analyticsQuery.data} results={scorecard.results} />
       <RunLimitsCard rows={limits} />
       <EfficiencyStrip efficiency={efficiency} trajectory={trajectory} />
       {isAgentRun && <TrajectoryCard summary={trajectory} />}

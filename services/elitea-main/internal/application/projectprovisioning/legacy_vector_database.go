@@ -47,6 +47,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 const (
@@ -161,7 +162,10 @@ SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)
 		cleanup.HadVectorStore = true
 		return nil
 	}
-	schema := (&provisionState{projectID: projectID}).tenantSchema()
+	schema, err := tenantschema.QuoteInt(projectID)
+	if err != nil {
+		return fmt.Errorf("resolve the tenant configuration table: %w", err)
+	}
 	var tenantPresent bool
 	if err := transaction.QueryRow(ctx, `SELECT to_regclass($1::text) IS NOT NULL`,
 		schema+".configuration").Scan(&tenantPresent); err != nil {
@@ -174,7 +178,7 @@ SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)
 	// bound. Type and section are compared as the retired-type gate compares
 	// them (configurations/retired.go), case- and space-insensitively.
 	var recorded bool
-	if err := transaction.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+pgx.Identifier{schema, "configuration"}.Sanitize()+`
+	if err := transaction.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+schema+`.configuration
 WHERE elitea_title = $1 AND lower(btrim(type)) = 'pgvector')`, legacyPgvectorTitle).Scan(&recorded); err != nil {
 		return fmt.Errorf("read the legacy PgVector configuration row: %w", err)
 	}

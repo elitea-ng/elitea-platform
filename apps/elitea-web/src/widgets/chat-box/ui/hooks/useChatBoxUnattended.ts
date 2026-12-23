@@ -5,7 +5,10 @@
  * that continues at the step limit and at the output limit, up to the chain
  * limits. The sensitive tools stay off until the person selects them.
  *
- * The choice is kept per conversation for this page load. A new conversation
+ * The choice is kept per conversation, across reloads too (issue 4089), except
+ * the sensitive tools it names: they answer for the person, an opt-in for the
+ * task at hand, so a reload clears them and the person selects them again.
+ * A new conversation
  * starts on, with the default grant. A new chat that gets its first
  * conversation (no key, then a key) keeps its choice: that send created it.
  * The sensitive tools that the grant names must be tools of the
@@ -13,18 +16,21 @@
  * from the send. When an administrator turned grants off, the control hides
  * and no grant goes out (`useGrantsTurnedOff`).
  */
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 
 import {
   defaultChoice,
   grantToSend,
   grantsTurnedOff,
+  readChoice,
   toCloudGrant,
   useGrantsTurnedOff,
   type RunChoice,
   type SensitiveToolRef,
 } from '@/features/unattended';
 
+import { createConversationChoiceStore } from './conversationChoiceStore';
+import { useConversationChoice, type ConversationKey } from './useConversationChoice';
 import { useStableRef } from './useStableRef';
 
 export interface ChatBoxUnattended {
@@ -38,8 +44,11 @@ export interface ChatBoxUnattended {
   readonly wire: () => Record<string, unknown> | undefined;
 }
 
-/** The choices of the conversations seen in this page load. */
-const kept = new Map<string, RunChoice>();
+const kept = createConversationChoiceStore<RunChoice>({
+  storageKey: 'chat.runToCompletion',
+  parse: readChoice,
+  toStored: (choice) => ({ ...choice, grant: { ...choice.grant, sensitive_tools: [] } }),
+});
 
 const sameTool = (a: SensitiveToolRef, b: SensitiveToolRef): boolean => a.toolkit === b.toolkit && a.tool === b.tool;
 
@@ -123,23 +132,10 @@ export function isPipelineParticipant(participant: unknown, versionDetails?: unk
   return readPipelineType(participant) || readPipelineType(versionDetails);
 }
 
-export function useChatBoxUnattended(conversationKey: string | undefined, sensitiveTools: readonly SensitiveToolRef[] | undefined, offered = true): ChatBoxUnattended {
+export function useChatBoxUnattended(conversation: ConversationKey, sensitiveTools: readonly SensitiveToolRef[] | undefined, offered = true): ChatBoxUnattended {
   const grantsOff = useGrantsTurnedOff();
-  const [choice, setChoiceState] = useState<RunChoice>(() => (conversationKey === undefined ? undefined : kept.get(conversationKey)) ?? defaultChoice());
-  const [shownKey, setShownKey] = useState(conversationKey);
-  if (conversationKey !== shownKey) {
-    setShownKey(conversationKey);
-    if (shownKey !== undefined) setChoiceState((conversationKey === undefined ? undefined : kept.get(conversationKey)) ?? defaultChoice());
-    else if (conversationKey !== undefined) kept.set(conversationKey, choice);
-  }
+  const [choice, setChoice] = useConversationChoice(kept, conversation, defaultChoice);
   const shown = offered && !grantsOff;
-  const setChoice = useCallback(
-    (next: RunChoice) => {
-      setChoiceState(next);
-      if (shownKey !== undefined) kept.set(shownKey, next);
-    },
-    [shownKey],
-  );
   const latest = useStableRef({ choice, shown, sensitiveTools });
   const wire = useCallback(() => {
     const current = latest.current;

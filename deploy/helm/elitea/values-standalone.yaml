@@ -345,11 +345,6 @@ main:
       enabled: true
       commandStream: "ELITEA_RT_V1_AGENT"
 
-    # Left OFF, as the compose stack leaves it. Turn it on to serve the index
-    # schedule write and delete routes, and give it an instanceId.
-    indexScheduling:
-      enabled: false
-
     # Must equal the key id inside command-signing-keyring.json. The composition
     # cross-checks the two and refuses to start on a mismatch.
     signingKeyId: "standalone-runtime-v1"

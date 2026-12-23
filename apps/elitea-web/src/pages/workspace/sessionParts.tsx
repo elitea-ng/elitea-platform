@@ -20,6 +20,7 @@ import { composer, describeWorkspaceError, TurnTranscript, type WorkspaceTurn } 
 import type { CustomCommand, Workspace } from '@/shared/desktop/workspaceIpc';
 import { t } from '@/shared/i18n';
 import { conversationBubbleSx } from '@/shared/ui/conversation-column';
+import { chatRoute } from '@/shared/lib/chatAddress';
 import { copyText, modKey, selectInspectorShown, useContextMenu, useDesktopLayout } from '@/widgets/desktop-shell';
 
 import { turnSlots } from './chainSlots';
@@ -202,11 +203,13 @@ export function PanelToggle({ count }: { count: number }): React.JSX.Element {
 export function ThreadIntro({
   workspace,
   conversationId,
+  projectId,
   title,
   unavailable = false,
 }: {
   workspace: Workspace;
   conversationId: string;
+  projectId: number | undefined;
   title: string | undefined;
   unavailable?: boolean;
 }): React.JSX.Element {
@@ -223,7 +226,7 @@ export function ThreadIntro({
       </Typography>
       {unavailable && !isNew && (
         <Box sx={linkSx}>
-          <Link to="/chat/$conversationId" params={{ conversationId }}>
+          <Link {...chatRoute(projectId, conversationId)}>
             {t('workspace.openInChat', 'Open in chat')}
           </Link>
         </Box>

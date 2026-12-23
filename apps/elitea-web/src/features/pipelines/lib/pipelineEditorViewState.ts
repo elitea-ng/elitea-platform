@@ -8,10 +8,6 @@
  * precedent, adapted for the pipeline shape's extra `meta.id` fallback.
  */
 
-import { canEditApplication } from '@/shared/lib/applicationEditAccess';
-
-export const PUBLIC_PROJECT_ID = 'public';
-
 export interface PipelineEditorPipelineLike {
   readonly id?: string | number;
   readonly entity_meta?: { readonly id?: string | number; readonly project_id?: string | number };
@@ -29,16 +25,6 @@ export interface PipelineEditorPipelineLike {
  */
 export function getPipelineId(pipeline: PipelineEditorPipelineLike | null | undefined): string | number | undefined {
   return pipeline?.entity_meta?.id ?? pipeline?.id ?? pipeline?.meta?.id;
-}
-
-/** `pipeline?.entity_meta?.project_id === PUBLIC_PROJECT_ID` — `PipelineEditor.jsx:152`. */
-export function isPublicPipeline(pipeline: PipelineEditorPipelineLike | null | undefined): boolean {
-  return pipeline?.entity_meta?.project_id === PUBLIC_PROJECT_ID;
-}
-
-/** `!isPublic && hasEditPermission` — `PipelineEditor.jsx:153`. */
-export function canEditPipeline(isPublic: boolean, hasEditPermission: boolean): boolean {
-  return canEditApplication(isPublic, hasEditPermission);
 }
 
 /** The baseline's `ViewMode.Owner`/`ViewMode.Public` string literals (`common/constants.js`) — `PipelineEditor.jsx:154`. */

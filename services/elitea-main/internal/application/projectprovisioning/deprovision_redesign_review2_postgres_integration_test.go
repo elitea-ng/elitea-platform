@@ -393,8 +393,15 @@ func TestBudgetedDeleteContinuesInTheBackgroundWithoutTheReconciler(t *testing.T
 			if name == "budget" && time.Since(started) < 150*time.Millisecond {
 				t.Fatalf("returned after %v, before the budget", time.Since(started))
 			}
-			if len(result.Pending) != 2 {
-				t.Fatalf("pending = %v, want both steps (the first is still running)", result.Pending)
+			// A hand-off answers before any step ran: all three are pending. The
+			// budget answers once the workspace step (nothing to do here) is
+			// done and the bucket step is still running: the last two.
+			wantPending := 2
+			if name == "handoff" {
+				wantPending = 3
+			}
+			if len(result.Pending) != wantPending {
+				t.Fatalf("pending = %v, want %d steps (the bucket step is still running)", result.Pending, wantPending)
 			}
 			if entry := readJournal(ctx, t, pool, projectID); entry.Completed || !entry.Leased {
 				t.Fatalf("journal = %+v, want an open row leased to the background run", entry)

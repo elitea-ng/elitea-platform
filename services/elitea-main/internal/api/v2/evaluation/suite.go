@@ -153,8 +153,12 @@ type Suite struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	RunLimits
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	// DimensionOverrides and ExcludedCaseIDs are what the suite changes for
+	// its own runs only (issues 4140, 4148). A run copies them at start.
+	DimensionOverrides DimensionOverrides `json:"dimension_overrides"`
+	ExcludedCaseIDs    []string           `json:"excluded_case_ids"`
+	CreatedAt          string             `json:"created_at"`
+	UpdatedAt          string             `json:"updated_at"`
 }
 
 // SuiteWrite is the body of a create or an update.
@@ -162,11 +166,22 @@ type SuiteWrite struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	RunLimits
+	// DimensionOverrides and ExcludedCaseIDs: absent (null) keeps what is
+	// stored, so a client that does not know the fields does not clear them;
+	// an empty object or list clears them.
+	DimensionOverrides DimensionOverrides `json:"dimension_overrides"`
+	ExcludedCaseIDs    []string           `json:"excluded_case_ids"`
 }
 
 // Normalize applies the defaults a body may omit.
 func (w *SuiteWrite) Normalize() {
 	w.Name = strings.TrimSpace(w.Name)
+	if w.DimensionOverrides != nil {
+		w.DimensionOverrides = w.DimensionOverrides.Normalize()
+	}
+	if w.ExcludedCaseIDs != nil {
+		w.ExcludedCaseIDs = NormalizeCaseIDs(w.ExcludedCaseIDs)
+	}
 	if w.OnRunLimit == "" {
 		w.OnRunLimit = RunLimitActionStop
 	}
@@ -191,6 +206,12 @@ func (w SuiteWrite) Validate() error {
 		return err
 	}
 	if err := entitylimits.CheckDescription("description", w.Description); err != nil {
+		return err
+	}
+	if err := w.DimensionOverrides.Validate(); err != nil {
+		return err
+	}
+	if err := ValidateCaseIDs(w.ExcludedCaseIDs); err != nil {
 		return err
 	}
 	return w.RunLimits.Validate()

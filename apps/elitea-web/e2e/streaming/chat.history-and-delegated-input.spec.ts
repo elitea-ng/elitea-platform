@@ -24,6 +24,8 @@
  * names); this is what it was GIVEN. Both assertions below read it, and both
  * are exact rather than circumstantial.
  */
+import { randomInt } from 'node:crypto';
+
 import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
@@ -42,12 +44,13 @@ import {
   readStoredTranscript,
   type MockLlmJournalEntry,
 } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
 
 function marker(stem: string): string {
-  return `${AUTOTEST_PREFIX}${stem}${Date.now() % 1_000_000}${Math.floor(Math.random() * 46_656).toString(36)}`;
+  return `${AUTOTEST_PREFIX}${stem}${Date.now() % 1_000_000}${randomInt(46_656).toString(36)}`;
 }
 
 /** Every text the model was given in this request, whatever role carried it. */
@@ -95,7 +98,7 @@ async function openAgentChat(page: Page, agentId: string): Promise<string> {
   await page.getByTestId('chat-with-agent-button').click();
   const conversationId = String(((await (await conversationCreated).json()) as { id?: unknown }).id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 45_000 });
+  await expectChatAddress(page, conversationId, { timeout: 45_000 });
   return conversationId;
 }
 

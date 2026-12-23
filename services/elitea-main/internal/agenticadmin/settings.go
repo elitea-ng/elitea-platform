@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
@@ -309,6 +310,29 @@ func Settings(ctx context.Context) State {
 		return OffSettings(force)
 	}
 	values, err := src(ctx)
+	if err != nil {
+		log.Error("agentic administration settings unreadable; the surface is off", "error", err)
+		return OffSettings(force)
+	}
+	return FromValues(values, force)
+}
+
+// SettingsIn is Settings through q, for a caller that must read the section
+// inside its own transaction: a token grant holds one connection, and a second
+// one from the same pool could wait for it. The answer is off until Wire ran,
+// while the boot flag holds the surface off, and on every error.
+func SettingsIn(ctx context.Context, q interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}) State {
+	mu.RLock()
+	wired, force, log := source != nil, forceOff, logger
+	mu.RUnlock()
+	if !wired || force {
+		return OffSettings(force)
+	}
+	values, err := platformconfig.LoadVia(ctx, func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
+		return q.Query(ctx, sql, args...)
+	}, Section)
 	if err != nil {
 		log.Error("agentic administration settings unreadable; the surface is off", "error", err)
 		return OffSettings(force)

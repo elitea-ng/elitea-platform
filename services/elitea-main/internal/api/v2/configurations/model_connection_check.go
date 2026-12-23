@@ -48,8 +48,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -567,7 +565,7 @@ func (h *Handler) platformModelPublished(ctx context.Context, model, title strin
 	if h.pool == nil || h.publicProjectID <= 0 {
 		return false, errConfigurationStoreUnavailable
 	}
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", h.publicProjectID)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
 	var exists bool
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(platformModelPublishedSQL, schema), model, title).Scan(&exists); err != nil {
 		return false, err

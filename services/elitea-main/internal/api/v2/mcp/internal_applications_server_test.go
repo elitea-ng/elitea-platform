@@ -90,15 +90,15 @@ func internalApplicationTool(operation internalApplicationOperation, permission 
 	}
 }
 
-func TestInternalApplicationsCategoryPublishesExactlyTheCurrentEightOperations(t *testing.T) {
+func TestInternalApplicationsCategoryPublishesExactlyTheCurrentTenOperations(t *testing.T) {
 	tools, err := (postgresToolSource{}).tools(
 		context.Background(), `"p_7"`, scope{kind: scopeCategory, category: internalApplicationsCategory},
 	)
 	if err != nil {
 		t.Fatalf("list internal applications tools: %v", err)
 	}
-	if len(tools) != 8 {
-		t.Fatalf("tool count = %d, want 8", len(tools))
+	if len(tools) != 10 {
+		t.Fatalf("tool count = %d, want 10", len(tools))
 	}
 	wantNames := []string{
 		"get_elitea_core_applications",
@@ -109,6 +109,8 @@ func TestInternalApplicationsCategoryPublishesExactlyTheCurrentEightOperations(t
 		"put_elitea_core_version",
 		"post_elitea_core_version_instruction_patch",
 		"patch_elitea_core_application_relation",
+		"get_elitea_core_builder_reference",
+		"post_elitea_core_validate_pipeline",
 	}
 	for index, want := range wantNames {
 		if tools[index].Name != want {

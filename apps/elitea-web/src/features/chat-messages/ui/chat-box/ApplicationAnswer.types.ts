@@ -8,6 +8,7 @@ import type { ChatContinueProps } from '../chat-continue/ChatContinue';
 import type { HitlResumePayload } from '../chat-hitl-actions/ChatHitlActions';
 import type { CanvasEditPayload, CodeBlockInfo } from '../canvas/Canvas';
 
+import type { BuilderEntityOpener } from '../../lib/builderResult';
 import type { SubAgentGroupable } from '../../lib/subAgentGrouping';
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
 import type { StaticPauseBinding } from '../../lib/staticPipelinePause.types';
@@ -45,6 +46,8 @@ export interface ApplicationAnswerStatus {
 /** Copy/delete/regenerate action handlers, grouped to stay under the component-props budget. */
 export interface ApplicationAnswerActionHandlers {
   readonly onCopy?: (() => void) | undefined;
+  /** "Copy as plain text": the reply without its markdown (issue 4336). `onCopy` copies the markdown. */
+  readonly onCopyText?: (() => void) | undefined;
   readonly onDelete?: (() => void) | undefined;
   readonly onRegenerate?: (() => void) | undefined;
   /** "Fork from here": a new conversation up to and including this answer. */
@@ -63,6 +66,8 @@ export interface ApplicationAnswerActionHandlers {
   readonly onCreateCanvasFromSelection?: ((payload: AnswerCanvasSelection) => void) | undefined;
   /** Opens a text-like artifact-storage attachment from the assistant message in the canvas editor. */
   readonly onOpenFileInCanvas?: ((source: { readonly bucket: string; readonly name: string }) => void) | undefined;
+  /** Opens an agent or pipeline the builder made in this answer in the editor beside the chat (#4106). */
+  readonly onOpenBuilderEntity?: BuilderEntityOpener | undefined;
 }
 
 /** Read-aloud (TTS) props, grouped to stay under the component-props budget. */

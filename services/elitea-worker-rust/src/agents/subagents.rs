@@ -370,6 +370,18 @@ impl WorkerSubAgents {
     }
 }
 
+/// The argument-aware confirmation gate of a sub-agent: the untrusted-act gate
+/// of its sensitive tools, with `ask_user` pausing only when its arguments
+/// decode (#3944). An interactive child serves `ask_user`; an unattended one
+/// does not.
+pub(super) fn child_call_gate(
+    interactive: bool,
+    sensitive_tools: &SensitiveToolCatalog,
+    next: Option<Arc<dyn ToolCallConfirmation>>,
+) -> Option<Arc<dyn ToolCallConfirmation>> {
+    super::internal_tools::ask_user_gate(interactive, sensitive_tools.untrusted_act_gate(next))
+}
+
 /// Whether the named toolset lists the same tools in any context (#1819).
 /// Every toolset this host offers a child is one the parent already bound:
 /// the configured toolkits and the MCP connections (listed once per
@@ -503,15 +515,15 @@ impl SubAgentHost for WorkerSubAgents {
         builder =
             Self::apply_child_steering(self.steering_lease.as_ref(), &child.agent_id, builder);
         if self.interactive {
-            builder = builder.require_tool_confirmation(ASK_USER_TOOL_NAME);
             for tool_name in self.sensitive_tools.tool_names() {
                 builder = builder.require_tool_confirmation(tool_name);
             }
         }
-        if let Some(gate) = self
-            .sensitive_tools
-            .untrusted_act_gate(self.tool_call_confirmation.clone())
-        {
+        if let Some(gate) = child_call_gate(
+            self.interactive,
+            &self.sensitive_tools,
+            self.tool_call_confirmation.clone(),
+        ) {
             builder = builder.tool_call_confirmation(gate);
         }
         builder

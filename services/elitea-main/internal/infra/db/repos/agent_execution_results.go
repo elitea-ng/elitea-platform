@@ -179,10 +179,10 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 	}
 	var outcome outputapp.ProjectionOutcome
 	cancellationWon := false
-	responseMissing := false
+	responseMissing := ""
 	var parked *currentAgentFanoutParked
 	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
-		parked, responseMissing = nil, false
+		parked, responseMissing = nil, ""
 		terminal, err := loadCurrentAgentTerminal(ctx, tx, projectDatabaseID, projection)
 		if err != nil {
 			return err
@@ -257,16 +257,15 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 		}
 		err = persistCurrentAgentTerminal(ctx, tx, projection.Expected, terminal)
 		if errors.Is(err, errAgentResponseUnavailable) {
-			deleted, lookupErr := responseDeleted(ctx, tx, projectID, record.ExecutionID, record.Generation)
-			if lookupErr != nil {
+			var lookupErr error
+			if responseMissing, lookupErr = responseGone(ctx, tx, projectID, record.ExecutionID, record.Generation); lookupErr != nil {
 				return lookupErr
 			}
-			if !deleted {
+			if responseMissing == "" {
 				return err
 			}
 			// Nothing to write and nobody to ask: a pause raises no card.
 			// The condition card the run answered is still consumed.
-			responseMissing = true
 			err = consumeConditionCards(ctx, tx, record.ExecutionID, int64(record.Generation))
 		} else if err == nil {
 			parked = terminal.FanoutParked
@@ -286,8 +285,8 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 	if cancellationWon {
 		return outputapp.ProjectionOutcome{}, outputapp.ErrOutputCancelled
 	}
-	if responseMissing {
-		logResponseMissing(ctx, record.ExecutionID)
+	if responseMissing != "" {
+		logResponseMissing(ctx, record.ExecutionID, responseMissing)
 	}
 	// After commit: a park that found a decision waiting queued one wake.
 	r.signals.wakeQueued(parked != nil && parked.Settlement.WakeQueued)

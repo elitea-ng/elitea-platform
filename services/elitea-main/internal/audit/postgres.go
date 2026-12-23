@@ -299,8 +299,22 @@ func newPostgresRecorder(pool batchSender, logger *slog.Logger, rowsDropped metr
 // audit row that disappears because its request completed would be a trail with
 // a hole in it exactly where the successful requests are.
 func (r *PostgresRecorder) Record(ctx context.Context, event Event) {
+	_ = r.RecordChecked(ctx, event)
+}
+
+// ErrNotRecorded is what RecordChecked answers for a row that was not
+// accepted: the recorder is closed, its queue is full, or it is not composed.
+// The row is counted as dropped, as Record counts it.
+var ErrNotRecorded = errors.New("audit: the row was not accepted by the recorder")
+
+// RecordChecked is Record that says whether this row was accepted into the
+// queue. A caller that must not answer without its row (the administration
+// step runner) asks it; the request path keeps Record, which never fails.
+// Acceptance is the queue's: a row that the database later refuses is counted
+// as dropped like any other.
+func (r *PostgresRecorder) RecordChecked(ctx context.Context, event Event) error {
 	if r == nil {
-		return
+		return ErrNotRecorded
 	}
 	// The identity is taken here, on the caller's goroutine, because the span
 	// lives in the caller's context and the worker never sees it.
@@ -312,13 +326,15 @@ func (r *PostgresRecorder) Record(ctx context.Context, event Event) {
 	if r.closed {
 		r.drop(1, dropReasonClosed)
 		r.reportDrops("audit recorder closed", nil)
-		return
+		return ErrNotRecorded
 	}
 	select {
 	case r.queue <- item{event: &event}:
+		return nil
 	default:
 		r.drop(1, dropReasonQueueFull)
 		r.reportDrops("audit queue full", nil)
+		return ErrNotRecorded
 	}
 }
 

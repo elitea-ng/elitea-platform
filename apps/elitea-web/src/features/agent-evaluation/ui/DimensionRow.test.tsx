@@ -3,8 +3,12 @@
  * importance as tags with delayed tooltips, and ellipsizes a long name. The
  * scale range and polarity stay on the card as tags of their own.
  */
-import { act, fireEvent, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { server } from '@/test/setup';
 
 import { renderWithEvaluationProviders } from '../__tests__/testUtils';
 import { EVAL_ENGINE, EVAL_POLARITY, EVAL_SCALE_TYPE, EVAL_TIER, type EvalDimension } from '../model/types';
@@ -33,11 +37,18 @@ function dimension(overrides: Partial<EvalDimension> = {}): EvalDimension {
 }
 
 function renderRow(row: EvalDimension): void {
-  renderWithEvaluationProviders(<DimensionRow dimension={row} canEdit canDelete onEdit={() => {}} onDelete={() => {}} />);
+  renderWithEvaluationProviders(
+    <DimensionRow dimension={row} canEdit canDelete onEdit={() => {}} onDelete={() => {}} />,
+  );
 }
+
+beforeEach(() => {
+  configureGeneratedClient({ baseUrl: '/api/v2' });
+});
 
 afterEach(() => {
   vi.useRealTimers();
+  resetGeneratedClient();
 });
 
 describe('DimensionRow', () => {
@@ -50,11 +61,31 @@ describe('DimensionRow', () => {
     expect(screen.getByTestId('evaluation-dimension-tag-importance-1')).toHaveTextContent('Weight 2');
   });
 
-  // Issue 4128 (interim): a dimension only the Code engine can score never
-  // scores, and the Library says so on the dimension.
-  it('warns that a Code-only dimension cannot be scored, and says nothing for the others', () => {
+  // Issue 4128: a dimension only the Code engine can score cannot be scored on
+  // a deployment with no code sandbox, and the Library says so on the dimension.
+  it('warns that a Code-only dimension cannot be scored where there is no code sandbox', async () => {
+    server.use(
+      http.get('/api/v2/elitea_core/runtime_capabilities', () =>
+        HttpResponse.json({ worker: 'rust', internal_tools: {}, hidden_toolkit_types: [], code_sandbox_languages: [] }),
+      ),
+    );
     renderRow(dimension({ allowed_engines: [EVAL_ENGINE.code] }));
-    expect(screen.getByTestId('evaluation-dimension-unscorable-1')).toHaveTextContent('cannot run validation code yet');
+    expect(await screen.findByTestId('evaluation-dimension-unscorable-1')).toHaveTextContent('no code sandbox');
+  });
+
+  it('draws no warning for a Code-only dimension where the sandbox serves Python', async () => {
+    server.use(
+      http.get('/api/v2/elitea_core/runtime_capabilities', () =>
+        HttpResponse.json({
+          worker: 'rust',
+          internal_tools: {},
+          hidden_toolkit_types: [],
+          code_sandbox_languages: ['python'],
+        }),
+      ),
+    );
+    renderRow(dimension({ allowed_engines: [EVAL_ENGINE.code] }));
+    await waitFor(() => expect(screen.queryByTestId('evaluation-dimension-unscorable-1')).not.toBeInTheDocument());
   });
 
   it('draws no warning for a dimension a run can score', () => {

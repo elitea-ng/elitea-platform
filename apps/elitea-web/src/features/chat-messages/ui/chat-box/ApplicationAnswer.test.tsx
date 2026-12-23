@@ -467,6 +467,32 @@ describe('ApplicationAnswer TTS highlight gating', () => {
 // `document` canvas, forcing the kind rather than guessing it (the answer
 // action always means "this is prose", unlike the selection-drag affordance
 // which has to infer it from the highlighted text's shape).
+describe('ApplicationAnswer copy choices (issue 4336)', () => {
+  const answer = { id: 'answer-copy-1', role: 'assistant', content: '**Bold** answer' } as ChatMessage;
+
+  it('copies the markdown from the Copy button and the plain text from the more-actions menu', async () => {
+    const user = userEvent.setup();
+    const onCopy = vi.fn();
+    const onCopyText = vi.fn();
+    renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} actions={{ onCopy, onCopyText }} />);
+
+    await user.click(screen.getByRole('button', { name: 'Copy to clipboard' }));
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    expect(onCopyText).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTestId('answer-more-actions'));
+    await user.click(screen.getByTestId('answer-copy-text'));
+    expect(onCopyText).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no plain-text row without its handler', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} actions={{ onCopy: vi.fn(), onDelete: vi.fn() }} />);
+    await user.click(screen.getByTestId('answer-more-actions'));
+    expect(screen.queryByTestId('answer-copy-text')).not.toBeInTheDocument();
+  });
+});
+
 describe('ApplicationAnswer "Open as document" action (issue #879)', () => {
   const answer = {
     id: 'answer-doc-1',
@@ -642,5 +668,23 @@ describe('ApplicationAnswer caption time', () => {
       <ApplicationAnswer answer={answer} messageId={answer.id} status={{ isLoading: false, isStreaming: false }} />,
     );
     expect(screen.queryByTestId('run-brief-card')).toBeNull();
+  });
+
+  // #4091: a pinned or mentioned skill the run applied shows in the reply's steps.
+  it('shows the skills the run applied as steps, and none for a skill the model loaded itself', () => {
+    const answer = {
+      id: 'answer-skills', role: 'assistant', content: 'Hi! Nice to meet you.',
+      responseMetadata: { invoked_skills: [{ skill_id: 7, name: 'first' }, { skill_id: 8, name: 'by-model', loaded_by_model: true }] },
+    } as unknown as ChatMessage;
+    renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} toolActions={[]} />);
+    expect(screen.getByText('Skill applied:')).toBeInTheDocument();
+    expect(screen.getByText('first')).toBeInTheDocument();
+    expect(screen.queryByText('by-model')).toBeNull();
+  });
+
+  it('shows the same step for a reply read back from the stored message', () => {
+    const answer = { id: 'answer-stored', role: 'assistant', content: 'Hi!', invokedSkills: [{ skill_id: 7, name: 'first' }] } as unknown as ChatMessage;
+    renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} toolActions={[]} />);
+    expect(screen.getByText('Skill applied:')).toBeInTheDocument();
   });
 });

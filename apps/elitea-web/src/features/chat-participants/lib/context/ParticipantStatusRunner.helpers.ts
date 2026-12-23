@@ -4,7 +4,7 @@
  * (in that file) calls: `deriveParticipantContext`, `deriveParticipantFlags`,
  * `buildStatusObject`, and their own sub-helpers. No React/hooks here.
  */
-import { ChatParticipantType, PUBLIC_PROJECT_ID } from '../../model/constants';
+import { ChatParticipantType } from '../../model/constants';
 import { isParticipantOKForChat } from '../../lib/helpers';
 import type { ParticipantStatusFlags } from '../../model/types';
 
@@ -45,11 +45,12 @@ export function deriveParticipantContext(
   entityName: ChatParticipantType | undefined,
   entityMeta: Record<string, unknown> | undefined,
   entitySettings: Record<string, unknown> | undefined,
+  publicProjectId: string,
 ): { entityName: ChatParticipantType | undefined; isToolkitP: boolean; isPubP: boolean; es: Record<string, unknown> } {
   return {
     entityName,
     isToolkitP: entityName === ChatParticipantType.Toolkits,
-    isPubP: asComparableString(entityMeta?.project_id) === PUBLIC_PROJECT_ID,
+    isPubP: publicProjectId !== '' && asComparableString(entityMeta?.project_id) === publicProjectId,
     es: entitySettings ?? {},
   };
 }

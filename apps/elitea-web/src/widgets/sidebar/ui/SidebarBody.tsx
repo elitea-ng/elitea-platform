@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo } from 'react';
 
-import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 
 import AddIcon from '@mui/icons-material/Add';
 import Box from '@mui/material/Box';
@@ -10,11 +10,13 @@ import type { Theme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 
 import type { Project } from '@/entities/project';
+import { useSectionPathname } from '@/shared/lib/chatAddress';
 import { t } from '@/shared/i18n';
 import { NAV_ICONS, NavRows, useStartChat } from '@/widgets/chat-rail';
 
-import { computeIsSelectedProjectPublic, navSections, selectedNavItem, visibleNavSections, type NavItem } from '../lib/navSections';
+import { navSections, selectedNavItem, visibleNavSections, type NavItem } from '../lib/navSections';
 import { useCreateGate } from '../model/useCreateGate';
+import { useIsSelectedProjectPublic } from '../model/useIsSelectedProjectPublic';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { SidebarChats } from './SidebarChats';
 import { SidebarAccount, SidebarFooterBar } from './SidebarFooter';
@@ -34,9 +36,10 @@ export interface SidebarBodyProps {
 
 /** The rows the rail shows: every item the person may open (SHELL-010, Skills off in the public project). */
 function useNavItems(permissions: ReadonlySet<string>, projectId: string | undefined): readonly NavItem[] {
+  const isSelectedProjectPublic = useIsSelectedProjectPublic(projectId);
   return useMemo(
-    () => visibleNavSections(navSections(), permissions, { isSelectedProjectPublic: computeIsSelectedProjectPublic(projectId) }).flatMap((section) => section.items),
-    [permissions, projectId],
+    () => visibleNavSections(navSections(), permissions, { isSelectedProjectPublic }).flatMap((section) => section.items),
+    [permissions, isSelectedProjectPublic],
   );
 }
 
@@ -56,7 +59,7 @@ function useNavItems(permissions: ReadonlySet<string>, projectId: string | undef
  * intercepts each one (an unsaved editor asks first).
  */
 export function SidebarBody({ collapsed, onToggleCollapsed, permissions, projects, selectedProjectId, onSelectProject, onToggleAssistant }: SidebarBodyProps): ReactNode {
-  const pathname = useRouterState({ select: (routerState) => routerState.location.pathname });
+  const pathname = useSectionPathname();
   const items = useNavItems(permissions, selectedProjectId);
   const mayCreate = useCreateGate(permissions, selectedProjectId);
   const hasCredentials = items.some((item) => item.value === 'credentials');

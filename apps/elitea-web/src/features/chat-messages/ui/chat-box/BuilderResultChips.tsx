@@ -14,8 +14,7 @@
  * link: transcripts also render outside the app router (shared chats, the
  * playback view), as `DelegationNotices` does. Names are untrusted text.
  */
-import type { ReactNode } from 'react';
-import { useMemo } from 'react';
+import { useMemo, type MouseEvent, type ReactNode } from 'react';
 
 import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined';
 import Box from '@mui/material/Box';
@@ -28,11 +27,13 @@ import { t } from '@/shared/i18n';
 import { normalizeBasename } from '@/shared/lib/basename';
 import { ToolActionStatus } from '@/shared/lib/chat';
 
-import { builderActions, builderEntityOf, builderEntityPath, type BuilderEntity, type BuilderToolAction } from '../../lib/builderResult';
+import { builderActions, builderEntityOf, builderEntityPath, type BuilderEntity, type BuilderEntityOpener, type BuilderToolAction } from '../../lib/builderResult';
 import { useTraceStepDetail } from '../../model/traceStepDetail';
 
 export interface BuilderResultChipsProps {
   readonly toolActions: readonly (BuilderToolAction & { readonly traceStepId?: number; readonly traceMessageGroupId?: number })[] | undefined;
+  /** Opens an agent or pipeline in the editor beside the chat. Without it (a shared chat, the playback view), the chip is a plain link. */
+  readonly onOpenEntity?: BuilderEntityOpener | undefined;
 }
 
 const chipSx: SxProps<Theme> = (theme) => ({
@@ -84,24 +85,39 @@ function latestPerEntity(actions: readonly ChipAction[]): readonly ChipAction[] 
   });
 }
 
-export function BuilderResultChips({ toolActions }: BuilderResultChipsProps): ReactNode {
+export function BuilderResultChips({ toolActions, onOpenEntity }: BuilderResultChipsProps): ReactNode {
   const actions = useMemo(() => latestPerEntity(builderActions(toolActions, ToolActionStatus.complete)), [toolActions]);
   if (actions.length === 0) return null;
   return (
     <>
       {actions.map((action, index) => (
-        <BuilderResultChip key={typeof action.id === 'string' ? action.id : index} action={action} />
+        <BuilderResultChip key={typeof action.id === 'string' ? action.id : index} action={action} onOpenEntity={onOpenEntity} />
       ))}
     </>
   );
 }
 
-function BuilderResultChip({ action }: { readonly action: ChipAction }): ReactNode {
+/** A plain click opens the editor beside the chat; a modified click (new tab) and a refused open keep the link. */
+function openHandler(entity: BuilderEntity, href: string, onOpenEntity: BuilderEntityOpener | undefined): ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined {
+  if (onOpenEntity === undefined || entity.type === 'skill') return undefined;
+  return (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void onOpenEntity(entity)
+      .catch(() => false)
+      .then((opened) => {
+        if (!opened) window.location.assign(href);
+      });
+  };
+}
+
+function BuilderResultChip({ action, onOpenEntity }: { readonly action: ChipAction; readonly onOpenEntity: BuilderEntityOpener | undefined }): ReactNode {
   const needsFetch = !action.toolOutputs && !action.content && action.traceStepId !== undefined;
   const fetched = useTraceStepDetail(action, needsFetch);
   const entity = builderEntityOf(fetched?.output ?? action.toolOutputs ?? action.content);
   if (entity === undefined) return null;
   const verb = verbLabel(entity);
+  const href = `${appBase()}${builderEntityPath(entity)}`;
   const name = entity.name === '' ? `#${String(entity.id)}` : entity.name;
   return (
     <Box sx={chipSx} data-testid={`builder-result-chip-${entity.type}-${String(entity.id)}`}>
@@ -109,7 +125,7 @@ function BuilderResultChip({ action }: { readonly action: ChipAction }): ReactNo
       <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
         {verb === '' ? typeLabel(entity) : `${typeLabel(entity)} ${verb}`}
       </Typography>
-      <Link href={`${appBase()}${builderEntityPath(entity)}`} variant="bodyMedium" data-testid="builder-result-link">
+      <Link href={href} onClick={openHandler(entity, href, onOpenEntity)} variant="bodyMedium" data-testid="builder-result-link">
         {name}
       </Link>
     </Box>

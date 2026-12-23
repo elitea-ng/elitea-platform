@@ -81,7 +81,7 @@ where
             otel.name = %name,
             otel.kind = "client",
             rpc.method = %name,
-            rpc.response.status_code = tracing::field::Empty,
+            rpc.status_code = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
         );
         // The client span's context; when the span is not exported (no

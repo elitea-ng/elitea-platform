@@ -20,7 +20,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
-import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteConversation } from '../../fixtures/api';
+import { AUTOTEST_PREFIX, createConversation, deleteConversation } from '../../fixtures/api';
+import { chatIds, chatPath } from '../../fixtures/chatAddress';
 
 const USER_ID = '00000000-0000-4000-8000-000000002161';
 const ANSWER_ID = '00000000-0000-4000-8000-000000002162';
@@ -70,7 +71,7 @@ function transcript(conversationId: string, notices: unknown[], streaming: boole
 }
 
 async function serve(page: Page, conversationId: string, notices: unknown[], streaming: boolean, events = ''): Promise<void> {
-  await page.route(new RegExp(`/elitea_core/messages/prompt_lib/${DEFAULT_PROJECT_ID}/${conversationId}\\b`), (route) =>
+  await page.route(chatPath(await chatIds(page.request, conversationId), 'messages'), (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(transcript(conversationId, notices, streaming)) }),
   );
   await page.route(/\/elitea_core\/message_traces\/prompt_lib\//, (route) =>

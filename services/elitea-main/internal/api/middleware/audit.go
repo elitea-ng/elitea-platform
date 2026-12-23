@@ -104,6 +104,7 @@ package middleware
 // at all.
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -271,6 +272,12 @@ func Audit(recorder audit.Recorder) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
+			// An in-process read of the administration MCP endpoint: its step
+			// runner writes the one row of the call, from the slot it made.
+			if _, inProcess := auth.InProcessPrincipal(r.Context()); inProcess {
+				next.ServeHTTP(w, r)
+				return
+			}
 
 			ctx, slot := audit.ContextWithAnnotationSlot(r.Context())
 			request := r.WithContext(ctx)
@@ -376,68 +383,78 @@ func buildEvent(r *http.Request, status int, elapsed time.Duration, slot *audit.
 	applyTraceIdentity(r, &event)
 
 	if annotation, present := slot.Read(); present {
-		if annotation.EventType != "" {
-			event.EventType = annotation.EventType
-		}
-		if annotation.Action != "" {
-			event.Action = annotation.Action
-		}
-		event.EntityType = annotation.EntityType
-		event.EntityID = annotation.EntityID
-		event.EntityName = annotation.EntityName
-		if annotation.ProjectID != nil {
-			event.ProjectID = annotation.ProjectID
-		}
-		// A non-user actor (a SCIM client) fills actor_label only when no
-		// user principal named the row. A user id is never replaced by a
-		// label.
-		if annotation.Actor != "" && event.UserID == nil && event.ActorLabel == "" {
-			event.ActorLabel = annotation.Actor
-			if !hasUser {
-				event.CredentialKind = annotation.ActorCredentialKind
-			}
-		}
-		// Only a write that happened: a refused or failed request changed
-		// nothing in the project, so it is no central override.
-		event.CentralOverride = annotation.CentralOverride && status < http.StatusBadRequest
-		event.ReasonCode = annotation.ReasonCode
-		event.Reason = annotation.Reason
-		event.ReasonMissing = annotation.ReasonMissing
-		// An action the action table flags, done under an elevation
-		// (ADR-0059 R2.8a): kept on every status, since a flagged attempt
-		// that failed is still the review's.
-		event.ElevationFlagged = annotation.ElevationFlagged
+		ApplyAnnotation(&event, annotation, status, hasUser)
 	}
-	applyRoleUse(r, slot, user, hasUser, &event)
+	ApplyRoleUse(r.Context(), slot, user, hasUser, &event)
 	return event
 }
 
-// applyRoleUse fills the role-use fields of an ADMINISTRATION-MODE row
+// ApplyAnnotation writes what a handler annotated onto the audit row of its
+// request. The audit middleware calls it for a REST request, and the
+// administration step runner (internal/agenticadmin/steprunner) for a tool
+// step, so a step's row is built from its slot exactly as the route's is.
+// status is the HTTP status of the answer; hasUser says whether the request
+// carried a user principal.
+func ApplyAnnotation(event *audit.Event, annotation audit.Annotation, status int, hasUser bool) {
+	if annotation.EventType != "" {
+		event.EventType = annotation.EventType
+	}
+	if annotation.Action != "" {
+		event.Action = annotation.Action
+	}
+	event.EntityType = annotation.EntityType
+	event.EntityID = annotation.EntityID
+	event.EntityName = annotation.EntityName
+	if annotation.ProjectID != nil {
+		event.ProjectID = annotation.ProjectID
+	}
+	// A non-user actor (a SCIM client) fills actor_label only when no
+	// user principal named the row. A user id is never replaced by a
+	// label.
+	if annotation.Actor != "" && event.UserID == nil && event.ActorLabel == "" {
+		event.ActorLabel = annotation.Actor
+		if !hasUser {
+			event.CredentialKind = annotation.ActorCredentialKind
+		}
+	}
+	// Only a write that happened: a refused or failed request changed
+	// nothing in the project, so it is no central override.
+	event.CentralOverride = annotation.CentralOverride && status < http.StatusBadRequest
+	event.ReasonCode = annotation.ReasonCode
+	event.Reason = annotation.Reason
+	event.ReasonMissing = annotation.ReasonMissing
+	// An action the action table flags, done under an elevation
+	// (ADR-0059 R2.8a): kept on every status, since a flagged attempt
+	// that failed is still the review's.
+	event.ElevationFlagged = annotation.ElevationFlagged
+}
+
+// ApplyRoleUse fills the role-use fields of an ADMINISTRATION-MODE row
 // (ADR-0059 decision 8, story R1.4a): a request during which the permission
 // resolver answered the administration mode for the caller, at a route gate
 // or in a handler. The resolver recorded the caller's standing roles on the
 // slot, from the query it already ran, so this adds no query. A request that
 // never resolved the administration mode keeps NULL in every field.
-func applyRoleUse(r *http.Request, slot *audit.AnnotationSlot, user auth.User, hasUser bool, event *audit.Event) {
+func ApplyRoleUse(ctx context.Context, slot *audit.AnnotationSlot, user auth.User, hasUser bool, event *audit.Event) {
 	administration, resolved := slot.Administration()
 	if !resolved {
 		return
 	}
 	event.ActingRoles = administration.ActingRoles
 	if hasUser {
-		event.CredentialKind = credentialKindColumn(user.CredentialKind)
+		event.CredentialKind = CredentialKindColumn(user.CredentialKind)
 	}
 	event.ElevationID = slot.ElevationID()
 	if event.ElevationID == "" {
-		event.ElevationID = audit.ElevationIDFromContext(r.Context())
+		event.ElevationID = audit.ElevationIDFromContext(ctx)
 	}
 }
 
-// credentialKindColumn maps the credential kind of a principal to its
+// CredentialKindColumn maps the credential kind of a principal to its
 // credential_kind value. The zero kind, and any kind not in the credentials
 // table of ADR-0059 decision 7, answers "" (NULL): never a guess. `scim` is
 // not a principal kind; the SCIM routes annotate it (ActorCredentialKind).
-func credentialKindColumn(kind auth.CredentialKind) string {
+func CredentialKindColumn(kind auth.CredentialKind) string {
 	switch kind {
 	case auth.CredentialKindSession:
 		return audit.CredentialKindSession

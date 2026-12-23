@@ -1,5 +1,7 @@
 import { useRouterState } from '@tanstack/react-router';
 
+import { useSectionPathname } from '@/shared/lib/chatAddress';
+
 /**
  * Ported from `apps/elitea-ui/src/hooks/useIsFromSpecificPageHooks.jsx`'s
  * `useIsFromPipelineDetail`/`useIsFrom` — consumed by this unit's own
@@ -47,6 +49,6 @@ export function pathnameStartsWith(pathname: string, prefix: string): boolean {
 }
 
 export function useIsFromChat(): boolean {
-  const pathname = useRouterState({ select: (routerState) => routerState.location.pathname });
+  const pathname = useSectionPathname();
   return pathnameStartsWith(pathname, '/chat');
 }

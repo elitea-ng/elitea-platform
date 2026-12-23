@@ -12,16 +12,16 @@
  */
 import { Text } from "@earendil-works/pi-tui";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ApiError, errorText } from "./api.ts";
-import { createConversation, describeOutcome, newQuestionId, sendQuestion, webLink, type ConversationRef } from "./ask.ts";
+import { ApiError, errorText } from "./core/api.ts";
+import { createConversation, describeOutcome, newQuestionId, sendQuestion, webLink, type ConversationRef } from "./core/ask.ts";
 import { conversationWith } from "./chats.ts";
 import { openCards, type DialogQueue, makeDecide } from "./decide.ts";
-import { asRecord, pauseKey, type Pause } from "./pause.ts";
-import { Poller } from "./poller.ts";
-import { safeLine, safeText } from "./safe-text.ts";
+import { asRecord, pauseKey, type Pause } from "./core/pause.ts";
+import { Poller } from "./core/poller.ts";
+import { safeLine, safeText } from "./core/safe-text.ts";
 import type { EliteaSession } from "./tools.ts";
-import { readAnswer, type AnswerState, type TurnRef } from "./transcript.ts";
-import { followTurn, type Deps, type TurnOutcome } from "./turn.ts";
+import { readAnswer, type AnswerState, type TurnRef } from "./core/transcript.ts";
+import { followTurn, type Deps, type TurnOutcome } from "./core/turn.ts";
 
 const ENTRY = "elitea-run";
 /** Runs that Pi follows at the same time. */

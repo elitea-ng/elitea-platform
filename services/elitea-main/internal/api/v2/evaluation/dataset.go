@@ -169,9 +169,11 @@ type DatasetCase struct {
 	// Excluded keeps the case in the dataset but out of every NEW run. The
 	// run start freezes the active case ids into the snapshot, so a toggle
 	// after a run starts does not change that run.
-	Excluded  bool   `json:"excluded"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	Excluded bool `json:"excluded"`
+	// ExpectedPath is the case's tool path rules (issue 4135), or nil for none.
+	ExpectedPath *ExpectedPath `json:"expected_path"`
+	CreatedAt    string        `json:"created_at"`
+	UpdatedAt    string        `json:"updated_at"`
 }
 
 // DatasetWriteInput is the create/update body.
@@ -216,6 +218,34 @@ type CaseWriteInput struct {
 	// Excluded is a pointer so that an absent key keeps the stored flag. A
 	// text edit that omitted it must not include an excluded case again.
 	Excluded *bool `json:"excluded,omitempty"`
+	// ExpectedPath is the case's tool path rules. Absent keeps the stored
+	// rules (an edit of the text, or Enhance with AI, must not drop them);
+	// `null` removes them.
+	ExpectedPath PathField `json:"expected_path"`
+}
+
+// PathField tells an absent `expected_path` from a null one: absent keeps what
+// is stored, null clears it.
+type PathField struct {
+	Set   bool
+	Value *ExpectedPath
+}
+
+// UnmarshalJSON records that the key was present.
+func (f *PathField) UnmarshalJSON(raw []byte) error {
+	f.Set = true
+	if string(bytes.TrimSpace(raw)) == "null" {
+		f.Value = nil
+		return nil
+	}
+	var value ExpectedPath
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&value); err != nil {
+		return fmt.Errorf("expected_path: %w", err)
+	}
+	f.Value = &value
+	return nil
 }
 
 // Normalize trims the input and replaces a nil variable map with an empty one.
@@ -233,6 +263,13 @@ func (input *CaseWriteInput) Normalize() {
 	if input.ExpectedOutput != nil {
 		trimmed := strings.TrimSpace(*input.ExpectedOutput)
 		input.ExpectedOutput = &trimmed
+	}
+	if input.ExpectedPath.Value != nil {
+		input.ExpectedPath.Value.Normalize()
+		if input.ExpectedPath.Value.IsEmpty() {
+			// Rules with nothing in them are no rules.
+			input.ExpectedPath.Value = nil
+		}
 	}
 }
 
@@ -264,7 +301,7 @@ func (input CaseWriteInput) Validate() error {
 	if size > MaxCaseVariablesBytes {
 		return apierr.BadRequest(fmt.Sprintf("variables must be at most %d bytes as JSON", MaxCaseVariablesBytes))
 	}
-	return nil
+	return input.ExpectedPath.Value.Validate()
 }
 
 // encodedVariablesSize is the length of the variables' compact JSON encoding

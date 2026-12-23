@@ -17,6 +17,7 @@ import { artifactGridTemplate, visibleArtifactColumns, type ArtifactSortField } 
 import type { ArtifactListItem } from '../model/types';
 import { ArtifactGridHeader } from './ArtifactGridHeader';
 import { ArtifactGridRow } from './ArtifactGridRow';
+import { ArtifactNoMatchRow } from './ArtifactNoMatchRow';
 import { ArtifactPagination } from './ArtifactPagination';
 import { ArtifactTableEmpty } from './ArtifactTableEmpty';
 import { ArtifactTableToolbar } from './ArtifactTableToolbar';
@@ -176,7 +177,7 @@ export function ArtifactTable(props: ArtifactTableProps): ReactNode {
       )}
       {props.loading ? (
         <Typography sx={messageSx}>{t('artifacts.table.loading', 'Loading files…')}</Typography>
-      ) : visibleItems.length === 0 ? (
+      ) : levelItems.length === 0 ? (
         <ArtifactTableEmpty onUpload={() => inputRef.current?.click()} />
       ) : (
         <>
@@ -203,6 +204,7 @@ export function ArtifactTable(props: ArtifactTableProps): ReactNode {
               component="tbody"
               sx={bodySx}
             >
+              {visibleItems.length === 0 && <ArtifactNoMatchRow />}
               {paginated.map((item) => (
                 <ArtifactGridRow
                   key={item.id}
@@ -221,16 +223,18 @@ export function ArtifactTable(props: ArtifactTableProps): ReactNode {
               ))}
             </Box>
           </Box>
-          <ArtifactPagination
-            total={visibleItems.length}
-            page={page}
-            pageSize={pageSize}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(0);
-            }}
-          />
+          {visibleItems.length > 0 && (
+            <ArtifactPagination
+              total={visibleItems.length}
+              page={page}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(0);
+              }}
+            />
+          )}
         </>
       )}
     </Box>

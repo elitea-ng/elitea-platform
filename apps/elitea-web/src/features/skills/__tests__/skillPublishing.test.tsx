@@ -6,7 +6,7 @@
  * one that looks live and publishes nothing (or publishes the wrong version),
  * and both render identically to a working one.
  */
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -354,5 +354,122 @@ describe('PublishSkillModal', () => {
     await user.click(await screen.findByLabelText('Category'));
     expect(await screen.findByRole('option', { name: 'Security' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Development' })).toBeInTheDocument();
+  });
+
+  // #4392 follow-up: a role with publish but no icon permission must not be told advice it cannot follow.
+  it.each([
+    ['without the icon permission', new Set([PERMISSIONS.skills.publish]), true],
+    ['with the icon permission', new Set([PERMISSIONS.skills.publish, PERMISSIONS.skills.updateIcon]), false],
+  ])('a missing icon, %s: says who can set it only when the caller cannot', async (_label, permissions, noted) => {
+    const user = userEvent.setup();
+    server.use(
+      http.post(
+        `${BASE}/elitea_core/publish_skill_validate/prompt_lib/:projectId/:skillId/:versionId`,
+        () =>
+          HttpResponse.json(
+            {
+              status: 'FAIL',
+              critical_issues: [{ field: 'icon', issue: 'No custom icon set', fix: 'Add a custom icon before publishing' }],
+              warnings: [],
+              recommendations: [],
+              summary: 'Skill has 1 critical issue(s) that must be fixed before publishing.',
+              ai_validation_available: false,
+            },
+            { status: 422 },
+          ),
+      ),
+    );
+    function Harness() {
+      const state = useSkillPublishing(PROJECT, draftTarget, permissions);
+      return (
+        <>
+          <button type="button" onClick={state.open}>open</button>
+          <PublishSkillModal state={state} />
+        </>
+      );
+    }
+    renderWithProviders(<Harness />);
+    await user.click(screen.getByRole('button', { name: 'open' }));
+    await user.type(screen.getByLabelText('Published version name'), 'v1.0-first');
+    await user.click(await screen.findByLabelText('Category'));
+    await user.click(await screen.findByRole('option', { name: 'Security' }));
+    await user.click(screen.getByTestId('publish-terms-agree'));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText(/No custom icon set/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
+    if (noted) {
+      expect(screen.getByTestId('skill-publish-icon-no-permission')).toHaveTextContent('Your role cannot set a skill icon');
+    } else {
+      expect(screen.queryByTestId('skill-publish-icon-no-permission')).not.toBeInTheDocument();
+    }
+  });
+
+  // #4375: the dialog shows the Publishing Terms, and Continue waits for name, category and the box.
+  function terms() {
+    function Harness() {
+      const state = useSkillPublishing(PROJECT, draftTarget, publishPermissions);
+      return (
+        <>
+          <button type="button" onClick={state.open}>open</button>
+          <PublishSkillModal state={state} />
+        </>
+      );
+    }
+    return renderWithProviders(<Harness />);
+  }
+
+  it('shows the terms as headings and lists, with the Marketplace named', async () => {
+    const user = userEvent.setup();
+    terms();
+    await user.click(screen.getByRole('button', { name: 'open' }));
+
+    const region = screen.getByRole('region', { name: 'Publishing Terms' });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(within(region).getAllByRole('heading').map((h) => h.textContent)).toEqual([
+      '1. What is published',
+      '2. Before you publish',
+      '3. After you publish',
+    ]);
+    expect(within(region).getAllByRole('list')).toHaveLength(3);
+    expect(region).toHaveTextContent('Package files are not published.');
+    expect(region).toHaveTextContent('Everyone who can open the Marketplace can see and use this skill.');
+    expect(region).not.toHaveTextContent(/catalog/i);
+    expect(screen.getByRole('checkbox', { name: 'I agree with the Publishing Terms.' })).not.toBeChecked();
+  });
+
+  it('keeps Continue off, and says why, until name, category and the box are set', async () => {
+    const user = userEvent.setup();
+    terms();
+    await user.click(screen.getByRole('button', { name: 'open' }));
+    const continueButton = screen.getByRole('button', { name: 'Continue' });
+    const reason = 'Continue is available once you have entered a version name, chosen a category and agreed with the Publishing Terms.';
+
+    expect(continueButton).toBeDisabled();
+    expect(screen.getByTestId('skill-publish-continue-reason')).toHaveTextContent(reason);
+
+    await user.type(screen.getByLabelText('Published version name'), 'v1.0-first');
+    await user.click(screen.getByTestId('publish-terms-agree'));
+    expect(continueButton).toBeDisabled();
+
+    await user.click(await screen.findByLabelText('Category'));
+    await user.click(await screen.findByRole('option', { name: 'Security' }));
+    expect(continueButton).toBeEnabled();
+    expect(screen.queryByTestId('skill-publish-continue-reason')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('publish-terms-agree'));
+    expect(continueButton).toBeDisabled();
+  });
+
+  it('asks for the box again when the dialog is reopened', async () => {
+    const user = userEvent.setup();
+    terms();
+    await user.click(screen.getByRole('button', { name: 'open' }));
+    await user.click(screen.getByTestId('publish-terms-agree'));
+    expect(screen.getByRole('checkbox', { name: 'I agree with the Publishing Terms.' })).toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('button', { name: 'open' }));
+    expect(screen.getByRole('checkbox', { name: 'I agree with the Publishing Terms.' })).not.toBeChecked();
   });
 });

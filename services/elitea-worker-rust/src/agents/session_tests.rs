@@ -1296,6 +1296,206 @@ async fn ask_user_pauses_and_resumes_as_the_original_correlated_tool_result() {
     );
 }
 
+/// A model's `ask_user` call whose arguments cannot decode: the one key is not
+/// `questions`.
+fn invalid_ask_user_call_response(call_id: &str) -> LlmResponse {
+    LlmResponse {
+        content: Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: ASK_USER_TOOL_NAME.to_owned(),
+                args: json!({"question": "SECRET-MODEL-TEXT: which environment?"}),
+                id: Some(call_id.to_owned()),
+                thought_signature: None,
+            }],
+        }),
+        finish_reason: Some(FinishReason::Stop),
+        turn_complete: true,
+        ..LlmResponse::default()
+    }
+}
+
+fn ask_user_plan(steps_limit: Option<u32>) -> (OrdinaryNativeAgentPlan, InternalToolCatalog) {
+    let mut request = ordinary_request(AgentExecutionKind::Adhoc);
+    request.payload.internal_tools = vec![ASK_USER_TOOL_NAME.to_owned()];
+    request.payload.steps_limit = steps_limit;
+    let profile = OrdinaryNoToolProfile::validate(&request).expect("ask_user profile");
+    let plan = OrdinaryNativeAgentPlan::from_authorized(
+        &request,
+        &profile,
+        &AuthorizedNativeCommandBinding::fixture(),
+        &request.payload.input_attachments,
+    )
+    .expect("ask_user native plan");
+    let catalog =
+        InternalToolCatalog::from_names(&request.payload.internal_tools).expect("ask_user catalog");
+    (plan, catalog)
+}
+
+/// #3944: arguments that do not decode no longer end the turn as INTERNAL. The
+/// model gets a tool error that names the expected arguments, echoes nothing
+/// it sent, and the turn goes on without a pause.
+#[tokio::test]
+async fn an_invalid_ask_user_call_returns_a_tool_error_the_model_can_retry() {
+    let (plan, internal_tools) = ask_user_plan(None);
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let model_calls = Arc::new(AtomicUsize::new(0));
+    let model = FixtureBoundModel {
+        model: Arc::new(RequestCapturingLlm {
+            inner: Arc::new(SequencedLlm {
+                responses: Mutex::new(VecDeque::from([
+                    invalid_ask_user_call_response("ask-bad-1"),
+                    LlmResponse::new(
+                        Content::new("model").with_text("Carrying on without asking."),
+                    ),
+                ])),
+                calls: Arc::clone(&model_calls),
+            }),
+            requests: Arc::clone(&requests),
+        }),
+        completed: "Carrying on without asking.".to_owned(),
+    };
+    let runtime = OrdinaryRuntimeBindings::new(
+        internal_tools.toolsets(None),
+        SensitiveToolCatalog::default(),
+        DelegatedAuthorizationCatalog::default(),
+        ApplicationRuntimeProjection::default(),
+    )
+    .with_internal_tools(internal_tools);
+    let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
+    let mut assembled = assemble_ordinary_native_with_sessions_and_runtime_catalogs(
+        model,
+        plan,
+        runtime,
+        NativeToolExecutionMode::Sequential,
+        sessions,
+    )
+    .await
+    .expect("ask_user assembly");
+    assembled
+        .project_start(Utc::now())
+        .expect("ask_user projected start");
+    let (mut run, mut projector, completion) = assembled.start().expect("ask_user start");
+    while let Some(event) = run
+        .next_event()
+        .await
+        .expect("a malformed ask_user call must not fail the turn")
+    {
+        for projected in projector.project(&event).expect("ask_user projection") {
+            let value: Value = serde_json::from_slice(
+                &encode_current_node_event_json(&projected).expect("ask_user browser event"),
+            )
+            .expect("ask_user event JSON");
+            assert_ne!(
+                value["type"], "agent_hitl_interrupt",
+                "no card for a bad call"
+            );
+        }
+    }
+    completion.select().await.expect("the turn completes");
+    assert_eq!(model_calls.load(Ordering::SeqCst), 2);
+    let requests = requests.lock().expect("provider requests");
+    let [_, retry] = requests.as_slice() else {
+        panic!("one call request and one retry request expected");
+    };
+    let error = retry
+        .contents
+        .iter()
+        .flat_map(|content| &content.parts)
+        .find_map(|part| match part {
+            Part::FunctionResponse {
+                function_response,
+                id: Some(id),
+                ..
+            } if id == "ask-bad-1" && function_response.name == ASK_USER_TOOL_NAME => {
+                function_response.response["error"]
+                    .as_str()
+                    .map(str::to_owned)
+            }
+            _ => None,
+        })
+        .expect("the model must receive an ask_user tool error");
+    assert!(
+        error.contains("\"questions\""),
+        "names the expected arguments: {error}"
+    );
+    assert!(
+        !error.contains("SECRET-MODEL-TEXT"),
+        "echoes nothing the model sent: {error}"
+    );
+}
+
+/// #3944: a model that always sends bad arguments still ends, at the turn's own
+/// step limit, with that reason and not as INTERNAL.
+#[tokio::test]
+async fn a_model_that_always_sends_bad_ask_user_arguments_ends_at_the_step_limit() {
+    let (plan, internal_tools) = ask_user_plan(Some(2));
+    let model_calls = Arc::new(AtomicUsize::new(0));
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let model = NoTextBoundModel {
+        model: Arc::new(RequestCapturingLlm {
+            inner: Arc::new(SequencedLlm {
+                responses: Mutex::new(VecDeque::from([
+                    invalid_ask_user_call_response("ask-bad-1"),
+                    invalid_ask_user_call_response("ask-bad-2"),
+                    invalid_ask_user_call_response("ask-bad-3"),
+                ])),
+                calls: Arc::clone(&model_calls),
+            }),
+            requests: Arc::clone(&requests),
+        }),
+    };
+    let runtime = OrdinaryRuntimeBindings::new(
+        internal_tools.toolsets(None),
+        SensitiveToolCatalog::default(),
+        DelegatedAuthorizationCatalog::default(),
+        ApplicationRuntimeProjection::default(),
+    )
+    .with_internal_tools(internal_tools);
+    let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
+    let mut assembled = assemble_ordinary_native_with_sessions_and_runtime_catalogs(
+        model,
+        plan,
+        runtime,
+        NativeToolExecutionMode::Sequential,
+        sessions,
+    )
+    .await
+    .expect("ask_user assembly");
+    assembled
+        .project_start(Utc::now())
+        .expect("ask_user projected start");
+    let (mut run, mut projector, _completion) = assembled.start().expect("ask_user start");
+    let error = loop {
+        match run.next_event().await {
+            Ok(Some(event)) => {
+                projector.project(&event).expect("projected event");
+            }
+            Ok(None) => panic!("the run must stop at its step limit"),
+            Err(error) => break error,
+        }
+    };
+    assert!(
+        error.step_limit_reached(),
+        "the bounded reason is the step limit"
+    );
+    assert!(model_calls.load(Ordering::SeqCst) <= 3);
+    // The second request carries the tool error of the first bad call.
+    let requests = requests.lock().expect("provider requests");
+    assert!(
+        requests.get(1).is_some_and(|request| request
+            .contents
+            .iter()
+            .flat_map(|content| &content.parts)
+            .any(|part| matches!(
+                part,
+                Part::FunctionResponse { function_response, id: Some(id), .. }
+                    if id == "ask-bad-1" && function_response.response["error"].is_string()
+            ))),
+        "the model must be told what was wrong before the limit"
+    );
+}
+
 /// #866: an agent configured with an internal tool this runtime does not
 /// implement gets a visible notice IN THE SESSION, not only the
 /// `agent_internal_tool_skipped` log line `InternalToolCatalog::from_values`
@@ -3410,6 +3610,107 @@ async fn project_streamed_run<C: NativeAgentCompletionSelector>(
         .and_then(|value| value["content"].as_str().map(ToOwned::to_owned))
         .expect("full message");
     (streamed, steps, full)
+}
+
+/// Answers with `inner` after `wait`, as a provider that is slow to its first
+/// token does: the response opens at once and stays silent.
+struct SlowFirstTokenLlm {
+    inner: Arc<dyn Llm>,
+    wait: Duration,
+}
+
+#[async_trait]
+impl Llm for SlowFirstTokenLlm {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    async fn generate_content(
+        &self,
+        request: LlmRequest,
+        stream: bool,
+    ) -> adk_rust::Result<LlmResponseStream> {
+        use adk_rust::futures::StreamExt as _;
+        let responses = self.inner.generate_content(request, stream).await?;
+        let wait = self.wait;
+        Ok(Box::pin(
+            adk_rust::futures::stream::once(async move {
+                tokio::time::sleep(wait).await;
+                responses
+            })
+            .flatten(),
+        ))
+    }
+}
+
+/// #4149: a model step lasts from its request to the end of its answer, so
+/// the wait for the first token counts, and an answer that arrives in one
+/// piece does not read 0 ms. The step in the chat says the same time.
+#[tokio::test]
+async fn a_model_step_starts_when_its_request_is_sent() {
+    const WAIT: Duration = Duration::from_millis(150);
+    let streamed: Arc<dyn Llm> = Arc::new(WordStreamLlm {
+        words: STREAMED_WORDS,
+    });
+    let in_one_piece = bound_model(STREAMED_ANSWER).model;
+    for (shape, inner) in [("streamed", streamed), ("in one piece", in_one_piece)] {
+        let request = ordinary_request(AgentExecutionKind::Application);
+        let profile = OrdinaryNoToolProfile::validate(&request).expect("ordinary profile");
+        let plan = OrdinaryNativeAgentPlan::from_authorized(
+            &request,
+            &profile,
+            &AuthorizedNativeCommandBinding::fixture(),
+            &request.payload.input_attachments,
+        )
+        .expect("native plan");
+        let mut assembled = assemble_ordinary_native_with_sessions(
+            FixtureBoundModel {
+                model: Arc::new(SlowFirstTokenLlm { inner, wait: WAIT }),
+                completed: STREAMED_ANSWER.to_owned(),
+            },
+            plan,
+            Vec::new(),
+            SensitiveToolCatalog::default(),
+            Arc::new(InMemorySessionService::new()),
+        )
+        .await
+        .expect("assembly");
+        assembled
+            .project_start(Utc::now())
+            .expect("projected start");
+        let (mut native, mut projector, _completion) = assembled.start().expect("native start");
+        let recorder = crate::protocol::run_steps::RunStepRecorder::new("execution-1");
+        projector.attach_run_steps(Arc::clone(&recorder));
+        let mut shown = Vec::new();
+        while let Some(event) = native.next_event().await.expect("native event") {
+            for projected in projector.project(&event).expect("projected event") {
+                let value: Value = serde_json::from_slice(
+                    &encode_current_node_event_json(&projected).expect("canonical browser event"),
+                )
+                .expect("browser event JSON");
+                if value["type"] == "agent_llm_end" {
+                    shown.push(value["response_metadata"]["thinking_steps"][0].clone());
+                }
+            }
+        }
+
+        let steps = recorder.next_batch();
+        assert_eq!(steps.len(), 1, "{shape}");
+        let took = steps[0].ended_at_unix_ms - steps[0].started_at_unix_ms;
+        assert!(took >= 150, "{shape}: the model step took {took} ms");
+        assert_eq!(shown.len(), 1, "{shape}");
+        for (key, recorded) in [
+            ("timestamp_start", steps[0].started_at_unix_ms),
+            ("timestamp_finish", steps[0].ended_at_unix_ms),
+        ] {
+            let text = shown[0][key].as_str().expect("step time");
+            assert_eq!(
+                crate::protocol::run_steps::rfc3339_unix_ms(text),
+                recorded,
+                "{shape}: {key}"
+            );
+        }
+    }
 }
 
 /// #1082: ADK's Runner fills a content-less terminal event with every part

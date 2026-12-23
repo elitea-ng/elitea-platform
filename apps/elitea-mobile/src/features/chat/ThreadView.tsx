@@ -16,6 +16,7 @@ import { useAgentMemoryAvailable } from '@/features/agentMemory/useAgentMemoryAv
 import { useDelegationAvailable } from '@/features/delegation/useDelegationAvailable';
 import { PaneHeader } from '@/features/chat/PaneHeader';
 import { ForkedFromLink, forkedFromOf } from '@/features/chat/ForkedFromLink';
+import { MonitoringNotice } from '@/features/chat/MonitoringNotice';
 import { forkableKeys } from '@/features/chat/forkPoints';
 import { log } from '@/lib/log';
 import { selectChat } from '@/features/chats/selectedChat';
@@ -40,6 +41,8 @@ import {
   chatTarget,
   agentOptions,
   agentsCanJoin,
+  conversationWebUrl,
+  deletedToolkitsNotice,
   participantName,
   participantUserId,
   toChatMessages,
@@ -301,7 +304,7 @@ export function ThreadView({
           threadId: pause.threadId,
         }
       : null;
-  const webUrl = workspace && detail?.id ? `${workspace.origin}/chat/${encodeURIComponent(String(detail.id))}` : null;
+  const webUrl = workspace ? conversationWebUrl(workspace.origin, projectId, detail) : null;
   // Back from the web app (a sign-in done there): read the transcript again.
   useEffect(() => {
     if (!pause) return;
@@ -337,6 +340,7 @@ export function ThreadView({
     messages,
     enabled: speaksContract(workspace?.discovery, 1, 24) && online && !isOfflineCopy(detail) && live?.settled !== false,
   });
+  const deletedToolkits = deletedToolkitsNotice(detail);
   // Before client contract 1.1 a model (adhoc) chat dropped mentions silently.
   const mentionHint =
     people.length > 0 && target.ok && target.kind === 'model' && !contractAtLeast1_1 ? 'Mentions notify only in agent chats.' : null;
@@ -972,6 +976,7 @@ export function ThreadView({
         renderTranscript={(composerHeight) => (
           <>
             <OfflineNotice visible={isOfflineCopy(detail)} />
+            <MonitoringNotice projectId={projectId} />
             <ForkedFromLink forkedFrom={forkedFrom} onOpen={openConversation} />
             {empty ? (
               <ChatEmptyState
@@ -1170,7 +1175,7 @@ export function ThreadView({
                 ? 'The agent reads your message at its next step.'
                 : turn.busy && live?.steeringUnsupported === true
                   ? STEERING_NOT_SUPPORTED_TEXT
-                  : mentionHint)
+                  : (deletedToolkits ?? mentionHint))
             }
             externalTriggers={externalTriggers}
             onTriggerChange={setTrigger}

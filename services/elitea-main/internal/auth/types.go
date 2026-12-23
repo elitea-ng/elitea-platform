@@ -130,6 +130,12 @@ type User struct {
 	// sets them, from the session row; empty for every other credential.
 	// Never serialised.
 	CredentialScopes []string `json:"-"`
+	// DefaultProjectID is the project an `mcp` session for the model endpoint
+	// bills when a call names none (ADR-0064 A2.8), read from the session row.
+	// It is a claim made at consent, not an entitlement: the /llm edge checks
+	// the person's membership and the project's state again on every call.
+	// Zero for every other credential. Never serialised.
+	DefaultProjectID int64 `json:"-"`
 	// CredentialFormat is the format of the personal access token that
 	// authenticated this request: `v2` (elitea_pat_, a stored hash) or
 	// `legacy` (the signed JWT), "" for every other credential (issue 2960).

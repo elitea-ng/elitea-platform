@@ -15,7 +15,7 @@
  * Split out of `index.tsx` (the page is at its §3.5 complexity ceiling).
  */
 import type { ComponentProps, ReactNode } from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { ParticipantsWrapper } from '@/features/chat-participants';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
@@ -27,6 +27,7 @@ import { AgentContextMeter, ContextBudget } from '@/widgets/context-budget';
 import { useAgentLeadSlot } from './ChatAgentLead';
 import { usePresenceSlot } from './ChatPresenceSlot';
 import { ConversationSkillsSection } from './ConversationSkillsSection';
+import { withInvitedPeople, type InvitedPeople } from './invitedPeople';
 
 /**
  * Baseline `rightPanelWidth` (`NewChat.jsx:187`). `ParticipantsWrapper`'s own
@@ -39,6 +40,8 @@ type ActiveConversation = NonNullable<ChatBoxProps['conversation']>['active'];
 
 export interface ChatParticipantsPanelProps {
   readonly activeConversation: ActiveConversation | undefined;
+  /** The people invited to a new chat: listed until the first message adds them (issue 4094). */
+  readonly invitedPeople?: InvitedPeople | undefined;
   readonly activeParticipant: unknown;
   readonly projectId: string | undefined;
   readonly isMcpVisible: boolean;
@@ -47,8 +50,9 @@ export interface ChatParticipantsPanelProps {
   readonly handlers: Pick<WrapperProps, 'onSelectParticipant' | 'onDeleteParticipant' | 'onEditParticipant' | 'onAddParticipants'>;
 }
 
-export function ChatParticipantsPanel({ activeConversation, activeParticipant, projectId, isMcpVisible, handlers, localWork }: ChatParticipantsPanelProps): ReactNode {
+export function ChatParticipantsPanel({ activeConversation: savedConversation, invitedPeople, activeParticipant, projectId, isMcpVisible, handlers, localWork }: ChatParticipantsPanelProps): ReactNode {
   const inspector = useSidePanelSlot() !== null;
+  const activeConversation = useMemo(() => withInvitedPeople(savedConversation, invitedPeople), [savedConversation, invitedPeople]);
   // The open conversation names itself in the shell's title row (`Chat ▸ name`).
   // The desktop frame's title row reads the chat rail instead and ignores this.
   const conversationName = activeConversation === undefined || activeConversation.isNew ? '' : (activeConversation.name ?? '');
@@ -95,6 +99,7 @@ export function ChatParticipantsPanel({ activeConversation, activeParticipant, p
        */
       renderAgentContext={renderAgentContext}
       {...presence.panelProps}
+      {...(activeConversation !== savedConversation ? { readOnly: true } : {})}
       renderContextBudget={({ conversationId: budgetConversationId, collapsed: budgetCollapsed }) => (
         <ContextBudget
           conversationId={activeConversation?.isNew || activeConversation?.isPlayback ? undefined : budgetConversationId}

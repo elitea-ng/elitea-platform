@@ -324,3 +324,55 @@ func TestRepeatedCandidatesAreOfferedOncePerWindow(t *testing.T) {
 		t.Fatalf("remembered %d candidates, bound %d", len(r.seen), maxCandidateRepeats)
 	}
 }
+
+func TestDeriveAgentAdminRefused(t *testing.T) {
+	refusal := accesssignal.Refusal{Kind: accesssignal.KindAgentAdminRefused, UserID: 7, Reason: "elevation_active",
+		EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent", Route: "/mcp/admin"}
+	in, ok := DeriveAccessRefusalSignal(refusal)
+	if !ok || in.Type != TypeAgentAdminRefused || in.Disposition != DispositionBlocked || in.AttributeValue != "elevation_active" ||
+		in.Actor.UserID != 7 || in.Target == nil || in.Target.Type != TargetTypeMCPClient || in.Target.ID != "test.agent" ||
+		in.API != "/mcp/admin" || !slices.Contains(in.Labels, LabelReason+"elevation_active") {
+		t.Fatalf("input %+v", in)
+	}
+	if BudgetOfRefusal(refusal) != BudgetAuthenticated {
+		t.Fatal("the refusal of an authenticated person took the pre-authentication budget")
+	}
+	refusal.Reason = ""
+	if _, ok := DeriveAccessRefusalSignal(refusal); ok {
+		t.Fatal("a refusal without a reason became a signal")
+	}
+}
+
+// The read limit of an admin MCP client is resource.rate_limited, a throttled
+// signal that names the client as its target (ADR-0064 decision 5).
+func TestDeriveResourceRateLimited(t *testing.T) {
+	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{
+		Kind: accesssignal.KindResourceRateLimited, UserID: 7, Reason: "rate_limited",
+		EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent",
+	})
+	if !ok || in.Type != TypeResourceRateLimited || in.Disposition != DispositionThrottled ||
+		in.Target == nil || in.Target.ID != "test.agent" || in.Target.Type != TargetTypeMCPClient ||
+		!slices.Contains(in.Labels, LabelReason+"rate_limited") || in.Actor.UserID != 7 {
+		t.Fatalf("input = %+v", in)
+	}
+	if BudgetOfRefusal(accesssignal.Refusal{Kind: accesssignal.KindResourceRateLimited}) != BudgetAuthenticated {
+		t.Fatal("a refusal of an authenticated person takes the authenticated budget")
+	}
+}
+
+func TestDeriveAgentAdminClientAuthorized(t *testing.T) {
+	authorized := accesssignal.Refusal{Kind: accesssignal.KindAgentAdminClientAuthorized, UserID: 7, Reason: ScopeClassWrite,
+		Scopes: []string{"admin:security:read", "admin:security:write"}, EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent"}
+	in, ok := DeriveAccessRefusalSignal(authorized)
+	if !ok || in.Type != TypeAgentAdminClientAuthorized || in.Disposition != DispositionObserved || in.AttributeValue != ScopeClassWrite ||
+		in.Target == nil || in.Target.ID != "test.agent" || !slices.Contains(in.Labels, LabelScope+"admin:security:write") {
+		t.Fatalf("input %+v", in)
+	}
+	if BudgetOfRefusal(authorized) != BudgetAuthenticated {
+		t.Fatal("an approval took the pre-authentication budget")
+	}
+	authorized.Reason = ""
+	if _, ok := DeriveAccessRefusalSignal(authorized); ok {
+		t.Fatal("an approval without a class became a signal")
+	}
+}
