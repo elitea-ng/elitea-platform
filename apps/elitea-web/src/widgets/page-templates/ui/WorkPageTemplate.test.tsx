@@ -46,12 +46,17 @@ describe('WorkPageTemplate', () => {
     const { rerender } = renderWithTheme(page({ centered: true }));
     const composer = screen.getByRole('textbox', { name: 'Message' });
     await userEvent.type(composer, 'Draft');
+    // The same space at its sides in both, so it does not change its width with the first message.
+    const row = composer.parentElement?.parentElement;
+    const sideSpace = row ? getComputedStyle(row).paddingLeft : '';
+    expect(sideSpace).not.toBe('');
 
     for (const props of [{ centered: false }, { editor: <p>Editor</p> }]) {
       rerender(page(props));
       expect(screen.getByRole('textbox', { name: 'Message' })).toBe(composer);
       expect(composer).toHaveValue('Draft');
       expect(composer).toHaveFocus();
+      expect(row && getComputedStyle(row).paddingLeft).toBe(sideSpace);
     }
   });
 

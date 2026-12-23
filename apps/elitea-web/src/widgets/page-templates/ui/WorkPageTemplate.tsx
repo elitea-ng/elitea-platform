@@ -36,7 +36,9 @@ export interface WorkPageTemplateProps {
  * stage 5.
  *
  * The composer has one place in the tree, so it keeps its draft and its focus
- * when the first message ends `centered` and when the editor opens.
+ * when the first message ends `centered` and when the editor opens beside it.
+ * A narrow window hides it under the editor: the draft stays, the focus is the
+ * editor's to take.
  */
 export function WorkPageTemplate({
   notice,
@@ -65,7 +67,7 @@ export function WorkPageTemplate({
             </Box>
           )}
           {isEmptyNode(composer) ? null : (
-            <Box sx={centered ? centeredComposerRowSx : composerRowSx}>
+            <Box sx={composerRowSx}>
               <Box sx={composerSx}>{composer}</Box>
             </Box>
           )}
@@ -109,8 +111,7 @@ const threadSx = {
 const messagesSx: SxProps<Theme> = { flex: 1, minHeight: 0, minWidth: 0, paddingX: 2 };
 const messagesColumnSx: SxProps<Theme> = { ...CONVERSATION_COLUMN, paddingTop: 2, paddingBottom: 1.5 };
 
-const centeredComposerRowSx = { flexShrink: 0, minWidth: 0 } as const satisfies SxProps<Theme>;
-const composerRowSx: SxProps<Theme> = { ...centeredComposerRowSx, paddingX: 2 };
+const composerRowSx: SxProps<Theme> = { flexShrink: 0, minWidth: 0, paddingX: 2 };
 const composerSx: SxProps<Theme> = { ...CONVERSATION_COLUMN, paddingTop: 1, paddingBottom: 2 };
 
 // The auto margins centre the greeting and the composer as one block and, unlike

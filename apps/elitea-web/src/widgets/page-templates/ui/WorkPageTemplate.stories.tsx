@@ -454,7 +454,7 @@ function story(state: StateName, variant: VariantName, shown = SHOWN[state]): St
     play: async ({ canvasElement }) => {
       const canvas = within(canvasElement);
       // The shell names the page; the template draws no heading of its own.
-      await waitFor(() => expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(new RegExp(`^${heading}$`)));
+      await waitFor(() => expect(canvas.getByRole('heading', { level: 1 }).textContent).toBe(heading));
       await shown(canvasElement);
       await expectVariant(canvasElement, STORY_VARIANTS[variant]);
     },
