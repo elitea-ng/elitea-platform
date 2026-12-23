@@ -45,6 +45,7 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		mapping    = flags.String("mapping-file", "", "the file for the old numbers and the GUIDs of all objects (CSV, with a .sha256 file beside it). It is written before the helper tables go; the numbers exist nowhere else after the switch. Give it a path outside the database server")
 		replaceIn  = flags.String("replacements", "", `JSON file {"<kind>:<table>:<name>": "<SQL>"}: the definition of a constraint, index, trigger or view that cannot come back as it was because it computes with digits ({schema} stands for the schema of the table). The run says which; the built-in ones are already known`)
 		noMapping  = flags.Bool("no-mapping-file", false, "finish without the file of old numbers (rehearsal only)")
+		noStreams  = flags.Bool("streams-empty", false, "say that no command stream is in use, so the streams are not read. Without it the command reads them through "+switchNATSURLEnv+" and refuses to start while a command waits there")
 		lockWait   = flags.Duration("lock-wait", 15*time.Second, "how long to wait while another switch command runs")
 	)
 	if err := flags.Parse(args); err != nil {
@@ -166,6 +167,30 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	case *confirm:
+		streams, closeStreams, err := switchStreams(*noStreams)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return switchExitBlocked
+		}
+		defer closeStreams()
+		runtime := guidswitch.RuntimeOptions{}
+		if agentURL := os.Getenv("AGENTSTATE_DATABASE_URL"); agentURL != "" {
+			agentPool, err := pgxpool.New(ctx, agentURL)
+			if err != nil {
+				_, _ = fmt.Fprintln(stderr, "AGENTSTATE_DATABASE_URL is not valid")
+				return switchExitUsage
+			}
+			defer agentPool.Close()
+			runtime.AgentState = agentPool
+		} else if needed, err := guidswitch.NeedsAgentState(list); err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return switchExitFailed
+		} else if needed && !*allowLeft {
+			_, _ = fmt.Fprintln(stderr, "AGENTSTATE_DATABASE_URL is required: the sessions of the agent worker hold project numbers and are deleted in that database")
+			return switchExitBlocked
+		} else {
+			logger.WarnContext(ctx, "AGENTSTATE_DATABASE_URL is not set: the sessions of the agent worker are not deleted (rehearsal)")
+		}
 		options := guidswitch.Options{
 			Confirm:       true,
 			Parallel:      *parallel,
@@ -176,7 +201,11 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			AllowDeferred: *allowLeft,
 			MappingFile:   *mapping,
 			NoMappingFile: *noMapping,
+			Before:        guidswitch.RuntimeSteps(runtime),
 			Preflight: func(ctx context.Context, pool *pgxpool.Pool) error {
+				if err := guidswitch.QueuesDrained(ctx, pool, streams); err != nil {
+					return err
+				}
 				report, err := guids.Check(ctx, pool)
 				if err != nil {
 					return err

@@ -217,6 +217,35 @@
 // defaults, constraint names, index names, functions and triggers, must be
 // equal. The saved definitions that could not be restored are differences too.
 //
+// # Queues, open runs, sessions and rule counters
+//
+// RuntimeSteps (Options.Before) and QueuesDrained (the preflight) cover the
+// data that is not in a table of ids. QueuesDrained refuses a start while a
+// command of a live run waits in the outbox, or in the command streams. The
+// command reads the streams through the runtime NATS settings and refuses to
+// start without them, unless the operator says that no stream is in use. The
+// check runs before the runs are ended, so a run with an undelivered command is
+// ended first by the operator (the kill switch); the switch then ends every
+// other open run itself.
+//
+// The steps empty the counters of the security rules (their group key is a
+// digest of numbers; the window is short), cancel every open, paused or
+// draining run by the update of the kill switch, and delete the sessions of the
+// agent worker in the agent-state database. In the same unit as the cancel, the
+// waits of those runs end by the close path of a stop: open approval and
+// question cards, external waits, and approvals without a decision. A job that
+// was cancelled earlier and has not settled gets the same, and its worker
+// settles it after the switch. The steps are idempotent, and a unit that was
+// killed runs again from its start.
+//
+// The command needs the agent-state database while the list holds the columns
+// of the sessions (NeedsAgentState). The columns of that database stay numbers
+// until the migration of the agent-state story lands, so sessions cannot be
+// written for a project that has a GUID before that story is done.
+//
+// Not done here: the budget counters in NATS, the cancel reason and its chat
+// text, and the other data of the stories 19 to 21 (see the pull request).
+//
 // # The step interface
 //
 // A Step lists Units. A unit is a function that gets a transaction and returns
