@@ -378,6 +378,16 @@ export const getCreateRunCapOverrideResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetNewAgentRunCapsResponseMock = (): AgentRunCaps => ({
+  tier: "low",
+  caps: {
+    max_tool_calls: 200,
+    max_model_turns: 50,
+    max_records_read: 100000,
+    max_spend: 5,
+  },
+});
+
 export const getGetAgentRunCapsResponseMock = (): AgentRunCaps => ({
   tier: "low",
   caps: {
@@ -879,6 +889,32 @@ export const getCreateRunCapOverrideMockHandler = (
   );
 };
 
+export const getGetNewAgentRunCapsMockHandler = (
+  overrideResponse?:
+    | AgentRunCaps
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AgentRunCaps> | AgentRunCaps),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/run_caps/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetNewAgentRunCapsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetAgentRunCapsMockHandler = (
   overrideResponse?:
     | AgentRunCaps
@@ -1174,6 +1210,7 @@ export const getSettingsMock = () => [
   getGetProjectSecuritySignalAggregatesMockHandler(),
   getResolveProjectSecuritySignalReferenceMockHandler(),
   getCreateRunCapOverrideMockHandler(),
+  getGetNewAgentRunCapsMockHandler(),
   getGetAgentRunCapsMockHandler(),
   getGenerateProjectContextDraftMockHandler(),
   getListProjectAuditExportSinksMockHandler(),

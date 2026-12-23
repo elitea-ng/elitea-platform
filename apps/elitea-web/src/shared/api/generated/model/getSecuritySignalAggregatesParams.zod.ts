@@ -45,6 +45,7 @@ import * as zod from "zod";
 export const getSecuritySignalAggregatesParamsBucketDefault = `1h`;
 export const GetSecuritySignalAggregatesParams = zod.object({
   project_id: zod.uuid().optional(),
+  include_platform: zod.boolean().optional(),
   since: zod.iso.datetime({ offset: true }).optional(),
   until: zod.iso.datetime({ offset: true }).optional(),
   bucket: zod.string().default(getSecuritySignalAggregatesParamsBucketDefault),

@@ -2844,8 +2844,8 @@ export const getListAdminPermissionTrimmingResponseMock = (
   ).map(() => ({
     kind: faker.helpers.arrayElement(Object.values(PermissionTrimmingItemKind)),
     key: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.string.uuid(),
-    application_id: faker.string.uuid(),
+    project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     application_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
@@ -3889,6 +3889,7 @@ export const getListSecuritySignalRoutesResponseMock =
         min_confidence: "medium",
         categories: [],
         project_ids: [],
+        include_platform: false,
         include_floor_types: true,
         include_derived: true,
         recipients: {
@@ -3918,6 +3919,7 @@ export const getCreateSecuritySignalRouteResponseMock =
     min_confidence: "medium",
     categories: [],
     project_ids: [],
+    include_platform: false,
     include_floor_types: true,
     include_derived: true,
     recipients: {
@@ -3944,6 +3946,7 @@ export const getGetSecuritySignalRouteResponseMock =
     min_confidence: "medium",
     categories: [],
     project_ids: [],
+    include_platform: false,
     include_floor_types: true,
     include_derived: true,
     recipients: {
@@ -3970,6 +3973,7 @@ export const getUpdateSecuritySignalRouteResponseMock =
     min_confidence: "medium",
     categories: [],
     project_ids: [],
+    include_platform: false,
     include_floor_types: true,
     include_derived: true,
     recipients: {

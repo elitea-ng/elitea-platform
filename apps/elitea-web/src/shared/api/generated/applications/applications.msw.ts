@@ -4467,7 +4467,7 @@ export const getListAgentWorkforceProposalsResponseMock = (
   ).map(() => ({
     id: faker.number.int(),
     project_id: faker.string.uuid(),
-    application_id: faker.string.uuid(),
+    application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     application_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
     stage: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4583,7 +4583,7 @@ export const getProposeAgentWorkforceStageResponseMock = (
 ): AgentWorkforceProposal => ({
   id: faker.number.int(),
   project_id: faker.string.uuid(),
-  application_id: faker.string.uuid(),
+  application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   application_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   stage: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4697,7 +4697,7 @@ export const getGetAgentWorkforceProposalResponseMock = (
 ): AgentWorkforceProposal => ({
   id: faker.number.int(),
   project_id: faker.string.uuid(),
-  application_id: faker.string.uuid(),
+  application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   application_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   stage: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4811,7 +4811,7 @@ export const getApproveAgentWorkforceProposalResponseMock = (
 ): AgentWorkforceProposal => ({
   id: faker.number.int(),
   project_id: faker.string.uuid(),
-  application_id: faker.string.uuid(),
+  application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   application_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   stage: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4925,7 +4925,7 @@ export const getRejectAgentWorkforceProposalResponseMock = (
 ): AgentWorkforceProposal => ({
   id: faker.number.int(),
   project_id: faker.string.uuid(),
-  application_id: faker.string.uuid(),
+  application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   application_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   stage: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5039,7 +5039,7 @@ export const getAskOwnerAgentWorkforceProposalResponseMock = (
 ): AgentWorkforceProposal => ({
   id: faker.number.int(),
   project_id: faker.string.uuid(),
-  application_id: faker.string.uuid(),
+  application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   application_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   stage: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5153,7 +5153,7 @@ export const getCommentAgentWorkforceProposalResponseMock = (
 ): AgentWorkforceProposal => ({
   id: faker.number.int(),
   project_id: faker.string.uuid(),
-  application_id: faker.string.uuid(),
+  application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   application_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   stage: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5267,7 +5267,7 @@ export const getAppealAgentWorkforceProposalResponseMock = (
 ): AgentWorkforceProposal => ({
   id: faker.number.int(),
   project_id: faker.string.uuid(),
-  application_id: faker.string.uuid(),
+  application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   application_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   stage: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5381,7 +5381,7 @@ export const getDecideAgentWorkforceAppealResponseMock = (
 ): AgentWorkforceProposal => ({
   id: faker.number.int(),
   project_id: faker.string.uuid(),
-  application_id: faker.string.uuid(),
+  application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   application_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   stage: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5832,8 +5832,8 @@ export const getListProjectPermissionTrimmingResponseMock = (
   ).map(() => ({
     kind: faker.helpers.arrayElement(Object.values(PermissionTrimmingItemKind)),
     key: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.string.uuid(),
-    application_id: faker.string.uuid(),
+    project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     application_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
@@ -6925,7 +6925,7 @@ export const getResolveApplicationVersionResponseMock = (
       ]),
       toolkit_ref: faker.helpers.arrayElement([
         {
-          toolkit_id: faker.string.uuid(),
+          toolkit_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
           project_id: faker.string.uuid(),
           ref: faker.helpers.fromRegExp("^tkr1_[0-9a-f]{32}$"),
         },

@@ -3180,9 +3180,9 @@ export interface components {
             appealed_by_user_id: number | null;
             /**
              * Format: uuid
-             * @description The agent the proposal is about; the hired agent of a feedback_report. 0 for a hire_listing (no agent yet).
+             * @description The agent the proposal is about; the hired agent of a feedback_report. Null for a hire_listing (no agent yet).
              */
-            application_id: string;
+            application_id: string | null;
             application_name: string;
             /** @description What applying the stage changed (the reinstate and appeal reversal read it). */
             applied: {
@@ -5801,11 +5801,11 @@ export interface components {
             };
             /**
              * Format: uuid
-             * @description The project the notification is about, or 0 for a platform notification that no project owns, such as a personal access token about to expire or a security signal for a central auditor (ADR-0058 E11.5a, issue 2485). The database stores no project for such a row; the wire keeps a required integer so a client before 1.75 still reads it. Read `scope` to tell the two apart. Notifications belong to the user whatever the project: the project in the route is authorization context, and the list returns the caller's platform notifications with the others.
+             * @description The project the notification is about, or null for a platform notification that no project owns, such as a personal access token about to expire or a security signal for a central auditor (ADR-0058 E11.5a, issue 2485). The database stores no project for such a row. Read `scope` to tell the two apart. Notifications belong to the user whatever the project: the project in the route is authorization context, and the list returns the caller's platform notifications with the others.
              */
-            project_id: string;
+            project_id: string | null;
             /**
-             * @description Client contract 1.75 (ADR-0058 E11.5a, issue 2485). `project` when the notification names a project (`project_id` > 0), `platform` when it names none (`project_id` 0). The server always sends it. Parse it leniently: a later contract may add a value, and a client treats a value it does not know, or a missing member (a server before 1.75), by `project_id` alone (0 is platform).
+             * @description Client contract 1.75 (ADR-0058 E11.5a, issue 2485). `project` when the notification names a project (`project_id` is a GUID), `platform` when it names none (`project_id` is null). The server always sends it. Parse it leniently: a later contract may add a value, and a client treats a value it does not know, or a missing member (a server before 1.75), by `project_id` alone (null is platform).
              * @enum {string}
              */
             scope?: "platform" | "project";
@@ -6136,9 +6136,9 @@ export interface components {
             origin: string;
             /**
              * Format: uuid
-             * @description 0 is the platform partition.
+             * @description The project that owns the signal; null is the platform partition.
              */
-            project_id: string;
+            project_id: string | null;
             /** Format: date-time */
             recorded_at: string;
             severity: string;
@@ -6327,8 +6327,11 @@ export interface components {
             /** @description NOTE(W2): scanned from su.user_id (social/handler.go:88) but unconditionally overwritten with intToStr(0) at :114, then replaced with the auth-context user.ID at :118-120 whenever it reads "0" or "" — which it always does. Bug-for-bug: this field is ALWAYS auth.User.ID, never the DB row's su.user_id. */
             id: string;
             name: string;
-            /** Format: uuid */
-            personal_project_id: string;
+            /**
+             * Format: uuid
+             * @description The caller's personal project; null until it is provisioned (the web app then goes to onboarding).
+             */
+            personal_project_id: string | null;
             /** @description Arbitrary user-defined personalization payload. */
             personalization?: unknown;
             /** @description The caller's own federated identity references, exactly as public.auth_core__user_provider.provider_ref stores them (`oidc:<sub>`, `saml:<nameid>`, or a bare subject the legacy runtime wrote). An operator copies one of these into the deployment's `identity.initial_global_admins` to make a global administrator, which previously needed a SELECT against the production database. Absent when the account holds none: a Form password login creates no provider row. Never another user's — the read is keyed on the authenticated principal's own user id. */

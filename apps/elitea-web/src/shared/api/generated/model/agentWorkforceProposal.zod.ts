@@ -48,8 +48,9 @@ export const AgentWorkforceProposal = zod.object({
   project_id: zod.uuid(),
   application_id: zod
     .uuid()
+    .nullable()
     .describe(
-      "The agent the proposal is about; the hired agent of a feedback_report. 0 for a hire_listing (no agent yet).",
+      "The agent the proposal is about; the hired agent of a feedback_report. Null for a hire_listing (no agent yet).",
     ),
   application_name: zod.string(),
   kind: zod

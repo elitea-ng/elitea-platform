@@ -48,8 +48,9 @@ export const ResolvedToolkitRef = zod
   .object({
     toolkit_id: zod
       .uuid()
+      .nullable()
       .describe(
-        "The saved toolkit, or 0 for a `platform_mcp` server (client contract 1.16), whose `ref` is derived with the server's type.",
+        "The saved toolkit, or null for a `platform_mcp` server (client contract 1.16), which is no saved toolkit; its `ref` is derived with the server's type.",
       ),
     project_id: zod.uuid(),
     ref: zod.string().regex(resolvedToolkitRefRefRegExp),

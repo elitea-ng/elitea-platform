@@ -621,6 +621,7 @@ export * from "./evalSuiteWriteRequest.zod";
 export * from "./evidenceReferenceContent.zod";
 export * from "./evidenceReferenceResolveRequest.zod";
 export * from "./exchangeNativeTokenHeaders.zod";
+export * from "./executePlatformMcpToolHeaders.zod";
 export * from "./executeRemoteToolkitToolHeaders.zod";
 export * from "./executionInterruptCard.zod";
 export * from "./executionInterruptCardDisplay.zod";

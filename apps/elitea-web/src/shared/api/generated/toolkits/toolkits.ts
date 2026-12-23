@@ -2483,6 +2483,371 @@ export function useWithdrawConnectorRequest<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export type executePlatformMcpToolResponse200 = {
+  data: RemoteToolkitCallResult;
+  status: 200;
+};
+
+export type executePlatformMcpToolResponse400 = {
+  data: DesktopOperationError;
+  status: 400;
+};
+
+export type executePlatformMcpToolResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type executePlatformMcpToolResponse403 = {
+  data: DesktopOperationError;
+  status: 403;
+};
+
+export type executePlatformMcpToolResponse404 = {
+  data: DesktopOperationError;
+  status: 404;
+};
+
+export type executePlatformMcpToolResponse409 = {
+  data: RemoteToolkitCallResult;
+  status: 409;
+};
+
+export type executePlatformMcpToolResponse410 = {
+  data: DesktopOperationError;
+  status: 410;
+};
+
+export type executePlatformMcpToolResponse413 = {
+  data: DesktopOperationError;
+  status: 413;
+};
+
+export type executePlatformMcpToolResponse415 = {
+  data: DesktopOperationError;
+  status: 415;
+};
+
+export type executePlatformMcpToolResponse422 = {
+  data: RemoteToolkitCallResult;
+  status: 422;
+};
+
+export type executePlatformMcpToolResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type executePlatformMcpToolResponse429 = {
+  data: DesktopOperationError;
+  status: 429;
+};
+
+export type executePlatformMcpToolResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type executePlatformMcpToolResponse501 = {
+  data: DesktopOperationError;
+  status: 501;
+};
+
+export type executePlatformMcpToolResponse503 = {
+  data: DesktopOperationError;
+  status: 503;
+};
+
+export type executePlatformMcpToolResponse504 = {
+  data: RemoteToolkitCallResult;
+  status: 504;
+};
+
+export type executePlatformMcpToolResponseSuccess =
+  executePlatformMcpToolResponse200 & {
+    headers: Headers;
+  };
+export type executePlatformMcpToolResponseError = (
+  | executePlatformMcpToolResponse400
+  | executePlatformMcpToolResponse401
+  | executePlatformMcpToolResponse403
+  | executePlatformMcpToolResponse404
+  | executePlatformMcpToolResponse409
+  | executePlatformMcpToolResponse410
+  | executePlatformMcpToolResponse413
+  | executePlatformMcpToolResponse415
+  | executePlatformMcpToolResponse422
+  | executePlatformMcpToolResponse426
+  | executePlatformMcpToolResponse429
+  | executePlatformMcpToolResponse500
+  | executePlatformMcpToolResponse501
+  | executePlatformMcpToolResponse503
+  | executePlatformMcpToolResponse504
+) & {
+  headers: Headers;
+};
+
+export type executePlatformMcpToolResponse =
+  executePlatformMcpToolResponseSuccess | executePlatformMcpToolResponseError;
+
+export const getExecutePlatformMcpToolUrl = (projectId: string) => {
+  return `/elitea_core/remote_toolkit_call/prompt_lib/${projectId}/platform_mcp`;
+};
+
+/**
+ * Client contract 2.0. The call executeRemoteToolkitTool makes for a
+ * `platform_mcp` tool of a resolved agent version (its `toolkit_ref.toolkit_id`
+ * is null). A platform MCP server is no saved toolkit, so no toolkit id is
+ * in the path; the body names the server by the `toolkit_ref` of the
+ * version, exactly as for a saved toolkit. Who may call, the turn, the
+ * checks, the rate, the idempotency and the audit are those of
+ * executeRemoteToolkitTool (see its PLATFORM MCP SERVERS paragraph). No
+ * worker runs, so there is no `task_id`.
+ * @summary Run one tool of a platform MCP server on the server
+ */
+export const executePlatformMcpTool = async (
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<executePlatformMcpToolResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<executePlatformMcpToolResponse>(
+    getExecutePlatformMcpToolUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(remoteToolkitCallRequest),
+    },
+  );
+};
+
+export const getExecutePlatformMcpToolQueryKey = (
+  projectId: string,
+  remoteToolkitCallRequest?: RemoteToolkitCallRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/remote_toolkit_call/prompt_lib/${projectId}/platform_mcp`,
+    remoteToolkitCallRequest,
+  ] as const;
+};
+
+export const getExecutePlatformMcpToolQueryOptions = <
+  TData = Awaited<ReturnType<typeof executePlatformMcpTool>>,
+  TError =
+    | DesktopOperationError
+    | N401Response
+    | RemoteToolkitCallResult
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof executePlatformMcpTool>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getExecutePlatformMcpToolQueryKey(projectId, remoteToolkitCallRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof executePlatformMcpTool>>
+  > = ({ signal }) =>
+    executePlatformMcpTool(projectId, remoteToolkitCallRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof executePlatformMcpTool>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ExecutePlatformMcpToolQueryResult = NonNullable<
+  Awaited<ReturnType<typeof executePlatformMcpTool>>
+>;
+export type ExecutePlatformMcpToolQueryError =
+  | DesktopOperationError
+  | N401Response
+  | RemoteToolkitCallResult
+  | ClientUpgradeRequiredResponse
+  | N500Response;
+
+export function useExecutePlatformMcpTool<
+  TData = Awaited<ReturnType<typeof executePlatformMcpTool>>,
+  TError =
+    | DesktopOperationError
+    | N401Response
+    | RemoteToolkitCallResult
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof executePlatformMcpTool>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof executePlatformMcpTool>>,
+          TError,
+          Awaited<ReturnType<typeof executePlatformMcpTool>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExecutePlatformMcpTool<
+  TData = Awaited<ReturnType<typeof executePlatformMcpTool>>,
+  TError =
+    | DesktopOperationError
+    | N401Response
+    | RemoteToolkitCallResult
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof executePlatformMcpTool>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof executePlatformMcpTool>>,
+          TError,
+          Awaited<ReturnType<typeof executePlatformMcpTool>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExecutePlatformMcpTool<
+  TData = Awaited<ReturnType<typeof executePlatformMcpTool>>,
+  TError =
+    | DesktopOperationError
+    | N401Response
+    | RemoteToolkitCallResult
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof executePlatformMcpTool>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Run one tool of a platform MCP server on the server
+ */
+
+export function useExecutePlatformMcpTool<
+  TData = Awaited<ReturnType<typeof executePlatformMcpTool>>,
+  TError =
+    | DesktopOperationError
+    | N401Response
+    | RemoteToolkitCallResult
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  remoteToolkitCallRequest: RemoteToolkitCallRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof executePlatformMcpTool>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getExecutePlatformMcpToolQueryOptions(
+    projectId,
+    remoteToolkitCallRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export type executeRemoteToolkitToolResponse200 = {
   data: RemoteToolkitCallResult;
   status: 200;
@@ -2667,9 +3032,10 @@ export const getExecuteRemoteToolkitToolUrl = (
  * tools in this path) answers `reason: worker_refused`. A deployment
  * with no toolkit worker answers 501 `remote_toolkit_unavailable`.
  *
- * PLATFORM MCP SERVERS (client contract 1.16). `toolkit_id` 0 with a
- * `platform_mcp` tool's `toolkit_ref` runs one tool of that internal
- * builder (`mcp_elitea_internal_*`). The same checks apply: the ref must
+ * PLATFORM MCP SERVERS (client contract 1.16). A `platform_mcp` tool
+ * has no saved toolkit, so it runs through executePlatformMcpTool
+ * (the same body, with no `toolkit_id` in the path), which runs one tool of
+ * that internal builder (`mcp_elitea_internal_*`). The same checks apply: the ref must
  * name a server of this version (`toolkit_ref_mismatch`), the frozen
  * version must select it (`tool_not_in_agent`), the guardrails' blocks
  * (`tool_blocked`), the sensitive-tool confirmation, the rate and the

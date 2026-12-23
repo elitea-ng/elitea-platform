@@ -48,8 +48,16 @@ export const PermissionTrimmingItem = zod.object({
   key: zod
     .string()
     .describe("The item's key, passed back to the remove route."),
-  project_id: zod.uuid().describe("0 for a platform egress entry."),
-  application_id: zod.uuid().describe("0 for an egress entry."),
+  project_id: zod
+    .uuid()
+    .nullable()
+    .describe("The project of the entry; null for a platform egress entry."),
+  application_id: zod
+    .uuid()
+    .nullable()
+    .describe(
+      "The agent of the entry; null for an egress entry (it belongs to no agent).",
+    ),
   application_name: zod.string().optional(),
   version_id: zod.uuid().nullish(),
   version_name: zod.string().optional(),

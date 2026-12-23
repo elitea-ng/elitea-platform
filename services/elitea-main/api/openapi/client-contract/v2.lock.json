@@ -4331,7 +4331,8 @@
                 },
                 "project_id": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "recorded_at": {
                   "type": "string",
@@ -7723,7 +7724,8 @@
                       },
                       "application_id": {
                         "type": "string",
-                        "format": "uuid"
+                        "format": "uuid",
+                        "nullable": true
                       },
                       "application_name": {
                         "type": "string"
@@ -18935,7 +18937,8 @@
                               },
                               "toolkit_id": {
                                 "type": "string",
-                                "format": "uuid"
+                                "format": "uuid",
+                                "nullable": true
                               }
                             }
                           },
@@ -19332,7 +19335,8 @@
                 },
                 "project_id": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "recorded_at": {
                   "type": "string",
@@ -26916,7 +26920,8 @@
                       },
                       "project_id": {
                         "type": "string",
-                        "format": "uuid"
+                        "format": "uuid",
+                        "nullable": true
                       },
                       "scope": {
                         "type": "string",
@@ -27537,7 +27542,8 @@
                 },
                 "personal_project_id": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "personalization": {
                   "nullable": true
@@ -43023,6 +43029,984 @@
         }
       }
     },
+    "POST /elitea_core/remote_toolkit_call/prompt_lib/{project_id}/platform_mcp": {
+      "operation_id": "executePlatformMcpTool",
+      "parameters": {
+        "header:idempotency-key": {
+          "required": true,
+          "schema": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "header:x-client-version": {
+          "schema": {
+            "type": "string"
+          }
+        },
+        "path:project_id": {
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "type": "object",
+            "required": [
+              "application_id",
+              "execution_id",
+              "tool_name",
+              "toolkit_ref",
+              "version_id"
+            ],
+            "properties": {
+              "application_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "arguments": {
+                "type": "object",
+                "open": true
+              },
+              "confirmation": {
+                "type": "object",
+                "required": [
+                  "approved",
+                  "approved_at",
+                  "interrupt_id"
+                ],
+                "properties": {
+                  "approved": {
+                    "type": "boolean"
+                  },
+                  "approved_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "interrupt_id": {
+                    "type": "string",
+                    "pattern": "^hitl_[0-9a-f]{32}$"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "grant"
+                    ]
+                  }
+                }
+              },
+              "execution_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              "mcp_authorization_reference": {
+                "type": "string"
+              },
+              "request_id": {
+                "type": "string",
+                "max_length": 128
+              },
+              "tool_name": {
+                "type": "string",
+                "min_length": 1
+              },
+              "toolkit_ref": {
+                "type": "string",
+                "pattern": "^tkr1_[0-9a-f]{32}$"
+              },
+              "version_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "ok"
+              ],
+              "properties": {
+                "authorization_required": {
+                  "type": "object",
+                  "properties": {
+                    "resource_metadata": {
+                      "type": "object",
+                      "nullable": true,
+                      "open": true
+                    },
+                    "resource_metadata_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "server_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_run_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_type": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "www_authenticate": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "open": true
+                },
+                "authorization_retry": {
+                  "type": "object",
+                  "properties": {
+                    "tool_name": {
+                      "type": "string"
+                    },
+                    "tool_params": {
+                      "type": "object",
+                      "open": true
+                    }
+                  }
+                },
+                "error": {
+                  "type": "string"
+                },
+                "hitl_interrupt": {
+                  "type": "object",
+                  "properties": {
+                    "action_label": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "available_actions": {
+                      "type": "array",
+                      "nullable": true,
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "guardrail_type": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "interrupt_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "parent_agent_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "policy_message": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "questions": {
+                      "type": "array",
+                      "nullable": true,
+                      "items": {
+                        "type": "object",
+                        "open": true
+                      }
+                    },
+                    "tool_args": {
+                      "nullable": true
+                    },
+                    "tool_call_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_name": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "open": true
+                },
+                "message": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "result": {
+                  "nullable": true
+                },
+                "status": {
+                  "type": "string"
+                },
+                "task_id": {
+                  "type": "string"
+                },
+                "tool_name": {
+                  "type": "string"
+                },
+                "toolkit_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "nullable": true
+                },
+                "toolkit_type": {
+                  "type": "string"
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "409": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "ok"
+              ],
+              "properties": {
+                "authorization_required": {
+                  "type": "object",
+                  "properties": {
+                    "resource_metadata": {
+                      "type": "object",
+                      "nullable": true,
+                      "open": true
+                    },
+                    "resource_metadata_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "server_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_run_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_type": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "www_authenticate": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "open": true
+                },
+                "authorization_retry": {
+                  "type": "object",
+                  "properties": {
+                    "tool_name": {
+                      "type": "string"
+                    },
+                    "tool_params": {
+                      "type": "object",
+                      "open": true
+                    }
+                  }
+                },
+                "error": {
+                  "type": "string"
+                },
+                "hitl_interrupt": {
+                  "type": "object",
+                  "properties": {
+                    "action_label": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "available_actions": {
+                      "type": "array",
+                      "nullable": true,
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "guardrail_type": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "interrupt_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "parent_agent_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "policy_message": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "questions": {
+                      "type": "array",
+                      "nullable": true,
+                      "items": {
+                        "type": "object",
+                        "open": true
+                      }
+                    },
+                    "tool_args": {
+                      "nullable": true
+                    },
+                    "tool_call_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_name": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "open": true
+                },
+                "message": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "result": {
+                  "nullable": true
+                },
+                "status": {
+                  "type": "string"
+                },
+                "task_id": {
+                  "type": "string"
+                },
+                "tool_name": {
+                  "type": "string"
+                },
+                "toolkit_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "nullable": true
+                },
+                "toolkit_type": {
+                  "type": "string"
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "410": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "413": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "415": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "ok"
+              ],
+              "properties": {
+                "authorization_required": {
+                  "type": "object",
+                  "properties": {
+                    "resource_metadata": {
+                      "type": "object",
+                      "nullable": true,
+                      "open": true
+                    },
+                    "resource_metadata_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "server_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_run_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_type": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "www_authenticate": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "open": true
+                },
+                "authorization_retry": {
+                  "type": "object",
+                  "properties": {
+                    "tool_name": {
+                      "type": "string"
+                    },
+                    "tool_params": {
+                      "type": "object",
+                      "open": true
+                    }
+                  }
+                },
+                "error": {
+                  "type": "string"
+                },
+                "hitl_interrupt": {
+                  "type": "object",
+                  "properties": {
+                    "action_label": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "available_actions": {
+                      "type": "array",
+                      "nullable": true,
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "guardrail_type": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "interrupt_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "parent_agent_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "policy_message": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "questions": {
+                      "type": "array",
+                      "nullable": true,
+                      "items": {
+                        "type": "object",
+                        "open": true
+                      }
+                    },
+                    "tool_args": {
+                      "nullable": true
+                    },
+                    "tool_call_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_name": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "open": true
+                },
+                "message": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "result": {
+                  "nullable": true
+                },
+                "status": {
+                  "type": "string"
+                },
+                "task_id": {
+                  "type": "string"
+                },
+                "tool_name": {
+                  "type": "string"
+                },
+                "toolkit_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "nullable": true
+                },
+                "toolkit_type": {
+                  "type": "string"
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "426": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "min_client_version"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                },
+                "min_client_version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "headers": {
+            "x-min-client-version": {
+              "type": "string"
+            }
+          }
+        },
+        "429": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "500": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "501": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "503": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "504": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "ok"
+              ],
+              "properties": {
+                "authorization_required": {
+                  "type": "object",
+                  "properties": {
+                    "resource_metadata": {
+                      "type": "object",
+                      "nullable": true,
+                      "open": true
+                    },
+                    "resource_metadata_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "server_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_run_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_type": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "www_authenticate": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "open": true
+                },
+                "authorization_retry": {
+                  "type": "object",
+                  "properties": {
+                    "tool_name": {
+                      "type": "string"
+                    },
+                    "tool_params": {
+                      "type": "object",
+                      "open": true
+                    }
+                  }
+                },
+                "error": {
+                  "type": "string"
+                },
+                "hitl_interrupt": {
+                  "type": "object",
+                  "properties": {
+                    "action_label": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "available_actions": {
+                      "type": "array",
+                      "nullable": true,
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "guardrail_type": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "interrupt_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "message": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "parent_agent_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "policy_message": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "questions": {
+                      "type": "array",
+                      "nullable": true,
+                      "items": {
+                        "type": "object",
+                        "open": true
+                      }
+                    },
+                    "tool_args": {
+                      "nullable": true
+                    },
+                    "tool_call_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "tool_name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "toolkit_name": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "open": true
+                },
+                "message": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "result": {
+                  "nullable": true
+                },
+                "status": {
+                  "type": "string"
+                },
+                "task_id": {
+                  "type": "string"
+                },
+                "tool_name": {
+                  "type": "string"
+                },
+                "toolkit_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "nullable": true
+                },
+                "toolkit_type": {
+                  "type": "string"
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "POST /elitea_core/remote_toolkit_call/prompt_lib/{project_id}/{toolkit_id}": {
       "operation_id": "executeRemoteToolkitTool",
       "parameters": {
@@ -43276,7 +44260,8 @@
                 },
                 "toolkit_id": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "toolkit_type": {
                   "type": "string"
@@ -43533,7 +44518,8 @@
                 },
                 "toolkit_id": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "toolkit_type": {
                   "type": "string"
@@ -43744,7 +44730,8 @@
                 },
                 "toolkit_id": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "toolkit_type": {
                   "type": "string"
@@ -43996,7 +44983,8 @@
                 },
                 "toolkit_id": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "toolkit_type": {
                   "type": "string"
@@ -44176,7 +45164,8 @@
                 },
                 "toolkit_id": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "toolkit_type": {
                   "type": "string"
@@ -55011,7 +56000,8 @@
                 },
                 "project_id": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "scope": {
                   "type": "string",

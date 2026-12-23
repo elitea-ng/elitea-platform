@@ -50,8 +50,9 @@ export const SecuritySignalSummary = zod
     signal_id: zod.uuid().describe("The event id of the signal."),
     project_id: zod
       .uuid()
+      .nullable()
       .describe(
-        "The project that owns the signal; 0 is the platform partition.",
+        "The project that owns the signal; null is the platform partition.",
       ),
     time: zod.iso
       .datetime({ offset: true })

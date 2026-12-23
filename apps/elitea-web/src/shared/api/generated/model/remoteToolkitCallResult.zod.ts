@@ -49,7 +49,10 @@ export const RemoteToolkitCallResult = zod
     ok: zod.boolean(),
     status: zod.string().optional().describe("`ok` or `tool_error` on a 200."),
     task_id: zod.string().optional(),
-    toolkit_id: zod.uuid().optional(),
+    toolkit_id: zod
+      .uuid()
+      .nullish()
+      .describe("The toolkit the call named; null for a platform MCP server."),
     toolkit_type: zod.string().optional(),
     tool_name: zod.string().optional(),
     result: zod.unknown().nullish(),
