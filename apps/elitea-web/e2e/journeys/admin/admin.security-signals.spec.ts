@@ -222,6 +222,7 @@ test('the evidence link reaches the run step list in one click', async ({ page }
  */
 test('marking a signal a false positive removes it from the overview count and shows the state in the list', async ({ page }) => {
   const first = SECURITY_SIGNAL_LIST_EXAMPLE.signals[0];
+  if (!first) throw new Error('the signal list example has no signal');
   let marked = false;
   await page.route(
     (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
@@ -353,8 +354,10 @@ test('an administrator turns a rule off on the Rules tab and the change shows in
 
 test('an administrator throttles a person from a signal, sees it active and ends it', async ({ page }) => {
   const first = SECURITY_SIGNAL_LIST_EXAMPLE.signals[0];
+  if (!first) throw new Error('the signal list example has no signal');
   const subject = { type: 'user', id: '3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e', role: 'subject' };
   const [example] = SECURITY_RESPONSES_EXAMPLE.responses;
+  if (!example) throw new Error('the responses example has no response');
   // The served response: none until the throttle, then the one it started.
   let throttle: Record<string, unknown> | null = null;
   await page.route(
@@ -441,6 +444,7 @@ test('an administrator throttles a person from a signal, sees it active and ends
  */
 test('resolving a pseudonym needs the action and a reason, and shows the person in the drawer', async ({ page }) => {
   const first = SECURITY_SIGNAL_LIST_EXAMPLE.signals[0];
+  if (!first) throw new Error('the signal list example has no signal');
   const detail = { ...SECURITY_SIGNAL_DETAIL_EXAMPLE, ...first, contributing_signal_ids: [] };
   await page.route(
     (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}`),

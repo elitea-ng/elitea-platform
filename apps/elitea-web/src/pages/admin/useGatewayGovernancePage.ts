@@ -1,5 +1,5 @@
 /**
- * State and handlers for Admin › LLM Governance (#218).
+ * State and handlers for Admin › Model limits and rules (#218).
  *
  * Kept out of the page component for the same reason every other admin page
  * does it: the page file is layout and identity, the behaviour is testable

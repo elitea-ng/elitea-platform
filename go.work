@@ -11,6 +11,7 @@ use (
 	./libs/go/faults
 	./libs/go/guardrailoutcome
 	./libs/go/natsconn
+	./libs/go/objectids
 	./libs/go/observability
 	./libs/go/routines
 	./libs/go/rpclib

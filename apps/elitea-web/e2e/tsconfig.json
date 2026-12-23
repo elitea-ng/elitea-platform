@@ -1,0 +1,26 @@
+{
+  // Type-checks the Playwright specs, their fixtures and the Playwright
+  // configs (`npm run typecheck:e2e`, the fast tier of ci-web). The app's
+  // strict settings apply, with two differences:
+  //  - `types` is node and playwright (the app's browser globals come from the
+  //    DOM lib); the app's `vite/client` types are not needed here.
+  //  - `exactOptionalPropertyTypes` is off. Playwright's own option types are
+  //    not written for it: its documented `storageState: undefined` and a
+  //    `workers: number | undefined` are refused with it on.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "exactOptionalPropertyTypes": false,
+    "paths": {
+      "@/*": ["../src/*"],
+      "@elitea/client-core/*": ["../../../libs/ts/client-core/src/*/index.ts"],
+      // The lockfile holds two playwright-core copies: the one `playwright`
+      // (and so @playwright/test) uses, and a newer peer copy that
+      // @axe-core/playwright resolves. Their types are not interchangeable
+      // (a Page of one is not a Page of the other), so both name the first.
+      "playwright-core": ["../node_modules/playwright/node_modules/playwright-core"],
+      "playwright-core/*": ["../node_modules/playwright/node_modules/playwright-core/*"]
+    }
+  },
+  "include": ["./**/*.ts", "../playwright*.config.ts"]
+}

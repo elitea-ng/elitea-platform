@@ -226,6 +226,8 @@ const (
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// The evaluation run names an agent that is not in this project.
+	EvaluationAgentNotInProject Code = "evaluation.agent_not_in_project"
 	// The case's input, output and expected output are too large to hand to validation code.
 	EvaluationCodeDataTooLarge Code = "evaluation.code_data_too_large"
 	// The code sandbox could not run the dimension's validation code for this case.
@@ -300,6 +302,8 @@ const (
 	EvaluationVerdictReasonTargetsMissed Code = "evaluation.verdict_reason_targets_missed"
 	// The evaluation run's score is not below 50, but a target was missed or some of the evidence is missing.
 	EvaluationVerdictWarning Code = "evaluation.verdict_warning"
+	// The evaluation run names a version that does not belong to the agent it names.
+	EvaluationVersionNotOfAgent Code = "evaluation.version_not_of_agent"
 	// The project event source is temporarily unavailable.
 	EventsSourceUnavailable Code = "events.source_unavailable"
 	// The response writer does not support server-sent event streaming.

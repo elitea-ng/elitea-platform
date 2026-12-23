@@ -808,7 +808,7 @@ test('@visual admin-command-palette', async ({ page }) => {
   await expect(dialog).toBeVisible({ timeout: 10_000 });
   await dialog.getByTestId('admin-palette-input').fill('audit');
   await expect(dialog.getByTestId('admin-palette-results').getByRole('button', { name: /Access history/ })).toBeVisible();
-  await expect(dialog.getByTestId('admin-palette-status')).toHaveText('', { timeout: 15_000 });
+  await expect(dialog.getByTestId('admin-palette-status')).toHaveText(/^\d+ results?$/, { timeout: 15_000 });
   await shootAdmin(page, 'admin-command-palette');
 });
 
@@ -1394,7 +1394,7 @@ const PERSONA_HOMES = [
   { role: 'super_admin', shot: 'admin-home-global-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
   { role: 'admin', shot: 'admin-home-platform-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
   { role: 'llm_manager', shot: 'admin-home-llm-manager', firstArea: 'projects', navLabel: 'Tool prices' },
-  { role: 'project_administrator', shot: 'admin-home-project-administrator', firstArea: 'people_access', navLabel: 'Access requests' },
+  { role: 'project_administrator', shot: 'admin-home-project-administrator', firstArea: 'people_access', navLabel: 'App and project requests' },
   { role: 'security_auditor', shot: 'admin-home-security-auditor', firstArea: 'people_access', navLabel: 'Audit' },
 ] as const;
 

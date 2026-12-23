@@ -87,7 +87,7 @@ const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
   },
   {
     id: 'credentials',
-    label: () => t('pages.admin.console.item.credentials', 'Credentials'),
+    label: () => t('pages.admin.console.item.credentials', 'Agent credentials'),
     tabs: [
       {
         path: '/credential-inventory',

@@ -355,7 +355,7 @@ func reasonKey(s Signal) string {
 	b.WriteByte(0)
 	b.WriteString(s.Disposition)
 	b.WriteByte(0)
-	b.WriteString(strconv.FormatInt(s.ProjectID, 10))
+	b.WriteString(s.ProjectID.String())
 	b.WriteByte(0)
 	b.WriteString(strconv.FormatInt(s.ActorUserID, 10))
 	for _, l := range s.Labels {

@@ -151,10 +151,10 @@ spec:
                 fieldRef:
                   fieldPath: metadata.name
             {{- end }}
-            {{- if include "elitea.otelMtlsClients" . }}
-            # Traces to the bundled collector over mTLS (otelCollector.mtls.enabled).
+            # Traces (ADR-0058 E8.5): the collector endpoint, and over mTLS the
+            # client certificate files (otelCollector.mtls.enabled). With no
+            # collector the exporter is switched off.
             {{- include "elitea.otelEnv" . | trim | nindent 12 }}
-            {{- end }}
           livenessProbe:
             httpGet:
               path: /healthz

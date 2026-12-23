@@ -33,13 +33,13 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"google.golang.org/grpc/codes"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
@@ -62,7 +62,7 @@ type BudgetUsageReader interface {
 	// BudgetFraction returns the consumed fraction and whether a ceiling exists
 	// to divide by. It returns ok=false for an unlimited or absent budget,
 	// which the CEL layer renders as 0.
-	BudgetFraction(ctx context.Context, projectID int, scope, scopeID string, periodStartUnix int64) (float64, bool)
+	BudgetFraction(ctx context.Context, projectID objectids.ProjectID, scope, scopeID string, periodStartUnix int64) (float64, bool)
 }
 
 // WithGovernancePolicy arms enforcement of the authored governance definitions.
@@ -210,7 +210,7 @@ func (h *Handler) routingPick() func(total float64) float64 {
 // nil-safe in three directions — no reader, no project, no ceiling — and each
 // resolves to 0 rather than to an error, because a routing rule must not fail
 // a request.
-func (h *Handler) budgetFractionFunc(ctx context.Context, projectID int) func() float64 {
+func (h *Handler) budgetFractionFunc(ctx context.Context, projectID objectids.ProjectID) func() float64 {
 	usage := h.budget().usage
 	if usage == nil || projectID < 0 {
 		return nil
@@ -219,7 +219,7 @@ func (h *Handler) budgetFractionFunc(ctx context.Context, projectID int) func() 
 		readCtx, cancel := context.WithTimeout(ctx, budgetGateTimeout)
 		defer cancel()
 		frac, ok := usage.BudgetFraction(
-			readCtx, projectID, budgetScopeProject, strconv.Itoa(projectID), billingPeriodStart(time.Now()))
+			readCtx, projectID, budgetScopeProject, projectID.String(), billingPeriodStart(time.Now()))
 		if !ok {
 			return 0
 		}

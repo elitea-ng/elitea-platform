@@ -4,7 +4,7 @@
  *
  * It composes three sources and asks none of them for more than the
  * capability document opens: pages and tabs (no request), Configuration and
- * Agent policies settings (one request, only for a caller whose document
+ * Agent rules settings (one request, only for a caller whose document
  * opens either page), and the entity lists (`./useAdminPaletteEntities`).
  */
 import { useMemo, useState } from 'react';
@@ -20,8 +20,8 @@ import { visibleAccessTabs } from './accessTabs';
 import { ADMIN_ITEM } from './adminItemIds';
 import { paletteKeyAction } from './adminPaletteKeys';
 import { readRecent, rememberRecent } from './adminPaletteRecent';
-import { buildSections, flatRows, groupStarts, type PaletteRow, type PaletteSection } from './adminPaletteRows';
-import { itemIsOpen, pageEntries, settingEntries, tabEntries } from './adminPaletteStatic';
+import { buildSections, flatRows, groupStarts, matchedEntries, type PaletteRow, type PaletteSection } from './adminPaletteRows';
+import { closedPageEntries, itemIsOpen, pageEntries, settingEntries, tabEntries } from './adminPaletteStatic';
 import { ENTITY_GROUPS, type PaletteTarget } from './adminPaletteTypes';
 import { useAdminConfigSections } from './api/adminConfigurationApi';
 import type { HoldsAction } from './breakGlassPermissions';
@@ -46,6 +46,8 @@ export interface AdminPaletteModel {
   readonly setQuery: (value: string) => void;
   readonly sections: readonly PaletteSection[];
   readonly rowCount: number;
+  /** Pages the query also matches that the caller's roles do not open. */
+  readonly closedMatches: number;
   readonly active: number;
   readonly setActive: (index: number) => void;
   readonly pending: boolean;
@@ -90,6 +92,11 @@ function useNavigateTo() {
   };
 }
 
+/** How many pages the query matches that the document does not open. */
+function closedMatchCount(query: string, itemLevel: AdminPaletteArgs['itemLevel']): number {
+  return query === '' ? 0 : matchedEntries(query, closedPageEntries(itemLevel)).length;
+}
+
 export function useAdminPalette({ open, onClose, areas, itemLevel, holds }: AdminPaletteArgs): AdminPaletteModel {
   const { query, setQuery, activeKey, setActiveKey } = usePaletteInput(open);
   const trimmed = query.trim();
@@ -125,6 +132,7 @@ export function useAdminPalette({ open, onClose, areas, itemLevel, holds }: Admi
     recent,
   });
   const rows = flatRows(sections);
+  const closedMatches = closedMatchCount(trimmed, itemLevel);
   const starts = groupStarts(sections);
   const found = activeKey === null ? -1 : rows.findIndex((row) => paletteRowKey(row) === activeKey);
   const active = found >= 0 ? found : 0;
@@ -159,6 +167,7 @@ export function useAdminPalette({ open, onClose, areas, itemLevel, holds }: Admi
     setQuery,
     sections,
     rowCount: rows.length,
+    closedMatches,
     active,
     setActive,
     pending,
