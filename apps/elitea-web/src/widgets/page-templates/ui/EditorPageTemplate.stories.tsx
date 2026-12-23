@@ -227,6 +227,7 @@ const toolkitPage = {
     onChange: noop,
     ariaLabel: TOOLKIT,
   },
+  testPaneSize: 'wide',
   actions: <CreateApplicationTabBar variant="edit" onSave={noop} onCancel={noop} canSave />,
 } satisfies Partial<EditorPageTemplateProps>;
 
@@ -255,7 +256,6 @@ const STATES = {
     page: {
       ...toolkitPage,
       testPane: toolRun,
-      testPaneSize: 'wide',
       children: (
         <Named name={TOOLKIT}>
           <Box sx={fieldsSx}>
@@ -423,7 +423,7 @@ function PaneComes({ testPane, ...page }: EditorPageTemplateProps): ReactNode {
   );
 }
 
-/** A long form stays where the person scrolled it when the pane comes and when it goes. */
+/** A long form does not jump to its top when the pane comes and when it goes. */
 async function expectFormKeepsPlace(canvasElement: HTMLElement): Promise<void> {
   const canvas = within(canvasElement);
   const section = canvas.getByRole('heading', { name: 'Run caps 4' });
@@ -517,10 +517,12 @@ export const ReadOnlyCompact = story('readOnly', 'compact');
 
 export const LongDark = story('long', 'dark');
 
-export const LongPaneComes: Story = { ...story('long', 'dark', expectFormKeepsPlace), render: (args) => <PaneComes {...args} /> };
+const paneComes = (): Story => ({ ...story('long', 'dark', expectFormKeepsPlace), render: (args) => <PaneComes {...args} /> });
+
+export const LongPaneComes = paneComes();
 
 export const LongPaneComesNarrowWindow: Story = {
-  ...LongPaneComes,
+  ...paneComes(),
   globals: { ...STORY_VARIANTS.dark, viewport: { value: 'narrow' } },
   parameters: { viewport: { options: WINDOWS } },
 };

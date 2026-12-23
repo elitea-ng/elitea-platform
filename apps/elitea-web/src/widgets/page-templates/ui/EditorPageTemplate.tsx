@@ -13,7 +13,7 @@ export interface EditorPageTemplateProps {
   readonly tabs?: PageToolbarTabsConfig | undefined;
   /** The controls of the editor, in the toolbar: the version, export, Save and Discard. With no tabs and no controls there is no toolbar. */
   readonly actions?: ReactNode;
-  /** Lines above the form that do not scroll with it: a refused save, where the entity came from. */
+  /** Lines above the form that do not scroll with it: a refused save, where the entity came from. With nothing to say they draw no element at all, not a closed `Collapse`: then the zone takes no space. */
   readonly notices?: ReactNode;
   /** The form, or what the page shows in its place: loading, not found. */
   readonly children: ReactNode;
@@ -40,7 +40,7 @@ export interface EditorPageTemplateProps {
  * is the shell's. No screen uses it yet: screens move in stage 5.
  *
  * The form has one place in the tree and one scroll box, so it keeps unsaved
- * text and its place when the pane comes or goes.
+ * text and its scroll offset when the pane comes or goes.
  */
 export function EditorPageTemplate({
   tabs,
@@ -77,8 +77,8 @@ const FORM_ROW = 'minmax(min-content, 1fr)';
 
 /**
  * From the breakpoint up the form and the pane stand side by side and each scrolls; under it they are one column
- * that scrolls as one, with a pane of a fixed height. With no pane the same element scrolls, so a long form stays
- * where the person left it when the pane comes or goes.
+ * that scrolls as one, with a pane of a fixed height. With no pane the same element scrolls, so the form
+ * keeps its scroll offset when the pane comes or goes.
  */
 function layouts(from: 'md' | 'lg', columns: string) {
   const body = {
