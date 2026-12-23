@@ -2471,6 +2471,7 @@
   "skills.import.confirm": "درآمد کریں",
   "skills.import.file": "فائل",
   "skills.import.invalid": "مہارت کی فائل غلط ہے۔",
+  "skills.import.instructions": "ہدایات",
   "skills.import.onlyMarkdown": "صرف .md فائلیں درآمد کی جا سکتی ہیں۔",
   "skills.import.title": "مہارت درآمد کریں",
   "skills.list.delete": "حذف کریں",

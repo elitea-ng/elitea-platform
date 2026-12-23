@@ -2471,6 +2471,7 @@
   "skills.import.confirm": "استيراد",
   "skills.import.file": "ملف",
   "skills.import.invalid": "ملف مهارة غير صالح.",
+  "skills.import.instructions": "التعليمات",
   "skills.import.onlyMarkdown": "يمكن استيراد ملفات .md فقط.",
   "skills.import.title": "استيراد مهارة",
   "skills.list.delete": "حذف",

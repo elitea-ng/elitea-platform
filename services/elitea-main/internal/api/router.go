@@ -2793,6 +2793,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithMCPHeaderSecrets(mcpHeaderSecrets(prebuiltMCPVault, cfg.Pool != nil)),
 		v2core.WithImportSecretSealer(configurationSecretSealer(cfg.Pool)),
 		v2core.WithToolkitSettingsExporter(toolkitHandler),
+		v2core.WithToolkitTypeChecker(toolkitHandler),
 		v2core.WithDelegatedAuthToolkitSettingsResolver(cfg.DelegatedAuthToolkitSettings),
 		v2core.WithMCPDCRClients(mcpOAuthClientStore(cfg.Pool)),
 		v2core.WithMCPDelegatedTokens(mcpOAuthTokenStore(cfg.Pool)),
@@ -2811,6 +2812,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// page's own credential check, from the one configurations handler.
 		v2core.WithToolkitCredentialChecker(configurationsHandler),
 	)
+	// The import judges a toolkit's type as a save does (#4510): a handler
+	// without that rule would import what the toolkits API refuses.
+	if !coreHandler.ToolkitTypeCheckerWired() {
+		panic("api: the import toolkit type checker is not wired")
+	}
 	agentLifecycle.ComposePublisher(coreHandler)
 	// An approved upgrade or upstream merge is applied by the handler that owns
 	// the tenant schema (ADR-0051 decision 4).

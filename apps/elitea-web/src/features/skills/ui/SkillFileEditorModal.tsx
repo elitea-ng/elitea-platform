@@ -7,6 +7,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
@@ -164,7 +165,7 @@ export function SkillFileEditorModal({
       return;
     }
     void onSave(targetPath, content).catch((err: unknown) => {
-      setLocalError(err instanceof Error ? err.message : t('skills.files.saveError', 'Failed to save file.'));
+      setLocalError(serverErrorMessage(err, t('skills.files.saveError', 'Failed to save file.')));
     });
   };
 
