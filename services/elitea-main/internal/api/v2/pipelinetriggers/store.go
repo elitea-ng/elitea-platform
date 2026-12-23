@@ -11,9 +11,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 )
@@ -205,9 +208,39 @@ func (h *Handler) triggerByVersion(ctx context.Context, schema string, versionID
 // is compared afterwards, in Go, in constant time — deliberately not in SQL,
 // where `=` on bytea is not constant time and where a non-matching row would be
 // indistinguishable from a missing one for a different reason.
+//
+// An unknown project has no schema, so the read itself fails there. That is
+// ErrNotFound too: every unknown address gets one answer. The schema is looked
+// up after both misses, so both cost the same two statements. A schema that
+// exists without its table is an outage and stays an error.
+//
+// A token id PostgreSQL cannot hold as text (a NUL, or no UTF-8) is read as
+// the empty one, which no row has: it is an unknown trigger, not an outage.
 func (h *Handler) triggerByTokenID(ctx context.Context, schema, tokenID string) (triggerRow, error) {
-	return scanTrigger(h.pool.QueryRow(ctx, fmt.Sprintf(
+	if !utf8.ValidString(tokenID) || strings.ContainsRune(tokenID, 0) {
+		tokenID = ""
+	}
+	trigger, err := scanTrigger(h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT %s FROM %s.pipeline_triggers WHERE token_id = $1`, triggerColumns, schema), tokenID))
+	noTable := undefinedSchemaOrTable(err)
+	if !noTable && !errors.Is(err, ErrNotFound) {
+		return trigger, err
+	}
+	var projectExists bool
+	if lookupErr := h.pool.QueryRow(ctx, `SELECT to_regnamespace($1) IS NOT NULL`, schema).Scan(&projectExists); lookupErr != nil {
+		return triggerRow{}, fmt.Errorf("look up the project of an inbound trigger: %w", lookupErr)
+	}
+	if noTable && projectExists {
+		return triggerRow{}, err
+	}
+	return triggerRow{}, ErrNotFound
+}
+
+// undefinedSchemaOrTable reports PostgreSQL's undefined_table (42P01) or
+// invalid_schema_name (3F000).
+func undefinedSchemaOrTable(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000")
 }
 
 // ON CONFLICT names the COLUMN and not the constraint: a ledgered tenant

@@ -118,7 +118,7 @@ func TestConsumeCurrentInvokedSkillsUsesStrictBoundariesAndCap(t *testing.T) {
 
 func TestProjectCurrentApplicationSkillsRejectsMalformedRegistry(t *testing.T) {
 	_, err := projectCurrentApplicationSkills("hello", json.RawMessage(`{"skills":{}}`), nil)
-	if err != ErrUnsupportedCurrentAgentStart {
+	if !errors.Is(err, ErrUnsupportedCurrentAgentStart) {
 		t.Fatalf("error = %v", err)
 	}
 }

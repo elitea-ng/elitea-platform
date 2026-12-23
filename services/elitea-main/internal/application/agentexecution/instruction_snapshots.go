@@ -239,11 +239,11 @@ func currentFrozenProjectContext(version map[string]any) (*runtimev1.ProjectCont
 	}
 	data, err := json.Marshal(value)
 	if err != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalProjectContextInvalid)
 	}
 	var snapshot runtimev1.ProjectContextSnapshotV1
 	if json.Unmarshal(data, &snapshot) != nil || !validCurrentProjectContextSnapshot(&snapshot) {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalProjectContextInvalid)
 	}
 	return &snapshot, nil
 }

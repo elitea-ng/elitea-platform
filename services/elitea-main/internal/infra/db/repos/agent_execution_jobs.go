@@ -575,7 +575,7 @@ func (r *AgentExecutionJobsRepository) materializeAgentAdmission(
 		}
 		if _, err := txQueries.LockCurrentAgentConversation(ctx, conversationUUID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return executionapp.AdmissionOutcome{}, nil, agentexecutionapp.ErrUnsupportedCurrentAgentStart
+				return executionapp.AdmissionOutcome{}, nil, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalConversationGone)
 			}
 			return executionapp.AdmissionOutcome{}, nil, fmt.Errorf("lock current agent conversation: %w", err)
 		}
@@ -1478,7 +1478,7 @@ func insertCurrentApplicationTurn(
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+		return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalTurnNotStored)
 	}
 	if err != nil {
 		return fmt.Errorf("insert current agent chat turn: %w", err)
@@ -1576,7 +1576,7 @@ func insertCurrentAdhocTurn(
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+		return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalTurnNotStored)
 	}
 	if err != nil {
 		return fmt.Errorf("insert current ad-hoc agent chat turn: %w", err)

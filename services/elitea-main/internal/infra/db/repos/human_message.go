@@ -66,7 +66,7 @@ func (repo *HumanMessageRepo) PostHumanMessage(ctx context.Context, message agen
 	queries := sqlcgen.New(tx)
 	conversationID, err := queries.LockCurrentAgentConversation(ctx, conversationUUID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, agentexecutionapp.ErrUnsupportedCurrentAgentStart
+		return false, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalConversationGone)
 	}
 	if err != nil {
 		return false, fmt.Errorf("lock human message conversation: %w", err)
@@ -83,7 +83,7 @@ WHERE mapping.conversation_id = $1
   AND (participant.entity_meta ->> 'id')::bigint = $2::bigint
 LIMIT 1`, conversationID, message.AuthorUserID).Scan(&authorID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, agentexecutionapp.ErrUnsupportedCurrentAgentStart
+		return false, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalSenderNotParticipant)
 	}
 	if err != nil {
 		return false, fmt.Errorf("resolve human message author: %w", err)

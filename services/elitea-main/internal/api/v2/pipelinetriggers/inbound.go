@@ -199,6 +199,9 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	trigger, err := h.triggerByTokenID(r.Context(), schema, tokenID)
 	switch {
 	case errors.Is(err, ErrNotFound):
+		// An unknown project and an unknown trigger both end here, after the
+		// same statements (triggerByTokenID).
+		//
 		// The compare below is skipped, which is the one place this handler's
 		// duration differs by cause. It is unavoidable — there is no stored
 		// digest to compare against — and it is not an oracle for the SECRET,

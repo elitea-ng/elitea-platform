@@ -24,6 +24,17 @@ describe('BuilderResultChips', () => {
     expect(screen.getByTestId('builder-result-chip-agent-100')).toHaveTextContent('Parrot');
   });
 
+  // #3936, #4106: the server's own answer gives the new id as a string; the link fields it adds beside it are what the chip reads.
+  it.each([
+    { type: 'agent', path: 'agents', label: 'Agent created' },
+    { type: 'pipeline', path: 'pipelines', label: 'Pipeline created' },
+  ])('shows the chip for a created $type whose answer has a string id', ({ type, path, label }) => {
+    const body = { id: '101', name: 'Parrot', entity_type: type, entity_id: 101, op: 'create', link: `/app/${path}/all/101` };
+    renderWithQueryAndTheme(<BuilderResultChips toolActions={[apply({ output: JSON.stringify(body) })]} />);
+    expect(screen.getByTestId(`builder-result-chip-${type}-101`)).toHaveTextContent(label);
+    expect(screen.getByTestId('builder-result-link').getAttribute('href')).toMatch(new RegExp(`/${path}/all/101$`));
+  });
+
   it('shows a chip for a pipeline update and for a skill', () => {
     renderWithQueryAndTheme(
       <BuilderResultChips
