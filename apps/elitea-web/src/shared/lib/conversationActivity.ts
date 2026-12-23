@@ -137,7 +137,7 @@ function optionalText<K extends string>(key: K, value: string | undefined): Part
   return value === undefined ? {} : ({ [key]: value } as Record<K, string>);
 }
 
-interface OverlayState {
+export interface OverlayState {
   readonly entries: Readonly<Record<string, OverlayEntry>>;
   /** UUID (lower case) → conversation id, from the frames. */
   readonly uuids: Readonly<Record<string, string>>;
@@ -316,7 +316,12 @@ export function useRowActivity(row: ActivityRowFields): RowActivity {
 
 /** The effective activity of a row, outside React (counts, tests). */
 export function resolveRowActivity(row: ActivityRowFields): RowActivity {
-  return mergeRowActivity(row, overlayFor(useConversationActivityOverlay.getState(), row));
+  return resolveRowActivityIn(useConversationActivityOverlay.getState(), row);
+}
+
+/** The effective activity of a row against a given overlay snapshot. Pure. */
+export function resolveRowActivityIn(overlay: OverlayState, row: ActivityRowFields): RowActivity {
+  return mergeRowActivity(row, overlayFor(overlay, row));
 }
 
 /* ── what the rows show ── */
@@ -347,24 +352,39 @@ export function activityTitleBold(activity: RowActivity): boolean {
 }
 
 /**
- * A group's "needs you" count. The listing counts the WHOLE group
- * (`needs_you`), including rows it did not page in; the rows it did deliver
- * are recounted from their effective state, so a live change shows at once.
+ * A group's "needs you" count, computed from one overlay snapshot. The listing
+ * counts the WHOLE group (`needs_you`), including rows it did not page in; the
+ * rows it did deliver are recounted from their effective state, so a live
+ * change shows at once.
  */
-export function countNeedsYou(rows: readonly ActivityRowFields[], serverCount?: number): number {
+function countNeedsYouIn(overlay: OverlayState, rows: readonly ActivityRowFields[], serverCount?: number): number {
   const loadedServer = rows.filter((row) => row.activity?.state === 'needs_you').length;
-  const loadedLive = rows.filter((row) => resolveRowActivity(row).state === 'needs_you').length;
+  const loadedLive = rows.filter((row) => resolveRowActivityIn(overlay, row).state === 'needs_you').length;
   return Math.max(0, (serverCount ?? loadedServer) - loadedServer + loadedLive);
 }
 
-/** The rows the list holds that wait for the person, by their effective state; re-rendered on every overlay change (issue 3915). */
+/** `countNeedsYouIn` against the current overlay, outside React (counts, tests). */
+export function countNeedsYou(rows: readonly ActivityRowFields[], serverCount?: number): number {
+  return countNeedsYouIn(useConversationActivityOverlay.getState(), rows, serverCount);
+}
+
+/*
+ * The two hooks below compute from the overlay snapshot the subscription
+ * returns, not from a read of the store inside the render. React Compiler
+ * memoises a hook's result by the values the code reads: a result computed
+ * from `getState()` depends on nothing the compiler can see, so it kept the
+ * first result while the arguments stayed the same (issue 4602). With the
+ * snapshot as an input, every overlay change is a new input.
+ */
+
+/** The rows the list holds that wait for the person, by their effective state; re-rendered on every overlay change (issues 3915, 4602). */
 export function useNeedsYouRows<T extends ActivityRowFields>(rows: readonly T[]): readonly T[] {
-  useConversationActivityOverlay((state) => state.entries);
-  return rows.filter((row) => resolveRowActivity(row).state === 'needs_you');
+  const overlay = useConversationActivityOverlay((state) => state);
+  return rows.filter((row) => resolveRowActivityIn(overlay, row).state === 'needs_you');
 }
 
 /** `countNeedsYou`, re-rendered on every overlay change. */
 export function useNeedsYouCount(rows: readonly ActivityRowFields[], serverCount?: number): number {
-  useConversationActivityOverlay((state) => state.entries);
-  return countNeedsYou(rows, serverCount);
+  const overlay = useConversationActivityOverlay((state) => state);
+  return countNeedsYouIn(overlay, rows, serverCount);
 }
