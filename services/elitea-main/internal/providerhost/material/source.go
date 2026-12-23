@@ -88,7 +88,7 @@ type Expander struct {
 	// Confirm, when set, is asked once both rows are read and before the
 	// source is admitted or any credential is decrypted. An error refuses the
 	// expansion. It sees the exact rows the expansion will use.
-	Confirm func(ctx context.Context, sourceID int32, owner map[string]any, source repos.CurrentToolkit) error
+	Confirm func(ctx context.Context, sourceID int32, owner map[string]any, sourceType string, source map[string]any) error
 	// SourcesField is the key in the INVOKING toolkit's settings holding the
 	// ids it may expand.
 	SourcesField string
@@ -123,7 +123,7 @@ func (e Expander) Expand(
 		return nil, nil, toolkitError(err, sourceID)
 	}
 	if e.Confirm != nil {
-		if err := e.Confirm(ctx, sourceID, ownerSettings, sourceRow); err != nil {
+		if err := e.Confirm(ctx, sourceID, ownerSettings, sourceRow.Type, ObjectOf(sourceRow.Settings)); err != nil {
 			return nil, nil, err
 		}
 	}

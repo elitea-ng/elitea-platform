@@ -47,6 +47,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -429,7 +430,11 @@ func TestAnImportedInventoryToolkitStartsWithAutoRefreshOff(t *testing.T) {
 	defer cancel()
 	provisionTenantProject(t, pool, importProjectID)
 
-	body := importToolkits(t, pool, []any{map[string]any{
+	// The Inventory type comes from the provider catalogue, not the built-in list.
+	dynamic := dynamicTypes{types: map[string]map[string]any{"inventory": {"properties": map[string]any{}}}}
+	wired := eliteacore.NewHandler(pool, eliteacore.WithToolkitTypeChecker(
+		toolkits.NewHandlerWithRepo(nil, toolkits.WithDynamicTypeSchemas(dynamic))))
+	body := importAs(t, wired, []any{map[string]any{
 		"entity": "toolkits", "name": "kg", "type": "inventory", "import_uuid": "tk-inv",
 		"settings": map[string]any{"sources": []any{41}, "source_configs": map[string]any{
 			"41": map[string]any{"auto_refresh": true, "branch": "dev"}}},

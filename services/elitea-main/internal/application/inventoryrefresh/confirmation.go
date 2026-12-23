@@ -41,3 +41,16 @@ func (c Confirmation) Check(sourceID int64, owner map[string]any, sourceType str
 	}
 	return nil
 }
+
+// Confirm holds an automatic refresh to what a person confirmed. Only the
+// poller, in this process, can put a Confirmation on the context; a call
+// without one, a person's own run, is not held to anything here. It compares
+// the exact rows the expansion has read, so a change made after the poll read
+// them is caught, and it runs before the credential is decrypted.
+func Confirm(ctx context.Context, sourceID int32, owner map[string]any, sourceType string, source map[string]any) error {
+	confirmation, ok := ConfirmationFrom(ctx)
+	if !ok {
+		return nil
+	}
+	return confirmation.Check(int64(sourceID), owner, sourceType, source)
+}

@@ -26,17 +26,14 @@ package inventory
 // this file: WHICH ids may be expanded, which types, and which fields cross.
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 )
 
@@ -120,22 +117,14 @@ func (cfg SourcesConfig) Expander(toolkits material.ToolkitReader, settings mate
 		Allowed:      cfg.SourceTypes,
 		SourcesField: "sources",
 		AllowlistEnv: SourceTypesEnv,
-		Confirm:      confirmRefresh,
+		Confirm:      refreshapp.Confirm,
 	}
 }
 
-// confirmRefresh holds an automatic refresh to what a person confirmed. Only
-// the poller, in this process, can put a Confirmation on the context
-// (refreshapp.WithConfirmation); a call without one, a person's own run, is
-// not held to anything here. It compares the exact rows the expansion has
-// read, so a change made after the poll read them is caught, and it runs
-// before the credential is decrypted.
-func confirmRefresh(ctx context.Context, sourceID int32, owner map[string]any, source repos.CurrentToolkit) error {
-	confirmation, ok := refreshapp.ConfirmationFrom(ctx)
-	if !ok {
-		return nil
-	}
-	return confirmation.Check(int64(sourceID), owner, source.Type, material.ObjectOf(source.Settings))
+// searchGuard refuses an `inventory_search` toolkit with no usable Inventory.
+func (s *Sources) searchGuard() material.ReferenceGuard {
+	return material.ReferenceGuard{Toolkits: s.Expander.Toolkits, Family: "inventory_search", Field: "inventory_toolkit", Target: "inventory",
+		NotConfigured: faults.InventorySourceNotConfigured, Unavailable: faults.InventorySourceUnavailable}
 }
 
 // Sources rewrites an Inventory invoke body.
@@ -165,7 +154,7 @@ func NewSources(
 		OwnerField:   "application_id",
 		SourceArg:    "toolkit_id",
 		OutputField:  "source",
-		Decorate:     mergeSourceConfig,
+		Decorate:     material.MergeSourceConfig,
 		Grants:       grants,
 		// An `inventory_search` toolkit reads the sources of the Inventory
 		// toolkit its `inventory_toolkit` names: the provider bridge (#3992)
@@ -174,36 +163,6 @@ func NewSources(
 		OwnerReferences:     map[string]string{"inventory_search": "inventory_toolkit"},
 		OwnerReferenceTypes: []string{"inventory"},
 	}}, nil
-}
-
-// mergeSourceConfig applies the invoking toolkit's per-source configuration.
-//
-// PRECEDENCE IS LEGACY'S, both halves of it: the patterns in `source_configs`
-// WIN over the caller's (`source_config.get("file_patterns") or
-// file_patterns`), and the caller's branch wins over the stored one
-// (`if source_config.get("branch") and not branch`).
-func mergeSourceConfig(
-	source, ownerSettings map[string]any,
-	tool map[string]json.RawMessage,
-	sourceID int32,
-) {
-	stored := material.ObjectOf(
-		material.ObjectOf(ownerSettings["source_configs"])[strconv.Itoa(int(sourceID))])
-	for _, key := range []string{"file_patterns", "exclude_patterns"} {
-		if value := material.Text(stored[key]); value != "" {
-			source[key] = value
-		} else if value := material.String(tool, key); value != "" {
-			source[key] = value
-		}
-	}
-	branch := material.String(tool, "branch")
-	if branch == "" {
-		branch = material.Text(stored["branch"])
-	}
-	if branch != "" {
-		source["branch"] = branch
-		source["active_branch"] = branch
-	}
 }
 
 // sourcesError maps a refusal to a status a caller can act on.
@@ -236,7 +195,7 @@ func (s *Sources) invoke(forward material.Forwarder, logger *slog.Logger) http.H
 	if s == nil {
 		return nil
 	}
-	return s.refuseUnconfiguredSearch(material.Invocation{
+	return s.searchGuard().Wrap(material.Invocation{
 		Provider: "Inventory",
 		Rewrite:  s.Rewrite,
 		// The grant-only tools get the callback block alone, as DeepWiki's

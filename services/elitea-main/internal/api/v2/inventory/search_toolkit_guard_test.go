@@ -28,7 +28,7 @@ func callGuard(t *testing.T, toolkits guardToolkits, family, body string) (int, 
 	t.Helper()
 	sources := &Sources{SourceRewriter: material.SourceRewriter{Expander: material.Expander{Toolkits: toolkits}}}
 	reached := false
-	handler := sources.refuseUnconfiguredSearch(func(w http.ResponseWriter, r *http.Request) { reached = true })
+	handler := sources.searchGuard().Wrap(func(w http.ResponseWriter, r *http.Request) { reached = true })
 	router := chi.NewRouter()
 	router.Post("/{project_id}/{toolkit_name}/{tool_name}", handler)
 	request := httptest.NewRequest(http.MethodPost, "/7/"+family+"/get_index_status", strings.NewReader(body))

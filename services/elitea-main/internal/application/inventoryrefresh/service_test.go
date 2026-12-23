@@ -43,10 +43,9 @@ type world struct {
 	fingerprintNow string
 	hostRefused    bool
 	// the scan
-	cursor        int64
-	scanFinished  int
-	projectsFail  map[int64]bool
-	projectsAfter []int64
+	cursor       int64
+	scanFinished int
+	projectsFail map[int64]bool
 
 	// the state rows
 	rows   map[Key]State
