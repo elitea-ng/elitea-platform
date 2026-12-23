@@ -2852,7 +2852,7 @@ where the SDK assigns `self.active_branch`.
 | `create_file` / `update_file` / `delete_file` | `GET .../stats/branches?name=` for the head, `POST .../pushes` with an `add`/`edit`/`delete` change | `Created/Updated/Deleted file <path>`; create and update refuse the base branch with the SDK's "protected" text; create probes `GET .../items` first |
 | `create_branch` | `GET .../stats/branches?name=` twice, `POST .../refs` from the active branch head | the SDK's created/exists/spaces texts |
 | `list_open_pull_requests` / `get_pull_request` | `GET .../pullrequests?searchCriteria.status=active` or `GET git/pullrequests/{id}`, then threads and commits per PR | the SDK's Python `str()` list text (open PRs) or the JSON list |
-| `list_pull_request_files` | iterations, last iteration's changes, `GET .../items` at the target and source commits | `json.dumps` text of `[{path, diff}]` with `difflib.unified_diff` output (`diff.rs`) |
+| `list_pull_request_files` | iterations, every page of the last iteration's changes (`$top=2000`, `$skip`, until `nextSkip` is 0, at most 5000 files), `GET .../items` at the target and source commits for the files returned | `json.dumps` text of `[{path, diff}]` with `difflib.unified_diff` output (`diff.rs`) for a pull request of at most 100 files and no option; otherwise an object with `total_files`, `total_is_lower_bound`, `matching_files`, `offset`, `returned`, `next_offset`, `notes` and `files` (`changes.rs`, #4536) |
 | `get_work_items` | `GET .../pullRequests/{id}/workitems` | the first ten ids |
 | `comment_on_pull_request` | `POST .../pullRequests/{id}/threads` | the SDK's thread texts; inline comments carry `CommentThreadContext` positions |
 | `create_pull_request` | `POST .../pullrequests` | `Successfully created PR with ID <id>`; a 400/409 provider refusal returns the SDK's "Unable to create pull request" text |
@@ -2874,7 +2874,9 @@ reports each commit's own date where the SDK repeats the first commit's.
 before the first thread is created. Bounds: `list_files` returns a
 "list a subdirectory" text above 20000 files or one result,
 `list_open_pull_requests` reads at most 100 PRs, `list_pull_request_files`
-diffs at most 100 changes and files up to 1 MiB, and the SDK's
+reads at most 5000 changes (says so when more exist), diffs at most 100 per
+call (offset reads the rest, `paths_only` lists up to 5000 without content)
+and files up to 1 MiB, and the SDK's
 `ToolException` texts that would carry provider error bodies are stable
 Azure DevOps error codes.
 

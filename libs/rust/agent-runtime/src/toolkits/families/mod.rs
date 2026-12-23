@@ -377,6 +377,18 @@ fn rust_only_overrides() -> serde_json::Value {
             .insert(property.to_owned(), schema);
         github.insert(tool.to_owned(), serde_json::Value::Object(sdk));
     }
+    // `ado_repos/list_pull_request_files` pages and filters the files (#4536):
+    // the editor lists the schema that the model is given.
+    let (tool, schema) = ado_repos::tools::pull_request_files_schema();
+    overrides
+        .entry("ado_repos".to_owned())
+        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
+        .as_object_mut()
+        .expect("the ado_repos overrides are an object")
+        .insert(
+            tool.to_owned(),
+            office_common::catalogue_schema(tool, schema),
+        );
     serde_json::Value::Object(overrides)
 }
 
