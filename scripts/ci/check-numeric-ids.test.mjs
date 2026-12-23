@@ -210,17 +210,17 @@ test('a new integer id in a closed handler package is refused, and so is an old 
 });
 
 test('a named exception allows exactly its line and no other name in its file', () => {
-  const [entry] = EXCEPTIONS;
+  const entry = { file: 'services/elitea-main/internal/x/changes.go', name: 'entityID', reason: 'a kind column names it', issue: '#4466' };
   const dir = entry.file.slice(0, entry.file.lastIndexOf('/'));
   for (const each of EXCEPTIONS) assert.ok(each.reason && /^#\d+$/.test(each.issue) && each.name && each.file);
   withRepository(({ git, write }) => {
     write(entry.file, `package p\n\nfunc f() {\n\tvar ${entry.name} int64\n}\n`);
     git('add', '-A');
     git('commit', '-qm', 'excepted');
-    assert.deepEqual(closedUses(ROOT_OF_REPO(git), 'HEAD', [dir]).groups, []);
+    assert.deepEqual(closedUses(ROOT_OF_REPO(git), 'HEAD', [dir], [entry]).groups, []);
     write(entry.file, `package p\n\nfunc f() {\n\tvar ${entry.name} int64\n\tvar versionID int64\n}\n`);
     git('commit', '-qam', 'second');
-    const { groups } = closedUses(ROOT_OF_REPO(git), 'HEAD', [dir]);
+    const { groups } = closedUses(ROOT_OF_REPO(git), 'HEAD', [dir], [entry]);
     assert.equal(groups.length, 1);
     assert.equal(groups[0].added[0].name, 'versionID');
   });

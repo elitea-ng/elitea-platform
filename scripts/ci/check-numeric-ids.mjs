@@ -69,33 +69,11 @@ export const BLOCKING = {
   openapi: false, // #4464
 };
 
-// The handler packages of elitea-main whose ids are all typed (issue #4464).
+// The Go packages whose ids are all typed (issue #4467; elitea-main joins with #4464).
 // One directory per entry, without its subdirectories. The pull request that
 // converts a package adds it here; nothing leaves the list except by deleting or
 // renaming the package.
 export const CLOSED = [
-  'services/elitea-main/internal/transport/credentialgrpc',
-  'services/elitea-main/internal/transport/internaltoolgrpc',
-  'services/elitea-main/internal/api/v2/mcp',
-  'services/elitea-main/internal/api/v2/configurations',
-  'services/elitea-main/internal/api/v2/conversations',
-  'services/elitea-main/internal/transport/artifactgrpc',
-  'services/elitea-main/internal/api/v2/artifacts',
-  'services/elitea-main/internal/api/v2/credentialgovernance',
-  'services/elitea-main/internal/api/v2/credentialprobe',
-  'services/elitea-main/internal/api/v2/entitlements',
-  'services/elitea-main/internal/api/v2/indexing',
-  'services/elitea-main/internal/api/v2/mandateattachments',
-  'services/elitea-main/internal/api/v2/messagetraces',
-  'services/elitea-main/internal/api/v2/microsoftlogin',
-  'services/elitea-main/internal/api/v2/notifications',
-  'services/elitea-main/internal/api/v2/pipelinetriggers',
-  'services/elitea-main/internal/api/v2/predict',
-  'services/elitea-main/internal/api/v2/projectcloudexecutor',
-  'services/elitea-main/internal/api/v2/runcaps',
-  'services/elitea-main/internal/api/v2/safety',
-  'services/elitea-main/internal/api/v2/toolkitrun',
-  'services/elitea-main/internal/api/v2/workeregress',
   'conformance/nativeclient/client',
   'libs/go/egresslib/runtoken',
   'libs/go/natsconn',
@@ -121,18 +99,7 @@ export const CLOSED = [
 // in the same file still fails, and it carries the reason and the issue whose
 // change removes it. The ids here belong to an entity that is named by a kind
 // column, so no single type fits until the repositories resolve them (#4466).
-const BY_KIND = 'the id names an application, a toolkit or a skill by a kind column, and no one type fits';
-const MCP = 'services/elitea-main/internal/api/v2/mcp';
-export const EXCEPTIONS = [
-  { file: 'services/elitea-main/internal/api/v2/conversations/changes.go', name: 'entityID', reason: 'the id of a tombstone row names a message or a conversation by its kind, and its consumer is changesync.Tombstone.ID', issue: '#4466' },
-  { file: `${MCP}/builder_apply_link.go`, name: 'entityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/builder_changesets.go`, name: 'EntityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/builder_changesets.go`, name: 'entityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/builder_execute.go`, name: 'EntityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/builder_execute.go`, name: 'entityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/builder_execute.go`, name: 'targetEntityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/pipeline_draft_execute.go`, name: 'snapEntityID', reason: BY_KIND, issue: '#4466' },
-];
+export const EXCEPTIONS = [];
 
 const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team)';
 // A number that belongs to another product is not one of our ids. Its name must
@@ -567,15 +534,15 @@ export function portLines(text) {
   return inside;
 }
 
-function excepted(file, use) {
-  return EXCEPTIONS.some((entry) => entry.file === file && entry.name === use.name);
+function excepted(file, use, exceptions) {
+  return exceptions.some((entry) => entry.file === file && entry.name === use.name);
 }
 
 /**
  * closedUses reads the Go files of each closed package at head and returns what
  * they hold, as one group per package, and the packages that no longer exist.
  */
-export function closedUses(root, head, closed = CLOSED) {
+export function closedUses(root, head, closed = CLOSED, exceptions = EXCEPTIONS) {
   const groups = [];
   const missing = [];
   for (const dir of closed) {
@@ -589,7 +556,7 @@ export function closedUses(root, head, closed = CLOSED) {
     const added = names.flatMap((file) => {
       const text = blobs.get(`${head}:${file}`);
       const ports = portLines(text);
-      return scan(file, text).filter((use) => use.kind === 'go' && !ports.has(use.line) && !excepted(file, use)).map((use) => ({ ...use, file }));
+      return scan(file, text).filter((use) => use.kind === 'go' && !ports.has(use.line) && !excepted(file, use, exceptions)).map((use) => ({ ...use, file }));
     });
     if (added.length > 0) groups.push({ kind: 'go', area: dir, base: 0, head: added.length, added, closed: true });
   }
