@@ -212,7 +212,7 @@ type admitted struct {
 func (r *Runner) admit(ctx context.Context, project int64, request evaluation.AgentRunRequest) (admitted, error) {
 	name := "Evaluation run " + request.RunID + ", case " + request.CaseID
 	conversation, participant, err := r.store.PrepareConversation(ctx, project,
-		int64(request.ActorUserID), int64(request.ApplicationID), int64(request.VersionID), name)
+		int64(request.ActorUserID), request.ApplicationID, request.VersionID, name)
 	if err != nil {
 		return admitted{}, fmt.Errorf("could not prepare the case's conversation: %w", err)
 	}

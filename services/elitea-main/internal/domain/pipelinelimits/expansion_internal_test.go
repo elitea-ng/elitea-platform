@@ -51,3 +51,18 @@ func TestExpansionMeterStopsAtTheBudget(t *testing.T) {
 	}
 	t.Logf("refused after %d nodes and %d alias replays", meter.nodes, meter.jumps)
 }
+
+func TestQuotedNamesAreOneQuotedText(t *testing.T) {
+	for value, want := range map[string]string{
+		"node_1":   `"node_1"`,
+		"Zażółć":   `"Zażółć"`,
+		`a\`:       `"a\\"`,
+		`a"b`:      "requested",
+		"a\nb":     "requested",
+		"\u202eab": "requested",
+	} {
+		if got := quoted(value); got != want {
+			t.Errorf("quoted(%q) = %s, want %s", value, got, want)
+		}
+	}
+}

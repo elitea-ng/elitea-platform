@@ -110,8 +110,8 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 		RunID:         request.RunID,
 		CaseID:        request.CaseID + ", dimension " + request.DimensionID,
 		ActorUserID:   request.ActorUserID,
-		ApplicationID: int(applicationID),
-		VersionID:     int(versionID),
+		ApplicationID: applicationID,
+		VersionID:     versionID,
 		Input:         data,
 		TimeLimit:     request.TimeLimit,
 	})

@@ -11,7 +11,7 @@ func TestIntFromAnyBounds(t *testing.T) {
 		value any
 		want  int
 	}{
-		{float64(7), 7}, {7, 7}, {int64(7), 7}, {json.Number("7"), 7},
+		{float64(7), 7}, {float64(math.MaxInt32), math.MaxInt32}, {float64(math.MaxInt32) + 1, 0}, {-1e300, 0}, {7, 7}, {int64(7), 7}, {json.Number("7"), 7},
 		{int64(math.MaxInt32), math.MaxInt32}, {int64(math.MaxInt32) + 1, 0}, {int64(math.MinInt32) - 1, 0},
 		{json.Number("99999999999999999999"), 0}, {json.Number("x"), 0}, {"7", 0}, {nil, 0},
 	} {

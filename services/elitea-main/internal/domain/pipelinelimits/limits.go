@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -597,7 +598,7 @@ func quoted(value string) string {
 	if !displayable(value) {
 		return "requested"
 	}
-	return `"` + value + `"`
+	return strconv.Quote(value)
 }
 
 // displayable keeps a refusal to short, printable text the author wrote.
