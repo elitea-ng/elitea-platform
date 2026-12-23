@@ -3,10 +3,13 @@ import Typography from '@mui/material/Typography';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 
-import type { SvgIconComponent } from './svg-icon.types';
+import type { SvgIconComponent } from '../svg-icon.types';
 
-/** Every icon module of this folder: a new icon joins the gallery on its own. */
-const modules = import.meta.glob<Record<string, SvgIconComponent>>('./*-icon.tsx', { eager: true });
+/**
+ * Every icon module of the folder above, found as `icons.smoke.test.tsx` finds them: a new icon joins the gallery on its
+ * own. The story is not next to them, because that test takes each `.tsx` file there for an icon.
+ */
+const modules = import.meta.glob<Record<string, SvgIconComponent>>('../*.tsx', { eager: true });
 
 const icons = Object.values(modules)
   .flatMap((module) => Object.entries(module))
