@@ -13,10 +13,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
 // ErrCommandsPending stops a switch that would lose commands: a command in the
@@ -57,7 +60,7 @@ func QueuesDrained(ctx context.Context, pool *pgxpool.Pool, streams CommandStrea
 			return fmt.Errorf("guidswitch: read the command outbox: %w", err)
 		}
 		if n > 0 {
-			return fmt.Errorf("%w: %d commands wait in the outbox; stop the publisher after it has sent them, or cancel the runs", ErrCommandsPending, n)
+			return fmt.Errorf("%w: %d commands wait in the outbox; let the publisher send them, or end their runs first (the kill switch); the switch ends the open runs only after this check", ErrCommandsPending, n)
 		}
 	}
 	if streams != nil {
@@ -133,31 +136,109 @@ func (signalCountersStep) Units(_ context.Context, _ *Env) ([]Unit, error) {
 
 /* ── open and paused runs ──────────────────────────────────────────────── */
 
-// cancelRunsStep ends the runs that are open or paused, by the same update as
-// the kill switch (execution_suspensions.go, cancellableJobPredicate): the
-// desired state becomes CANCELLED, and the worker settles it as it does for any
-// cancel. A run that is paused (SUSPENDED) or being handed over (DRAINING) is
-// open too, so both are in the list. A run that has ended keeps its frozen
+// cancelRunsStep ends the runs that are open or paused. The desired state
+// becomes CANCELLED by the same update as the kill switch
+// (execution_suspensions.go, cancellableJobPredicate), and the worker settles
+// it as it does for any cancel. A run that is paused (SUSPENDED) or being handed
+// over (DRAINING) is open too. In the same unit the waits of every such run end
+// by the close path of a stop (repos.CloseWaitsOfEndedRun): open approval and
+// question cards, their wakes and external waits, and approvals without a
+// decision. A job that is already CANCELLED but has not settled yet (its worker
+// was stopped) gets the same: its waits end here, and the worker settles it
+// after the switch as it does any cancel. A run that has ended keeps its frozen
 // input as a record.
 type cancelRunsStep struct{ reason string }
 
 func (cancelRunsStep) Name() string { return "runs" }
+
+const openStatesSQL = `('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')`
+
+// endedRunResponsesSQL lists the responses that still wait for something and
+// belong to one of the runs: a card that is open, or an approval pause without
+// a decision.
+const endedRunResponsesSQL = `
+SELECT root_response_id::text FROM elitea_runtime.execution_interrupts
+ WHERE execution_id = ANY($1::text[]) AND state IN ('PENDING', 'DECIDED')
+UNION
+SELECT pause.response_message_id FROM elitea_runtime.approval_ledger pause
+ WHERE pause.execution_id = ANY($1::text[]) AND pause.phase = 'pause' AND pause.response_message_id IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM elitea_runtime.approval_ledger decided
+                    WHERE decided.execution_id = pause.execution_id AND decided.interrupt_id = pause.interrupt_id
+                      AND decided.phase = 'decision')`
 
 func (s cancelRunsStep) Units(_ context.Context, _ *Env) ([]Unit, error) {
 	return []Unit{{Key: "cancel", Group: groupShared, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 		if exists, err := tableExists(ctx, tx, "elitea_runtime.execution_jobs"); err != nil || !exists {
 			return map[string]any{"cancelled": 0}, err
 		}
+		var executions []string
+		rows, err := tx.Query(ctx, `
+SELECT DISTINCT execution_id FROM elitea_runtime.execution_jobs
+ WHERE desired_state IN ('RUNNING', 'SUSPENDED', 'DRAINING', 'CANCELLED') AND state IN `+openStatesSQL)
+		if err != nil {
+			return nil, fmt.Errorf("read the open runs: %w", err)
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			executions = append(executions, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("read the open runs: %w", err)
+		}
 		tag, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.execution_jobs
    SET desired_state = 'CANCELLED', cancel_reason = NULLIF($1::text, '')
  WHERE desired_state IN ('RUNNING', 'SUSPENDED', 'DRAINING')
-   AND state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')`, s.reason)
+   AND state IN `+openStatesSQL, s.reason)
 		if err != nil {
 			return nil, fmt.Errorf("cancel the open runs: %w", err)
 		}
-		return map[string]any{"cancelled": tag.RowsAffected()}, nil
+		closed, err := endWaits(ctx, tx, executions)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"cancelled": tag.RowsAffected(), "responses_closed": closed}, nil
 	}}}, nil
+}
+
+func endWaits(ctx context.Context, tx pgx.Tx, executions []string) (int, error) {
+	if len(executions) == 0 {
+		return 0, nil
+	}
+	for _, table := range []string{"elitea_runtime.execution_interrupts", "elitea_runtime.approval_ledger"} {
+		if exists, err := tableExists(ctx, tx, table); err != nil || !exists {
+			return 0, err
+		}
+	}
+	rows, err := tx.Query(ctx, endedRunResponsesSQL, executions)
+	if err != nil {
+		return 0, fmt.Errorf("read the waits of the open runs: %w", err)
+	}
+	var responses []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		responses = append(responses, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("read the waits of the open runs: %w", err)
+	}
+	sort.Strings(responses)
+	for _, id := range responses {
+		if err := repos.CloseWaitsOfEndedRun(ctx, tx, id); err != nil {
+			return 0, fmt.Errorf("end the waits of response %s: %w", id, err)
+		}
+	}
+	return len(responses), nil
 }
 
 /* ── sessions of the agent worker ──────────────────────────────────────── */
@@ -175,6 +256,27 @@ var sessionTables = []string{
 }
 
 var sessionColumns = []string{"projection_project_id", "resource_project_id", "tenant_id"}
+
+// NeedsAgentState reports that the list holds columns of the sessions of the
+// agent worker, which only the step with the agent-state database can clear.
+// The command refuses to convert the main database without that database, so
+// the sessions never keep numbers of a project that is now a GUID.
+func NeedsAgentState(rawList []byte) (bool, error) {
+	list, err := LoadList(rawList)
+	if err != nil {
+		return false, err
+	}
+	claimed := map[string]bool{}
+	for _, key := range (agentSessionsStep{}).Converts() {
+		claimed[key] = true
+	}
+	for _, e := range list {
+		if e.Moves() && claimed[e.Key()] {
+			return true, nil
+		}
+	}
+	return false, nil
+}
 
 type agentSessionsStep struct{ pool *pgxpool.Pool }
 

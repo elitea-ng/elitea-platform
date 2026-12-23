@@ -151,6 +151,77 @@ func TestRunsGetTheReasonOfTheOptionWhenTheColumnAcceptsIt(t *testing.T) {
 	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.execution_jobs WHERE cancel_reason IS NULL`), "the run that ended has no reason")
 }
 
+const (
+	waitExecution = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	waitResponse  = "11111111-1111-4111-8111-111111111111"
+)
+
+// openWait gives a run an open approval card and a root approval pause on one
+// response, the way a run that waits for a person looks.
+func openWait(t *testing.T, pool *pgxpool.Pool, desired, state string) {
+	t.Helper()
+	for _, statement := range []string{
+		fmt.Sprintf(`INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref, capability_id, capability_version, input_bundle_id, request_digest, idempotency_scope, idempotency_key, state, desired_state)
+SELECT '%s', 1, 'cmd-wait', '1', 1, 1, '1', 'p', capability_id, capability_version, input_bundle_id, request_digest, '2/1/9', 'k-wait', '%s', '%s'
+  FROM elitea_runtime.execution_jobs WHERE execution_id = 'exec-1'`, waitExecution, state, desired),
+		fmt.Sprintf(`INSERT INTO elitea_runtime.agent_execution_jobs (execution_id, generation, capability_id, input_bundle_id, request_entry_id, client_stream_id, client_message_id, client_execution_generation, sio_event, application_id)
+SELECT '%s', 1, capability_id, input_bundle_id, 'e', 's', '%s', '1', 'chat_predict', 1 FROM elitea_runtime.execution_jobs WHERE execution_id = '%s'`, waitExecution, waitResponse, waitExecution),
+		fmt.Sprintf(`INSERT INTO elitea_runtime.execution_interrupt_responses (root_response_id, project_id, conversation_id) VALUES ('%s', 1, 1)`, waitResponse),
+		fmt.Sprintf(`INSERT INTO elitea_runtime.execution_interrupts (root_response_id, interrupt_key, project_id, conversation_id, execution_id, generation, interrupt_id, kind, available_actions, frontier, card_json, payload_sha256, source_event_id, state, revision)
+VALUES ('%s', repeat('a', 64), 1, 1, '%s', 1, 'i1', 'tool_guard', ARRAY['approve'], '{}'::jsonb, '\x7b7d', repeat('b', 64), 'ev-1', 'PENDING', 1)`, waitResponse, waitExecution),
+		fmt.Sprintf(`INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, response_message_id, interrupt_id, path, phase, outcome, actor_kind, audit_event_id)
+VALUES (1, '%s', '%s', 'i2', 'root', 'pause', 'paused', 'system', gen_random_uuid())`, waitExecution, waitResponse),
+	} {
+		exec(t, pool, statement)
+	}
+}
+
+func TestEndedRunsLeaveNoOpenApprovalOrWait(t *testing.T) {
+	for _, tc := range []struct{ name, desired, state string }{
+		{"an open run", "RUNNING", "RUNNING"},
+		{"a cancelled job that has not settled", "CANCELLED", "RUNNING"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool, _, _, _ := runtimeDatabases(t)
+			openWait(t, pool, tc.desired, tc.state)
+			o := runtimeOptions(pool, nil)
+			o.Before = guidswitch.RuntimeSteps(guidswitch.RuntimeOptions{})
+			require.NoError(t, guidswitch.Run(context.Background(), pool, platformmigrations.IDColumns, o))
+
+			require.Equal(t, "CANCELLED", scalar[string](t, pool, `SELECT desired_state FROM elitea_runtime.execution_jobs WHERE execution_id = $1`, waitExecution))
+			require.Equal(t, "CANCELLED", scalar[string](t, pool, `SELECT state FROM elitea_runtime.execution_interrupts WHERE execution_id = $1`, waitExecution))
+			require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.approval_ledger WHERE execution_id = $1 AND phase = 'decision' AND outcome = 'cancelled' AND reason = 'run_ended'`, waitExecution),
+				"the pause of the root approval has a decision that says the run ended")
+			require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.execution_interrupts WHERE state IN ('PENDING', 'DECIDED')`))
+		})
+	}
+}
+
+// The start check runs before the runs are ended, so a command of a run that is
+// still open stops the switch, and the operator ends that run first.
+func TestTheStartCheckComesBeforeTheRunsAreEnded(t *testing.T) {
+	pool, _, _, _ := runtimeDatabases(t)
+	ctx := context.Background()
+	exec(t, pool, `INSERT INTO elitea_runtime.command_outbox (outbox_id, execution_id, generation, stream_name, resource_class, isolation_class, priority, deadline, limits_revision)
+VALUES ('o1', 'exec-1', 1, 's', 'r', 'i', 1, now() + interval '1 hour', 'l')`)
+	o := runtimeOptions(pool, nil)
+	o.Before = guidswitch.RuntimeSteps(guidswitch.RuntimeOptions{})
+	require.ErrorIs(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o), guidswitch.ErrCommandsPending)
+	require.Equal(t, 2, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.execution_jobs WHERE desired_state <> 'CANCELLED' AND state <> 'SUCCEEDED'`), "nothing was ended")
+
+	exec(t, pool, `UPDATE elitea_runtime.execution_jobs SET desired_state = 'CANCELLED' WHERE execution_id = 'exec-1'`)
+	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
+}
+
+func TestTheAgentStateDatabaseIsNeededWhileSessionsAreOnTheList(t *testing.T) {
+	needed, err := guidswitch.NeedsAgentState(platformmigrations.IDColumns)
+	require.NoError(t, err)
+	require.True(t, needed)
+	needed, err = guidswitch.NeedsAgentState([]byte(`[]`))
+	require.NoError(t, err)
+	require.False(t, needed)
+}
+
 /* ── killed in the middle ──────────────────────────────────────────────── */
 
 const (
