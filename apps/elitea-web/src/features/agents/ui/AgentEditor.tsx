@@ -4,23 +4,19 @@ import { useCallback, useMemo } from 'react';
 import { applicationCreationSchema, ApplicationValidator } from '@/entities/application-form';
 import type { ApplicationCreatedResponse, LlmSettings } from '@/shared/api/generated/model';
 import { ChatParticipantType } from '@/shared/lib/chat';
-import { PERMISSIONS } from '@/shared/lib/permissions';
+import { useEntityEditAccess } from '@/shared/lib/hooks/useEntityProject';
 
 import { useSelectedProjectId } from '../api/useSelectedProjectId';
 import {
   agentDisplayName,
   agentId as resolveAgentId,
   agentViewMode,
-  canEditAgent,
   canEditModel as resolveCanEditModel,
-  isPublicAgent,
   publicLlmOverride,
-  resolveValidateProjectId,
   type AgentEditorAgentLike,
 } from '../lib/agentEditorViewState';
 import { useAgentEditorCreate } from '../lib/useAgentEditorCreate';
 import { contextBlockRefusal } from '../lib/errorMessage';
-import { useHasPermission } from '../lib/useHasPermission';
 import { useValidateAgentVersion } from '../lib/useValidateAgentVersion';
 import { AgentEditorSaveButton } from './AgentEditorSaveButton';
 import { CreateAgentForm } from './CreateAgentForm';
@@ -158,7 +154,7 @@ export interface AgentEditorProps {
    * per-conversation LLM-model overrides for PUBLISHED PUBLIC agents (a
    * viewer with no edit permission can still pick a model for their own
    * conversation when the caller opts in by supplying this). Only takes
-   * effect when the agent being edited `isPublicAgent` — see
+   * effect when the agent being edited lives in the public project — see
    * `deps.renderLlmModelSelector`'s own doc comment for how it reaches the
    * real model selector.
    */
@@ -257,21 +253,20 @@ export function AgentEditor({
   deps,
 }: AgentEditorProps): ReactNode {
   const projectId = useSelectedProjectId();
-  const hasEditPermission = useHasPermission(projectId, PERMISSIONS.applications.update);
+  // The agent's OWN project decides who may edit it (issue 3962): a public or foreign agent is not edited under the selected project's rights.
+  const entityProjectId = agent?.entity_meta?.project_id;
+  const { entity, canEdit: canEditIt } = useEntityEditAccess(entityProjectId, projectId, isCreateMode);
+  const { isPublic } = entity;
   const useStartersSync = deps.useConversationStartersSync ?? noopConversationStartersSync;
   useStartersSync(onConversationStartersChange);
 
-  const isPublic = isPublicAgent(agent);
-  const canEditIt = canEditAgent(isPublic, hasEditPermission);
   // See `publicLlmOverride`/`canEditModel`'s own doc comments (`../lib/agentEditorViewState.ts`) for the baseline lines these restore.
   const conversationLlmOverride = publicLlmOverride(isPublic, onConversationLlmOverride);
   const canEditModel = resolveCanEditModel(canEditIt, conversationLlmOverride !== undefined);
   const viewMode = agentViewMode(canEditIt);
   const theAgentId = resolveAgentId(agent);
   const versionId = agent?.entity_settings?.version_id;
-  const entityProjectId = agent?.entity_meta?.project_id;
-  // See `resolveValidateProjectId`'s own doc comment (`../lib/agentEditorViewState.ts`) for the baseline line this restores.
-  const validateProjectId = resolveValidateProjectId(entityProjectId, projectId);
+  const validateProjectId = isCreateMode ? projectId : entity.ownProjectId;
 
   const create = useAgentEditorCreate(projectId, isCreateMode);
   const isDirty = whenCreateMode(isCreateMode, create.isDirty, deps.isConfigurationDirty === true);

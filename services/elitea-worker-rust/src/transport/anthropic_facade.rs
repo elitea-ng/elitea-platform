@@ -482,6 +482,9 @@ fn encode_anthropic_body(
     stream: bool,
     invocation: &ModelFacadeInvocation,
 ) -> Result<Vec<u8>, AdkError> {
+    // #4229: a tool's image is sent as a picture after the tool results.
+    let rendered = super::tool_images::rendered(request);
+    let request: &LlmRequest = &rendered;
     let contents = validate_llm_request(request, stream, invocation)?;
     let generation = native_generation(invocation, invocation.step_thinking(request))?;
     // Thinking from an earlier turn is never replayed; within this turn's
@@ -602,6 +605,16 @@ fn anthropic_image_media_type(mime_type: &str) -> Option<ImageMediaType> {
         "image/webp" => Some(ImageMediaType::Webp),
         _ => None,
     }
+}
+
+/// The request body this facade sends for `request` (#4229 wire tests).
+#[cfg(test)]
+pub(super) fn test_encoded_anthropic_body(
+    request: &LlmRequest,
+    invocation: &ModelFacadeInvocation,
+) -> serde_json::Value {
+    let encoded = encode_anthropic_body(request, true, invocation).expect("encode the body");
+    serde_json::from_slice(&encoded).expect("the body is JSON")
 }
 
 #[cfg(test)]

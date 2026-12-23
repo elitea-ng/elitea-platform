@@ -5373,5 +5373,8 @@
   "skills.form.exportNameFallback": "匯出名稱：skill。在名稱中加入一個拉丁字母或數字，匯出就有自己的名稱。",
   "marketplace.hire.bindings.skillsTruncated": "此專案的技能多於此清單能顯示的數量，因此部分技能不在選項中。",
   "skills.list.loadMoreFailed": "無法載入後續技能。選擇「載入更多」重試。",
-  "skills.list.loadMore": "載入更多"
+  "skills.list.loadMore": "載入更多",
+  "processes.chat.entityConfig.loadError": "無法載入設定。請關閉編輯器後重新開啟。",
+  "processes.chat.entityConfig.noRight": "您無權變更此專案中的代理與管線，因此無法儲存。",
+  "processes.chat.entityConfig.publicReadOnly": "這是已發布的目錄項目。在此處為唯讀，因此無法儲存。"
 }

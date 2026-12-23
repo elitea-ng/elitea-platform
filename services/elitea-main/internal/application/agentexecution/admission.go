@@ -259,6 +259,11 @@ type AdmissionService struct {
 	// toolSettings freezes the tool envelope under the platform's agents
 	// ceilings into the input (WithToolEnvelope, ADR-0050 decision 3).
 	toolSettings AgentToolSettingsSource
+	// imageModels names a project's own image model for a run that has the
+	// image_generation tool on (WithImageGenerationModel, issue 4233);
+	// deploymentImageModel is the deployment's, which wins when set.
+	imageModels          ProjectImageModelSource
+	deploymentImageModel string
 }
 
 func NewAdmissionService(
@@ -333,6 +338,11 @@ func (s *AdmissionService) Submit(
 	}
 	request.Input = stamped
 	stamped, err = s.stampToolEnvelope(ctx, request.CapabilityID, request.Input)
+	if err != nil {
+		return executionapp.AdmissionOutcome{}, err
+	}
+	request.Input = stamped
+	stamped, err = s.stampImageGenerationModel(ctx, request.Identity.ResourceProjectID, request.Input)
 	if err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}

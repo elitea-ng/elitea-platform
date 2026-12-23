@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getGetApplicationVersionDetailMockHandler,
-  getGetPublicApplicationMockHandler,
 } from '@/shared/api/generated/applications/applications.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
@@ -91,12 +90,9 @@ describe('usePipelineVersionQuery', () => {
 
   it('fetches the public endpoint (and unwraps version_details) when isPublishedPipeline is true', async () => {
     server.use(
-      getGetPublicApplicationMockHandler({
-        id: '3',
-        name: 'public app',
-        description: 'd',
-        version_details: makeVersionDetail({ id: '9', name: 'public-version' }),
-      }),
+      http.get(`${BASE}/elitea_core/public_application/prompt_lib/:applicationId`, () =>
+        HttpResponse.json({ id: '3', name: 'public app', description: 'd', version_details: makeVersionDetail({ id: '9', name: 'public-version' }) }),
+      ),
     );
     const { result } = renderHookWithProviders(() =>
       usePipelineVersionQuery({
@@ -118,9 +114,9 @@ describe('usePipelineVersionQuery', () => {
         calls += 1;
         return makeVersionDetail();
       }),
-      getGetPublicApplicationMockHandler(() => {
+      http.get(`${BASE}/elitea_core/public_application/prompt_lib/:applicationId`, () => {
         calls += 1;
-        return { id: '3', name: 'x', description: '', version_details: makeVersionDetail() };
+        return HttpResponse.json({ id: '3', name: 'x', description: '', version_details: makeVersionDetail() });
       }),
     );
     renderHookWithProviders(() =>
@@ -138,7 +134,7 @@ describe('usePipelineVersionQuery', () => {
   });
 
   it('surfaces the public query error when isPublishedPipeline is true', async () => {
-    server.use(http.get(`${BASE}/elitea_core/public_application/prompt_lib/:applicationId/:versionName`, () => HttpResponse.json({ error: 'nope' }, { status: 404 })));
+    server.use(http.get(`${BASE}/elitea_core/public_application/prompt_lib/:applicationId`, () => HttpResponse.json({ error: 'nope' }, { status: 404 })));
     const { result } = renderHookWithProviders(() =>
       usePipelineVersionQuery({
         projectId: 'p1',

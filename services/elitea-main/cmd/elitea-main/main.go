@@ -51,6 +51,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2entityfolders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation/runtimeplane"
 	v2events "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/events"
 	v2folders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	v2httpactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/httpactions"
@@ -2782,6 +2783,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			ApprovalPolicySettings:           runSafetySections.approvalPolicy,
 			ContentControlsSettings:          runSafetySections.contentControls,
 			AgentToolSettings:                runSafetySections.agentTools,
+			ImageGenerationModel:             os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
 			RunCapsSettings:                  runSafetySections.runCaps,
 			IndexScheduleMandates:            governedTriggers.IndexMandates,
 			IndexScheduleMandateGate:         governedTriggers.IndexGate,
@@ -3371,6 +3373,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if runner := composeEvalAgentRunner(pool, objectStore, evalAgentStart, evalAgentCancel,
 			dbrepos.NewAnalyticsRepo(pool), legacyrbac.NewPostgresResolver(pool), logger); runner != nil {
 			orchestrator.WithAgentRunner(runner)
+			// Code dimensions (issue 4128) run their validation in the code
+			// sandbox as runs of a one-node pipeline, through this same runner.
+			if scorerStore, storeErr := dbrepos.NewEvalCodeScorerStore(pool); storeErr == nil {
+				orchestrator.WithCodeExecutor(runtimeplane.NewCodeRunner(runner, scorerStore),
+					v2evaluation.DefaultCodeConcurrency, v2evaluation.DefaultCodeTimeLimit)
+			} else {
+				logger.Warn("evaluation: the code scorer store is not composed; Code dimensions are refused", "error", storeErr)
+			}
 		}
 		// Started with the PROCESS context, so the workers and the recovery
 		// sweep stop on SIGTERM. A run in flight then hands its row back to
@@ -3686,6 +3696,19 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// sandbox name from a version's internal_tools however the write arrives.
 	codeSandboxLanguages := strings.Split(os.Getenv("ELITEA_CODE_SANDBOX_LANGUAGES"), ",")
 	internaltools.SetSandboxAvailable(internaltools.SandboxAvailable(workerImplementation, codeSandboxLanguages))
+	// A project's own image model (issue 4233): the Modules toggle of a
+	// project with no deployment-wide image model reads it through
+	// GET /elitea_core/runtime_capabilities?project_id=.
+	var projectImageModels v2toolkits.ProjectImageModelSource
+	if currentConfigurationsRoot != nil {
+		if catalog := currentConfigurationsRoot.ModelCatalog(); catalog != nil {
+			models, modelsErr := configurationapp.NewProjectImageModels(catalog, currentConfigurationsConfig.PublicProjectID)
+			if modelsErr != nil {
+				return fmt.Errorf("compose the project image models: %w", modelsErr)
+			}
+			projectImageModels = models
+		}
+	}
 	r := api.NewRouter(api.RouterConfig{
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
@@ -3800,6 +3823,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DelegatedAuthToolkitSettings: delegatedAuthToolkitSettings,
 		WorkerImplementation:         workerImplementation,
 		ImageGenerationModel:         os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
+		ProjectImageModels:           projectImageModels,
 		CodeSandboxLanguages:         codeSandboxLanguages,
 		// Readiness is the database (every pool), NATS and the runtime
 		// runners (FU-275); see mainReadinessChecks. The Form graph's sign-in

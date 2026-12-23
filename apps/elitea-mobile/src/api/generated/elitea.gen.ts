@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.146
+ * client contract:    1.147
  * operations sha256:  761eda6c8726c8db0bf513d796168902a207af77c75763e760e1fda078ce689f
  */
 export interface paths {
@@ -8851,6 +8851,10 @@ export interface operations {
                 offset?: number;
                 /** @description Filter by `chat_conversations.source`. Values written by the platform include `deepwiki` (the DeepWiki chat drawer) and `inventory` (the Inventory Ask panel, issue 3973); both are hidden conversations with a `toolkit` participant, listed with `entity_name=toolkit&entity_meta_id=<toolkit id>&hidden=only&mine=true`. */
                 source?: string;
+                /** @description Client contract 1.147, the run history's trigger filter. How the run was started: `chat_message` (a person sent a message, the Test chat included), `schedule` (a pipeline schedule fired) or `webhook` (an inbound trigger fired). A value that is none of the three answers 400. Together with `entity_name` and `entity_meta_id` the filter also finds the runs a schedule or a webhook started for that entity: those conversations name their pipeline in their participant, not in `meta.single_participant`. `total` counts only the matches. Part of a delta list's identity, like `source`. */
+                trigger?: "chat_message" | "schedule" | "webhook";
+                /** @description Client contract 1.147, the run history's version filter: only the conversations of that saved version of the entity (the version a Test context was made on, or the version a schedule or a webhook pinned, or the version the conversation's participant runs). A value that is not a positive whole number answers 400. `total` counts only the matches. Part of a delta list's identity, like `source`. */
+                version_id?: string;
             };
             header?: {
                 /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */

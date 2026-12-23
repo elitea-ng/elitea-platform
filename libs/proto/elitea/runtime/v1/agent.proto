@@ -244,6 +244,17 @@ message AgentExecutionInputV1 {
   // not from zero. Absent for every other continuation kind, which starts at
   // zero as before.
   RunCapsCarriedV1 run_caps_carried = 81;
+  // The image model the `image_generation` internal tool asks the gateway for
+  // on this run, a registry name the gateway addresses from the run's project
+  // (the project's own model, or a shared one the project holds a grant for).
+  // Main stamps it at admission, only for a run that has the tool on, and only
+  // when the deployment names no image model of its own (the worker's
+  // `image_generation_model` setting): a deployment-wide model is not replaced
+  // by a project's. ABSENT: the worker keeps its own setting, and with neither
+  // it does not offer the tool. A caller never supplies it; Main overwrites
+  // whatever the input carried. Workers are upgraded before Main, because a
+  // worker from an earlier release refuses this tag.
+  optional string image_generation_model = 82;
 }
 
 // RunCapsCarriedV1 is the parked run's counters, carried across one wait.

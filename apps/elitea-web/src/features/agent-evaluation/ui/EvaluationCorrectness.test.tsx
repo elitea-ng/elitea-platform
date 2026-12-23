@@ -275,20 +275,38 @@ describe('the run row (issues 4132 and 4143)', () => {
   });
 });
 
-describe('the run form says why a Code dimension is left out (issue 4128, interim)', () => {
-  it('names the dimension and the reason, and does not offer it', async () => {
-    mockReads({
-      dimensions: [
-        dimensionRow({ id: '3', name: 'capital-judge' }),
-        dimensionRow({ id: '7', name: 'marker-code', allowed_engines: ['code'] }),
-      ],
-    });
+function mockSandbox(languages: string[]): void {
+  server.use(
+    http.get('/api/v2/elitea_core/runtime_capabilities', () =>
+      HttpResponse.json({ worker: 'rust', internal_tools: {}, hidden_toolkit_types: [], code_sandbox_languages: languages }),
+    ),
+  );
+}
+
+describe('the run form and the Code engine (issue 4128)', () => {
+  const dimensions = [
+    dimensionRow({ id: '3', name: 'capital-judge' }),
+    dimensionRow({ id: '7', name: 'marker-code', allowed_engines: ['code'] }),
+  ];
+
+  it('names the dimension and the reason, and does not offer it, where there is no code sandbox', async () => {
+    mockSandbox([]);
+    mockReads({ dimensions });
     renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     const note = await screen.findByTestId('run-unscored-dimensions');
     expect(note).toHaveTextContent('marker-code');
-    expect(note).toHaveTextContent('cannot run validation code yet');
+    expect(note).toHaveTextContent('no code sandbox');
     expect(await screen.findByTestId('run-dimension-3')).toBeInTheDocument();
     expect(screen.queryByTestId('run-dimension-7')).not.toBeInTheDocument();
+  });
+
+  it('offers the Code dimension and leaves no note where the sandbox serves Python', async () => {
+    mockSandbox(['python']);
+    mockReads({ dimensions });
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
+
+    expect(await screen.findByTestId('run-dimension-7')).toBeInTheDocument();
+    expect(screen.queryByTestId('run-unscored-dimensions')).not.toBeInTheDocument();
   });
 });

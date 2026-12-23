@@ -595,8 +595,11 @@ func TestEvalScorecardReadsResultsThroughTheRoute(t *testing.T) {
 			t.Errorf("case %s: the target verdict was lost", result.DatasetCaseID)
 		}
 	}
-	if len(scorecard.Unavailable) == 0 {
-		t.Error("the scorecard does not name what this release cannot serve")
+	// The run has no Code dimension, so the scorecard has nothing to say it
+	// cannot serve (issue 4128: the gap text stays for a run that needs the
+	// sandbox and has none).
+	if len(scorecard.Unavailable) != 0 {
+		t.Errorf("the scorecard names gaps that do not apply to this run: %v", scorecard.Unavailable)
 	}
 }
 

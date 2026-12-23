@@ -278,7 +278,7 @@ The chat **Image creation** module needs one image model for the whole deploymen
 The gateway looks the model name up in the catalogue of the project that makes the call. The name works in every project only when it names a global model (a model of the public project with `shared` on, an administrator adds it as a platform model). A model that one project owns works in that project only. In any other project the assistant answers that the deployment's image model is not available there, and asks you to share it as a global model.
 </Warning>
 
-Leave the value empty to keep image generation off: the toggle then shows disabled. Choosing an image model per project is not supported yet. The tool changes its allowed sizes, image count and quality values by the model family (`dall-e-3`, `dall-e-2`, `gpt-image-*`); other models take the image count and the size `auto` only.
+Leave the value empty to let each project use its own image model: a project that has one (its default image model, or a shared one it may use) gets the toggle on and its runs use that model, and a project without one shows the toggle disabled. When the value is set it is used in every project. Upgrade the worker before elitea-main: a run carries the project's model to the worker only when the worker is new enough to read it. The tool changes its allowed sizes, image count and quality values by the model family (`dall-e-3`, `dall-e-2`, `gpt-image-*`); other models take the image count and the size `auto` only.
 
 ## Code sandbox
 

@@ -333,6 +333,7 @@ SELECT a.id, av.id, a.name, av.agent_type, COALESCE(av.meta, '{}'::jsonb)
 FROM %[1]s.applications AS a
 JOIN %[1]s.application_versions AS av ON av.application_id = a.id
 WHERE a.id = $1
+  AND COALESCE(a.meta->>'system', '') = ''
   AND ($2::bigint = 0 OR av.id = $2::bigint)`, schema)
 			args := []any{req.ID, req.VersionID}
 			if access.FolderRestrictions {
@@ -689,7 +690,7 @@ JOIN %[1]s.application_versions AS av ON av.application_id = a.id
 LEFT JOIN %[1]s.application_version_tag_association AS avta ON avta.version_id = av.id
 LEFT JOIN %[1]s.tags AS t ON t.id = avta.tag_id`, schema)
 	args := []any{projectID}
-	where := " WHERE 1=1"
+	where := " WHERE COALESCE(a.meta->>'system', '') = ''"
 	if access.FolderRestrictions {
 		args = append(args, access.ActorID)
 		where += fmt.Sprintf(`
@@ -884,6 +885,7 @@ SELECT a.id, av.id, a.name, COALESCE(a.description, ''), av.agent_type,
 FROM %[1]s.applications AS a
 JOIN %[1]s.application_versions AS av ON av.application_id = a.id
 WHERE a.id = $1
+  AND COALESCE(a.meta->>'system', '') = ''
   AND ($2::bigint = 0 OR av.id = $2::bigint)`, schema)
 	args := []any{req.ID, req.VersionID, req.ProjectID}
 	if access.FolderRestrictions {

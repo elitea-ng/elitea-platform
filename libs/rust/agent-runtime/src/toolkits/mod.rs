@@ -75,6 +75,8 @@ mod ado_wiki_tests;
 #[cfg(test)]
 mod aha_tests;
 #[cfg(test)]
+mod artifact_binary_tests;
+#[cfg(test)]
 mod artifact_extra_tests;
 #[cfg(test)]
 mod attachment_test_support;

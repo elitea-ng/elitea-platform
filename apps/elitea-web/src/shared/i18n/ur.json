@@ -5373,5 +5373,8 @@
   "skills.form.exportNameFallback": "ایکسپورٹ کا نام: skill۔ نام میں ایک لاطینی حرف یا ہندسہ شامل کریں تو ایکسپورٹ کو اپنا نام مل جائے گا۔",
   "marketplace.hire.bindings.skillsTruncated": "اس پروجیکٹ میں اس فہرست سے زیادہ مہارتیں ہیں، اس لیے کچھ مہارتوں کے انتخاب میں نہیں ہیں۔",
   "skills.list.loadMoreFailed": "اگلی مہارتیں لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کے لیے «مزید لوڈ کریں» منتخب کریں۔",
-  "skills.list.loadMore": "مزید لوڈ کریں"
+  "skills.list.loadMore": "مزید لوڈ کریں",
+  "processes.chat.entityConfig.loadError": "ترتیب لوڈ نہیں ہو سکی۔ ایڈیٹر بند کر کے دوبارہ کھولیں۔",
+  "processes.chat.entityConfig.noRight": "آپ کو اس پروجیکٹ میں ایجنٹس اور پائپ لائنز تبدیل کرنے کی اجازت نہیں، اس لیے محفوظ کریں دستیاب نہیں۔",
+  "processes.chat.entityConfig.publicReadOnly": "یہ کیٹلاگ کی شائع شدہ اندراج ہے۔ یہاں یہ صرف پڑھنے کے لیے ہے، اس لیے محفوظ کریں دستیاب نہیں۔"
 }

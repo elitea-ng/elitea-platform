@@ -5373,5 +5373,8 @@
   "skills.form.exportNameFallback": "نام برون‌بری: skill. یک حرف لاتین یا یک رقم به نام اضافه کنید تا برون‌بری نام خودش را داشته باشد.",
   "marketplace.hire.bindings.skillsTruncated": "این پروژه مهارت‌های بیشتری از آنچه این فهرست می‌تواند نشان دهد دارد، پس برخی در گزینه‌های مهارت نیستند.",
   "skills.list.loadMoreFailed": "مهارت‌های بعدی بارگذاری نشدند. برای تلاش دوباره «بارگذاری بیشتر» را انتخاب کنید.",
-  "skills.list.loadMore": "بارگذاری بیشتر"
+  "skills.list.loadMore": "بارگذاری بیشتر",
+  "processes.chat.entityConfig.loadError": "پیکربندی بارگیری نشد. ویرایشگر را ببندید و دوباره باز کنید.",
+  "processes.chat.entityConfig.noRight": "شما اجازهٔ تغییر عامل‌ها و پایپ‌لاین‌ها را در این پروژه ندارید، بنابراین ذخیره در دسترس نیست.",
+  "processes.chat.entityConfig.publicReadOnly": "این یک مورد منتشرشدهٔ کاتالوگ است. اینجا فقط‌خواندنی است، بنابراین ذخیره در دسترس نیست."
 }

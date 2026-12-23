@@ -5373,5 +5373,8 @@
   "skills.form.exportNameFallback": "내보내기 이름: skill. 이름에 라틴 문자나 숫자를 추가하면 내보내기에 고유한 이름이 붙습니다.",
   "marketplace.hire.bindings.skillsTruncated": "이 프로젝트에는 이 목록이 보여 줄 수 있는 것보다 스킬이 많아, 일부가 선택 항목에 없습니다.",
   "skills.list.loadMoreFailed": "다음 스킬을 불러오지 못했습니다. 다시 시도하려면 ‘더 불러오기’를 선택하세요.",
-  "skills.list.loadMore": "더 불러오기"
+  "skills.list.loadMore": "더 불러오기",
+  "processes.chat.entityConfig.loadError": "구성을 불러올 수 없습니다. 편집기를 닫고 다시 여세요.",
+  "processes.chat.entityConfig.noRight": "이 프로젝트에서 에이전트와 파이프라인을 변경할 수 없으므로 저장을 사용할 수 없습니다.",
+  "processes.chat.entityConfig.publicReadOnly": "게시된 카탈로그 항목입니다. 여기서는 읽기 전용이므로 저장을 사용할 수 없습니다."
 }

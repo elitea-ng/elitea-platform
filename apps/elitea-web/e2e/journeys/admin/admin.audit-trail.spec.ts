@@ -352,6 +352,58 @@ adminTest('J29g: a retention row is a trace in the default Traces view', async (
   await expect(row.getByText('1', { exact: true })).toBeVisible();
 });
 
+interface ListedTrace {
+  readonly root_action?: string;
+  readonly start_time?: string;
+  readonly user_email?: string | null;
+}
+
+/**
+ * Opens the Audit Trail with nothing filtered and shows the row `isWanted` names, on whichever page it is.
+ *
+ * Not "on the first page": the listing is newest first, 50 rows a page, and the other journeys write rows meanwhile.
+ * One of them wrote over 100 within 4 seconds and pushed the row this looks for to page 3, where a check of the
+ * first page never finds it, however often it reloads. So the pages are read with the page's OWN default request
+ * (only `offset` moves), and the page is then turned to the row.
+ *
+ * They are read through `page.request`, not from the page's response: the page may ask twice while it settles, and
+ * the browser drops the body of the request it abandoned. Call it inside `toPass`: a row that moves to the next page
+ * between the read and the click is found on the next attempt.
+ */
+async function showInDefaultListing(page: Page, action: string, isWanted: (row: ListedTrace) => boolean): Promise<void> {
+  const listing = page.waitForRequest((r) => r.url().includes('/elitea_core/audit_traces/administration'));
+  await page.goto(BASE_URL + '/admin/app/audit', { waitUntil: 'domcontentloaded' });
+  const url = new URL((await listing).url());
+  expect(url.searchParams.get('tab')).toBe('user');
+  expect(url.searchParams.get('event_type')).toBeNull();
+  expect(url.searchParams.get('search')).toBeNull();
+  expect(url.searchParams.get('offset')).toBe('0');
+  const pageSize = Number(url.searchParams.get('limit'));
+  expect(pageSize).toBeGreaterThan(0);
+
+  let pageIndex = -1;
+  for (let index = 0, total = 1; pageIndex < 0 && index * pageSize < total; index += 1) {
+    url.searchParams.set('offset', String(index * pageSize));
+    const response = await page.request.get(url.toString());
+    expect(response.status()).toBe(200);
+    const body = (await response.json()) as { rows?: ListedTrace[]; total?: number };
+    total = body.total ?? 0;
+    if ((body.rows ?? []).some((row) => row.root_action === action && isWanted(row))) pageIndex = index;
+  }
+  expect(pageIndex, `the default listing carries the new ${action} row`).toBeGreaterThanOrEqual(0);
+
+  for (let index = 1; index <= pageIndex; index += 1) {
+    const turned = page.waitForResponse(
+      (r) =>
+        r.url().includes('/elitea_core/audit_traces/administration') &&
+        new URL(r.url()).searchParams.get('offset') === String(index * pageSize),
+    );
+    await page.getByRole('button', { name: 'Next', exact: true }).click({ timeout: 10_000 });
+    await turned;
+  }
+  await expect(page.getByTestId('audit-trace-row').filter({ hasText: action }).first()).toBeVisible({ timeout: 10_000 });
+}
+
 adminTest('J29e: a legal hold placed in the admin UI is on the Audit Trail with no filter changed', async ({ page }) => {
   // ADR-0058 E10.2. legal_hold rows were written, chained and exported, but
   // neither tab asked for the type, so the page could not show them.
@@ -373,21 +425,8 @@ adminTest('J29e: a legal hold placed in the admin UI is on the Audit Trail with 
 
   // The recorder writes within a quarter second; reload until the row is in.
   await expect(async () => {
-    const listing = page.waitForResponse((r) => r.url().includes('/elitea_core/audit_traces/administration'));
-    await page.goto(BASE_URL + '/admin/app/audit', { waitUntil: 'domcontentloaded' });
-    const response = await listing;
-    const requested = new URL(response.url()).searchParams;
-    expect(requested.get('tab')).toBe('user');
-    expect(requested.get('event_type')).toBeNull();
-    expect(requested.get('search')).toBeNull();
-    const body = (await response.json()) as { rows?: { root_action?: string; start_time?: string }[] };
-    const fresh = (body.rows ?? []).filter(
-      (row) => row.root_action === 'legal_hold.create' && new Date(String(row.start_time)).getTime() >= placedAt,
-    );
-    expect(fresh.length, 'the default listing carries the new legal_hold.create row').toBeGreaterThan(0);
+    await showInDefaultListing(page, 'legal_hold.create', (row) => new Date(String(row.start_time)).getTime() >= placedAt);
   }).toPass({ timeout: 20_000 });
-
-  await expect(page.getByTestId('audit-trace-row').filter({ hasText: 'legal_hold.create' }).first()).toBeVisible();
 });
 
 const ADMIN_EMAIL = 'e2e-admin@autotest.local';
@@ -409,26 +448,12 @@ adminTest(
       // The relay writes within about a minute; reload the default view until
       // the row is in. Tab, type, search and window are the page's defaults.
       await expect(async () => {
-        const listing = page.waitForResponse((r) => r.url().includes('/elitea_core/audit_traces/administration'));
-        await page.goto(BASE_URL + '/admin/app/audit', { waitUntil: 'domcontentloaded' });
-        const response = await listing;
-        const requested = new URL(response.url()).searchParams;
-        expect(requested.get('tab')).toBe('user');
-        expect(requested.get('event_type')).toBeNull();
-        expect(requested.get('search')).toBeNull();
-        const body = (await response.json()) as {
-          rows?: { root_action?: string; start_time?: string; user_email?: string | null }[];
-        };
-        const fresh = (body.rows ?? []).filter(
-          (row) =>
-            row.root_action === 'session.start' &&
-            row.user_email === ADMIN_EMAIL &&
-            new Date(String(row.start_time)).getTime() >= signedInAt,
+        await showInDefaultListing(
+          page,
+          'session.start',
+          (row) => row.user_email === ADMIN_EMAIL && new Date(String(row.start_time)).getTime() >= signedInAt,
         );
-        expect(fresh.length, 'the default listing carries the new session.start row').toBeGreaterThan(0);
       }).toPass({ timeout: 180_000, intervals: [10_000] });
-
-      await expect(page.getByTestId('audit-trace-row').filter({ hasText: 'session.start' }).first()).toBeVisible();
     } finally {
       await context.close();
     }

@@ -159,6 +159,11 @@ type Dependencies struct {
 	// envelope: the cache the admin save drops. Nil: a cache of its own,
 	// refreshed by its TTL only.
 	AgentToolSettings agentexecutionapp.AgentToolSettingsSource
+	// ImageGenerationModel is the image model the deployment names for every
+	// project (ELITEA_IMAGE_GENERATION_MODEL, the worker's own setting too).
+	// A run that has the image_generation tool on and finds this empty is
+	// stamped with its project's own image model instead (issue 4233).
+	ImageGenerationModel string
 	// IndexScheduleMandates and IndexScheduleMandateGate make every index
 	// schedule occurrence mandate-bound (#1122): built at the composition
 	// root only with credential governance on. Nil: the executor keeps the
@@ -1027,6 +1032,16 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			}, 0)
 		}
 		agentAdmissions.WithToolEnvelope(agentToolSettings)
+		// A project with an image model of its own and a deployment with none
+		// (issue 4233): the run is stamped with the project's model.
+		if catalog := dependencies.CurrentConfigurations.ModelCatalog(); catalog != nil {
+			projectImageModels, imageModelsErr := configurationapp.NewProjectImageModels(
+				catalog, dependencies.CurrentConfigurations.publicProjectID)
+			if imageModelsErr != nil {
+				return nil, fmt.Errorf("construct project image models: %w", imageModelsErr)
+			}
+			agentAdmissions.WithImageGenerationModel(dependencies.ImageGenerationModel, projectImageModels)
+		}
 		agentTargets, targetErr := newCurrentAgentStartRepository(
 			dependencies.AdmissionPool,
 			catalogueProjectID,

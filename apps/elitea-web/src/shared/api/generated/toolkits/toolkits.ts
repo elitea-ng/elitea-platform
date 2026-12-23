@@ -63,6 +63,7 @@ import type {
   ConnectorRequestList,
   DesktopOperationError,
   ErrorResponse,
+  GetRuntimeCapabilitiesParams,
   GetToolkitToolResult202,
   GetToolkitToolResultParams,
   IndexConfigurationSaveRequest,
@@ -3437,25 +3438,52 @@ export type getRuntimeCapabilitiesResponse200 = {
   status: 200;
 };
 
+export type getRuntimeCapabilitiesResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
 export type getRuntimeCapabilitiesResponse401 = {
   data: N401Response;
   status: 401;
+};
+
+export type getRuntimeCapabilitiesResponse403 = {
+  data: N403Response;
+  status: 403;
 };
 
 export type getRuntimeCapabilitiesResponseSuccess =
   getRuntimeCapabilitiesResponse200 & {
     headers: Headers;
   };
-export type getRuntimeCapabilitiesResponseError =
-  getRuntimeCapabilitiesResponse401 & {
-    headers: Headers;
-  };
+export type getRuntimeCapabilitiesResponseError = (
+  | getRuntimeCapabilitiesResponse400
+  | getRuntimeCapabilitiesResponse401
+  | getRuntimeCapabilitiesResponse403
+) & {
+  headers: Headers;
+};
 
 export type getRuntimeCapabilitiesResponse =
   getRuntimeCapabilitiesResponseSuccess | getRuntimeCapabilitiesResponseError;
 
-export const getGetRuntimeCapabilitiesUrl = () => {
-  return `/elitea_core/runtime_capabilities`;
+export const getGetRuntimeCapabilitiesUrl = (
+  params?: GetRuntimeCapabilitiesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/elitea_core/runtime_capabilities?${stringifiedParams}`
+    : `/elitea_core/runtime_capabilities`;
 };
 
 /**
@@ -3492,13 +3520,26 @@ export const getGetRuntimeCapabilitiesUrl = () => {
  * removed). It is empty only when the composition root wired no worker
  * name — the honest "this deployment did not say" answer, not a guessed
  * default.
+ *
+ * Client contract 1.147: the optional `project_id` makes the answer
+ * about one project of the caller. The deployment's image model is one
+ * way to run the `image_generation` tool; a project can have an image
+ * model of its own (added to the project, or a shared one the project is
+ * granted), and with `project_id` the tool reads available when the
+ * deployment has a model or that project has one, the same model the
+ * project's Image Generation default names. Nothing else in the answer
+ * depends on the project. The project must be one the caller belongs to
+ * (the same gate as the project's model list): another project answers
+ * 403, never its models. Without `project_id` the answer is the
+ * deployment's, as before.
  * @summary Which worker this deployment runs and what it cannot do (#865,
  */
 export const getRuntimeCapabilities = async (
+  params?: GetRuntimeCapabilitiesParams,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getRuntimeCapabilitiesResponse> => {
   return eliteaFetch<getRuntimeCapabilitiesResponse>(
-    getGetRuntimeCapabilitiesUrl(),
+    getGetRuntimeCapabilitiesUrl(params),
     {
       ...options,
       method: "GET",
@@ -3506,31 +3547,40 @@ export const getRuntimeCapabilities = async (
   );
 };
 
-export const getGetRuntimeCapabilitiesQueryKey = () => {
-  return [`/elitea_core/runtime_capabilities`] as const;
+export const getGetRuntimeCapabilitiesQueryKey = (
+  params?: GetRuntimeCapabilitiesParams,
+) => {
+  return [
+    `/elitea_core/runtime_capabilities`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getGetRuntimeCapabilitiesQueryOptions = <
   TData = Awaited<ReturnType<typeof getRuntimeCapabilities>>,
-  TError = N401Response,
->(options?: {
-  query?: Partial<
-    UseQueryOptions<
-      Awaited<ReturnType<typeof getRuntimeCapabilities>>,
-      TError,
-      TData
-    >
-  >;
-  request?: SecondParameter<typeof eliteaFetch>;
-}) => {
+  TError = N400Response | N401Response | N403Response,
+>(
+  params?: GetRuntimeCapabilitiesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getRuntimeCapabilities>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
   const queryKey =
-    queryOptions?.queryKey ?? getGetRuntimeCapabilitiesQueryKey();
+    queryOptions?.queryKey ?? getGetRuntimeCapabilitiesQueryKey(params);
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof getRuntimeCapabilities>>
-  > = ({ signal }) => getRuntimeCapabilities({ signal, ...requestOptions });
+  > = ({ signal }) =>
+    getRuntimeCapabilities(params, { signal, ...requestOptions });
 
   return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof getRuntimeCapabilities>>,
@@ -3542,12 +3592,14 @@ export const getGetRuntimeCapabilitiesQueryOptions = <
 export type GetRuntimeCapabilitiesQueryResult = NonNullable<
   Awaited<ReturnType<typeof getRuntimeCapabilities>>
 >;
-export type GetRuntimeCapabilitiesQueryError = N401Response;
+export type GetRuntimeCapabilitiesQueryError =
+  N400Response | N401Response | N403Response;
 
 export function useGetRuntimeCapabilities<
   TData = Awaited<ReturnType<typeof getRuntimeCapabilities>>,
-  TError = N401Response,
+  TError = N400Response | N401Response | N403Response,
 >(
+  params: undefined | GetRuntimeCapabilitiesParams,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -3572,8 +3624,9 @@ export function useGetRuntimeCapabilities<
 };
 export function useGetRuntimeCapabilities<
   TData = Awaited<ReturnType<typeof getRuntimeCapabilities>>,
-  TError = N401Response,
+  TError = N400Response | N401Response | N403Response,
 >(
+  params?: GetRuntimeCapabilitiesParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3598,8 +3651,9 @@ export function useGetRuntimeCapabilities<
 };
 export function useGetRuntimeCapabilities<
   TData = Awaited<ReturnType<typeof getRuntimeCapabilities>>,
-  TError = N401Response,
+  TError = N400Response | N401Response | N403Response,
 >(
+  params?: GetRuntimeCapabilitiesParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3620,8 +3674,9 @@ export function useGetRuntimeCapabilities<
 
 export function useGetRuntimeCapabilities<
   TData = Awaited<ReturnType<typeof getRuntimeCapabilities>>,
-  TError = N401Response,
+  TError = N400Response | N401Response | N403Response,
 >(
+  params?: GetRuntimeCapabilitiesParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3636,7 +3691,7 @@ export function useGetRuntimeCapabilities<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
-  const queryOptions = getGetRuntimeCapabilitiesQueryOptions(options);
+  const queryOptions = getGetRuntimeCapabilitiesQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

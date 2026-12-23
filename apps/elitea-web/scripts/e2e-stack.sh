@@ -1442,6 +1442,19 @@ CROSS JOIN (VALUES
     ('models.applications.skills.export'),
     ('models.applications.skills.list'),
     ('models.applications.skills.publish'),
+    -- Agent Evaluation: code-sandbox.evaluation-code-dimension.spec.ts creates a
+    -- dataset, two dimensions and a run in this project (#4128). A real personal
+    -- project has no override rows and takes these from the central grants.
+    ('models.applications.evaluation.dataset.create'),
+    ('models.applications.evaluation.dataset.delete'),
+    ('models.applications.evaluation.dataset.read'),
+    ('models.applications.evaluation.dataset.update'),
+    ('models.applications.evaluation.dimension.create'),
+    ('models.applications.evaluation.dimension.delete'),
+    ('models.applications.evaluation.dimension.read'),
+    ('models.applications.evaluation.dimension.update'),
+    ('models.applications.evaluation.run.create'),
+    ('models.applications.evaluation.run.read'),
     ('models.applications.skills.update'),
     ('models.applications.skills.upload_icon.delete'),
     ('models.applications.skills.upload_icon.get'),

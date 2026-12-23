@@ -5373,5 +5373,8 @@
   "skills.form.exportNameFallback": "שם הייצוא: skill. הוסיפו לשם אות לטינית או ספרה והייצוא יקבל שם משלו.",
   "marketplace.hire.bindings.skillsTruncated": "בפרויקט הזה יש יותר מיומנויות ממה שהרשימה יכולה להציג, ולכן חלקן חסרות באפשרויות הבחירה.",
   "skills.list.loadMoreFailed": "לא ניתן היה לטעון את המיומנויות הבאות. בחרו ב״טעינת עוד״ כדי לנסות שוב.",
-  "skills.list.loadMore": "טעינת עוד"
+  "skills.list.loadMore": "טעינת עוד",
+  "processes.chat.entityConfig.loadError": "לא ניתן היה לטעון את התצורה. סגרו את העורך ופתחו אותו שוב.",
+  "processes.chat.entityConfig.noRight": "אין לכם הרשאה לשנות סוכנים וצינורות בפרויקט הזה, ולכן השמירה אינה זמינה.",
+  "processes.chat.entityConfig.publicReadOnly": "זו רשומה שפורסמה בקטלוג. היא לקריאה בלבד כאן, ולכן השמירה אינה זמינה."
 }
