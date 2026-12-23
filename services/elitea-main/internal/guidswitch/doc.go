@@ -185,6 +185,17 @@
 // defaults, constraint names, index names, functions and triggers, must be
 // equal. The saved definitions that could not be restored are differences too.
 //
+// # Queues, open runs, sessions and rule counters
+//
+// RuntimeSteps (Options.Before) and QueuesDrained (the preflight) cover the
+// data that is not in a table of ids. QueuesDrained refuses a start while a
+// command of a live run waits in the outbox, or in the streams when the command
+// gives a CommandStreams. The steps then empty the counters of the security
+// rules (their group key is a digest of numbers; the window is short), cancel
+// every open, paused or draining run by the update of the kill switch, and
+// delete the sessions of the agent worker in the agent-state database. They are
+// idempotent, and a unit that was killed runs again from its start.
+//
 // # The step interface
 //
 // A Step lists Units. A unit is a function that gets a transaction and returns

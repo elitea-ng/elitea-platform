@@ -150,6 +150,18 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	case *confirm:
+		runtime := guidswitch.RuntimeOptions{}
+		if agentURL := os.Getenv("AGENTSTATE_DATABASE_URL"); agentURL != "" {
+			agentPool, err := pgxpool.New(ctx, agentURL)
+			if err != nil {
+				_, _ = fmt.Fprintln(stderr, "AGENTSTATE_DATABASE_URL is not valid")
+				return switchExitUsage
+			}
+			defer agentPool.Close()
+			runtime.AgentState = agentPool
+		} else {
+			logger.WarnContext(ctx, "AGENTSTATE_DATABASE_URL is not set: the sessions of the agent worker are not deleted, and the switch will not be finished")
+		}
 		options := guidswitch.Options{
 			Confirm:       true,
 			Parallel:      *parallel,
@@ -160,7 +172,11 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			AllowDeferred: *allowLeft,
 			MappingFile:   *mapping,
 			NoMappingFile: *noMapping,
+			Before:        guidswitch.RuntimeSteps(runtime),
 			Preflight: func(ctx context.Context, pool *pgxpool.Pool) error {
+				if err := guidswitch.QueuesDrained(ctx, pool, nil); err != nil {
+					return err
+				}
 				report, err := guids.Check(ctx, pool)
 				if err != nil {
 					return err
