@@ -24936,7 +24936,7 @@ components:
     AgentPlanDecisionRequest:
       type: object
       description: The caller's decision on a plan, on the content they saw.
-      required: [digest, typed_name, reason_code]
+      required: [digest, typed_name]
       additionalProperties: false
       properties:
         digest:
@@ -24948,6 +24948,7 @@ components:
         reason_code:
           type: string
           enum: [incident, request, maintenance, correction, offboarding, other]
+          description: Needed here or in the header `Elitea-Reason-Code`.
         reason:
           type: string
           maxLength: 2000
@@ -32705,6 +32706,9 @@ paths:
         cannot do it. A save that only switches it off needs neither.
         NOTE(W2): internal/api/nativeauth/admin.go:61.
       tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReason'
       requestBody:
         required: true
         content:
@@ -32718,7 +32722,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NativeClientWriteResult'
-        '400': { $ref: '#/components/responses/400' }
+        '400': { $ref: '#/components/responses/ReasonInvalid' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '409':
@@ -34802,6 +34806,8 @@ paths:
       tags: [admin]
       parameters:
         - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReason'
       requestBody:
         required: true
         content:
@@ -34860,10 +34866,25 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentPlanRefusal'
-              example:
-                error: The confirmation of the plan could not be read, so nothing was confirmed or applied.
-                code: admin_mcp.plan_decision_invalid
+                oneOf:
+                  - { $ref: '#/components/schemas/AgentPlanRefusal' }
+                  - { $ref: '#/components/schemas/ReasonRefusal' }
+              examples:
+                plan_decision_invalid:
+                  summary: A body that cannot be read
+                  value:
+                    error: The confirmation of the plan could not be read, so nothing was confirmed or applied.
+                    code: admin_mcp.plan_decision_invalid
+                reason_required:
+                  summary: A decision sent without a reason code
+                  value:
+                    error: this administration action needs a reason_code
+                    code: reason_required
+                reason_invalid:
+                  summary: A reason the server cannot accept
+                  value:
+                    error: reason_code is not a known reason code; use one of incident, request, maintenance, correction, offboarding, other
+                    code: reason_invalid
         '401':
           description: >-
             Not signed in.
@@ -34926,6 +34947,8 @@ paths:
       tags: [admin]
       parameters:
         - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReason'
       requestBody:
         required: true
         content:
@@ -34984,10 +35007,25 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentPlanRefusal'
-              example:
-                error: The confirmation of the plan could not be read, so nothing was confirmed or applied.
-                code: admin_mcp.plan_decision_invalid
+                oneOf:
+                  - { $ref: '#/components/schemas/AgentPlanRefusal' }
+                  - { $ref: '#/components/schemas/ReasonRefusal' }
+              examples:
+                plan_decision_invalid:
+                  summary: A body that cannot be read
+                  value:
+                    error: The confirmation of the plan could not be read, so nothing was confirmed or applied.
+                    code: admin_mcp.plan_decision_invalid
+                reason_required:
+                  summary: A decision sent without a reason code
+                  value:
+                    error: this administration action needs a reason_code
+                    code: reason_required
+                reason_invalid:
+                  summary: A reason the server cannot accept
+                  value:
+                    error: reason_code is not a known reason code; use one of incident, request, maintenance, correction, offboarding, other
+                    code: reason_invalid
         '401':
           description: >-
             Not signed in, or the sign-in is older than the limit (`reauthentication_required`).

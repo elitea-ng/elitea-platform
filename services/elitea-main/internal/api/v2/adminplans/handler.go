@@ -17,6 +17,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -173,12 +174,26 @@ func (h *Handler) decision(w http.ResponseWriter, r *http.Request) (decisionBody
 		writeFault(w, http.StatusBadRequest, faults.AdminMcpPlanDecisionInvalid)
 		return body, adminaccess.ReasonInput{}, false
 	}
-	reason := adminaccess.ReasonInput{Code: audit.ReasonCodeFromContext(r.Context()), Text: strings.TrimSpace(body.Reason)}
+	reason := adminaccess.ReasonInput{Code: audit.ReasonCodeFromContext(r.Context()), Text: reasonText(r, body.Reason)}
 	if reason.Code == adminaccess.ReasonOther && reason.Text == "" {
 		writeCoded(w, http.StatusBadRequest, adminaccess.CodeReasonInvalid, "a reason with the code other needs a reason text")
 		return body, reason, false
 	}
 	return body, reason, true
+}
+
+// reasonText is the text of the body, or of the header when the body has none, as
+// the reason check of the router reads it. The check refused a header that does
+// not decode.
+func reasonText(r *http.Request, body string) string {
+	if text := strings.TrimSpace(body); text != "" {
+		return text
+	}
+	text, err := url.PathUnescape(r.Header.Get(adminaccess.ReasonHeader))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(text)
 }
 
 // Confirm records the person's confirmation. The agent applies the plan.

@@ -50,14 +50,17 @@ export const AgentPlanDecisionRequest = zod
     typed_name: zod
       .string()
       .describe("What the person typed for `target`. The server compares it."),
-    reason_code: zod.enum([
-      "incident",
-      "request",
-      "maintenance",
-      "correction",
-      "offboarding",
-      "other",
-    ]),
+    reason_code: zod
+      .enum([
+        "incident",
+        "request",
+        "maintenance",
+        "correction",
+        "offboarding",
+        "other",
+      ])
+      .optional()
+      .describe("Needed here or in the header `Elitea-Reason-Code`."),
     reason: zod
       .string()
       .max(agentPlanDecisionRequestReasonMax)

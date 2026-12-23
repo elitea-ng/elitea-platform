@@ -205,6 +205,23 @@ func TestTheDecisionFollowsTheLevelAndTheState(t *testing.T) {
 	}
 }
 
+// The reason check of the router takes the text from the header too, so the
+// decision does.
+func TestTheReasonTextOfADecisionMayComeInTheHeader(t *testing.T) {
+	user := person()
+	store := &fakeStore{}
+	r := chi.NewRouter()
+	r.Route("/api/v2/admin", func(r chi.Router) { adminplans.New(store, grants{"x"}).Register(r) })
+	req := httptest.NewRequest(http.MethodPost, "/api/v2/admin/plans/"+planID+"/confirm", strings.NewReader(`{"digest":"d","typed_name":"Team Blue"}`))
+	req.Header.Set(adminaccess.ReasonHeader, "caf%C3%A9%20budget")
+	ctx := audit.ContextWithReasonCode(req.Context(), adminaccess.ReasonOther)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req.WithContext(auth.ContextWithAuthenticatedUser(ctx, user, auth.AuthenticationSourceSession)))
+	if want := (adminaccess.ReasonInput{Code: adminaccess.ReasonOther, Text: "café budget"}); w.Code != http.StatusOK || store.confirm.Reason != want {
+		t.Fatalf("%d %s: %+v", w.Code, w.Body, store.confirm.Reason)
+	}
+}
+
 func TestADecisionCarriesWhatThePersonSawTypedAndSaid(t *testing.T) {
 	user := person()
 	store := &fakeStore{}
