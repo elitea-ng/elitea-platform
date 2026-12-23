@@ -384,6 +384,15 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	// may read the project's skills.
 	projectSkillIDs, ok := parseProjectSkillPicks(body.Payload.Skills)
 	if !ok {
+		if len(projectSkillIDs) > maxProjectSkillPicks {
+			// Well-formed, but too many: the contract's 400, with the count
+			// and what to remove instead of "invalid request" (#4090).
+			writeJSON(writer, http.StatusBadRequest, map[string]string{
+				"error":   "project_skills_limit",
+				"message": skillCountMessage(&agentexecutionapp.SkillInvocationLimitError{Count: len(projectSkillIDs)}),
+			})
+			return
+		}
 		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
@@ -860,23 +869,17 @@ func writeStartRequestError(writer http.ResponseWriter, request *http.Request, e
 			"message": "A project skill you picked is not available. Pick it again from the menu.",
 		})
 	case errors.Is(err, agentexecutionapp.ErrProjectSkillsTooMany):
-		// More than five skills in one message: `~name` mentions and picks
-		// together (#3711). The whole message is refused before dispatch.
-		message := "A message can use at most five skills."
-		var limit *agentexecutionapp.SkillInvocationLimitError
-		if errors.As(err, &limit) {
-			message = fmt.Sprintf(
-				"This message uses %d skills. A message can use at most %d. Remove a ~skill mention, a picked skill or a pinned skill, then send.",
-				limit.Count, agentexecutionapp.MaxInvokedSkillsPerMessage)
-		}
+		// More than five skills named in one message: `~name` mentions and
+		// picks together (#3711), without the conversation's pins (#4090).
+		// The whole message is refused before dispatch.
 		writeJSON(writer, http.StatusUnprocessableEntity, map[string]string{
 			"error":   "project_skills_limit",
-			"message": message,
+			"message": skillCountMessage(err),
 		})
 	case errors.Is(err, agentexecutionapp.ErrProjectSkillsTooLarge):
 		writeJSON(writer, http.StatusUnprocessableEntity, map[string]string{
 			"error":   "project_skills_too_large",
-			"message": "The skills picked for this message hold more than 64 KiB of instructions together.",
+			"message": skillTextMessage(err),
 		})
 	case errors.Is(err, agentexecutionapp.ErrProjectSkillNameConflict):
 		writeJSON(writer, http.StatusUnprocessableEntity, map[string]string{
@@ -983,6 +986,44 @@ func writeStartRequestError(writer http.ResponseWriter, request *http.Request, e
 		writeRequestFault(writer, request, http.StatusInternalServerError, faults.ExecutionLaunchFailed, err, attrs...)
 	}
 }
+
+// skillCountMessage says how many skills the message names and how many to
+// remove.
+func skillCountMessage(err error) string {
+	const most = agentexecutionapp.MaxInvokedSkillsPerMessage
+	var limit *agentexecutionapp.SkillInvocationLimitError
+	switch {
+	case !errors.As(err, &limit) || limit.Count <= most:
+		return fmt.Sprintf("A message can name at most %d skills, without the skills pinned to the conversation. "+
+			"Remove a ~skill mention or a picked skill, then send.", most)
+	case limit.Pinned:
+		return fmt.Sprintf("This conversation has %d pinned skills. A message applies at most %d of them. Unpin %d, then send.",
+			limit.Count, most, limit.Count-most)
+	default:
+		return fmt.Sprintf("This message names %d skills. A message can name at most %d, without the skills pinned to the conversation. "+
+			"Remove %d of the named skills, then send.", limit.Count, most, limit.Count-most)
+	}
+}
+
+// skillTextMessage says how much skill text the turn has, how much it may have,
+// and which skill is the largest.
+func skillTextMessage(err error) string {
+	const most = agentexecutionapp.MaxSkillTextBytes / 1024
+	var limit *agentexecutionapp.SkillTextLimitError
+	if !errors.As(err, &limit) {
+		return fmt.Sprintf("The skills of this message, pinned and named, hold more than %d KiB of instructions together. "+
+			"Remove or unpin a skill, then send.", most)
+	}
+	remedy := "Remove it or another named skill, or unpin a skill, then send."
+	if limit.LargestPinned {
+		remedy = "It is pinned to the conversation. Unpin it or another skill, or remove a named skill, then send."
+	}
+	return fmt.Sprintf("The skills of this message, pinned and named, hold %d KiB of instructions together. A message can use at most %d KiB. "+
+		"The largest is \"%s\" (%d KiB). %s", kibCeil(limit.Bytes), most, limit.Largest, kibCeil(limit.LargestBytes), remedy)
+}
+
+// kibCeil rounds up, so a text just over the limit never reads as the limit.
+func kibCeil(size int) int { return (size + 1023) / 1024 }
 
 // writePipelineLimit answers a shared pipeline admission refusal (size bound,
 // node type, unattached toolkit) with its stable code and readable message,
@@ -1359,9 +1400,9 @@ func startTriggerOrigin(user auth.User) executiondomain.TriggerOrigin {
 // screen's "get one skill" route requires.
 const CurrentProjectSkillsPermission = "models.applications.skills.details"
 
-// maxProjectSkillPicks mirrors the application service's bound (five); a body
-// over it is malformed, not unsupported.
-const maxProjectSkillPicks = 5
+// maxProjectSkillPicks is the contract's bound on `payload.skills` (five): a
+// body over it answers 400.
+const maxProjectSkillPicks = agentexecutionapp.MaxInvokedSkillsPerMessage
 
 // projectSkillPick is one `payload.skills` entry. Unknown keys are refused
 // (DisallowUnknownFields below): in particular a skill's own text can never
@@ -1375,7 +1416,8 @@ type projectSkillPick struct {
 // A present value must be an array of at most five `{source: "project", id}`
 // with positive ids and none repeated; anything else is a client that thinks it
 // picked a skill and did not, so the route answers 400 rather than send the
-// turn without it.
+// turn without it. For an array that is only too long, the ids come back with
+// false, so the route can say how many there are.
 func parseProjectSkillPicks(raw json.RawMessage) ([]int64, bool) {
 	if absentJSON(raw) {
 		return nil, true
@@ -1383,7 +1425,7 @@ func parseProjectSkillPicks(raw json.RawMessage) ([]int64, bool) {
 	var picks []projectSkillPick
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&picks); err != nil || len(picks) > maxProjectSkillPicks {
+	if err := decoder.Decode(&picks); err != nil {
 		return nil, false
 	}
 	ids := make([]int64, 0, len(picks))
@@ -1398,7 +1440,7 @@ func parseProjectSkillPicks(raw json.RawMessage) ([]int64, bool) {
 		seen[pick.ID] = struct{}{}
 		ids = append(ids, pick.ID)
 	}
-	return ids, true
+	return ids, len(ids) <= maxProjectSkillPicks
 }
 
 // callerMayReadProjectSkills answers from the permission set the route's gate

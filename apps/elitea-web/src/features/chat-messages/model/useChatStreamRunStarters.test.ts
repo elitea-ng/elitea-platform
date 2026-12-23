@@ -126,15 +126,16 @@ describe("classifyStartFailure", () => {
   it("names the per-message skill limit when a message uses more than five skills (#3711)", () => {
     expect(
       classifyStartFailure(
-        httpError(422, { error: "project_skills_limit", message: "This message uses 6 skills. A message can use at most 5." }),
+        httpError(422, { error: "project_skills_limit", message: "This message names 6 skills. A message can name at most 5." }),
       ),
     ).toEqual({
       started: false,
       reason: "rejected",
-      message: "This message uses 6 skills. A message can use at most 5.",
+      message: "This message names 6 skills. A message can name at most 5.",
+      editMessage: true,
     });
     expect(classifyStartFailure(httpError(422, { error: "project_skills_limit" }))).toMatchObject({
-      message: "A message can use at most five skills. Remove a ~skill mention, a picked skill or a pinned skill, then send.",
+      message: "A message can name at most five skills, without the skills pinned to the conversation. Remove a ~skill mention or a picked skill, then send.",
     });
   });
 

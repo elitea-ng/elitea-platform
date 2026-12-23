@@ -505,6 +505,44 @@ fn a_catalogue_load_past_the_turn_limits_is_refused_with_the_limit() {
     assert_eq!(refusal["max_skill_bytes"], 65_536);
 }
 
+/// #4090: a person can bring ten skills to a turn (five pins, five named).
+/// Every one is applied; the model then loads no more, and is told why.
+#[test]
+fn ten_skills_of_the_person_are_applied_and_the_model_loads_no_more() {
+    let mut plan = InstructionPlan {
+        run_id: "run-1".to_owned(),
+        ..InstructionPlan::default()
+    };
+    let skills: Vec<_> = (1..=10)
+        .map(|i| {
+            let mut skill = catalogue_skill(i, &format!("Steps of {i}."));
+            skill.as_object_mut().unwrap().remove("catalogue");
+            skill
+        })
+        .collect();
+    plan.add_skills(&skills).unwrap();
+    plan.active = plan.catalog.keys().cloned().collect();
+    plan.add_skills(&[catalogue_skill(11, "Catalogue steps.")])
+        .unwrap();
+    let rendered = plan.render_for_test(None, "scope".into()).unwrap();
+    for i in 1..=10 {
+        assert!(rendered.contains(&format!("Steps of {i}.")), "{rendered}");
+    }
+    let state = plan.start(None, "scope".into()).unwrap();
+    let extra = state
+        .catalog
+        .values()
+        .find(|s| s.is_from_catalogue())
+        .unwrap();
+    let refusal = state.turn_skill_limit_refusal(extra).expect("refused");
+    assert_eq!(refusal["limit"], "max_skills");
+    let message = refusal["message"].as_str().unwrap();
+    assert!(
+        message.contains("applies 10 skills") && message.contains("fewer than 5"),
+        "{message}"
+    );
+}
+
 /// ADR-0050 amendment 3, decision 7: the run records a skill the model
 /// loaded from the catalogue as such, with the version it read.
 #[test]

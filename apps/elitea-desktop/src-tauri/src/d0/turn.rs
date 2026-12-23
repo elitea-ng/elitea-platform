@@ -746,14 +746,14 @@ async fn start_turn(
 /// in request order (an id met twice is read once, at its first place), all
 /// read at once. A picked skill the person cannot read (`403`, `404`) is
 /// `skill_unknown`; a pinned one is skipped, as the cloud turn skips a pin
-/// its caller cannot read. A skill written in another project whose text
+/// its caller cannot read. One both pinned and picked is a picked one. A skill written in another project whose text
 /// this project has not trusted is admitted untrusted: it reaches the model
 /// as quoted data (ADR-0051 amendment 1, A1.6).
 async fn project_skills(
     api: &PlatformApi,
     request: &TurnRequest,
     pinned: &[i64],
-) -> Result<Vec<InvokedSkill>, TurnError> {
+) -> Result<skills::ProjectSkills, TurnError> {
     let picked = skills::project_ids(&request.project_skills)?;
     let mut ids: Vec<(i64, bool)> = pinned
         .iter()
@@ -786,10 +786,19 @@ async fn project_skills(
                 });
             }
         };
-        skills::from_project(request.project_id, id, &skill, untrusted).map(Some)
+        skills::from_project(request.project_id, id, &skill, untrusted)
+            .map(|skill| Some((skill, only_pinned)))
     }))
     .await?;
-    Ok(read.into_iter().flatten().collect())
+    let mut project = skills::ProjectSkills::default();
+    for (skill, only_pinned) in read.into_iter().flatten() {
+        if only_pinned {
+            project.pinned.push(skill);
+        } else {
+            project.picked.push(skill);
+        }
+    }
+    Ok(project)
 }
 
 /// The turn runs what Main started (ADR-0050 decision 7f): the participant
@@ -6883,7 +6892,7 @@ impl AgentHost {
     /// the host (the pin is the skill's id, never its text: the text is read
     /// at every turn under the person's own token). The skill must be one
     /// the person can read now; a thread holds at most [`skills::MAX_SKILLS`]
-    /// (a turn applies at most that many, the message's own picks too).
+    /// (the message's own picks come on top of them, #4090).
     ///
     /// # Errors
     ///

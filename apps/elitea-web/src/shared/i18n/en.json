@@ -6025,7 +6025,7 @@
   "chat.lead.make": "Make lead",
   "chat.lead.menu": "Floor options",
   "chatMessages.floor.addresseeNotInConversation": "One of the agents you addressed is no longer in this conversation. Remove the mention or add the agent again, then send.",
-  "chatMessages.skills.invocationLimit": "A message can use at most five skills. Remove a ~skill mention, a picked skill or a pinned skill, then send.",
+  "chatMessages.skills.invocationLimit": "A message can name at most five skills, without the skills pinned to the conversation. Remove a ~skill mention or a picked skill, then send.",
   "chatMessages.sideTalk.chip": "Side conversation ({{n}})",
   "widgets.chatBox.agentMentions.title": "Agents in this conversation",
   "widgets.chatBox.floorTarget.change": "Change who answers",

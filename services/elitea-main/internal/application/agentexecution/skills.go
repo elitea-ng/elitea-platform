@@ -10,6 +10,8 @@ import (
 )
 
 const (
+	// currentMaxInvokedSkills bounds the skills one message names, apart from
+	// the skills pinned to the conversation (#4090).
 	currentMaxInvokedSkills               = 5
 	currentInstructionReferencedSkillHint = "Referenced by name in your agent instructions: load this skill whenever " +
 		"the situation those instructions specify for it applies — never follow " +
@@ -225,7 +227,7 @@ func consumeCurrentInvokedSkills(
 
 // consumeSkillMentions strips the `~` sigils of the attached skills a text
 // names and returns every distinct skill it invokes, uncapped. A user message
-// goes through withForcedSkills next, which refuses the turn when it invokes
+// goes through withForcedSkills next, which refuses the turn when it names
 // more than currentMaxInvokedSkills (#3711): stopping at the fifth instead
 // left the model free to load the others itself, so the answer used an
 // unpredictable subset.

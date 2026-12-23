@@ -18,6 +18,10 @@
 //! `check_skills` bounds and applies it the same way. It counts toward
 //! [`MAX_SKILLS`] and [`MAX_SKILL_BYTES`] and is not added to the
 //! `load_skill` catalogue (that stays the version's).
+//!
+//! A skill pinned to the thread and not picked does not count toward
+//! [`MAX_SKILLS`] (#4090): a thread holds at most five of its own. Its text
+//! counts toward [`MAX_SKILL_BYTES`].
 
 use elitea_agent_runtime::instruction_authority::{check_skills, content_digest};
 use elitea_agent_runtime::untrusted::envelope;
@@ -32,7 +36,8 @@ pub const SKILL_TAG: &str = "invoked_skill";
 pub const SKILLS_HEADING: &str = "## Skill for this turn";
 /// The line that ends it.
 pub const END_OF_SKILLS: &str = "## End of skill instructions";
-/// At most this many skills per turn (the cloud's `currentMaxInvokedSkills`).
+/// At most this many skills named by one message (the cloud's
+/// `currentMaxInvokedSkills`), and at most this many pinned to one thread.
 pub const MAX_SKILLS: usize = 5;
 /// A skill name's bound (the runtime's catalogue bound).
 pub const MAX_NAME_BYTES: usize = 256;
@@ -54,6 +59,17 @@ pub struct InvokedSkill {
 
 fn invalid(message: &str) -> TurnError {
     TurnError::new("invalid_request", message)
+}
+
+/// A message that names `count` skills, over [`MAX_SKILLS`].
+fn too_many(count: usize) -> TurnError {
+    TurnError::new(
+        "invalid_request",
+        format!(
+            "This message names {count} skills. A message can name at most {MAX_SKILLS}, without the skills pinned to the thread. Remove {} of the named skills, then send.",
+            count - MAX_SKILLS
+        ),
+    )
 }
 
 /// `agent_turn_start.skills`: a version skill's name, or
@@ -129,7 +145,7 @@ pub fn project_ids(ids: &[Value]) -> Result<Vec<i64>, TurnError> {
 pub fn check(names: &[String], project: &[Value]) -> Result<(), TurnError> {
     project_ids(project)?;
     if names.len() + project.len() > MAX_SKILLS {
-        return Err(invalid("A turn can apply at most five skills."));
+        return Err(too_many(names.len() + project.len()));
     }
     for name in names {
         if name.trim().is_empty()
@@ -295,9 +311,19 @@ pub fn from_project(
     })
 }
 
-/// The version's picked skills, then the project's (one already picked by
-/// name is not applied twice), within [`MAX_SKILLS`] and, together,
-/// [`MAX_SKILL_BYTES`].
+/// The project's skills of one turn.
+#[derive(Clone, Debug, Default)]
+pub struct ProjectSkills {
+    /// Only pinned to the thread, in pin order.
+    pub pinned: Vec<InvokedSkill>,
+    /// Picked by the message (also pinned or not), in request order.
+    pub picked: Vec<InvokedSkill>,
+}
+
+/// The version's picked skills, then the thread's pins, then the project's
+/// picked skills. One name is applied once: a picked skill stands before a
+/// pin of its name, so a pin never blocks it (#4090). The picked skills are
+/// held to [`MAX_SKILLS`], and all of them together to [`MAX_SKILL_BYTES`].
 ///
 /// # Errors
 ///
@@ -305,17 +331,28 @@ pub fn from_project(
 /// [`MAX_SKILL_BYTES`].
 pub fn with_project(
     version: &[InvokedSkill],
-    project: &[InvokedSkill],
+    project: &ProjectSkills,
 ) -> Result<Vec<InvokedSkill>, TurnError> {
+    let holds = |held: &[InvokedSkill], skill: &InvokedSkill| {
+        held.iter().any(|seen| same_name(&seen.name, &skill.name))
+    };
+    let mut picked: Vec<InvokedSkill> = Vec::new();
+    for skill in &project.picked {
+        if !holds(version, skill) && !holds(&picked, skill) {
+            picked.push(skill.clone());
+        }
+    }
+    let named = version.len() + picked.len();
+    if named > MAX_SKILLS {
+        return Err(too_many(named));
+    }
     let mut all = version.to_vec();
-    for skill in project {
-        if !all.iter().any(|seen| same_name(&seen.name, &skill.name)) {
+    for skill in &project.pinned {
+        if !holds(&all, skill) && !holds(&picked, skill) {
             all.push(skill.clone());
         }
     }
-    if all.len() > MAX_SKILLS {
-        return Err(invalid("A turn can apply at most five skills."));
-    }
+    all.append(&mut picked);
     let mut total = 0usize;
     for skill in &all {
         total += skill.instructions.len();
@@ -323,8 +360,9 @@ pub fn with_project(
             return Err(TurnError::new(
                 "skill_too_large",
                 format!(
-                    "The skill \u{201c}{}\u{201d} is too long to apply to one turn (over 64 KiB together); the agent can still load it itself.",
-                    skill.name
+                    "With the skill \u{201c}{}\u{201d}, the picked skills and the skills pinned to this thread hold more than {} KiB of instructions together. Remove a picked skill or unpin one, then send.",
+                    skill.name,
+                    MAX_SKILL_BYTES / 1024
                 ),
             ));
         }
@@ -626,8 +664,16 @@ mod tests {
             instructions: "Other.".into(),
             ..Default::default()
         };
+        let picks = |picked: Vec<InvokedSkill>| ProjectSkills {
+            picked,
+            ..Default::default()
+        };
         assert_eq!(
-            with_project(std::slice::from_ref(&style), &[same, skill.clone()]).unwrap(),
+            with_project(
+                std::slice::from_ref(&style),
+                &picks(vec![same, skill.clone()])
+            )
+            .unwrap(),
             vec![style.clone(), skill]
         );
         let big = InvokedSkill {
@@ -636,8 +682,49 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            with_project(&[style], &[big]).unwrap_err().code,
+            with_project(&[style], &picks(vec![big])).unwrap_err().code,
             "skill_too_large"
+        );
+    }
+
+    /// #4090: five pins leave room for five picked skills, a skill both
+    /// pinned and picked is applied once, and a sixth picked one is refused.
+    #[test]
+    fn a_pin_does_not_count_as_a_picked_skill() {
+        let skill = |name: &str, text: &str| InvokedSkill {
+            name: name.into(),
+            instructions: text.into(),
+            ..Default::default()
+        };
+        let many = |prefix: &str, count: usize| -> Vec<InvokedSkill> {
+            (0..count)
+                .map(|i| skill(&format!("{prefix}{i}"), "Steps."))
+                .collect()
+        };
+        let mut project = ProjectSkills {
+            pinned: many("pin", 5),
+            picked: many("pick", 4),
+        };
+        let version = [skill("own", "Own steps.")];
+        assert_eq!(with_project(&version, &project).unwrap().len(), 10);
+
+        project.picked[0] = skill("PIN0", "Picked text.");
+        let applied = with_project(&version, &project).unwrap();
+        assert_eq!(applied.len(), 9);
+        let same: Vec<_> = applied
+            .iter()
+            .filter(|s| same_name(&s.name, "pin0"))
+            .collect();
+        assert_eq!(same.len(), 1);
+        assert_eq!(same[0].instructions, "Picked text.");
+
+        project.picked = many("pick", 5);
+        let refusal = with_project(&version, &project).unwrap_err();
+        assert_eq!(refusal.code, "invalid_request");
+        assert!(
+            refusal.message.contains("names 6 skills") && refusal.message.contains("Remove 1 of"),
+            "{}",
+            refusal.message
         );
     }
 

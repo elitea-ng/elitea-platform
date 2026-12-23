@@ -84,7 +84,7 @@ export const undeliveredText = (): string =>
  * 1.123), or a non-blocking notice for a message that was delivered (to
  * people only, with run inputs no agent read).
  */
-type Delivery = { readonly failure?: string; readonly blockedNotice?: BlockedNotice | undefined; readonly notice?: string };
+type Delivery = { readonly failure?: string; readonly blockedNotice?: BlockedNotice | undefined; readonly notice?: string; readonly editMessage?: true };
 
 async function deliverTurn(
   deps: ChatBoxHandlerDeps,
@@ -101,7 +101,7 @@ async function deliverTurn(
   if (outcome.reason === "posted") {
     return outcome.ignored?.length ? { notice: t("widgets.chatBox.peopleOnlyNotice", "Sent to people only: no agent was asked.") } : {};
   }
-  if (outcome.reason === "rejected") return { failure: outcome.message, ...noticeOf(outcome.blockedNotice) };
+  if (outcome.reason === "rejected") return { failure: outcome.message, ...noticeOf(outcome.blockedNotice), ...(outcome.editMessage ? { editMessage: true } : {}) };
   // A message for people alone must never become a turn: no socket fallback, whatever the REST start answered.
   if (isPeopleOnlyPayload(params.payload)) return { failure: undeliveredText() };
   const emitted = tryEmit(
@@ -235,7 +235,7 @@ export function createSendQuestion(
        * `success: false` still says the TURN failed, and the failure bubble is
        * on screen; announcing the row does not contradict that.
        */
-      return buildSendResult(createdConversation, false, questionId);
+      return { ...buildSendResult(createdConversation, false, questionId), ...(delivery.editMessage ? { editMessage: true } : {}) };
     }
     return { ...buildSendResult(createdConversation, true, questionId), ...(delivery.notice !== undefined ? { notice: delivery.notice } : {}) };
   };

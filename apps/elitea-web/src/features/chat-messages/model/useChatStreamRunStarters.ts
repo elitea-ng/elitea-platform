@@ -36,10 +36,10 @@ import {
 } from "@/entities/conversation/api/conversationApi";
 import { blockedNoticeOf, type BlockedNotice } from "@elitea/client-core/stream";
 
-import { isGrantsOffRefusal, unattendedRefusalText } from "@/features/unattended";
+import { unattendedRefusalText } from "@/features/unattended";
 import { EliteaApiError } from "@/shared/api/generated/mutator";
 
-import { codedStartRefusalText } from "../lib/runStartRefusal";
+import { codedStartRefusalText, startRefusalRemedy } from "../lib/runStartRefusal";
 
 /**
  * Result of starting a run before the widget decides whether socket fallback is
@@ -66,6 +66,7 @@ export type AgentStreamStartAttempt =
       readonly message: string;
       /** Main refused the unattended grant because an administrator turned grants off (ADR-0045): the send can go again without it. */
       readonly grantsOff?: true;
+      readonly editMessage?: true; // a skill refusal: the composer gets the message back (#4090)
       /**
        * The typed notice of the refusal body (client contract 1.123): a start
        * an active suspension refused (409 `execution_suspended`) carries kind
@@ -106,8 +107,7 @@ const NO_TRANSPORT: AgentStreamStartAttempt = {
  *
  * `POST /elitea_core/regenerate/prompt_lib/{project}/{answer}` answers 409
  * `{"error":"agent_regeneration_pending","retryable":true}` with
- * `Retry-After: 1` while the answer's `chat_message_group.is_streaming` is
- * still TRUE (`writeStartError` in
+ * `Retry-After: 1` while the answer's `chat_message_group.is_streaming` is still TRUE (`writeStartError` in
  * `services/elitea-main/internal/api/v2/agentexecution/route.go`, raised by
  * `ResolveCurrentRegeneration`). That flag is cleared AFTER the answer text is
  * written, so both signals the product gives a user — the answer is on screen,
@@ -193,7 +193,7 @@ export function classifyStartFailure(error: unknown): AgentStreamStartAttempt {
       started: false,
       reason: "rejected",
       message: serverFailureMessage(failure.body, failure.status),
-      ...(isGrantsOffRefusal(failure.body) ? { grantsOff: true as const } : {}),
+      ...startRefusalRemedy(failure.body),
       ...(blockedNotice === undefined ? {} : { blockedNotice }),
     };
   }

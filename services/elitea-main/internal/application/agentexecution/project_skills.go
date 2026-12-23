@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -16,13 +18,19 @@ import (
 
 const (
 	// currentMaxProjectSkillBytes bounds the instructions of all invoked
-	// skills together once a turn names a project skill. More is refused, not
-	// cut: a cut skill would be applied half-way. It is the desktop host's
-	// MAX_SKILL_BYTES, so both clients refuse the same turn.
+	// skills together, the pinned and the named ones, once a turn uses a
+	// project skill. More is refused, not cut: a cut skill would be applied
+	// half-way. It is the desktop host's MAX_SKILL_BYTES, so both clients
+	// refuse the same turn. The pins do not get a second 64 KiB: every model
+	// call of the turn carries the text.
 	currentMaxProjectSkillBytes = 64 * 1024
 	// currentMaxProjectSkillPicks bounds the picks one request may carry; with
 	// the `~name` skills of the version it shares currentMaxInvokedSkills.
 	currentMaxProjectSkillPicks = currentMaxInvokedSkills
+	// currentMaxPinnedSkills bounds the conversation's pins a turn applies on
+	// top of the skills its message names (#4090). It is the bound the pin
+	// route keeps, held here again.
+	currentMaxPinnedSkills = 5
 )
 
 var (
@@ -31,9 +39,10 @@ var (
 	// access, or has no base version with instructions. The three answer the
 	// same on purpose, so a caller cannot probe for skills it may not see.
 	ErrProjectSkillUnknown = errors.New("project skill is not available to the caller")
-	// ErrProjectSkillsTooMany refuses a turn that would invoke more than five
-	// skills, the version's `~name` skills and the project skills together.
-	ErrProjectSkillsTooMany = errors.New("a turn invokes at most five skills")
+	// ErrProjectSkillsTooMany refuses a message that names more than five
+	// skills, the version's `~name` skills and the picked project skills
+	// together. The skills pinned to the conversation do not count (#4090).
+	ErrProjectSkillsTooMany = errors.New("a message names at most five skills")
 	// ErrProjectSkillsTooLarge refuses a turn whose invoked skills carry more
 	// than 64 KiB of instructions together.
 	ErrProjectSkillsTooLarge = errors.New("the invoked skills' instructions exceed 64 KiB")
@@ -43,25 +52,52 @@ var (
 	ErrProjectSkillNameConflict = errors.New("a project skill shares its name with another skill of the agent")
 )
 
-// SkillInvocationLimitError refuses a turn that invokes more skills than one
-// message may: the distinct `~name` mentions of the message and the picked
-// project skills together. It is an ErrProjectSkillsTooMany, so the start
+// SkillInvocationLimitError refuses a turn whose message names more skills
+// than one message may: its distinct `~name` mentions and the picked project
+// skills together, without the skills only the conversation pins. It is an ErrProjectSkillsTooMany, so the start
 // route answers it with the same `project_skills_limit` code, and its Count
 // lets the message name how many the turn asked for, as the legacy
 // SKILL_INVOCATION_LIMIT refusal did.
 type SkillInvocationLimitError struct {
 	Count int
+	// Pinned is true when the conversation itself holds too many pins, which
+	// the pin route does not allow: then Count is the pins.
+	Pinned bool
 }
 
 func (e *SkillInvocationLimitError) Error() string {
-	return fmt.Sprintf("%s: the message invokes %d skills", ErrProjectSkillsTooMany, e.Count)
+	if e.Pinned {
+		return fmt.Sprintf("%s: the conversation pins %d skills", ErrProjectSkillsTooMany, e.Count)
+	}
+	return fmt.Sprintf("%s: the message names %d skills", ErrProjectSkillsTooMany, e.Count)
 }
 
 // Unwrap makes errors.Is(err, ErrProjectSkillsTooMany) hold.
 func (e *SkillInvocationLimitError) Unwrap() error { return ErrProjectSkillsTooMany }
 
-// MaxInvokedSkillsPerMessage is the number of skills one message may invoke.
+// MaxInvokedSkillsPerMessage is the number of skills one message may name. The
+// skills pinned to the conversation come on top.
 const MaxInvokedSkillsPerMessage = currentMaxInvokedSkills
+
+// SkillTextLimitError refuses a turn whose skills hold more text together than
+// one turn takes. It is an ErrProjectSkillsTooLarge, and it names the largest
+// skill, so the person knows what to remove or to unpin.
+type SkillTextLimitError struct {
+	Bytes         int
+	Largest       string
+	LargestBytes  int
+	LargestPinned bool
+}
+
+func (e *SkillTextLimitError) Error() string {
+	return fmt.Sprintf("%s: they hold %d bytes", ErrProjectSkillsTooLarge, e.Bytes)
+}
+
+// Unwrap makes errors.Is(err, ErrProjectSkillsTooLarge) hold.
+func (e *SkillTextLimitError) Unwrap() error { return ErrProjectSkillsTooLarge }
+
+// MaxSkillTextBytes is the skill text one turn takes in all.
+const MaxSkillTextBytes = currentMaxProjectSkillBytes
 
 // CurrentSkillFileManifestEntry is one frozen file entry of a skill package.
 type CurrentSkillFileManifestEntry struct {
@@ -229,9 +265,9 @@ func (service *CurrentApplicationStartService) resolveProjectSkills(
 
 // resolveTurnSkills freezes the skills of one turn: the conversation's pins
 // first, then the message's picks (ADR-0050 amendment 1). A pin that is also
-// picked is applied once. A pin never refuses a turn for what is only the pin's
-// own trouble for this caller: a name the answering agent already holds drops
-// the pin (mergeProjectSkills), and a project skill this caller cannot read is
+// picked is applied once, as the pick. A pin never refuses a turn for what is only the pin's
+// own trouble for this caller: a name the answering agent already holds, or a
+// pick of the message has, drops the pin (mergeProjectSkills), and a project skill this caller cannot read is
 // not applied for them. A pinned LISTING version that was yanked, withdrawn or
 // delisted does refuse (the resolver's answer), because the conversation was
 // pinned to text that is no longer offered.
@@ -274,29 +310,25 @@ func (service *CurrentApplicationStartService) resolvePinsAndPicks(
 	if len(pinned.ProjectSkillIDs) == 0 && len(pinned.Listing) == 0 {
 		return service.resolveProjectSkillIDs(ctx, projectID, actorUserID, picks)
 	}
-	if len(pinned.ProjectSkillIDs)+len(pinned.Listing)+len(picks) > currentMaxProjectSkillPicks {
-		// A pick the pins already hold is not a sixth skill.
-		extra := 0
-		held := make(map[int64]struct{}, len(pinned.ProjectSkillIDs))
-		for _, id := range pinned.ProjectSkillIDs {
-			held[id] = struct{}{}
-		}
-		for _, id := range picks {
-			if _, dup := held[id]; !dup {
-				extra++
-			}
-		}
-		if len(pinned.ProjectSkillIDs)+len(pinned.Listing)+extra > currentMaxProjectSkillPicks {
-			return nil, ErrProjectSkillsTooMany
-		}
+	// The pins and the skills a message names have a limit each, so a pin never
+	// blocks a skill the person asks for (#4090).
+	if len(picks) > currentMaxProjectSkillPicks {
+		return nil, &SkillInvocationLimitError{Count: len(picks)}
+	}
+	if len(pinned.ProjectSkillIDs)+len(pinned.Listing) > currentMaxPinnedSkills {
+		return nil, &SkillInvocationLimitError{Count: len(pinned.ProjectSkillIDs) + len(pinned.Listing), Pinned: true}
 	}
 	// Each pin is read on its own, under the caller's visibility. A pin this
 	// caller cannot read (a folder that hides it from them) or that has no text
 	// is not applied for them; it never refuses their turn, so one person's pin
 	// cannot make the conversation unusable for another. A pin is marked so that
-	// a name the answering agent already holds drops the pin, too.
+	// a name the answering agent already holds drops the pin, too. A pin that
+	// is also picked is left to the picks: it is applied as a named skill.
 	pinSnapshots := make([]map[string]any, 0, len(pinned.ProjectSkillIDs)+len(pinned.Listing))
 	for _, id := range pinned.ProjectSkillIDs {
+		if slices.Contains(picks, id) {
+			continue
+		}
 		one, err := service.resolveProjectSkillIDs(ctx, projectID, actorUserID, []int64{id})
 		if errors.Is(err, ErrProjectSkillUnknown) {
 			continue
@@ -315,26 +347,11 @@ func (service *CurrentApplicationStartService) resolvePinsAndPicks(
 		}
 		pinSnapshots = append(pinSnapshots, snapshot)
 	}
-	pickIDs := make([]int64, 0, len(picks))
-	for _, id := range picks {
-		if !containsSkillID(pinned.ProjectSkillIDs, id) {
-			pickIDs = append(pickIDs, id)
-		}
-	}
-	pickSnapshots, err := service.resolveProjectSkillIDs(ctx, projectID, actorUserID, pickIDs)
+	pickSnapshots, err := service.resolveProjectSkillIDs(ctx, projectID, actorUserID, picks)
 	if err != nil {
 		return nil, err
 	}
 	return append(pinSnapshots, pickSnapshots...), nil
-}
-
-func containsSkillID(ids []int64, id int64) bool {
-	for _, candidate := range ids {
-		if candidate == id {
-			return true
-		}
-	}
-	return false
 }
 
 // listingSkillSnapshot freezes a pinned Marketplace listing version as a skill
@@ -376,7 +393,7 @@ func (service *CurrentApplicationStartService) resolveProjectSkillIDs(
 		return nil, nil
 	}
 	if len(skillIDs) > currentMaxProjectSkillPicks {
-		return nil, ErrProjectSkillsTooMany
+		return nil, &SkillInvocationLimitError{Count: len(skillIDs)}
 	}
 	if service.projectSkills == nil {
 		return nil, ErrProjectSkillUnknown
@@ -979,7 +996,10 @@ func int64Value(value any) (int64, bool) {
 // invoked whatever the text says (a pick is an explicit choice, not a
 // mention). A pick the version already carries under the same id is that
 // attached skill; one sharing only a name with a different skill is refused.
+// A pin gives way to a pick of its name, because the runtime holds one skill
+// per name and a pin never blocks a skill the person names (#4090).
 func mergeProjectSkills(attached, picks []map[string]any) (candidates, forced []map[string]any, err error) {
+	picks = withoutPinsNamedLikeAPick(picks)
 	candidates = append(make([]map[string]any, 0, len(attached)+len(picks)), attached...)
 	byName := make(map[string]map[string]any, len(attached))
 	for _, skill := range attached {
@@ -997,12 +1017,17 @@ func mergeProjectSkills(attached, picks []map[string]any) (candidates, forced []
 		name, _ := pick["name"].(string)
 		if existing, ok := byName[strings.ToLower(name)]; ok {
 			if currentSkillIdentity(existing["id"]) != identity {
-				if pinned, _ := pick["pinned"].(bool); pinned {
+				if isPinnedSkill(pick) {
 					// A conversation pin never refuses a turn: the agent's own
 					// skill (or an earlier pin) of that name stands.
 					continue
 				}
 				return nil, nil, ErrProjectSkillNameConflict
+			}
+			if isPinnedSkill(pick) {
+				// Still only a pin: it does not count as a named skill.
+				existing = maps.Clone(existing)
+				existing["pinned"] = true
 			}
 			forced = append(forced, existing)
 			continue
@@ -1014,42 +1039,81 @@ func mergeProjectSkills(attached, picks []map[string]any) (candidates, forced []
 	return candidates, forced, nil
 }
 
-// withForcedSkills appends the forced skills the text did not already invoke,
-// then holds the whole invoked set to the turn's bounds. The bounds are only
-// enforced when a project skill is in play, so a turn with `~name` skills alone
-// keeps its existing behaviour.
-//
-// It is also where a message that invokes more than currentMaxInvokedSkills
-// skills is refused, with or without picks (#3711): a SkillInvocationLimitError,
-// which is an ErrProjectSkillsTooMany, before anything is dispatched.
-func withForcedSkills(invoked, forced []map[string]any) ([]map[string]any, error) {
-	if len(forced) == 0 {
-		if len(invoked) > currentMaxInvokedSkills {
-			return nil, &SkillInvocationLimitError{Count: len(invoked)}
+// isPinnedSkill reports a snapshot that only a conversation pin brought.
+func isPinnedSkill(skill map[string]any) bool {
+	pinned, _ := skill["pinned"].(bool)
+	return pinned
+}
+
+// withoutPinsNamedLikeAPick leaves out each pin whose name a pick has too.
+func withoutPinsNamedLikeAPick(skills []map[string]any) []map[string]any {
+	picked := make(map[string]struct{}, len(skills))
+	for _, skill := range skills {
+		if name, _ := skill["name"].(string); !isPinnedSkill(skill) {
+			picked[strings.ToLower(name)] = struct{}{}
 		}
-		return invoked, nil
 	}
+	kept := make([]map[string]any, 0, len(skills))
+	for _, skill := range skills {
+		name, _ := skill["name"].(string)
+		if _, taken := picked[strings.ToLower(name)]; taken && isPinnedSkill(skill) {
+			continue
+		}
+		kept = append(kept, skill)
+	}
+	return kept
+}
+
+// withForcedSkills appends the forced skills the text did not already invoke,
+// then holds the turn to its bounds.
+//
+// The count is of the skills the message NAMES: its `~name` mentions and its
+// picks. More than currentMaxInvokedSkills is refused, with or without picks
+// (#3711), as a SkillInvocationLimitError (an ErrProjectSkillsTooMany) before
+// anything is dispatched. A skill that is only pinned to the conversation does
+// not count (#4090); one that is pinned and named counts once, as named.
+//
+// The text bound is on every skill of the turn, pinned or named. It is only
+// enforced when a project skill is in play, so a turn with `~name` skills
+// alone keeps its existing behaviour.
+func withForcedSkills(invoked, forced []map[string]any) ([]map[string]any, error) {
+	named := len(invoked)
 	have := make(map[string]struct{}, len(invoked))
 	for _, skill := range invoked {
 		have[currentSkillIdentity(skill["id"])] = struct{}{}
 	}
+	onlyPinned := make(map[string]struct{}, len(forced))
 	for _, skill := range forced {
-		if _, ok := have[currentSkillIdentity(skill["id"])]; ok {
+		identity := currentSkillIdentity(skill["id"])
+		if _, ok := have[identity]; ok {
 			continue
 		}
-		have[currentSkillIdentity(skill["id"])] = struct{}{}
+		have[identity] = struct{}{}
+		if isPinnedSkill(skill) {
+			onlyPinned[identity] = struct{}{}
+		} else {
+			named++
+		}
 		invoked = append(invoked, currentInvokedSkillProjection(skill))
 	}
-	if len(invoked) > currentMaxInvokedSkills {
-		return nil, &SkillInvocationLimitError{Count: len(invoked)}
+	if named > currentMaxInvokedSkills {
+		return nil, &SkillInvocationLimitError{Count: named}
 	}
-	total := 0
+	if len(forced) == 0 {
+		return invoked, nil
+	}
+	size := SkillTextLimitError{}
 	for _, skill := range invoked {
 		text, _ := skill["instructions"].(string)
-		total += len(text)
+		size.Bytes += len(text)
+		if len(text) > size.LargestBytes {
+			size.Largest, _ = skill["name"].(string)
+			size.LargestBytes = len(text)
+			_, size.LargestPinned = onlyPinned[currentSkillIdentity(skill["id"])]
+		}
 	}
-	if total > currentMaxProjectSkillBytes {
-		return nil, ErrProjectSkillsTooLarge
+	if size.Bytes > currentMaxProjectSkillBytes {
+		return nil, &size
 	}
 	return invoked, nil
 }

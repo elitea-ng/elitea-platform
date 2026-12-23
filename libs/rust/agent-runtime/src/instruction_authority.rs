@@ -32,8 +32,11 @@ const MAX_CONTENT_BYTES: usize = 256 * 1024;
 const MAX_TOTAL_BYTES: usize = 1024 * 1024;
 const MAX_SKILL_FILES: usize = 256;
 const MAX_ALLOWED_TOOLS: usize = 128;
-/// The skills one turn applies in all, across pins, picks and the skills the
-/// model loads from the catalogue (ADR-0050 amendment 3, decision 2).
+/// The model loads a skill from the catalogue only while the turn applies
+/// fewer skills than this, pins and picks included (ADR-0050 amendment 3,
+/// decision 2). A person can bring more: five pins and five named skills
+/// (#4090), which `elitea-main` and the desktop host bound. The plan applies
+/// every skill they admit, so it does not check this number.
 pub const MAX_TURN_SKILLS: usize = 5;
 /// The skill text one turn applies in all (ADR-0050 amendment 3, decision 2).
 pub const MAX_TURN_SKILL_BYTES: usize = 64 * 1024;
@@ -798,7 +801,8 @@ impl InstructionState {
 
     /// The tool error of a catalogue load that would take the turn past its
     /// skill limits (ADR-0050 amendment 3, decision 2): five skills and 64 KiB
-    /// of skill text in all, across pins, picks and loaded skills. A skill
+    /// of skill text in all, across pins, picks and loaded skills. A turn whose
+    /// pins and picks already reach a limit loads nothing more. A skill
     /// already active, and a skill the turn holds otherwise, load as before.
     fn turn_skill_limit_refusal(&self, source: &Snapshot) -> Option<Value> {
         if !source.is_from_catalogue() || self.active.contains(&source.id) {
@@ -815,7 +819,7 @@ impl InstructionState {
             (
                 "max_skills",
                 format!(
-                    "This turn already applies {count} skills; a turn applies at most {MAX_TURN_SKILLS}. Continue without loading another skill."
+                    "This turn already applies {count} skills; another skill can be loaded only while it applies fewer than {MAX_TURN_SKILLS}. Continue without loading another skill."
                 ),
             )
         } else if bytes + source.content.len() > MAX_TURN_SKILL_BYTES {

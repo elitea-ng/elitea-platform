@@ -377,3 +377,64 @@ describe('useChatBoxActions @mention routing', () => {
     });
   });
 });
+
+/** #4090: a message refused for its skills was gone from the composer, attachments included. */
+describe('issue 4090: a message refused for its skills goes back to the composer', () => {
+  const file = new File(['x'], 'notes.txt');
+
+  function renderComposer(sendQuestion: ReturnType<typeof vi.fn>, typedSince = '') {
+    let text = '~Triage hello';
+    const input = { reset: vi.fn(() => { text = typedSince; }), setValue: vi.fn((value: string) => { text = value; }), getInputContent: () => text };
+    const onAttachFiles = vi.fn();
+    const onConversationCreated = vi.fn(() => input.getInputContent());
+    const view = renderHook(({ conversationUuid }: { conversationUuid: string }) =>
+      useChatBoxActions({
+        chatInputRef: { current: input },
+        data: { hasPendingHitlInterrupt: false, setChatHistory: vi.fn(), attachments: { state: { attachments: [file], onClearAttachments: vi.fn(), onAttachFiles } } } as never,
+        state: {
+          isActiveParticipantBroken: false, isMentioningEveryone: false, selectedUsers: [], users: [],
+          setIsMentioningEveryone: vi.fn(), setSelectedUsers: vi.fn(), slash: { resetSlash: vi.fn() }, skill: { projectSkillIdsFor: () => ['9'] },
+        } as never,
+        handlers: { sendQuestion } as never,
+        deleteAlert: {} as never,
+        messages: [],
+        isAgentsPage: false,
+        readAloudStop: vi.fn(),
+        onConversationCreated,
+        conversationUuid,
+      }), { initialProps: { conversationUuid: 'conv-a' } });
+    return { ...view, input, onAttachFiles, onConversationCreated };
+  }
+  const refused = { success: false, editMessage: true };
+
+  it('restores the text and the attachments', async () => {
+    const composer = renderComposer(vi.fn().mockResolvedValue(refused));
+    act(() => composer.result.current.handleSend('~Triage hello'));
+    await waitFor(() => expect(composer.input.setValue).toHaveBeenCalledWith('~Triage hello'));
+    expect(composer.onAttachFiles).toHaveBeenCalledWith([file]);
+  });
+
+  it('restores the text before a chat this send created is announced, so its draft carries the text', async () => {
+    const composer = renderComposer(vi.fn().mockResolvedValue({ ...refused, createdConversation: { id: '1' } }));
+    act(() => composer.result.current.handleSend('~Triage hello'));
+    await waitFor(() => expect(composer.onConversationCreated).toHaveReturnedWith('~Triage hello'));
+  });
+
+  it('leaves the composer alone after another failure, over newer text, and in another conversation', async () => {
+    const other = renderComposer(vi.fn().mockResolvedValue({ success: false }));
+    await act(async () => { other.result.current.handleSend('~Triage hello'); await Promise.resolve(); });
+    expect(other.input.setValue).not.toHaveBeenCalled();
+
+    const typing = renderComposer(vi.fn().mockResolvedValue(refused), 'the next one');
+    await act(async () => { typing.result.current.handleSend('~Triage hello'); await Promise.resolve(); });
+    expect(typing.input.setValue).not.toHaveBeenCalled();
+    expect(typing.onAttachFiles).not.toHaveBeenCalled();
+
+    let refuse: (value: unknown) => void = () => undefined;
+    const moved = renderComposer(vi.fn(() => new Promise((resolve) => { refuse = resolve; })));
+    act(() => moved.result.current.handleSend('~Triage hello'));
+    moved.rerender({ conversationUuid: 'conv-b' });
+    await act(async () => { refuse(refused); await Promise.resolve(); });
+    expect(moved.input.setValue).not.toHaveBeenCalled();
+  });
+});
