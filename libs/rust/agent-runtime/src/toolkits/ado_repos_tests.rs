@@ -683,6 +683,15 @@ fn changes_server(
     files: Vec<(String, &'static str)>,
     fail_page: Option<usize>,
 ) -> Arc<FixtureTransport> {
+    capped_changes_server(files, fail_page, 2000)
+}
+
+/// The same server with its own page limit.
+fn capped_changes_server(
+    files: Vec<(String, &'static str)>,
+    fail_page: Option<usize>,
+    page_cap: usize,
+) -> Arc<FixtureTransport> {
     FixtureTransport::new(move |request, _| {
         if request.path.ends_with("/iterations") {
             return collection(&json!([
@@ -695,7 +704,7 @@ fn changes_server(
                     .query_value(name)
                     .map_or(default, |value| value.parse().expect("number"))
             };
-            let top = number("$top", 100).min(2000);
+            let top = number("$top", 100).min(page_cap);
             let skip = number("$skip", 0);
             if fail_page.is_some_and(|page| skip / 2000 == page && skip > 0) {
                 return status(StatusCode::INTERNAL_SERVER_ERROR, Some("boom"));
@@ -767,8 +776,9 @@ async fn up_to_100_files_read_exactly_as_before() {
     }
 }
 
-/// The bug: 101 files was refused by the old code ("changes 101 files, more
-/// than the 100 one call diffs"). The tool now reads them all and says so.
+/// The bug: the old code sent no `$top`, got the default page of 100 and
+/// returned it as the whole pull request. The tool now reads them all and says
+/// how to go on.
 #[tokio::test]
 async fn a_pull_request_with_101_files_gives_the_first_100_and_how_to_go_on() {
     let transport = changes_server(names(101, "add"), None);
@@ -825,6 +835,27 @@ async fn every_page_is_read_and_the_total_is_stated() {
         .map(|request| request.query_value("$skip").map(str::to_owned))
         .collect();
     assert_eq!(skips, [Some("0".to_owned()), Some("2000".to_owned())]);
+}
+
+/// A server may answer with smaller pages than asked for; the whole pull
+/// request is still read, up to the ceiling.
+#[tokio::test]
+async fn a_server_with_small_pages_is_read_to_the_end() {
+    for (count, total, lower_bound) in
+        [(2500, 2500, false), (5000, 5000, false), (5200, 5000, true)]
+    {
+        let transport = capped_changes_server(names(count, "add"), None, 100);
+        let answer = envelope(
+            &files_with(
+                transport,
+                &options(&json!({"paths_only":true,"max_files":1})),
+            )
+            .await
+            .expect("answer"),
+        );
+        assert_eq!(answer["total_files"], total, "{count} files");
+        assert_eq!(answer["total_is_lower_bound"], lower_bound, "{count} files");
+    }
 }
 
 #[tokio::test]

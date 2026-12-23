@@ -737,10 +737,11 @@ impl AdoReposClient {
             "changes",
         ];
         let mut all: Vec<(String, String)> = Vec::new();
-        let (mut skip, mut top, mut pages) = (0usize, changes::PAGE_SIZE, 0usize);
+        let (mut skip, mut pages) = (0usize, 0usize);
+        let top_text = changes::PAGE_SIZE.to_string();
         let mut lower_bound = false;
         loop {
-            let (skip_text, top_text) = (skip.to_string(), top.to_string());
+            let skip_text = skip.to_string();
             let body = self
                 .ado
                 .json(
@@ -760,13 +761,7 @@ impl AdoReposClient {
                     lower_bound = true;
                     break;
                 }
-                changes::Next::Page {
-                    skip: next_skip,
-                    top: next_top,
-                } => {
-                    skip = next_skip;
-                    top = next_top;
-                }
+                changes::Next::Page { skip: next_skip } => skip = next_skip,
             }
         }
         if changes::apply_ceiling(&mut all) {

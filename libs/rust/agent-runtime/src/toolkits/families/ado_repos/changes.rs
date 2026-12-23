@@ -2,8 +2,8 @@
 //! the window an agent asks for, and the answer that says what was cut (#4536).
 //!
 //! `GET .../iterations/{id}/changes` returns 100 changes unless `$top` is set
-//! (maximum 2000) and names the next page with `nextSkip`/`nextTop`; both are
-//! zero when there are no more (Microsoft Learn, "Pull Request Iteration
+//! (maximum 2000) and names the next page with `nextSkip`, which is zero when
+//! there are no more (Microsoft Learn, "Pull Request Iteration
 //! Changes - Get", api-version 7.0).
 
 use serde_json::Value;
@@ -19,7 +19,8 @@ pub(crate) const PAGE_SIZE: usize = 2_000;
 /// reported as "more than this", never listed past it.
 pub(crate) const MAX_CHANGES_READ: usize = 5_000;
 /// Pages one call may read: a server that keeps answering is not followed.
-const MAX_PAGES: usize = 8;
+/// Enough for the ceiling when a server caps its pages at the default of 100.
+const MAX_PAGES: usize = 64;
 /// Files one call diffs. Reading the base and the target of each is the
 /// expensive part, so this is also the largest `max_files` with diffs.
 pub(crate) const MAX_DIFF_FILES: usize = 100;
@@ -52,7 +53,6 @@ pub(crate) struct ChangeList {
 pub(crate) struct ChangePage {
     pub(crate) changes: Vec<(String, String)>,
     pub(crate) next_skip: usize,
-    pub(crate) next_top: usize,
 }
 
 pub(crate) fn parse_page(body: &Value) -> Result<ChangePage, AdoClientError> {
@@ -74,18 +74,14 @@ pub(crate) fn parse_page(body: &Value) -> Result<ChangePage, AdoClientError> {
             .ok_or_else(invalid_response)?;
         changes.push((path.to_owned(), change_type.to_owned()));
     }
-    let number = |name: &str| match body.get(name) {
-        None | Some(Value::Null) => Ok(0),
+    let next_skip = match body.get("nextSkip") {
+        None | Some(Value::Null) => 0,
         Some(value) => value
             .as_u64()
             .and_then(|value| usize::try_from(value).ok())
-            .ok_or_else(invalid_response),
+            .ok_or_else(invalid_response)?,
     };
-    Ok(ChangePage {
-        changes,
-        next_skip: number("nextSkip")?,
-        next_top: number("nextTop")?,
-    })
+    Ok(ChangePage { changes, next_skip })
 }
 
 /// What to ask for after `page`, which was read at `skip`; `None` at the end
@@ -94,7 +90,7 @@ pub(crate) fn parse_page(body: &Value) -> Result<ChangePage, AdoClientError> {
 pub(crate) enum Next {
     Done,
     Ceiling,
-    Page { skip: usize, top: usize },
+    Page { skip: usize },
 }
 
 pub(crate) fn next_request(
@@ -117,14 +113,8 @@ pub(crate) fn next_request(
     if pages_read >= MAX_PAGES {
         return Err(invalid_response());
     }
-    let top = if (1..=PAGE_SIZE).contains(&page.next_top) {
-        page.next_top
-    } else {
-        PAGE_SIZE
-    };
     Ok(Next::Page {
         skip: page.next_skip,
-        top,
     })
 }
 
