@@ -38,6 +38,8 @@ export interface UseChatBoxMentionsResult {
   /** The "/" and "~" highlights plus the addressed agents' mentions. */
   readonly highlightRanges: readonly { start: number; end: number }[];
   readonly onInputChange: (value: string) => void;
+  /** The `argument-hint` to show after the composer text when it ends with a picked skill (#4501). */
+  readonly skillArgumentHintFor: (text: string) => string | undefined;
   /** The `addressed_to` of `question`; clears the picks. */
   readonly takeAddressedTo: (question: string) => number[];
   /** Puts `@Name` at the start of the composer text and records the agent ("To:" with a lead). */
@@ -120,6 +122,7 @@ export function useChatBoxMentions({ state, onChangeParticipant, participants, c
     handleSelectHashAgent,
     highlightRanges,
     onInputChange,
+    skillArgumentHintFor: state.skill.argumentHintFor,
     takeAddressedTo,
     handleAddressAgent,
     queuedSend,

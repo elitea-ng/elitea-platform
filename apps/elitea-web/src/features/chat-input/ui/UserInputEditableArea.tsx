@@ -1,4 +1,5 @@
 import type { ChangeEvent, ClipboardEvent, CompositionEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
+import { useId } from 'react';
 
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
@@ -6,6 +7,7 @@ import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 import { combineSx } from '@/shared/ui/lib/combineSx';
@@ -37,7 +39,7 @@ export interface UserInputEditableAreaProps {
     readonly onCompositionEnd: (event: CompositionEvent<HTMLDivElement>) => void;
     readonly onPaste: (event: ClipboardEvent<HTMLDivElement>) => void;
   };
-  readonly field: { readonly placeholder: string | undefined; readonly color: string | undefined; readonly iconColor: string | undefined };
+  readonly field: { readonly placeholder: string | undefined; readonly color: string | undefined; readonly iconColor: string | undefined; readonly argumentHintFor?: ((text: string) => string | undefined) | undefined };
   readonly disabled: boolean | undefined;
   readonly styles: UserInputStyles;
 }
@@ -58,6 +60,27 @@ function renderHighlightOverlay(props: UserInputEditableAreaProps): ReactNode {
     </Typography>
   );
 }
+
+/**
+ * The hint after the text (#4501): a copy of the text laid out invisibly, then the hint in the muted colour, so the
+ * hint starts where the caret is. It is a sibling of the field, never part of its value, so it is not in the draft
+ * or the send. Hidden from the reading order; the field points to it with `aria-describedby` instead.
+ */
+function ArgumentHint({ text, hint, id, styles }: { readonly text: string; readonly hint: string; readonly id: string; readonly styles: UserInputStyles }): ReactNode {
+  return (
+    <Typography
+      aria-hidden="true"
+      component="div"
+      sx={combineSx(styles.mirrorDiv, argumentHintSx)}
+      data-testid="chat-input-argument-hint"
+    >
+      <span style={{ visibility: 'hidden' }}>{text}</span>
+      <span id={id}>{hint}</span>
+    </Typography>
+  );
+}
+
+const argumentHintSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.role.textMuted });
 
 function ExpandAdornment({
   rows,
@@ -89,10 +112,20 @@ function ExpandAdornment({
 
 export function UserInputEditableArea(props: UserInputEditableAreaProps): ReactNode {
   const { refs, content, focusState, rowState, handlers, field, disabled, styles } = props;
+  const hintId = useId();
+  const hint = field.argumentHintFor?.(content.value);
 
   return (
     <Box sx={styles.textFieldWrapper}>
       {renderHighlightOverlay(props)}
+      {hint !== undefined && (
+        <ArgumentHint
+          text={content.value}
+          hint={hint}
+          id={hintId}
+          styles={styles}
+        />
+      )}
       <TextField
         data-testid="chat-input"
         value={content.value}
@@ -115,7 +148,7 @@ export function UserInputEditableArea(props: UserInputEditableAreaProps): ReactN
         onBlur={focusState.onBlur}
         sx={styles.textField}
         slotProps={{
-          htmlInput: { 'data-testid': 'chat-message-input' },
+          htmlInput: { 'data-testid': 'chat-message-input', ...(hint === undefined ? {} : { 'aria-describedby': hintId }) },
           input: {
             inputRef: refs.inputRef,
             sx: combineSx(

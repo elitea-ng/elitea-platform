@@ -185,7 +185,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
         ref={chatInputRef}
         conversationId={conversationId !== undefined ? String(conversationId) : undefined}
         state={{ isLoading: inputState.isComposerLoading, disabledInput: inputState.isDraftInputBusy, isStreaming, isStopping, disabledSend: inputState.disabledSend, isCreatingConversation: data.lifecycle.isCreating, allowSendWhileStreaming: true }}
-        content={{ placeholder: composerPlaceholder(isAgentsPage ? undefined : participant.target.participant), clearInputAfterSubmit: true, slashHighlights: mentions.highlightRanges, draftKey: chatDraftKey({ projectId, conversationId, pendingConversationId: conversation.pendingConversationId, scratch: [isAgentsPage, conversation.editorTest] }) }}
+        content={{ placeholder: composerPlaceholder(isAgentsPage ? undefined : participant.target.participant), clearInputAfterSubmit: true, slashHighlights: mentions.highlightRanges, argumentHintFor: mentions.skillArgumentHintFor, draftKey: chatDraftKey({ projectId, conversationId, pendingConversationId: conversation.pendingConversationId, scratch: [isAgentsPage, conversation.editorTest] }) }}
         callbacks={{ onSend: steering.onSend, onStopGeneration: composer.stopTurn, onNormalKeyDown: heldSend.onNormalKeyDown, onInputChange: onEditInput }}
         agentEditor={buildAgentEditorProps({
           participantForEditor,
