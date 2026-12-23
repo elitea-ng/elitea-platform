@@ -24,10 +24,11 @@ import (
 
 // Exit codes of "elitea-migrate switch".
 const (
-	switchExitFailed    = 1
-	switchExitUsage     = 2
-	switchExitBlocked   = 3 // the check found something that stops the switch
-	switchExitDifferent = 4 // the converted database differs from a fresh install
+	switchExitFailed     = 1
+	switchExitUsage      = 2
+	switchExitBlocked    = 3 // the check found something that stops the switch
+	switchExitDifferent  = 4 // the converted database differs from a fresh install
+	switchExitUnfinished = 5 // the run ended and kept the helper tables, because columns are still numbers
 )
 
 // runSwitch is "elitea-migrate switch". Without -confirm-switch it changes
@@ -46,6 +47,7 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		replaceIn  = flags.String("replacements", "", `JSON file {"<kind>:<table>:<name>": "<SQL>"}: the definition of a constraint, index, trigger or view that cannot come back as it was because it computes with digits ({schema} stands for the schema of the table). The run says which; the built-in ones are already known`)
 		noMapping  = flags.Bool("no-mapping-file", false, "finish without the file of old numbers (rehearsal only)")
 		noStreams  = flags.Bool("streams-empty", false, "say that no command stream is in use, so the streams are not read. Without it the command reads them through "+switchNATSURLEnv+" and refuses to start while a command waits there")
+		publicFlag = flags.Int64("public-project", 0, "number of the public project, which holds the catalogue twins of the Marketplace listings. Default: the variable the servers read (ELITEA_AI_PROJECT_ID or its older names), else the project that the data points to; the run stops if two fit equally well")
 		lockWait   = flags.Duration("lock-wait", 15*time.Second, "how long to wait while another switch command runs")
 	)
 	if err := flags.Parse(args); err != nil {
@@ -66,6 +68,11 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 	}
 	if *confirm && *mapping == "" && !*noMapping {
 		_, _ = fmt.Fprintln(stderr, guidswitch.ErrNoMappingFile)
+		return switchExitUsage
+	}
+	publicProject, err := publicProjectFor(*publicFlag, lookupEnv)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
 		return switchExitUsage
 	}
 	logger := slog.New(logx.Wrap(slog.NewJSONHandler(stderr, nil), nil))
@@ -198,6 +205,7 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			Log:           logger,
 			Rules:         rules,
 			Replacements:  replacements,
+			PublicProject: publicProject,
 			AllowDeferred: *allowLeft,
 			MappingFile:   *mapping,
 			NoMappingFile: *noMapping,
@@ -229,14 +237,18 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		}
 		defer release()
 		options.After = append(options.After, secrets, guidswitch.DigestsGuard{})
-		if err := guidswitch.Run(ctx, pool, list, options); err != nil {
+		summary, err := guidswitch.RunWithSummary(ctx, pool, list, options)
+		if err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
 			if errors.Is(err, guidswitch.ErrBlocked) {
 				return switchExitBlocked
 			}
 			return switchExitFailed
 		}
-		logger.InfoContext(ctx, "the switch is done")
+		printSummary(stdout, summary)
+		if summary.HelpersKept {
+			return switchExitUnfinished
+		}
 	}
 	if *compareURL == "" {
 		return 0
