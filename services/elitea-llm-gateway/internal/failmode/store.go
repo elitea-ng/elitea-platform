@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
 
@@ -193,8 +194,8 @@ const (
 // (budgets/user_budgets.go userBudgetPageSQL joins on
 // `$1::text || ':' || member.id::text`), which have been asking for these rows
 // since #246 and reading spend_available=false because nothing wrote them.
-func UserScopeID(projectID, userID int) string {
-	return strconv.Itoa(projectID) + ":" + strconv.Itoa(userID)
+func UserScopeID(projectID objectids.ProjectID, userID int) string {
+	return projectID.String() + ":" + strconv.Itoa(userID)
 }
 
 // UserIDFromScopeID recovers the member id from a user-scope scope_id. It
@@ -242,7 +243,7 @@ func NewStore(db DB) *Store { return &Store{db: db} }
 // named in scopeID. Everything downstream — the accumulator join, the FSM, the
 // write-back and the outage recovery — is already keyed by (scope, scope_id)
 // and needs no per-scope branch.
-func (s *Store) ReadSnapshot(ctx context.Context, projectID int, scope, scopeID string, periodStartUnix int64) (Snapshot, error) {
+func (s *Store) ReadSnapshot(ctx context.Context, projectID objectids.ProjectID, scope, scopeID string, periodStartUnix int64) (Snapshot, error) {
 	var row Row
 	switch scope {
 	case ScopeUser:
@@ -253,9 +254,9 @@ func (s *Store) ReadSnapshot(ctx context.Context, projectID int, scope, scopeID 
 			// silently admit a capped member, so this is an error.
 			return Snapshot{}, fmt.Errorf("failmode: malformed user scope_id %q", scopeID)
 		}
-		row = s.db.QueryRow(ctx, userSnapshotSQL, projectID, scope, scopeID, periodStartUnix, NanoUSD, userID)
+		row = s.db.QueryRow(ctx, userSnapshotSQL, projectID.Int64(), scope, scopeID, periodStartUnix, NanoUSD, userID)
 	default:
-		row = s.db.QueryRow(ctx, snapshotSQL, projectID, scope, scopeID, periodStartUnix, NanoUSD)
+		row = s.db.QueryRow(ctx, snapshotSQL, projectID.Int64(), scope, scopeID, periodStartUnix, NanoUSD)
 	}
 
 	var (
@@ -299,9 +300,9 @@ func (s *Store) ReadSnapshot(ctx context.Context, projectID int, scope, scopeID 
 // PerProjectFailMode reads only the per-project nats_fail_mode override for a
 // project, returning "" when unset (inherit the baseline). It is a thin read
 // used where the caller has not already loaded a full snapshot.
-func (s *Store) PerProjectFailMode(ctx context.Context, projectID int) (string, error) {
+func (s *Store) PerProjectFailMode(ctx context.Context, projectID objectids.ProjectID) (string, error) {
 	row := s.db.QueryRow(ctx,
-		`SELECT nats_fail_mode FROM gateway.project_budget WHERE project_id = $1`, projectID)
+		`SELECT nats_fail_mode FROM gateway.project_budget WHERE project_id = $1`, projectID.Int64())
 	var mode *string
 	if err := row.Scan(&mode); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -349,7 +350,7 @@ func (s *Store) PersistOutageDelta(ctx context.Context, d OutageDelta) error {
 	}
 
 	if _, err := tx.ExecAffected(ctx, outageUpsertSQL,
-		d.ProjectID, d.OrgID, d.Scope, d.ScopeID,
+		d.ProjectID.Int64(), d.OrgID, d.Scope, d.ScopeID,
 		d.PeriodStart, d.PeriodEnd, d.DeltaNanoUSD,
 	); err != nil {
 		return fmt.Errorf("failmode: persist outage delta: %w", err)
@@ -426,7 +427,7 @@ func (s *Store) PersistHealthyDelta(ctx context.Context, d OutageDelta) error {
 		return fmt.Errorf("failmode: claim healthy event id: %w", err)
 	}
 	affected, err := tx.ExecAffected(ctx, healthyUpsertSQL,
-		d.ProjectID, d.OrgID, d.Scope, d.ScopeID,
+		d.ProjectID.Int64(), d.OrgID, d.Scope, d.ScopeID,
 		d.PeriodStart, d.PeriodEnd, d.DeltaNanoUSD,
 	)
 	if err != nil {
@@ -434,7 +435,7 @@ func (s *Store) PersistHealthyDelta(ctx context.Context, d OutageDelta) error {
 	}
 	if affected == 0 {
 		if _, err := tx.ExecAffected(ctx, outageUpsertSQL,
-			d.ProjectID, d.OrgID, d.Scope, d.ScopeID,
+			d.ProjectID.Int64(), d.OrgID, d.Scope, d.ScopeID,
 			d.PeriodStart, d.PeriodEnd, d.DeltaNanoUSD,
 		); err != nil {
 			return fmt.Errorf("failmode: persist delta onto an outage-owned row: %w", err)
@@ -565,7 +566,7 @@ const (
 // bounded text column trimmed to its width.
 func usageEventArgs(d OutageDelta) []any {
 	args := []any{
-		d.EventID, d.ProjectID, d.Usage.UserID,
+		d.EventID, d.ProjectID.Int64(), d.Usage.UserID,
 		requestlog.Truncate(d.Usage.Provider, usageProviderBytes),
 		requestlog.Truncate(d.Usage.Model, usageModelBytes),
 		d.Usage.PromptTokens, d.Usage.CompletionTokens,
@@ -642,7 +643,7 @@ type UsageDimensions struct {
 // accumulator row is targeted; the write-back guard keeps the two writers off
 // each other's rows.
 type OutageDelta struct {
-	ProjectID int
+	ProjectID objectids.ProjectID
 	OrgID     *int
 	Scope     string
 	ScopeID   string
@@ -664,7 +665,7 @@ type OutageDelta struct {
 
 func (d OutageDelta) validate() error {
 	switch {
-	case d.ProjectID < 1:
+	case !d.ProjectID.Valid():
 		return fmt.Errorf("failmode: non-positive project_id %d", d.ProjectID)
 	case d.Usage != nil && d.EventID == "":
 		return errors.New("failmode: usage dimensions without event_id")

@@ -27,6 +27,7 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/elitea-ng/elitea-platform/libs/go/objectids v0.0.0-00010101000000-000000000000
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/go-tpm v0.9.8 // indirect
@@ -82,3 +83,5 @@ replace github.com/elitea-ng/elitea-platform/libs/go/observability => ../../libs
 replace github.com/elitea-ng/elitea-platform/libs/go/secretstrength => ../../libs/go/secretstrength
 
 replace github.com/elitea-ng/elitea-platform/libs/go/securitysignalclient => ../../libs/go/securitysignalclient
+
+replace github.com/elitea-ng/elitea-platform/libs/go/objectids => ../../libs/go/objectids

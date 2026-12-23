@@ -39,6 +39,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
 )
 
@@ -160,14 +161,14 @@ func (r *Runner) StopIngests(ctx context.Context, project, toolkit string) error
 // toolkit is deleted, after the service authorised the caller by its mTLS
 // client certificate. A toolkit that had nothing at all (no graph, no source
 // state) answers Deleted = false.
-func (r *Runner) DeleteToolkit(ctx context.Context, projectID, toolkitID int32) (*spi.ToolkitDeletion, error) {
+func (r *Runner) DeleteToolkit(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (*spi.ToolkitDeletion, error) {
 	if r.DeleteGraph == nil {
 		return nil, spi.Failf(spi.KindRuntime, "this host has no Inventory engine, so there is no graph to delete")
 	}
-	if projectID <= 0 || toolkitID <= 0 {
+	if !projectID.Valid() || !toolkitID.Valid() {
 		return nil, spi.Failf(spi.KindValue, "project %d, toolkit %d: both must be positive ids", projectID, toolkitID)
 	}
-	project, toolkit := strconv.Itoa(int(projectID)), strconv.Itoa(int(toolkitID))
+	project, toolkit := projectID.String(), toolkitID.String()
 	// The stop fence lives until the deletion returns.
 	ctx, done := spi.WithFenceScope(ctx)
 	defer done()
@@ -175,7 +176,7 @@ func (r *Runner) DeleteToolkit(ctx context.Context, projectID, toolkitID int32) 
 		return nil, err
 	}
 	document, err := r.callPlatformTool(ctx, r.DeleteGraph, DeleteGraphTool, map[string]any{
-		"project_id": projectID, "application_id": toolkitID,
+		"project_id": int32(projectID), "application_id": int32(toolkitID),
 	})
 	if err != nil {
 		return nil, err
@@ -195,21 +196,21 @@ func (r *Runner) DeleteToolkit(ctx context.Context, projectID, toolkitID int32) 
 // It fails (FAILED_PRECONDITION) only when the stop-ingests wait failed, so
 // nothing was deleted. A toolkit the engine found held is reported in
 // BusyToolkits with Incomplete true; what was deleted is reported too.
-func (r *Runner) DeleteProject(ctx context.Context, projectID int32) (*spi.ProjectDeletion, error) {
+func (r *Runner) DeleteProject(ctx context.Context, projectID objectids.ProjectID) (*spi.ProjectDeletion, error) {
 	if r.DeleteProjectGraphs == nil {
 		return nil, spi.Failf(spi.KindRuntime, "this host has no Inventory engine, so there is no graph to delete")
 	}
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return nil, spi.Failf(spi.KindValue, "%d is not a project id", projectID)
 	}
 	// The stop fence lives until the deletion returns.
 	ctx, done := spi.WithFenceScope(ctx)
 	defer done()
-	if err := r.StopIngests(ctx, strconv.Itoa(int(projectID)), ""); err != nil {
+	if err := r.StopIngests(ctx, projectID.String(), ""); err != nil {
 		return nil, err
 	}
 	document, err := r.callPlatformTool(ctx, r.DeleteProjectGraphs, DeleteProjectGraphsTool, map[string]any{
-		"project_id": projectID,
+		"project_id": int32(projectID),
 	})
 	if err != nil {
 		return nil, err
@@ -225,7 +226,7 @@ func (r *Runner) DeleteProject(ctx context.Context, projectID int32) (*spi.Proje
 		counts, _ := entry.(map[string]any)
 		if id, ok := spi.JSONID(counts["toolkit_id"]); ok {
 			deletion.ToolkitGraphs = append(deletion.ToolkitGraphs, spi.ToolkitGraphDeletion{
-				ToolkitID: id, Removed: graphRemoved(counts),
+				ToolkitID: objectids.ToolkitIDFromInt64(id), Removed: graphRemoved(counts),
 			})
 		}
 	}

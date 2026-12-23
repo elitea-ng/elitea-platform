@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // AdhocContract is the execution contract of a plain model turn.
@@ -23,27 +25,27 @@ type ChatAdmission struct {
 }
 
 // ConversationPath is the per-project conversation list.
-func ConversationPath(projectID int64) string {
+func ConversationPath(projectID objectids.ProjectID) string {
 	return fmt.Sprintf("/api/v2/elitea_core/conversations/prompt_lib/%d", projectID)
 }
 
 // ConversationItemPath is one conversation.
-func ConversationItemPath(projectID int64, conversationID string) string {
+func ConversationItemPath(projectID objectids.ProjectID, conversationID string) string {
 	return fmt.Sprintf("/api/v2/elitea_core/conversation/prompt_lib/%d/%s", projectID, conversationID)
 }
 
 // MessagesPath is a conversation's message list (and the chat send).
-func MessagesPath(projectID int64, conversationID string) string {
+func MessagesPath(projectID objectids.ProjectID, conversationID string) string {
 	return fmt.Sprintf("/api/v2/elitea_core/messages/prompt_lib/%d/%s", projectID, conversationID)
 }
 
 // NotificationsPath is the per-project notification list.
-func NotificationsPath(projectID int64) string {
+func NotificationsPath(projectID objectids.ProjectID) string {
 	return fmt.Sprintf("/api/v2/notifications/notifications/prompt_lib/%d", projectID)
 }
 
 // NotificationPath is one notification.
-func NotificationPath(projectID int64, notificationID string) string {
+func NotificationPath(projectID objectids.ProjectID, notificationID string) string {
 	return fmt.Sprintf("/api/v2/notifications/notification/prompt_lib/%d/%s", projectID, notificationID)
 }
 

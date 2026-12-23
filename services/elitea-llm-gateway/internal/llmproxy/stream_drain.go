@@ -52,7 +52,6 @@ package llmproxy
 import (
 	"context"
 	"encoding/json"
-	"strconv"
 	"sync"
 	"time"
 
@@ -1132,7 +1131,7 @@ func (h *Handler) publishStreamLossEvent(p unbilledStreamPayload) {
 			"project_id", p.ProjectID, "provider", p.Provider, "model", p.Model, "reason", p.Reason)
 		return
 	}
-	scopeID := strconv.Itoa(pid)
+	scopeID := pid.String()
 	p.ProjectID = scopeID
 	payload, err := json.Marshal(p)
 	if err != nil {
