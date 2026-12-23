@@ -92,7 +92,8 @@ export const DeletesByKeyboard: Story = {
     const remove = dialog.getByRole('button', { name: 'Delete the icon' });
     await userEvent.tab();
     await expect(dialog.getByRole('button', { name: 'Close' })).toHaveFocus();
-    await userEvent.tab();
+    // The letter and the icons before it are buttons too.
+    for (let step = 0; step < 10 && remove !== canvasElement.ownerDocument.activeElement; step += 1) await userEvent.tab();
     await expect(remove).toHaveFocus();
     await waitFor(() => expect(getComputedStyle(remove).opacity).toBe('1'));
     await userEvent.keyboard('{Enter}');

@@ -10,7 +10,8 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
+import { CheckboxCheckedIcon } from '@/shared/ui/icons/checkbox-checked-icon';
+import { CheckboxEmptyIcon } from '@/shared/ui/icons/checkbox-empty-icon';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
@@ -18,9 +19,9 @@ import DialogTitle from '@mui/material/DialogTitle';
 import FormControl from '@mui/material/FormControl';
 import InputLabel from '@mui/material/InputLabel';
 import MenuItem from '@mui/material/MenuItem';
-import Box from '@mui/material/Box';
 import MuiSelect from '@mui/material/Select';
 import type { SxProps, Theme } from '@mui/material/styles';
+import SvgIcon from '@mui/material/SvgIcon';
 import Typography from '@mui/material/Typography';
 
 import { BaseBtn } from '../BaseBtn';
@@ -139,15 +140,13 @@ export const EditUserRolesDialog = ({
                 value={option.value}
                 sx={menuItemSx}
               >
-                {/* A picture of the choice: the option itself is the control and says "selected", so the box has no name and no tab stop. */}
-                <Box component="span" aria-hidden sx={{ display: 'inline-flex' }}>
-                  <BaseCheckbox
-                    size="small"
-                    tabIndex={-1}
-                    checked={selectedRoleIds.includes(option.value)}
-                    sx={checkboxSx}
-                  />
-                </Box>
+                {/* A picture of the choice: the option itself is the control and says "selected". */}
+                <SvgIcon
+                  component={selectedRoleIds.includes(option.value) ? CheckboxCheckedIcon : CheckboxEmptyIcon}
+                  inheritViewBox
+                  aria-hidden="true"
+                  sx={selectedRoleIds.includes(option.value) ? checkedMarkSx : emptyMarkSx}
+                />
                 <Typography variant="bodyMedium">{option.label}</Typography>
               </MenuItem>
             ))}
@@ -189,9 +188,22 @@ const menuItemSx: SxProps<Theme> = {
   gap: '1rem',
 };
 
-const checkboxSx: SxProps<Theme> = {
-  padding: '0.25rem',
-};
+// The colours and the size of the app's checkbox (`mui-overrides/MuiCheckbox.ts`).
+const emptyMarkSx: SxProps<Theme> = (theme) => ({
+  width: '1rem',
+  height: '1rem',
+  margin: 0.5,
+  color: theme.vars.palette.checkbox.default,
+  fill: 'none',
+});
+
+const checkedMarkSx: SxProps<Theme> = (theme) => ({
+  width: '1rem',
+  height: '1rem',
+  margin: 0.5,
+  color: theme.vars.palette.checkbox.active,
+  '& path': { fill: 'none', stroke: theme.vars.palette.checkbox.mark },
+});
 
 const actionsSx: SxProps<Theme> = {
   padding: '1rem 1.5rem',

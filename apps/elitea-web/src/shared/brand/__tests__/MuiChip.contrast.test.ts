@@ -16,9 +16,9 @@ describe('the label of a filled chip with a colour', () => {
     );
     if (typeof entry?.style !== 'function') throw new Error(`no chip variant for ${color}`);
     const style = (entry.style as (arg: unknown) => Record<string, unknown>)({ theme, ownerState: {} });
-    const vars = theme.vars.palette[color];
-    expect(style['background']).toBe(vars.main);
-    expect(style['color']).toBe(vars.contrastText);
+    // The names of the variables, not a computed read of the theme: the reference scan of the brand pack reads only static paths.
+    expect(style['background']).toMatch(new RegExp(`-palette-${color}-main\\b`));
+    expect(style['color']).toMatch(new RegExp(`-palette-${color}-contrastText\\b`));
     for (const scheme of SCHEMES) {
       const palette = theme.colorSchemes[scheme]?.palette[color];
       expect(contrastRatio(palette?.contrastText as string, palette?.main as string), `${scheme} ${color}`).toBeGreaterThanOrEqual(

@@ -24,6 +24,7 @@ import type { Theme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
+import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 import type { BrowserViewConnection, OpenBrowserViewOptions } from '@/shared/api/browserView/client';
 import { MODIFIER } from '@/shared/api/browserView/protocol';
 import type { BrowserViewFrameHeader } from '@/shared/api/browserView/protocol';
@@ -107,9 +108,10 @@ function Toolbar({ state, connection, onHandBack }: { readonly state: BrowserVie
   const driving = state.canControl && connection !== null;
   return (
     <Box data-testid="cloud-browser-toolbar" sx={(theme: Theme) => ({ display: 'flex', alignItems: 'center', gap: 0.75, paddingX: 1, paddingY: 0.5, borderBottom: `1px solid ${theme.vars.palette.divider}`, flexShrink: 0 })}>
-      <Tooltip title={state.title}>
-        <Typography variant="bodySmall" data-testid="cloud-browser-address" component="output" aria-live="off" aria-label={t('cloudBrowser.address', 'Address')} noWrap sx={(theme: Theme) => ({ flex: 1, minWidth: 0, paddingX: 1, height: '1.75rem', lineHeight: '1.75rem', borderRadius: 'var(--el-shape-radiusSm, 4px)', background: theme.vars.palette.background.default })}>
-          {state.url}
+      <Tooltip title={state.title} describeChild>
+        <Typography variant="bodySmall" component="span" noWrap sx={(theme: Theme) => ({ flex: 1, minWidth: 0, paddingX: 1, height: '1.75rem', lineHeight: '1.75rem', borderRadius: 'var(--el-shape-radiusSm, 4px)', background: theme.vars.palette.background.default })}>
+          <Box component="span" sx={visuallyHidden}>{t('cloudBrowser.address', 'Address')}</Box>
+          <span data-testid="cloud-browser-address">{state.url}</span>
         </Typography>
       </Tooltip>
       <BrowserControlPill state={pillState(state)} testId="cloud-browser-pill" />
