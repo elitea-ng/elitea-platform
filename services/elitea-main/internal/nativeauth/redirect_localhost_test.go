@@ -222,3 +222,23 @@ func TestTheDatabaseLayerCannotCarryTheLocalhostFlag(t *testing.T) {
 		t.Fatal("a client without the flag registered localhost")
 	}
 }
+
+func TestClientValidRedirectURI(t *testing.T) {
+	client := Client{RedirectURIs: []string{"com.example.app:/cb", "http://127.0.0.1/cb", "http://localhost/cb"}}
+	for presented, want := range map[string]bool{
+		"com.example.app:/cb":        true,
+		"http://127.0.0.1:49152/cb":  true,
+		"http://localhost:49152/cb":  false,
+		"https://other.example/cb":   false,
+		"http://127.0.0.1@other/cb":  false,
+		"com.example.app:/cb/deeper": false,
+	} {
+		if got := client.ValidRedirectURI(presented); got != want {
+			t.Errorf("ValidRedirectURI(%q) = %t, want %t", presented, got, want)
+		}
+	}
+	client.AllowLocalhostRedirect = true
+	if !client.ValidRedirectURI("http://localhost:49152/cb") {
+		t.Error("a client that allows localhost is refused its localhost address")
+	}
+}

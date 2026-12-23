@@ -185,7 +185,8 @@ export function check({ ci, tiers, workflows }) {
     for (const event of ["pull_request", "pull_request_target"]) {
       if (event in on) errors.push(`${file}: called by ci.yml but still starts on its own \`${event}\` (it would run twice, untiered)`);
     }
-    const group = /^concurrency:\s*\n(?:[ \t]+.*\n)*?[ \t]+group:\s*(.*)$/m.exec(called.text)?.[1] ?? "";
+    const { concurrency } = called.parsed;
+    const group = String((typeof concurrency === "string" ? concurrency : concurrency?.group) ?? "");
     if (group.includes("github.workflow")) {
       errors.push(`${file}: its concurrency group uses github.workflow, which is "CI" in a called workflow — every called workflow would share one group`);
     }

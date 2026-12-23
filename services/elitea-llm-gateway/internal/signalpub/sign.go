@@ -33,6 +33,7 @@ package signalpub
 import (
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -56,14 +57,7 @@ const (
 
 // FrameSignedBytes is the byte string the gateway signs.
 func FrameSignedBytes(keyID, subject, eventID string, body []byte) []byte {
-	out := make([]byte, 0, len(keyID)+len(subject)+len(eventID)+3+len(body))
-	out = append(out, keyID...)
-	out = append(out, '\n')
-	out = append(out, subject...)
-	out = append(out, '\n')
-	out = append(out, eventID...)
-	out = append(out, '\n')
-	return append(out, body...)
+	return slices.Concat([]byte(keyID+"\n"+subject+"\n"+eventID+"\n"), body)
 }
 
 // ErrSigningOff: the signing key is missing or invalid; nothing is signed.

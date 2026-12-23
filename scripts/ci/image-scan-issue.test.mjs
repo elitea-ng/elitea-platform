@@ -164,7 +164,7 @@ test("findings and no issue opens one with labels and table", async () => {
   assert.ok(body.includes("| CVE-2021-36159 | apk-tools | 2.10.6-r0 → 2.10.7-r0 | CRITICAL |"));
   assert.ok(body.includes("ghcr.io/elitea-ng/elitea-web@sha256:aaa"));
   assert.ok(body.includes("4.58.0"));
-  assert.ok(body.includes("https://example.invalid/run/1"));
+  assert.ok(body.includes("- Run: https://example.invalid/run/1"));
   assert.ok(out.endsWith(`elitea-web: 1 finding(s); opened https://github.com/${REPO}/issues/1`), out);
 });
 

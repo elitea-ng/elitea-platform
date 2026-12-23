@@ -652,7 +652,7 @@ func mergeCurrentAgentTraceRows(
 		return nil, err
 	}
 
-	desired := make([]currentAgentTraceRow, 0, len(toolCalls)+len(thinkingSteps))
+	desired := make([]currentAgentTraceRow, 0, len(toolCalls))
 	for _, toolCall := range toolCalls {
 		row, err := currentAgentToolCallToRow(messageGroupID, toolCall)
 		if err != nil {

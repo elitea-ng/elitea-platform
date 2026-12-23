@@ -371,6 +371,9 @@ test('#4108: a short version name is whole beside a long agent name, with the Pa
 
     for (const width of [1440, 1280, 1036, 900]) {
       await page.setViewportSize({ width, height: 860 });
+      // Below 1024px the panel is a drawer that starts closed. Until the page has seen the new
+      // width it still shows the panel of the wide window, which then goes away.
+      if (width < 1024) await expect(page.getByTestId('web-side-panel')).toHaveCount(0);
       await openParticipants(page);
       await expect.poll(() => agentRowLayout(page), { message: `the agent row at ${width} px` })
         .toEqual({ versionCut: false, overlaps: 0, overflow: 0 });

@@ -7,6 +7,7 @@
  */
 import { clientProfile } from "./client-profile.ts";
 import { requestHeaders } from "./headers.ts";
+import { normalizeOrigin } from "./origin.ts";
 import { safeText } from "./safe-text.ts";
 
 export type ApiErrorKind =
@@ -148,7 +149,7 @@ export class ApiClient {
   private readonly options: Required<ApiClientOptions>;
 
   constructor(origin: string, getToken: () => Promise<string | null | undefined>, options: ApiClientOptions = {}) {
-    this.origin = origin.replace(/\/+$/, "");
+    this.origin = normalizeOrigin(origin);
     this.getToken = getToken;
     this.options = {
       timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS,

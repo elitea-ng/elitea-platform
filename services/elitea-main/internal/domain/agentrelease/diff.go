@@ -1,8 +1,9 @@
 package agentrelease
 
 import (
+	"maps"
 	"reflect"
-	"sort"
+	"slices"
 )
 
 // Change is one entry of a JSON diff. Path is a JSON Pointer (RFC 6901)
@@ -29,22 +30,10 @@ func Diff(before, after map[string]any) []Change {
 }
 
 func diffObjects(changes *[]Change, path string, before, after map[string]any, depth int) {
-	keys := make([]string, 0, len(before)+len(after))
-	seen := make(map[string]bool, len(before)+len(after))
-	for key := range before {
-		if !seen[key] {
-			seen[key] = true
-			keys = append(keys, key)
-		}
-	}
-	for key := range after {
-		if !seen[key] {
-			seen[key] = true
-			keys = append(keys, key)
-		}
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
+	union := make(map[string]any, len(before))
+	maps.Copy(union, before)
+	maps.Copy(union, after)
+	for _, key := range slices.Sorted(maps.Keys(union)) {
 		childPath := path + "/" + escapePointer(key)
 		left, inBefore := before[key]
 		right, inAfter := after[key]

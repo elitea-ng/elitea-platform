@@ -1,7 +1,8 @@
 /** Opening the stored session of a deployment for the commands that use it. */
 import { join } from "node:path";
 import { ApiClient } from "./core/api.ts";
-import { FileTokenStore, normalizeOrigin } from "./core/token-store.ts";
+import { normalizeOrigin } from "./core/origin.ts";
+import { FileTokenStore } from "./core/token-store.ts";
 import { TokenSession } from "./core/session.ts";
 import { OVERRIDE_CODE, readBinding, BINDING_DIRECTORY, BINDING_FILE } from "./core/binding.ts";
 import { ApiError } from "./core/api.ts";

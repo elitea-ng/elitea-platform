@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { loadLogoutMarker } from '@/shared/lib/oauthLogoutSync';
 import { server } from '@/test/setup';
 
 import { CreateToolkit } from '../CreateToolkit';
@@ -107,7 +108,7 @@ describe('real MCP editor discovery composition', () => {
     const tokens = JSON.parse(window.sessionStorage.getItem('el.mcp.tokens') ?? '{}') as Record<string, unknown>;
     expect(tokens[resource]).toBeUndefined();
     expect(tokens['https://other.example.com/mcp']).toEqual(token);
-    expect(Object.keys(window.localStorage).some(key => key.includes(resource))).toBe(true);
+    expect(loadLogoutMarker(resource)).toBeGreaterThan(0);
   });
 
   it.each(['edit', 'create'] as const)('connects Load Tools in the %s page to the request and selection', async (mode) => {

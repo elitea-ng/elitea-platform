@@ -51,6 +51,8 @@
  * life, shared with `artifacts.bucket-access.spec.ts`, the other writer of
  * this user's map.
  */
+import { randomInt } from 'node:crypto';
+
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
@@ -81,7 +83,7 @@ function uniqueBucket(tag: string): string {
  * setup/cleanup writes go through `setExceptionMerged`'s safe read-merge-write-confirm cycle alone.
  */
 function syntheticUserId(): number {
-  return 900_000_000 + Math.floor(Math.random() * 99_999_999);
+  return randomInt(900_000_000, 999_999_999);
 }
 
 async function openArtifacts(page: Page): Promise<void> {
