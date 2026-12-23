@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "Você não tem acesso a este projeto",
   "chat.address.opening": "Abrindo o chat…",
   "widgets.chatBox.toolkitDeleted": "Excluídos do projeto: {{names}}. Os agentes respondem sem os toolkits excluídos. Você pode removê-los em Participantes.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "um toolkit sem nome"
+  "widgets.chatBox.toolkitDeleted.unnamed": "um toolkit sem nome",
+  "shared.nativeDevices.column.endpoint": "Endpoint",
+  "shared.nativeDevices.defaultProject": "Cobrado de {{project}}",
+  "shared.nativeDevices.defaultProjectId": "Cobrado do projeto {{id}}",
+  "shared.nativeDevices.endpoint.admin": "Administração",
+  "shared.nativeDevices.endpoint.model": "Endpoint de modelos",
+  "shared.nativeDevices.endpoint.project": "Servidor MCP do projeto",
+  "shared.nativeDevices.endpoint.other": "Outro endpoint",
+  "shared.nativeDevices.reason.settingOff": "Endpoint desativado por um administrador",
+  "pages.admin.configuration.codingClientsWiden.title": "Ampliar os clientes de código",
+  "pages.admin.configuration.codingClientsWiden.change": "Isso permite que clientes de código entrem em um endpoint que estava desativado, ou por mais tempo. As sessões que a desativação de um endpoint encerrou não voltam. A alteração é registrada como sinal de segurança."
 }

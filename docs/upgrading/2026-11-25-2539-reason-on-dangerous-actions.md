@@ -81,6 +81,7 @@ reason on every write of it.
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `agentic_administration:widen` | dangerous |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `agentic_administration:widen_critical` | critical |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `break_glass` | critical |
+| `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `coding_clients:widen` | dangerous |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `maintenance:on` | dangerous |
 | `PUT /api/v2/admin/retention/policies/{dataClass}` | `shorten` | critical |
 | `DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID}` | `shorten` | critical |

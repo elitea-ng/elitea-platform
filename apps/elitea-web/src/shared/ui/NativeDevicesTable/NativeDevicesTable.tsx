@@ -19,7 +19,9 @@ import { t } from '@/shared/i18n';
 import {
   formatNativeDeviceTime,
   isNativeDeviceActive,
+  nativeDefaultProjectLabel,
   nativePlatformLabel,
+  nativeResourceLabel,
   nativeRevokeReasonLabel,
 } from '@/shared/lib/nativeDevices';
 
@@ -32,6 +34,24 @@ export interface NativeDevicesTableProps {
   readonly label: string;
   /** Every revoke disabled: an admin page in view-only mode. */
   readonly revokeDisabled?: boolean;
+}
+
+function EndpointCell({ device }: { readonly device: NativeDevice }) {
+  const endpoint = nativeResourceLabel(device.resource);
+  if (endpoint === '') {
+    return <>—</>;
+  }
+  const project = nativeDefaultProjectLabel(device);
+  return (
+    <>
+      <Typography variant="bodyMedium">{endpoint}</Typography>
+      {project !== '' ? (
+        <Typography variant="bodySmall" color="role.textMuted" component="div">
+          {project}
+        </Typography>
+      ) : null}
+    </>
+  );
 }
 
 function StatusCell({ device }: { readonly device: NativeDevice }) {
@@ -58,6 +78,7 @@ export function NativeDevicesTable({ devices, busyId, onRevoke, label, revokeDis
           <TableRow>
             <TableCell>{t('shared.nativeDevices.column.device', 'Device')}</TableCell>
             <TableCell>{t('shared.nativeDevices.column.app', 'App')}</TableCell>
+            <TableCell>{t('shared.nativeDevices.column.endpoint', 'Endpoint')}</TableCell>
             <TableCell>{t('shared.nativeDevices.column.platform', 'Platform')}</TableCell>
             <TableCell>{t('shared.nativeDevices.column.version', 'App version')}</TableCell>
             <TableCell>{t('shared.nativeDevices.column.created', 'Signed in')}</TableCell>
@@ -78,6 +99,9 @@ export function NativeDevicesTable({ devices, busyId, onRevoke, label, revokeDis
                   ) : null}
                 </TableCell>
                 <TableCell>{device.client_name}</TableCell>
+                <TableCell>
+                  <EndpointCell device={device} />
+                </TableCell>
                 <TableCell>{nativePlatformLabel(device.platform)}</TableCell>
                 <TableCell>{device.client_version !== '' ? device.client_version : '—'}</TableCell>
                 <TableCell>{formatNativeDeviceTime(device.created_at)}</TableCell>

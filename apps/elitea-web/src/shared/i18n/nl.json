@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "U hebt geen toegang tot dit project",
   "chat.address.opening": "De chat wordt geopend…",
   "widgets.chatBox.toolkitDeleted": "Verwijderd uit het project: {{names}}. Agents antwoorden zonder de verwijderde toolkits. U kunt ze verwijderen bij Deelnemers.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "een toolkit zonder naam"
+  "widgets.chatBox.toolkitDeleted.unnamed": "een toolkit zonder naam",
+  "shared.nativeDevices.column.endpoint": "Eindpunt",
+  "shared.nativeDevices.defaultProject": "Gefactureerd aan {{project}}",
+  "shared.nativeDevices.defaultProjectId": "Gefactureerd aan project {{id}}",
+  "shared.nativeDevices.endpoint.admin": "Beheer",
+  "shared.nativeDevices.endpoint.model": "Modeleindpunt",
+  "shared.nativeDevices.endpoint.project": "MCP-server van het project",
+  "shared.nativeDevices.endpoint.other": "Ander eindpunt",
+  "shared.nativeDevices.reason.settingOff": "Eindpunt uitgezet door een beheerder",
+  "pages.admin.configuration.codingClientsWiden.title": "Codeerclients verruimen",
+  "pages.admin.configuration.codingClientsWiden.change": "Hiermee kunnen codeerclients inloggen op een eindpunt dat uitstond, of voor langere tijd. Sessies die door het uitzetten van een eindpunt zijn beëindigd, komen niet terug. Dit wordt vastgelegd als beveiligingssignaal."
 }

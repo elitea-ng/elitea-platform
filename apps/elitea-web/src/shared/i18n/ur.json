@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "آپ کو اس پروجیکٹ تک رسائی نہیں ہے",
   "chat.address.opening": "چیٹ کھل رہی ہے…",
   "widgets.chatBox.toolkitDeleted": "پروجیکٹ سے حذف شدہ: {{names}}۔ ایجنٹ حذف شدہ ٹول کٹس کے بغیر جواب دیتے ہیں۔ آپ انہیں «شرکا» میں ہٹا سکتے ہیں۔",
-  "widgets.chatBox.toolkitDeleted.unnamed": "بغیر نام کی ٹول کٹ"
+  "widgets.chatBox.toolkitDeleted.unnamed": "بغیر نام کی ٹول کٹ",
+  "shared.nativeDevices.column.endpoint": "اینڈ پوائنٹ",
+  "shared.nativeDevices.defaultProject": "{{project}} کو بل کیا جاتا ہے",
+  "shared.nativeDevices.defaultProjectId": "پروجیکٹ {{id}} کو بل کیا جاتا ہے",
+  "shared.nativeDevices.endpoint.admin": "انتظامیہ",
+  "shared.nativeDevices.endpoint.model": "ماڈل اینڈ پوائنٹ",
+  "shared.nativeDevices.endpoint.project": "پروجیکٹ MCP سرور",
+  "shared.nativeDevices.endpoint.other": "دوسرا اینڈ پوائنٹ",
+  "shared.nativeDevices.reason.settingOff": "ایڈمنسٹریٹر نے اینڈ پوائنٹ بند کر دیا",
+  "pages.admin.configuration.codingClientsWiden.title": "کوڈنگ کلائنٹس کی رسائی بڑھائیں",
+  "pages.admin.configuration.codingClientsWiden.change": "اس سے کوڈنگ کلائنٹس بند اینڈ پوائنٹ میں، یا زیادہ دیر کے لیے سائن اِن کر سکتے ہیں۔ اینڈ پوائنٹ بند کرنے سے ختم ہونے والے سیشن واپس نہیں آتے۔ یہ تبدیلی سکیورٹی سگنل کے طور پر ریکارڈ ہوتی ہے۔"
 }

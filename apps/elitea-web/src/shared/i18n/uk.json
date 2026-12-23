@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "Ви не маєте доступу до цього проєкту",
   "chat.address.opening": "Чат відкривається…",
   "widgets.chatBox.toolkitDeleted": "Видалено з проєкту: {{names}}. Агенти відповідають без видалених наборів інструментів. Їх можна прибрати в розділі «Учасники».",
-  "widgets.chatBox.toolkitDeleted.unnamed": "набір інструментів без назви"
+  "widgets.chatBox.toolkitDeleted.unnamed": "набір інструментів без назви",
+  "shared.nativeDevices.column.endpoint": "Кінцева точка",
+  "shared.nativeDevices.defaultProject": "Оплачується проєктом {{project}}",
+  "shared.nativeDevices.defaultProjectId": "Оплачується проєктом {{id}}",
+  "shared.nativeDevices.endpoint.admin": "Адміністрування",
+  "shared.nativeDevices.endpoint.model": "Кінцева точка моделей",
+  "shared.nativeDevices.endpoint.project": "MCP-сервер проєкту",
+  "shared.nativeDevices.endpoint.other": "Інша кінцева точка",
+  "shared.nativeDevices.reason.settingOff": "Кінцеву точку вимкнув адміністратор",
+  "pages.admin.configuration.codingClientsWiden.title": "Розширити доступ клієнтів кодування",
+  "pages.admin.configuration.codingClientsWiden.change": "Це дає змогу клієнтам кодування входити до раніше вимкненої кінцевої точки або на довший термін. Сеанси, завершені вимкненням кінцевої точки, не повертаються. Зміну записано як сигнал безпеки."
 }

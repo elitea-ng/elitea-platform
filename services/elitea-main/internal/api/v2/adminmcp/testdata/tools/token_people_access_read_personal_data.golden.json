@@ -916,6 +916,12 @@
                           "current": {
                             "type": "boolean"
                           },
+                          "default_project_id": {
+                            "type": "integer"
+                          },
+                          "default_project_name": {
+                            "type": "string"
+                          },
                           "device_name": {
                             "type": "string"
                           },
@@ -929,6 +935,9 @@
                             "type": "string"
                           },
                           "platform": {
+                            "type": "string"
+                          },
+                          "resource": {
                             "type": "string"
                           },
                           "revoke_reason": {

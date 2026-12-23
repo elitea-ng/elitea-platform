@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "Nie masz dostępu do tego projektu",
   "chat.address.opening": "Otwieranie czatu…",
   "widgets.chatBox.toolkitDeleted": "Usunięte z projektu: {{names}}. Agenci odpowiadają bez usuniętych zestawów narzędzi. Możesz je usunąć w sekcji Uczestnicy.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "zestaw narzędzi bez nazwy"
+  "widgets.chatBox.toolkitDeleted.unnamed": "zestaw narzędzi bez nazwy",
+  "shared.nativeDevices.column.endpoint": "Punkt końcowy",
+  "shared.nativeDevices.defaultProject": "Rozliczane na {{project}}",
+  "shared.nativeDevices.defaultProjectId": "Rozliczane na projekt {{id}}",
+  "shared.nativeDevices.endpoint.admin": "Administracja",
+  "shared.nativeDevices.endpoint.model": "Punkt końcowy modeli",
+  "shared.nativeDevices.endpoint.project": "Serwer MCP projektu",
+  "shared.nativeDevices.endpoint.other": "Inny punkt końcowy",
+  "shared.nativeDevices.reason.settingOff": "Punkt końcowy wyłączony przez administratora",
+  "pages.admin.configuration.codingClientsWiden.title": "Rozszerz klientów kodowania",
+  "pages.admin.configuration.codingClientsWiden.change": "Pozwala to klientom kodowania logować się do wyłączonego punktu końcowego lub na dłużej. Sesje zakończone wyłączeniem punktu końcowego nie wracają. Zmiana jest zapisywana jako sygnał bezpieczeństwa."
 }

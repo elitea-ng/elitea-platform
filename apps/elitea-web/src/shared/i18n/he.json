@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "אין לכם גישה לפרויקט הזה",
   "chat.address.opening": "הצ'אט נפתח…",
   "widgets.chatBox.toolkitDeleted": "נמחקו מהפרויקט: {{names}}. הסוכנים עונים בלי ערכות הכלים שנמחקו. אפשר להסיר אותן ב„משתתפים”.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "ערכת כלים ללא שם"
+  "widgets.chatBox.toolkitDeleted.unnamed": "ערכת כלים ללא שם",
+  "shared.nativeDevices.column.endpoint": "נקודת קצה",
+  "shared.nativeDevices.defaultProject": "מחויב ל{{project}}",
+  "shared.nativeDevices.defaultProjectId": "מחויב לפרויקט {{id}}",
+  "shared.nativeDevices.endpoint.admin": "ניהול",
+  "shared.nativeDevices.endpoint.model": "נקודת קצה של מודלים",
+  "shared.nativeDevices.endpoint.project": "שרת MCP של הפרויקט",
+  "shared.nativeDevices.endpoint.other": "נקודת קצה אחרת",
+  "shared.nativeDevices.reason.settingOff": "נקודת הקצה כובתה על ידי מנהל",
+  "pages.admin.configuration.codingClientsWiden.title": "הרחבת ההרשאות של לקוחות קוד",
+  "pages.admin.configuration.codingClientsWiden.change": "פעולה זו מאפשרת ללקוחות קוד להתחבר לנקודת קצה שהייתה כבויה, או לזמן ארוך יותר. הפעלות שכיבוי נקודת קצה סיים אינן חוזרות. השינוי נרשם כאות אבטחה."
 }

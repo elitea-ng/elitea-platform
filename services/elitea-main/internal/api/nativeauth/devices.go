@@ -44,6 +44,16 @@ type UserDevice struct {
 	LastSeenAt    time.Time  `json:"last_seen_at"`
 	RevokedAt     *time.Time `json:"revoked_at"`
 	RevokeReason  *string    `json:"revoke_reason"`
+	// Resource is what an `mcp` sign-in is for: the address of the endpoint
+	// (the administration endpoint, one project's MCP server or the model
+	// endpoint). Null for the sign-in of an app.
+	Resource *string `json:"resource"`
+	// DefaultProjectID is the project the calls of a model endpoint sign-in
+	// are billed to when they name none. Null for every other sign-in.
+	DefaultProjectID *int64 `json:"default_project_id"`
+	// DefaultProjectName is its name, and null when the viewer does not belong
+	// to that project: a name is shown only to a person who may see it.
+	DefaultProjectName *string `json:"default_project_name"`
 	// Current is true on the device whose token authenticated this request.
 	Current bool `json:"current"`
 }
@@ -73,17 +83,41 @@ func (h *Handler) clientNames(r *http.Request) map[string]string {
 	return names
 }
 
-func userDevice(device domain.Device, names map[string]string, callerToken string) UserDevice {
+func userDevice(device domain.Device, names map[string]string, callerToken string, projects map[int64]string) UserDevice {
 	name := names[device.ClientID]
 	if name == "" {
 		name = device.ClientID
 	}
-	return UserDevice{
+	row := UserDevice{
 		ID: device.ID, ClientID: device.ClientID, ClientName: name, DeviceName: device.DeviceName,
 		Platform: device.Platform, ClientVersion: device.ClientVersion, CreatedAt: device.CreatedAt,
 		LastSeenAt: device.LastSeenAt, RevokedAt: device.RevokedAt, RevokeReason: device.RevokeReason,
 		Current: device.IsAnchor(callerToken),
 	}
+	if device.Resource != "" {
+		resource := device.Resource
+		row.Resource = &resource
+	}
+	if device.DefaultProjectID > 0 {
+		id := device.DefaultProjectID
+		row.DefaultProjectID = &id
+		if projectName, ok := projects[id]; ok {
+			row.DefaultProjectName = &projectName
+		}
+	}
+	return row
+}
+
+// projectNames reads the names of the projects the devices bill to, for the
+// viewer: only the ones the viewer belongs to.
+func (h *Handler) projectNames(r *http.Request, viewer int64, devices []domain.Device) (map[int64]string, error) {
+	var ids []int64
+	for _, device := range devices {
+		if device.DefaultProjectID > 0 {
+			ids = append(ids, device.DefaultProjectID)
+		}
+	}
+	return h.cfg.Store.VisibleProjectNames(r.Context(), viewer, ids)
 }
 
 // ListDevices answers the caller's own devices.
@@ -100,10 +134,15 @@ func (h *Handler) ListDevices(w http.ResponseWriter, r *http.Request) {
 		h.adminUnavailable(w, r, err)
 		return
 	}
+	projects, err := h.projectNames(r, userID, devices)
+	if err != nil {
+		h.adminUnavailable(w, r, err)
+		return
+	}
 	names := h.clientNames(r)
 	rows := make([]UserDevice, 0, len(devices))
 	for _, device := range devices {
-		rows = append(rows, userDevice(device, names, user.TokenID))
+		rows = append(rows, userDevice(device, names, user.TokenID, projects))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"devices": rows})
 }
@@ -169,10 +208,18 @@ func (h *Handler) AdminListDevices(w http.ResponseWriter, r *http.Request) {
 	}
 	names := h.clientNames(r)
 	caller, _ := auth.UserFromContext(r.Context())
+	// The name of a project is the administrator's to read only as a member of
+	// it, like anybody's: the row always carries the id.
+	viewer, _ := caller.OwningUserID()
+	projects, err := h.projectNames(r, viewer, devices)
+	if err != nil {
+		h.adminUnavailable(w, r, err)
+		return
+	}
 	rows := make([]AdminDevice, 0, len(devices))
 	for _, device := range devices {
 		rows = append(rows, AdminDevice{
-			UserDevice: userDevice(device, names, caller.TokenID), UserID: device.UserID, Email: device.Email,
+			UserDevice: userDevice(device, names, caller.TokenID, projects), UserID: device.UserID, Email: device.Email,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "total": total})

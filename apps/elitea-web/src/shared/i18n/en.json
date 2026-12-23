@@ -10419,5 +10419,15 @@
   "chat.address.noProject.title": "You do not have access to this project",
   "chat.address.opening": "Opening the chat…",
   "widgets.chatBox.toolkitDeleted": "Deleted from the project: {{names}}. Agents answer without the deleted toolkits. You can remove them in Participants.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "a toolkit without a name"
+  "widgets.chatBox.toolkitDeleted.unnamed": "a toolkit without a name",
+  "shared.nativeDevices.column.endpoint": "Endpoint",
+  "shared.nativeDevices.defaultProject": "Bills {{project}}",
+  "shared.nativeDevices.defaultProjectId": "Bills project {{id}}",
+  "shared.nativeDevices.endpoint.admin": "Administration",
+  "shared.nativeDevices.endpoint.model": "Model endpoint",
+  "shared.nativeDevices.endpoint.project": "Project MCP server",
+  "shared.nativeDevices.endpoint.other": "Other endpoint",
+  "shared.nativeDevices.reason.settingOff": "Endpoint turned off by an administrator",
+  "pages.admin.configuration.codingClientsWiden.title": "Widen coding clients",
+  "pages.admin.configuration.codingClientsWiden.change": "This lets coding clients sign in to an endpoint that was off, or for longer. Sessions that turning an endpoint off ended do not come back. It is recorded as a security signal."
 }

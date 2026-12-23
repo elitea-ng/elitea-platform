@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "No tiene acceso a este proyecto",
   "chat.address.opening": "Abriendo el chat…",
   "widgets.chatBox.toolkitDeleted": "Eliminados del proyecto: {{names}}. Los agentes responden sin los kits de herramientas eliminados. Puede quitarlos en Participantes.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "un kit de herramientas sin nombre"
+  "widgets.chatBox.toolkitDeleted.unnamed": "un kit de herramientas sin nombre",
+  "shared.nativeDevices.column.endpoint": "Punto de acceso",
+  "shared.nativeDevices.defaultProject": "Se factura a {{project}}",
+  "shared.nativeDevices.defaultProjectId": "Se factura al proyecto {{id}}",
+  "shared.nativeDevices.endpoint.admin": "Administración",
+  "shared.nativeDevices.endpoint.model": "Punto de acceso de modelos",
+  "shared.nativeDevices.endpoint.project": "Servidor MCP del proyecto",
+  "shared.nativeDevices.endpoint.other": "Otro punto de acceso",
+  "shared.nativeDevices.reason.settingOff": "Punto de acceso desactivado por un administrador",
+  "pages.admin.configuration.codingClientsWiden.title": "Ampliar los clientes de código",
+  "pages.admin.configuration.codingClientsWiden.change": "Esto permite que los clientes de código inicien sesión en un punto de acceso que estaba desactivado, o durante más tiempo. Las sesiones que terminó la desactivación de un punto de acceso no vuelven. Se registra como una señal de seguridad."
 }

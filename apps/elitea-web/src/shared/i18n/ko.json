@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "이 프로젝트에 대한 액세스 권한이 없습니다",
   "chat.address.opening": "채팅을 여는 중…",
   "widgets.chatBox.toolkitDeleted": "프로젝트에서 삭제됨: {{names}}. 에이전트는 삭제된 툴킷 없이 답변합니다. 참가자에서 제거할 수 있습니다.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "이름 없는 툴킷"
+  "widgets.chatBox.toolkitDeleted.unnamed": "이름 없는 툴킷",
+  "shared.nativeDevices.column.endpoint": "엔드포인트",
+  "shared.nativeDevices.defaultProject": "{{project}}에 청구",
+  "shared.nativeDevices.defaultProjectId": "프로젝트 {{id}}에 청구",
+  "shared.nativeDevices.endpoint.admin": "관리",
+  "shared.nativeDevices.endpoint.model": "모델 엔드포인트",
+  "shared.nativeDevices.endpoint.project": "프로젝트 MCP 서버",
+  "shared.nativeDevices.endpoint.other": "기타 엔드포인트",
+  "shared.nativeDevices.reason.settingOff": "관리자가 엔드포인트를 껐습니다",
+  "pages.admin.configuration.codingClientsWiden.title": "코딩 클라이언트 허용 범위 넓히기",
+  "pages.admin.configuration.codingClientsWiden.change": "꺼져 있던 엔드포인트에 코딩 클라이언트가 로그인하거나 더 오래 로그인할 수 있게 합니다. 엔드포인트를 꺼서 종료된 세션은 돌아오지 않습니다. 이 변경은 보안 신호로 기록됩니다."
 }

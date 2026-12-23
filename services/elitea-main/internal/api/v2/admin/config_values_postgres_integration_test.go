@@ -884,6 +884,11 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 		// assistant of ADR-0064; every later story reads it on each call
 		// (agenticadmin.Settings, issue 3809).
 		"agentic_administration": true,
+		// coding_clients: the switches of the project MCP server and the model
+		// endpoint as resources of an `mcp` sign-in; the two resources, their
+		// discovery documents and the consent page read it on each call
+		// (codingclients.Settings, issue 4275).
+		"coding_clients": true,
 	}
 	for id := range want {
 		if !available[id] {

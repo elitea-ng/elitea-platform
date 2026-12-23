@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "您无权访问此项目",
   "chat.address.opening": "正在打开聊天…",
   "widgets.chatBox.toolkitDeleted": "已从项目中删除：{{names}}。智能体在没有这些工具包的情况下回答。您可以在“参与者”中移除它们。",
-  "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具包"
+  "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具包",
+  "shared.nativeDevices.column.endpoint": "端点",
+  "shared.nativeDevices.defaultProject": "计费到 {{project}}",
+  "shared.nativeDevices.defaultProjectId": "计费到项目 {{id}}",
+  "shared.nativeDevices.endpoint.admin": "管理",
+  "shared.nativeDevices.endpoint.model": "模型端点",
+  "shared.nativeDevices.endpoint.project": "项目 MCP 服务器",
+  "shared.nativeDevices.endpoint.other": "其他端点",
+  "shared.nativeDevices.reason.settingOff": "管理员已关闭该端点",
+  "pages.admin.configuration.codingClientsWiden.title": "扩大编码客户端的访问范围",
+  "pages.admin.configuration.codingClientsWiden.change": "这会允许编码客户端登录原本关闭的端点，或登录更长时间。因关闭端点而结束的会话不会恢复。此更改将记录为安全信号。"
 }

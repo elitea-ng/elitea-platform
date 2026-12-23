@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "ليس لديك حق الوصول إلى هذا المشروع",
   "chat.address.opening": "جارٍ فتح المحادثة…",
   "widgets.chatBox.toolkitDeleted": "حُذفت من المشروع: {{names}}. يجيب الوكلاء من دون مجموعات الأدوات المحذوفة. يمكنك إزالتها من «المشاركون».",
-  "widgets.chatBox.toolkitDeleted.unnamed": "مجموعة أدوات بلا اسم"
+  "widgets.chatBox.toolkitDeleted.unnamed": "مجموعة أدوات بلا اسم",
+  "shared.nativeDevices.column.endpoint": "نقطة النهاية",
+  "shared.nativeDevices.defaultProject": "تُحتسب على {{project}}",
+  "shared.nativeDevices.defaultProjectId": "تُحتسب على المشروع {{id}}",
+  "shared.nativeDevices.endpoint.admin": "الإدارة",
+  "shared.nativeDevices.endpoint.model": "نقطة نهاية النماذج",
+  "shared.nativeDevices.endpoint.project": "خادم MCP للمشروع",
+  "shared.nativeDevices.endpoint.other": "نقطة نهاية أخرى",
+  "shared.nativeDevices.reason.settingOff": "أوقف مسؤول نقطة النهاية",
+  "pages.admin.configuration.codingClientsWiden.title": "توسيع صلاحيات عملاء البرمجة",
+  "pages.admin.configuration.codingClientsWiden.change": "يتيح هذا لعملاء البرمجة تسجيل الدخول إلى نقطة نهاية كانت معطلة أو لمدة أطول. الجلسات التي أنهاها إيقاف نقطة النهاية لا تعود. يُسجَّل التغيير كإشارة أمان."
 }

@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "У вас нет доступа к этому проекту",
   "chat.address.opening": "Чат открывается…",
   "widgets.chatBox.toolkitDeleted": "Удалены из проекта: {{names}}. Агенты отвечают без удалённых наборов инструментов. Их можно убрать в разделе «Участники».",
-  "widgets.chatBox.toolkitDeleted.unnamed": "набор инструментов без имени"
+  "widgets.chatBox.toolkitDeleted.unnamed": "набор инструментов без имени",
+  "shared.nativeDevices.column.endpoint": "Конечная точка",
+  "shared.nativeDevices.defaultProject": "Оплачивается проектом {{project}}",
+  "shared.nativeDevices.defaultProjectId": "Оплачивается проектом {{id}}",
+  "shared.nativeDevices.endpoint.admin": "Администрирование",
+  "shared.nativeDevices.endpoint.model": "Конечная точка моделей",
+  "shared.nativeDevices.endpoint.project": "MCP-сервер проекта",
+  "shared.nativeDevices.endpoint.other": "Другая конечная точка",
+  "shared.nativeDevices.reason.settingOff": "Конечная точка отключена администратором",
+  "pages.admin.configuration.codingClientsWiden.title": "Расширить доступ клиентов кодинга",
+  "pages.admin.configuration.codingClientsWiden.change": "Это позволяет клиентам кодинга входить в ранее отключённую конечную точку или на больший срок. Сеансы, завершённые отключением конечной точки, не возвращаются. Изменение записывается как сигнал безопасности."
 }

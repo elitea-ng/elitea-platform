@@ -18,6 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/buildinfo"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftapps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -372,6 +373,13 @@ func (h *Handler) PluginConfigSchemas(w http.ResponseWriter, r *http.Request) {
 		if s.id == platformconfig.SectionCloudExecutor {
 			if notice := cloudExecutorEncryptionNotice(h.cloudExecutorEncryption); notice != "" {
 				section["notice"] = notice
+			}
+		}
+		if s.id == codingclients.Section {
+			if notice := codingClientsNotice(); notice != "" {
+				section["notice"] = notice
+			} else {
+				delete(section, "notice")
 			}
 		}
 		sections = append(sections, section)

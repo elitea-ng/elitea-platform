@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "به این پروژه دسترسی ندارید",
   "chat.address.opening": "در حال باز کردن چت…",
   "widgets.chatBox.toolkitDeleted": "از پروژه حذف شده: {{names}}. عامل‌ها بدون جعبه‌ابزارهای حذف‌شده پاسخ می‌دهند. می‌توانید آن‌ها را در «شرکت‌کنندگان» بردارید.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "یک جعبه‌ابزار بدون نام"
+  "widgets.chatBox.toolkitDeleted.unnamed": "یک جعبه‌ابزار بدون نام",
+  "shared.nativeDevices.column.endpoint": "نقطه پایانی",
+  "shared.nativeDevices.defaultProject": "صورتحساب به {{project}}",
+  "shared.nativeDevices.defaultProjectId": "صورتحساب به پروژه {{id}}",
+  "shared.nativeDevices.endpoint.admin": "مدیریت",
+  "shared.nativeDevices.endpoint.model": "نقطه پایانی مدل",
+  "shared.nativeDevices.endpoint.project": "سرور MCP پروژه",
+  "shared.nativeDevices.endpoint.other": "نقطه پایانی دیگر",
+  "shared.nativeDevices.reason.settingOff": "نقطه پایانی توسط مدیر خاموش شد",
+  "pages.admin.configuration.codingClientsWiden.title": "گسترش دسترسی کلاینت‌های کدنویسی",
+  "pages.admin.configuration.codingClientsWiden.change": "این کار به کلاینت‌های کدنویسی اجازه می‌دهد به نقطه پایانی که خاموش بود یا برای مدت طولانی‌تر وارد شوند. نشست‌هایی که خاموش‌کردن نقطه پایانی پایان داده است بازنمی‌گردند. این تغییر به‌عنوان سیگنال امنیتی ثبت می‌شود."
 }

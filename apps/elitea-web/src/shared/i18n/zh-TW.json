@@ -5396,5 +5396,15 @@
   "chat.address.noProject.title": "您沒有此專案的存取權",
   "chat.address.opening": "正在開啟聊天…",
   "widgets.chatBox.toolkitDeleted": "已從專案中刪除：{{names}}。代理會在沒有這些工具組的情況下回答。您可以在「參與者」中移除它們。",
-  "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具組"
+  "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具組",
+  "shared.nativeDevices.column.endpoint": "端點",
+  "shared.nativeDevices.defaultProject": "計費至 {{project}}",
+  "shared.nativeDevices.defaultProjectId": "計費至專案 {{id}}",
+  "shared.nativeDevices.endpoint.admin": "管理",
+  "shared.nativeDevices.endpoint.model": "模型端點",
+  "shared.nativeDevices.endpoint.project": "專案 MCP 伺服器",
+  "shared.nativeDevices.endpoint.other": "其他端點",
+  "shared.nativeDevices.reason.settingOff": "管理員已關閉該端點",
+  "pages.admin.configuration.codingClientsWiden.title": "擴大編碼用戶端的存取範圍",
+  "pages.admin.configuration.codingClientsWiden.change": "這會讓編碼用戶端登入原本關閉的端點，或登入更長時間。因關閉端點而結束的工作階段不會恢復。此變更會記錄為安全訊號。"
 }
