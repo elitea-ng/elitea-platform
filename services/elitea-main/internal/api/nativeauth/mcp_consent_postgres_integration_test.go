@@ -68,10 +68,17 @@ func tokenPermission(area adminaccess.Area) string {
 
 func newConsentFixture(t *testing.T) *consentFixture {
 	t.Helper()
+	return newConsentFixtureFor(t, func(*domain.Client) {})
+}
+
+// newConsentFixtureFor is the fixture whose agent client `change` has edited.
+func newConsentFixtureFor(t *testing.T, change func(*domain.Client)) *consentFixture {
+	t.Helper()
 	f := &consentFixture{signals: &consentSignals{},
 		held: []string{tokenPermission(adminaccess.AreaPeopleAccess), tokenPermission(adminaccess.AreaSecurity)}}
 	client := agentClient()
 	client.MetadataDocumentURL = agentDocument
+	change(&client)
 	f.stack = newStack(t, withFileClients(fileClient(), client),
 		func(cfg *nativeapi.Config, store *domain.Config, _ *stackSetup) {
 			store.Resources = domain.NewResources(testOrigin)

@@ -19,7 +19,7 @@ A brand's values come from its manifest, `brand/<id>/brand.json`, in the source 
 
 Two brands' desktop apps need two different desktop client ids, so a second brand's desktop build sets `ELITEA_DESKTOP_CLIENT_ID` (for example `com.example.acme.desktop`).
 
-A redirect URI must be either a private-use scheme in reverse-domain form (`com.example.acme:/oauth/callback`, with no query or fragment) or a loopback address with no port (`http://127.0.0.1/callback`). The server refuses anything else. A client of the kind `mcp` has other rules: see [Agentic administration](/admin/agentic-administration#mcp-clients-and-how-long-they-stay-signed-in).
+A redirect URI must be either a private-use scheme in reverse-domain form (`com.example.acme:/oauth/callback`, with no query or fragment) or a loopback address with no port (`http://127.0.0.1/callback`). The server refuses anything else. A client of the kind `mcp` has other rules, and may be allowed the host `localhost` in the file layer: see [Agentic administration](/admin/agentic-administration#mcp-clients-and-how-long-they-stay-signed-in).
 
 ## Register the clients
 
