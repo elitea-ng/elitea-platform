@@ -15,8 +15,10 @@
  * `.guard(` call: `access.guard(useSaveProjectBudget())`.
  *
  * Every admin page is converted (R3.4b, issue 2613), so there is no
- * allowlist: any unwrapped mutation fails. The one exception is a short list
- * of mutation hooks that READ (`READ_MUTATIONS`).
+ * allowlist: any unwrapped mutation fails. The exceptions are a short list of
+ * mutation hooks that READ (`READ_MUTATIONS`), and the decision of a person on
+ * their own agent plan, whose page has no item to read a level from
+ * (`OWN_PLAN_MUTATIONS`).
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -43,6 +45,18 @@ const READ_MUTATIONS: ReadonlySet<string> = new Set([
   // Security auditor holds; it changes nothing but the audit of the read.
   'useResolveEvidence',
 ]);
+
+/**
+ * The decisions on the caller's own agent plan (issues 3821 and 3824), by the page
+ * that makes them. The page has no console item (`AdminNav.test.tsx` holds that),
+ * so there is no read level to guard with: the server finds a plan for its person
+ * only, and asks for the permission of each step. Another page that calls one of
+ * these fails.
+ */
+const OWN_PLAN_MUTATIONS: Readonly<Record<string, readonly string[]>> = {
+  'AgentPlan.tsx': ['useConfirmAgentPlan', 'useApplyAgentPlan', 'useDiscardAgentPlan'],
+  'AgentPlanSlot.tsx': ['useFillAgentPlanSlot', 'useEmptyAgentPlanSlot'],
+};
 
 const SOURCE_RE = /\.(ts|tsx)$/;
 const TEST_RE = /\.(test|spec|stories)\.(ts|tsx)$/;
@@ -220,7 +234,8 @@ describe('admin pages run their mutations through the read-only guard', () => {
   const findings = pageFindings(mutationHooks(apiSources()));
 
   it('no page calls a mutation hook outside guard', () => {
-    expect(Object.fromEntries(findings)).toEqual({});
+    // Exactly the listed ones: an entry that is no longer called fails too.
+    expect(Object.fromEntries(findings)).toEqual(OWN_PLAN_MUTATIONS);
   });
 
   it('names only real mutation hooks as reads, so a stale entry cannot linger', () => {
