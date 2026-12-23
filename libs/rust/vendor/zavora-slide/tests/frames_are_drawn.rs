@@ -157,7 +157,11 @@ fn the_deck_under_test_holds_a_chart() {
     let bytes = std::fs::read(deck_with_a_chart()).unwrap();
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
     let parts: Vec<String> = (0..zip.len())
-        .filter_map(|at| zip.by_index(at).ok().map(|part| part.name().to_string()))
+        .filter_map(|at| {
+            zip.by_index(at)
+                .ok()
+                .map(|part| part.name().unwrap().into_owned())
+        })
         .collect();
     assert!(
         parts.iter().any(|part| part.contains("charts/chart")),
@@ -253,9 +257,15 @@ fn a_placeholder_sits_where_the_layout_puts_it() {
         })
         .expect("the title is not drawn at all");
 
+    // Text is set inside the frame's default insets, 0.1" left and right and 0.05" top and bottom.
     assert_eq!(
         (title.x, title.y, title.w, title.h),
-        (685_800, 2_130_425, 7_772_400, 1_470_025),
+        (
+            685_800 + 91_440,
+            2_130_425 + 45_720,
+            7_772_400 - 182_880,
+            1_470_025 - 91_440
+        ),
         "the title is not where the layout puts it, so it was guessed"
     );
 }
@@ -288,22 +298,16 @@ fn deck_with_a_text_box() -> Vec<u8> {
     let at = deck.add_slide(Layout::Blank);
     {
         let mut slide = deck.slide_mut(at).unwrap();
-        let shape = slide.add_text_box(
-            "Revenue by region",
-            Emu::inches(1.0),
-            Emu::inches(1.0),
-            Emu::inches(6.0),
-            Emu::inches(1.0),
-        );
-        if let Some(run) = shape
-            .body
-            .paragraphs
-            .first_mut()
-            .and_then(|paragraph| paragraph.runs.first_mut())
-        {
-            run.props.color = Some("404040".into());
-            run.props.size_pt = Some(32.0);
-        }
+        slide
+            .add_text_box(
+                "Revenue by region",
+                Emu::inches(1.0),
+                Emu::inches(1.0),
+                Emu::inches(6.0),
+                Emu::inches(1.0),
+            )
+            .color("404040")
+            .size(32.0);
     }
     deck.save_to_buffer().unwrap()
 }

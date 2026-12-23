@@ -227,8 +227,16 @@ fn slide_has_graphic_frame_referencing_chart() {
         slide_xml.contains("uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\""),
         "graphicFrame should reference the chart URI"
     );
+    let chart_rel = pkg
+        .get_part_rels("/ppt/slides/slide1.xml")
+        .and_then(|rels| {
+            rels.get_by_type(
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+            )
+        })
+        .expect("slide should have a chart relationship");
     assert!(
-        slide_xml.contains("r:id=\"rId20\""),
+        slide_xml.contains(&format!("r:id=\"{}\"", chart_rel.id)),
         "graphicFrame should reference the chart relationship"
     );
 }
@@ -242,8 +250,10 @@ fn slide_to_chart_relationship_exists() {
         .expect("slide should have relationships");
 
     let chart_rel = rels
-        .get_by_id("rId20")
-        .expect("should have rId20 for chart");
+        .get_by_type("http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart")
+        .expect("should have a chart relationship");
+    // Clear of the layout (rId1) and notes (rId2) relationships a new slide reserves.
+    assert!(!matches!(chart_rel.id.as_str(), "rId1" | "rId2"));
     assert_eq!(
         chart_rel.rel_type,
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart"
@@ -1044,5 +1054,54 @@ fn libreoffice_load_gate_all_chart_types() {
         let bytes = deck_with_chart(kind, Some("LO Gate Test"));
         test_util::libreoffice_load_gate(&bytes)
             .unwrap_or_else(|e| panic!("LibreOffice load gate failed for {:?}: {e}", kind));
+    }
+}
+
+#[test]
+fn charts_added_at_the_next_index_keep_their_own_parts() {
+    let path = "tests/corpus/deck_with_a_chart.pptx";
+    let original = OpcPackage::open(path).unwrap();
+    let mut deck = Presentation::open(path).unwrap();
+    assert_eq!(deck.next_chart_index(), 1, "the corpus deck holds chart0");
+
+    for (n, value) in [(1usize, 11.0), (2, 22.0)] {
+        let index = deck.next_chart_index();
+        assert_eq!(index, n);
+        let spec = ChartSpec {
+            kind: ChartKind::ClusteredColumn,
+            categories: vec!["Only".into()],
+            series: vec![(format!("Series {n}"), vec![value])],
+            title: None,
+            legend_position: None,
+            data_labels: false,
+        };
+        deck.slide_mut(0)
+            .unwrap()
+            .add_chart(
+                &spec,
+                Emu(0),
+                Emu(0),
+                Emu::inches(2.0),
+                Emu::inches(2.0),
+                index,
+            )
+            .unwrap();
+    }
+
+    let saved = OpcPackage::from_reader(Cursor::new(deck.save_to_buffer().unwrap())).unwrap();
+    assert_eq!(
+        saved.get_part("/ppt/charts/chart0.xml"),
+        original.get_part("/ppt/charts/chart0.xml"),
+        "the deck's own chart is untouched"
+    );
+    for (n, series) in [(1, "Series 1"), (2, "Series 2")] {
+        let xml = String::from_utf8(
+            saved
+                .get_part(&format!("/ppt/charts/chart{n}.xml"))
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+        assert!(xml.contains(series), "chart{n} holds its own data");
     }
 }

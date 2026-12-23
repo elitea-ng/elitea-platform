@@ -1,6 +1,16 @@
-//! The two reasons `zavora-slide`, `zavora-slide-render` and
-//! `zavora-slide-pdf` are vendored under `libs/rust/vendor` (ADR-0032 Risks,
-//! decision 5), pinned so that a re-vendor which loses a patch fails here.
+//! The reasons `zavora-slide`, `zavora-slide-render` and `zavora-slide-pdf`
+//! are vendored under `libs/rust/vendor` (ADR-0032 Risks, decision 5), pinned
+//! so that a re-vendor which loses a patch fails here:
+//!
+//! - renders and PDFs use the bundled fonts only (render, pdf);
+//! - the patched crates really are the ones the locks resolve (a patch that no
+//!   dependant accepts is dropped by cargo with a warning, and every other
+//!   test would still pass on the registry crate);
+//! - a table cell keeps one paragraph per line (see `tests/facts.rs`);
+//! - table sizes are computed with checked arithmetic.
+//!
+//! The test that tables and charts added to an opened deck survive a save is
+//! kept although 0.2.0 fixed that upstream: it runs against the stock crate.
 #![allow(clippy::pedantic)]
 mod common;
 use common::*;
@@ -130,5 +140,99 @@ fn tables_and_charts_added_to_opened_decks_survive_and_keep_what_was_there() {
             .render_preview(0)
             .unwrap()
             .starts_with(b"\x89PNG")
+    );
+}
+
+/// The three patches only count if the lock resolves the vendored copy: a
+/// path-patched package has no `source` line, a registry package has one.
+/// `cargo` drops a patch that no dependant accepts (a version moved out of
+/// range) and only prints a warning.
+#[test]
+fn every_lock_resolves_the_patched_crates_to_their_copies() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let locks = [
+        root.join("libs/rust/Cargo.lock"),
+        root.join("services/elitea-worker-rust/Cargo.lock"),
+    ];
+    for krate in ["zavora-slide", "zavora-slide-render", "zavora-slide-pdf"] {
+        let manifest = std::fs::read_to_string(vendor(krate).join("Cargo.toml")).unwrap();
+        let version = manifest
+            .lines()
+            .skip_while(|l| l.trim() != "[package]")
+            .find_map(|l| l.strip_prefix("version = \""))
+            .map(|v| v.trim_end_matches('"').to_owned())
+            .expect("a vendored version");
+        for lock in &locks {
+            let text = std::fs::read_to_string(lock).unwrap();
+            let block = text
+                .split("\n\n")
+                .find(|b| b.contains(&format!("name = \"{krate}\"\n")))
+                .unwrap_or_else(|| panic!("{}: no {krate}", lock.display()));
+            assert!(
+                block.contains(&format!("version = \"{version}\"")),
+                "{}: {krate} is not the vendored {version}:\n{block}",
+                lock.display()
+            );
+            assert!(
+                !block.contains("source ="),
+                "{}: {krate} resolves from a registry, so its patch entry was dropped:\n{block}",
+                lock.display()
+            );
+        }
+    }
+}
+
+/// The patched copy computes table sizes with saturating arithmetic. (The span
+/// of a cell is bounded earlier, by the gate at open: `TableSpan`.)
+#[test]
+fn a_table_with_very_large_sizes_is_drawn() {
+    let l = limits();
+    let mut d = Deck::new(&l);
+    let s = d.add_slide(SlideLayout::Blank).unwrap();
+    d.add_table(s, 2, 2, Rect::inches(1.0, 1.5, 4.0, 1.0))
+        .unwrap();
+    let good = d.save().unwrap();
+    let slide = String::from_utf8(
+        entries(&good)
+            .into_iter()
+            .find(|(n, _)| n == "ppt/slides/slide1.xml")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert!(slide.contains("<a:gridCol w=\""), "{slide}");
+    // Widths and heights of this size are legal numbers: 17 digits.
+    let big = "21474836471143000".to_owned();
+    let mut hostile = String::new();
+    let mut rest = slide.as_str();
+    while let Some(i) = rest
+        .find("<a:gridCol w=\"")
+        .or_else(|| rest.find("<a:tr h=\""))
+    {
+        let tag_end = rest[i..].find("=\"").unwrap() + i + 2;
+        let value_end = rest[tag_end..].find('"').unwrap() + tag_end;
+        hostile.push_str(&rest[..tag_end]);
+        hostile.push_str(&big);
+        rest = &rest[value_end..];
+    }
+    hostile.push_str(rest);
+    let bytes = with_entry(&good, "ppt/slides/slide1.xml", hostile.into_bytes());
+
+    let started = std::time::Instant::now();
+    let d = Deck::open(&bytes, &l).expect("a table with large sizes opens");
+    for r in [
+        d.render_preview(0).map(|_| ()),
+        d.export_pdf().map(|_| ()),
+        d.to_markdown().map(|_| ()),
+    ] {
+        assert!(
+            !matches!(r, Err(elitea_office_core::OfficeError::Internal(_))),
+            "{r:?}"
+        );
+    }
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
     );
 }

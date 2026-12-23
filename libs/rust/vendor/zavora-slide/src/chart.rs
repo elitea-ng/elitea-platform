@@ -104,6 +104,8 @@ pub(crate) struct ChartEntry {
     pub workbook_bytes: Vec<u8>,
     /// Relationship ID linking the slide to this chart part.
     pub slide_r_id: String,
+    /// What the chart was built from, so changing its data rebuilds it the same way.
+    pub spec: ChartSpec,
 }
 
 /// Content type for chart parts.
@@ -131,26 +133,67 @@ pub(crate) fn add_chart_to_slide(
     cx: i64,
     cy: i64,
     chart_index: usize,
-) -> Result<()> {
-    if spec.categories.is_empty() {
+) -> Result<usize> {
+    validate_spec(&spec.categories, &spec.series)?;
+
+    let chart_part = format!("/ppt/charts/chart{chart_index}.xml");
+    let workbook_part = format!("/ppt/embeddings/Microsoft_Excel_Worksheet{chart_index}.xlsx");
+    let slide_r_id = slide.next_rel_id();
+    let (chart_xml, workbook_bytes) = build_chart_parts(spec, &workbook_part)?;
+
+    let shape_id = slide.dom.next_shape_id();
+    let graphic_frame_xml = build_graphic_frame_xml(shape_id, &slide_r_id, x, y, cx, cy);
+    let index = slide
+        .dom
+        .append_shape_xml(&graphic_frame_xml)
+        .map_err(|e| SlideError::InvalidInput(e.to_string()))?;
+
+    // Drawn from the same XML the file will hold.
+    slide.media.insert(
+        slide_r_id.clone(),
+        std::sync::Arc::from(chart_xml.as_bytes()),
+    );
+    slide.charts.push(ChartEntry {
+        part_path: chart_part,
+        workbook_path: workbook_part,
+        chart_xml: chart_xml.into_bytes(),
+        workbook_bytes,
+        slide_r_id,
+        spec: spec.clone(),
+    });
+    Ok(index)
+}
+
+/// A chart needs at least one category and one series, and every series a value for every
+/// category: PowerPoint draws a short series with gaps and a long one past the axis.
+fn validate_spec(categories: &[String], series: &[(String, Vec<f64>)]) -> Result<()> {
+    if categories.is_empty() {
         return Err(SlideError::InvalidInput(
             "chart must have at least one category".into(),
         ));
     }
-    if spec.series.is_empty() {
+    if series.is_empty() {
         return Err(SlideError::InvalidInput(
             "chart must have at least one series".into(),
         ));
     }
+    if let Some((name, values)) = series.iter().find(|(_, v)| v.len() != categories.len()) {
+        return Err(SlideError::InvalidInput(format!(
+            "series '{name}' has {} values for {} categories; give one value per category",
+            values.len(),
+            categories.len()
+        )));
+    }
+    if series.iter().flat_map(|(_, v)| v).any(|v| !v.is_finite()) {
+        return Err(SlideError::InvalidInput(
+            "chart values must be finite numbers".into(),
+        ));
+    }
+    Ok(())
+}
 
-    let chart_part = format!("/ppt/charts/chart{chart_index}.xml");
-    let workbook_part = format!("/ppt/embeddings/Microsoft_Excel_Worksheet{chart_index}.xlsx");
-
-    // Relationship ID for slide → chart (use rId20+ to avoid collisions with
-    // layout/notes/images).
-    let slide_r_id = format!("rId{}", 20 + slide.charts.len());
-
-    // Build the embedded workbook.
+/// The chart XML and its embedded workbook for `spec`.
+fn build_chart_parts(spec: &ChartSpec, workbook_part: &str) -> Result<(String, Vec<u8>)> {
     let cat_refs: Vec<&str> = spec.categories.iter().map(|s| s.as_str()).collect();
     let series_refs: Vec<(&str, Vec<f64>)> = spec
         .series
@@ -161,37 +204,22 @@ pub(crate) fn add_chart_to_slide(
         .set_data(&cat_refs, &series_refs)
         .build()
         .map_err(|e| SlideError::InvalidInput(format!("xlsx build failed: {e}")))?;
+    Ok((build_chart_xml(spec, workbook_part), workbook_bytes))
+}
 
-    // Build the chart XML.
-    let chart_xml = build_chart_xml(spec, &workbook_part);
-
-    // Build the graphicFrame XML for the slide's spTree.
-    let shape_id = slide.alloc_id();
-    let graphic_frame_xml = build_graphic_frame_xml(shape_id, &slide_r_id, x, y, cx, cy);
-
-    // Store the chart entry for package save.
-    slide.charts.push(ChartEntry {
-        part_path: chart_part,
-        workbook_path: workbook_part,
-        chart_xml: chart_xml.into_bytes(),
-        workbook_bytes,
-        slide_r_id,
-    });
-
-    // Store the graphic frame XML snippet for slide serialization.
-    slide.chart_frames.push(graphic_frame_xml);
-
-    // Store a chart placeholder for rendering in the Scene.
-    slide
-        .chart_placeholders
-        .push(crate::slide::ChartPlaceholder {
-            x,
-            y,
-            cx,
-            cy,
-            title: spec.title.clone(),
-        });
-
+/// Replace the data of a chart added in this session (not yet saved), rebuilding its part and
+/// workbook from its kind, title and legend with the new categories and series.
+pub(crate) fn update_pending_chart(entry: &mut ChartEntry, update: &ChartDataUpdate) -> Result<()> {
+    validate_spec(&update.categories, &update.series)?;
+    let spec = ChartSpec {
+        categories: update.categories.clone(),
+        series: update.series.clone(),
+        ..entry.spec.clone()
+    };
+    let (chart_xml, workbook_bytes) = build_chart_parts(&spec, &entry.workbook_path)?;
+    entry.chart_xml = chart_xml.into_bytes();
+    entry.workbook_bytes = workbook_bytes;
+    entry.spec = spec;
     Ok(())
 }
 
@@ -474,52 +502,33 @@ pub struct ChartDataUpdate {
 
 /// Update a chart's data in an opened deck's source package.
 ///
-/// Locates the chart part via the slide's relationships, parses the chart XML
-/// using the lossless DOM, updates the `c:cat`/`c:val` (or `c:xVal`/`c:yVal`)
-/// cache values in the series elements, and rebuilds the embedded workbook.
-/// All other chart XML (styling, effects, formatting) is preserved byte-for-byte
-/// via the DOM.
-///
-/// # Arguments
-/// * `pkg` - The OPC package (source) to edit in place
-/// * `slide_part` - The slide part path (e.g. "/ppt/slides/slide1.xml")
-/// * `chart_idx` - 0-based index of the chart relationship on this slide
-/// * `update` - The new data to apply
+/// Locates the chart part through the slide relationship `chart_r_id`, parses the chart XML
+/// using the lossless DOM, updates the `c:cat`/`c:val` (or `c:xVal`/`c:yVal`) caches of its
+/// series, and rebuilds the embedded workbook. All other chart XML (styling, effects,
+/// formatting) is preserved byte-for-byte. Returns the updated chart XML.
 pub(crate) fn update_chart_data(
     pkg: &mut zavora_slide_opc::OpcPackage,
     slide_part: &str,
-    chart_idx: usize,
+    chart_r_id: &str,
     update: &ChartDataUpdate,
-) -> Result<()> {
-    if update.categories.is_empty() {
-        return Err(SlideError::InvalidInput(
-            "chart update must have at least one category".into(),
-        ));
-    }
-    if update.series.is_empty() {
-        return Err(SlideError::InvalidInput(
-            "chart update must have at least one series".into(),
-        ));
-    }
+) -> Result<Vec<u8>> {
+    validate_spec(&update.categories, &update.series)?;
 
     // 1. Locate the chart part via the slide's relationships.
-    let chart_rels: Vec<(String, String)> = pkg
+    let chart_target = pkg
         .get_part_rels(slide_part)
-        .map(|rels| {
-            rels.get_all_by_type(zavora_slide_opc::rel_types::CHART)
-                .into_iter()
-                .map(|r| (r.id.clone(), r.target.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-
-    let (_chart_rid, chart_target) = chart_rels.get(chart_idx).ok_or_else(|| {
-        SlideError::NotFound(format!("chart index {chart_idx} on slide {slide_part}"))
-    })?;
+        .and_then(|rels| rels.get_by_id(chart_r_id))
+        .filter(|rel| rel.rel_type == zavora_slide_opc::rel_types::CHART)
+        .map(|rel| rel.target.clone())
+        .ok_or_else(|| {
+            SlideError::NotFound(format!(
+                "chart relationship {chart_r_id} on slide {slide_part}"
+            ))
+        })?;
 
     let chart_part_path = normalize_chart_path(&zavora_slide_opc::OpcPackage::resolve_rel_target(
         slide_part,
-        chart_target,
+        &chart_target,
     ));
 
     // 2. Parse the chart XML via the lossless DOM.
@@ -548,10 +557,11 @@ pub(crate) fn update_chart_data(
         .map_err(|e| SlideError::InvalidInput(format!("xlsx rebuild failed: {e}")))?;
 
     // 5. Write updated chart XML and workbook back to the package.
-    pkg.set_part(&chart_part_path, doc.to_bytes());
+    let chart_xml = doc.to_bytes();
+    pkg.set_part(&chart_part_path, chart_xml.clone());
     pkg.set_part(&workbook_part_path, workbook_bytes);
 
-    Ok(())
+    Ok(chart_xml)
 }
 
 /// Find the embedded workbook part path from the chart's relationships.

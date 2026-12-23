@@ -32,7 +32,7 @@ const meta = {
 } satisfies Meta<typeof IconPickerDialog>;
 
 // `CircularProgress` has no name (axe: aria-progressbar-name). The fix is in `IconPickerDialog.tsx`, so the check is
-// relaxed for the two stories that show it.
+// relaxed for the two stories that show it (#4623).
 const SPINNER_NAME = { a11y: { test: 'todo' } } as const;
 
 export default meta;
@@ -146,7 +146,7 @@ export const Uploading: Story = {
   args: { onUpload: fn(() => new Promise<void>(() => undefined)), uploadLimits: { extensions: ['.tiff'] } },
   play: async ({ canvasElement, args }) => {
     const dialog = await openDialog(canvasElement);
-    // The browser cannot read a TIFF, so the dialog sends it without its size.
+    // The browser cannot read a TIFF, so the dialog sends the largest size of an icon.
     const file = new File(['x'], 'icon.tiff', { type: 'image/tiff' });
     await userEvent.upload(dialog.getByTestId('icon-picker-file-input'), file);
     await waitFor(() => expect(args.onUpload).toHaveBeenCalledWith(file, { width: 64, height: 64 }));

@@ -98,6 +98,28 @@ describe('ErrorToast', () => {
     expect(writeText).toHaveBeenCalledWith('sr-toast0043\nTrace ID: 4bf92f3577b34da6a3ce929d0e0e4736');
   });
 
+  it('puts the reference and the trace id on a line each, with Copy beside the two lines', async () => {
+    server.use(
+      mswHttp.delete('*/api/v2/__support__/lines', () =>
+        HttpResponse.json(
+          { error: 'failed', trace_id: '4bf92f3577b34da6a3ce929d0e0e4736' },
+          { status: 500, headers: { 'X-Elitea-Support-Ref': 'sr-toast0045' } },
+        ),
+      ),
+    );
+    await createHttpClient({ baseUrl: '/api/v2' }).delete('/__support__/lines');
+
+    renderWithTheme(<ErrorToast message="Failed to delete" onClose={() => {}} />);
+
+    const lines = [screen.getByText('Support ref: sr-toast0045'), screen.getByTestId('error-toast-trace-id')];
+    for (const line of lines) expect(line).toHaveStyle({ display: 'block' });
+    // The box of the two lines is not a row: in a row the long trace id squeezed the reference.
+    const box = lines[0]?.parentElement as HTMLElement;
+    expect(lines[1]?.parentElement).toBe(box);
+    expect(box).not.toHaveStyle({ display: 'flex' });
+    expect(box).not.toContainElement(screen.getByRole('button', { name: 'Copy' }));
+  });
+
   it('shows no trace id when the body carries none, or one that is not a trace id', async () => {
     server.use(
       mswHttp.delete('*/api/v2/__support__/untraced', () =>

@@ -479,18 +479,26 @@ async fn a_deck_is_authored_edited_read_previewed_and_exported() {
             json!({"file_name": "q3.pptx", "accent": "C00000", "heading_font": "Georgia"}),
         )
         .await;
-    // This deck holds a table, a chart and a picture, which replacing the
-    // theme would drop: refused, and the file is as it was.
-    let before_theme = rig.host.get("q3.pptx");
+    // This deck holds a table, a chart and a picture. Replacing the theme
+    // dropped them in slide library 0.1.1, so the edit used to be refused; 0.2.0
+    // edits the theme in place and the deck keeps all three.
     assert!(
-        theme.starts_with("Nothing was saved: this edit would have removed"),
+        theme.starts_with("Applied the theme. Saved `q3.pptx`"),
         "{theme}"
     );
-    assert!(
-        theme.contains("1 table") && theme.contains("1 chart") && theme.contains("1 picture"),
-        "{theme}"
+    let facts =
+        elitea_office_core::facts_of_package(&rig.host.get("q3.pptx"), &test_limits()).unwrap();
+    assert_eq!(facts.iter().map(|s| s.tables.len()).sum::<usize>(), 1);
+    assert_eq!(facts.iter().map(|s| s.charts.len()).sum::<usize>(), 1);
+    assert_eq!(
+        facts
+            .iter()
+            .flat_map(|s| &s.shapes)
+            .filter(|s| s.kind == elitea_office_core::ShapeKind::Picture)
+            .count(),
+        1,
+        "the logo"
     );
-    assert_eq!(rig.host.get("q3.pptx"), before_theme);
     assert!(
         rig.text("apply_theme", json!({"file_name": "q3.pptx"}))
             .await
@@ -631,7 +639,7 @@ async fn a_deck_is_authored_edited_read_previewed_and_exported() {
 }
 
 #[tokio::test]
-async fn apply_theme_works_on_a_plain_deck_and_set_notes_refuses_to_lose_content() {
+async fn apply_theme_and_set_notes_keep_a_table() {
     let rig = Rig::new().await;
     rig.text(
         "create_presentation",
@@ -646,25 +654,32 @@ async fn apply_theme_works_on_a_plain_deck_and_set_notes_refuses_to_lose_content
         "{done}"
     );
     assert!(rig.markdown("p.pptx").contains("Plain"));
-    // A table, then notes on a slide that has none: the library would rewrite
-    // the file and drop the table, so the edit is refused and nothing changes.
+    // A table, then notes on a slide that has none. Slide library 0.1.1 rewrote
+    // the file and dropped the table, so the edit was refused; 0.2.0 edits the
+    // notes in place and the table stays.
     rig.text(
         "add_table",
         json!({"file_name": "p.pptx", "slide": 1, "rows": [["a", "b"]]}),
     )
     .await;
-    let before = rig.host.get("p.pptx");
-    let refused = rig
+    let saved = rig
         .text(
             "set_notes",
             json!({"file_name": "p.pptx", "slide": 1, "notes": "hello"}),
         )
         .await;
     assert!(
-        refused.starts_with("Nothing was saved") && refused.contains("1 table"),
-        "{refused}"
+        saved.starts_with("Set the speaker notes of slide 1"),
+        "{saved}"
     );
-    assert_eq!(rig.host.get("p.pptx"), before);
+    let md = rig.markdown("p.pptx");
+    assert!(
+        md.contains("hello") && md.contains('a') && md.contains('b'),
+        "{md}"
+    );
+    let facts =
+        elitea_office_core::facts_of_package(&rig.host.get("p.pptx"), &test_limits()).unwrap();
+    assert_eq!(facts.iter().map(|s| s.tables.len()).sum::<usize>(), 1);
 }
 
 #[tokio::test]
