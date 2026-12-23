@@ -32,12 +32,15 @@ export function agentEditorPanelStyles(isSmallView: boolean) {
       display: 'flex',
       alignItems: 'center',
       minWidth: 0,
-      // Only the name and the version give way, with an ellipsis (`nameButton`,
-      // `VersionSelector`). Every other button keeps its size, so the group
+      // The name gives way first, with an ellipsis, and then a long version
+      // name (`nameButton`, `VersionSelector`). Every other button keeps its size, so the group
       // never spills out under `SwitchToModelButton` (ELITEA-0386).
       '& > *': { flexShrink: 0 },
+      // A narrow row takes the room from the paddings, so the version name still shows (issue 4108).
+      ...(isSmallView ? { '&& > button': { paddingInline: 1 } } : {}),
     },
-    nameButton: { '&&': { flexShrink: 1, minWidth: isSmallView ? '2.5rem' : '5rem' } },
+    // The factor makes the name take the whole shortage, down to its minimum, before a long version name loses any.
+    nameButton: { '&&': { flexShrink: 1_000_000, minWidth: isSmallView ? '2rem' : '4rem' } },
     entityIconWrapper: {
       marginRight: isSmallView ? 0 : '.5rem',
       display: 'inline-flex',

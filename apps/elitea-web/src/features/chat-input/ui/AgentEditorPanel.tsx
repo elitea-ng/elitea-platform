@@ -201,7 +201,6 @@ export function AgentEditorPanel(props: AgentEditorPanelProps): ReactNode {
               onCloseEditor={onCloseEditor}
               isEditorDirty={isEditorDirty}
               onShowVersionChangeAlert={version.onShowVersionChangeAlert}
-              isSmallView={isSmallView}
               onRefresh={version.onRefresh}
             />
           </>

@@ -159,13 +159,7 @@ jobs:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
         if: steps.gate.outputs.build == 'true'
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Build the binaries and the web bundles the e2e images carry
         if: steps.gate.outputs.build == 'true'
         working-directory: ${{ github.workspace }}
@@ -275,13 +269,7 @@ jobs:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
         if: ${{ env.RUN_LEG == 'true' }}
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: The suite's shape still matches the E2E workflows
         if: ${{ env.RUN_LEG == 'true' }}
         run: npx vitest run --config vitest.config.ts --project scripts scripts/e2e-journey-shape.test.mjs
@@ -579,13 +567,7 @@ jobs:
       - name: Install (locked)
         if: ${{ env.RUN_LEG == 'true' && matrix.kind != 'conformance' }}
         working-directory: apps/elitea-web
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       # The runtime PKI (standalone-stack.sh certs: gen-runtime-certs.sh mints
       # the Ed25519 command-signing key with python's cryptography) and the
       # handoff lane's aws CLI. The image's python3 refuses pip (PEP 668).

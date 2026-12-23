@@ -5,7 +5,10 @@
  * that continues at the step limit and at the output limit, up to the chain
  * limits. The sensitive tools stay off until the person selects them.
  *
- * The choice is kept per conversation for this page load. A new conversation
+ * The choice is kept per conversation, across reloads too (issue 4089), except
+ * the sensitive tools it names: they answer for the person, an opt-in for the
+ * task at hand, so a reload clears them and the person selects them again.
+ * A new conversation
  * starts on, with the default grant. A new chat that gets its first
  * conversation (no key, then a key) keeps its choice: that send created it.
  * The sensitive tools that the grant names must be tools of the
@@ -19,12 +22,14 @@ import {
   defaultChoice,
   grantToSend,
   grantsTurnedOff,
+  readChoice,
   toCloudGrant,
   useGrantsTurnedOff,
   type RunChoice,
   type SensitiveToolRef,
 } from '@/features/unattended';
 
+import { createConversationChoiceStore } from './conversationChoiceStore';
 import { useConversationChoice, type ConversationKey } from './useConversationChoice';
 import { useStableRef } from './useStableRef';
 
@@ -39,8 +44,11 @@ export interface ChatBoxUnattended {
   readonly wire: () => Record<string, unknown> | undefined;
 }
 
-/** The choices of the conversations seen in this page load. */
-const kept = new Map<string, RunChoice>();
+const kept = createConversationChoiceStore<RunChoice>({
+  storageKey: 'chat.runToCompletion',
+  parse: readChoice,
+  toStored: (choice) => ({ ...choice, grant: { ...choice.grant, sensitive_tools: [] } }),
+});
 
 const sameTool = (a: SensitiveToolRef, b: SensitiveToolRef): boolean => a.toolkit === b.toolkit && a.tool === b.tool;
 

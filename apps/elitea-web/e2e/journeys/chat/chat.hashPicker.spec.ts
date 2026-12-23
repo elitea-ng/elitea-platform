@@ -80,3 +80,25 @@ test('#6774: picking an agent attaches it and removes the typed "#query"', async
     await deleteAgent(page.request, agent.id);
   }
 });
+
+/* Issue 3931: Enter picks the highlighted match and never sends the typed name */
+test('#3931: Enter picks the highlighted agent and sends nothing', async ({ page }) => {
+  const agentName = uniqueName('enter');
+  const agent = await createAgent(page.request, agentName);
+  const conversationId = await createConversation(page.request, uniqueName('keys'));
+  try {
+    await openComposer(page, conversationId);
+    const input = page.getByTestId('chat-message-input');
+    await input.pressSequentially(`hello #${agentName}`, { delay: 15 });
+    const row = page.getByTestId('chat-hash-participant-popup').getByRole('option', { name: agentName });
+    await expect(row, 'the only match is the highlighted row').toHaveAttribute('aria-selected', 'true', { timeout: 15_000 });
+
+    await input.press('Enter');
+    await expect(page.getByTestId('chat-hash-participant-popup')).toHaveCount(0);
+    await expect(input, 'the text stays in the box without the "#query": nothing was sent').toHaveValue('hello ');
+    await expect(page.getByText(agentName).first(), 'the agent is attached to the chat').toBeVisible({ timeout: 15_000 });
+  } finally {
+    await deleteConversation(page.request, conversationId);
+    await deleteAgent(page.request, agent.id);
+  }
+});

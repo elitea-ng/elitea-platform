@@ -7,8 +7,14 @@
  * empty state when nothing matches. A pick attaches the entity through the
  * same handler the "+" menu uses, so an agent that is already attached becomes
  * the active participant instead of a duplicate.
+ *
+ * Keys (issue 3931): the first match is highlighted, the arrows move the
+ * highlight and Enter picks it, as in the list of the chat's own agents. The
+ * composer's key handler closes the picker on Escape. While the matches load,
+ * Enter does nothing, so the half-typed name is not sent, but only for
+ * `ENTER_HOLD_MS`: a search that never answers must not trap the composer.
  */
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
@@ -17,6 +23,7 @@ import { useParticipants } from '@/entities/participant';
 import type { ParticipantEntityItem } from '@/entities/participant';
 import { NewParticipantList } from '@/features/chat-recommendations';
 import { t } from '@/shared/i18n';
+import { useListKeyboardPick } from '@/shared/lib/hooks/useListKeyboardPick';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 /** Mirrors `useChatBoxState`'s env read; the public project only scopes toolkits, which this picker never lists. */
@@ -67,6 +74,20 @@ function toCard(selection: HashParticipantSelection): Readonly<Record<string, un
   };
 }
 
+/** How long Enter waits for the matches of one query before it sends as usual. */
+const ENTER_HOLD_MS = 3_000;
+
+/** Whether Enter still waits for the matches of this query: they load, and not for too long. */
+function useEnterHold(query: string, isPending: boolean): boolean {
+  const [expiredQuery, setExpiredQuery] = useState<string>();
+  useEffect(() => {
+    if (!isPending) return;
+    const timer = setTimeout(() => setExpiredQuery(query), ENTER_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [query, isPending]);
+  return isPending && expiredQuery !== query;
+}
+
 export interface HashParticipantPopupProps {
   /** The picker query including its leading "#". */
   readonly query: string;
@@ -103,6 +124,17 @@ export function HashParticipantPopup({ query, projectId, onSelect, onClose }: Ha
     if (isOrdinaryText) onClose();
   }, [isOrdinaryText, onClose]);
 
+  const keys = useMemo(() => selections.map((selection) => `${selection.participantType}_${selection.id}`), [selections]);
+  const onPick = useCallback(
+    (index: number) => {
+      const selection = selections[index];
+      if (selection) onSelect(selection);
+    },
+    [selections, onSelect],
+  );
+  const holdEnter = useEnterHold(query, cards.length === 0 && (isLoading || isFetching));
+  const { activeIndex, listRef } = useListKeyboardPick({ keys, query, onPick, holdEnter });
+
   const onSelectCard = useCallback(
     (card: unknown) => {
       const picked = card as { readonly id?: unknown; readonly agent_type?: unknown };
@@ -122,6 +154,8 @@ export function HashParticipantPopup({ query, projectId, onSelect, onClose }: Ha
         isFetching={isFetching}
         onSelectParticipant={onSelectCard}
         onClose={onClose}
+        activeIndex={activeIndex}
+        listRef={listRef}
       />
     </Box>
   );
