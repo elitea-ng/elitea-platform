@@ -85,6 +85,8 @@ export interface UsePipelineVersionQueryArgs {
   readonly isVisible: boolean;
   readonly isCreateMode: boolean;
   readonly isPublishedPipeline: boolean;
+  /** The public project is settled. Until it is, nothing is read: the entity may be the public one, and the private route is not its route. */
+  readonly publicKnown?: boolean;
 }
 
 export interface UsePipelineVersionQueryResult {
@@ -95,15 +97,15 @@ export interface UsePipelineVersionQueryResult {
 
 /** Split out purely to keep `usePipelineVersionQuery`'s own branch count under the oxlint complexity budget. */
 function isPrivateVersionQueryEnabled(args: UsePipelineVersionQueryArgs): boolean {
-  const { isVisible, projectId, pipelineId, versionId, isCreateMode, isPublishedPipeline } = args;
-  if (!isVisible || isCreateMode || isPublishedPipeline) return false;
+  const { isVisible, projectId, pipelineId, versionId, isCreateMode, isPublishedPipeline, publicKnown = true } = args;
+  if (!isVisible || isCreateMode || isPublishedPipeline || !publicKnown) return false;
   return Boolean(projectId && pipelineId && versionId);
 }
 
 /** Split out purely to keep `usePipelineVersionQuery`'s own branch count under the oxlint complexity budget. */
 function isPublicVersionQueryEnabled(args: UsePipelineVersionQueryArgs): boolean {
-  const { isVisible, pipelineId, isCreateMode, isPublishedPipeline } = args;
-  if (!isVisible || isCreateMode || !isPublishedPipeline) return false;
+  const { isVisible, pipelineId, isCreateMode, isPublishedPipeline, publicKnown = true } = args;
+  if (!isVisible || isCreateMode || !isPublishedPipeline || !publicKnown) return false;
   return Boolean(pipelineId);
 }
 

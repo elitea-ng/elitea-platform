@@ -21,14 +21,17 @@ function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
-beforeEach(() => configureGeneratedClient({ baseUrl: '/api/v2' }));
+beforeEach(() => {
+  configureGeneratedClient({ baseUrl: '/api/v2' });
+  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })));
+});
 afterEach(() => resetGeneratedClient());
 
-const PARTICIPANT = { entity_meta: { id: '1' }, entity_settings: { version_id: '10' } };
+const PARTICIPANT = { entity_meta: { id: '1', project_id: 7 }, entity_settings: { version_id: '10' } };
 
 describe('useChatAgentConfig', () => {
   it('offers no save while disabled', () => {
-    const { result } = renderHook(() => useChatAgentConfig({ projectId: '7', participant: PARTICIPANT, enabled: false }), { wrapper });
+    const { result } = renderHook(() => useChatAgentConfig({ participant: PARTICIPANT, enabled: false }), { wrapper });
     expect(result.current.onSaveVersion).toBeUndefined();
   });
 
@@ -52,7 +55,7 @@ describe('useChatAgentConfig', () => {
       }),
       http.put('/api/v2/elitea_core/application/prompt_lib/7/1', () => HttpResponse.json({ id: '1', name: 'Clarifier' })),
     );
-    const { result } = renderHook(() => useChatAgentConfig({ projectId: '7', participant: PARTICIPANT, enabled: true }), { wrapper });
+    const { result } = renderHook(() => useChatAgentConfig({ participant: PARTICIPANT, enabled: true }), { wrapper });
 
     await waitFor(() => expect(result.current.onSaveVersion).toBeDefined());
     await waitFor(() => {

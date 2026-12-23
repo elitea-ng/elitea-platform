@@ -53,16 +53,21 @@ import type { Tag } from '@/entities/tag';
 import { useGetApplication, useGetApplicationVersionDetail } from '@/shared/api/generated/applications/applications';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { mayEditEntity, useEntityProject } from '@/shared/lib/hooks/useEntityProject';
 import { EMPTY_DRAFT, TAG_PLACEHOLDER_ID, applyFieldChange, seedDraft, toVersionBody, type ChatPipelineDraft } from './chatPipelineDraft';
 
 /** The participant identity the chat editor opens a pipeline with. */
 interface ChatConfigParticipant {
-  readonly entity_meta?: { readonly id?: string | number } | undefined;
+  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: string | number } | undefined;
   readonly entity_settings?: { readonly version_id?: string | number } | undefined;
 }
 
+/**
+ * The entity is read, validated and saved in its OWN project (`participant.entity_meta.project_id`, issue 3962), never
+ * the selected one: ids are per project, so a public or other-project agent carrying the selected project's id would
+ * be a different agent. A participant that names no project is neither read nor saved.
+ */
 export interface UseChatPipelineConfigParams {
-  readonly projectId: string | undefined;
   readonly participant: ChatConfigParticipant | null | undefined;
   /** Edit mode only — create mode has its own form and its own POST. */
   readonly enabled: boolean;
@@ -183,12 +188,18 @@ function useChatPipelineStored({ projectId, applicationId, versionId, enabled }:
   };
 }
 
+/** The entity's own project, and whether a save may go there: not for a public entity, nor before the public project is known. */
+function useOwnEntity(participant: ChatConfigParticipant | null | undefined): { readonly projectId: string | undefined; readonly mayWrite: boolean } {
+  const entity = useEntityProject(participant?.entity_meta?.project_id);
+  return { projectId: entity.ownProjectId, mayWrite: mayEditEntity(entity, true, false) };
+}
+
 export function useChatPipelineConfig({
-  projectId,
   participant,
   enabled,
   entityType = 'pipeline',
 }: UseChatPipelineConfigParams): UseChatPipelineConfigResult {
+  const { projectId, mayWrite } = useOwnEntity(participant);
   const applicationId = numericId(participant?.entity_meta?.id);
   const versionId = numericId(participant?.entity_settings?.version_id);
   const { active, version, application, refetch } = useChatPipelineStored({
@@ -334,7 +345,7 @@ export function useChatPipelineConfig({
 
   return {
     renderConfigurationPanels,
-    onSaveVersion: active ? onSaveVersion : undefined,
+    onSaveVersion: active && mayWrite ? onSaveVersion : undefined,
     isSavingVersion: isSaving,
     isConfigurationDirty,
     saveError,
