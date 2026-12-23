@@ -2140,7 +2140,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID, actorID in
 				delArgs["version_id"] = *cs.VersionID
 			}
 			guard(delArgs)
-			delRes, delErr := h.internalSkills.Execute(ctx, projectID, actorID, internalDeleteSkillFile, delArgs)
+			delRes, delErr := h.internalSkills.Execute(withBuilderApplyCall(ctx), projectID, actorID, internalDeleteSkillFile, delArgs)
 			if delErr != nil || delRes.status < http.StatusOK || delRes.status >= http.StatusBadRequest {
 				if !mutated {
 					return delRes, name, false, delErr
@@ -2159,7 +2159,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID, actorID in
 				renArgs["version_id"] = *cs.VersionID
 			}
 			guard(renArgs)
-			renRes, renErr := h.internalSkills.Execute(ctx, projectID, actorID, internalRenameSkillFile, renArgs)
+			renRes, renErr := h.internalSkills.Execute(withBuilderApplyCall(ctx), projectID, actorID, internalRenameSkillFile, renArgs)
 			if renErr != nil || renRes.status < http.StatusOK || renRes.status >= http.StatusBadRequest {
 				if !mutated {
 					return renRes, name, false, renErr
@@ -2178,7 +2178,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID, actorID in
 				putArgs["version_id"] = *cs.VersionID
 			}
 			guard(putArgs)
-			putRes, putErr := h.internalSkills.Execute(ctx, projectID, actorID, internalPutSkillFile, putArgs)
+			putRes, putErr := h.internalSkills.Execute(withBuilderApplyCall(ctx), projectID, actorID, internalPutSkillFile, putArgs)
 			if putErr != nil || putRes.status < http.StatusOK || putRes.status >= http.StatusBadRequest {
 				if !mutated {
 					return putRes, name, false, putErr

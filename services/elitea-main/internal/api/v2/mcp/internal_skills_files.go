@@ -192,7 +192,19 @@ func checkDraftSkillVersion(skill skillsapi.Skill) (internalApplicationExecution
 // the same conflict that builder_apply gives when the entity changed.
 const expectedManifestArgument = "expected_manifest_sha256"
 
+type builderApplyCallKey struct{}
+
+// withBuilderApplyCall marks a context as belonging to builder_apply. Only
+// such calls may pass expectedManifestArgument; for every other caller the
+// argument is ignored.
+func withBuilderApplyCall(ctx context.Context) context.Context {
+	return context.WithValue(ctx, builderApplyCallKey{}, true)
+}
+
 func withExpectedManifestArgument(ctx context.Context, arguments map[string]any) (context.Context, *internalApplicationExecution) {
+	if applying, _ := ctx.Value(builderApplyCallKey{}).(bool); !applying {
+		return ctx, nil
+	}
 	raw, present := arguments[expectedManifestArgument]
 	if !present {
 		return ctx, nil

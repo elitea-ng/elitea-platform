@@ -190,3 +190,20 @@ func TestSkillCreatePartialFailureSaysWhatIsLeft(t *testing.T) {
 		t.Fatalf("the answer must say how to continue: %+v", applied)
 	}
 }
+
+func TestDirectSkillFileToolsIgnoreTheApplyOnlyPrecondition(t *testing.T) {
+	repo := newMemSkillsRepo()
+	repo.seedSkill("10", "20", "direct", "d", "i", "draft")
+	repo.seedFile("20", "references/guide.md", []byte("v1"))
+	perms := &rolePermissionResolver{permsByUser: map[string][]string{
+		"41": {"models.applications.skills.details", "models.applications.skills.update"},
+	}}
+	r := newSkillTestRouter(t, repo, NewMemoryBuilderChangesetStore(), perms, "41", nil)
+	put := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"put_elitea_core_skill_file","arguments":{"skill_id":10,"path":"references/guide.md","content":"direct","expected_manifest_sha256":"not-the-manifest"}}}`
+	if res := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/skills", put)); res["isError"] == true {
+		t.Fatalf("a direct call must not be refused by an apply-only argument: %+v", res)
+	}
+	if got := guardTestFileContent(t, repo, "references/guide.md"); got != "direct" {
+		t.Fatalf("direct write did not land: %q", got)
+	}
+}

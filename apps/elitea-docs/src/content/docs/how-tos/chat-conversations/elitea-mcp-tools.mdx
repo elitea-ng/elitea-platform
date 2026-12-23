@@ -49,7 +49,7 @@ The direct delete tool deletes at once and asks for no confirmation. This is on 
 
 `builder_propose` takes `files` (create or replace), `rename_files` and `delete_files` for a skill, up to 32 files and 2 MiB in one proposal. The proposal lists each file with its size and digest. A file that replaces an existing one with other content is marked **replaces_existing** and shows the old size and digest next to the new ones. A proposal that deletes files needs your confirmation; one that only creates or replaces files does not.
 
-When the proposal is applied, every step checks that the files are still as the proposal saw them, and the next step checks the result of the step before it. If someone saved a file in between, that step is refused with a conflict and nothing of theirs is overwritten. Read the skill again and propose again.
+When the proposal changes an existing skill, every step checks that the files are still as the proposal saw them, and the next step checks the result of the step before it. If someone saved a file in between, that step is refused with a conflict and nothing of theirs is overwritten. Read the skill again and propose again.
 
 If a step fails after others were done, the answer is a partial failure. It lists what was done (`deleted_files`, `renamed_files`, `succeeded_files`), the failed file, and under `remaining` what is left. The proposal is closed, so read the skill with `builder_read` and propose an update with the remaining files. A skill created with files that failed half way exists with the files that were written.
 
