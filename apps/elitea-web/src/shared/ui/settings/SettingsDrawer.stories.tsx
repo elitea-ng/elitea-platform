@@ -138,8 +138,13 @@ export const LowWindow: Story = {
     const last = await canvas.findByRole('button', { name: 'Notifications' });
     const title = canvas.getByText('Settings');
     const top = title.getBoundingClientRect().top;
+    let rows = last.parentElement;
+    while (rows && getComputedStyle(rows).overflowY !== 'auto') rows = rows.parentElement;
+    if (!rows) throw new Error('the rows must be in a scroll container');
+    await expect(rows.scrollHeight).toBeGreaterThan(rows.clientHeight);
     last.scrollIntoView();
-    await expect(last).toBeVisible();
+    await expect(rows.scrollTop).toBeGreaterThan(0);
+    await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(rows.getBoundingClientRect().bottom + 1);
     await expect(title.getBoundingClientRect().top).toBe(top);
   },
 };

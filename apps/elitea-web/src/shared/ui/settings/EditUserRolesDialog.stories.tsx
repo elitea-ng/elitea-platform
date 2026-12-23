@@ -32,7 +32,7 @@ export const Default: Story = {
 /** The list of roles: a check shows each one that the user has. */
 export const RolesOpen: Story = {
   // Each option holds a real checkbox: axe reports `nested-interactive`, and `label` because the checkbox has no name. The
-  // option already says that it is selected. The correction is in `EditUserRolesDialog.tsx`, so only this story is relaxed.
+  // option already says that it is selected. The correction is in `EditUserRolesDialog.tsx`, so only this story is relaxed (#4623).
   parameters: { a11y: { test: 'todo' } },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
@@ -62,11 +62,17 @@ export const SavesByKeyboard: Story = {
   },
 };
 
-/** A user must have one role or more. */
+/** A user must have one role or more: without the last one, Save is off although the choice changed. */
 export const NoRoles: Story = {
-  args: { originalRoles: [] },
+  args: { originalRoles: ['viewer'] },
   play: async ({ canvasElement, args }) => {
     const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(body.getByRole('combobox', { name: /Roles/ }));
+    const viewer = await body.findByRole('option', { name: 'Viewer' });
+    await userEvent.click(viewer);
+    await expect(viewer).toHaveAttribute('aria-selected', 'false');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(body.queryByRole('listbox')).not.toBeInTheDocument());
     await expect(body.getByRole('button', { name: 'Save' })).toBeDisabled();
     await userEvent.click(body.getByRole('button', { name: 'Cancel' }));
     await expect(args.onClose).toHaveBeenCalledTimes(1);

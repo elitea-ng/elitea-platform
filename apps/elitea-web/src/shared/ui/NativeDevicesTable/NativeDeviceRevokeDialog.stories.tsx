@@ -53,7 +53,7 @@ export const ByKeyboard: Story = {
   },
 };
 
-/** The server revokes the device: neither button works. */
+/** The server revokes the device: both buttons are off. Escape still cancels (#4623). */
 export const Busy: Story = {
   args: { busy: true },
   play: async ({ canvasElement }) => {

@@ -60,7 +60,7 @@ export const OnlyAdded: Story = {
 /** A long line does not wrap: the block scrolls, and the page does not become wider. */
 export const LongLine: Story = {
   // The block scrolls, but it is not a keyboard stop: axe reports `scrollable-region-focusable`. `DiffView.tsx` sets
-  // `overflowX: 'auto'` with no `tabIndex` and no name. The correction is in the part, so only this story is relaxed.
+  // `overflowX: 'auto'` with no `tabIndex` and no name. The correction is in the part, so only this story is relaxed (#4623).
   parameters: { a11y: { test: 'todo' } },
   args: { parts: lineDiff('', `Client --> ${'Gateway --> '.repeat(30)}Orders`) },
   play: async ({ canvasElement }) => {
