@@ -220,7 +220,8 @@ func startAgentMonitoring(
 	if err != nil {
 		return nil, fmt.Errorf("compose agent monitoring runs: %w", err)
 	}
-	runner, err := agentmonitoring.NewRunner(gate, runs, monitoringJudge{completer: completer}, evidence)
+	actorCheck := monitoringActorCheck(permissions)
+	runner, err := agentmonitoring.NewRunner(gate, runs, monitoringJudge{completer: completer}, evidence, actorCheck)
 	if err != nil {
 		return nil, fmt.Errorf("compose agent monitoring runs: %w", err)
 	}
@@ -230,7 +231,7 @@ func startAgentMonitoring(
 	}
 	scheduler, err := agentmonitoring.NewScheduler(gate, watch,
 		monitoringPlanner{suites: suites, dimensions: dimensions, runs: runs},
-		runner, monitoringActorCheck(permissions), runs.SetReason, logger)
+		runner, actorCheck, runs.SetReason, logger)
 	if err != nil {
 		return nil, fmt.Errorf("compose agent monitoring runs: %w", err)
 	}

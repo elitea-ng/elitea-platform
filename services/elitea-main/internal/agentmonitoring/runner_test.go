@@ -132,6 +132,14 @@ type runnerFixture struct {
 	judge    *recordingJudge
 	runner   *Runner
 	auditor  *fakeAuditor
+	// lost makes the actor check refuse from that call on (0: never).
+	lost       int
+	actorCalls int
+}
+
+func (f *runnerFixture) actorOK(context.Context, int64, int64) (bool, error) {
+	f.actorCalls++
+	return f.lost <= 0 || f.actorCalls < f.lost, nil
 }
 
 func newRunnerFixture(t *testing.T, turns int) *runnerFixture {
@@ -146,7 +154,7 @@ func newRunnerFixture(t *testing.T, turns int) *runnerFixture {
 	}
 	f := &runnerFixture{settings: settings, consents: consents, store: &fakeStore{turns: makeTurns(turns)}, judge: &recordingJudge{score: 90}}
 	f.auditor = &fakeAuditor{store: f.store}
-	f.runner, err = NewRunner(gate, f.store, f.judge, f.auditor)
+	f.runner, err = NewRunner(gate, f.store, f.judge, f.auditor, f.actorOK)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +365,7 @@ func TestARationaleThatRepeatsAValueIsMaskedBeforeItIsStored(t *testing.T) {
 	var err error
 	f.runner, err = NewRunner(gate, f.store, judgeFunc(func(ctx context.Context, prompt string) (string, error) {
 		return `{"score": 88, "reason": "The user (ana.k@acme-corp.io) asked about 4111 1111 1111 1111."}`, nil
-	}), f.auditor)
+	}), f.auditor, f.actorOK)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,4 +448,28 @@ func (l liveStub) StartLive(_ context.Context, req RunRequest, _ string) (bool, 
 		*l.calls = append(*l.calls, req)
 	}
 	return l.started, l.err
+}
+
+// An actor who is gone, suspended or no longer allowed starts no run, reads
+// nothing and is charged nothing; one lost between two batches stops the run at
+// the next batch and keeps what was already judged.
+func TestAnActorWhoLostAccessIsNeverChargedAndStopsARunningRun(t *testing.T) {
+	f := newRunnerFixture(t, 12)
+	f.lost = 1
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil || result.NotEvaluated != ReasonActorLostAccess || f.store.reads != 0 || len(f.judge.prompts) != 0 || len(f.store.started) != 0 {
+		t.Fatalf("result = %+v err = %v reads %d judge calls %d", result, err, f.store.reads, len(f.judge.prompts))
+	}
+	g := newRunnerFixture(t, 12)
+	g.lost = 3 // the start and the first batch pass, the second batch does not
+	result, err = g.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil || result.Status != RunCancelled || len(g.store.ends) != 1 || g.store.ends[0].ErrorCode != ErrorActorLostAccess {
+		t.Fatalf("result = %+v err = %v ends = %+v", result, err, g.store.ends)
+	}
+	if got := len(g.judge.prompts); got != BatchSize {
+		t.Fatalf("judge calls = %d, want one batch of %d", got, BatchSize)
+	}
+	if last(g.store.reasons) != ReasonActorLostAccess {
+		t.Fatalf("reasons = %v", g.store.reasons)
+	}
 }

@@ -637,6 +637,12 @@ WHERE l.project_id = $1
 			statement: `DELETE FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1`,
 		},
 		{
+			// The audit events of withdrawals that are still to be written
+			// (shared 0410, issue 4131): ids only.
+			table:     "elitea_lifecycle.monitoring_audit_retries",
+			statement: `DELETE FROM elitea_lifecycle.monitoring_audit_retries WHERE tenant_project_id = $1`,
+		},
+		{
 			// The watch list of the project (shared 0406). Its application ids
 			// belong to the tenant schema that is dropped; a row left behind
 			// would name another agent if the id came back.

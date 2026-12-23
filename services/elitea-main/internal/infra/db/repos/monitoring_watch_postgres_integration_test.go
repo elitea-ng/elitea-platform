@@ -29,8 +29,11 @@ func (f *fixedSettings) PlatformSettings(context.Context) (agentmonitoring.Platf
 // of a project and the platform configuration table.
 func (f *monitoringFixture) legacyTables() {
 	f.exec(`CREATE TABLE IF NOT EXISTS p_1.applications (id integer PRIMARY KEY, name text NOT NULL)`)
+	f.exec(`CREATE TABLE IF NOT EXISTS p_1.application_versions (id serial PRIMARY KEY)`)
+	f.exec(`ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS application_id integer, ADD COLUMN IF NOT EXISTS agent_type text`)
 	f.exec(`CREATE SCHEMA IF NOT EXISTS p_2`)
 	f.exec(`CREATE TABLE IF NOT EXISTS p_2.applications (LIKE p_1.applications INCLUDING ALL)`)
+	f.exec(`CREATE TABLE IF NOT EXISTS p_2.application_versions (LIKE p_1.application_versions INCLUDING ALL)`)
 	f.exec(`CREATE TABLE IF NOT EXISTS p_2.monitoring_runs (LIKE p_1.monitoring_runs INCLUDING ALL)`)
 	f.exec(`CREATE SCHEMA IF NOT EXISTS centry`)
 	f.exec(`CREATE TABLE IF NOT EXISTS centry.platform_config (

@@ -72,7 +72,7 @@ func startMonitoringEvidenceSweeper(ctx context.Context, pool *pgxpool.Pool, log
 	if err != nil {
 		return fmt.Errorf("compose the monitoring evidence sweeper: %w", err)
 	}
-	sweeper.WithPause(maintenanceActive(pool))
+	sweeper.WithPause(maintenanceActive(pool)).WithDrain(watch.DrainConsentAudit)
 	loop := &routines.Loop{
 		Backend: routines.NewStore(pool),
 		Def: routines.Definition{

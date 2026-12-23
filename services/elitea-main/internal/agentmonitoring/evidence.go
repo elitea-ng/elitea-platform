@@ -73,6 +73,7 @@ type EvidenceSweeper struct {
 	store    EvidenceStore
 	policies RetentionPolicies
 	paused   func(context.Context) (bool, error)
+	drain    func(context.Context) (int, error)
 	now      func() time.Time
 	log      *slog.Logger
 }
@@ -96,6 +97,13 @@ func (s *EvidenceSweeper) WithPause(paused func(context.Context) (bool, error)) 
 	return s
 }
 
+// WithDrain makes every pass also write the audit events of withdrawals that
+// could not be appended with the withdrawal.
+func (s *EvidenceSweeper) WithDrain(drain func(context.Context) (int, error)) *EvidenceSweeper {
+	s.drain = drain
+	return s
+}
+
 // Pass makes one pass over the projects.
 func (s *EvidenceSweeper) Pass(ctx context.Context) (SweepResult, error) {
 	var result SweepResult
@@ -103,6 +111,11 @@ func (s *EvidenceSweeper) Pass(ctx context.Context) (SweepResult, error) {
 		paused, err := s.paused(ctx)
 		if err != nil || paused {
 			return result, err
+		}
+	}
+	if s.drain != nil {
+		if _, err := s.drain(ctx); err != nil {
+			s.log.Warn("monitoring evidence sweep: a withdrawal's audit event is still pending", "err", err)
 		}
 	}
 	platform, err := s.policies.PlatformPolicy(ctx, retention.ClassMonitoringEvidence)

@@ -31,3 +31,14 @@ BEGIN
     ON CONFLICT (data_class) WHERE scope = 'platform' DO NOTHING;
 END
 $$;
+
+-- A withdrawal of the project's consent commits even when its audit event cannot
+-- be appended in the same transaction (reading has to stop whatever happens to
+-- the audit chain). The event is kept here, by consent id, and written by the
+-- evidence sweeper. The row names ids only, never a note or a chat.
+CREATE TABLE IF NOT EXISTS elitea_lifecycle.monitoring_audit_retries (
+    consent_id         bigint PRIMARY KEY CHECK (consent_id > 0),
+    tenant_project_id  bigint NOT NULL CHECK (tenant_project_id > 0),
+    decided_by         bigint NOT NULL CHECK (decided_by > 0),
+    created_at         timestamptz NOT NULL DEFAULT clock_timestamp()
+);

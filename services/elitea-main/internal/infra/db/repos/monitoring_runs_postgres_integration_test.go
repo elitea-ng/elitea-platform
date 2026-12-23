@@ -47,7 +47,8 @@ func runnerOverDatabase(t *testing.T, f *monitoringFixture, judge agentmonitorin
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner, err := agentmonitoring.NewRunner(gate, runs, judge, evidence)
+	runner, err := agentmonitoring.NewRunner(gate, runs, judge, evidence,
+		func(context.Context, int64, int64) (bool, error) { return true, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +135,7 @@ func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 	}
 
 	// Withdrawn: the next run reads nothing, on either path, and writes no row.
-	if _, _, err := watch.AppendConsent(t.Context(), 1, "revoked", 7, ""); err != nil {
+	if _, _, err := watch.AppendConsent(t.Context(), 1, "revoked", 7, "", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	calls := len(judge.prompts)
@@ -327,6 +328,16 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	}
 	f.exec(`DELETE FROM p_1.monitoring_runs WHERE trigger = 'on_demand'`)
 
+	// The list's last saver is the actor of every agent of the project.
+	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (4, 'Other') ON CONFLICT (id) DO NOTHING`)
+	if _, _, err := watch.SaveAgent(t.Context(), 1, 4, agentmonitoring.ModeHistory, 8, 25); err != nil {
+		t.Fatal(err)
+	}
+	both, err := watch.Targets(t.Context())
+	if err != nil || len(both) != 2 || both[0].Actor != 8 || both[1].Actor != 8 {
+		t.Fatalf("targets = %+v err = %v", both, err)
+	}
+	f.exec(`DELETE FROM elitea_lifecycle.monitored_agents WHERE application_id = 4`)
 	targets, err := watch.Targets(t.Context())
 	if err != nil || len(targets) != 1 || targets[0] != (agentmonitoring.Target{ProjectID: 1, ApplicationID: 3, Mode: "history", Actor: 7}) {
 		t.Fatalf("targets = %+v err = %v", targets, err)
@@ -337,5 +348,25 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	}
 	if none, err := runs.LastRun(t.Context(), 1, 3, "hybrid"); err != nil || none != nil {
 		t.Fatalf("a run of another mode: %+v err = %v", none, err)
+	}
+}
+
+// A pipeline cannot be watched: the server refuses it as it refuses an id that
+// is no agent, whatever the picker offers.
+func TestAPipelineCannotBeWatched(t *testing.T) {
+	f := newMonitoringFixture(t)
+	watch := newWatchStore(t, f)
+	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (3, 'Agent'), (6, 'Flow') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_1.application_versions (application_id, agent_type) VALUES (3, 'openai'), (6, 'pipeline')`)
+	if _, _, err := watch.SaveAgent(t.Context(), 1, 3, agentmonitoring.ModeHistory, 7, 25); err != nil {
+		t.Fatalf("an agent: %v", err)
+	}
+	if _, _, err := watch.SaveAgent(t.Context(), 1, 6, agentmonitoring.ModeHistory, 7, 25); !errors.Is(err, agentmonitoring.ErrAgentNotFound) {
+		t.Fatalf("a pipeline: err = %v", err)
+	}
+	var n int
+	f.scan(&n, `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE application_id = 6`)
+	if n != 0 {
+		t.Fatalf("a pipeline row was written")
 	}
 }

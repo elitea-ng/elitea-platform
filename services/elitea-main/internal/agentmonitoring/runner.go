@@ -146,6 +146,11 @@ var (
 // is read without it.
 const ErrorAuditFailed = "audit_failed"
 
+// ErrorActorLostAccess ends a run whose actor can no longer be charged: the
+// account is gone or suspended, or the person may no longer run evaluations and
+// manage monitoring in the project.
+const ErrorActorLostAccess = "actor_lost_access"
+
 // RunEnd is how a run ended: counts and codes, never text.
 type RunEnd struct {
 	Status    string
@@ -184,6 +189,7 @@ type Runner struct {
 	Live    LiveStarter
 	gate    *Gate
 	auditor Auditor
+	actor   ActorCheck
 	store   RunStore
 	judge   Judge
 	scorer  *Scorer
@@ -192,11 +198,11 @@ type Runner struct {
 
 // NewRunner returns a runner. The judge is the project's configured model
 // through the model gateway, called as the run's actor.
-func NewRunner(gate *Gate, store RunStore, judge Judge, auditor Auditor) (*Runner, error) {
-	if gate == nil || store == nil || judge == nil || auditor == nil {
-		return nil, errors.New("agent monitoring: a runner needs a gate, a store, a judge and an auditor")
+func NewRunner(gate *Gate, store RunStore, judge Judge, auditor Auditor, actor ActorCheck) (*Runner, error) {
+	if gate == nil || store == nil || judge == nil || auditor == nil || actor == nil {
+		return nil, errors.New("agent monitoring: a runner needs a gate, a store, a judge, an auditor and an actor check")
 	}
-	return &Runner{gate: gate, auditor: auditor, store: store, judge: judge, scorer: NewScorer(judge), now: time.Now}, nil
+	return &Runner{gate: gate, auditor: auditor, actor: actor, store: store, judge: judge, scorer: NewScorer(judge), now: time.Now}, nil
 }
 
 func notEvaluated(reason string) Result { return Result{NotEvaluated: reason} }
@@ -236,6 +242,18 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) (Result, error) {
 	}
 	if refusal := consent.Allows(); refusal != nil {
 		return r.notEvaluated(ctx, req, reasonOf(refusal))
+	}
+	// The person who is charged is looked at again: a run for an actor who is
+	// gone, suspended or no longer allowed makes no run, reads nothing and
+	// charges nobody.
+	if allowed, err := r.actor(ctx, req.ProjectID, req.Actor); err != nil || !allowed {
+		if err != nil {
+			return Result{}, err
+		}
+		if err := r.store.SetReason(ctx, req.ProjectID, req.ApplicationID, ReasonActorLostAccess); err != nil {
+			return Result{}, err
+		}
+		return notEvaluated(ReasonActorLostAccess), nil
 	}
 	started, err := r.store.StartRun(ctx, NewRun{
 		ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, VersionID: req.VersionID,
@@ -322,6 +340,16 @@ func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID int64, tu
 		// of the next batch is judged.
 		if _, _, err := r.recheck(ctx, req.ProjectID); err != nil {
 			return end(RunCancelled, ErrorConsentRevoked)
+		}
+		// The actor too, before each batch: from here on nothing is charged.
+		if allowed, err := r.actor(ctx, req.ProjectID, req.Actor); err != nil || !allowed {
+			if err == nil {
+				err = r.store.SetReason(ctx, req.ProjectID, req.ApplicationID, ReasonActorLostAccess)
+			}
+			if err != nil {
+				return Result{}, err
+			}
+			return end(RunCancelled, ErrorActorLostAccess)
 		}
 		to := min(from+BatchSize, len(turns))
 		var results []TurnResult

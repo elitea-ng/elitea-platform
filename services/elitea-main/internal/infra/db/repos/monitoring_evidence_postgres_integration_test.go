@@ -5,6 +5,12 @@ package repos
 // ELITEA_TEST_DATABASE_URL; every test skips without it.
 
 import (
+	"context"
+	"errors"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/jackc/pgx/v5"
+
 	"fmt"
 	"strings"
 	"testing"
@@ -215,4 +221,59 @@ func TestReadsAreAuditedWithIdsAndNoContent(t *testing.T) {
 			t.Fatalf("the audit chain lacks %q: %s", want, dump)
 		}
 	}
+}
+
+type failingAudit struct{}
+
+func (failingAudit) AppendRecord(context.Context, pgx.Tx, securityaudit.SecurityEvent) (securityaudit.Record, error) {
+	return securityaudit.Record{}, errors.New("the audit chain is unavailable")
+}
+
+// Withdrawing the consent commits, and reading stops at once, even when the
+// audit append fails; its event is kept and written by the next sweep. A grant
+// stays fail closed.
+func TestWithdrawingConsentDoesNotFailOnTheAuditAndAGrantDoes(t *testing.T) {
+	f, store, _ := evidenceFixture(t)
+	watch := newWatchStore(t, f)
+	grantedBeforeTheTurns(f)
+	real := watch.audit
+	watch.audit = failingAudit{}
+
+	record, changed, err := watch.AppendConsent(t.Context(), 1, "revoked", 7, "", time.Time{})
+	if err != nil || !changed || record.State != "revoked" {
+		t.Fatalf("withdrawal: %+v changed %v err = %v", record, changed, err)
+	}
+	if latest, found, err := watch.LatestConsent(t.Context(), 1); err != nil || !found || latest.State != "revoked" {
+		t.Fatalf("the newest row must be the withdrawal: %+v %v err = %v", latest, found, err)
+	}
+	var pending int
+	f.scan(&pending, `SELECT count(*) FROM elitea_lifecycle.monitoring_audit_retries WHERE consent_id = $1`, record.ID)
+	if pending != 1 {
+		t.Fatalf("pending events = %d", pending)
+	}
+
+	// A grant is refused, and writes no row.
+	var before int
+	f.scan(&before, `SELECT count(*) FROM elitea_lifecycle.monitoring_consents`)
+	if _, _, err := watch.AppendConsent(t.Context(), 1, "granted", 7, "", time.Time{}); err == nil {
+		t.Fatal("a grant was made without its audit event")
+	}
+	var after int
+	f.scan(&after, `SELECT count(*) FROM elitea_lifecycle.monitoring_consents`)
+	if after != before {
+		t.Fatalf("a refused grant left %d rows", after-before)
+	}
+
+	// The chain is back: the sweep writes the event and clears the retry.
+	watch.audit = real
+	if n, err := watch.DrainConsentAudit(t.Context()); err != nil || n != 1 {
+		t.Fatalf("drained %d err = %v", n, err)
+	}
+	f.scan(&pending, `SELECT count(*) FROM elitea_lifecycle.monitoring_audit_retries`)
+	var dump string
+	f.scan(&dump, `SELECT coalesce(string_agg(row_to_json(o)::text, ' '), '') FROM elitea_runtime.security_audit_outbox o`)
+	if pending != 0 || !strings.Contains(dump, ActionConsentRevoked) {
+		t.Fatalf("pending %d, event written: %v", pending, strings.Contains(dump, ActionConsentRevoked))
+	}
+	_ = store
 }

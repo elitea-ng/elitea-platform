@@ -23,7 +23,13 @@ import (
 // agent id and a mode.
 type MonitoringWatch struct {
 	pool  *pgxpool.Pool
-	audit *securityaudit.PostgresAppender
+	audit consentAuditor
+}
+
+// consentAuditor appends one event to the security audit chain inside the
+// caller's transaction (*securityaudit.PostgresAppender).
+type consentAuditor interface {
+	AppendRecord(ctx context.Context, tx pgx.Tx, e securityaudit.SecurityEvent) (securityaudit.Record, error)
 }
 
 // NewMonitoringWatch returns the store.
@@ -134,26 +140,96 @@ RETURNING id, state, decided_by, decided_at`, tenantProjectID, state, decidedBy,
 		Scan(&record.ID, &record.State, &record.DecidedBy, &record.DecidedAt); err != nil {
 		return agentmonitoring.ConsentRecord{}, false, err
 	}
-	action := ActionConsentGranted
-	if state == "revoked" {
-		action = ActionConsentRevoked
-	}
-	if _, err := m.audit.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeConfigChanged,
-		Action:          action,
-		Effect:          securityaudit.EffectAllow,
-		Reasons:         []string{"state:" + state, "consent:" + strconv.FormatInt(record.ID, 10)},
-		TenantProjectID: tenantProjectID,
-		PrincipalRef:    strconv.FormatInt(decidedBy, 10),
-		ResourceType:    "agent_monitoring_consent",
-		ResourceID:      "agent_monitoring_consent:" + strconv.FormatInt(tenantProjectID, 10),
-	}); err != nil {
-		return agentmonitoring.ConsentRecord{}, false, fmt.Errorf("monitoring watch: append the audit event: %w", err)
+	// A grant is fail closed: it is not made unless its event is written. A
+	// withdrawal is the opposite: reading has to stop whatever happens to the
+	// audit chain, so the row commits even when the event cannot be appended in
+	// the same transaction. The event is then kept as a retry row (in the same
+	// transaction) and written by the evidence sweeper's next passes.
+	if state == "granted" {
+		if _, err := m.audit.AppendRecord(ctx, tx, consentEvent(record.ID, state, tenantProjectID, decidedBy)); err != nil {
+			return agentmonitoring.ConsentRecord{}, false, fmt.Errorf("monitoring watch: append the audit event: %w", err)
+		}
+	} else {
+		attempt, err := tx.Begin(ctx)
+		if err != nil {
+			return agentmonitoring.ConsentRecord{}, false, err
+		}
+		if _, err := m.audit.AppendRecord(ctx, attempt, consentEvent(record.ID, state, tenantProjectID, decidedBy)); err != nil {
+			if rollbackErr := attempt.Rollback(ctx); rollbackErr != nil {
+				return agentmonitoring.ConsentRecord{}, false, rollbackErr
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO elitea_lifecycle.monitoring_audit_retries (consent_id, tenant_project_id, decided_by)
+VALUES ($1, $2, $3)`, record.ID, tenantProjectID, decidedBy); err != nil {
+				return agentmonitoring.ConsentRecord{}, false, err
+			}
+		} else if err := attempt.Commit(ctx); err != nil {
+			return agentmonitoring.ConsentRecord{}, false, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return agentmonitoring.ConsentRecord{}, false, err
 	}
 	return record, true, nil
+}
+
+// consentEvent is the audit event of one consent row. It names ids and the
+// state, never the note.
+func consentEvent(consentID int64, state string, tenantProjectID, decidedBy int64) securityaudit.SecurityEvent {
+	action := ActionConsentGranted
+	if state == "revoked" {
+		action = ActionConsentRevoked
+	}
+	return securityaudit.SecurityEvent{
+		Type:            securityaudit.TypeConfigChanged,
+		Action:          action,
+		Effect:          securityaudit.EffectAllow,
+		Reasons:         []string{"state:" + state, "consent:" + strconv.FormatInt(consentID, 10)},
+		TenantProjectID: tenantProjectID,
+		PrincipalRef:    strconv.FormatInt(decidedBy, 10),
+		ResourceType:    "agent_monitoring_consent",
+		ResourceID:      "agent_monitoring_consent:" + strconv.FormatInt(tenantProjectID, 10),
+	}
+}
+
+// DrainConsentAudit writes the events of withdrawals whose event could not be
+// appended with the withdrawal, one transaction per event, and removes each
+// retry row with it. A table that does not exist has nothing to drain.
+func (m *MonitoringWatch) DrainConsentAudit(ctx context.Context) (int, error) {
+	drained := 0
+	for {
+		done, err := m.drainOne(ctx)
+		if err != nil {
+			return drained, err
+		}
+		if !done {
+			return drained, nil
+		}
+		drained++
+	}
+}
+
+func (m *MonitoringWatch) drainOne(ctx context.Context) (bool, error) {
+	tx, err := m.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var consentID, project, by int64
+	err = tx.QueryRow(ctx, `SELECT consent_id, tenant_project_id, decided_by FROM elitea_lifecycle.monitoring_audit_retries
+ORDER BY consent_id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&consentID, &project, &by)
+	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := m.audit.AppendRecord(ctx, tx, consentEvent(consentID, "revoked", project, by)); err != nil {
+		return false, fmt.Errorf("monitoring watch: append the retried audit event: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM elitea_lifecycle.monitoring_audit_retries WHERE consent_id = $1`, consentID); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
 }
 
 // SaveAgent adds an agent to the watch list or changes its mode. The cap is
@@ -197,6 +273,17 @@ func (m *MonitoringWatch) SaveAgent(ctx context.Context, tenantProjectID, applic
 		return agentmonitoring.Watched{}, false, err
 	}
 
+	// A pipeline is not an agent: it answers no chat turn the judge can score,
+	// and the picker offers agents only. The server refuses it the same way it
+	// refuses an id that is no agent of the project.
+	var pipeline bool
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM %s.applications AS a WHERE a.id = $1`,
+		applicationIsPipelineSQL(schema, "a"), schema), applicationID).Scan(&pipeline); err != nil {
+		return agentmonitoring.Watched{}, false, err
+	}
+	if pipeline {
+		return agentmonitoring.Watched{}, false, agentmonitoring.ErrAgentNotFound
+	}
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_lifecycle.monitored_agents
 WHERE tenant_project_id = $1 AND application_id = $2)`, tenantProjectID, applicationID).Scan(&exists); err != nil {
@@ -359,12 +446,16 @@ ORDER BY lower(a.name), w.application_id`, schema, visible), args...)
 }
 
 // Targets lists every watched agent of every project, with the user who last
-// saved its row (the actor of its model calls). Rows only: whether the agent
+// saved the project's watch list: the newest save of any row (ADR-0040 A1.8, "the
+// user who last saved the watch list"), the actor of the model calls of every
+// run of the project. Rows only: whether the agent
 // still exists is the planner's to find out. A deployment without the table
 // has none.
 func (m *MonitoringWatch) Targets(ctx context.Context) ([]agentmonitoring.Target, error) {
 	rows, err := m.pool.Query(ctx, `
-SELECT tenant_project_id, application_id, mode, COALESCE(updated_by, added_by, 0)
+SELECT tenant_project_id, application_id, mode,
+       FIRST_VALUE(COALESCE(updated_by, added_by, 0)) OVER (
+           PARTITION BY tenant_project_id ORDER BY updated_at DESC, application_id DESC)
 FROM elitea_lifecycle.monitored_agents
 ORDER BY tenant_project_id, application_id`)
 	if err != nil {
