@@ -8,6 +8,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/nativepolicy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/clientversion"
 )
 
 type invalidationSpy struct{ calls int }
@@ -41,7 +42,7 @@ func TestNativeClientPolicySaveReachesTheReader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if before.MinClientVersion != "" {
+	if before.MinClientVersion != clientversion.ContractMinimum {
 		t.Fatalf("fresh minimum = %q", before.MinClientVersion)
 	}
 
