@@ -15,7 +15,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
-import { AUTOTEST_PREFIX, createTag, deleteAutotestTags, deleteTag, type StoredTag } from '../../fixtures/api';
+import { AUTOTEST_PREFIX, createTag, deleteTag, type StoredTag } from '../../fixtures/api';
 import { createPipelineThroughApi, deletePipeline, readStoredPipelineVersion, resolveLatestPipelineVersionId, type CreatedPipeline } from '../../fixtures/pipelines';
 
 const created: CreatedPipeline[] = [];
@@ -30,9 +30,6 @@ test.afterEach(async ({ page }) => {
     const tag = createdTags.pop();
     if (tag !== undefined) await deleteTag(page.request, tag.id);
   }
-  // Freeform-created ("system-new") tags leave a row with no explicit
-  // cleanup handle above — sweep by name prefix instead.
-  await deleteAutotestTags(page.request);
 });
 
 /** Open the pipeline editor and wait for the tags Autocomplete to be mounted. */

@@ -135,10 +135,11 @@ test.describe('DeepWiki wiki_query', () => {
   /** The one object a wiki_query tool composes. */
   function only(objects: ResultObject[], objectType: string): string {
     expect(objects, `expected exactly one ${objectType} object`).toHaveLength(1);
-    expect(objects[0].object_type).toBe(objectType);
-    expect(objects[0].result_target).toBe('response');
-    expect(objects[0].result_encoding).toBe('plain');
-    return objects[0].data ?? '';
+    const [object] = objects;
+    expect(object?.object_type).toBe(objectType);
+    expect(object?.result_target).toBe('response');
+    expect(object?.result_encoding).toBe('plain');
+    return object?.data ?? '';
   }
 
   test('DWIKI-015: list_wikis lists the seeded wiki', async ({ request }) => {
