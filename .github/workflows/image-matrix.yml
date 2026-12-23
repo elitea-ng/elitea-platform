@@ -78,6 +78,18 @@ jobs:
           if [ "$status" -ne 0 ]; then echo "::error::check-cargo-cache-clean.test.mjs exited ${status}"; exit 1; fi
           ran="$(printf '%s\n' "$output" | sed -n 's/^# pass //p')"
           if [ "${ran:-0}" -lt 3 ]; then echo "::error::check-cargo-cache-clean.test.mjs passed ${ran:-none} test(s), expected 3"; exit 1; fi
+      # A default on TARGETARCH replaces the platform the builder passes in: the
+      # published arm64 images held amd64 binaries (#4453).
+      - name: Platform arguments have no default
+        run: |
+          set -euo pipefail
+          node scripts/ci/check-target-platform-args.mjs
+          status=0
+          output="$(node --test --test-reporter=tap scripts/ci/check-target-platform-args.test.mjs 2>&1)" || status=$?
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ]; then echo "::error::check-target-platform-args.test.mjs exited ${status}"; exit 1; fi
+          ran="$(printf '%s\n' "$output" | sed -n 's/^# pass //p')"
+          if [ "${ran:-0}" -lt 3 ]; then echo "::error::check-target-platform-args.test.mjs passed ${ran:-none} test(s), expected 3"; exit 1; fi
 
   # The gate publish.yml and nightly-image-scan.yml both run goes red: driven
   # with synthetic trivy reports, every arm (clean, HIGH, CRITICAL, missing,
