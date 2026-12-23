@@ -186,7 +186,7 @@ describe('nginx/spa.conf', () => {
       // docs build by apps/elitea-docs/scripts/check-dist.mjs). A head may carry a modifier
       // (`= /docs/…`) or be a regex (`~ ^/docs/…`).
       const path = head.replace(/^(?:[=~^*]+\s*)+/, '');
-      const snippet = path.startsWith('/docs/')
+      const snippet = path === '/docs' || path.startsWith('/docs/')
         ? 'docs-security-headers.conf'
         : path === '/app/preview-sandbox.html'
           ? 'preview-sandbox-security-headers.conf'
@@ -194,6 +194,12 @@ describe('nginx/spa.conf', () => {
       expect(body).toContain(`include /etc/nginx/snippets/${snippet};`);
     },
   );
+
+  it.each(['/app', '/docs'])('redirects %s to its slash form, with a relative Location', (prefix) => {
+    const block = blocks.find((entry) => entry.head === `= ${prefix}`);
+    expect(block?.body).toContain('absolute_redirect off;');
+    expect(block?.body).toContain(`return 301 ${prefix}/$is_args$args;`);
+  });
 
   it('sets no add_header at server level that a location would silently drop', () => {
     // The bodies come without comments, so they are cut from the same text: a
