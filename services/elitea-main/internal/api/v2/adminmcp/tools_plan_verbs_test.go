@@ -52,6 +52,22 @@ func (f *fakePlans) Apply(context.Context, plans.ApplyInput) (plans.Plan, error)
 	return plan, f.err
 }
 
+func (f *fakePlans) Confirm(_ context.Context, in plans.ConfirmInput) (plans.Plan, error) {
+	f.record("confirm:" + string(in.Method) + ":" + in.TypedName + ":" + in.Reason.Code)
+	plan := f.plan
+	plan.Confirmation = &plans.Confirmation{Method: in.Method}
+	return plan, f.err
+}
+
+func (f *fakePlans) Decline(context.Context, steprunner.Person, string) (plans.Plan, error) {
+	f.record("decline")
+	plan := f.plan
+	plan.State = plans.StateDiscarded
+	return plan, f.err
+}
+
+func (f *fakePlans) SignalDeclined(context.Context, plans.Plan) { f.record("signal") }
+
 type verbRig struct {
 	*handRig
 	store  *fakePlans

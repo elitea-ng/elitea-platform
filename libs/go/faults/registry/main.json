@@ -1538,6 +1538,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_mcp.request_state_invalid",
+      "sentence": "The answer does not match an open question of this plan, so nothing was confirmed or applied.",
+      "action": "Call apply_plan again without the answer and take the new question to the person.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "admin_mcp.plan_name_mismatch",
       "sentence": "The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.",
       "action": "Type the name as the plan page shows it.",

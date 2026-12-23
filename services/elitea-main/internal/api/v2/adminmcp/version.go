@@ -54,6 +54,10 @@ type requestParams struct {
 	URI             string                     `json:"uri"`
 	ProtocolVersion string                     `json:"protocolVersion"`
 	Arguments       json.RawMessage            `json:"arguments"`
+	// RequestState and InputResponses are the answer to an elicitation
+	// (`2026-07-28` only: an older version has neither).
+	RequestState   string                     `json:"requestState"`
+	InputResponses map[string]json.RawMessage `json:"inputResponses"`
 }
 
 // call is one validated request.
@@ -141,6 +145,7 @@ func parseCall(r *http.Request, message mcpwire.Message) (call, *rejection) {
 		if stated, ok := metaString(c.params.Meta, metaProtocolVersion); !ok || (stated != "" && stated != c.version) {
 			return c, badRequest(codeHeaderMismatch, faults.AdminMcpHeaderMismatch)
 		}
+		c.params.RequestState, c.params.InputResponses = "", nil
 		return c, nil
 	}
 	return c, c.statelessRules(r)

@@ -283,7 +283,7 @@ A person can make 600 reads per hour through one client, the setting *Reads per 
 
 ### Refusals raise a signal
 
-Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one of `scope_missing`, `permission_not_held`, `token_critical_action_refused`, `reason_required`, `reauthentication_required`, `admission_undecidable`, `elevation_active`, `reserved_account`, `credential_refused`, `rate_limited`, `no_administration_access`, `audit_unavailable`, `writes_disabled` or `confirmation_name_mismatch`.
+Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one of `scope_missing`, `permission_not_held`, `token_critical_action_refused`, `reason_required`, `reauthentication_required`, `admission_undecidable`, `elevation_active`, `reserved_account`, `credential_refused`, `rate_limited`, `no_administration_access`, `audit_unavailable`, `writes_disabled`, `confirmation_name_mismatch` or `request_state_invalid`.
 
 ## Plans
 
@@ -312,6 +312,28 @@ The page shows what the server knows, not what the agent says: the steps and the
 The server compares the typed name. A wrong name is refused and raises `access.agent_admin_refused` with the reason `confirmation_name_mismatch`. The confirmation is for the plan you saw, for the client that made it and for its sign-in: if anything in the plan changes, you confirm again. A session under an active [break-glass](/admin/break-glass) elevation can read a plan and cannot confirm or apply one. **Discard the plan** ends it, and a plan you discard while it waits for your decision raises `access.agent_admin_confirmation_declined`.
 
 The audit rows of a console apply carry your reason, the plan, the client that made it and, for a critical plan, that it was applied in the console.
+
+### How the question reaches you
+
+When a plan needs you, `apply_plan` answers in the way the protocol version of the client has. The client shows you the question or the link; nothing it says is taken as your decision.
+
+| The plan | `2026-07-28` | `2025-11-25` | `2025-06-18` |
+| --- | --- | --- | --- |
+| Grants access, or adds an outside endpoint | A request to open the page of the plan | The error `-32042`, which names the page | The console link |
+| Dangerous, with none of the above | A form in the client | The console link | The console link |
+| Critical, or with a step only the console may do | A request to open the page of the plan | The error `-32042`, which names the page | The console link |
+
+A `2026-07-28` client that did not declare that it can show a form, or open a page, gets the console link. The version `2026-07-28` never gets `-32042`.
+
+- **A page.** Accepting the request means only that you agreed to open the page. The plan is applied when the page has recorded your confirmation, or, for a critical plan, by you on the page.
+- **A form.** It shows the server's own summary, how many people and projects the plan reaches, and asks for the name of what the plan changes, a reason code and the reason. The server compares the name and checks the reason. A form never asks for a secret.
+- **Decline** discards the plan. **Cancel** leaves it open. Both raise `access.agent_admin_confirmation_declined`.
+
+<Warning>
+A form is answered by the client and not by Main, so a client that is careless or compromised can answer it without you. That is why a form is used only for a dangerous plan that grants no access and adds no outside endpoint. The answer is in the audit trail with the client. If you see a change you did not make, revoke the client under **Settings › Devices**.
+</Warning>
+
+The answer to a question must come with the state Main gave out. The state belongs to one plan, person, client and access token, is used once and lasts 10 minutes at most. An answer that does not match is refused with `admin_mcp.request_state_invalid` and raises `access.agent_admin_refused`. If the access token of the client was renewed in between, the client asks again.
 
 ### The life of a plan
 

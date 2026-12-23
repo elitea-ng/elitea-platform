@@ -71,6 +71,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin_mcp.read_not_found` | The record this read names does not exist, or you may not see it. | Check the identifier and read a list view to find the right one. | both | no | elitea-main |
 | `admin_mcp.read_rate_limited` | This client made too many administration reads in the last hour, so this read was refused. | Wait the time the answer names, then call the tool again. | both | yes | elitea-main |
 | `admin_mcp.refusal_not_found` | No refused request of yours has that request id, so there is nothing to explain. | Check the request id of the refused call and ask again. | both | no | elitea-main |
+| `admin_mcp.request_state_invalid` | The answer does not match an open question of this plan, so nothing was confirmed or applied. | Call apply_plan again without the answer and take the new question to the person. | both | no | elitea-main |
 | `admin_mcp.reserved_account` | The reserved break-glass account cannot be used by an agent. | Sign in with your own administrator account. | both | no | elitea-main |
 | `admin_mcp.resource_unknown` | There is no administration resource with this address for this client. | List the resources again and use an address from the list. | both | no | elitea-main |
 | `admin_mcp.session_ended` | The sign-in of this client has ended, was revoked, or its client is switched off. | Connect the client again and sign in. | both | no | elitea-main |

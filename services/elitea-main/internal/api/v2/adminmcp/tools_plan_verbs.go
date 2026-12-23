@@ -9,14 +9,7 @@ package adminmcp
 // admission function, counted and audited, and each audit row carries the plan
 // id. Every result carries the plan's console URL.
 //
-// apply_plan branches the same way every time (section 5, "Confirmation"):
-//
-//  1. a token without the write scope of a step's area: 403 insufficient_scope,
-//     naming the scopes;
-//  2. level none: apply, through plans.Service.Apply;
-//  3. every other level, and every `console_only` plan: the console link, until
-//     the plan page and the elicitation land (M1.2, M1.3). The answer names the
-//     level and carries the link; nothing is applied.
+// apply_plan is in apply.go, with the branches that reach the person.
 //
 // Plan tools are listed only while writes are on, and each refuses its call
 // when they are off.
@@ -53,12 +46,18 @@ type PlanStore interface {
 	Show(ctx context.Context, person steprunner.Person, id string) (plans.Plan, error)
 	Discard(ctx context.Context, person steprunner.Person, id string) (plans.Plan, error)
 	Apply(ctx context.Context, in plans.ApplyInput) (plans.Plan, error)
+	Confirm(ctx context.Context, in plans.ConfirmInput) (plans.Plan, error)
+	Decline(ctx context.Context, person steprunner.Person, id string) (plans.Plan, error)
+	SignalDeclined(ctx context.Context, plan plans.Plan)
 }
 
 // PlanDeps are what the verbs use.
 type PlanDeps struct {
 	Runner *steprunner.Runner
 	Plans  PlanStore
+	// Elicitations holds the state of the elicitations of 2026-07-28. Nil answers
+	// the console link instead: nothing is asked that could not be held to a row.
+	Elicitations ElicitationStore
 	// Writes answers whether the deployment's writes are on now.
 	Writes func(ctx context.Context) bool
 }
@@ -191,73 +190,6 @@ func writesOff() error {
 		Code: string(faults.AdminMcpWritesDisabled), Message: faults.AdminMcpWritesDisabled.Sentence(),
 		Reason: steprunner.ReasonWritesDisabled, Status: http.StatusForbidden,
 	}
-}
-
-// applyPlan is apply_plan: the gate (one audited step: the scope of each step's
-// area, then the level), and for a plan that needs nothing, the apply.
-func (d PlanDeps) applyPlan(ctx context.Context, user auth.User, arguments json.RawMessage) (any, error) {
-	person, err := steprunner.PersonOf(user)
-	if err != nil {
-		return nil, err
-	}
-	id, valid := planArguments(arguments)
-	gate := steprunner.Step{
-		Tool: ToolApplyPlan, View: "plan", Route: nativeauth.AdminMCPPath, Method: http.MethodPost, Plan: true,
-		Entries:   []adminaccess.Action{{Method: http.MethodPost, Pattern: nativeauth.AdminMCPPath}},
-		Arguments: arguments,
-	}
-	if !valid {
-		return d.Runner.Run(ctx, person, gate, func(context.Context, steprunner.Facts) (steprunner.Outcome, error) {
-			return steprunner.Outcome{}, &ArgumentError{}
-		})
-	}
-	gate.Ref = &steprunner.PlanRef{ID: id, Op: steprunner.OpApply}
-	var proceed bool
-	answer, err := d.Runner.Run(ctx, person, gate, func(ctx context.Context, facts steprunner.Facts) (steprunner.Outcome, error) {
-		if !d.writes(ctx) {
-			return steprunner.Outcome{}, writesOff()
-		}
-		plan, err := d.Plans.Show(ctx, person, id)
-		if err != nil {
-			return steprunner.Outcome{}, planFailureOf(err)
-		}
-		// Branch 1: the write scope of every step's area.
-		if missing := missingWriteScopes(facts.User.CredentialScopes, plan); len(missing) > 0 {
-			return steprunner.Outcome{}, &steprunner.Refused{
-				Code: string(faults.AdminScopeMissing), Message: faults.AdminScopeMissing.Sentence() + " " + joinScopes(missing),
-				Reason: steprunner.ReasonOf(string(faults.AdminScopeMissing)), Status: http.StatusForbidden, Scopes: missing,
-			}
-		}
-		switch {
-		case plan.State == plans.StateApplied:
-			return steprunner.Outcome{Value: viewOf(plan, ""), Count: 1}, nil
-		case plan.State == plans.StateExpired:
-			// Before the open check: an expired plan is not open, and a plan whose
-			// state moved since it was made is shown as expired, so the stale
-			// answer must come first or it is never given.
-			return steprunner.Outcome{}, planFailureOf(plans.ErrStale)
-		case !plan.State.Open():
-			return steprunner.Outcome{}, planFailureOf(plans.ErrTerminal)
-		case plan.Level != plans.LevelNone || plan.ConsoleOnly:
-			// Branches 3 to 7: the console link, for now.
-			return steprunner.Outcome{Value: viewOf(plan, string(faults.AdminMcpPlanConfirmationRequired)), Count: 1}, nil
-		}
-		proceed = true
-		return steprunner.Outcome{Count: 1}, nil
-	})
-	if err != nil || !proceed {
-		return answer, err
-	}
-	plan, err := d.Plans.Apply(ctx, plans.ApplyInput{Person: person, PlanID: id})
-	if err != nil {
-		return nil, planFailureOf(err)
-	}
-	if plan.State != plans.StateApplied {
-		// The apply ended early: the plan says where, and the answer is an error
-		// the model reads, with the plan.
-		return nil, endedFailure(plan)
-	}
-	return viewOf(plan, ""), nil
 }
 
 // missingWriteScopes lists the write scopes of the areas of a plan's steps that

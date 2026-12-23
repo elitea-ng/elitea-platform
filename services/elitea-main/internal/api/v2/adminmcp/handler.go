@@ -37,6 +37,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/elicitation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/reads"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -170,6 +171,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := auth.ContextWithAuthenticatedUser(r.Context(), user, auth.AuthenticationSourceToken)
+	// Its digest stays: the state of an elicitation belongs to one access token.
+	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	ctx = contextWithElicited(ctx, elicited{accessToken: elicitation.AccessTokenRef(strings.TrimSpace(token))})
 	r = r.WithContext(apimw.ContinueClientTrace(ctx))
 	// The token stops here: no tool can read or forward it.
 	r.Header = r.Header.Clone()
@@ -487,7 +491,10 @@ func (h *Handler) callTool(w http.ResponseWriter, r *http.Request, user auth.Use
 		})
 		return
 	}
-	content, err := tool.Run(r.Context(), user, c.params.Arguments)
+	request := elicitedRequest(r.Context())
+	request.version, request.capabilities = c.version, c.capabilities
+	request.state, request.responses = c.params.RequestState, c.params.InputResponses
+	content, err := tool.Run(contextWithElicited(r.Context(), request), user, c.params.Arguments)
 	var refused *steprunner.Refused
 	if errors.As(err, &refused) && refused.Code == string(faults.AdminScopeMissing) && len(refused.Scopes) > 0 {
 		// A plan tool found that the token lacks the write scope of a step's

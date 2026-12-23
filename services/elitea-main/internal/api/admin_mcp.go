@@ -14,6 +14,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/elicitation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/reads"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
@@ -139,7 +140,9 @@ func mountAdminMCP(
 			panic(err) // the dependencies are those of this function
 		}
 		budgetDeps.Plans = planStore
-		verbTools = append(adminmcp.PlanVerbTools(adminmcp.PlanDeps{Runner: runner, Plans: planStore, Writes: writes}),
+		verbTools = append(adminmcp.PlanVerbTools(adminmcp.PlanDeps{
+			Runner: runner, Plans: planStore, Writes: writes, Elicitations: elicitation.Store{Pool: cfg.Pool},
+		}),
 			adminmcp.BudgetTools(budgetDeps)...)
 	}
 	tools, err := adminmcp.NewTools(append(append(adminmcp.HandTools(adminmcp.HandDeps{

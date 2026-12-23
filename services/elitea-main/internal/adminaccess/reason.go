@@ -20,6 +20,8 @@ package adminaccess
 import (
 	"net/http"
 	"slices"
+	"strings"
+	"unicode"
 )
 
 // The headers of the reason.
@@ -111,6 +113,29 @@ func ActionReasonCodes() []string { return slices.Clone(actionReasonCodes) }
 
 // KnownActionReasonCode reports whether code is one of ActionReasonCodes.
 func KnownActionReasonCode(code string) bool { return slices.Contains(actionReasonCodes, code) }
+
+// CheckedReason is the reason as it was given, trimmed, or the problem that makes
+// it unacceptable: an unknown code, a control character, or `other` with no text.
+// No reason at all is no problem here; ReasonGate asks for one.
+func CheckedReason(code, text string) ReasonInput {
+	reason := ReasonInput{Code: strings.TrimSpace(code), Text: strings.TrimSpace(text)}
+	switch {
+	case reason.Code != "" && !KnownActionReasonCode(reason.Code):
+		return ReasonInput{Problem: "reason_code is not a known reason code; use one of " + strings.Join(ActionReasonCodes(), ", ")}
+	case strings.IndexFunc(reason.Text, forbiddenInReason) >= 0:
+		return ReasonInput{Problem: "the reason holds a control character"}
+	case len(reason.Text) > MaxReasonBodyBytes:
+		return ReasonInput{Problem: "the reason is too long"}
+	case reason.Code == ReasonOther && reason.Text == "":
+		return ReasonInput{Problem: "a reason with the code other needs a reason text"}
+	}
+	return reason
+}
+
+// forbiddenInReason is a control character other than tab and line breaks.
+func forbiddenInReason(r rune) bool {
+	return unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r'
+}
 
 // ReasonRequired reports whether any of entries asks for a reason. The check
 // calls it on the entries a request selects: when the request alone cannot

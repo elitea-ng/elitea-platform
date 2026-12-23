@@ -80,6 +80,8 @@ const (
 	AdminMcpReadRateLimited Code = "admin_mcp.read_rate_limited"
 	// No refused request of yours has that request id, so there is nothing to explain.
 	AdminMcpRefusalNotFound Code = "admin_mcp.refusal_not_found"
+	// The answer does not match an open question of this plan, so nothing was confirmed or applied.
+	AdminMcpRequestStateInvalid Code = "admin_mcp.request_state_invalid"
 	// The reserved break-glass account cannot be used by an agent.
 	AdminMcpReservedAccount Code = "admin_mcp.reserved_account"
 	// There is no administration resource with this address for this client.

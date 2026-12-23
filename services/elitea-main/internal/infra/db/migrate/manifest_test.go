@@ -1942,7 +1942,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 415: shared/0415_admin_plan_confirmations.sql, the confirmation of a plan
 	// by its person (ADR-0064, issue 3821): admin_plan_confirmations, and the
 	// target and reach columns of admin_plan_payloads. No permission.
-	require.EqualValues(t, 415, Head(shared))
+	//
+	// 416: shared/0416_admin_elicitation_states.sql, the state of an elicitation
+	// of the administration MCP endpoint (ADR-0064, issue 3823):
+	// elitea_auth.admin_elicitation_states. No permission.
+	require.EqualValues(t, 416, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
