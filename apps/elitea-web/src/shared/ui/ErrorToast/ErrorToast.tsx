@@ -30,15 +30,15 @@ const ANCHOR = { vertical: 'top', horizontal: 'center' } as const;
 interface Shown {
   readonly message: string | undefined;
   readonly supportRef: string | undefined;
-  /** The trace id beside the reference, when the failed request was traced (ADR-0058 E8.20). */
+  /** The trace id under the reference, when the failed request was traced (ADR-0058 E8.20). */
   readonly traceId: string | undefined;
 }
 
-/** The trace id line beside the reference. */
+/** The trace id line under the reference. */
 function TraceIdLine({ traceId }: { readonly traceId: string | undefined }): ReactNode {
   if (traceId === undefined) return null;
   return (
-    <Typography variant="bodySmall" data-testid="error-toast-trace-id">
+    <Typography variant="bodySmall" component="div" data-testid="error-toast-trace-id">
       {t('shared.errorToast.traceId', 'Trace ID: {{id}}', { id: traceId })}
     </Typography>
   );
@@ -47,8 +47,8 @@ function TraceIdLine({ traceId }: { readonly traceId: string | undefined }): Rea
 /**
  * The error toast of a page (this app has no global toast host): the message,
  * and the support reference of the request that failed with it, with a Copy
- * action (ADR-0058 E8.13a, issue 2449), and beside it the request's trace id
- * when the error body carried one (E8.20, issue 2692).
+ * action (ADR-0058 E8.13a, issue 2449), and under it the request's trace id
+ * when the error body carried one (E8.20, issue 2692). Copy takes both.
  *
  * The callers hand over a message string, not the failure, so the reference
  * is the last failed request's, taken when the message appears and only when
@@ -90,13 +90,17 @@ export function ErrorToast({ message, onClose, autoHideDuration = 6000, testId, 
             data-testid="error-toast-support-ref"
             sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}
           >
-            <Typography variant="bodySmall">
-              {t('shared.errorToast.supportRef', 'Support ref: {{ref}}', { ref: supportRef })}
-            </Typography>
-            <TraceIdLine traceId={traceId} />
+            {/* One id per line: side by side, the long trace id squeezed the reference into three lines. */}
+            <Box>
+              <Typography variant="bodySmall" component="div">
+                {t('shared.errorToast.supportRef', 'Support ref: {{ref}}', { ref: supportRef })}
+              </Typography>
+              <TraceIdLine traceId={traceId} />
+            </Box>
             <Button
               size="small"
               color="inherit"
+              sx={{ flexShrink: 0 }}
               onClick={() => {
                 void handleCopy(traceId === undefined ? supportRef : `${supportRef}\nTrace ID: ${traceId}`);
               }}

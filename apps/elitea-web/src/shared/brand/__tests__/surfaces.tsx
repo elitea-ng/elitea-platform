@@ -125,6 +125,11 @@ const OVERRIDE_SURFACES: Record<string, () => React.ReactElement> = {
         elitea alarm
       </Button>
       <Button variant="text">text</Button>
+      <Button color="inherit">text inherit</Button>
+      <Button variant="outlined">outlined</Button>
+      <Button variant="outlined" color="error">
+        outlined error
+      </Button>
       <Button variant="icon">icon</Button>
       <Button variant="neutral">neutral</Button>
       <Button variant="positive">positive</Button>

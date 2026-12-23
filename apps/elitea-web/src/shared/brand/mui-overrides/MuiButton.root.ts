@@ -10,8 +10,8 @@ import { typeScale } from '../typeScale';
  * applies underneath `MuiButton.ts`'s `variants` — `text-transform:
  * uppercase`, a 4px radius, `0.875rem/500` Roboto, `6px 16px` padding — so
  * those variants were only ever repainting the colours of a differently
- * shaped button. `variant="outlined"` (21 call sites) got no brand styling
- * at all, since `variants` has no `outlined` entry to repaint it.
+ * shaped button. `variant="outlined"` got no brand styling
+ * at all; its colours are now in `MuiButton.builtIn.ts`.
  *
  * `height`/`gap` come from the baseline's `baseVariantStyle`
  * (`BaseBtn.jsx:199-238`), which it spreads into ten of its fourteen
