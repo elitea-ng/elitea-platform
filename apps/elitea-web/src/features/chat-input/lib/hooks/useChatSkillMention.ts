@@ -50,7 +50,7 @@ import { untrustedSkillIds } from './useSkillPickerTrust';
 import type { ProjectSkillEntry, ProjectSkillList } from './useProjectSkillList';
 import type { MentionableItem, MentionRange } from '../utils/instructionsMention.utils';
 import type { ChatInputHandle } from '../chatInputHandle';
-import type { VersionId } from '@elitea/client-core/ids';
+import { hasId, wireId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * A skill attached to the active agent participant's version, as surfaced to
@@ -87,10 +87,8 @@ interface CommittedSkillMention {
  * non-finite input) preserves that falsy-check semantics through the
  * `??`/`!== undefined` checks below.
  */
-function toVersionIdNumber(value: string | number | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  const parsed = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(parsed) && parsed !== 0 ? parsed : undefined;
+function toVersionId(value: VersionId | undefined): VersionId | undefined {
+  return hasId(value) ? value : undefined;
 }
 
 /** A skill's description and argument hint (client contract 1.134), each only when it has one. */
@@ -264,11 +262,11 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
   const canUseProjectSkills = canUseSkills(activeParticipant);
   // entitySettings.versionId is not always populated (e.g. the agent editor's
   // test chat), so fall back to the caller-supplied fallbackAppVersionId.
-  const appVersionId = toVersionIdNumber(activeParticipant?.entitySettings?.versionId) ?? toVersionIdNumber(fallbackAppVersionId);
+  const appVersionId = toVersionId(activeParticipant?.entitySettings?.versionId) ?? toVersionId(fallbackAppVersionId);
   const participantProjectId = activeParticipant?.entityMeta?.projectId ?? projectId;
   const skillsEnabled = isAgent && participantProjectId !== undefined && appVersionId !== undefined;
 
-  const applicationSkillsQuery = useListApplicationSkills(participantProjectId ?? '', appVersionId ?? 0, { query: { enabled: skillsEnabled } });
+  const applicationSkillsQuery = useListApplicationSkills(participantProjectId ?? '', wireId(appVersionId) ?? 0, { query: { enabled: skillsEnabled } });
 
   // The project's skills are read when an agent's composer mounts, so a typed
   // or pasted `~Name` resolves without the menu ever opening. They belong to

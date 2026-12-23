@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { compareIds, hasId, idKey, sameId, wireId, wireIdOrNone } from './ids';
+import { hasId, sameId, wireId, wireIdOrNone } from './ids';
 
 test('sameId treats a number and its text as one id', () => {
   assert.equal(sameId(7, '7'), true);
@@ -15,23 +15,22 @@ test('sameId is false when an id is missing', () => {
   assert.equal(sameId('', ''), false);
 });
 
-test('hasId reads missing, empty text and the old "none" 0 as not set, and nothing else', () => {
+test('sameId keeps the local negative id of an unsaved version and 0 equal to itself', () => {
+  assert.equal(sameId(-1, -1), true);
+  assert.equal(sameId(0, 0), true);
+  assert.equal(sameId(-1, -2), false);
+});
+
+test('hasId reads missing, empty text, 0, NaN and a negative number as not set', () => {
   assert.equal(hasId(0), false);
-  assert.equal(hasId('0'), true);
-  assert.equal(hasId(-1), true);
-  assert.equal(hasId('3f2c9e0a-0000-4000-8000-000000000000'), true);
+  assert.equal(hasId(-1), false);
+  assert.equal(hasId(Number.NaN), false);
   assert.equal(hasId(''), false);
   assert.equal(hasId(undefined), false);
-});
-
-test('idKey gives the same key before and after the switch', () => {
-  assert.equal(idKey(12), '12');
-  assert.equal(idKey('12'), '12');
-});
-
-test('compareIds orders as text, so 10 comes before 9', () => {
-  assert.deepEqual(['9', 10, 2].sort(compareIds), [10, 2, '9']);
-  assert.equal(compareIds('a', 'a'), 0);
+  assert.equal(hasId(null), false);
+  assert.equal(hasId(7), true);
+  assert.equal(hasId('0'), true);
+  assert.equal(hasId('3f2c9e0a-0000-4000-8000-000000000000'), true);
 });
 
 test('wireId turns the text of a number into the number and leaves the rest', () => {

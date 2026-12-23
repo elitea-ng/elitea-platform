@@ -1,7 +1,5 @@
 export {
-  compareIds,
   hasId,
-  idKey,
   sameId,
   wireId,
   wireIdOrNone,

@@ -179,7 +179,7 @@ async function performAssociation({ queryClient, projectId, applicationId, versi
 
   // A write is never retried: a refused attach (400) went out four times.
   await queryClient.query({
-    ...getUpdateApplicationRelationQueryOptions(projectId, wireId(selectedApplication.id), Number(candidateVersion.id), {
+    ...getUpdateApplicationRelationQueryOptions(projectId, wireId(selectedApplication.id), wireId(candidateVersion.id), {
       application_id: applicationId,
       version_id: versionId,
       has_relation: true,

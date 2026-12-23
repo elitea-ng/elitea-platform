@@ -73,7 +73,7 @@ export function useProposalDecisions(projectId: string) {
   const invalidate = useCallback(() => queryClient.invalidateQueries({ queryKey: proposalsKey(projectId) }), [queryClient, projectId]);
   const create = useMutation<CreatedAgent, Error, CreateVariables>({
     mutationFn: async ({ proposal, review, seeds, existingApplicationId }) => {
-      const applicationId = existingApplicationId ?? Number((await createProposedAgent(projectId, createRequestOf(review))).id);
+      const applicationId = existingApplicationId ?? (await createProposedAgent(projectId, createRequestOf(review))).id;
       try {
         const marked = await markProposalCreated(projectId, proposal.id, applicationId, seeds);
         return { applicationId, memorySeeded: marked.memory_seeded };

@@ -3,8 +3,9 @@
 // A client never looks inside one of these ids. It does not parse it, count with
 // it, compare it with zero or sort by it. Today the server sends numbers; later
 // it sends text. One type per object accepts both, so the same code works before
-// and after the switch. Where two ids are compared or used as a key, use
-// `sameId`, `idKey` and `compareIds`; they give the same answer for 7 and "7".
+// and after the switch. Where two ids are compared, use `sameId`; it gives the
+// same answer for 7 and "7". Message item ids and the index of a memory seed are
+// plain counters, not ids of these objects, so they may still be sorted.
 
 export type ProjectId = string | number;
 export type ChatId = string | number;
@@ -18,30 +19,23 @@ export type EntityId = AgentId | SkillId | TeamId;
 
 type AnyId = string | number;
 
-/** idKey is the text form of an id: for map keys, query keys and routes. */
-export function idKey(id: AnyId): string {
-  return String(id);
+/**
+ * hasId is true for an id that is set. Missing, empty text, 0 (which older code
+ * used for "none"), NaN and a negative number are not set; any other text is.
+ */
+export function hasId(id: AnyId | null | undefined): id is AnyId {
+  if (typeof id === 'number') return Number.isFinite(id) && id > 0;
+  return typeof id === 'string' && id !== '';
 }
 
 /**
- * hasId is true for an id that is set. Missing, empty text and the number 0,
- * which older code used for "none", are not set. It reads nothing else.
+ * sameId compares two ids by their text form, so 7 and "7" are the same. A
+ * missing id or empty text is the same as nothing. It does not read the value,
+ * so the local negative ids of unsaved versions compare as before.
  */
-export function hasId(id: AnyId | null | undefined): id is AnyId {
-  return id !== null && id !== undefined && id !== '' && id !== 0;
-}
-
-/** sameId compares two ids by their text form, so 7 and "7" are the same. */
 export function sameId(a: AnyId | null | undefined, b: AnyId | null | undefined): boolean {
-  return hasId(a) && hasId(b) && String(a) === String(b);
-}
-
-/** compareIds orders two ids as text. Use it only to break a tie after a date. */
-export function compareIds(a: AnyId, b: AnyId): number {
-  const left = String(a);
-  const right = String(b);
-  if (left === right) return 0;
-  return left < right ? -1 : 1;
+  if (a === null || a === undefined || a === '' || b === null || b === undefined || b === '') return false;
+  return String(a) === String(b);
 }
 
 /**

@@ -107,8 +107,19 @@ describe('useAssistantContext', () => {
     });
   });
 
-  it('omits the project id when it does not resolve to a finite number', async () => {
-    const { result } = renderHook(() => useAssistantContext({ id: 'not-a-number' }), {
+  it('sends a GUID project id as it is, and digit text as a number', async () => {
+    const guid = '3f2c9e0a-1b2c-4d3e-8f4a-5b6c7d8e9f01';
+    const withGuid = renderHook(() => useAssistantContext({ id: guid }), { wrapper: wrapperAt('/agents') });
+    const withText = renderHook(() => useAssistantContext({ id: '7' }), { wrapper: wrapperAt('/agents') });
+
+    await waitFor(() => {
+      expect(withGuid.result.current.project_id).toBe(guid);
+    });
+    expect(withText.result.current.project_id).toBe(7);
+  });
+
+  it('omits the project id when it is not set', async () => {
+    const { result } = renderHook(() => useAssistantContext({ id: '' }), {
       wrapper: wrapperAt('/agents'),
     });
 

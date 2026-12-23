@@ -111,7 +111,7 @@ async function validateSubApplicationIfPresent(
   const appId = subApplication?.settings?.application_id;
   const verId = subApplication?.settings?.application_version_id;
   if (appId === undefined || verId === undefined) return;
-  await validateOne(projectId, Number(appId), Number(verId));
+  await validateOne(projectId, wireId(appId), wireId(verId));
 }
 
 /** Split out of `doValidateVersion` purely to keep its cyclomatic complexity under the oxlint budget (12). */
