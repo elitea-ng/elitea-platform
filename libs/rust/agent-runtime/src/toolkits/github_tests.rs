@@ -2463,9 +2463,118 @@ async fn provider_tool_schemas_do_not_emit_an_unportable_integer_ceiling() {
     }
 }
 
+#[tokio::test]
+async fn a_calls_repo_name_reaches_the_listing_and_file_reads() {
+    let client = Arc::new(FixtureGitHubApi::default());
+    insert_file(&client, "notes.txt", "alpha\nbeta\n".to_owned());
+    let selected = [
+        "list_branches_in_repo",
+        "get_issues",
+        "list_open_pull_requests",
+        "grep_file",
+        "read_multiple_files",
+    ]
+    .map(ToOwned::to_owned)
+    .to_vec();
+    let toolset = test_build_with_api(
+        "team-github",
+        "EliteaAI/elitea-platform",
+        &selected,
+        &policy(&[]),
+        &(client.clone() as Arc<dyn GitHubApi>),
+    )
+    .expect("native GitHub toolset");
+    let readonly: Arc<dyn ReadonlyContext> = context();
+    let tools = toolset.tools(readonly).await.expect("GitHub tools");
+    assert_eq!(tools.len(), 5);
+    for tool in &tools {
+        let schema = tool.parameters_schema().expect("schema");
+        assert_eq!(
+            schema["properties"]["repo_name"]["type"],
+            json!(["string", "null"]),
+            "{}",
+            tool.name()
+        );
+    }
+    let run = |name: &'static str, arguments: Value| {
+        let tool = tools
+            .iter()
+            .find(|tool| tool.name() == name)
+            .expect("selected tool")
+            .clone();
+        async move { tool.execute(context(), arguments).await }
+    };
+    run(
+        "list_branches_in_repo",
+        json!({"max_count": 5, "repo_name": "EliteaAI/other"}),
+    )
+    .await
+    .expect("branches");
+    run("list_branches_in_repo", json!({"repo_name": null}))
+        .await
+        .expect("branches of the toolkit's repository");
+    run("get_issues", json!({"repo_name": "EliteaAI/other"}))
+        .await
+        .expect("issues");
+    run("get_issues", json!({})).await.expect("issues");
+    run(
+        "list_open_pull_requests",
+        json!({"repo_name": "EliteaAI/other"}),
+    )
+    .await
+    .expect("pull requests");
+    run(
+        "grep_file",
+        json!({"file_path": "notes.txt", "pattern": "beta", "repo_name": "EliteaAI/other"}),
+    )
+    .await
+    .expect("grep");
+    run(
+        "read_multiple_files",
+        json!({"file_paths": ["notes.txt"], "repo_name": "EliteaAI/other"}),
+    )
+    .await
+    .expect("read many");
+    assert_eq!(
+        client
+            .branch_repositories
+            .lock()
+            .expect("branch repository fixture lock")
+            .as_slice(),
+        &[Some("EliteaAI/other".to_owned()), None]
+    );
+    assert_eq!(
+        client
+            .issue_calls
+            .lock()
+            .expect("issue calls fixture lock")
+            .as_slice(),
+        &["list:EliteaAI/other".to_owned(), "list".to_owned()]
+    );
+    assert_eq!(
+        client
+            .pull_request_calls
+            .lock()
+            .expect("pull-request calls fixture lock")
+            .as_slice(),
+        &["list:100:EliteaAI/other".to_owned()]
+    );
+    let files = client.file_calls.lock().expect("file call fixture lock");
+    assert_eq!(files.len(), 2);
+    assert!(
+        files
+            .iter()
+            .all(|(_, _, repository)| repository.as_deref() == Some("EliteaAI/other"))
+    );
+    drop(files);
+    // A name that is not owner/repo is refused before anything is read.
+    assert!(run("get_issues", json!({"repo_name": 7})).await.is_err());
+}
+
 #[derive(Default)]
 struct FixtureGitHubApi {
     branch_limits: Mutex<Vec<usize>>,
+    branch_repositories: Mutex<Vec<Option<String>>>,
     files: Mutex<BTreeMap<String, String>>,
     file_calls: Mutex<Vec<FileCall>>,
     file_list_calls: Mutex<Vec<FileListCall>>,
@@ -2488,11 +2597,19 @@ impl GitHubApi for FixtureGitHubApi {
         Ok(json!({"login": "octocat", "id": 1}))
     }
 
-    async fn list_branches(&self, max_count: usize) -> Result<Value, GitHubClientError> {
+    async fn list_branches(
+        &self,
+        max_count: usize,
+        repository: Option<&str>,
+    ) -> Result<Value, GitHubClientError> {
         self.branch_limits
             .lock()
             .expect("branch limit fixture lock")
             .push(max_count);
+        self.branch_repositories
+            .lock()
+            .expect("branch repository fixture lock")
+            .push(repository.map(ToOwned::to_owned));
         Ok(json!([{"name": "main", "protected": true}]))
     }
 
@@ -2531,11 +2648,11 @@ impl GitHubApi for FixtureGitHubApi {
         Ok(json!(["src/lib.rs", "src/nested/mod.rs"]))
     }
 
-    async fn list_open_issues(&self) -> Result<Value, GitHubClientError> {
+    async fn list_open_issues(&self, repository: Option<&str>) -> Result<Value, GitHubClientError> {
         self.issue_calls
             .lock()
             .expect("issue calls fixture lock")
-            .push("list".to_owned());
+            .push(repository.map_or_else(|| "list".to_owned(), |name| format!("list:{name}")));
         Ok(json!([]))
     }
 
@@ -2570,11 +2687,18 @@ impl GitHubApi for FixtureGitHubApi {
         Ok(json!([]))
     }
 
-    async fn list_open_pull_requests(&self, max_count: usize) -> Result<Value, GitHubClientError> {
+    async fn list_open_pull_requests(
+        &self,
+        max_count: usize,
+        repository: Option<&str>,
+    ) -> Result<Value, GitHubClientError> {
         self.pull_request_calls
             .lock()
             .expect("pull-request calls fixture lock")
-            .push(format!("list:{max_count}"));
+            .push(match repository {
+                Some(name) => format!("list:{max_count}:{name}"),
+                None => format!("list:{max_count}"),
+            });
         Ok(json!([]))
     }
 

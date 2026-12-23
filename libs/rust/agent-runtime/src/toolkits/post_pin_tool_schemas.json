@@ -682,6 +682,222 @@
     "type": "object"
    }
   },
+  "github": {
+   "get_issues": {
+    "properties": {
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "title": "NoInput",
+    "type": "object"
+   },
+   "grep_file": {
+    "properties": {
+     "branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Git branch to search in. Default: current active branch.",
+      "title": "Branch"
+     },
+     "context_lines": {
+      "default": 2,
+      "description": "Lines of context to show before/after each match (default: 2). Like grep -C.",
+      "minimum": 0,
+      "title": "Context Lines",
+      "type": "integer"
+     },
+     "file_path": {
+      "description": "Path to the specific FILE to search within. Example: 'src/main.py', 'README.md'. Must be a file path, not a directory. Use list_files_in_main_branch to find file paths first.",
+      "title": "File Path",
+      "type": "string"
+     },
+     "is_regex": {
+      "default": true,
+      "description": "Treat pattern as regular expression (default: True). Set False for exact literal matching.",
+      "title": "Is Regex",
+      "type": "boolean"
+     },
+     "pattern": {
+      "description": "Text or regex pattern to find in the file's content. Examples: 'def main', 'TODO', 'class.*Controller', 'import re'. Works like grep/ripgrep.",
+      "title": "Pattern",
+      "type": "string"
+     },
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "required": [
+     "file_path",
+     "pattern"
+    ],
+    "title": "GrepFileInput",
+    "type": "object"
+   },
+   "list_branches_in_repo": {
+    "properties": {
+     "max_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 100,
+      "description": "Maximum number of branches to return (default: 100, max: 100)",
+      "title": "Max Count"
+     },
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "title": "ListBranchesInput",
+    "type": "object"
+   },
+   "list_open_pull_requests": {
+    "properties": {
+     "max_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 100,
+      "description": "Maximum number of pull requests to return (default: 100, max: 100)",
+      "title": "Max Count"
+     },
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "title": "ListPullRequestsInput",
+    "type": "object"
+   },
+   "read_multiple_files": {
+    "properties": {
+     "branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Branch name. If None, uses active branch.",
+      "title": "Branch"
+     },
+     "file_paths": {
+      "description": "List of file paths to read",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "title": "File Paths",
+      "type": "array"
+     },
+     "limit": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Number of lines to read from offset for all files",
+      "title": "Limit"
+     },
+     "offset": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Starting line number for all files (1-indexed)",
+      "title": "Offset"
+     },
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "required": [
+     "file_paths"
+    ],
+    "title": "ReadMultipleFilesInput",
+    "type": "object"
+   }
+  },
   "gitlab": {
    "get_issues": {
     "properties": {
