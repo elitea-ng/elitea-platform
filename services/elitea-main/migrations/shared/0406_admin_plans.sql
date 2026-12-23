@@ -1,4 +1,4 @@
--- 0411_admin_plans.sql — the plan store of agentic administration (ADR-0064
+-- 0406_admin_plans.sql — the plan store of agentic administration (ADR-0064
 -- section 5 "Plan, then apply" and "Plan retention", section 11 "Partial
 -- applies", "Rate limits" and "Upgrade and rollback"; story M1.1, issue 3820).
 --
@@ -180,19 +180,19 @@ CREATE TABLE IF NOT EXISTS elitea_auth.admin_plan_receipts (
 DO $$
 BEGIN
 IF to_regclass('centry.audit_events') IS NULL THEN
-    RAISE NOTICE '0411: centry.audit_events absent, no plan_id index';
+    RAISE NOTICE '0406: centry.audit_events absent, no plan_id index';
     RETURN;
 END IF;
 IF NOT EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'centry' AND table_name = 'audit_events' AND column_name = 'plan_id') THEN
-    RAISE NOTICE '0411: centry.audit_events has no plan_id column, no index';
+    RAISE NOTICE '0406: centry.audit_events has no plan_id column, no index';
     RETURN;
 END IF;
 IF to_regclass('centry.audit_events_plan_id_idx') IS NOT NULL THEN
     RETURN;
 END IF;
 IF pg_total_relation_size('centry.audit_events') > 268435456 THEN
-    RAISE WARNING '0411: centry.audit_events is large; the plan_id index is not built here. Build it with CREATE INDEX CONCURRENTLY IF NOT EXISTS audit_events_plan_id_idx ON centry.audit_events (plan_id) WHERE plan_id IS NOT NULL; plan records are not deleted until it exists';
+    RAISE WARNING '0406: centry.audit_events is large; the plan_id index is not built here. Build it with CREATE INDEX CONCURRENTLY IF NOT EXISTS audit_events_plan_id_idx ON centry.audit_events (plan_id) WHERE plan_id IS NOT NULL; plan records are not deleted until it exists';
     RETURN;
 END IF;
 PERFORM set_config('lock_timeout', '10s', true);

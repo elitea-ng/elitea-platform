@@ -2,7 +2,7 @@ package auditretention
 
 // The sweep of plan records against a real PostgreSQL (ADR-0064 section 5,
 // "Plan retention"; issue 3820, V9). The plan tables are elitea-main's shared
-// migration 0411 and the legal hold table is shared 0195, both read from their
+// migration 0406 and the legal hold table is shared 0195, both read from their
 // files, so a change of either that breaks the sweep fails here.
 
 import (
@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	planMigrationPath = "../../../elitea-main/migrations/shared/0411_admin_plans.sql"
+	planMigrationPath = "../../../elitea-main/migrations/shared/0406_admin_plans.sql"
 	holdMigrationPath = "../../../elitea-main/migrations/shared/0195_retention_policy.sql"
 )
 
