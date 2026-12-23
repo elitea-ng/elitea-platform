@@ -232,8 +232,6 @@ func (h *Handler) loadBound(w http.ResponseWriter, r *http.Request, handle strin
 	return authorization, true
 }
 
-// refuseMCPSignIn answers the browser of an MCP client's sign-in on a server
-// that composes no consent for its resource.
 // refuseRedirect answers a return address that no registered URI matches. A
 // `localhost` address that this client may not use gets its own code; every
 // other refusal is "not registered".
@@ -253,6 +251,8 @@ func localhostRedirect(redirectURI string) bool {
 	return err == nil && parsed.Scheme == "http" && parsed.Hostname() == "localhost"
 }
 
+// refuseMCPSignIn answers the browser of an MCP client's sign-in on a server
+// that composes no consent for its resource.
 func (h *Handler) refuseMCPSignIn(w http.ResponseWriter, r *http.Request) {
 	code := faults.NativeAuthMcpSignInUnavailable
 	slog.WarnContext(r.Context(), "native authorization refused: no consent is composed for an MCP client", "code", string(code))
