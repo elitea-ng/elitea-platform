@@ -143,10 +143,14 @@ UPDATE `+listingVersionsTable+` AS v SET `+VersionNumberColumn+` = v.version_id
 	}
 	detail["team counters kept"] = tag.RowsAffected()
 
-	if public == 0 {
-		if public, err = derivePublicProject(ctx, tx); err != nil {
-			return nil, err
-		}
+	// The project that is given must be the one that holds the twins; without one
+	// the data decides (publicfit.go).
+	found, err := candidatesFromMap(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if public, err = choosePublic(public, found); err != nil {
+		return nil, err
 	}
 	detail["public project"] = public
 	if public > 0 {
@@ -173,6 +177,17 @@ ON CONFLICT DO NOTHING`, KindListingVersion, public)
 		return nil, fmt.Errorf("map the versions of the listings: %w", err)
 	}
 	detail["listing versions"] = tag.RowsAffected()
+	// Every version has an entry now. A version without one would be read as
+	// "no GUID" by every column that holds it.
+	var unmapped int64
+	if err := tx.QueryRow(ctx, `
+SELECT count(*) FROM `+listingVersionsTable+` AS v
+ WHERE NOT EXISTS (SELECT 1 FROM elitea_switch.guid_map AS m WHERE m.kind = $1 AND m.project_id = v.listing_id AND m.old_id = v.version_id)`, KindListingVersion).Scan(&unmapped); err != nil {
+		return nil, err
+	}
+	if unmapped > 0 {
+		return nil, fmt.Errorf("%w: %d versions of listings have no entry in the map (an older run left a unique index on the GUID?)", ErrBlocked, unmapped)
+	}
 
 	var lost int64
 	if err := tx.QueryRow(ctx, `
@@ -202,40 +217,6 @@ ON CONFLICT DO NOTHING`)
 	}
 	detail["sources that are gone"] = tag.RowsAffected()
 	return detail, nil
-}
-
-// derivePublicProject finds the project that holds the catalogue twins, when the
-// command was not told. It is the project in which most listing versions have
-// their twin; a tie stops the run, because a wrong choice would give agents
-// another GUID than the one they have.
-func derivePublicProject(ctx context.Context, tx pgx.Tx) (int64, error) {
-	rows, err := tx.Query(ctx, `
-SELECT twin.project_id, count(*)
-  FROM `+listingVersionsTable+` AS v
-  JOIN `+listingsTable+` AS l ON l.id = v.listing_id AND l.entity_id IS NOT NULL
-  JOIN elitea_switch.guid_map AS twin ON twin.old_id = v.version_id
-   AND twin.kind = CASE l.kind WHEN 'agent' THEN 'agent_version' WHEN 'skill' THEN 'skill_version' END
- GROUP BY twin.project_id ORDER BY count(*) DESC, twin.project_id LIMIT 2`)
-	if err != nil {
-		return 0, fmt.Errorf("find the public project: %w", err)
-	}
-	type candidate struct{ project, count int64 }
-	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (candidate, error) {
-		var c candidate
-		err := row.Scan(&c.project, &c.count)
-		return c, err
-	})
-	if err != nil {
-		return 0, err
-	}
-	switch {
-	case len(found) == 0:
-		return 0, nil
-	case len(found) == 2 && found[0].count == found[1].count:
-		return 0, fmt.Errorf("%w: the versions of the listings fit project %d and project %d equally well; name the public project with -public-project",
-			ErrBlocked, found[0].project, found[1].project)
-	}
-	return found[0].project, nil
 }
 
 // mapDeletedChats gives the GUID of a chat that is gone but has a tombstone: the

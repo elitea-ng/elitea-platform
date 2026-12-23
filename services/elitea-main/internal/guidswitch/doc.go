@@ -105,7 +105,9 @@
 // number 0 that became the nil GUID is read back as 0. The key ring is read
 // only when a table holds a secret.
 //
-// The definition digests of bindings and releases are not computed again here:
+// The digests of Marketplace versions are computed again where the definition
+// changed and the old digest was valid (marketplace_digests.go). The definition
+// digests of bindings and releases are not computed again here:
 // DigestsGuard (and CheckDigests before the first change) stops the switch while
 // one exists, until the step that computes them is written.
 //

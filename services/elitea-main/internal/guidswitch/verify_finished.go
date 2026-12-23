@@ -20,8 +20,8 @@ import (
 //   - no function or trigger still names a project schema by number or tests for
 //     such a name;
 //   - no number is left at a listed JSON path or in a listed text column of the
-//     shared tables, and of the first project (the same reading as the verify
-//     step of the run).
+//     shared tables, and of up to five project schemas spread over the list (the
+//     same reading as the verify step of the run, which reads one).
 //
 // A finding is a Problem of the report, so "ready" turns false and the command
 // exits with 3.
@@ -95,8 +95,8 @@ SELECT want.scope, want.tbl, want.col, format_type(a.atttypid, a.atttypmod), cou
 	}
 
 	// The numbers left in JSON and text.
-	var sample string
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(min(nspname), '') FROM pg_namespace WHERE nspname ~ '^p_[0-9a-f]{32}$'`).Scan(&sample); err != nil {
+	samples, err := sampleSchemas(ctx, tx)
+	if err != nil {
 		return nil, err
 	}
 	byTable := map[string]*Table{}
@@ -128,14 +128,13 @@ SELECT want.scope, want.tbl, want.col, format_type(a.atttypid, a.atttypmod), cou
 	}
 	var texts []string
 	for _, t := range byTable {
-		schema := t.Schema
-		if t.Scope == ScopeProject {
-			if sample == "" {
-				continue
-			}
-			schema = sample
+		if t.Scope != ScopeProject {
+			texts = append(texts, verifyTable(ctx, tx, t, t.Schema)...)
+			continue
 		}
-		texts = append(texts, verifyTable(ctx, tx, t, schema)...)
+		for _, schema := range samples {
+			texts = append(texts, verifyTable(ctx, tx, t, schema)...)
+		}
 	}
 	sort.Strings(texts)
 	for _, line := range first(texts) {
@@ -152,4 +151,23 @@ func cutSchema(qualified string) (schema, table string, ok bool) {
 		}
 	}
 	return "", qualified, false
+}
+
+// sampleSchemas picks up to five project schemas, spread over the list: the
+// first, the last and three in between. The data scan reads these; the types and
+// the catalog are read in all of them.
+func sampleSchemas(ctx context.Context, tx pgx.Tx) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT nspname FROM pg_namespace WHERE nspname ~ '^p_[0-9a-f]{32}$' ORDER BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	all, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(all) <= 5 {
+		return all, err
+	}
+	var out []string
+	for i := 0; i < 5; i++ {
+		out = append(out, all[i*(len(all)-1)/4])
+	}
+	return out, nil
 }

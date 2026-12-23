@@ -48,6 +48,9 @@ func printSummary(out io.Writer, summary guidswitch.Summary) {
 	} else {
 		_, _ = fmt.Fprintln(out, "The switch is finished. The helper tables are dropped; the record of the run stays in the schema", guidswitch.StateSchema)
 	}
+	for _, note := range summary.Notes {
+		_, _ = fmt.Fprintln(out, "NOTE:", note)
+	}
 	if summary.MappingFile != "" {
 		_, _ = fmt.Fprintf(out, "The old numbers and the GUIDs of all objects are in %s (the SHA-256 is in %s)\n", summary.MappingFile, guidswitch.SumPath(summary.MappingFile))
 	}

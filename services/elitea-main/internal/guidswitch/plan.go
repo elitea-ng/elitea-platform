@@ -334,12 +334,15 @@ func deferral(e Entry, c *Column) string {
 type kindRule struct{ name, expr string }
 
 func kindOf(e Entry, rules Rules) (kindRule, error) {
+	// A rule of the column wins over the object that the list names: the list
+	// says "agent_version" for a column that also holds the version of a listing,
+	// and only the rule knows which row holds which.
+	if expr := rules.Kind[e.Key()]; expr != "" {
+		return kindRule{expr: expr}, nil
+	}
 	switch e.Object {
 	case KindProject, KindAgent, KindAgentVersion, KindToolkit, KindChat, KindSkill, KindSkillVersion, KindTeam:
 		return kindRule{name: e.Object}, nil
-	}
-	if expr := rules.Kind[e.Key()]; expr != "" {
-		return kindRule{expr: expr}, nil
 	}
 	return kindRule{}, fmt.Errorf("the object is %q: several kinds or none, and Rules.Kind has no rule", e.Object)
 }

@@ -144,7 +144,7 @@ func (cleanupStep) Units(context.Context, *Env) ([]Unit, error) {
 			`DROP FUNCTION IF EXISTS elitea_switch.guid_of(text, bigint, bigint)`,
 			`DROP FUNCTION IF EXISTS elitea_switch.guids_of(text, bigint, bigint[])`,
 			`DROP FUNCTION IF EXISTS elitea_switch.scope_via(text, text)`,
-			`DROP TABLE IF EXISTS elitea_switch.guid_map, elitea_switch.scope_snapshot, elitea_switch.saved`,
+			`DROP TABLE IF EXISTS elitea_switch.guid_map, elitea_switch.scope_snapshot, elitea_switch.saved, elitea_switch.marketplace_digest`,
 		} {
 			if _, err := tx.Exec(ctx, statement); err != nil {
 				return nil, fmt.Errorf("%s: %w", statement, err)

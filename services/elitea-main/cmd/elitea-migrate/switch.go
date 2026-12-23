@@ -147,6 +147,14 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		// live secret would stop the run after the columns were converted. It is
 		// named here, before any change.
 		var sealing []string
+		var marketplace *guidswitch.PublicProjectFit
+		if !started {
+			fit, err := guidswitch.CheckPublicProject(ctx, pool, publicProject)
+			if err != nil {
+				sealing = append(sealing, err.Error())
+			}
+			marketplace = &fit
+		}
 		if !started {
 			_, awaiting, err := sealingPlan(list)
 			if err != nil {
@@ -154,7 +162,7 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 				return switchExitFailed
 			}
 			if err := errors.Join(guidswitch.CheckAwaiting(ctx, pool, awaiting), guidswitch.CheckDigests(ctx, pool)); err != nil {
-				sealing = strings.Split(err.Error(), "\n")
+				sealing = append(sealing, strings.Split(err.Error(), "\n")...)
 			}
 		}
 		ready := report.OK() && len(report.Deferred) == 0 && (objects == nil || objects.Complete()) && len(sealing) == 0
@@ -166,7 +174,9 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			Check   guidswitch.Report `json:"check"`
 			Guids   *guids.Report     `json:"guids,omitempty"`
 			Sealing []string          `json:"sealing,omitempty"`
-		}{ready, started, report, objects, sealing}); err != nil {
+
+			PublicProject *guidswitch.PublicProjectFit `json:"public_project,omitempty"`
+		}{ready, started, report, objects, sealing, marketplace}); err != nil {
 			return switchExitFailed
 		}
 		if !ready {
@@ -227,7 +237,8 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 				if err != nil {
 					return err
 				}
-				return errors.Join(guidswitch.CheckAwaiting(ctx, pool, awaiting), guidswitch.CheckDigests(ctx, pool))
+				_, fitErr := guidswitch.CheckPublicProject(ctx, pool, publicProject)
+				return errors.Join(guidswitch.CheckAwaiting(ctx, pool, awaiting), guidswitch.CheckDigests(ctx, pool), fitErr)
 			},
 		}
 		secrets, release, err := secretsStep(ctx, list, os.LookupEnv)

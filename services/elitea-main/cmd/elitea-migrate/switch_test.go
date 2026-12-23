@@ -79,6 +79,11 @@ func TestTheSummaryNamesWhyTheHelperTablesStay(t *testing.T) {
 		}
 	}
 	out.Reset()
+	printSummary(&out, guidswitch.Summary{Finished: true, Notes: []string{"3 versions have no twin"}})
+	if !strings.Contains(out.String(), "NOTE: 3 versions have no twin") {
+		t.Fatalf("a note of the run is not printed:\n%s", out.String())
+	}
+	out.Reset()
 	printSummary(&out, guidswitch.Summary{Finished: true, MappingFile: "/var/guid-mapping.csv"})
 	text = out.String()
 	if strings.Contains(text, "NOT FINISHED") || !strings.Contains(text, "The switch is finished") || !strings.Contains(text, "/var/guid-mapping.csv.sha256") {

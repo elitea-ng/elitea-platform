@@ -12,7 +12,7 @@ The command is `elitea-migrate switch`. Run it from the migration image, with `D
 - The switch needs **downtime**. Stop every Elitea server (elitea-main, the scheduler, the workers and the gateway) before the run, and start them again only on the release that knows the GUIDs.
 - Take a **snapshot or backup** of the database. The run is restartable, but a snapshot is the undo.
 - The command refuses to start while a command waits in a command stream. It reads the streams through `ELITEA_RUNTIME_NATS_URL`. If no stream is in use, pass `-streams-empty`.
-- The Marketplace keeps the twin of an agent or skill listing in the **public project**. The command takes the number from `-public-project`, or from `ELITEA_AI_PROJECT_ID` (or its older names), or from the data. If two projects fit equally well, the run stops and asks you to name it with `-public-project`.
+- The Marketplace keeps the twin of an agent or skill listing in the **public project**. The command takes the number from `-public-project`, or from `ELITEA_AI_PROJECT_ID` (or its older names), or from the data. If two projects fit equally well, the run stops and asks you to name it with `-public-project`. A project that you name is compared with the data: if another project holds the twins of more listed versions, the check and the run stop, so a wrong or old number does not cut the link between a listing and its agent. The check prints how many listed versions have no twin in the public project (`public_project` in its output), and the run says it again at the end.
 
 ## Step 1: check
 
@@ -52,7 +52,7 @@ The command works in steps: it maps every old number to a GUID, drops what must 
 
 ### The Marketplace
 
-The version of a team listing gets a GUID of its own. The old counter stays in the new column `version_number`, so people keep seeing the same version number. The version of an agent or skill listing keeps the GUID of its twin in the public project. A listing whose source was deleted stays, and so do its installs.
+The digest of a listing version covers its definition. Where the switch changes the definition, it computes the digest again if the old one was valid, in the version, in its installs and in the requests that pin it. A digest that did not match before still does not match. The version of a team listing gets a GUID of its own. The old counter stays in the new column `version_number`, so people keep seeing the same version number. The version of an agent or skill listing keeps the GUID of its twin in the public project. A listing whose source was deleted stays, and so do its installs.
 
 ### When the command says the switch is not finished
 
@@ -73,7 +73,7 @@ If a unit fails, the message names the unit and the cause. Fix the cause, then r
 DATABASE_URL=... elitea-migrate switch -check
 ```
 
-On a database where the switch has finished, the check reads the catalog and the data, and does not only report that it is done. It looks at the type of every converted column in the shared tables and in every project schema, at project schemas still named by a number, at functions that still expect digits, and at numbers that are left in converted text and JSON columns. Each finding is a problem, and the exit code is `3`.
+On a database where the switch has finished, the check reads the catalog and the data, and does not only report that it is done. It looks at the type of every converted column in the shared tables and in every project schema, at project schemas still named by a number, at functions that still expect digits, and at numbers that are left in converted text and JSON columns. The types and the functions are read in every project schema. The numbers in text and JSON are read in the shared tables and in up to five project schemas, spread over the list, not in all of them. Each finding is a problem, and the exit code is `3`.
 
 ## The mapping file
 

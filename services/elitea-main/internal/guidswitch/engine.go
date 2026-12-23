@@ -155,6 +155,9 @@ type Summary struct {
 	Columns []Finding
 	// MappingFile is the file of old numbers that the run wrote, if it did.
 	MappingFile string
+	// Notes are things the person should read that did not stop the run, for
+	// example listing versions that lost the link to their agent.
+	Notes []string
 }
 
 // RunWithSummary is Run, and it says on return whether the switch is finished
@@ -249,6 +252,7 @@ func RunWithSummary(ctx context.Context, pool *pgxpool.Pool, rawList []byte, opt
 	if options.MappingFile != "" {
 		summary.MappingFile = options.MappingFile
 	}
+	summary.Notes = marketplaceNotes(ctx, pool)
 	return summary, nil
 }
 
@@ -263,9 +267,9 @@ var ErrBlocked = errors.New("blocked")
 // step and before the file and the clean-up.
 func orderSteps(before, after []Step, cleanup bool) []Step {
 	var all []Step
-	all = append(all, mapStep{})
+	all = append(all, mapStep{}, marketplaceDigestsBefore{})
 	all = append(all, before...)
-	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{}, functionsStep{})
+	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{}, functionsStep{}, marketplaceDigestsAfter{})
 	all = append(all, after...)
 	all = append(all, exportStep{})
 	if cleanup {

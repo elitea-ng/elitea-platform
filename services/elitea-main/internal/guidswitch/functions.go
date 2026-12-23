@@ -274,15 +274,17 @@ func rewriteProjectFunctions(ctx context.Context, tx pgx.Tx, p projectName) (map
 
 // functionsThatExpectDigits lists the functions whose text still names a project
 // schema by its number, or tests for such a name. A comment is not text that runs.
+// A schema is named in the text as "p_7." (qualified name) or 'p_7' (a literal);
+// a parameter or a variable that happens to be called p_1 is not such a name.
 func functionsThatExpectDigits(ctx context.Context, q pgx.Tx) ([]string, error) {
 	rows, err := q.Query(ctx, `
 SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
   FROM pg_proc AS p JOIN pg_namespace AS n ON n.oid = p.pronamespace
- CROSS JOIN LATERAL (SELECT regexp_replace(p.prosrc, '--[^\n]*', '', 'g') AS text) AS code
+ CROSS JOIN LATERAL (SELECT regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '(^|[[:space:];])--[^\n]*', '\1', 'g') AS text) AS code
  WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'elitea_switch')
    AND p.prolang IN (SELECT oid FROM pg_language WHERE lanname IN ('plpgsql', 'sql'))
    AND NOT EXISTS (SELECT 1 FROM pg_depend AS d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
-   AND (code.text ~ '\mp_[0-9]+\M' OR code.text ~ '\^p_\[[0-9]' AND code.text !~ '\^p_\[0-9a-f\]\{32\}')
+   AND (code.text ~ '\mp_[0-9]+\s*\.' OR code.text ~ '''p_[0-9]+''' OR code.text ~ '\^p_\[[0-9]' AND code.text !~ '\^p_\[0-9a-f\]\{32\}')
  ORDER BY 1`)
 	if err != nil {
 		return nil, err
