@@ -10,8 +10,8 @@ import { typeScale } from '../typeScale';
  * applies underneath `MuiButton.ts`'s `variants` — `text-transform:
  * uppercase`, a 4px radius, `0.875rem/500` Roboto, `6px 16px` padding — so
  * those variants were only ever repainting the colours of a differently
- * shaped button. `variant="outlined"` (21 call sites) got no brand styling
- * at all, since `variants` has no `outlined` entry to repaint it.
+ * shaped button. `variant="outlined"` got no brand styling
+ * at all; its colours are now in `MuiButton.builtIn.ts`.
  *
  * `height`/`gap` come from the baseline's `baseVariantStyle`
  * (`BaseBtn.jsx:199-238`), which it spreads into ten of its fourteen
@@ -24,7 +24,7 @@ import { typeScale } from '../typeScale';
  * `baseVariantStyle` carries them. They are variant-level in the baseline
  * for a reason this port learned the hard way: `border: 1px solid
  * transparent` in `root` overrides MUI's OWN `outlined` border, and the
- * rewrite has 21 `variant="outlined"` call sites the baseline does not —
+ * rewrite has `variant="outlined"` call sites that the baseline does not —
  * admin's "Add entry" buttons rendered as bare text with no box. A property
  * that the baseline only ever applies to its own variants must not be
  * hoisted to a root that MUI's built-in variants also sit on.

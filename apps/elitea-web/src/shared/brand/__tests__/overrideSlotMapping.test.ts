@@ -108,11 +108,11 @@ const DISABLED_START_ICON = 'disabled startIcon';
 
 interface ButtonCase {
   variant: string;
-  /** [S1 Part B] Only set for `elitea`'s four colour-branched entries. */
+  /** [S1 Part B] Set for the entries that match a `color`: `elitea`'s four and those of `MuiButton.builtIn.ts`. */
   color?: string;
   state: string;
   selector: string | null;
-  property: 'backgroundColor' | 'color';
+  property: 'backgroundColor' | 'borderColor' | 'color';
   expectedTokenPath: string;
 }
 
@@ -249,6 +249,16 @@ const BUTTON_CASES: ButtonCase[] = [
   { variant: 'text', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'text.primary' },
   { variant: 'text', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.disabled' },
 
+  // MuiButton.builtIn.ts. The label of text/inherit is the keyword `inherit`, checked below the table.
+  { variant: 'text', color: 'inherit', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'role.hover' },
+  { variant: 'text', color: 'inherit', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'role.hover' },
+  { variant: 'outlined', color: 'primary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.primaryText' },
+  { variant: 'outlined', color: 'primary', state: 'default', selector: null, property: 'borderColor', expectedTokenPath: 'role.borderStrong' },
+  { variant: 'outlined', color: 'primary', state: 'hover', selector: '&:hover', property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.default' },
+  { variant: 'outlined', color: 'error', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.danger' },
+  { variant: 'outlined', color: 'error', state: 'default', selector: null, property: 'borderColor', expectedTokenPath: 'role.danger' },
+  { variant: 'outlined', color: 'error', state: 'hover', selector: '&:hover', property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.default' },
+
   // icon — BaseBtn.jsx:647-687
   { variant: 'icon', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.default' },
   { variant: 'icon', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.primary' },
@@ -293,6 +303,23 @@ describe('MuiButton — slot-to-token wiring', () => {
     },
   );
 
+  it('text / inherit takes the colour of the surface it stands in, and wins over plain text', () => {
+    const style = resolveVariantStyle('text', 'inherit');
+    expect(style['color']).toBe('inherit');
+    expect(at(style, ACTIVE)['color']).toBe('inherit');
+    expect(at(style, ACTIVE)['border']).toBe('none');
+    expect(at(style, '&:hover')['textDecoration']).toBe('underline');
+    // MUI applies the matching entries in order: the later one wins.
+    const order = (muiButton.variants ?? []).map((entry) => JSON.stringify(entry.props));
+    expect(order.indexOf('{"variant":"text","color":"inherit"}')).toBeGreaterThan(order.indexOf('{"variant":"text"}'));
+  });
+
+  it.each(['primary', 'error'])('outlined / %s states its edge at rest only, so an edge in sx holds on hover and focus', (color) => {
+    const style = resolveVariantStyle('outlined', color);
+    expect(Object.keys(at(style, '&:hover'))).toEqual(['backgroundColor']);
+    expect(style[HOVER]).toBeUndefined();
+  });
+
   it('carries no duplicate rows — a repeated key would mean the TABLE has a wiring bug', () => {
     const seen = new Set<string>();
     for (const c of BUTTON_CASES) {
@@ -320,18 +347,18 @@ describe('MuiButton — slot-to-token wiring', () => {
     expect(covered.sort()).toEqual(wired.sort());
   });
 
-  it('covers every elitea colour MuiButton actually wires', () => {
+  it.each(['elitea', 'outlined', 'text'])('covers every %s colour MuiButton actually wires', (variant) => {
     const wiredColors = [
       ...new Set(
         (muiButton.variants ?? [])
-          .filter((v) => (v.props as { variant?: string }).variant === 'elitea')
+          .filter((v) => (v.props as { variant?: string }).variant === variant)
           .map((v) => (v.props as { color?: string }).color)
           .filter((color): color is string => color !== undefined),
       ),
     ];
     const coveredColors = [
       ...new Set(
-        BUTTON_CASES.filter((c) => c.variant === 'elitea')
+        BUTTON_CASES.filter((c) => c.variant === variant)
           .map((c) => c.color)
           .filter((color): color is string => color !== undefined),
       ),

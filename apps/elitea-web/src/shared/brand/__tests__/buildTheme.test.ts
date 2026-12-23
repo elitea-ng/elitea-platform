@@ -155,13 +155,15 @@ describe('component overrides', () => {
   });
 
   it('paints every colour through a token, never a literal', () => {
-    const COLOUR_KEYS = new Set(['color', 'background', 'backgroundColor']);
+    const COLOUR_KEYS = new Set(['color', 'background', 'backgroundColor', 'borderColor']);
+    // Keywords that state no colour of their own.
+    const KEYWORDS = new Set(['transparent', 'inherit']);
     const offences: string[] = [];
     const walk = (node: unknown, path: string): void => {
       if (node === null || typeof node !== 'object') return;
       for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
         if (typeof value === 'string') {
-          if (COLOUR_KEYS.has(key) && !value.startsWith('var(--el-palette-') && value !== 'transparent') {
+          if (COLOUR_KEYS.has(key) && !value.startsWith('var(--el-palette-') && !KEYWORDS.has(value)) {
             offences.push(`${path}.${key} = ${value}`);
           }
         } else {
