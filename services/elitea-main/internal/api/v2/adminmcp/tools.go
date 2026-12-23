@@ -58,6 +58,10 @@ type Tool struct {
 	// admin_mcp_not_exposed.txt (ADR-0064 test 4): the list of reached routes
 	// is derived from the tools, never written beside them.
 	Reaches []string
+	// Writes marks a plan tool (the plan verbs and the write tools): listed only
+	// while the deployment's writes are on, and refused by its own step when they
+	// are off (ADR-0064 section 9, `writes_enabled`).
+	Writes bool
 	// Run answers the structured content.
 	Run func(ctx context.Context, user auth.User, arguments json.RawMessage) (any, error)
 }
@@ -154,14 +158,19 @@ func (t *Tools) lookup(name string) (Tool, bool) {
 	return tool, ok
 }
 
-// visible lists the definitions the granted scopes open.
-func (t *Tools) visible(scopes []string) []map[string]any {
+// visible lists the definitions the granted scopes open, without the plan
+// tools.
+func (t *Tools) visible(scopes []string) []map[string]any { return t.listed(scopes, false) }
+
+// listed lists the definitions the granted scopes open, and the plan tools when
+// the deployment's writes are on.
+func (t *Tools) listed(scopes []string, writes bool) []map[string]any {
 	listed := []map[string]any{}
 	if t == nil {
 		return listed
 	}
 	for _, name := range t.names {
-		if tool := t.byName[name]; tool.openTo(scopes) {
+		if tool := t.byName[name]; tool.openTo(scopes) && (writes || !tool.Writes) {
 			listed = append(listed, tool.definition())
 		}
 	}

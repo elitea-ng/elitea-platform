@@ -3,7 +3,7 @@ title: "Agentic administration"
 description: "The Agentic Administration section of Configuration: the switchboard that is off on every install, what each setting does, the administration MCP endpoint and its rules, how long a client stays signed in, and the environment flag that forces everything off."
 ---
 
-Agentic administration lets an AI client, or the assistant in the console, administer this deployment on behalf of a person, within that person's own permissions. This release has the **switchboard** that every part reads, the **administration MCP endpoint** with its access rules, and the **sign-in** of its clients. The endpoint serves read tools, resources and prompts. The assistant panel and the plan tools arrive in later releases and are described here as they land.
+Agentic administration lets an AI client, or the assistant in the console, administer this deployment on behalf of a person, within that person's own permissions. This release has the **switchboard** that every part reads, the **administration MCP endpoint** with its access rules, and the **sign-in** of its clients. The endpoint serves read tools, resources and prompts, and, while *Allow plans* is on, the three verbs that show, discard and apply a plan. The assistant panel and the tools that make plans arrive in later releases and are described here as they land.
 
 <Note>
 Everything is **off on a new install and on an upgrade**. Nothing in this section does anything until a global administrator turns it on, and no client list exists to fill in: which MCP clients may sign in is decided by the native clients that are registered and enabled.
@@ -281,7 +281,45 @@ A person can make 600 reads per hour through one client, the setting *Reads per 
 
 ### Refusals raise a signal
 
-Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one of `scope_missing`, `permission_not_held`, `token_critical_action_refused`, `reason_required`, `reauthentication_required`, `admission_undecidable`, `elevation_active`, `reserved_account`, `credential_refused`, `rate_limited`, `no_administration_access` or `audit_unavailable`.
+Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one of `scope_missing`, `permission_not_held`, `token_critical_action_refused`, `reason_required`, `reauthentication_required`, `admission_undecidable`, `elevation_active`, `reserved_account`, `credential_refused`, `rate_limited`, `no_administration_access`, `audit_unavailable` or `writes_disabled`.
+
+## Plans
+
+A plan is the way an AI client changes anything: it prepares the change, a person reviews it, and only then is it applied. A plan is stored by Main, belongs to one person and one client, and lives for 30 minutes. The tools that make plans arrive in later releases; this release has the store, the three verbs, and the limits and kill switches around them. The verbs are listed only while *Allow plans* is on, and each one answers `admin_mcp.writes_disabled` when it is off.
+
+| Verb | What it does |
+| --- | --- |
+| `show_plan` | Shows a plan of yours: its state, its steps and their danger, the diff of what would change, what ran so far, and the link to its page in the console. A plan that ran out of time, or whose roles, sign-in or state changed since it was made, is expired when you look at it. |
+| `discard_plan` | Throws away a plan that has not started to apply. Nothing on the platform changes. |
+| `apply_plan` | Applies a plan, once, step by step, as you. Every answer carries the console link of the plan. |
+
+`apply_plan` answers in this order. A token without the write scope of the area of a step is refused with 403 `insufficient_scope` and the names of the scopes it lacks. A plan that needs no confirmation is applied. A plan that grants access, adds an outside endpoint, or is dangerous or critical, and a plan with a step that only the console may do, is not applied from the client in this release: the answer says so and carries the link of the plan in the console.
+
+### The life of a plan
+
+A plan is `ready` (or `pending_slots` while it waits for a value only you can enter), then `applying`, then `applied`, `partially_applied` or `failed`. A plan you discard is `discarded`, and one that was not applied in time, or whose conditions changed, is `expired`. A plan that has ended never runs again: applying it answers `admin_mcp.plan_terminal`, except that applying an `applied` plan answers what the first apply did and changes nothing, so a client may retry safely.
+
+A plan is **not atomic**. Its steps run in order, each as you, each through the same checks as a REST call and each with its own audit row that names the plan. The first step that fails stops the plan. The steps before it stay done, there is no undo, and the answer lists each step as done, failed or not run. You make a new plan from the state you find.
+
+Before the first step, and again before every step, Main checks that you still hold what you held when the plan was made: your standing administration roles and permissions, and the sign-in of the client. Granting or taking away a role, a change of a SCIM group, a suspension, or revoking the client all expire the plan. It also checks that what a step rests on has not changed since the plan was made. When something changed between two steps, the plan stops there as `partially_applied`.
+
+### When a server stops in the middle of an apply
+
+An apply holds a lease on the plan and renews it while it runs. If the server dies, the lease runs out and the next `apply_plan` takes over. Steps that have a receipt are skipped, so a step that finished is never run twice. A step that had started but left no finished receipt may or may not have taken effect, and Main cannot tell. It does not run that step again, and it does not run the steps after it: the plan ends as `partially_applied` with `admin_mcp.plan_outcome_unknown`, and the audit trail shows the step. Check the state on the platform, then make a new plan if you need one. A plan that is left applying and that nobody takes over is closed the same way after 30 minutes.
+
+### Limits
+
+Each person and client may make 30 plans and apply 10 an hour, the settings *Plans per hour* and *Applies per hour*. Over the limit the answer is `admin_mcp.plan_rate_limited` with the seconds to wait, and the security signal `resource.rate_limited` is raised. A person may have 20 open plans and a deployment 500: the next one is refused with `admin_mcp.plan_cap_reached`. The counts are kept in the database, so they hold across Main replicas and when calls arrive at the same moment. Making the same plan twice returns the plan that is already open.
+
+### What is kept
+
+While a plan is open, Main keeps the input of its steps, so that it can run them. It deletes them when the plan is applied, fails, is discarded or expires, including a plan nobody looks at again, which `elitea-scheduler` closes. A value of a secret field, such as a key or a password, is never stored: the diff says that the field changes and shows a fingerprint of the new value. Personal values, such as an address, are shown while the plan is open and are not in the record that stays.
+
+What stays is a redacted record: the steps, their danger, the redacted diff, a receipt per step and the outcome. The record is removed only together with the audit rows that name the plan, once they are past the audit retention window, and never while a legal hold covers the person. The error text of a failed step is never stored or shown: the plan records a registered code. The fingerprint that makes a plan idempotent is keyed with a server secret, so the record cannot be used to test a guess of a plan's input. If the client goes away while a step runs, the step is recorded as an unknown outcome, not as failed.
+
+### Kill switches
+
+Turning *Enable agentic administration* off expires every open plan at once and deletes its input. A plan whose apply was cut off half way and that has a receipt is closed as `partially_applied`, not `expired`, so the record never says that nothing ran. Turning *Allow plans* off hides the three verbs, refuses the next `apply_plan`, and stops an apply that is under way before its next step, which then ends as `partially_applied`.
 
 ## Resources and prompts
 
