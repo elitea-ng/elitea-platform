@@ -163,6 +163,30 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `code.registration_failed` | Main could not complete a Code visit or intent registration because a dependency failed, so it answered it as retryable. | Read stage and cause; check Main's database if it repeats. The Worker tries the same registration again. | operator | yes | elitea-main |
 | `code.registration_refused` | Main refused a Code visit or intent registration: a claim, permission, source, configuration, input or record check failed closed. | Read stage: claim means the Worker's claim, lease or the actor's permission; the others mean the Worker's request did not match the run's frozen pipeline. Report the support reference if the run was healthy. | operator | no | elitea-main |
 
+### credential_governance
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `credential_governance.acknowledgement_required` | Enforce would refuse runs that Audit only recorded, and the count was not acknowledged, so the change was not recorded. | Send the would-deny count shown in the preflight with the change. | user | no | elitea-main |
+| `credential_governance.change_expired` | The mode change waited longer than 24 hours, so it expired. | Propose the change again. | user | no | elitea-main |
+| `credential_governance.change_not_found` | No such credential governance mode change exists, so nothing was changed. | Read the history for the change ids. | user | no | elitea-main |
+| `credential_governance.change_not_pending` | The mode change is no longer waiting, so it was not changed. | Read the history for how it ended. | user | no | elitea-main |
+| `credential_governance.change_pending` | Another credential governance mode change is already waiting for its second person, so this one was not recorded. | Confirm, decline or cancel the waiting change first. | user | no | elitea-main |
+| `credential_governance.mode_locked` | The deployment locks the credential governance mode, so it cannot be changed here. | Change the mode through the deployment configuration and restart. | both | no | elitea-main |
+| `credential_governance.mode_unchanged` | The credential governance mode is already the one asked for, so nothing was changed. | Pick a different target mode. | user | no | elitea-main |
+| `credential_governance.note_invalid` | The change note is shorter than 10 or longer than 1000 characters, so the change was not recorded. | Write a note of 10 to 1000 characters that says why the mode changes. | user | no | elitea-main |
+| `credential_governance.preflight_blocked` | A preflight check blocks this change, so the mode was not changed. | Fix the failing check shown in the preflight and propose the change again. | both | no | elitea-main |
+| `credential_governance.preflight_changed` | The preflight result changed after the change was proposed, so it was not applied. | Read the preflight again and propose the change again. | user | no | elitea-main |
+| `credential_governance.proposer_only` | Only the person who proposed a mode change can cancel it, so it was refused. | Ask the proposer to cancel it, or decline it as a second person. | user | no | elitea-main |
+| `credential_governance.same_person` | A mode change needs a second person, and the caller is the one who proposed it, so it was refused. | Ask another person with the approve permission to decide it. | user | no | elitea-main |
+| `credential_governance.target_invalid` | The target mode is not one of off, audit_only or enforce, so the request was refused. | Use one of the three modes. | user | no | elitea-main |
+
+### delegation
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `delegation.second_approver_required` | This delegation grant needs a second approver and the caller proposed it, so it was not approved. | Ask another person who can approve agents in the project to approve it. | user | no | elitea-main |
+
 ### dependency
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -299,11 +323,17 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `monitoring.agent_not_found` | The agent is not an agent of this project. | Choose an agent of this project. | user | no | elitea-main |
+| `monitoring.cap_reached` | The project already watches the most agents it may watch. | Stop watching another agent first. | user | no | elitea-main |
 | `monitoring.caps_invalid` | A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read. | Correct the monitoring caps in the platform settings. | operator | no | elitea-main |
 | `monitoring.consent_missing` | The project has not agreed that agent answers are scored from chat history, so no chat turn was read. | Ask a project administrator to grant the consent first. | both | no | elitea-main |
+| `monitoring.disabled_by_platform` | The platform setting for scoring chat history is off, so the project cannot agree to it. | Ask a platform administrator to turn the setting on. | both | no | elitea-main |
 | `monitoring.history_too_thin` | The agent has too few eligible chat turns after the sampling caps, so it was not scored from chat history. | Wait until more chats with the current version exist. | both | yes | elitea-main |
 | `monitoring.judge_unparseable` | The judge model answered in a form that the platform cannot read, so the turn has no score. | No action is needed; the next run judges the turn again. | both | n/a | elitea-main |
 | `monitoring.platform_disabled` | The platform setting for scoring chat history is off, so no chat turn was read. | Ask a platform administrator to turn the setting on. | both | no | elitea-main |
+| `monitoring.run_in_progress` | This agent already has a monitoring run in progress. | Wait for the run to finish, then start another. | user | yes | elitea-main |
+| `monitoring.run_too_soon` | This agent was run less than five minutes ago. | Wait a few minutes, then run it again. | user | yes | elitea-main |
+| `monitoring.session_required` | Only a signed-in browser session can change the consent for scoring chat history. | Sign in to the web app as a project administrator and change it there. | user | no | elitea-main |
 | `monitoring.turn_unmaskable` | The platform could not mask a chat turn with certainty, so it left the turn out of the sample. | No action is needed. | operator | n/a | elitea-main |
 
 ### native_auth

@@ -1106,7 +1106,11 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // addEvalDatasetCaseFromTurn and generateEvalDimensions
 // (features/agent-evaluation/api/evaluationAuthoringApi.ts). All four have a caller, so
 // MANIFEST_ENTRY_COUNT moves with it.
-const GENERATED_OPERATION_COUNT = 698;
+// 698 -> 715 (milestone 15, contract 1.149, 2026-12-23): 17 operations. Credential governance mode:
+// getCredentialGovernance, its preflight, would-deny and change lists, and propose, confirm, decline
+// and cancel. Agent monitoring: getAgentMonitoring, put, delete and run-now of a monitored agent, its
+// run and turn reads, the notice and the consent. Evaluation: getAgentDefinitionDigest.
+const GENERATED_OPERATION_COUNT = 715;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1477,8 +1481,11 @@ const GENERATED_OPERATION_COUNT = 698;
  * 419 -> 423 (issues 4137, 4138 and 4139, 2026-12-21): importEvalDatasetCases,
  * listEvalCaseSources, addEvalDatasetCaseFromTurn and generateEvalDimensions
  * (features/agent-evaluation/api/evaluationAuthoringApi.ts). Generated.
+ *
+ * 423 -> 431 (milestone 15, 2026-12-23): agentMonitoring.overview, watch, unwatch, runNow, run,
+ * turn, notice and consent. Generated.
  */
-const MANIFEST_ENTRY_COUNT = 423;
+const MANIFEST_ENTRY_COUNT = 431;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

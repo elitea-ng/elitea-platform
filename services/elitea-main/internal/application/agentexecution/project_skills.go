@@ -565,7 +565,7 @@ func (service *CurrentApplicationStartService) addSkillCatalogue(
 	if err != nil {
 		return err
 	}
-	held := append(append(make([]map[string]any, 0, len(attached)+len(invoked)), attached...), invoked...)
+	held := slices.Concat(attached, invoked)
 	budget := newCatalogueBudget(held, len(input.GetProjectContext().GetContent()))
 	budget.skills = min(budget.skills, currentCatalogueMaxSkills-len(input.GetSkillItems()))
 	catalogue, err := service.resolveSkillCatalogue(ctx, projectID, actorUserID, held, budget)
@@ -714,9 +714,7 @@ func buildSkillExecutionItems(
 	invoked []map[string]any,
 	pkgMeta map[int64]CurrentSkillPackageMetadata,
 ) []*runtimev1.SkillExecutionItemV1 {
-	combined := make([]map[string]any, 0, len(attached)+len(invoked))
-	combined = append(combined, attached...)
-	combined = append(combined, invoked...)
+	combined := slices.Concat(attached, invoked)
 	if len(combined) == 0 {
 		return nil
 	}
@@ -1000,7 +998,7 @@ func int64Value(value any) (int64, bool) {
 // per name and a pin never blocks a skill the person names (#4090).
 func mergeProjectSkills(attached, picks []map[string]any) (candidates, forced []map[string]any, err error) {
 	picks = withoutPinsNamedLikeAPick(picks)
-	candidates = append(make([]map[string]any, 0, len(attached)+len(picks)), attached...)
+	candidates = append(make([]map[string]any, 0, len(attached)), attached...)
 	byName := make(map[string]map[string]any, len(attached))
 	for _, skill := range attached {
 		if name, ok := skill["name"].(string); ok {

@@ -70,6 +70,9 @@ func TestConsoleActionsHeld(t *testing.T) {
 		adminaccess.SecuritySignalsReidentify: "security_signals_reidentify",
 		adminaccess.SecuritySignalsManage:     "security_signals_manage",
 		adminaccess.LLMPolicyManage:           "llm_policy_manage",
+		// Propose and cancel, confirm and decline (ADR-0039 A2.7).
+		adminaccess.CredentialGovernanceModeManage:  "credential_governance_mode_manage",
+		adminaccess.CredentialGovernanceModeApprove: "credential_governance_mode_approve",
 	} {
 		if held := adminaccess.ConsoleActionsHeld(adminaccess.Set{name: true}); !slices.Equal(held, []string{want}) {
 			t.Errorf("%s holds %v, want [%s]", name, held, want)

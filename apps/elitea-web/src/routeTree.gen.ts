@@ -57,6 +57,7 @@ import { Route as ShellSettingsEnvironmentRouteImport } from './routes/_shell/se
 import { Route as ShellSettingsHttpActionsRouteImport } from './routes/_shell/settings/http-actions'
 import { Route as ShellSettingsMemoryRouteImport } from './routes/_shell/settings/memory'
 import { Route as ShellSettingsModelConfigurationRouteImport } from './routes/_shell/settings/model-configuration'
+import { Route as ShellSettingsMonitoringRouteImport } from './routes/_shell/settings/monitoring'
 import { Route as ShellSettingsNotificationsRouteImport } from './routes/_shell/settings/notifications'
 import { Route as ShellSettingsPersonalizationRouteImport } from './routes/_shell/settings/personalization'
 import { Route as ShellSettingsPreferencesRouteImport } from './routes/_shell/settings/preferences'
@@ -359,6 +360,11 @@ const ShellSettingsModelConfigurationRoute =
     path: '/model-configuration',
     getParentRoute: () => ShellSettingsRouteRoute,
   } as any)
+const ShellSettingsMonitoringRoute = ShellSettingsMonitoringRouteImport.update({
+  id: '/monitoring',
+  path: '/monitoring',
+  getParentRoute: () => ShellSettingsRouteRoute,
+} as any)
 const ShellSettingsNotificationsRoute =
   ShellSettingsNotificationsRouteImport.update({
     id: '/notifications',
@@ -696,6 +702,7 @@ export interface FileRoutesByFullPath {
   '/settings/http-actions': typeof ShellSettingsHttpActionsRoute
   '/settings/memory': typeof ShellSettingsMemoryRoute
   '/settings/model-configuration': typeof ShellSettingsModelConfigurationRoute
+  '/settings/monitoring': typeof ShellSettingsMonitoringRoute
   '/settings/notifications': typeof ShellSettingsNotificationsRoute
   '/settings/personalization': typeof ShellSettingsPersonalizationRoute
   '/settings/preferences': typeof ShellSettingsPreferencesRoute
@@ -797,6 +804,7 @@ export interface FileRoutesByTo {
   '/settings/http-actions': typeof ShellSettingsHttpActionsRoute
   '/settings/memory': typeof ShellSettingsMemoryRoute
   '/settings/model-configuration': typeof ShellSettingsModelConfigurationRoute
+  '/settings/monitoring': typeof ShellSettingsMonitoringRoute
   '/settings/notifications': typeof ShellSettingsNotificationsRoute
   '/settings/personalization': typeof ShellSettingsPersonalizationRoute
   '/settings/preferences': typeof ShellSettingsPreferencesRoute
@@ -902,6 +910,7 @@ export interface FileRoutesById {
   '/_shell/settings/http-actions': typeof ShellSettingsHttpActionsRoute
   '/_shell/settings/memory': typeof ShellSettingsMemoryRoute
   '/_shell/settings/model-configuration': typeof ShellSettingsModelConfigurationRoute
+  '/_shell/settings/monitoring': typeof ShellSettingsMonitoringRoute
   '/_shell/settings/notifications': typeof ShellSettingsNotificationsRoute
   '/_shell/settings/personalization': typeof ShellSettingsPersonalizationRoute
   '/_shell/settings/preferences': typeof ShellSettingsPreferencesRoute
@@ -1006,6 +1015,7 @@ export interface FileRouteTypes {
     | '/settings/http-actions'
     | '/settings/memory'
     | '/settings/model-configuration'
+    | '/settings/monitoring'
     | '/settings/notifications'
     | '/settings/personalization'
     | '/settings/preferences'
@@ -1107,6 +1117,7 @@ export interface FileRouteTypes {
     | '/settings/http-actions'
     | '/settings/memory'
     | '/settings/model-configuration'
+    | '/settings/monitoring'
     | '/settings/notifications'
     | '/settings/personalization'
     | '/settings/preferences'
@@ -1211,6 +1222,7 @@ export interface FileRouteTypes {
     | '/_shell/settings/http-actions'
     | '/_shell/settings/memory'
     | '/_shell/settings/model-configuration'
+    | '/_shell/settings/monitoring'
     | '/_shell/settings/notifications'
     | '/_shell/settings/personalization'
     | '/_shell/settings/preferences'
@@ -1622,6 +1634,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellSettingsModelConfigurationRouteImport
       parentRoute: typeof ShellSettingsRouteRoute
     }
+    '/_shell/settings/monitoring': {
+      id: '/_shell/settings/monitoring'
+      path: '/monitoring'
+      fullPath: '/settings/monitoring'
+      preLoaderRoute: typeof ShellSettingsMonitoringRouteImport
+      parentRoute: typeof ShellSettingsRouteRoute
+    }
     '/_shell/settings/notifications': {
       id: '/_shell/settings/notifications'
       path: '/notifications'
@@ -2031,6 +2050,7 @@ interface ShellSettingsRouteRouteChildren {
   ShellSettingsHttpActionsRoute: typeof ShellSettingsHttpActionsRoute
   ShellSettingsMemoryRoute: typeof ShellSettingsMemoryRoute
   ShellSettingsModelConfigurationRoute: typeof ShellSettingsModelConfigurationRoute
+  ShellSettingsMonitoringRoute: typeof ShellSettingsMonitoringRoute
   ShellSettingsNotificationsRoute: typeof ShellSettingsNotificationsRoute
   ShellSettingsPersonalizationRoute: typeof ShellSettingsPersonalizationRoute
   ShellSettingsPreferencesRoute: typeof ShellSettingsPreferencesRoute
@@ -2063,6 +2083,7 @@ const ShellSettingsRouteRouteChildren: ShellSettingsRouteRouteChildren = {
   ShellSettingsHttpActionsRoute: ShellSettingsHttpActionsRoute,
   ShellSettingsMemoryRoute: ShellSettingsMemoryRoute,
   ShellSettingsModelConfigurationRoute: ShellSettingsModelConfigurationRoute,
+  ShellSettingsMonitoringRoute: ShellSettingsMonitoringRoute,
   ShellSettingsNotificationsRoute: ShellSettingsNotificationsRoute,
   ShellSettingsPersonalizationRoute: ShellSettingsPersonalizationRoute,
   ShellSettingsPreferencesRoute: ShellSettingsPreferencesRoute,

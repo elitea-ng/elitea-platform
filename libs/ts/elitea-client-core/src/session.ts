@@ -10,7 +10,8 @@
  */
 import { TokenError, refreshToken, type Credentials } from "./auth.ts";
 import { fetchDiscovery } from "./discovery.ts";
-import { normalizeOrigin, type TokenStore } from "./token-store.ts";
+import { normalizeOrigin } from "./origin.ts";
+import type { TokenStore } from "./token-store.ts";
 
 export interface TokenSessionOptions {
   store: TokenStore;

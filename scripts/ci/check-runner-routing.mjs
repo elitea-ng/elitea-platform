@@ -126,7 +126,7 @@ const isNativeStep = (s) => String(s.uses ?? "").replace(/\/$/, "") === NATIVE_S
  * image is empty), the image everywhere else. The condition is ROUTING_CONDITION, textually, so the two
  * cannot disagree about where the job runs.
  */
-export const poolEmptyImage = (image) => `\${{ !(${ROUTING_CONDITION}) && '${image}' || '' }}`;
+export const poolEmptyImage = (image) => "${{ !(" + ROUTING_CONDITION + `) && '${image}' || '' }}`;
 const POOL_EMPTY = new RegExp(`^${poolEmptyImage("\u0000").replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("\u0000", "([^']+)")}$`);
 
 /** host:container (or ip:host:container) → { host, container }. */

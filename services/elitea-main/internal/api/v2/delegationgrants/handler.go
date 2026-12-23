@@ -21,12 +21,15 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	appgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationgrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -90,6 +93,11 @@ type Grant struct {
 	// ChangeRequestID is the change request that approves a governed grant.
 	ChangeRequestID *int64  `json:"change_request_id,omitempty"`
 	ChangeState     *string `json:"change_state,omitempty"`
+	// SecondApproverRequired is true when approving needs a person other than
+	// the proposer. ApproveBlockedReason says why Approve is not offered to the
+	// viewer; the server refuses the approval either way.
+	SecondApproverRequired bool    `json:"second_approver_required"`
+	ApproveBlockedReason   *string `json:"approve_blocked_reason,omitempty"`
 	// Drift is what the callee holds now that a stale grant does not cover.
 	Drift *Drift `json:"drift,omitempty"`
 }
@@ -136,7 +144,8 @@ func items(in []dg.Item) []Item {
 	return out
 }
 
-func grant(v appgrants.View) Grant {
+// grant is the wire form. viewer is the signed-in user, 0 when unknown.
+func grant(v appgrants.View, viewer int64) Grant {
 	g := v.Grant
 	out := Grant{
 		ID: g.ID, CallerApplicationID: g.Edge.CallerEntityID, CalleeApplicationID: g.Edge.CalleeEntityID,
@@ -152,6 +161,11 @@ func grant(v appgrants.View) Grant {
 	if v.ChangeRequestID > 0 {
 		id, state := v.ChangeRequestID, string(v.ChangeState)
 		out.ChangeRequestID, out.ChangeState = &id, &state
+	}
+	out.SecondApproverRequired = v.SecondApproverRequired
+	if v.SecondApproverRequired && viewer > 0 && g.ProposedBy != nil && *g.ProposedBy == viewer {
+		reason := dg.ApproveBlockedReasonSecondApprover
+		out.ApproveBlockedReason = &reason
 	}
 	return out
 }
@@ -176,6 +190,13 @@ func grantID(r *http.Request) (int64, error) {
 	return id, nil
 }
 
+// viewerOf is the signed-in user's id, 0 when none.
+func viewerOf(r *http.Request) int64 {
+	principal, _ := auth.UserFromContext(r.Context())
+	id, _ := principal.OwningUserID()
+	return id
+}
+
 func actor(r *http.Request) (int64, error) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
@@ -195,12 +216,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	views, err := h.service.List(r.Context(), projectID, applicationID, r.URL.Query().Get("history") == "true")
 	if err != nil {
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
 	list := GrantList{Grants: make([]Grant, 0, len(views))}
 	for _, v := range views {
-		list.Grants = append(list.Grants, grant(v))
+		list.Grants = append(list.Grants, grant(v, viewerOf(r)))
 	}
 	writeJSON(w, http.StatusOK, list)
 }
@@ -219,10 +240,10 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := h.service.Get(r.Context(), projectID, applicationID, id)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, grant(v))
+	writeJSON(w, http.StatusOK, grant(v, viewerOf(r)))
 }
 
 type proposeBody struct {
@@ -260,14 +281,14 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 		CalleeVersionID: body.CalleeVersionID, EdgeKind: dg.EdgeKind(body.EdgeKind), Origin: dg.OriginAttach, Actor: user,
 	})
 	if err != nil {
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     "Proposed a delegation grant to agent " + strconv.FormatInt(body.CalleeApplicationID, 10),
 		EntityType: "delegation_grant", EntityID: audit.ID(v.Grant.ID), ProjectID: audit.ID(projectID),
 	})
-	writeJSON(w, http.StatusCreated, grant(v))
+	writeJSON(w, http.StatusCreated, grant(v, viewerOf(r)))
 }
 
 type approveBody struct {
@@ -314,14 +335,14 @@ func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
 			h.writeGoverned(w, r, projectID, applicationID, id)
 			return
 		}
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     "Approved a delegation grant to agent " + strconv.FormatInt(v.Grant.Edge.CalleeEntityID, 10),
 		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: audit.ID(projectID),
 	})
-	writeJSON(w, http.StatusOK, grant(v))
+	writeJSON(w, http.StatusOK, grant(v, viewerOf(r)))
 }
 
 // writeGoverned answers 409 with the change request that approves the grant.
@@ -356,14 +377,14 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := h.service.Revoke(r.Context(), projectID, applicationID, id, user)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     "Revoked a delegation grant to agent " + strconv.FormatInt(v.Grant.Edge.CalleeEntityID, 10),
 		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: audit.ID(projectID),
 	})
-	writeJSON(w, http.StatusOK, grant(v))
+	writeJSON(w, http.StatusOK, grant(v, viewerOf(r)))
 }
 
 // Preview serves GET: what an attach of the callee version would let it use,
@@ -391,7 +412,7 @@ func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
 		EdgeKind: dg.EdgeKind(query.Get("edge_kind")), Actor: user,
 	})
 	if err != nil {
-		writeError(w, err)
+		writeError(w, r, err)
 		return
 	}
 	out := Preview{
@@ -403,7 +424,7 @@ func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
 		out.Closure = append(out.Closure, ClosureNode{ApplicationID: node.ApplicationID, Name: node.Name, Depth: node.Depth, Items: items(node.Items)})
 	}
 	if p.Existing != nil {
-		existing := grant(*p.Existing)
+		existing := grant(*p.Existing, viewerOf(r))
 		out.Existing = &existing
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -427,7 +448,7 @@ func decode(r *http.Request, target any) error {
 }
 
 // writeError maps a domain refusal to its status.
-func writeError(w http.ResponseWriter, err error) {
+func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, dg.ErrNotFound), errors.Is(err, dg.ErrCalleeNotFound):
 		apierr.Write(w, apierr.NotFound("delegation grant or agent not found"))
@@ -437,6 +458,8 @@ func writeError(w http.ResponseWriter, err error) {
 		apierr.Write(w, apierr.Conflict("the delegation grant is not in a state this applies to"))
 	case errors.Is(err, dg.ErrGoverned):
 		apierr.Write(w, apierr.Conflict("this delegation is governed: approve it through its change request"))
+	case errors.Is(err, dg.ErrSecondApproverRequired):
+		httperr.Write(w, r, slog.Default(), http.StatusForbidden, faults.New(faults.DelegationSecondApproverRequired, err))
 	case errors.Is(err, dg.ErrSelfApproval):
 		apierr.Write(w, apierr.Forbidden("the approver must differ from the proposer"))
 	case errors.Is(err, dg.ErrNothingToApprove):

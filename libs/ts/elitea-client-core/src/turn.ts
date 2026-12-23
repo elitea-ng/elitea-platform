@@ -10,6 +10,7 @@ import { clientProfile } from "./client-profile.ts";
 import { ApiError, errorText, sleepFor, type ApiClient } from "./api.ts";
 import { readEvents, type StreamResult } from "./events.ts";
 import { newFold, type TurnFailure } from "./frames.ts";
+import { normalizeOrigin } from "./origin.ts";
 import { pauseKey, type Pause } from "./pause.ts";
 import { readAnswer, type AnswerState, type TurnRef } from "./transcript.ts";
 
@@ -75,7 +76,7 @@ export interface FollowOptions {
 }
 
 export function eventsUrlOf(origin: string, ref: TurnRef): string {
-  return `${origin.replace(/\/+$/, "")}/api/v2/executions/${ref.projectId}/${encodeURIComponent(ref.executionId)}/events`;
+  return `${normalizeOrigin(origin)}/api/v2/executions/${ref.projectId}/${encodeURIComponent(ref.executionId)}/events`;
 }
 
 export async function followTurn(deps: Deps, start: TurnRef, options: FollowOptions): Promise<TurnOutcome> {

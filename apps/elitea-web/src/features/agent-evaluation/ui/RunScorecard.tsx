@@ -30,6 +30,7 @@ import { RunVerdict } from './RunVerdict';
 import { ScorecardDimensionTable } from './ScorecardDimensionTable';
 import { ScorecardResultRow } from './ScorecardResultRow';
 
+const contentSx = { display: 'flex', flexDirection: 'column', gap: 1, pt: 2 } as const;
 const provenanceSx = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 } as const;
 
 function ScorecardHeadline({ scorecard }: { readonly scorecard: EvalScorecard }): ReactNode {
@@ -189,7 +190,7 @@ export function RunScorecard(props: RunScorecardProps): ReactNode {
       actions={{ confirmText: t('features.agentEvaluation.scorecard.close', 'Close') }}
       onConfirm={onClose}
       content={
-        <Box>
+        <Box sx={contentSx}>
           {scorecardQuery.isPending && runId !== undefined && (
             <CircularProgress
               aria-label={t('features.agentEvaluation.scorecard.loading', 'Loading the scorecard')}
@@ -202,7 +203,11 @@ export function RunScorecard(props: RunScorecardProps): ReactNode {
           )}
 
           {scorecard !== undefined && <ScorecardBody projectId={projectId} scorecard={scorecard} liveRun={liveRun} />}
-          {canEnhance && scorecard !== undefined && <EnhanceWithAi projectId={projectId} scorecard={scorecard} />}
+          {canEnhance && scorecard !== undefined && (
+            <Box>
+              <EnhanceWithAi projectId={projectId} scorecard={scorecard} />
+            </Box>
+          )}
         </Box>
       }
     />

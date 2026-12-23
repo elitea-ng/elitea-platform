@@ -33,6 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminsurface"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	v2credentialgovernance "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgovernance"
 	v2retention "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/retention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -195,6 +196,8 @@ func newElevationRouter(t *testing.T) elevationRouter {
 		PermissionResolver:        resolver,
 		ProjectPermissionResolver: resolver,
 		RetentionAdmin:            v2retention.NewHandler(shorteningStore{}),
+		// The mode actions are marked and critical: their gates are driven too.
+		CredentialGovernanceAdmin: &v2credentialgovernance.Handler{},
 		Auth:                      api.AuthDeps{FormSessions: elevationFormSessions{}, SessionStore: elevationSessionStore{}},
 		// Every control of the start composed, so the start route is
 		// mounted and its `deny` entry is driven too (R2.2c).

@@ -203,6 +203,14 @@ function ScoreLines({ comparison, dimensionNames }: { readonly comparison: RunCo
       <Typography variant="bodyMedium" data-testid="run-comparison-headline">
         {`${t('features.agentEvaluation.insights.headlineDelta', 'Overall score')}: ${formatDelta(comparison.headline, (n) => n.toFixed(1))}`}
       </Typography>
+      {comparison.scoringDiffers && (
+        <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-scoring-differs">
+          {t(
+            'features.agentEvaluation.insights.scoringDiffers',
+            'The two runs used different weights, targets or dimensions, so their overall scores are not compared. The score of each dimension is.',
+          )}
+        </Typography>
+      )}
       {comparison.dimensions.map((entry) => (
         <Typography key={entry.dimensionId} variant="bodySmall" data-testid={`run-comparison-dimension-${entry.dimensionId}`}>
           {`${dimensionNames.get(entry.dimensionId) ?? entry.dimensionId}: ${formatDelta(entry.delta, (n) => n.toFixed(1))}`}

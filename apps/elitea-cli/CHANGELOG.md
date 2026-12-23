@@ -4,6 +4,10 @@ Each release of the `elitea` command line has one entry. The newest entry must b
 for the version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs`, run
 for this package, fails the pull request otherwise).
 
+## 0.2.0-beta.2 - 2026-12-22
+
+- No change in what the commands do. The shared client core removes the trailing slashes of the deployment address in one pass.
+
 ## 0.2.0-beta.1 - 2026-12-22
 
 - First version on npm: `@elitea-ng/cli`, a beta under the npm tag `beta`. The command stays `elitea`.

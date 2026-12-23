@@ -29,6 +29,12 @@ const (
 	// false turns it off (an escape hatch for the rollout window); report
 	// mode never does.
 	KeyDelegationPrincipalBound = "principal_bound"
+	// KeyDelegationRequireSecondApprover requires a person other than the
+	// proposer to approve a delegation grant outside the governed profile
+	// (ADR-0039 Amendment 2, A2.9; issue 4134). Off by default: an editor of
+	// the calling agent may approve their own grant, as before. The governed
+	// profile always requires a second approver, whatever this says.
+	KeyDelegationRequireSecondApprover = "require_second_approver"
 )
 
 // Bounds of KeyDelegationMaxDepth: the worker's DelegationPolicy bounds.
@@ -58,6 +64,9 @@ type DelegationSettings struct {
 	// bounds every delegated agent by what the run's principal may use. Only
 	// an explicit saved false turns it off.
 	PrincipalBound bool `json:"principal_bound"`
+	// RequireSecondApprover is the setting of KeyDelegationRequireSecondApprover.
+	// Only an explicit saved true turns it on.
+	RequireSecondApprover bool `json:"require_second_approver"`
 	// Stored reports that the section has a stored value: an administrator
 	// saved it. Only then does Main send the policy (WorkerCommandV1 field
 	// 67) and a child's data classes. The chart rolls Main out before the
@@ -87,7 +96,18 @@ const DelegationReportWindowDays = 14
 // silently loosen it.
 func DelegationSettingsFromValues(values Values) DelegationSettings {
 	settings := DefaultDelegationSettings()
-	settings.Stored = len(values) > 0
+	// Stored counts the keys the worker's policy is made of. The second
+	// approver setting is Main's own: saving it alone sends the worker no
+	// policy it would reject (an older worker rejects a policy field it does
+	// not know).
+	for _, key := range []string{KeyDelegationMaxDepth, KeyDelegationMode, KeyDelegationPrincipalBound} {
+		if _, present := values[key]; present {
+			settings.Stored = true
+		}
+	}
+	if on, isBool := values[KeyDelegationRequireSecondApprover].(bool); isBool && on {
+		settings.RequireSecondApprover = true
+	}
 	if raw, present := values[KeyDelegationMaxDepth]; present {
 		number, ok := raw.(float64)
 		switch {

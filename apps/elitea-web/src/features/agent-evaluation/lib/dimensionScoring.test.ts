@@ -15,6 +15,12 @@ describe('which dimensions a run can score on this deployment', () => {
     }
   });
 
+  it('scores a dimension that allows the tool path check, with or without a code sandbox', () => {
+    for (const codeAvailable of [true, false]) {
+      expect(isScorable(dimension(['path']), codeAvailable)).toBe(true);
+    }
+  });
+
   it('scores a Code-only dimension only where the deployment has a code sandbox', () => {
     expect(isScorable(dimension(['code']), true)).toBe(true);
     expect(isScorable(dimension(['code']), false)).toBe(false);

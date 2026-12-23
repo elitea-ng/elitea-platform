@@ -70,6 +70,7 @@ import type {
   AdministrationRoleHolders,
   AdministrationUserDeleteParams,
   AdministratorRoleSuggestion,
+  AgentDefinitionDigest,
   AgentIdentityBinding,
   AgentIdentityBindingCreate,
   AgentIdentityBindingListResponse,
@@ -120,6 +121,14 @@ import type {
   CredentialConsentResult,
   CredentialConsentStart,
   CredentialConsentStartRequest,
+  CredentialGovernanceChange,
+  CredentialGovernanceChangeList,
+  CredentialGovernanceChangeRequest,
+  CredentialGovernanceConfirmRequest,
+  CredentialGovernancePreflight,
+  CredentialGovernanceProposed,
+  CredentialGovernanceState,
+  CredentialGovernanceWouldDenyList,
   CredentialInventoryList,
   CredentialProbeResult,
   CredentialReference,
@@ -169,8 +178,10 @@ import type {
   ExternalAgentIdentityCreate,
   ExternalAgentIdentityDriftResponse,
   ExternalAgentIdentityListResponse,
+  GetAgentDefinitionDigestParams,
   GetAuditSpanHeatmapParams,
   GetAuditTraceHeatmapParams,
+  GetCredentialGovernancePreflightParams,
   GetElevationReviewParams,
   GetSecuritySignalAggregatesParams,
   GetUserActivitySummaryParams,
@@ -198,6 +209,8 @@ import type {
   ListAuditTracesParams,
   ListBackgroundJobsParams,
   ListBrandingPackageVersions200,
+  ListCredentialGovernanceChangesParams,
+  ListCredentialGovernanceWouldDenyParams,
   ListCredentialInventoryParams,
   ListCredentialReferencesParams,
   ListCredentialUseGrantsParams,
@@ -29329,6 +29342,2112 @@ export function useRepinAgentIdentityBinding<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getRepinAgentIdentityBindingQueryOptions(id, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getCredentialGovernanceResponse200 = {
+  data: CredentialGovernanceState;
+  status: 200;
+};
+
+export type getCredentialGovernanceResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getCredentialGovernanceResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getCredentialGovernanceResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getCredentialGovernanceResponseSuccess =
+  getCredentialGovernanceResponse200 & {
+    headers: Headers;
+  };
+export type getCredentialGovernanceResponseError = (
+  | getCredentialGovernanceResponse401
+  | getCredentialGovernanceResponse403
+  | getCredentialGovernanceResponse404
+) & {
+  headers: Headers;
+};
+
+export type getCredentialGovernanceResponse =
+  getCredentialGovernanceResponseSuccess | getCredentialGovernanceResponseError;
+
+export const getGetCredentialGovernanceUrl = () => {
+  return `/admin/credential_governance`;
+};
+
+/**
+ * Client contract 1.149. Gated on `models.credential_governance.mode.manage` or `models.credential_governance.mode.approve` in administration mode. Mounted only when the enterprise credential governance flag is on.
+ * @summary The runtime mode of credential governance
+ */
+export const getCredentialGovernance = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getCredentialGovernanceResponse> => {
+  return eliteaFetch<getCredentialGovernanceResponse>(
+    getGetCredentialGovernanceUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetCredentialGovernanceQueryKey = () => {
+  return [`/admin/credential_governance`] as const;
+};
+
+export const getGetCredentialGovernanceQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCredentialGovernance>>,
+  TError = N401Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getCredentialGovernance>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetCredentialGovernanceQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getCredentialGovernance>>
+  > = ({ signal }) => getCredentialGovernance({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCredentialGovernance>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetCredentialGovernanceQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCredentialGovernance>>
+>;
+export type GetCredentialGovernanceQueryError = N401Response | ErrorResponse;
+
+export function useGetCredentialGovernance<
+  TData = Awaited<ReturnType<typeof getCredentialGovernance>>,
+  TError = N401Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCredentialGovernance>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCredentialGovernance>>,
+          TError,
+          Awaited<ReturnType<typeof getCredentialGovernance>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetCredentialGovernance<
+  TData = Awaited<ReturnType<typeof getCredentialGovernance>>,
+  TError = N401Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCredentialGovernance>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCredentialGovernance>>,
+          TError,
+          Awaited<ReturnType<typeof getCredentialGovernance>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetCredentialGovernance<
+  TData = Awaited<ReturnType<typeof getCredentialGovernance>>,
+  TError = N401Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCredentialGovernance>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The runtime mode of credential governance
+ */
+
+export function useGetCredentialGovernance<
+  TData = Awaited<ReturnType<typeof getCredentialGovernance>>,
+  TError = N401Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCredentialGovernance>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetCredentialGovernanceQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getCredentialGovernancePreflightResponse200 = {
+  data: CredentialGovernancePreflight;
+  status: 200;
+};
+
+export type getCredentialGovernancePreflightResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getCredentialGovernancePreflightResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getCredentialGovernancePreflightResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getCredentialGovernancePreflightResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getCredentialGovernancePreflightResponseSuccess =
+  getCredentialGovernancePreflightResponse200 & {
+    headers: Headers;
+  };
+export type getCredentialGovernancePreflightResponseError = (
+  | getCredentialGovernancePreflightResponse400
+  | getCredentialGovernancePreflightResponse401
+  | getCredentialGovernancePreflightResponse403
+  | getCredentialGovernancePreflightResponse404
+) & {
+  headers: Headers;
+};
+
+export type getCredentialGovernancePreflightResponse =
+  | getCredentialGovernancePreflightResponseSuccess
+  | getCredentialGovernancePreflightResponseError;
+
+export const getGetCredentialGovernancePreflightUrl = (
+  params: GetCredentialGovernancePreflightParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/credential_governance/preflight?${stringifiedParams}`
+    : `/admin/credential_governance/preflight`;
+};
+
+/**
+ * Client contract 1.149. Same gate as the state.
+ * @summary The checks of a move to a target mode
+ */
+export const getCredentialGovernancePreflight = async (
+  params: GetCredentialGovernancePreflightParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getCredentialGovernancePreflightResponse> => {
+  return eliteaFetch<getCredentialGovernancePreflightResponse>(
+    getGetCredentialGovernancePreflightUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetCredentialGovernancePreflightQueryKey = (
+  params?: GetCredentialGovernancePreflightParams,
+) => {
+  return [
+    `/admin/credential_governance/preflight`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetCredentialGovernancePreflightQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: GetCredentialGovernancePreflightParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetCredentialGovernancePreflightQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getCredentialGovernancePreflight>>
+  > = ({ signal }) =>
+    getCredentialGovernancePreflight(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetCredentialGovernancePreflightQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCredentialGovernancePreflight>>
+>;
+export type GetCredentialGovernancePreflightQueryError =
+  ErrorResponse | N401Response;
+
+export function useGetCredentialGovernancePreflight<
+  TData = Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: GetCredentialGovernancePreflightParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+          TError,
+          Awaited<ReturnType<typeof getCredentialGovernancePreflight>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetCredentialGovernancePreflight<
+  TData = Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: GetCredentialGovernancePreflightParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+          TError,
+          Awaited<ReturnType<typeof getCredentialGovernancePreflight>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetCredentialGovernancePreflight<
+  TData = Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: GetCredentialGovernancePreflightParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The checks of a move to a target mode
+ */
+
+export function useGetCredentialGovernancePreflight<
+  TData = Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: GetCredentialGovernancePreflightParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCredentialGovernancePreflight>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetCredentialGovernancePreflightQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listCredentialGovernanceChangesResponse200 = {
+  data: CredentialGovernanceChangeList;
+  status: 200;
+};
+
+export type listCredentialGovernanceChangesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listCredentialGovernanceChangesResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listCredentialGovernanceChangesResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listCredentialGovernanceChangesResponseSuccess =
+  listCredentialGovernanceChangesResponse200 & {
+    headers: Headers;
+  };
+export type listCredentialGovernanceChangesResponseError = (
+  | listCredentialGovernanceChangesResponse401
+  | listCredentialGovernanceChangesResponse403
+  | listCredentialGovernanceChangesResponse404
+) & {
+  headers: Headers;
+};
+
+export type listCredentialGovernanceChangesResponse =
+  | listCredentialGovernanceChangesResponseSuccess
+  | listCredentialGovernanceChangesResponseError;
+
+export const getListCredentialGovernanceChangesUrl = (
+  params?: ListCredentialGovernanceChangesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/credential_governance/changes?${stringifiedParams}`
+    : `/admin/credential_governance/changes`;
+};
+
+/**
+ * Client contract 1.149. Same gate as the state.
+ * @summary The history of the mode, newest first
+ */
+export const listCredentialGovernanceChanges = async (
+  params?: ListCredentialGovernanceChangesParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listCredentialGovernanceChangesResponse> => {
+  return eliteaFetch<listCredentialGovernanceChangesResponse>(
+    getListCredentialGovernanceChangesUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListCredentialGovernanceChangesQueryKey = (
+  params?: ListCredentialGovernanceChangesParams,
+) => {
+  return [
+    `/admin/credential_governance/changes`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListCredentialGovernanceChangesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+  TError = N401Response | ErrorResponse,
+>(
+  params?: ListCredentialGovernanceChangesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListCredentialGovernanceChangesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listCredentialGovernanceChanges>>
+  > = ({ signal }) =>
+    listCredentialGovernanceChanges(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListCredentialGovernanceChangesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listCredentialGovernanceChanges>>
+>;
+export type ListCredentialGovernanceChangesQueryError =
+  N401Response | ErrorResponse;
+
+export function useListCredentialGovernanceChanges<
+  TData = Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+  TError = N401Response | ErrorResponse,
+>(
+  params: undefined | ListCredentialGovernanceChangesParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+          TError,
+          Awaited<ReturnType<typeof listCredentialGovernanceChanges>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListCredentialGovernanceChanges<
+  TData = Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+  TError = N401Response | ErrorResponse,
+>(
+  params?: ListCredentialGovernanceChangesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+          TError,
+          Awaited<ReturnType<typeof listCredentialGovernanceChanges>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListCredentialGovernanceChanges<
+  TData = Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+  TError = N401Response | ErrorResponse,
+>(
+  params?: ListCredentialGovernanceChangesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The history of the mode, newest first
+ */
+
+export function useListCredentialGovernanceChanges<
+  TData = Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+  TError = N401Response | ErrorResponse,
+>(
+  params?: ListCredentialGovernanceChangesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGovernanceChanges>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListCredentialGovernanceChangesQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type proposeCredentialGovernanceChangeResponse201 = {
+  data: CredentialGovernanceProposed;
+  status: 201;
+};
+
+export type proposeCredentialGovernanceChangeResponse400 = {
+  data: ReasonInvalidResponse;
+  status: 400;
+};
+
+export type proposeCredentialGovernanceChangeResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type proposeCredentialGovernanceChangeResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type proposeCredentialGovernanceChangeResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type proposeCredentialGovernanceChangeResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type proposeCredentialGovernanceChangeResponseSuccess =
+  proposeCredentialGovernanceChangeResponse201 & {
+    headers: Headers;
+  };
+export type proposeCredentialGovernanceChangeResponseError = (
+  | proposeCredentialGovernanceChangeResponse400
+  | proposeCredentialGovernanceChangeResponse401
+  | proposeCredentialGovernanceChangeResponse403
+  | proposeCredentialGovernanceChangeResponse404
+  | proposeCredentialGovernanceChangeResponse409
+) & {
+  headers: Headers;
+};
+
+export type proposeCredentialGovernanceChangeResponse =
+  | proposeCredentialGovernanceChangeResponseSuccess
+  | proposeCredentialGovernanceChangeResponseError;
+
+export const getProposeCredentialGovernanceChangeUrl = () => {
+  return `/admin/credential_governance/changes`;
+};
+
+/**
+ * Client contract 1.149. Gated on `models.credential_governance.mode.manage`. Needs a signed-in console session: a personal access token and an administration MCP session are refused. Off to Audit only is applied at once. Every other move waits up to 24 hours for a second person with `models.credential_governance.mode.approve`. Refused when the deployment locks the mode, when a preflight check blocks a rise, when a rise to `enforce` does not acknowledge the would-deny count, when another change is waiting, and when the target is the current mode.
+ * @summary Propose a change of the mode
+ */
+export const proposeCredentialGovernanceChange = async (
+  credentialGovernanceChangeRequest: CredentialGovernanceChangeRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<proposeCredentialGovernanceChangeResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<proposeCredentialGovernanceChangeResponse>(
+    getProposeCredentialGovernanceChangeUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(credentialGovernanceChangeRequest),
+    },
+  );
+};
+
+export const getProposeCredentialGovernanceChangeQueryKey = (
+  credentialGovernanceChangeRequest?: CredentialGovernanceChangeRequest,
+) => {
+  return [
+    "POST",
+    `/admin/credential_governance/changes`,
+    credentialGovernanceChangeRequest,
+  ] as const;
+};
+
+export const getProposeCredentialGovernanceChangeQueryOptions = <
+  TData = Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  credentialGovernanceChangeRequest: CredentialGovernanceChangeRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getProposeCredentialGovernanceChangeQueryKey(
+      credentialGovernanceChangeRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>
+  > = ({ signal }) =>
+    proposeCredentialGovernanceChange(credentialGovernanceChangeRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ProposeCredentialGovernanceChangeQueryResult = NonNullable<
+  Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>
+>;
+export type ProposeCredentialGovernanceChangeQueryError =
+  ReasonInvalidResponse | N401Response | ErrorResponse;
+
+export function useProposeCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  credentialGovernanceChangeRequest: CredentialGovernanceChangeRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+          TError,
+          Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useProposeCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  credentialGovernanceChangeRequest: CredentialGovernanceChangeRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+          TError,
+          Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useProposeCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  credentialGovernanceChangeRequest: CredentialGovernanceChangeRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Propose a change of the mode
+ */
+
+export function useProposeCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  credentialGovernanceChangeRequest: CredentialGovernanceChangeRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof proposeCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getProposeCredentialGovernanceChangeQueryOptions(
+    credentialGovernanceChangeRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type confirmCredentialGovernanceChangeResponse200 = {
+  data: CredentialGovernanceChange;
+  status: 200;
+};
+
+export type confirmCredentialGovernanceChangeResponse400 = {
+  data: ReasonInvalidResponse;
+  status: 400;
+};
+
+export type confirmCredentialGovernanceChangeResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type confirmCredentialGovernanceChangeResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type confirmCredentialGovernanceChangeResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type confirmCredentialGovernanceChangeResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type confirmCredentialGovernanceChangeResponseSuccess =
+  confirmCredentialGovernanceChangeResponse200 & {
+    headers: Headers;
+  };
+export type confirmCredentialGovernanceChangeResponseError = (
+  | confirmCredentialGovernanceChangeResponse400
+  | confirmCredentialGovernanceChangeResponse401
+  | confirmCredentialGovernanceChangeResponse403
+  | confirmCredentialGovernanceChangeResponse404
+  | confirmCredentialGovernanceChangeResponse409
+) & {
+  headers: Headers;
+};
+
+export type confirmCredentialGovernanceChangeResponse =
+  | confirmCredentialGovernanceChangeResponseSuccess
+  | confirmCredentialGovernanceChangeResponseError;
+
+export const getConfirmCredentialGovernanceChangeUrl = (id: string) => {
+  return `/admin/credential_governance/changes/${id}:confirm`;
+};
+
+/**
+ * Client contract 1.149. Gated on `models.credential_governance.mode.approve`, from a person other than the proposer. The preflight runs again; a blocking check that changed since the proposal refuses the change. Needs a signed-in console session.
+ * @summary Confirm a waiting change of the mode
+ */
+export const confirmCredentialGovernanceChange = async (
+  id: string,
+  credentialGovernanceConfirmRequest?: CredentialGovernanceConfirmRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<confirmCredentialGovernanceChangeResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<confirmCredentialGovernanceChangeResponse>(
+    getConfirmCredentialGovernanceChangeUrl(id),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(credentialGovernanceConfirmRequest),
+    },
+  );
+};
+
+export const getConfirmCredentialGovernanceChangeQueryKey = (
+  id: string,
+  credentialGovernanceConfirmRequest?: CredentialGovernanceConfirmRequest,
+) => {
+  return [
+    "POST",
+    `/admin/credential_governance/changes/${id}:confirm`,
+    credentialGovernanceConfirmRequest,
+  ] as const;
+};
+
+export const getConfirmCredentialGovernanceChangeQueryOptions = <
+  TData = Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  credentialGovernanceConfirmRequest?: CredentialGovernanceConfirmRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getConfirmCredentialGovernanceChangeQueryKey(
+      id,
+      credentialGovernanceConfirmRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>
+  > = ({ signal }) =>
+    confirmCredentialGovernanceChange(id, credentialGovernanceConfirmRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ConfirmCredentialGovernanceChangeQueryResult = NonNullable<
+  Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>
+>;
+export type ConfirmCredentialGovernanceChangeQueryError =
+  ReasonInvalidResponse | N401Response | ErrorResponse;
+
+export function useConfirmCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  credentialGovernanceConfirmRequest:
+    undefined | CredentialGovernanceConfirmRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+          TError,
+          Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useConfirmCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  credentialGovernanceConfirmRequest?: CredentialGovernanceConfirmRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+          TError,
+          Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useConfirmCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  credentialGovernanceConfirmRequest?: CredentialGovernanceConfirmRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Confirm a waiting change of the mode
+ */
+
+export function useConfirmCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  credentialGovernanceConfirmRequest?: CredentialGovernanceConfirmRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getConfirmCredentialGovernanceChangeQueryOptions(
+    id,
+    credentialGovernanceConfirmRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type declineCredentialGovernanceChangeResponse200 = {
+  data: CredentialGovernanceChange;
+  status: 200;
+};
+
+export type declineCredentialGovernanceChangeResponse400 = {
+  data: ReasonInvalidResponse;
+  status: 400;
+};
+
+export type declineCredentialGovernanceChangeResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type declineCredentialGovernanceChangeResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type declineCredentialGovernanceChangeResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type declineCredentialGovernanceChangeResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type declineCredentialGovernanceChangeResponseSuccess =
+  declineCredentialGovernanceChangeResponse200 & {
+    headers: Headers;
+  };
+export type declineCredentialGovernanceChangeResponseError = (
+  | declineCredentialGovernanceChangeResponse400
+  | declineCredentialGovernanceChangeResponse401
+  | declineCredentialGovernanceChangeResponse403
+  | declineCredentialGovernanceChangeResponse404
+  | declineCredentialGovernanceChangeResponse409
+) & {
+  headers: Headers;
+};
+
+export type declineCredentialGovernanceChangeResponse =
+  | declineCredentialGovernanceChangeResponseSuccess
+  | declineCredentialGovernanceChangeResponseError;
+
+export const getDeclineCredentialGovernanceChangeUrl = (id: string) => {
+  return `/admin/credential_governance/changes/${id}:decline`;
+};
+
+/**
+ * Client contract 1.149. Gated on `models.credential_governance.mode.approve`, from a person other than the proposer.
+ * @summary Decline a waiting change of the mode
+ */
+export const declineCredentialGovernanceChange = async (
+  id: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<declineCredentialGovernanceChangeResponse> => {
+  return eliteaFetch<declineCredentialGovernanceChangeResponse>(
+    getDeclineCredentialGovernanceChangeUrl(id),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getDeclineCredentialGovernanceChangeQueryKey = (id: string) => {
+  return [
+    "POST",
+    `/admin/credential_governance/changes/${id}:decline`,
+  ] as const;
+};
+
+export const getDeclineCredentialGovernanceChangeQueryOptions = <
+  TData = Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getDeclineCredentialGovernanceChangeQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof declineCredentialGovernanceChange>>
+  > = ({ signal }) =>
+    declineCredentialGovernanceChange(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DeclineCredentialGovernanceChangeQueryResult = NonNullable<
+  Awaited<ReturnType<typeof declineCredentialGovernanceChange>>
+>;
+export type DeclineCredentialGovernanceChangeQueryError =
+  ReasonInvalidResponse | N401Response | ErrorResponse;
+
+export function useDeclineCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+          TError,
+          Awaited<ReturnType<typeof declineCredentialGovernanceChange>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeclineCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+          TError,
+          Awaited<ReturnType<typeof declineCredentialGovernanceChange>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeclineCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Decline a waiting change of the mode
+ */
+
+export function useDeclineCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof declineCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDeclineCredentialGovernanceChangeQueryOptions(
+    id,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type cancelCredentialGovernanceChangeResponse200 = {
+  data: CredentialGovernanceChange;
+  status: 200;
+};
+
+export type cancelCredentialGovernanceChangeResponse400 = {
+  data: ReasonInvalidResponse;
+  status: 400;
+};
+
+export type cancelCredentialGovernanceChangeResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type cancelCredentialGovernanceChangeResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type cancelCredentialGovernanceChangeResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type cancelCredentialGovernanceChangeResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type cancelCredentialGovernanceChangeResponseSuccess =
+  cancelCredentialGovernanceChangeResponse200 & {
+    headers: Headers;
+  };
+export type cancelCredentialGovernanceChangeResponseError = (
+  | cancelCredentialGovernanceChangeResponse400
+  | cancelCredentialGovernanceChangeResponse401
+  | cancelCredentialGovernanceChangeResponse403
+  | cancelCredentialGovernanceChangeResponse404
+  | cancelCredentialGovernanceChangeResponse409
+) & {
+  headers: Headers;
+};
+
+export type cancelCredentialGovernanceChangeResponse =
+  | cancelCredentialGovernanceChangeResponseSuccess
+  | cancelCredentialGovernanceChangeResponseError;
+
+export const getCancelCredentialGovernanceChangeUrl = (id: string) => {
+  return `/admin/credential_governance/changes/${id}:cancel`;
+};
+
+/**
+ * Client contract 1.149. Gated on `models.credential_governance.mode.manage`. Only the proposer may cancel.
+ * @summary Cancel a waiting change of the mode
+ */
+export const cancelCredentialGovernanceChange = async (
+  id: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<cancelCredentialGovernanceChangeResponse> => {
+  return eliteaFetch<cancelCredentialGovernanceChangeResponse>(
+    getCancelCredentialGovernanceChangeUrl(id),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getCancelCredentialGovernanceChangeQueryKey = (id: string) => {
+  return ["POST", `/admin/credential_governance/changes/${id}:cancel`] as const;
+};
+
+export const getCancelCredentialGovernanceChangeQueryOptions = <
+  TData = Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getCancelCredentialGovernanceChangeQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>
+  > = ({ signal }) =>
+    cancelCredentialGovernanceChange(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CancelCredentialGovernanceChangeQueryResult = NonNullable<
+  Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>
+>;
+export type CancelCredentialGovernanceChangeQueryError =
+  ReasonInvalidResponse | N401Response | ErrorResponse;
+
+export function useCancelCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+          TError,
+          Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCancelCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+          TError,
+          Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCancelCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Cancel a waiting change of the mode
+ */
+
+export function useCancelCredentialGovernanceChange<
+  TData = Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+  TError = ReasonInvalidResponse | N401Response | ErrorResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof cancelCredentialGovernanceChange>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCancelCredentialGovernanceChangeQueryOptions(
+    id,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listCredentialGovernanceWouldDenyResponse200 = {
+  data: CredentialGovernanceWouldDenyList;
+  status: 200;
+};
+
+export type listCredentialGovernanceWouldDenyResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listCredentialGovernanceWouldDenyResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listCredentialGovernanceWouldDenyResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listCredentialGovernanceWouldDenyResponseSuccess =
+  listCredentialGovernanceWouldDenyResponse200 & {
+    headers: Headers;
+  };
+export type listCredentialGovernanceWouldDenyResponseError = (
+  | listCredentialGovernanceWouldDenyResponse401
+  | listCredentialGovernanceWouldDenyResponse403
+  | listCredentialGovernanceWouldDenyResponse404
+) & {
+  headers: Headers;
+};
+
+export type listCredentialGovernanceWouldDenyResponse =
+  | listCredentialGovernanceWouldDenyResponseSuccess
+  | listCredentialGovernanceWouldDenyResponseError;
+
+export const getListCredentialGovernanceWouldDenyUrl = (
+  params?: ListCredentialGovernanceWouldDenyParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/credential_governance/would_deny?${stringifiedParams}`
+    : `/admin/credential_governance/would_deny`;
+};
+
+/**
+ * Client contract 1.149. Same gate as the state. One row per project, agent version, toolkit and set of reasons. The default window is the last 7 days. An empty list is a necessary signal, not a proof: the evaluation covers the checks made at admission and not those made per call.
+ * @summary What Enforce would have refused, seen in Audit only
+ */
+export const listCredentialGovernanceWouldDeny = async (
+  params?: ListCredentialGovernanceWouldDenyParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listCredentialGovernanceWouldDenyResponse> => {
+  return eliteaFetch<listCredentialGovernanceWouldDenyResponse>(
+    getListCredentialGovernanceWouldDenyUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListCredentialGovernanceWouldDenyQueryKey = (
+  params?: ListCredentialGovernanceWouldDenyParams,
+) => {
+  return [
+    `/admin/credential_governance/would_deny`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListCredentialGovernanceWouldDenyQueryOptions = <
+  TData = Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+  TError = N401Response | ErrorResponse,
+>(
+  params?: ListCredentialGovernanceWouldDenyParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListCredentialGovernanceWouldDenyQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>
+  > = ({ signal }) =>
+    listCredentialGovernanceWouldDeny(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListCredentialGovernanceWouldDenyQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>
+>;
+export type ListCredentialGovernanceWouldDenyQueryError =
+  N401Response | ErrorResponse;
+
+export function useListCredentialGovernanceWouldDeny<
+  TData = Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+  TError = N401Response | ErrorResponse,
+>(
+  params: undefined | ListCredentialGovernanceWouldDenyParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+          TError,
+          Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListCredentialGovernanceWouldDeny<
+  TData = Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+  TError = N401Response | ErrorResponse,
+>(
+  params?: ListCredentialGovernanceWouldDenyParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+          TError,
+          Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListCredentialGovernanceWouldDeny<
+  TData = Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+  TError = N401Response | ErrorResponse,
+>(
+  params?: ListCredentialGovernanceWouldDenyParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary What Enforce would have refused, seen in Audit only
+ */
+
+export function useListCredentialGovernanceWouldDeny<
+  TData = Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+  TError = N401Response | ErrorResponse,
+>(
+  params?: ListCredentialGovernanceWouldDenyParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGovernanceWouldDeny>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListCredentialGovernanceWouldDenyQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAgentDefinitionDigestResponse200 = {
+  data: AgentDefinitionDigest;
+  status: 200;
+};
+
+export type getAgentDefinitionDigestResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getAgentDefinitionDigestResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getAgentDefinitionDigestResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getAgentDefinitionDigestResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getAgentDefinitionDigestResponseSuccess =
+  getAgentDefinitionDigestResponse200 & {
+    headers: Headers;
+  };
+export type getAgentDefinitionDigestResponseError = (
+  | getAgentDefinitionDigestResponse400
+  | getAgentDefinitionDigestResponse401
+  | getAgentDefinitionDigestResponse403
+  | getAgentDefinitionDigestResponse404
+) & {
+  headers: Headers;
+};
+
+export type getAgentDefinitionDigestResponse =
+  | getAgentDefinitionDigestResponseSuccess
+  | getAgentDefinitionDigestResponseError;
+
+export const getGetAgentDefinitionDigestUrl = (
+  params: GetAgentDefinitionDigestParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/agent_identities/definition_digest?${stringifiedParams}`
+    : `/admin/agent_identities/definition_digest`;
+};
+
+/**
+ * Client contract 1.149. The digest a binding pins, for a version that has no identity yet, so an operator does not type it. Same gate as listing identities.
+ * @summary The definition digest of an agent version
+ */
+export const getAgentDefinitionDigest = async (
+  params: GetAgentDefinitionDigestParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAgentDefinitionDigestResponse> => {
+  return eliteaFetch<getAgentDefinitionDigestResponse>(
+    getGetAgentDefinitionDigestUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAgentDefinitionDigestQueryKey = (
+  params?: GetAgentDefinitionDigestParams,
+) => {
+  return [
+    `/admin/agent_identities/definition_digest`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetAgentDefinitionDigestQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: GetAgentDefinitionDigestParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAgentDefinitionDigestQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAgentDefinitionDigest>>
+  > = ({ signal }) =>
+    getAgentDefinitionDigest(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAgentDefinitionDigestQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAgentDefinitionDigest>>
+>;
+export type GetAgentDefinitionDigestQueryError = ErrorResponse | N401Response;
+
+export function useGetAgentDefinitionDigest<
+  TData = Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: GetAgentDefinitionDigestParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+          TError,
+          Awaited<ReturnType<typeof getAgentDefinitionDigest>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAgentDefinitionDigest<
+  TData = Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: GetAgentDefinitionDigestParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+          TError,
+          Awaited<ReturnType<typeof getAgentDefinitionDigest>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAgentDefinitionDigest<
+  TData = Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: GetAgentDefinitionDigestParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The definition digest of an agent version
+ */
+
+export function useGetAgentDefinitionDigest<
+  TData = Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: GetAgentDefinitionDigestParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentDefinitionDigest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAgentDefinitionDigestQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
