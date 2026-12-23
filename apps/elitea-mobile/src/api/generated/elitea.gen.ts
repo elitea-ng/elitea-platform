@@ -5531,7 +5531,7 @@ export interface components {
         MonitoringNotice: {
             /**
              * @description True while answers in the project's chats may be scored.
-             * @example true
+             * @example false
              */
             chat_history_scored: boolean;
         };

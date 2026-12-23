@@ -17380,7 +17380,7 @@ export const getGetAgentMonitoringResponseMock = (): MonitoringOverview => ({
 
 export const getGetMonitoringNoticeResponseMock = (
   overrideResponse: Partial<Extract<MonitoringNotice, object>> = {},
-): MonitoringNotice => ({ chat_history_scored: true, ...overrideResponse });
+): MonitoringNotice => ({ chat_history_scored: false, ...overrideResponse });
 
 export const getPutMonitoredAgentResponseMock = (): MonitoringAgent =>
   faker.helpers.arrayElement([

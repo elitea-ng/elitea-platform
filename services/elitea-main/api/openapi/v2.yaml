@@ -12420,7 +12420,7 @@ components:
         chat_history_scored:
           type: boolean
           description: True while answers in the project's chats may be scored.
-          example: true
+          example: false
     MonitoringOverview:
       type: object
       required: [platform_enabled, consent, caps, watched_limit, can_manage, can_consent, agents]
