@@ -13,7 +13,7 @@
 import type { NativeClient } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
-import { NATIVE_CLIENT_SOURCE_FILE, type NativeClientDraft } from './api/adminNativeClientsApi';
+import { NATIVE_CLIENT_SOURCE_FILE, type NativeClientDraft, type NativeClientKind } from './api/adminNativeClientsApi';
 
 /** What the dialog's inputs hold. Redirect URIs are one per line. */
 export interface NativeClientForm {
@@ -22,15 +22,44 @@ export interface NativeClientForm {
   readonly redirectUris: string;
   readonly enabled: boolean;
   readonly minClientVersion: string;
+  readonly kind: NativeClientKind;
+  readonly metadataDocumentUrl: string;
 }
 
+/** The client's name, or its id when it has none. */
+export function clientName(client: NativeClient): string {
+  return client.display_name !== '' ? client.display_name : client.client_id;
+}
+
+/** The kinds, in the order the dialog lists them. */
+export const NATIVE_CLIENT_KINDS: readonly NativeClientKind[] = ['app', 'mcp'];
+
+export function nativeClientKindLabel(kind: NativeClientKind): string {
+  return kind === 'mcp'
+    ? t('pages.admin.nativeClients.kind.mcp', 'MCP client')
+    : t('pages.admin.nativeClients.kind.app', 'Mobile or desktop app');
+}
+
+const NEW_CLIENT: NativeClientForm = {
+  clientId: '',
+  displayName: '',
+  redirectUris: '',
+  enabled: true,
+  minClientVersion: '',
+  kind: 'app',
+  metadataDocumentUrl: '',
+};
+
 export function initialNativeClientForm(editing: NativeClient | undefined): NativeClientForm {
+  if (editing === undefined) return NEW_CLIENT;
   return {
-    clientId: editing?.client_id ?? '',
-    displayName: editing?.display_name ?? '',
-    redirectUris: (editing?.redirect_uris ?? []).join('\n'),
-    enabled: editing?.enabled ?? true,
-    minClientVersion: editing?.min_client_version ?? '',
+    clientId: editing.client_id,
+    displayName: editing.display_name,
+    redirectUris: editing.redirect_uris.join('\n'),
+    enabled: editing.enabled,
+    minClientVersion: editing.min_client_version,
+    kind: editing.kind,
+    metadataDocumentUrl: editing.metadata_document_url,
   };
 }
 
@@ -49,7 +78,28 @@ export function nativeClientDraft(form: NativeClientForm): NativeClientDraft {
     redirectUris: splitRedirectUris(form.redirectUris),
     enabled: form.enabled,
     minClientVersion: form.minClientVersion.trim(),
+    kind: form.kind,
+    // An app has no such document, so a URL typed before the kind was changed
+    // is not sent.
+    metadataDocumentUrl: form.kind === 'mcp' ? form.metadataDocumentUrl.trim() : '',
   };
+}
+
+/**
+ * A save the server asks a reason for: every save of an agent client, except
+ * one that only switches it off (`adminaccess.NativeClientSaveAction`).
+ */
+export function saveNeedsReason(draft: NativeClientDraft, editing: NativeClient | undefined): boolean {
+  if (draft.kind !== 'mcp') return false;
+  const onlySwitchesOff =
+    editing !== undefined &&
+    !draft.enabled &&
+    draft.displayName === editing.display_name &&
+    draft.minClientVersion === editing.min_client_version &&
+    draft.metadataDocumentUrl === editing.metadata_document_url &&
+    draft.redirectUris.length === editing.redirect_uris.length &&
+    draft.redirectUris.every((uri, index) => uri === editing.redirect_uris[index]);
+  return !onlySwitchesOff;
 }
 
 /** The server's reasons, placed by field. */
@@ -57,6 +107,7 @@ export interface NativeClientFieldErrors {
   readonly clientId?: string;
   readonly displayName?: string;
   readonly minClientVersion?: string;
+  readonly metadataDocumentUrl?: string;
   /** Reasons about the list as a whole, and per line (`2: …`), in order. */
   readonly redirectUris: readonly string[];
   /** Keys this dialog has no field for, so they are never silently dropped. */
@@ -64,6 +115,18 @@ export interface NativeClientFieldErrors {
 }
 
 const URI_INDEX = /^redirect_uris\[(\d+)\]$/;
+
+/** The server's name of each single-value field the dialog shows. */
+const FIELD_OF_REASON = {
+  client_id: 'clientId',
+  display_name: 'displayName',
+  min_client_version: 'minClientVersion',
+  metadata_document_url: 'metadataDocumentUrl',
+} as const;
+
+function isFieldReason(key: string): key is keyof typeof FIELD_OF_REASON {
+  return Object.hasOwn(FIELD_OF_REASON, key);
+}
 
 /**
  * Places the 422's `reasons` map. A per-URI reason is prefixed with the URI it
@@ -75,16 +138,12 @@ export function placeNativeClientReasons(
 ): NativeClientFieldErrors {
   const redirectUris: string[] = [];
   const other: string[] = [];
-  let clientId: string | undefined;
-  let displayName: string | undefined;
-  let minClientVersion: string | undefined;
+  const fields: Partial<Record<(typeof FIELD_OF_REASON)[keyof typeof FIELD_OF_REASON], string>> = {};
 
   for (const key of Object.keys(reasons).sort()) {
     const reason = reasons[key] ?? '';
     const indexed = URI_INDEX.exec(key);
-    if (key === 'client_id') clientId = reason;
-    else if (key === 'display_name') displayName = reason;
-    else if (key === 'min_client_version') minClientVersion = reason;
+    if (isFieldReason(key)) fields[FIELD_OF_REASON[key]] = reason;
     else if (key === 'redirect_uris') redirectUris.unshift(reason);
     else if (indexed !== null) {
       const uri = uris[Number(indexed[1])];
@@ -92,13 +151,7 @@ export function placeNativeClientReasons(
     } else other.push(`${key}: ${reason}`);
   }
 
-  return {
-    ...(clientId === undefined ? {} : { clientId }),
-    ...(displayName === undefined ? {} : { displayName }),
-    ...(minClientVersion === undefined ? {} : { minClientVersion }),
-    redirectUris,
-    other,
-  };
+  return { ...fields, redirectUris, other };
 }
 
 export const NO_FIELD_ERRORS: NativeClientFieldErrors = { redirectUris: [], other: [] };

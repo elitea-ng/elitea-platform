@@ -42,7 +42,7 @@ test("each changed crate needs its own note", () => {
 });
 
 test("a nested manifest inside a vendored crate is not the crate's manifest", () => {
-  assert.deepEqual(check(["libs/rust/vendor/leiden-rs/fuzz/Cargo.toml"], []).problems, []);
+  assert.deepEqual(check(["libs/rust/vendor/calamine/fuzz/Cargo.toml"], []).problems, []);
 });
 
 test("addedLines keeps added lines only, not the file header or removals", () => {

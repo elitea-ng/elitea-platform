@@ -42,6 +42,7 @@ import { installWebStorageShim } from '../../test/webstorage';
 import {
   adminConsoleNavAreas,
   adminConsoleNavItems,
+  consoleNavItemForRoute,
   visibleConsoleNavAreas,
   type AdminConsoleNavItem,
 } from './adminConsoleAreas';
@@ -582,6 +583,14 @@ function unroutedItems(items: readonly AdminConsoleNavItem[]): string[] {
     .map((entry) => entry.id);
 }
 
+/**
+ * The pages of a person's own agent plan (issues 3821, 3824): the agent gives the
+ * link, and the server decides by the person, whatever their roles. An item would
+ * gate them: a person who may do a step and not open the item would be locked out
+ * of their own plan.
+ */
+const LINK_ONLY_ROUTES = ['/plans/$planId', '/plans/$planId/slots/$step'];
+
 describe('the six labelled areas', () => {
   beforeEach(() => {
     serveDocument(goldenDocument('super_admin'));
@@ -602,8 +611,18 @@ describe('the six labelled areas', () => {
 
   it('offers every page the router serves', () => {
     const covered = new Set(adminConsoleNavItems().flatMap((entry) => [entry.path, ...(entry.alsoOn ?? [])]));
-    const routed = Object.keys(createAdminRouter().routesById).filter((id) => id !== '__root__' && id !== '/');
+    const routed = Object.keys(createAdminRouter().routesById).filter(
+      (id) => id !== '__root__' && id !== '/' && !LINK_ONLY_ROUTES.includes(id),
+    );
     for (const route of routed) expect([...covered], `route "${route}" belongs to no item`).toContain(route);
+  });
+
+  it('leave the pages reached by a link alone without an item, so none gates them', () => {
+    const routed = Object.keys(createAdminRouter().routesById);
+    for (const route of LINK_ONLY_ROUTES) {
+      expect(routed).toContain(route);
+      expect(consoleNavItemForRoute([route])).toBeUndefined();
+    }
   });
 
   it('hold no more than eight items in any area, and six areas in console order', () => {

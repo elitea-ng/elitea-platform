@@ -28,7 +28,8 @@ const (
 )
 
 // planTables are the tables that hold a plan.
-var planTables = []string{"admin_plans", "admin_plan_payloads", "admin_plan_receipts"}
+var planTables = []string{"admin_plans", "admin_plan_payloads", "admin_plan_receipts", "admin_plan_slots", "admin_plan_slot_events",
+	"admin_plan_confirmations", "admin_elicitation_states"}
 
 func (h *harness) mentions(needle string) []string {
 	h.t.Helper()
@@ -502,8 +503,8 @@ func TestSwitchingEnabledOffExpiresOpenPlans(t *testing.T) {
 	}
 }
 
-// V10: `writes_enabled` off refuses the next apply, discard and plan creation,
-// and an apply that is under way stops before its next step.
+// V10: `writes_enabled` off refuses the next apply and plan creation, and an apply
+// that is under way stops before its next step. A discard only deletes, and works.
 func TestSwitchingWritesOffRefusesTheNextApplyAndStopsTheOneUnderWay(t *testing.T) {
 	h := newHarness(t)
 	p := h.newPerson(adminaccess.RoleLLMManager)
@@ -511,9 +512,6 @@ func TestSwitchingWritesOffRefusesTheNextApplyAndStopsTheOneUnderWay(t *testing.
 	h.set(func(s *agenticadmin.State) { s.WritesEnabled = false })
 	if _, err := h.apply(p, plan.ID); !errors.Is(err, plans.ErrWritesDisabled) {
 		t.Fatalf("apply: %v", err)
-	}
-	if _, err := h.svc.Discard(context.Background(), p.Person, plan.ID); !errors.Is(err, plans.ErrWritesDisabled) {
-		t.Fatalf("discard: %v", err)
 	}
 	if _, _, err := h.svc.Create(context.Background(), h.newPlan(p, stepSpec{label: "new"})); !errors.Is(err, plans.ErrWritesDisabled) {
 		t.Fatalf("create: %v", err)
@@ -524,6 +522,9 @@ func TestSwitchingWritesOffRefusesTheNextApplyAndStopsTheOneUnderWay(t *testing.
 	// Show still answers: the person may read what is there.
 	if got, err := h.svc.Show(context.Background(), p.Person, plan.ID); err != nil || got.State != plans.StateReady {
 		t.Fatalf("show: %v", err)
+	}
+	if got, err := h.svc.Discard(context.Background(), p.Person, plan.ID); err != nil || got.State != plans.StateDiscarded {
+		t.Fatalf("discard: %v %s", err, got.State)
 	}
 
 	// Switched off while a plan applies: the next step does not run.

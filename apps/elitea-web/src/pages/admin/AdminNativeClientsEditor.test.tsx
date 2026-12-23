@@ -37,9 +37,23 @@ const CLIENTS = [
     redirect_uris: ['http://127.0.0.1/callback'],
     enabled: true,
     min_client_version: '1.2.0',
+    kind: 'app',
+    metadata_document_url: '',
     source: 'db',
     overridden_file: false,
     active_devices: 3,
+  },
+  {
+    client_id: 'com.example.agent',
+    display_name: 'Example Agent',
+    redirect_uris: ['http://127.0.0.1/callback'],
+    enabled: false,
+    min_client_version: '',
+    kind: 'mcp',
+    metadata_document_url: 'https://agent.example/client.json',
+    source: 'db',
+    overridden_file: false,
+    active_devices: 1,
   },
   {
     client_id: 'com.example.mobile',
@@ -47,6 +61,8 @@ const CLIENTS = [
     redirect_uris: ['com.example.mobile:/oauth/callback'],
     enabled: true,
     min_client_version: '',
+    kind: 'app',
+    metadata_document_url: '',
     source: 'file',
     overridden_file: false,
     active_devices: 5,
@@ -151,11 +167,75 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
       redirect_uris: ['com.acme.app:/oauth/callback', 'http://127.0.0.1/cb'],
       enabled: true,
       min_client_version: '',
+      kind: 'app',
+      metadata_document_url: '',
     });
     await waitFor(() => expect(screen.queryByTestId('native-client-dialog')).not.toBeInTheDocument());
     // About seventy keystrokes through three MUI fields: well under a second
     // locally, but past vitest's 5 s default on a loaded CI runner.
   }, testTimeout(20_000));
+
+  it('registers an MCP client only with a reason, and shows its kind', async () => {
+    useHandlers();
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminNativeClientsEditor />);
+    await screen.findByText('Example Desktop');
+    expect(within(rowOf('com.example.agent')).getByText('MCP client')).toBeVisible();
+    expect(within(rowOf('com.example.desktop')).getByText('Mobile or desktop app')).toBeVisible();
+
+    await user.click(screen.getByTestId('admin-native-clients-add'));
+    expect(screen.queryByTestId('native-client-metadata-document')).not.toBeInTheDocument();
+    await user.click(within(screen.getByTestId('native-client-dialog')).getByRole('combobox', { name: 'Kind' }));
+    await user.click(await screen.findByRole('option', { name: 'MCP client' }));
+    await user.type(screen.getByTestId('native-client-id'), 'a.agent');
+    await user.type(screen.getByTestId('native-client-display-name'), 'Ag');
+    await user.type(screen.getByTestId('native-client-redirect-uris'), 'http://127.0.0.1/cb');
+    await user.type(screen.getByTestId('native-client-metadata-document'), 'https://a.ex/c');
+    await user.click(screen.getByTestId('native-client-save'));
+
+    const reason = await screen.findByTestId('admin-dangerous-dialog');
+    expect(recorded).toHaveLength(0);
+    await user.selectOptions(within(reason).getByTestId('admin-dangerous-reason-code'), 'request');
+    await user.type(within(reason).getByTestId('admin-dangerous-target'), 'Ag');
+    await user.click(within(reason).getByTestId('admin-dangerous-confirm'));
+
+    await waitFor(() => expect(recorded).toHaveLength(1));
+    expect(recorded[0]!.body).toMatchObject({
+      kind: 'mcp',
+      metadata_document_url: 'https://a.ex/c',
+      reason_code: 'request',
+      enabled: true,
+    });
+  });
+
+  it('asks for a reason to enable an MCP client, and keeps its kind and document', async () => {
+    useHandlers();
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminNativeClientsEditor />);
+    await screen.findByText('Example Agent');
+    await user.click(within(rowOf('com.example.agent')).getByRole('switch', { name: 'Enable Example Agent' }));
+    const reason = await screen.findByTestId('admin-dangerous-dialog');
+    expect(recorded).toHaveLength(0);
+    await user.selectOptions(within(reason).getByTestId('admin-dangerous-reason-code'), 'request');
+    await user.type(within(reason).getByTestId('admin-dangerous-target'), 'Example Agent');
+    await user.click(within(reason).getByTestId('admin-dangerous-confirm'));
+    await waitFor(() => expect(recorded).toHaveLength(1));
+    expect(recorded[0]!.body).toMatchObject({
+      enabled: true,
+      kind: 'mcp',
+      metadata_document_url: 'https://agent.example/client.json',
+      reason_code: 'request',
+    });
+  });
+
+  it('does not let the kind of a registered client change', async () => {
+    useHandlers();
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminNativeClientsEditor />);
+    await screen.findByText('Example Agent');
+    await user.click(within(rowOf('com.example.agent')).getByRole('button', { name: 'Edit' }));
+    expect(screen.getByRole('combobox', { name: 'Kind' })).toHaveAttribute('aria-disabled', 'true');
+  });
 
   it('keeps the dialog open and places each 422 reason beside the URI it refused', async () => {
     useHandlers({
@@ -218,6 +298,8 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
       redirect_uris: ['http://127.0.0.1/callback'],
       enabled: false,
       min_client_version: '1.2.0',
+      kind: 'app',
+      metadata_document_url: '',
     });
   });
 
@@ -395,6 +477,8 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
       redirect_uris: ['http://127.0.0.1/v2/callback'],
       enabled: false,
       min_client_version: '2.0.0',
+      kind: 'app',
+      metadata_document_url: '',
     });
   });
 

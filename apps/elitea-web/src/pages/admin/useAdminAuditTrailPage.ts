@@ -28,6 +28,7 @@ import {
   type AuditViewMode,
 } from './api/adminAuditApi';
 import { currentLinkFilters } from './auditLinkFilters';
+import type { AuditViaFilter } from './auditVia';
 import { DEFAULT_PRESET, presetRange } from './auditFormat';
 import { spanPagingOf, useAuditCursorPaging, withCursor } from './auditPaging';
 
@@ -44,6 +45,8 @@ export interface AuditDraftFilters {
   readonly dateTo: Date;
   readonly projectId: string;
   readonly userId: string;
+  /** The rows an agent made: one way in, any, or '' for every row. */
+  readonly via: AuditViaFilter | '';
 }
 
 /** A heatmap cell the user drilled into: one time bucket × one duration band. */
@@ -60,7 +63,7 @@ function defaultFilters(): AuditDraftFilters {
   const link = currentLinkFilters();
   const range = presetRange(DEFAULT_PRESET, new Date());
   if (link.dateFrom !== null && link.dateTo !== null) {
-    return { ...linkedBase(), dateFrom: link.dateFrom, dateTo: link.dateTo, projectId: link.projectId };
+    return { ...linkedBase(), dateFrom: link.dateFrom, dateTo: link.dateTo, projectId: link.projectId, via: link.via };
   }
   return {
     eventType: '',
@@ -72,10 +75,11 @@ function defaultFilters(): AuditDraftFilters {
     dateTo: range?.to ?? new Date(),
     projectId: link.projectId,
     userId: '',
+    via: link.via,
   };
 }
 
-function linkedBase(): Omit<AuditDraftFilters, 'dateFrom' | 'dateTo' | 'projectId'> {
+function linkedBase(): Omit<AuditDraftFilters, 'dateFrom' | 'dateTo' | 'projectId' | 'via'> {
   return { eventType: '', onlyErrors: false, userId: '' };
 }
 
@@ -127,6 +131,9 @@ export interface AdminAuditTrailPageState {
   readonly onClearTrace: () => void;
   readonly onCellSelect: (cell: AuditCellFilter) => void;
   readonly onClearCell: () => void;
+  /** The applied agent filter, for its removable chip. */
+  readonly viaFilter: AuditViaFilter | '';
+  readonly onClearVia: () => void;
 }
 
 /**
@@ -177,6 +184,7 @@ function toQueryFilters(
     onlyErrors: applied.onlyErrors || undefined,
     userId: applied.userId || undefined,
     projectId: applied.projectId || undefined,
+    via: applied.via || undefined,
     traceId: traceFilter ?? undefined,
     ...toRangeFilters(applied, cellFilter),
   };
@@ -299,6 +307,7 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
     activePreset,
     traceFilter,
     cellFilter,
+    viaFilter: appliedFilters.via,
     filters,
     exportSort,
 
@@ -355,6 +364,11 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
     }, []),
     onCellSelect: useCallback((cell: AuditCellFilter) => {
       setCellFilter(cell);
+      setPage(0);
+    }, []),
+    onClearVia: useCallback(() => {
+      setDraftFilters((previous) => ({ ...previous, via: '' }));
+      setAppliedFilters((previous) => ({ ...previous, via: '' }));
       setPage(0);
     }, []),
     onClearCell: useCallback(() => {

@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.149
+ * client contract:    1.150
  * operations sha256:  8cc3f43433de1919b1cebe24bbe5a95e108cd4ca1eb1c768e2a1fc84fbe1f9b1
  */
 export interface paths {
@@ -5607,6 +5607,11 @@ export interface components {
             device_name: string;
             /** Format: uuid */
             id: string;
+            /**
+             * @description Client contract 1.150. `app` for a native application, `mcp` for the session of an agent client.
+             * @enum {string}
+             */
+            kind: "app" | "mcp";
             /** Format: date-time */
             last_seen_at: string;
             /** @description ios, android, macos, windows, linux or other. */
@@ -5617,6 +5622,8 @@ export interface components {
             revoke_reason: string | null;
             /** Format: date-time */
             revoked_at: string | null;
+            /** @description Client contract 1.150. What the person granted an `mcp` session. Empty for an application session. */
+            scopes: string[];
         };
         /** @description NOTE(W2) internal/api/nativeauth/devices.go:108. */
         NativeDeviceList: {

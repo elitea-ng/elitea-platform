@@ -110,7 +110,8 @@ func TestTheHandlerHalfReadsTheCallerTheMiddlewareRecorded(t *testing.T) {
 		t.Fatal("an entry the table does not have was not refused")
 	}
 	for _, classifier := range []adminaccess.Classifier{adminaccess.ClassifyIdentityProvider,
-		adminaccess.ClassifyGovernanceRow, adminaccess.ClassifyGlobalProvider, adminaccess.ClassifyRetention} {
+		adminaccess.ClassifyGovernanceRow, adminaccess.ClassifyGlobalProvider, adminaccess.ClassifyRetention,
+		adminaccess.ClassifyNativeClient} {
 		if !adminaccess.TokenRuleInHandler[classifier] {
 			t.Fatalf("the handler of %s no longer applies the rule itself", classifier)
 		}
@@ -124,6 +125,8 @@ func TestTheHandlerHalfReadsTheCallerTheMiddlewareRecorded(t *testing.T) {
 		{http.MethodPut, adminaccess.RetentionPolicyPattern, adminaccess.OutcomeLengthen},
 		{http.MethodPut, adminaccess.RetentionProjectPolicyPattern, adminaccess.OutcomeShorten},
 		{http.MethodDelete, adminaccess.RetentionProjectPolicyPattern, adminaccess.OutcomeLengthen},
+		{http.MethodPut, adminaccess.NativeClientSavePattern, adminaccess.OutcomeWiden},
+		{http.MethodPut, adminaccess.NativeClientSavePattern, adminaccess.OutcomeOther},
 	} {
 		if _, found := adminaccess.ActionFor(tc.method, tc.pattern, tc.action); !found {
 			t.Errorf("no entry %s %s %s", tc.method, tc.pattern, tc.action)

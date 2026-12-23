@@ -1,4 +1,4 @@
-//! Leiden community detection over the vendored `leiden-rs`.
+//! Leiden community detection over `leiden-rs`.
 //!
 //! The Python engines call `leidenalg.find_partition(graph,
 //! RBConfigurationVertexPartition, resolution_parameter=γ, weights="weight",

@@ -24,6 +24,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminui"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
@@ -167,6 +169,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
 	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -287,6 +290,10 @@ type RouterConfig struct {
 	// a client is registered.
 	NativeClients *nativeauth.Registry
 	NativeStore   *nativeauth.Store
+	// PlanSlots seals the secrets that wait for the steps of an agent's plan
+	// (ADR-0064 section 6). Nil without a vault master key: a plan that needs a
+	// secret is then refused.
+	PlanSlots *slots.Vault
 	// NativeSecureCookies selects the `__Host-` binder cookie
 	// (COOKIE_SECURE != "false").
 	NativeSecureCookies bool
@@ -2311,6 +2318,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			Consent:              codingconsent.New(adminMCPConsent(permissionResolver), cfg.Pool),
 			CodingConsentMaxAge:  func(ctx context.Context) time.Duration { return codingclients.Settings(ctx).ConsentMaxAge },
 			MetadataDocuments:    clientMetadataDocuments(),
+
+			Permissions:            permissionResolver,
+			RecordAgentClientSaved: signalconfig.RecordAgentClientSavedTx,
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(apimw.NoStore)
@@ -2642,8 +2652,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// run token, in the project the route names only (#1461).
 		RunTokenAuthenticate: apimw.Auth(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceArtifacts, artifactRouteProject))),
 	})
+	// The plans agents make: written by the MCP endpoint, confirmed and applied on
+	// the plan pages of the console (/admin/plans/{planID} below).
+	var adminPlans *plans.Service
 	if cfg.NativeClients != nil && cfg.NativeStore != nil {
-		mountAdminMCP(r, cfg, auditRecorder, clientVersionGate, permissionResolver, brandProductName(brandingResolver))
+		adminPlans = mountAdminMCP(r, cfg, auditRecorder, clientVersionGate, permissionResolver, brandProductName(brandingResolver))
 	}
 	// Construct these collaborators before either route family is mounted.
 	// The REST toolkit surface, the internal MCP toolkit builder and the MCP
@@ -3538,6 +3551,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					slog.Warn("break-glass: the elevation start route is not mounted; a control is missing",
 						"missing", missing)
 				}
+				// The page of a plan an agent made (ADR-0064 section 5): a browser
+				// session only, the caller's own plans only.
+				adminPlanPages(adminPlans, permissionResolver).Register(r)
 				elevationsHandler.Register(r, v2adminconsole.ElevationGates{
 					Request: central(adminaccess.AccessBreakglassRequest),
 					Approve: central(adminaccess.AccessBreakglassApprove),

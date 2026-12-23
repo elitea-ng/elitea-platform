@@ -1436,6 +1436,26 @@
     },
     {
       "file": null,
+      "route": "/admin/app/plans/$planId",
+      "targetComponent": "src/pages/admin/AgentPlan.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The page of a plan an agent made for the signed-in person (issue 3821): what it changes, its steps and the decision. Served from the v2.yaml example of getAgentPlan, because a stored plan expires after 30 minutes.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-agent-plan-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/plans/$planId/slots/$step",
+      "targetComponent": "src/pages/admin/AgentPlanSlot.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The page where the person enters the secret a step of the plan needs (issue 3824). Served from the v2.yaml example of getAgentPlanSlot, because no tool of this release makes a plan that needs one.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-agent-plan-slot-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/tasks",
       "targetComponent": "src/pages/admin/Tasks.tsx",
       "theme": "dark",

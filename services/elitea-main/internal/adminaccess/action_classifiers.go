@@ -36,6 +36,9 @@ const (
 	// ClassifyCodingClients classifies a save of the coding_clients section
 	// (ADR-0064 Amendment 2, A2.11): OutcomeWiden or OutcomeNarrow.
 	ClassifyCodingClients Classifier = "coding_clients_change"
+	// ClassifyNativeClient classifies a save of a registered native client
+	// (ADR-0064 decision 4, "A client kind"): NativeClientSaveAction.
+	ClassifyNativeClient Classifier = "native_client_change"
 )
 
 // The outcomes.
@@ -81,6 +84,7 @@ var classifierOutcomes = map[Classifier][]string{
 
 	ClassifyAgenticAdministration: {OutcomeWidenCritical, OutcomeWiden, OutcomeNarrow},
 	ClassifyCodingClients:         {OutcomeWiden, OutcomeNarrow},
+	ClassifyNativeClient:          {OutcomeWiden, OutcomeOther},
 }
 
 // RetentionBounds are the bounds of a retention policy. A nil MaxAgeDays keeps
@@ -215,6 +219,17 @@ func AgenticAdministrationAction(widened, critical bool) string {
 		return OutcomeWiden
 	}
 	return OutcomeNarrow
+}
+
+// NativeClientSaveAction answers the outcome of a save of a registered native
+// client. A client of the kind `mcp` lets an agent act for a person, so every
+// save of one is OutcomeWiden, except the save that only switches it off, which
+// is always allowed. A save of an app is OutcomeOther, as it always was.
+func NativeClientSaveAction(mcp, onlySwitchesOff bool) string {
+	if mcp && !onlySwitchesOff {
+		return OutcomeWiden
+	}
+	return OutcomeOther
 }
 
 // CodingClientsAction answers the outcome of a save of the coding_clients

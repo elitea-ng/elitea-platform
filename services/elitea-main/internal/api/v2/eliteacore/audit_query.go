@@ -43,6 +43,10 @@ import (
 // (centry.project, centry.secrets_key, centry.notifications, …).
 const auditTable = `centry.audit_events`
 
+// auditViaAnyAgent is the `via` filter for every row an agent made, whatever
+// way it came in.
+const auditViaAnyAgent = "any_agent"
+
 // auditFilters is the parsed query string, shared by all four endpoints
 // because the legacy runtime accepts the same filter set on all four.
 type auditFilters struct {
@@ -51,6 +55,7 @@ type auditFilters struct {
 	eventTypes  []string
 	httpMethod  string
 	onlyErrors  bool
+	via         string
 	userID      *int64
 	projectID   *int64
 	traceID     string
@@ -70,6 +75,7 @@ func parseAuditFilters(r *http.Request) auditFilters {
 		eventTypes:  splitEventTypes(query["event_type"]),
 		httpMethod:  strings.ToUpper(query.Get("http_method")),
 		onlyErrors:  strings.EqualFold(query.Get("is_error"), "true"),
+		via:         query.Get("via"),
 		userID:      optionalInt(query.Get("user_id")),
 		projectID:   optionalInt(query.Get("project_id")),
 		traceID:     query.Get("trace_id"),
@@ -91,7 +97,8 @@ func parseAuditFilters(r *http.Request) auditFilters {
 //
 // An event_type outside the vocabulary and the legacy types answers 400
 // audit.event_type_unknown (ADR-0058 E10.8, issue 3646), for the same
-// reason: a misspelt type matched no row and read as a quiet period.
+// reason: a misspelt type matched no row and read as a quiet period. So does
+// an unknown `via` (400 audit.via_unknown).
 func parseAuditRequest(w http.ResponseWriter, r *http.Request) (auditFilters, bool) {
 	filters := parseAuditFilters(r)
 	if reversedDateRange(filters.dateFrom, filters.dateTo) {
@@ -100,6 +107,12 @@ func parseAuditRequest(w http.ResponseWriter, r *http.Request) (auditFilters, bo
 	}
 	if !filterableEventTypes(filters.eventTypes) {
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuditEventTypeUnknown, nil))
+		return auditFilters{}, false
+	}
+	switch filters.via {
+	case "", auditViaAnyAgent, string(audit.ViaMCP), string(audit.ViaAssistant):
+	default:
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuditViaUnknown, nil))
 		return auditFilters{}, false
 	}
 	return filters, true
@@ -269,6 +282,13 @@ func (f auditFilters) conditions(alias, email string, args *argList, includeDura
 	}
 	if f.onlyErrors {
 		where = append(where, fmt.Sprintf("%s.is_error IS TRUE", alias))
+	}
+	switch f.via {
+	case "":
+	case auditViaAnyAgent:
+		where = append(where, alias+".via IS NOT NULL")
+	default:
+		where = append(where, fmt.Sprintf("%s.via = %s", alias, args.add(f.via)))
 	}
 	if f.userID != nil {
 		where = append(where, fmt.Sprintf("%s.user_id = %s", alias, args.add(*f.userID)))

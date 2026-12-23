@@ -1412,7 +1412,7 @@ sections by Leiden on the file-contracted graph (γ = `max(0.3, 1 −
 `clamp(5..20, ⌈1.2·log2 files⌉)` sections and `clamp(8..200, ⌈√(nodes/7)⌉)`
 pages, hub re-integration, the `macro_cluster` / `micro_cluster` / `is_hub` /
 `hub_assignment` columns. Leiden is the shared `libs/rust/graph-algos`
-(ADR-0027) over the vendored `leiden-rs` 0.8.1 (`libs/rust/vendor/README.md`),
+(ADR-0027) over `leiden-rs` 0.8.1 from crates.io (`libs/rust/vendor/README.md`),
 behind the `Partitioner` trait, one thread, seed 42.
 Note: the live caller hands Phase 3 only the first 20 sorted hub ids
 (`run_phase2` caps `node_ids`); the port keeps that contract.
@@ -1425,7 +1425,7 @@ Note: the live caller hands Phase 3 only the first 20 sorted hub ids
 # Python: Phase 1 + 1c + Phase 2 (stand-in SHA-256 embeddings) + Phase 3, every leidenalg call recorded
 PYTHONHASHSEED=0 PYTHONPATH=services/elitea-deepwiki/src python services/elitea-deepwiki-engine/parity/python_phase3_dump.py <repo> <dump>
 cargo run --release --bin deepwiki-cluster-parity -- replay <dump>          # recorded memberships: must be identical
-cargo run --release --bin deepwiki-cluster-parity -- leiden <dump> <out>    # vendored Leiden
+cargo run --release --bin deepwiki-cluster-parity -- leiden <dump> <out>    # Leiden (leiden-rs)
 python parity/compare_phase3.py <dump> <out>                                # modularity, ARI/NMI, seed spread, targets
 ```
 

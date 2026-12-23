@@ -29,11 +29,17 @@ export function NativeDeviceRevokeDialog({ device, busy, onCancel, onConfirm }: 
       <DialogTitle>{t('shared.nativeDevices.revokeDialog.title', 'Revoke device')}</DialogTitle>
       <DialogContent>
         <Typography variant="bodyMedium">
-          {t(
-            'shared.nativeDevices.revokeDialog.body',
-            '“{{name}}” ({{app}}) will be signed out at once. The app wipes its local data the next time it contacts the server, and signing in again on that device registers it as a new device.',
-            { name: device?.device_name ?? '', app: device?.client_name ?? '' },
-          )}
+          {device?.kind === 'mcp'
+            ? t(
+                'shared.nativeDevices.revokeDialog.agentBody',
+                '“{{name}}” ({{app}}) will be signed out at once. Its next request is refused. It can only work again after a new sign-in in the browser.',
+                { name: device.device_name, app: device.client_name },
+              )
+            : t(
+                'shared.nativeDevices.revokeDialog.body',
+                '“{{name}}” ({{app}}) will be signed out at once. The app wipes its local data the next time it contacts the server, and signing in again on that device registers it as a new device.',
+                { name: device?.device_name ?? '', app: device?.client_name ?? '' },
+              )}
         </Typography>
       </DialogContent>
       <DialogActions>

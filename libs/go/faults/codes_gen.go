@@ -38,10 +38,20 @@ const (
 	AdminMcpPersonalDataScopeMissing Code = "admin_mcp.personal_data_scope_missing"
 	// Another apply of this plan is still running.
 	AdminMcpPlanApplying Code = "admin_mcp.plan_applying"
+	// The page of a plan takes a signed-in browser session only.
+	AdminMcpPlanBrowserOnly Code = "admin_mcp.plan_browser_only"
 	// There are too many open plans, so no new plan was made.
 	AdminMcpPlanCapReached Code = "admin_mcp.plan_cap_reached"
+	// This plan is not as it was when the page was opened, so nothing was confirmed or applied.
+	AdminMcpPlanChanged Code = "admin_mcp.plan_changed"
 	// This plan needs a confirmation that only you can give in the console.
 	AdminMcpPlanConfirmationRequired Code = "admin_mcp.plan_confirmation_required"
+	// The confirmation of the plan could not be read, so nothing was confirmed or applied.
+	AdminMcpPlanDecisionInvalid Code = "admin_mcp.plan_decision_invalid"
+	// The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.
+	AdminMcpPlanNameMismatch Code = "admin_mcp.plan_name_mismatch"
+	// This plan is not confirmed or applied this way.
+	AdminMcpPlanNotConfirmable Code = "admin_mcp.plan_not_confirmable"
 	// No plan of yours has this identifier, or it was removed.
 	AdminMcpPlanNotFound Code = "admin_mcp.plan_not_found"
 	// This plan still waits for a value that only you can enter on its page in the console.
@@ -50,6 +60,8 @@ const (
 	AdminMcpPlanOtherClient Code = "admin_mcp.plan_other_client"
 	// The apply of this plan was interrupted while a step ran, and it is not known whether that step finished, so the plan stopped.
 	AdminMcpPlanOutcomeUnknown Code = "admin_mcp.plan_outcome_unknown"
+	// The plan could not be read or changed now.
+	AdminMcpPlanPageUnavailable Code = "admin_mcp.plan_page_unavailable"
 	// This client made too many plans or applies in the last hour, so this call was refused.
 	AdminMcpPlanRateLimited Code = "admin_mcp.plan_rate_limited"
 	// This plan is out of date, because who you are or what it would change is no longer as it was when the plan was made, so it was expired.
@@ -68,12 +80,20 @@ const (
 	AdminMcpReadRateLimited Code = "admin_mcp.read_rate_limited"
 	// No refused request of yours has that request id, so there is nothing to explain.
 	AdminMcpRefusalNotFound Code = "admin_mcp.refusal_not_found"
+	// The answer does not match an open question of this plan, so nothing was confirmed or applied.
+	AdminMcpRequestStateInvalid Code = "admin_mcp.request_state_invalid"
 	// The reserved break-glass account cannot be used by an agent.
 	AdminMcpReservedAccount Code = "admin_mcp.reserved_account"
 	// There is no administration resource with this address for this client.
 	AdminMcpResourceUnknown Code = "admin_mcp.resource_unknown"
 	// The sign-in of this client has ended, was revoked, or its client is switched off.
 	AdminMcpSessionEnded Code = "admin_mcp.session_ended"
+	// This stored secret cannot be used here, so the slot is as it was.
+	AdminMcpSlotReferenceRefused Code = "admin_mcp.slot_reference_refused"
+	// This value cannot be stored: it is empty, too long, or not plain text, so the slot is as it was.
+	AdminMcpSlotValueInvalid Code = "admin_mcp.slot_value_invalid"
+	// This deployment has no key to protect a credential with, so none can be entered for a plan.
+	AdminMcpSlotsUnavailable Code = "admin_mcp.slots_unavailable"
 	// This credential cannot run an administration step, so it was refused.
 	AdminMcpStepCredentialRefused Code = "admin_mcp.step_credential_refused"
 	// The credential was not issued for the administration MCP endpoint, so it was refused.
@@ -134,6 +154,8 @@ const (
 	AuditCursorInvalid Code = "audit.cursor_invalid"
 	// The Audit Trail event type filter names a type the Audit Trail does not have.
 	AuditEventTypeUnknown Code = "audit.event_type_unknown"
+	// The Audit Trail filter for agent work has a value the Audit Trail does not have.
+	AuditViaUnknown Code = "audit.via_unknown"
 	// A token of an MCP client opens only the endpoint it was issued for, so the request was refused.
 	AuthMcpTokenNotAccepted Code = "auth.mcp_token_not_accepted"
 	// The assertion request has a missing or invalid login request cookie.
@@ -378,12 +400,12 @@ const (
 	MonitoringSessionRequired Code = "monitoring.session_required"
 	// The platform could not mask a chat turn with certainty, so it left the turn out of the sample.
 	MonitoringTurnUnmaskable Code = "monitoring.turn_unmaskable"
+	// Only a global administrator can register, enable or change an MCP client.
+	NativeAuthAgentClientPermission Code = "native_auth.agent_client_permission"
 	// This browser session cannot approve an MCP client.
 	NativeAuthBrowserSessionRefused Code = "native_auth.browser_session_refused"
 	// The kind of a registered client cannot change.
 	NativeAuthClientKindFixed Code = "native_auth.client_kind_fixed"
-	// An MCP client can only be disabled or deleted here.
-	NativeAuthClientKindNotEditable Code = "native_auth.client_kind_not_editable"
 	// The project this sign-in bills model calls to is no longer available to you.
 	NativeAuthDefaultProjectUnavailable Code = "native_auth.default_project_unavailable"
 	// A sign-in with a login and password cannot approve an MCP client on this deployment.

@@ -11,7 +11,7 @@ The release image scan failed on `zip` 8.6.0 and `zip` 2.x advisories:
 | CVE-2026-115908 | HIGH | `zip` 9.0.0 |
 | CVE-2026-115909 | HIGH | `zip` 9.0.0 |
 
-Every direct `zip` dependency in this repository is already `=9.1.3`. Each
+Every direct `zip` dependency in this repository is `=9.10.1` (it was `=9.1.3` when the table below was written). Each
 flagged copy arrives through a third-party crate. Four upstream crates hold the
 old major versions.
 

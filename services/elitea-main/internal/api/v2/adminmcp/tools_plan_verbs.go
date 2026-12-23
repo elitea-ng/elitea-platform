@@ -9,14 +9,7 @@ package adminmcp
 // admission function, counted and audited, and each audit row carries the plan
 // id. Every result carries the plan's console URL.
 //
-// apply_plan branches the same way every time (section 5, "Confirmation"):
-//
-//  1. a token without the write scope of a step's area: 403 insufficient_scope,
-//     naming the scopes;
-//  2. level none: apply, through plans.Service.Apply;
-//  3. every other level, and every `console_only` plan: the console link, until
-//     the plan page and the elicitation land (M1.2, M1.3). The answer names the
-//     level and carries the link; nothing is applied.
+// apply_plan is in apply.go, with the branches that reach the person.
 //
 // Plan tools are listed only while writes are on, and each refuses its call
 // when they are off.
@@ -53,12 +46,18 @@ type PlanStore interface {
 	Show(ctx context.Context, person steprunner.Person, id string) (plans.Plan, error)
 	Discard(ctx context.Context, person steprunner.Person, id string) (plans.Plan, error)
 	Apply(ctx context.Context, in plans.ApplyInput) (plans.Plan, error)
+	Confirm(ctx context.Context, in plans.ConfirmInput) (plans.Plan, error)
+	Decline(ctx context.Context, person steprunner.Person, id string) (plans.Plan, error)
+	SignalDeclined(ctx context.Context, plan plans.Plan)
 }
 
 // PlanDeps are what the verbs use.
 type PlanDeps struct {
 	Runner *steprunner.Runner
 	Plans  PlanStore
+	// Elicitations holds the state of the elicitations of 2026-07-28. Nil answers
+	// the console link instead: nothing is asked that could not be held to a row.
+	Elicitations ElicitationStore
 	// Writes answers whether the deployment's writes are on now.
 	Writes func(ctx context.Context) bool
 }
@@ -75,7 +74,7 @@ const planOutputSchema = `{"type":"object","properties":{"plan_id":{"type":"stri
 	`"status":{"type":"string"},"console_url":{"type":"string"},"level":{"type":"string"},"console_only":{"type":"boolean"},` +
 	`"summary":{"type":"string"},"steps":{"type":"array"},"diff":{"type":"array"},"expires_at":{"type":"string"},` +
 	`"outcome":{"type":"string"},"outcome_code":{"type":"string"},"message":{"type":"string"},` +
-	`"result":{"type":"object"},"receipts":{"type":"array"}},"required":["plan_id","state","console_url"]}`
+	`"result":{"type":"object"},"receipts":{"type":"array"},"slots":{"type":"array"}},"required":["plan_id","state","console_url"]}`
 
 func (d PlanDeps) show() Tool {
 	return Tool{
@@ -123,10 +122,10 @@ func (d PlanDeps) apply() Tool {
 	return Tool{
 		Name: ToolApplyPlan, Title: "Apply a plan", Writes: true, AnyScope: true,
 		Description: "Applies a plan you made, once, step by step, as you. A plan that needs your confirmation (it grants " +
-			"access, adds an outside endpoint, or is dangerous or critical) answers with the link where you confirm it; " +
-			"call this tool again after you did. A plan that already ran answers what it did and changes nothing. A step " +
-			"that fails stops the plan: the steps before it stay done, there is no undo, and you make a new plan from the " +
-			"current state.",
+			"access, adds an outside endpoint, or is dangerous or critical) answers with the link where you confirm it, and a " +
+			"plan that needs a secret with the link where you enter it; call this tool again after you did. " +
+			"A plan that already ran answers what it did and changes nothing. A step that fails stops the plan: the steps " +
+			"before it stay done, there is no undo, and you make a new plan from the current state.",
 		InputSchema: json.RawMessage(planInputSchema), OutputSchema: json.RawMessage(planOutputSchema),
 		Annotations: &Annotations{Destructive: true, Idempotent: true},
 		Run: func(ctx context.Context, user auth.User, arguments json.RawMessage) (any, error) {
@@ -191,73 +190,6 @@ func writesOff() error {
 		Code: string(faults.AdminMcpWritesDisabled), Message: faults.AdminMcpWritesDisabled.Sentence(),
 		Reason: steprunner.ReasonWritesDisabled, Status: http.StatusForbidden,
 	}
-}
-
-// applyPlan is apply_plan: the gate (one audited step: the scope of each step's
-// area, then the level), and for a plan that needs nothing, the apply.
-func (d PlanDeps) applyPlan(ctx context.Context, user auth.User, arguments json.RawMessage) (any, error) {
-	person, err := steprunner.PersonOf(user)
-	if err != nil {
-		return nil, err
-	}
-	id, valid := planArguments(arguments)
-	gate := steprunner.Step{
-		Tool: ToolApplyPlan, View: "plan", Route: nativeauth.AdminMCPPath, Method: http.MethodPost, Plan: true,
-		Entries:   []adminaccess.Action{{Method: http.MethodPost, Pattern: nativeauth.AdminMCPPath}},
-		Arguments: arguments,
-	}
-	if !valid {
-		return d.Runner.Run(ctx, person, gate, func(context.Context, steprunner.Facts) (steprunner.Outcome, error) {
-			return steprunner.Outcome{}, &ArgumentError{}
-		})
-	}
-	gate.Ref = &steprunner.PlanRef{ID: id, Op: steprunner.OpApply}
-	var proceed bool
-	answer, err := d.Runner.Run(ctx, person, gate, func(ctx context.Context, facts steprunner.Facts) (steprunner.Outcome, error) {
-		if !d.writes(ctx) {
-			return steprunner.Outcome{}, writesOff()
-		}
-		plan, err := d.Plans.Show(ctx, person, id)
-		if err != nil {
-			return steprunner.Outcome{}, planFailureOf(err)
-		}
-		// Branch 1: the write scope of every step's area.
-		if missing := missingWriteScopes(facts.User.CredentialScopes, plan); len(missing) > 0 {
-			return steprunner.Outcome{}, &steprunner.Refused{
-				Code: string(faults.AdminScopeMissing), Message: faults.AdminScopeMissing.Sentence() + " " + joinScopes(missing),
-				Reason: steprunner.ReasonOf(string(faults.AdminScopeMissing)), Status: http.StatusForbidden, Scopes: missing,
-			}
-		}
-		switch {
-		case plan.State == plans.StateApplied:
-			return steprunner.Outcome{Value: viewOf(plan, ""), Count: 1}, nil
-		case plan.State == plans.StateExpired:
-			// Before the open check: an expired plan is not open, and a plan whose
-			// state moved since it was made is shown as expired, so the stale
-			// answer must come first or it is never given.
-			return steprunner.Outcome{}, planFailureOf(plans.ErrStale)
-		case !plan.State.Open():
-			return steprunner.Outcome{}, planFailureOf(plans.ErrTerminal)
-		case plan.Level != plans.LevelNone || plan.ConsoleOnly:
-			// Branches 3 to 7: the console link, for now.
-			return steprunner.Outcome{Value: viewOf(plan, string(faults.AdminMcpPlanConfirmationRequired)), Count: 1}, nil
-		}
-		proceed = true
-		return steprunner.Outcome{Count: 1}, nil
-	})
-	if err != nil || !proceed {
-		return answer, err
-	}
-	plan, err := d.Plans.Apply(ctx, plans.ApplyInput{Person: person, PlanID: id})
-	if err != nil {
-		return nil, planFailureOf(err)
-	}
-	if plan.State != plans.StateApplied {
-		// The apply ended early: the plan says where, and the answer is an error
-		// the model reads, with the plan.
-		return nil, endedFailure(plan)
-	}
-	return viewOf(plan, ""), nil
 }
 
 // missingWriteScopes lists the write scopes of the areas of a plan's steps that
@@ -325,6 +257,17 @@ type planView struct {
 	Result      *plans.Result     `json:"result,omitempty"`
 	Receipts    []plans.Receipt   `json:"receipts,omitempty"`
 	Fingerprint map[string]string `json:"fingerprints,omitempty"`
+	Slots       []slotView        `json:"slots,omitempty"`
+}
+
+// slotView is a credential slot as a client reads it: never the value.
+type slotView struct {
+	Step        int        `json:"step"`
+	Label       string     `json:"label"`
+	Set         bool       `json:"set"`
+	Fingerprint string     `json:"fingerprint,omitempty"`
+	ChangedAt   *time.Time `json:"changed_at,omitempty"`
+	URL         string     `json:"url"`
 }
 
 // viewOf is the plan as a client reads it. status is "confirmation_required"
@@ -350,22 +293,23 @@ func viewOf(plan plans.Plan, code string) planView {
 		}
 		if receipt, ok := byStep[step.Index]; ok {
 			item.ID = receipt.ID
-			switch receipt.Status {
-			case plans.ReceiptCommitted:
-				item.Status = plans.StepCommitted
-			case plans.ReceiptFailed:
-				item.Status = plans.StepFailed
-			default:
-				item.Status = plans.StepUnknown
-			}
+			item.Status = plans.StepStatus(receipt.Status)
 		}
 		view.Steps = append(view.Steps, item)
+	}
+	for _, slot := range plan.Slots {
+		view.Slots = append(view.Slots, slotView{
+			Step: slot.Step, Label: slot.Label, Set: slot.Filled, Fingerprint: slot.Fingerprint, ChangedAt: slot.ChangedAt, URL: slot.URL,
+		})
 	}
 	if view.Steps == nil {
 		view.Steps = []stepView{}
 	}
 	if code != "" {
 		view.Status = "confirmation_required"
+		if faults.Code(code) == faults.AdminMcpPlanNotReady {
+			view.Status = "value_required"
+		}
 		view.Message = faults.Code(code).Sentence()
 	}
 	return view
@@ -411,6 +355,14 @@ func planFailureOf(err error) error {
 		return &PlanFailure{Code: faults.AdminMcpPlanConfirmationRequired, Status: http.StatusConflict}
 	case errors.Is(err, plans.ErrNoAccess):
 		return &PlanFailure{Code: faults.AdminPermissionNotHeld, Status: http.StatusForbidden}
+	case errors.Is(err, plans.ErrSlotsUnavailable):
+		return &PlanFailure{Code: faults.AdminMcpSlotsUnavailable, Status: http.StatusServiceUnavailable}
+	case errors.Is(err, plans.ErrNameMismatch):
+		return &PlanFailure{Code: faults.AdminMcpPlanNameMismatch, Status: http.StatusBadRequest}
+	case errors.Is(err, plans.ErrChanged):
+		return &PlanFailure{Code: faults.AdminMcpPlanChanged, Status: http.StatusConflict}
+	case errors.Is(err, plans.ErrNotConfirmable):
+		return &PlanFailure{Code: faults.AdminMcpPlanNotConfirmable, Status: http.StatusConflict}
 	case errors.Is(err, plans.ErrInvalid):
 		return &PlanFailure{Code: faults.AdminMcpArgumentsInvalid, Status: http.StatusBadRequest}
 	case errors.As(err, &capErr):

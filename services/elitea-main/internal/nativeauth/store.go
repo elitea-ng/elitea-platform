@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -1084,10 +1085,16 @@ func (s *Store) RevokeByToken(ctx context.Context, token, clientID string) (*Rev
 // family of that client IN THE SAME TRANSACTION; turning it back on resurrects
 // nothing. It returns how many families were revoked. The kind of an existing
 // row never changes (ErrClientKindFixed).
-func (s *Store) UpsertClient(ctx context.Context, client Client, actor int64) (int64, error) {
-	if client.AllowLocalhostRedirect {
+//
+// within runs in the transaction of the save, after the write: an error it
+// answers rolls the save back. created says whether the client had no row.
+func (s *Store) UpsertClient(ctx context.Context, client Client, actor int64,
+	within ...func(ctx context.Context, tx pgx.Tx, created bool) error,
+) (int64, error) {
+	if client.AllowLocalhostRedirect && client.Enabled {
 		// The database layer stores no such flag: saving it would validate a
-		// `localhost` URI that the stored row could never use.
+		// `localhost` URI that the stored row could never use. Switching such a
+		// client off is always possible: the row then only shadows the entry.
 		return 0, &ClientValidationError{Reasons: map[string]string{
 			"allow_localhost_redirect": "only an entry of the client registry file can allow localhost redirects",
 		}}
@@ -1109,7 +1116,8 @@ func (s *Store) UpsertClient(ctx context.Context, client Client, actor int64) (i
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return 0, unavailable("read native client", err)
 	}
-	if err == nil && existingKind != client.EffectiveKind() {
+	created := err != nil
+	if !created && existingKind != client.EffectiveKind() {
 		return 0, ErrClientKindFixed
 	}
 	if _, err := tx.Exec(ctx, `
@@ -1124,6 +1132,11 @@ func (s *Store) UpsertClient(ctx context.Context, client Client, actor int64) (i
 		    updated_by = EXCLUDED.updated_by, updated_at = now()`,
 		client.ClientID, client.DisplayName, client.RedirectURIs, client.Enabled, actor,
 		client.MinClientVersion, client.EffectiveKind(), client.MetadataDocumentURL); err != nil {
+		if postgresConstraint(err) == "native_clients_metadata_document_url_key" {
+			return 0, &ClientValidationError{Reasons: map[string]string{
+				"metadata_document_url": "another client names this metadata document",
+			}}
+		}
 		return 0, unavailable("save native client", err)
 	}
 	var revoked int64
@@ -1132,10 +1145,24 @@ func (s *Store) UpsertClient(ctx context.Context, client Client, actor int64) (i
 			return 0, unavailable("revoke client families", err)
 		}
 	}
+	for _, hook := range within {
+		if err := hook(ctx, tx, created); err != nil {
+			return 0, unavailable("record client save", err)
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, unavailable("commit client save", err)
 	}
 	return revoked, nil
+}
+
+// postgresConstraint is the constraint a write broke, "" for any other error.
+func postgresConstraint(err error) string {
+	var broken *pgconn.PgError
+	if errors.As(err, &broken) {
+		return broken.ConstraintName
+	}
+	return ""
 }
 
 // DeleteClient removes a DB-layer client and revokes every live family of it

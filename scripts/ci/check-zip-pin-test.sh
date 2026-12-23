@@ -160,24 +160,24 @@ fresh; grow_lock libs/rust/Cargo.lock 12000
 expect "a large lockfile does not break the reader pipe" pass ""
 
 # (a) the pin in the manifests
-fresh; edit libs/rust/vendor/calamine/Cargo.toml 's/^version = "=9\.1\.3"$/version = "9.1.3"/'
-expect "(a) a vendored crate back on a caret requirement" fail "libs/rust/vendor/calamine/Cargo.toml:149: zip 9.1.3 is not an exact pin"
-fresh; edit libs/rust/office-core/Cargo.toml 's/zip = \{ version = "=9\.1\.3"/zip = { version = "^9.1.3"/'
-expect "(a) a host crate on a caret requirement" fail "libs/rust/office-core/Cargo.toml:19: zip ^9.1.3 is not an exact pin"
-fresh; edit libs/rust/office-core/Cargo.toml 's/zip = \{ version = "=9\.1\.3"/zip = { version = "=9.2.0"/'
-expect "(a) two manifests that disagree" fail "but another manifest pins 9.1.3"
-fresh; edit services/elitea-doc-extractor/Cargo.toml '/^zip = \{ version = "=9\.1\.3"/d'
+fresh; edit libs/rust/vendor/calamine/Cargo.toml 's/^version = "=9\.10\.1"$/version = "9.10.1"/'
+expect "(a) a vendored crate back on a caret requirement" fail "libs/rust/vendor/calamine/Cargo.toml:149: zip 9.10.1 is not an exact pin"
+fresh; edit libs/rust/office-core/Cargo.toml 's/zip = \{ version = "=9\.10\.1"/zip = { version = "^9.10.1"/'
+expect "(a) a host crate on a caret requirement" fail "libs/rust/office-core/Cargo.toml:19: zip ^9.10.1 is not an exact pin"
+fresh; edit libs/rust/office-core/Cargo.toml 's/zip = \{ version = "=9\.10\.1"/zip = { version = "=9.2.0"/'
+expect "(a) two manifests that disagree" fail "but another manifest pins 9.10.1"
+fresh; edit services/elitea-doc-extractor/Cargo.toml '/^zip = \{ version = "=9\.10\.1"/d'
 expect "(a) a listed manifest that states no zip" fail "services/elitea-doc-extractor/Cargo.toml: states no zip requirement"
 fresh; put services/elitea-vector/extra/Cargo.toml '[package]\nname = "extra"\nversion = "0.1.0"\n\n[dependencies]\nzip = "8.6"\n'
 expect "(a) a NEW manifest that declares zip must be listed" fail "services/elitea-vector/extra/Cargo.toml: declares zip"
-fresh; for f in $(cd "$WORK/tree" && git grep -lF '"=9.1.3"' -- '*Cargo.toml'); do
-  edit "$f" 's/^(version = )"=9\.1\.3"$/\1"9.1.3"/; s/zip = \{ version = "=9\.1\.3"/zip = { version = "9.1.3"/'
+fresh; for f in $(cd "$WORK/tree" && git grep -lF '"=9.10.1"' -- '*Cargo.toml'); do
+  edit "$f" 's/^(version = )"=9\.10\.1"$/\1"9.10.1"/; s/zip = \{ version = "=9\.10\.1"/zip = { version = "9.10.1"/'
 done
 expect "(a)(d) no exact pin anywhere" fail "read no exact zip pin from any manifest"
 
 # (b) the version in the lockfiles
 fresh; set_pkg services/elitea-doc-extractor/Cargo.lock zip version 8.6.0
-expect "(b) a lock on the CVE version" fail "services/elitea-doc-extractor/Cargo.lock: resolves zip 8.6.0, the pin is 9.1.3"
+expect "(b) a lock on the CVE version" fail "services/elitea-doc-extractor/Cargo.lock: resolves zip 8.6.0, the pin is 9.10.1"
 fresh; set_pkg apps/elitea-desktop/doc-extract-sidecar/Cargo.lock zip version 9.2.0
 expect "(b) a lock that a caret moved to a later 9.x" fail "apps/elitea-desktop/doc-extract-sidecar/Cargo.lock: resolves zip 9.2.0"
 fresh

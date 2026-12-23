@@ -29,6 +29,8 @@ type Device struct {
 	RevokeReason  *string    `json:"revoke_reason"`
 	// Resource is the audience of an `mcp` session ("" for an `app` one).
 	Resource string `json:"resource,omitempty"`
+	// Scopes are the scopes the person granted an `mcp` session.
+	Scopes []string `json:"scopes,omitempty"`
 	// DefaultProjectID is the project a model endpoint session bills to when
 	// a call names none; 0 for every other session.
 	DefaultProjectID int64 `json:"default_project_id,omitempty"`
@@ -42,13 +44,22 @@ func (d Device) IsAnchor(tokenID string) bool {
 	return d.anchor != nil && tokenID != "" && formatID(*d.anchor) == tokenID
 }
 
+// Kind is the kind of the client the session was made for. A session with an
+// audience is an agent client's: an app's never carries one (shared 0403).
+func (d Device) Kind() string {
+	if d.Resource != "" {
+		return KindMCP
+	}
+	return KindApp
+}
+
 // ErrDeviceNotFound is a device that does not exist or is not the caller's:
 // the two are one answer, so ownership is not disclosed.
 var ErrDeviceNotFound = errors.New("nativeauth: device not found")
 
 const deviceColumns = `s.id::text, s.user_id, COALESCE(owner.email, ''), s.client_id, s.device_name, s.platform,
 	s.client_version, s.created_at, s.last_seen_at, s.revoked_at, s.revoke_reason, s.token_id,
-	COALESCE(s.resource, ''), COALESCE(s.default_project_id, 0)`
+	COALESCE(s.resource, ''), COALESCE(s.default_project_id, 0), s.scopes`
 
 func scanDevices(rows pgx.Rows) ([]Device, error) {
 	defer rows.Close()
@@ -57,7 +68,7 @@ func scanDevices(rows pgx.Rows) ([]Device, error) {
 		var device Device
 		if err := rows.Scan(&device.ID, &device.UserID, &device.Email, &device.ClientID, &device.DeviceName,
 			&device.Platform, &device.ClientVersion, &device.CreatedAt, &device.LastSeenAt, &device.RevokedAt,
-			&device.RevokeReason, &device.anchor, &device.Resource, &device.DefaultProjectID); err != nil {
+			&device.RevokeReason, &device.anchor, &device.Resource, &device.DefaultProjectID, &device.Scopes); err != nil {
 			return nil, err
 		}
 		devices = append(devices, device)

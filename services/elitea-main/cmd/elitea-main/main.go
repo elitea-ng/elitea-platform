@@ -693,6 +693,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 
+	// The secrets that wait for the steps of agents' plans (ADR-0064 section 6):
+	// the vault that seals them, and the routine that closes the plans that ran out
+	// of time and writes the audit rows of what was deleted.
+	planSlots, err := startAgentPlanHousekeeping(ctx, pool, vaultRing.Ring, logger)
+	if err != nil {
+		return err
+	}
+
 	// The domain-events Publisher — #876's second half. Every producer that
 	// wires it (pipeline run admission, agent version publish/unpublish,
 	// conversation create, artifact upload, moderation decision) reaches it
@@ -989,14 +997,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	agenticadmin.OnNarrowed(revokeAdminMCPOnSwitchOff(native.store, logger))
 	agenticadmin.BeforeEnabled(revokeAdminMCPBeforeSwitchOn(native.store))
-	codingclients.OnNarrowed(codingclients.RevokeOnSwitchOff(native.store, logger))
-	codingclients.BeforeEnabled(codingclients.RevokeBeforeSwitchOn(native.store))
 	// Turning agentic administration off expires every open plan and deletes its
 	// inputs (ADR-0064 section 11); turning it on again expires what a failed
 	// switch-off left. Every apply reads the settings again, so these are the
 	// cleanup and never the only guard.
 	agenticadmin.OnNarrowed(plans.ExpireOnSwitchOff(pool, logger))
 	agenticadmin.BeforeEnabled(plans.ExpireOnSwitchOn)
+	codingclients.OnNarrowed(codingclients.RevokeOnSwitchOff(native.store, logger))
+	codingclients.BeforeEnabled(codingclients.RevokeBeforeSwitchOn(native.store))
 
 	// Outbound e-mail (ADR-0024 WP7, gap G7). The environment is the BOOTSTRAP
 	// DEFAULT; the admin E-mail page's rows lay over it, and the resolver
@@ -3845,6 +3853,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		PublicOrigin:                  publicOrigin,
 		NativeClients:                 native.registry,
 		NativeStore:                   native.store,
+		PlanSlots:                     planSlots,
 		NativePolicy:                  nativePolicy,
 		SessionPolicyCache:            runSafetySections.sessionPolicy,
 		RunCapsCache:                  runSafetySections.runCaps,

@@ -400,7 +400,7 @@ func TestTheCatalogueRefusesAnIncompleteTool(t *testing.T) {
 }
 
 func TestTheSignalReasonsAreClosed(t *testing.T) {
-	if len(SignalReasons) != 7 || len(slices.Compact(slices.Sorted(slices.Values(SignalReasons)))) != 7 {
+	if len(SignalReasons) != 8 || len(slices.Compact(slices.Sorted(slices.Values(SignalReasons)))) != 8 {
 		t.Fatalf("reasons = %v", SignalReasons)
 	}
 }

@@ -50,14 +50,7 @@ export const Standard: Story = {
   },
 };
 
-// The Copy label is under 4.5:1 on the filled alert (1.9:1 in the dark scheme): it asks for `color="inherit"`, but the
-// `text` variant in `shared/brand/mui-overrides/MuiButton.ts` sets its own colour, `text.default`, for every `color`.
-// The cause is in the theme and reaches every such button in an alert, so it is not worked around here: the check is
-// relaxed for the two stories that show the button, and the rest of the file still fails on a new violation.
-const COPY_LABEL_CONTRAST = { a11y: { test: 'todo' } } as const;
-
 export const WithSupportReference: Story = {
-  parameters: COPY_LABEL_CONTRAST,
   beforeEach: () => {
     failRequest(null);
   },
@@ -70,7 +63,6 @@ export const WithSupportReference: Story = {
 
 /** Enter on Copy writes the reference and the trace id. The clipboard is a stub: a CI runner may have none. */
 export const WithTraceIdCopiedByKeyboard: Story = {
-  parameters: COPY_LABEL_CONTRAST,
   beforeEach: () => {
     failRequest({ trace_id: TRACE_ID });
   },

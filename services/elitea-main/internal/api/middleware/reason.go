@@ -54,7 +54,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -215,22 +214,11 @@ func readReason(r *http.Request, fields map[string]json.RawMessage) (Reason, str
 	if problem != "" {
 		return Reason{}, problem
 	}
-	reason := Reason{Code: strings.TrimSpace(code), Text: strings.TrimSpace(text)}
-	switch {
-	case reason.Code != "" && !adminaccess.KnownActionReasonCode(reason.Code):
-		return Reason{}, "reason_code is not a known reason code; use one of " +
-			strings.Join(adminaccess.ActionReasonCodes(), ", ")
-	case strings.IndexFunc(reason.Text, forbiddenInReason) >= 0:
-		return Reason{}, "the reason holds a control character"
-	case reason.Code == adminaccess.ReasonOther && reason.Text == "":
-		return Reason{}, "a reason with the code other needs a reason text"
+	checked := adminaccess.CheckedReason(code, text)
+	if checked.Problem != "" {
+		return Reason{}, checked.Problem
 	}
-	return reason, ""
-}
-
-// forbiddenInReason is a control character other than tab and line breaks.
-func forbiddenInReason(r rune) bool {
-	return unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r'
+	return Reason{Code: checked.Code, Text: checked.Text}, ""
 }
 
 // withoutReasonFields answers r with a body that no longer carries the reason

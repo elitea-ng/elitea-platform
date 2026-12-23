@@ -55,6 +55,7 @@ import { AuditSpanTable } from './AuditSpanTable';
 import { AuditTraceTable } from './AuditTraceTable';
 import { AuditTrailExportButton } from './AuditTrailExportButton';
 import { AuditTrailFilters } from './AuditTrailFilters';
+import { auditViaLabel } from './auditVia';
 import { AUDIT_PAGE_SIZE_OPTIONS, useAdminAuditTrailPage } from './useAdminAuditTrailPage';
 
 
@@ -109,6 +110,14 @@ export function AdminAuditTrail() {
               size="small"
               label={`${t('pages.admin.audit.chip.trace', 'trace')}: ${state.traceFilter.slice(0, TRACE_CHIP_LENGTH)}…`}
               onDelete={state.onClearTrace}
+            />
+          ) : null}
+          {state.viaFilter !== '' ? (
+            <Chip
+              size="small"
+              label={auditViaLabel(state.viaFilter)}
+              onDelete={state.onClearVia}
+              data-testid="audit-via-chip"
             />
           ) : null}
           {state.cellFilter ? (

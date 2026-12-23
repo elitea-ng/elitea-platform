@@ -18,7 +18,8 @@ import (
 // This guard keeps new writers on those paths:
 //
 //  1. every function outside this package that builds an audit.Event literal
-//     must hand it to a Record call: directly, through a same-package wrapper
+//     must hand it to a Record call (or to WriteInTx, which gives the identity
+//     the same way inside the caller's transaction): directly, through a same-package wrapper
 //     that takes an audit.Event and calls Record, or by returning it from a
 //     builder whose result a same-package Record call consumes;
 //  2. a raw `INSERT INTO centry.audit_events` outside this package may appear
@@ -185,7 +186,7 @@ func recordingFunctions(sources []sourceFile) map[string]map[string]bool {
 
 	result := map[string]map[string]bool{}
 	for dir, functions := range byDir {
-		sinks := map[string]bool{"Record": true}
+		sinks := map[string]bool{"Record": true, "WriteInTx": true}
 		// Wrappers, to a fixed point (a wrapper may call another).
 		for changed := true; changed; {
 			changed = false

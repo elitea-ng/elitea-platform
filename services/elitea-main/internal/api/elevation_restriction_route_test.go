@@ -39,6 +39,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
 // elevationScenario is who the request is: the credential, the standing set
@@ -202,6 +203,9 @@ func newElevationRouter(t *testing.T) elevationRouter {
 		// Every control of the start composed, so the start route is
 		// mounted and its `deny` entry is driven too (R2.2c).
 		ElevationStart: completeElevationStartControls(),
+		// main.go composes both: the save of a native client is a marked action.
+		NativeClients: nativeauth.NewRegistry(nil, pool),
+		NativeStore:   nativeauth.NewStore(pool, nativeauth.Config{}),
 	})
 	return elevationRouter{handler: handler, recorder: recorder}
 }
@@ -393,9 +397,13 @@ func TestAFlaggedActionIsAdmittedAndMarkedForTheReview(t *testing.T) {
 // nothing the action needs. The standing set is super_admin's plus the
 // entry's permission: security.signals.reidentify is held by no built-in
 // role (ADR-0058 decision 8 rule 4), only by a custom role beside it.
+//
+// An entry that names no permission (the decision on one's own agent plan) has
+// nothing a standing set could admit it by: it is refused under every elevation.
 func TestTheStandingSetIsNotRestricted(t *testing.T) {
 	router := newElevationRouter(t)
 	role, _ := adminaccess.LookupBuiltInRole(adminaccess.RoleSuperAdmin)
+	ownRecords := 0
 	for _, entry := range adminaccess.ActionTable().Entries() {
 		if entry.Elevation != adminaccess.ElevationDeny || entry.Classifier != "" {
 			continue
@@ -406,10 +414,21 @@ func TestTheStandingSetIsNotRestricted(t *testing.T) {
 			path: adminaccess.ElevationPathApproved}
 		path, body := entryRequest(entry)
 		for name, scenario := range map[string]elevationScenario{"no elevation": standingOnly, "elevated": standingAndElevated} {
-			if answer := router.send(t, scenario, entry.Method, path, body); answer.restricted() || answer.flagged {
+			answer := router.send(t, scenario, entry.Method, path, body)
+			if entry.Permission == "" && name == "elevated" {
+				ownRecords++
+				if !answer.restricted() {
+					t.Errorf("%s, %s: %d %s; no standing set admits it", entry.Key(), name, answer.status, answer.body)
+				}
+				continue
+			}
+			if answer.restricted() || answer.flagged {
 				t.Errorf("%s, %s: %d %s; the standing set admits it", entry.Key(), name, answer.status, answer.body)
 			}
 		}
+	}
+	if ownRecords < 3 {
+		t.Fatalf("checked %d entries without a permission; the plan pages have 3", ownRecords)
 	}
 }
 

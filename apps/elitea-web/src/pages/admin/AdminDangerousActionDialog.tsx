@@ -69,7 +69,8 @@ export interface AdminDangerousActionDialogProps {
   readonly locked?: boolean;
   readonly error?: string | null | undefined;
   readonly onClose: () => void;
-  readonly onConfirm: (reason: AdminReason) => void;
+  /** `typedName` is what the operator typed for `target`, for a route that compares it too. */
+  readonly onConfirm: (reason: AdminReason, typedName: string) => void;
   /** Extra facts the page knows (a list of the targets, a partial failure). */
   readonly children?: ReactNode;
 }
@@ -92,6 +93,8 @@ function LevelSummary({ action, change, reach }: Pick<AdminDangerousActionDialog
       <Stack spacing={1}>
         <Chip
           size="small"
+          // Outlined: a filled chip on the alert's own tint was white on white in the light scheme.
+          variant="outlined"
           color={critical ? 'error' : 'warning'}
           sx={{ alignSelf: 'flex-start' }}
           data-testid="admin-dangerous-level"
@@ -213,7 +216,7 @@ function DialogBody(props: Omit<AdminDangerousActionDialogProps, 'open'>) {
           color="alarm"
           disabled={!armed}
           onClick={() => {
-            if (code !== '') onConfirm({ code, text });
+            if (code !== '') onConfirm({ code, text }, typed);
           }}
           data-testid="admin-dangerous-confirm"
         >

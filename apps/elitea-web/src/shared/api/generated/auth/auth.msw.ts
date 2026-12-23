@@ -226,6 +226,11 @@ export const getListNativeDevicesResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
+    kind: faker.helpers.arrayElement(["app", "mcp"] as const),
+    scopes: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
     current: faker.datatype.boolean(),
     resource: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),

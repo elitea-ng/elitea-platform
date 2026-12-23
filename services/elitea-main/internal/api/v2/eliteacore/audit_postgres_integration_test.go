@@ -1039,6 +1039,13 @@ func newAuditPool(t *testing.T) *pgxpool.Pool {
 	if _, err := pool.Exec(ctx, `ALTER TABLE centry.audit_events ADD COLUMN IF NOT EXISTS actor_label varchar(256)`); err != nil {
 		t.Fatalf("add actor_label: %v", err)
 	}
+	// Shared 0399 adds what an agent's step carries (ADR-0064 F.3).
+	if _, err := pool.Exec(ctx, `
+ALTER TABLE centry.audit_events
+    ADD COLUMN via varchar(16), ADD COLUMN mcp_client varchar(128), ADD COLUMN tool varchar(128),
+    ADD COLUMN plan_id varchar(64), ADD COLUMN approval_id varchar(64), ADD COLUMN critical_apply varchar(16)`); err != nil {
+		t.Fatalf("add the agent columns as shared 0399 does: %v", err)
+	}
 	// Shared 0336 also widens id and entity_id to bigint, and the id
 	// sequence with them: 001_initial.sql still creates id SERIAL, but every
 	// migrated deployment pages ids above 2^31 (E11.6b's keyset cursor).

@@ -21,10 +21,6 @@ import { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
 import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 
@@ -34,18 +30,24 @@ import { t } from '@/shared/i18n';
 import { AdminWritableSection } from './AdminWritable';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
+import type { AdminReason } from './adminDangerousAction';
+import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
+import { AdminNativeClientConfirmDialog, type PendingClientAction } from './AdminNativeClientConfirmDialog';
 import { AdminNativeClientDialog } from './AdminNativeClientDialog';
 import { NativeClientTable } from './AdminNativeClientTable';
 import {
+  clientName,
   NO_FIELD_ERRORS,
   placeNativeClientReasons,
   registerRefusal,
+  saveNeedsReason,
   type NativeClientFieldErrors,
 } from './adminNativeClientForm';
 import {
   isNativeServerAbsent,
   NativeClientGoneError,
   nativeClientFailure,
+  SAVE_AGENT_CLIENT,
   useAdminNativeClients,
   useDeleteNativeClient,
   useSaveNativeClient,
@@ -53,13 +55,6 @@ import {
   type NativeClientDraft,
   type NativeClientWriteOutcome,
 } from './api/adminNativeClientsApi';
-
-/** A pending destructive action, waiting on its confirmation. */
-type PendingAction = { readonly kind: 'disable' | 'remove'; readonly client: NativeClient };
-
-function clientName(client: NativeClient): string {
-  return client.display_name !== '' ? client.display_name : client.client_id;
-}
 
 /**
  * The sentence for a refusal that names no field: the server's own `message`
@@ -99,72 +94,6 @@ function removedSentence(outcome: NativeClientWriteOutcome): string {
     : t('pages.admin.nativeClients.result.removed', 'Removed.');
 }
 
-function confirmBody(action: PendingAction): string {
-  const name = clientName(action.client);
-  const count = action.client.active_devices;
-  if (action.kind === 'disable') {
-    return t(
-      'pages.admin.nativeClients.disable.body',
-      'Disabling “{{name}}” signs out all {{count}} of its signed-in devices now; each is wiped the next time it contacts the server. Enabling it again does not restore them.',
-      { name, count },
-    );
-  }
-  return action.client.overridden_file
-    ? t(
-        'pages.admin.nativeClients.remove.bodyOverride',
-        'Removing “{{name}}” signs out all {{count}} of its signed-in devices. The entry for this ID in the NATIVE_CLIENTS_PATH file applies again afterwards.',
-        { name, count },
-      )
-    : t(
-        'pages.admin.nativeClients.remove.body',
-        'Removing “{{name}}” signs out all {{count}} of its signed-in devices, and the app can no longer sign anyone in.',
-        { name, count },
-      );
-}
-
-function ConfirmDialog({
-  action,
-  busy,
-  onCancel,
-  onConfirm,
-}: {
-  readonly action: PendingAction | undefined;
-  readonly busy: boolean;
-  readonly onCancel: () => void;
-  readonly onConfirm: () => void;
-}) {
-  const isDisable = action?.kind === 'disable';
-  return (
-    <Dialog open={action !== undefined} onClose={onCancel} maxWidth="xs" fullWidth data-testid="native-client-confirm-dialog">
-      <DialogTitle>
-        {isDisable
-          ? t('pages.admin.nativeClients.disable.title', 'Disable native client')
-          : t('pages.admin.nativeClients.remove.title', 'Remove native client')}
-      </DialogTitle>
-      <DialogContent>
-        <Typography variant="bodyMedium">{action === undefined ? '' : confirmBody(action)}</Typography>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onCancel} disabled={busy} sx={{ textTransform: 'none' }}>
-          {t('pages.admin.nativeClients.confirm.cancel', 'Cancel')}
-        </Button>
-        <Button
-          variant="elitea"
-          color="alarm"
-          onClick={onConfirm}
-          disabled={busy}
-          sx={{ textTransform: 'none' }}
-          data-testid="native-client-confirm"
-        >
-          {isDisable
-            ? t('pages.admin.nativeClients.disable.confirm', 'Disable')
-            : t('pages.admin.nativeClients.remove.confirm', 'Remove')}
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-
 function LoadAlert({ error }: { readonly error: unknown }) {
   if (error == null) return null;
   return (
@@ -177,6 +106,22 @@ function LoadAlert({ error }: { readonly error: unknown }) {
         : refusalSentence(error, t('pages.admin.nativeClients.error.load', 'Failed to load the native clients.'))}
     </Alert>
   );
+}
+
+/** What the reason dialog says for a save of an agent client. */
+function agentClientRequest(name: string) {
+  return {
+    action: SAVE_AGENT_CLIENT,
+    title: t('pages.admin.nativeClients.agent.title', 'Allow an MCP client'),
+    change: t(
+      'pages.admin.nativeClients.agent.change',
+      'Users who may use an MCP endpoint of this deployment can sign in with “{{name}}”. What it does then counts as their own work.',
+      { name },
+    ),
+    reach: { count: undefined, unit: 'people' },
+    target: name,
+    confirmLabel: t('pages.admin.nativeClients.agent.confirm', 'Save'),
+  } as const;
 }
 
 /** The dialog's state: what it edits and why the last save was refused. */
@@ -207,7 +152,8 @@ function NativeClientsEditor() {
   const deleteMutation = access.guard(useDeleteNativeClient());
 
   const [dialog, setDialog] = useState<DialogState>(CLOSED_DIALOG);
-  const [pending, setPending] = useState<PendingAction | undefined>(undefined);
+  const [pending, setPending] = useState<PendingClientAction | undefined>(undefined);
+  const { ask, dialog: reasonDialog } = useAdminDangerousConfirm();
   const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | undefined>(undefined);
 
   const clients = useMemo(() => listQuery.data ?? [], [listQuery.data]);
@@ -234,6 +180,17 @@ function NativeClientsEditor() {
       return;
     }
     setDialog((previous) => ({ ...previous, serverError: undefined, fieldErrors: NO_FIELD_ERRORS }));
+    if (!saveNeedsReason(draft, dialog.editing)) {
+      save(draft);
+      return;
+    }
+    ask({
+      ...agentClientRequest(draft.displayName === '' ? draft.clientId : draft.displayName),
+      run: (reason) => save({ ...draft, reason }),
+    });
+  };
+
+  const save = (draft: NativeClientDraft): void => {
     saveMutation.mutate(draft, {
       onSuccess: (outcome) => {
         setDialog(CLOSED_DIALOG);
@@ -256,12 +213,12 @@ function NativeClientsEditor() {
     });
   };
 
-  const writeEnabled = (client: NativeClient, enabled: boolean): void => {
+  const writeEnabled = (client: NativeClient, enabled: boolean, reason?: AdminReason): void => {
     setNotice(undefined);
     // Only the id and the new state: the other fields are read fresh from the
     // server by the mutation, never taken from this (possibly stale) row.
     enabledMutation.mutate(
-      { clientId: client.client_id, enabled },
+      { clientId: client.client_id, enabled, ...(reason === undefined ? {} : { reason }) },
       {
         onSuccess: (outcome) => {
           setPending(undefined);
@@ -278,10 +235,14 @@ function NativeClientsEditor() {
     );
   };
 
-  /** The row switch: enabling is immediate, disabling confirms first. */
+  /** The row switch: enabling an app is immediate, an MCP client asks for a reason, disabling confirms first. */
   const handleToggle = (client: NativeClient): void => {
     if (client.enabled) {
       setPending({ kind: 'disable', client });
+      return;
+    }
+    if (client.kind === 'mcp') {
+      ask({ ...agentClientRequest(clientName(client)), run: (reason) => writeEnabled(client, true, reason) });
       return;
     }
     writeEnabled(client, true);
@@ -317,6 +278,10 @@ function NativeClientsEditor() {
         {t(
           'pages.admin.nativeClients.description',
           'The mobile and desktop apps that may sign users in to this deployment. Users approve each new device from a signed-in browser, and can see and revoke their devices under Settings › Devices.',
+        )}{' '}
+        {t(
+          'pages.admin.nativeClients.agentDescription',
+          'An MCP client is a coding agent or another program that signs in for a user to an MCP endpoint of this deployment.',
         )}
       </Typography>
 
@@ -371,12 +336,13 @@ function NativeClientsEditor() {
         onSubmit={handleSubmit}
       />
 
-      <ConfirmDialog
+      <AdminNativeClientConfirmDialog
         action={pending}
         busy={locked || enabledMutation.isPending || deleteMutation.isPending}
         onCancel={() => setPending(undefined)}
         onConfirm={handleConfirm}
       />
+      {reasonDialog}
     </Box>
   );
 }

@@ -682,6 +682,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "audit.via_unknown",
+      "sentence": "The Audit Trail filter for agent work has a value the Audit Trail does not have.",
+      "action": "Send mcp, assistant or any_agent, or clear the filter.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "audit.activity_source_absent",
       "sentence": "This deployment has no gateway request log, so there are no model calls to summarise.",
       "action": "Apply the shared database migrations (the request log is shared migration 0099), then reload.",
@@ -1530,6 +1538,86 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_mcp.request_state_invalid",
+      "sentence": "The answer does not match an open question of this plan, so nothing was confirmed or applied.",
+      "action": "Call apply_plan again without the answer and take the new question to the person.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_name_mismatch",
+      "sentence": "The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.",
+      "action": "Type the name as the plan page shows it.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_changed",
+      "sentence": "This plan is not as it was when the page was opened, so nothing was confirmed or applied.",
+      "action": "Read the plan again, then decide.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_not_confirmable",
+      "sentence": "This plan is not confirmed or applied this way.",
+      "action": "Open the plan page in the console and use the action it offers.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_browser_only",
+      "sentence": "The page of a plan takes a signed-in browser session only.",
+      "action": "Sign in to the console in a browser and open the plan again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_decision_invalid",
+      "sentence": "The confirmation of the plan could not be read, so nothing was confirmed or applied.",
+      "action": "Reload the plan page and try again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.slot_value_invalid",
+      "sentence": "This value cannot be stored: it is empty, too long, or not plain text, so the slot is as it was.",
+      "action": "Enter the secret itself, or choose a secret that is already stored.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.slot_reference_refused",
+      "sentence": "This stored secret cannot be used here, so the slot is as it was.",
+      "action": "Enter the secret itself, or ask an administrator who may read stored secrets.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.slots_unavailable",
+      "sentence": "This deployment has no key to protect a credential with, so none can be entered for a plan.",
+      "action": "Ask the platform team to set the vault master key.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_page_unavailable",
+      "sentence": "The plan could not be read or changed now.",
+      "action": "Reload the plan page; if it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "admin_mcp.plan_confirmation_required",
       "sentence": "This plan needs a confirmation that only you can give in the console.",
       "action": "Open the plan page in the console, confirm it there, then call the tool again.",
@@ -1618,9 +1706,9 @@
       "owner": "elitea-main"
     },
     {
-      "code": "native_auth.client_kind_not_editable",
-      "sentence": "An MCP client can only be disabled or deleted here.",
-      "action": "Send the client unchanged with enabled off, or delete it.",
+      "code": "native_auth.agent_client_permission",
+      "sentence": "Only a global administrator can register, enable or change an MCP client.",
+      "action": "Ask a global administrator to make the change. Switching the client off or deleting it needs no more than this page does.",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"

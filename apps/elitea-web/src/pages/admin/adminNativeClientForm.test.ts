@@ -1,19 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
+import type { NativeClient } from '@/shared/api/generated/model';
+
 import {
   initialNativeClientForm,
   isEditableNativeClient,
   nativeClientDraft,
   placeNativeClientReasons,
   splitRedirectUris,
+  saveNeedsReason,
 } from './adminNativeClientForm';
 
-const CLIENT = {
+const CLIENT: NativeClient = {
   client_id: 'com.example.app',
   display_name: 'Example',
   redirect_uris: ['com.example.app:/cb', 'http://127.0.0.1/cb'],
   enabled: false,
   min_client_version: '2.0.0',
+  kind: 'app',
+  metadata_document_url: '',
   source: 'db',
   overridden_file: true,
   active_devices: 0,
@@ -22,6 +27,31 @@ const CLIENT = {
 describe('splitRedirectUris', () => {
   it('keeps one trimmed URI per non-blank line', () => {
     expect(splitRedirectUris('  a:/x \n\n   \nb:/y\n')).toEqual(['a:/x', 'b:/y']);
+  });
+});
+
+describe('saveNeedsReason', () => {
+  const agent = { ...CLIENT, kind: 'mcp', enabled: true, metadata_document_url: 'https://a.example/c.json' } as const;
+  const draft = nativeClientDraft(initialNativeClientForm(agent));
+
+  it('asks for an agent client, and not for an app', () => {
+    expect(saveNeedsReason(draft, undefined)).toBe(true);
+    expect(saveNeedsReason(draft, agent)).toBe(true);
+    expect(saveNeedsReason({ ...draft, kind: 'app' }, undefined)).toBe(false);
+  });
+
+  it('does not ask when the save only switches the agent client off', () => {
+    const off = { ...draft, enabled: false };
+    expect(saveNeedsReason(off, agent)).toBe(false);
+    expect(saveNeedsReason(off, undefined)).toBe(true);
+    expect(saveNeedsReason({ ...off, displayName: 'x' }, agent)).toBe(true);
+    expect(saveNeedsReason({ ...off, minClientVersion: '9.0.0' }, agent)).toBe(true);
+    expect(saveNeedsReason({ ...off, metadataDocumentUrl: '' }, agent)).toBe(true);
+    expect(saveNeedsReason({ ...off, redirectUris: ['https://x.example/cb', 'b'] }, agent)).toBe(true);
+  });
+
+  it('sends no metadata document for an app', () => {
+    expect(nativeClientDraft({ ...initialNativeClientForm(agent), kind: 'app' }).metadataDocumentUrl).toBe('');
   });
 });
 
@@ -36,6 +66,8 @@ describe('initialNativeClientForm / nativeClientDraft', () => {
       redirectUris: ['com.example.app:/cb', 'http://127.0.0.1/cb'],
       enabled: false,
       minClientVersion: '2.0.0',
+      kind: 'app',
+      metadataDocumentUrl: '',
     });
   });
 
@@ -46,6 +78,8 @@ describe('initialNativeClientForm / nativeClientDraft', () => {
       redirectUris: '',
       enabled: true,
       minClientVersion: '',
+      kind: 'app',
+      metadataDocumentUrl: '',
     });
   });
 });

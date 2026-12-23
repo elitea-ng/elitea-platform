@@ -86,6 +86,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
+import { AGENT_PLAN_EXAMPLE, AGENT_PLAN_SLOT_EXAMPLE } from '../fixtures/agentPlanExample';
 import { ELEVATION_REVIEW_EXAMPLE } from '../fixtures/elevationReviewExample';
 import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '../fixtures/securitySignalListExample';
 import { SECURITY_EXPORT_SINKS_EXAMPLE } from '../fixtures/securityExportExample';
@@ -892,6 +893,39 @@ test('@visual admin-break-glass-review', async ({ page }) => {
   await expect(page.getByTestId('break-glass-review-form')).toBeVisible();
   await noProgressBar(page);
   await shootAdmin(page, 'admin-break-glass-review');
+});
+
+/*
+ * The pages of a person's own agent plan (issues 3821 and 3824), served from the
+ * `v2.yaml` examples: a stored plan expires after 30 minutes, and no tool of this
+ * release makes one that needs a secret.
+ */
+test('@visual admin-agent-plan', async ({ page }) => {
+  // @covers /admin/app/plans/$planId
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/plans/${AGENT_PLAN_EXAMPLE.id}`),
+    (route) => route.fulfill({ json: AGENT_PLAN_EXAMPLE }),
+  );
+  await page.goto(BASE_URL + `/admin/app/plans/${AGENT_PLAN_EXAMPLE.id}`, { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await expect(page.getByTestId('agent-plan-changes')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('agent-plan-decide')).toBeVisible();
+  await noProgressBar(page);
+  await shootAdmin(page, 'admin-agent-plan');
+});
+
+test('@visual admin-agent-plan-slot', async ({ page }) => {
+  // @covers /admin/app/plans/$planId/slots/$step
+  const path = `plans/${AGENT_PLAN_SLOT_EXAMPLE.plan_id}/slots/${String(AGENT_PLAN_SLOT_EXAMPLE.slot.step)}`;
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/${path}`),
+    (route) => route.fulfill({ json: AGENT_PLAN_SLOT_EXAMPLE }),
+  );
+  await page.goto(BASE_URL + `/admin/app/${path}`, { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await expect(page.getByTestId('agent-slot-value')).toBeVisible({ timeout: 20_000 });
+  await noProgressBar(page);
+  await shootAdmin(page, 'admin-agent-plan-slot');
 });
 
 /*

@@ -53,6 +53,16 @@ export const NativeClient = zod
       .describe(
         "This client's own minimum version, empty for none. It can only raise the native_client_policy minimum, never lower it.",
       ),
+    kind: zod
+      .enum(["app", "mcp"])
+      .describe(
+        "`app` for a native application, `mcp` for an agent client. Fixed when the client is registered.",
+      ),
+    metadata_document_url: zod
+      .string()
+      .describe(
+        "The client ID metadata document of an `mcp` client, empty for none.",
+      ),
     source: zod
       .string()
       .describe("Which layer decides the client: db or file."),

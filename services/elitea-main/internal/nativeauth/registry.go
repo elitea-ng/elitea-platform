@@ -50,13 +50,11 @@ type Client struct {
 	// the higher of the two (internal/application/nativepolicy).
 	MinClientVersion string `json:"min_client_version"`
 	// Kind is KindApp or KindMCP, "" read as KindApp (EffectiveKind). It is
-	// fixed when the client is created. The administration API does not
-	// answer it yet: the field joins the contract with the registry editor
-	// (ADR-0064 M0.4).
-	Kind string `json:"-"`
+	// fixed when the client is created.
+	Kind string `json:"kind"`
 	// MetadataDocumentURL is the client ID metadata document of an `mcp`
 	// client, "" for none.
-	MetadataDocumentURL string `json:"-"`
+	MetadataDocumentURL string `json:"metadata_document_url"`
 	// AllowLocalhostRedirect lets an `mcp` client register `http://localhost/...`
 	// redirect URIs besides the loopback addresses (ADR-0064 A2.6). It is set
 	// only by an entry of the file layer (an operator's choice, default off):
@@ -339,6 +337,7 @@ func (r *Registry) load(ctx context.Context) ([]Client, error) {
 	}
 	merged := make([]Client, 0, len(byID))
 	for _, client := range byID {
+		client.Kind = client.EffectiveKind()
 		merged = append(merged, client)
 	}
 	sort.Slice(merged, func(i, j int) bool { return merged[i].ClientID < merged[j].ClientID })
