@@ -594,6 +594,28 @@ impl GrpcIntrospector {
         })
     }
 
+    /// Asks elitea-main for the GUIDs of the project and owner of a namespace
+    /// (ADR-0068). The answer is read from its database; nothing the caller of
+    /// this service sent is part of it but the verified project number.
+    ///
+    /// # Errors
+    /// `UNAVAILABLE` when elitea-main cannot be asked or does not answer in
+    /// time.
+    pub async fn resolve_object_guids(
+        &self,
+        request: pb::ResolveObjectGuidsRequest,
+    ) -> Result<pb::ResolveObjectGuidsResponse, Status> {
+        let mut client = TokenIntrospectionServiceClient::clone(&self.client.load());
+        tokio::time::timeout(self.timeout, client.resolve_object_guids(request))
+            .await
+            .map_err(|_| Status::unavailable("elitea-main did not answer in time"))?
+            .map(tonic::Response::into_inner)
+            .map_err(|status| {
+                tracing::warn!(code = ?status.code(), "resolving GUIDs failed");
+                Status::unavailable("elitea-main could not resolve GUIDs")
+            })
+    }
+
     /// Uses `channel` for every call from now on; calls already in flight
     /// finish on the old one.
     pub fn replace_channel(&self, channel: Channel) {
@@ -1582,6 +1604,15 @@ mod tests {
                     Ok(()) => Ok(tonic::Response::new(pb::IntrospectTokenResponse::default())),
                     Err(code) => Err(Status::new(code, "denied")),
                 }
+            }
+
+            async fn resolve_object_guids(
+                &self,
+                _: Request<pb::ResolveObjectGuidsRequest>,
+            ) -> Result<tonic::Response<pb::ResolveObjectGuidsResponse>, Status> {
+                Ok(tonic::Response::new(
+                    pb::ResolveObjectGuidsResponse::default(),
+                ))
             }
         }
         let answer: Answer = Arc::new(std::sync::Mutex::new(Err(tonic::Code::PermissionDenied)));

@@ -21,6 +21,7 @@ use elitea_vector::auth::{
     Authenticator, CachePolicy, CachingIntrospector, GrpcIntrospector, IntrospectError,
     Introspector, MemoryIntent, TokenGrant, unix_now,
 };
+use elitea_vector::guid_keys::{GuidQuestion, GuidResolver, ObjectGuids};
 use elitea_vector::pb;
 use elitea_vector::pb::vector_service_client::VectorServiceClient;
 use elitea_vector::pb::vector_service_server::VectorServiceServer;
@@ -409,7 +410,9 @@ async fn serve_with(
 ) -> SocketAddr {
     let store = Arc::new(Store::new(raw_qdrant(url), settings));
     let auth = Authenticator::new(introspector, HashSet::from(["dns:elitea-main".to_owned()]));
-    let service = VectorService::new(auth, store).with_limits(limits);
+    let service = VectorService::new(auth, store)
+        .with_limits(limits)
+        .with_guid_resolver(Arc::new(FakeGuids));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -5319,4 +5322,383 @@ async fn offset_paging_returns_disjoint_ordered_pages() {
             .expect("at the bound");
         assert_eq!(deepest, [] as [elitea_vector::pb::ScoredPoint; 0]);
     }
+}
+
+// ── the GUID keys of ADR-0068 (story 12) ────────────────────────────────────
+
+/// What elitea-main would answer: the GUID of a project from its number, the
+/// GUID of a namespace's owner from the namespace id. `GUIDS_OFFLINE` makes it
+/// fail, so a point is written like an older server writes it: without keys.
+struct FakeGuids;
+
+static GUIDS_OFFLINE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn project_guid_of(project_id: i64) -> String {
+    uuid::Uuid::from_u128(
+        0x1000_0000_0000_4000_8000_0000_0000_0000 + u128::from(project_id.unsigned_abs()),
+    )
+    .to_string()
+}
+
+fn owner_guid_of(namespace_id: &str) -> String {
+    uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, namespace_id.as_bytes()).to_string()
+}
+
+#[async_trait]
+impl GuidResolver for FakeGuids {
+    async fn resolve(&self, question: &GuidQuestion) -> Result<ObjectGuids, tonic::Status> {
+        if GUIDS_OFFLINE.load(Ordering::SeqCst) {
+            return Err(tonic::Status::unavailable("offline"));
+        }
+        Ok(ObjectGuids {
+            project_guid: project_guid_of(question.project_id),
+            owner_guid: if question.namespace_id.is_empty() {
+                String::new()
+            } else {
+                owner_guid_of(&question.namespace_id)
+            },
+        })
+    }
+}
+
+impl Harness {
+    /// The payload of every point of `project`, read from Qdrant directly.
+    async fn payloads_of(
+        &self,
+        project: i64,
+    ) -> Vec<HashMap<String, qdrant_client::qdrant::Value>> {
+        let filter =
+            qdrant_client::qdrant::Filter::must([qdrant_client::qdrant::Condition::matches(
+                "project_id",
+                project.to_string(),
+            )]);
+        self.qdrant
+            .scroll(
+                qdrant_client::qdrant::ScrollPointsBuilder::new(format!(
+                    "emb_{}_{DIMENSION}",
+                    self.slug
+                ))
+                .filter(filter)
+                .limit(100)
+                .with_payload(true),
+            )
+            .await
+            .expect("scroll")
+            .result
+            .into_iter()
+            .map(|point| point.payload)
+            .collect()
+    }
+
+    /// The number of points that hold `guid` as their `project_guid`, and the
+    /// project numbers they belong to.
+    async fn by_guid(&self, guid: &str) -> (u64, HashSet<String>) {
+        let filter =
+            qdrant_client::qdrant::Filter::must([qdrant_client::qdrant::Condition::matches(
+                "project_guid",
+                guid.to_owned(),
+            )]);
+        let found = self
+            .qdrant
+            .scroll(
+                qdrant_client::qdrant::ScrollPointsBuilder::new(format!(
+                    "emb_{}_{DIMENSION}",
+                    self.slug
+                ))
+                .filter(filter)
+                .limit(100)
+                .with_payload(true),
+            )
+            .await
+            .expect("scroll");
+        let projects = found
+            .result
+            .iter()
+            .filter_map(|point| {
+                point
+                    .payload
+                    .get("project_id")
+                    .and_then(|v| v.as_str().cloned())
+            })
+            .collect();
+        (found.result.len() as u64, projects)
+    }
+
+    async fn guid_work(&mut self, project: i64) -> Vec<pb::GuidKeyGroup> {
+        self.admin
+            .list_guid_key_work(pb::ListGuidKeyWorkRequest {
+                project_id: project,
+                project_guid: project_guid_of(project),
+            })
+            .await
+            .expect("list the work")
+            .into_inner()
+            .groups
+    }
+
+    async fn stamp(
+        &mut self,
+        project: i64,
+        group: pb::GuidKeyGroup,
+        owner_guid: &str,
+        limit: u32,
+    ) -> Result<pb::StampGuidKeysResponse, tonic::Status> {
+        self.admin
+            .stamp_guid_keys(pb::StampGuidKeysRequest {
+                project_id: project,
+                project_guid: project_guid_of(project),
+                group: Some(group),
+                owner_guid: owner_guid.to_owned(),
+                limit,
+            })
+            .await
+            .map(tonic::Response::into_inner)
+    }
+}
+
+#[tokio::test]
+async fn a_new_point_carries_the_guid_of_its_project_and_its_owner() {
+    let _ = require_qdrant!();
+    let mut h = harness().await.expect("harness");
+    GUIDS_OFFLINE.store(false, Ordering::SeqCst);
+    h.upsert(
+        TOKEN_A,
+        0,
+        Harness::namespace(NAMESPACE_A),
+        vec![Harness::point("a-doc-1", "alpha", [1.0, 0.0, 0.0, 0.0])],
+    )
+    .await
+    .expect("index write");
+    h.upsert(
+        TOKEN_A_WIKI,
+        0,
+        wiki_namespace(NAMESPACE_B),
+        vec![Harness::point("w-1", "wiki", [1.0, 0.0, 0.0, 0.0])],
+    )
+    .await
+    .expect("wiki write");
+    let payloads = h.payloads_of(PROJECT_A).await;
+    assert_eq!(payloads.len(), 2);
+    for payload in &payloads {
+        assert_eq!(
+            payload
+                .get("project_guid")
+                .and_then(|v| v.as_str().cloned()),
+            Some(project_guid_of(PROJECT_A))
+        );
+        let owner = payload
+            .get("toolkit_guid")
+            .and_then(|v| v.as_str().cloned());
+        match payload
+            .get("source")
+            .and_then(|v| v.as_str().cloned())
+            .as_deref()
+        {
+            Some("toolkit_index") => assert_eq!(owner, Some(owner_guid_of(NAMESPACE_A))),
+            // A wiki is no owner object: only the project's key.
+            Some("deepwiki") => assert_eq!(owner, None),
+            other => panic!("unexpected source {other:?}"),
+        }
+        assert!(!payload.contains_key("agent_guid"));
+    }
+    // A search by the GUID finds exactly the points a search by the number does.
+    let (count, projects) = h.by_guid(&project_guid_of(PROJECT_A)).await;
+    assert_eq!(count, h.truth(PROJECT_A).await);
+    assert_eq!(projects, HashSet::from([PROJECT_A.to_string()]));
+}
+
+#[tokio::test]
+async fn the_guid_indexes_exist_and_the_project_guid_is_a_tenant_index() {
+    let _ = require_qdrant!();
+    let mut h = harness().await.expect("harness");
+    h.upsert(
+        TOKEN_A,
+        0,
+        Harness::namespace(NAMESPACE_A),
+        vec![Harness::point("a-doc-1", "alpha", [1.0, 0.0, 0.0, 0.0])],
+    )
+    .await
+    .expect("write");
+    let info = h
+        .qdrant
+        .collection_info(format!("emb_{}_{DIMENSION}", h.slug))
+        .await
+        .expect("info")
+        .result
+        .expect("result");
+    for name in ["project_id", "project_guid", "toolkit_guid", "agent_guid"] {
+        let schema = info
+            .payload_schema
+            .get(name)
+            .unwrap_or_else(|| panic!("{name} is indexed"));
+        assert_eq!(
+            schema.data_type,
+            qdrant_client::qdrant::PayloadSchemaType::Keyword as i32,
+            "{name}"
+        );
+    }
+    for name in ["project_id", "project_guid"] {
+        let tenant = info.payload_schema[name]
+            .params
+            .as_ref()
+            .and_then(|params| params.index_params.as_ref())
+            .is_some_and(|params| {
+                matches!(
+                    params,
+                    qdrant_client::qdrant::payload_index_params::IndexParams::KeywordIndexParams(keyword)
+                        if keyword.is_tenant == Some(true)
+                )
+            });
+        assert!(tenant, "{name} is a tenant index");
+    }
+}
+
+#[tokio::test]
+async fn points_written_without_keys_are_found_and_stamped_for_their_own_project_only() {
+    let _ = require_qdrant!();
+    let mut h = harness().await.expect("harness");
+    // Both projects write into the same namespace id, as an older server does:
+    // no keys.
+    GUIDS_OFFLINE.store(true, Ordering::SeqCst);
+    h.seed().await;
+    GUIDS_OFFLINE.store(false, Ordering::SeqCst);
+    assert_eq!(h.by_guid(&project_guid_of(PROJECT_A)).await.0, 0);
+
+    let work = h.guid_work(PROJECT_A).await;
+    assert_eq!(work.len(), 1, "{work:?}");
+    assert_eq!(work[0].namespace_id, NAMESPACE_A);
+    assert_eq!(work[0].points, 2);
+
+    // A bounded call writes at most its limit, and says what is left.
+    let first = h
+        .stamp(PROJECT_A, work[0].clone(), &owner_guid_of(NAMESPACE_A), 1)
+        .await
+        .expect("stamp");
+    assert_eq!((first.stamped, first.remaining), (1, 1));
+    let second = h
+        .stamp(PROJECT_A, work[0].clone(), &owner_guid_of(NAMESPACE_A), 0)
+        .await
+        .expect("stamp");
+    assert_eq!((second.stamped, second.remaining), (1, 0));
+    // Nothing is left to do, and a repeat writes nothing.
+    assert_eq!(h.guid_work(PROJECT_A).await, Vec::<pb::GuidKeyGroup>::new());
+    let again = h
+        .stamp(PROJECT_A, work[0].clone(), &owner_guid_of(NAMESPACE_A), 0)
+        .await
+        .expect("repeat");
+    assert_eq!((again.stamped, again.remaining), (0, 0));
+
+    // Project B holds points under the very same namespace id, and none of
+    // them got a key: the number chooses the points, not the namespace.
+    assert_eq!(h.truth(PROJECT_B).await, 4);
+    assert_eq!(h.by_guid(&project_guid_of(PROJECT_B)).await.0, 0);
+    let (count, projects) = h.by_guid(&project_guid_of(PROJECT_A)).await;
+    assert_eq!(count, h.truth(PROJECT_A).await);
+    assert_eq!(projects, HashSet::from([PROJECT_A.to_string()]));
+    assert_eq!(
+        h.guid_work(PROJECT_B).await.len(),
+        2,
+        "B still has its own work"
+    );
+}
+
+#[tokio::test]
+async fn a_point_whose_owner_is_gone_gets_the_project_key_and_stays_listed() {
+    let _ = require_qdrant!();
+    let mut h = harness().await.expect("harness");
+    GUIDS_OFFLINE.store(true, Ordering::SeqCst);
+    h.upsert(
+        TOKEN_A,
+        0,
+        Harness::namespace(NAMESPACE_A),
+        vec![Harness::point("a-doc-1", "alpha", [1.0, 0.0, 0.0, 0.0])],
+    )
+    .await
+    .expect("write");
+    GUIDS_OFFLINE.store(false, Ordering::SeqCst);
+    let work = h.guid_work(PROJECT_A).await;
+    let done = h
+        .stamp(PROJECT_A, work[0].clone(), "", 0)
+        .await
+        .expect("stamp the project key only");
+    assert_eq!(done.stamped, 1);
+    // Still lacking an owner key, which no GUID can fill.
+    assert_eq!(
+        done.remaining, 0,
+        "the group has what a group without an owner needs"
+    );
+    let payload = &h.payloads_of(PROJECT_A).await[0];
+    assert_eq!(
+        payload
+            .get("project_guid")
+            .and_then(|v| v.as_str().cloned()),
+        Some(project_guid_of(PROJECT_A))
+    );
+    assert!(!payload.contains_key("toolkit_guid"));
+    assert_eq!(
+        h.guid_work(PROJECT_A).await.len(),
+        1,
+        "listed again: the owner key is missing"
+    );
+}
+
+#[tokio::test]
+async fn only_an_administrator_can_list_or_stamp_and_no_caller_can_filter_on_a_guid() {
+    let _ = require_qdrant!();
+    let mut h = harness().await.expect("harness");
+    h.seed().await;
+    let list = h
+        .worker
+        .list_guid_key_work(with_token(
+            TOKEN_A,
+            pb::ListGuidKeyWorkRequest {
+                project_id: PROJECT_A,
+                project_guid: project_guid_of(PROJECT_A),
+            },
+        ))
+        .await
+        .expect_err("a token");
+    assert_eq!(list.code(), Code::PermissionDenied);
+    let stamp = h
+        .worker
+        .stamp_guid_keys(with_token(
+            TOKEN_A,
+            pb::StampGuidKeysRequest {
+                project_id: PROJECT_A,
+                project_guid: project_guid_of(PROJECT_A),
+                group: Some(pb::GuidKeyGroup {
+                    source: pb::Source::ToolkitIndex as i32,
+                    namespace_id: NAMESPACE_A.to_owned(),
+                    ..pb::GuidKeyGroup::default()
+                }),
+                ..pb::StampGuidKeysRequest::default()
+            },
+        ))
+        .await
+        .expect_err("a token");
+    assert_eq!(stamp.code(), Code::PermissionDenied);
+    for key in ["project_guid", "toolkit_guid", "agent_guid"] {
+        let status = h
+            .search(
+                TOKEN_A,
+                Harness::scope(&[NAMESPACE_A]),
+                Some(pb::Filter {
+                    must: vec![keyword(key, &project_guid_of(PROJECT_B))],
+                    ..pb::Filter::default()
+                }),
+            )
+            .await
+            .expect_err("a GUID key is the service's own");
+        assert_eq!(status.code(), Code::InvalidArgument, "{key}");
+    }
+    // An administrator names a project and a canonical GUID.
+    let bad = h
+        .admin
+        .list_guid_key_work(pb::ListGuidKeyWorkRequest {
+            project_id: PROJECT_A,
+            project_guid: "NOT-A-GUID".to_owned(),
+        })
+        .await
+        .expect_err("not a guid");
+    assert_eq!(bad.code(), Code::InvalidArgument);
 }

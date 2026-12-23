@@ -24,7 +24,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	TokenIntrospectionService_IntrospectToken_FullMethodName = "/elitea.vector.v1.TokenIntrospectionService/IntrospectToken"
+	TokenIntrospectionService_IntrospectToken_FullMethodName    = "/elitea.vector.v1.TokenIntrospectionService/IntrospectToken"
+	TokenIntrospectionService_ResolveObjectGuids_FullMethodName = "/elitea.vector.v1.TokenIntrospectionService/ResolveObjectGuids"
 )
 
 // TokenIntrospectionServiceClient is the client API for TokenIntrospectionService service.
@@ -36,6 +37,10 @@ type TokenIntrospectionServiceClient interface {
 	// false), not an error. An error means elitea-main could not decide; the
 	// caller must refuse the request it is serving.
 	IntrospectToken(ctx context.Context, in *IntrospectTokenRequest, opts ...grpc.CallOption) (*IntrospectTokenResponse, error)
+	// ResolveObjectGuids answers the GUIDs that elitea-vector writes onto the
+	// points of one namespace (ADR-0068, story 12), from elitea-main's database.
+	// An object that does not exist is a normal answer: its GUID is empty.
+	ResolveObjectGuids(ctx context.Context, in *ResolveObjectGuidsRequest, opts ...grpc.CallOption) (*ResolveObjectGuidsResponse, error)
 }
 
 type tokenIntrospectionServiceClient struct {
@@ -56,6 +61,16 @@ func (c *tokenIntrospectionServiceClient) IntrospectToken(ctx context.Context, i
 	return out, nil
 }
 
+func (c *tokenIntrospectionServiceClient) ResolveObjectGuids(ctx context.Context, in *ResolveObjectGuidsRequest, opts ...grpc.CallOption) (*ResolveObjectGuidsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveObjectGuidsResponse)
+	err := c.cc.Invoke(ctx, TokenIntrospectionService_ResolveObjectGuids_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TokenIntrospectionServiceServer is the server API for TokenIntrospectionService service.
 // All implementations must embed UnimplementedTokenIntrospectionServiceServer
 // for forward compatibility.
@@ -65,6 +80,10 @@ type TokenIntrospectionServiceServer interface {
 	// false), not an error. An error means elitea-main could not decide; the
 	// caller must refuse the request it is serving.
 	IntrospectToken(context.Context, *IntrospectTokenRequest) (*IntrospectTokenResponse, error)
+	// ResolveObjectGuids answers the GUIDs that elitea-vector writes onto the
+	// points of one namespace (ADR-0068, story 12), from elitea-main's database.
+	// An object that does not exist is a normal answer: its GUID is empty.
+	ResolveObjectGuids(context.Context, *ResolveObjectGuidsRequest) (*ResolveObjectGuidsResponse, error)
 	mustEmbedUnimplementedTokenIntrospectionServiceServer()
 }
 
@@ -77,6 +96,9 @@ type UnimplementedTokenIntrospectionServiceServer struct{}
 
 func (UnimplementedTokenIntrospectionServiceServer) IntrospectToken(context.Context, *IntrospectTokenRequest) (*IntrospectTokenResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method IntrospectToken not implemented")
+}
+func (UnimplementedTokenIntrospectionServiceServer) ResolveObjectGuids(context.Context, *ResolveObjectGuidsRequest) (*ResolveObjectGuidsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ResolveObjectGuids not implemented")
 }
 func (UnimplementedTokenIntrospectionServiceServer) mustEmbedUnimplementedTokenIntrospectionServiceServer() {
 }
@@ -118,6 +140,24 @@ func _TokenIntrospectionService_IntrospectToken_Handler(srv interface{}, ctx con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TokenIntrospectionService_ResolveObjectGuids_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveObjectGuidsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TokenIntrospectionServiceServer).ResolveObjectGuids(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: TokenIntrospectionService_ResolveObjectGuids_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TokenIntrospectionServiceServer).ResolveObjectGuids(ctx, req.(*ResolveObjectGuidsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // TokenIntrospectionService_ServiceDesc is the grpc.ServiceDesc for TokenIntrospectionService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -128,6 +168,10 @@ var TokenIntrospectionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "IntrospectToken",
 			Handler:    _TokenIntrospectionService_IntrospectToken_Handler,
+		},
+		{
+			MethodName: "ResolveObjectGuids",
+			Handler:    _TokenIntrospectionService_ResolveObjectGuids_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

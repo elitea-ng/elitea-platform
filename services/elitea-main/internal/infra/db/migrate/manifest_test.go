@@ -1947,7 +1947,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 408: shared/0408_storage_guid_copies.sql, the state of the storage copy to
 	// names with GUIDs: elitea_storage.guid_projects and guid_copies, empty
 	// after the migration (issue 4471). No permission.
-	require.EqualValues(t, 408, Head(shared))
+	//
+	// 430: shared/0430_vector_guid_keys.sql, the state of the pass that adds the
+	// GUID keys to the vector store: elitea_runtime.vector_guid_pass and
+	// vector_guid_projects, empty after the migration (issue 4472). No
+	// permission.
+	require.EqualValues(t, 430, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

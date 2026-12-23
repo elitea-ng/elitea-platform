@@ -28,6 +28,7 @@ use tonic::{Request, Response, Status, Streaming};
 
 use crate::auth::{Authenticator, Caller, MemoryBinding, MemoryIntent, SHARED_INDEX_WRITE_REFUSED};
 use crate::fanout::fan_out;
+use crate::guid_keys::{self, GuidQuestion, GuidResolver, NoGuids, ObjectGuids};
 use crate::layout::{self, BM25_MODEL, BM25_VECTOR, DENSE_VECTOR, Family, Space, key};
 use crate::pb;
 use crate::scope::{self, Scope};
@@ -68,6 +69,9 @@ pub const TRACED_METHODS: &[&str] = &[
     "/elitea.vector.v1.VectorService/SetMemoryMetadata",
     "/elitea.vector.v1.VectorService/DeleteMemoryUser",
     "/elitea.vector.v1.VectorService/DeleteMemoryToolkit",
+    "/elitea.vector.v1.VectorService/ListGuidKeyWork",
+    "/elitea.vector.v1.VectorService/StampGuidKeys",
+    "/elitea.vector.v1.VectorService/ListUnstampedProjects",
 ];
 /// The longest `text` of a point, and of a hybrid query.
 const MAX_TEXT_BYTES: usize = 1 << 20;
@@ -147,6 +151,8 @@ pub struct VectorService {
     auth: Authenticator,
     store: Arc<Store>,
     limits: Arc<SpaceLimits>,
+    /// Where a new point learns the GUIDs of its project and owner.
+    guids: Arc<dyn GuidResolver>,
 }
 
 impl VectorService {
@@ -261,7 +267,17 @@ impl VectorService {
             auth,
             store,
             limits: Arc::new(SpaceLimits::default()),
+            guids: Arc::new(NoGuids),
         }
+    }
+
+    /// Makes new points carry the GUIDs of their project and owner, as
+    /// `resolver` answers them. Without it a point is written without those
+    /// keys and the GUID job adds them.
+    #[must_use]
+    pub fn with_guid_resolver(mut self, resolver: Arc<dyn GuidResolver>) -> Self {
+        self.guids = resolver;
+        self
     }
 
     /// Replaces the space limits.
@@ -273,6 +289,54 @@ impl VectorService {
 }
 
 impl VectorService {
+    /// The GUID keys a new point of this stream gets, from elitea-main's
+    /// database. A failure to ask is not a failure to write: the point is
+    /// written without the keys, and the next GUID pass adds them.
+    async fn guid_keys_of(
+        &self,
+        project_id: i64,
+        namespace: &pb::Namespace,
+        binding: Option<&MemoryBinding>,
+    ) -> Vec<(&'static str, String)> {
+        let source = pb::Source::try_from(namespace.source).unwrap_or(pb::Source::Unspecified);
+        let question = GuidQuestion {
+            project_id,
+            source: namespace.source,
+            namespace_id: if source == pb::Source::Memory {
+                String::new()
+            } else {
+                namespace.namespace_id.clone()
+            },
+            toolkit_id: binding.map_or(0, |binding| binding.toolkit_id),
+        };
+        let ObjectGuids {
+            project_guid,
+            owner_guid,
+        } = match self.guids.resolve(&question).await {
+            Ok(guids) => guids,
+            Err(status) => {
+                tracing::warn!(
+                    project_id,
+                    code = ?status.code(),
+                    "the GUIDs of new points could not be resolved; the GUID pass adds them"
+                );
+                return Vec::new();
+            }
+        };
+        let mut keys = Vec::new();
+        // Only a GUID of the canonical form is ever written.
+        if let Ok(guid) = layout::guid(&project_guid, "project_guid") {
+            keys.push((key::PROJECT_GUID, guid));
+        }
+        if let (Some(name), Ok(guid)) = (
+            layout::owner_guid_key(source),
+            layout::guid(&owner_guid, "owner_guid"),
+        ) {
+            keys.push((name, guid));
+        }
+        keys
+    }
+
     /// Write one batch of `points` into `collection`; the number written.
     async fn upsert_points(
         &self,
@@ -346,8 +410,12 @@ impl pb::vector_service_server::VectorService for VectorService {
             true,
         )?;
         let family = Family::of_raw(namespace.source)?;
+        let guids = self
+            .guid_keys_of(project_id, namespace, binding.as_ref())
+            .await;
         let target = UpsertTarget {
             project_id,
+            guids,
             binding: binding.clone(),
             bm25: family.layout().bm25,
             source: layout::source_keyword(namespace.source)?,
@@ -1166,6 +1234,223 @@ impl pb::vector_service_server::VectorService for VectorService {
             collections: count_u32(collections.len()),
         }))
     }
+
+    async fn list_guid_key_work(
+        &self,
+        request: Request<pb::ListGuidKeyWorkRequest>,
+    ) -> Result<Response<pb::ListGuidKeyWorkResponse>, Status> {
+        let caller = self.auth.authenticate(&request).await?;
+        caller.require_admin()?;
+        let request = request.into_inner();
+        let project_id = caller.project(request.project_id)?;
+        let project_guid = layout::guid(&request.project_guid, "project_guid")?;
+        let mut groups: BTreeMap<(i32, String, i64), u64> = BTreeMap::new();
+        for family in Family::ALL {
+            let collections = self.store.ready_targets(family).await?;
+            let queries: Vec<(String, pb::Source)> = collections
+                .iter()
+                .flat_map(|collection| {
+                    guid_keys::sources_of(family)
+                        .iter()
+                        .map(move |source| (collection.clone(), *source))
+                })
+                .collect();
+            let found = fan_out(queries, |(collection, source): (String, pb::Source)| {
+                let project_guid = project_guid.clone();
+                async move {
+                    // Memory points are grouped by their toolkit, every other
+                    // source by its namespace.
+                    let by = if source == pb::Source::Memory {
+                        key::TOOLKIT_ID
+                    } else {
+                        key::NAMESPACE_ID
+                    };
+                    let facet = FacetCountsBuilder::new(&collection, by)
+                        .filter(guid_keys::lacking(project_id, &project_guid, source))
+                        .limit(MAX_LISTED_NAMESPACES)
+                        .exact(true);
+                    let response =
+                        crate::metrics::qdrant("facet", self.store.client().facet(facet))
+                            .await
+                            .map_err(|error| unavailable("facet", &error))?;
+                    let mut found = Vec::new();
+                    for hit in response.hits {
+                        let Some(qdrant_client::qdrant::facet_value::Variant::StringValue(value)) =
+                            hit.value.and_then(|value| value.variant)
+                        else {
+                            continue;
+                        };
+                        let entry = if source == pb::Source::Memory {
+                            match value.parse::<i64>() {
+                                Ok(toolkit) if toolkit > 0 => {
+                                    (source as i32, String::new(), toolkit)
+                                }
+                                _ => continue,
+                            }
+                        } else {
+                            (source as i32, value, 0)
+                        };
+                        found.push((entry, hit.count));
+                    }
+                    Ok(found)
+                }
+            })
+            .await?;
+            for (entry, count) in found.into_iter().flatten() {
+                *groups.entry(entry).or_default() += count;
+            }
+        }
+        let groups = groups
+            .into_iter()
+            .map(
+                |((source, namespace_id, toolkit_id), points)| pb::GuidKeyGroup {
+                    source,
+                    namespace_id,
+                    toolkit_id,
+                    points,
+                },
+            )
+            .collect();
+        Ok(Response::new(pb::ListGuidKeyWorkResponse { groups }))
+    }
+
+    async fn list_unstamped_projects(
+        &self,
+        request: Request<pb::ListUnstampedProjectsRequest>,
+    ) -> Result<Response<pb::ListUnstampedProjectsResponse>, Status> {
+        let caller = self.auth.authenticate(&request).await?;
+        caller.require_admin()?;
+        let mut collections = Vec::new();
+        for family in Family::ALL {
+            collections.extend(self.store.ready_targets(family).await?);
+        }
+        let found = fan_out(collections, |collection: String| async move {
+            let facet = FacetCountsBuilder::new(&collection, key::PROJECT_ID)
+                .filter(Filter::must([Condition::is_empty(key::PROJECT_GUID)]))
+                .limit(MAX_LISTED_NAMESPACES)
+                .exact(true);
+            let response = crate::metrics::qdrant("facet", self.store.client().facet(facet))
+                .await
+                .map_err(|error| unavailable("facet", &error))?;
+            let mut found = Vec::new();
+            for hit in response.hits {
+                if let Some(qdrant_client::qdrant::facet_value::Variant::StringValue(value)) =
+                    hit.value.and_then(|value| value.variant)
+                    && let Ok(project_id) = value.parse::<i64>()
+                    && project_id > 0
+                {
+                    found.push((project_id, hit.count));
+                }
+            }
+            Ok(found)
+        })
+        .await?;
+        let mut projects: BTreeMap<i64, u64> = BTreeMap::new();
+        for (project_id, count) in found.into_iter().flatten() {
+            *projects.entry(project_id).or_default() += count;
+        }
+        Ok(Response::new(pb::ListUnstampedProjectsResponse {
+            projects: projects
+                .into_iter()
+                .map(|(project_id, points)| pb::UnstampedProject { project_id, points })
+                .collect(),
+        }))
+    }
+
+    async fn stamp_guid_keys(
+        &self,
+        request: Request<pb::StampGuidKeysRequest>,
+    ) -> Result<Response<pb::StampGuidKeysResponse>, Status> {
+        let caller = self.auth.authenticate(&request).await?;
+        let identity = caller.require_admin()?.to_owned();
+        let request = request.into_inner();
+        let project_id = caller.project(request.project_id)?;
+        let project_guid = layout::guid(&request.project_guid, "project_guid")?;
+        let owner_guid = if request.owner_guid.is_empty() {
+            String::new()
+        } else {
+            layout::guid(&request.owner_guid, "owner_guid")?
+        };
+        let group = request
+            .group
+            .ok_or_else(|| Status::invalid_argument("group is required"))?;
+        // The points still to write, chosen by the number and the namespace
+        // as they are now: a point that was deleted, or written again with
+        // the keys, is not among them.
+        let needs = guid_keys::group_needs(project_id, &project_guid, &owner_guid, &group)?;
+        let source = pb::Source::try_from(group.source).unwrap_or(pb::Source::Unspecified);
+        let family = Family::of(source)
+            .ok_or_else(|| Status::invalid_argument("group.source is required"))?;
+        let mut payload = Payload::new();
+        payload.insert(key::PROJECT_GUID, project_guid.clone());
+        if let Some(name) = layout::owner_guid_key(source).filter(|_| !owner_guid.is_empty()) {
+            payload.insert(name, owner_guid.clone());
+        }
+        let mut budget = u64::from(guid_keys::stamp_limit(request.limit));
+        let mut stamped = 0_u64;
+        let mut remaining = 0_u64;
+        for collection in self.store.ready_targets(family).await? {
+            if budget > 0 {
+                let page = crate::metrics::qdrant(
+                    "scroll",
+                    self.store.client().scroll(
+                        ScrollPointsBuilder::new(&collection)
+                            .filter(needs.clone())
+                            .limit(u32::try_from(budget).unwrap_or(u32::MAX))
+                            .with_payload(false)
+                            .with_vectors(false),
+                    ),
+                )
+                .await
+                .map_err(|error| unavailable("scroll", &error))?;
+                let ids: Vec<PointId> = page
+                    .result
+                    .into_iter()
+                    .filter_map(|point| point.id)
+                    .collect();
+                if !ids.is_empty() {
+                    let count = ids.len() as u64;
+                    crate::metrics::qdrant(
+                        "set_payload",
+                        self.store.client().set_payload(
+                            SetPayloadPointsBuilder::new(&collection, payload.clone())
+                                .points_selector(Filter::must([
+                                    Condition::from(needs.clone()),
+                                    Condition::has_id(ids),
+                                ]))
+                                .wait(true),
+                        ),
+                    )
+                    .await
+                    .map_err(|error| unavailable("set_payload", &error))?;
+                    stamped += count;
+                    budget = budget.saturating_sub(count);
+                }
+            }
+            let counted = crate::metrics::qdrant(
+                "count",
+                self.store.client().count(
+                    CountPointsBuilder::new(&collection)
+                        .filter(needs.clone())
+                        .exact(true),
+                ),
+            )
+            .await
+            .map_err(|error| unavailable("count", &error))?;
+            remaining += counted.result.map_or(0, |result| result.count);
+        }
+        tracing::info!(
+            project_id,
+            identity,
+            stamped,
+            remaining,
+            "GUID keys stamped"
+        );
+        Ok(Response::new(pb::StampGuidKeysResponse {
+            stamped,
+            remaining,
+        }))
+    }
 }
 
 /// How often a long Upsert stream makes its fresh memory / shared-write
@@ -1374,6 +1659,9 @@ impl VectorService {
 /// Where one Upsert stream writes.
 struct UpsertTarget {
     project_id: i64,
+    /// The GUID keys stamped on every point: the key and its value. Empty for
+    /// an object elitea-main did not know, or when it could not be asked.
+    guids: Vec<(&'static str, String)>,
     /// The memory owner and toolkit stamped on every point (`None` for other
     /// sources).
     binding: Option<crate::auth::MemoryBinding>,
@@ -1438,6 +1726,9 @@ impl UpsertTarget {
         payload.insert(key::PROJECT_ID, self.project_id.to_string());
         payload.insert(key::SOURCE, self.source.to_owned());
         payload.insert(key::NAMESPACE_ID, self.namespace_id.clone());
+        for (name, guid) in &self.guids {
+            payload.insert(*name, guid.clone());
+        }
         if let Some(binding) = &self.binding {
             payload.insert(key::OWNER, binding.owner.clone());
             payload.insert(key::TOOLKIT_ID, binding.toolkit_id.to_string());
@@ -1946,6 +2237,16 @@ mod tests {
     fn upsert_payload_takes_scope_from_the_header() {
         let target = UpsertTarget {
             project_id: 7,
+            guids: vec![
+                (
+                    key::PROJECT_GUID,
+                    "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b".to_owned(),
+                ),
+                (
+                    key::TOOLKIT_GUID,
+                    "1c1f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5c".to_owned(),
+                ),
+            ],
             binding: None,
             bm25: true,
             source: "toolkit_index",
@@ -1965,6 +2266,17 @@ mod tests {
             .expect("valid");
         let project = point.payload.get(key::PROJECT_ID).expect("project");
         assert_eq!(project.kind, Some(Kind::StringValue("7".to_owned())));
+        // The GUID keys come from the service, beside the number keys.
+        for (name, guid) in [
+            (key::PROJECT_GUID, "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b"),
+            (key::TOOLKIT_GUID, "1c1f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5c"),
+        ] {
+            assert_eq!(
+                point.payload.get(name).expect(name).kind,
+                Some(Kind::StringValue(guid.to_owned()))
+            );
+        }
+        assert!(!point.payload.contains_key(key::AGENT_GUID));
         assert!(
             target
                 .point(&pb::Point {
@@ -1981,6 +2293,7 @@ mod tests {
     fn a_chunk_id_or_type_with_a_control_character_is_refused() {
         let target = UpsertTarget {
             project_id: 7,
+            guids: Vec::new(),
             binding: None,
             bm25: true,
             source: "toolkit_index",

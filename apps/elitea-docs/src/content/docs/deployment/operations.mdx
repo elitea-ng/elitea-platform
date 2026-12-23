@@ -469,6 +469,22 @@ If you stop the preparation, set `STORAGE_GUID_COPIES: "remove"`. elitea-main th
 
 A bucket with versioning or object lock keeps its own rules: a deleted copy stays as an old version until the rule of the bucket ends it, as for every other object.
 
+## Check the GUID keys of the vector store
+
+Every point in the vector store holds the number of its project. A later release looks points up by GUID instead. For that, elitea-main adds the GUID of the project to every point, and the GUID of the toolkit (or, for agent memory, of the agent) to the points that belong to one. DeepWiki points hold the project GUID only. The vectors and texts are not touched and nothing is embedded again, so the models are not called and nothing changes for people.
+
+There is no setting and nothing to turn on. A point written from this release on has both keys at once. Points that exist already get them from a routine that elitea-main starts when it is connected to elitea-vector. A point that a server of the previous release writes beside the new one has no keys until the next pass, which finds it. The keys are the GUIDs of the database: a point never gives its own GUID to another project, and elitea-main reads each GUID from the row of the project, toolkit or agent. A point of a project that no longer exists gets no GUID. A point of a toolkit or agent that no longer exists gets the project GUID only.
+
+Plan for about 150 MB of space per million points in Qdrant: two short text values in the payload and their indexes. This is an estimate from the size of the values, not a measurement. The first pass writes every point once. It writes at most 2,000 points per call with a pause of 100 ms, one project after the other, and it can be stopped at any time. To see the progress and to know when the preparation is done:
+
+```bash
+kubectl exec deploy/elitea-main -- /elitea-main vector-guid-keys
+```
+
+The command prints JSON and ends with exit code `0` when every project has been compared with no point missing its keys, or `3` when it has not. `projects` and `equal_projects` show the progress. `unresolved_points` counts the points of a toolkit or agent that was deleted: they hold the project GUID and no other. `orphan_projects` and `orphan_points` count the points of projects that were deleted and still have vectors. They do not delay the preparation. `errors` names the projects that could not be done, and why. `verified_since` is the start of the oldest comparison: a point written by an older server after that time is found by the next pass.
+
+The routine `main.vector_guid_keys` runs every hour. You can change its interval on [Schedules and tasks](/admin/schedules-and-tasks), down to five minutes. Only one replica runs it at a time, and a pass that was stopped continues with the projects it has not compared. To run a pass at once, run `/elitea-main vector-guid-keys --run` in the same way: it needs the same `ELITEA_VECTOR_GRPC_*` settings as the service, and it refuses to start while another pass runs.
+
 ## Administrative roles from the command line
 
 `elitea-main admin-role` gives, takes and lists administration roles, and repairs a built-in role, from inside the main workload. It is for the cases the console refuses by design:

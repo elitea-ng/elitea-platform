@@ -1,0 +1,7 @@
+# GUID keys in the vector store (#4472)
+
+What changed: elitea-main adds the GUID of the project, and of the toolkit or agent where a point belongs to one, to every point in the vector store, and elitea-vector writes both keys on every new point. The vectors and texts are not touched and nothing is embedded again. Shared migration 0430 holds the state of the pass. elitea-vector gets two payload indexes more in each collection, and `project_guid` is a tenant index like `project_id`. The routine `main.vector_guid_keys` runs every hour, and `/elitea-main vector-guid-keys` prints its state. No new setting. Nothing shows the keys yet.
+
+Who is affected: deployments that run elitea-vector. Qdrant needs about 150 MB more per million points (an estimate), and the first pass writes every point once, in small batches with a pause, so the vector store has some extra load for as long as that takes. Update elitea-main and elitea-vector in any order: until both are updated, the pass reports an error (new main, old vector) or new points are written without the keys and the pass adds them later (old main, new vector). Servers of the previous release can run beside the new ones, and the next pass adds the keys to what they write.
+
+What to do: nothing now. When you prepare the switch to GUIDs, run `kubectl exec deploy/elitea-main -- /elitea-main vector-guid-keys` and wait for exit code `0`. The steps and the fields are in the documentation under Operations, "Check the GUID keys of the vector store".

@@ -209,6 +209,9 @@ type Dependencies struct {
 	// introspection service (issue 1657). Optional; nil answers every platform
 	// token inactive.
 	VectorPlatformTokens *vectorintrospection.PlatformTokens
+	// VectorObjectGUIDs answers the GUIDs elitea-vector writes onto new points
+	// (issue 4472). Nil answers none.
+	VectorObjectGUIDs vectorintrospection.ObjectGUIDs
 	// AgentMemoryRanker ranks an agent's memory entries by vector similarity
 	// for recall (issue 1657). Optional: nil, or an error from it, is the
 	// keyword ranking.
