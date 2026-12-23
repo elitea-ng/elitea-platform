@@ -3,11 +3,11 @@ import { resolve } from 'node:path';
 import { createTheme } from '@mui/material/styles';
 import { describe, expect, it } from 'vitest';
 
-import { formatHex, hslaToRgba } from '../color';
 import { CSS_VAR_PREFIX } from '../constants';
 import { buildEliteaTheme } from '../buildTheme';
 import { BrandPack } from '../schema';
 import { DEFAULT_BRAND_PACK } from '../tokens';
+import { HOSTILE_BRAND_PACK } from './hostilePack';
 import {
   colorsIn,
   colorsInTheme,
@@ -27,37 +27,6 @@ import { testTimeout } from '@/test/timeouts';
  */
 
 const SRC_ROOT = resolve(import.meta.dirname, '../../..');
-
-/**
- * The hostile pack: a different hue, compact density, zero radii, different
- * fonts, a different product name — and NO scheme records at all.
- *
- * Empty records are the strongest available form of the spec's "different
- * hue" requirement: with nothing stated, every one of the 362 token ids has
- * to come out of the hue derivation, so the assertion measures the
- * derivation rather than a hand-written second palette.
- *
- * The hue is computed rather than written, both because a colour literal in
- * this file would (correctly) fail R-T1, and because stating it in degrees
- * makes the distance from the two baseline anchors explicit: 90° against
- * cyan's ~187° and magenta's ~291°.
- */
-const HOSTILE_HUE_DEGREES = 90;
-const hostilePack = BrandPack.parse({
-  ...DEFAULT_BRAND_PACK,
-  id: 'hostile',
-  version: '9.9.9',
-  product: { name: 'Contoso Machina', shortName: 'CM' },
-  typography: {
-    fontFamily: 'Georgia, "Times New Roman", serif',
-    fontFamilyMono: 'Consolas, monospace',
-    baseSize: 18,
-    scale: 1.5,
-  },
-  shape: { radiusSm: 0, radiusMd: 0, radiusLg: 0, radiusPill: 0, density: 'compact' },
-  brand: { hue: formatHex(hslaToRgba({ h: HOSTILE_HUE_DEGREES, s: 0.72, l: 0.5, a: 1 })) },
-  schemes: { light: {}, dark: {} },
-});
 
 const SCHEMES = ['light', 'dark'] as const;
 const ROLES = ['error', 'success'] as const;
@@ -247,7 +216,7 @@ describe('§4.6 check 7 — brand-pack round trip', () => {
     // widens automatically as unit S1 fills in the remaining ~28 keys.
     expect(COVERED_OVERRIDE_KEYS.sort()).toEqual([...WIRED_OVERRIDE_KEYS].sort());
 
-    const hostileTheme = buildEliteaTheme(hostilePack);
+    const hostileTheme = buildEliteaTheme(HOSTILE_BRAND_PACK);
     const { document, unmount } = renderAllSurfaces(hostileTheme);
     try {
       const sample = sampleRenderedColors(document, 200);
@@ -279,7 +248,7 @@ describe('§4.6 check 7 — brand-pack round trip', () => {
 
     // A hostile pack moves them too — they are ordinary tokens, so they take
     // part in the derivation like everything else.
-    const hostile = buildEliteaTheme(hostilePack);
+    const hostile = buildEliteaTheme(HOSTILE_BRAND_PACK);
     for (const scheme of SCHEMES) {
       for (const role of ROLES) {
         expect(roleOf(hostile, scheme, role).main).not.toBe(roleOf(theme, scheme, role).main);
