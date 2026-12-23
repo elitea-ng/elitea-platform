@@ -122,7 +122,9 @@ INSERT INTO elitea_identity.credential_last_use (kind, credential_id, project_id
   ('toolkit_secret', '99:GONE', NULL, now()),
   ('pat', '15', NULL, now()),
   ('credential_grant', '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/1/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02', 1, now()),
-  ('credential_grant', '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/55/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02', 1, now());
+  ('credential_grant', '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/55/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02', 1, now()),
+  ('credential_grant', '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/1/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e03', NULL, now()),
+  ('credential_grant', '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/1/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e04', NULL, now());
 INSERT INTO elitea_identity.credential_review_state (kind, credential_id, project_id, owner_id) VALUES
   ('toolkit_secret', '2:TOKEN', 2, 1),
   ('pat', '15', NULL, 1);
@@ -133,6 +135,20 @@ func TestSwitchConvertsADatabaseOfTheRealMigrations(t *testing.T) {
 	fresh := realDatabase(t)
 	ctx := context.Background()
 	exec(t, pool, realRows)
+	// One grant, whose evidence row names no project. Its binding and reference
+	// are not seeded, so the two foreign keys that point at them are dropped in
+	// this throwaway database.
+	const dropGrantKeys = `
+ALTER TABLE elitea_identity.credential_use_grants
+  DROP CONSTRAINT credential_use_grants_binding_same_tenant,
+  DROP CONSTRAINT credential_use_grants_reference_same_scope`
+	exec(t, fresh, dropGrantKeys) // the comparison database has the same shape
+	exec(t, pool, dropGrantKeys)
+	exec(t, pool, `
+INSERT INTO elitea_identity.credential_use_grants (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
+    capabilities, operation_scopes, proposed_by, last_transition_by)
+VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e03', gen_random_uuid(),
+    '{use}', '{op}', '1', '1');`)
 	guid := func(sql string, args ...any) string { return scalar[string](t, pool, sql, args...) }
 	project1, project2 := guid(`SELECT uuid::text FROM centry.project WHERE id = 1`), guid(`SELECT uuid::text FROM centry.project WHERE id = 2`)
 	app2p1, app1p2 := guid(`SELECT uuid::text FROM p_1.applications WHERE id = 2`), guid(`SELECT uuid::text FROM p_2.applications WHERE id = 1`)
@@ -211,8 +227,11 @@ func TestSwitchConvertsADatabaseOfTheRealMigrations(t *testing.T) {
 	require.ElementsMatch(t, []string{"project-" + project1, "project-" + project2, "admin"}, column(t, pool, `SELECT id FROM centry.secrets_key`))
 	require.ElementsMatch(t, []string{"project-" + project1, "project-" + project2, "admin"}, column(t, pool, `SELECT id FROM centry.secrets_data`))
 	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM centry.secrets_data WHERE id = $1 AND data = '\x11'`, "project-"+project1))
-	require.ElementsMatch(t, []string{project1 + ":API_KEY", "15", "0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/" + tool1p1 + "/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02"},
-		column(t, pool, `SELECT credential_id FROM elitea_identity.credential_last_use`), "a key of a project or a toolkit that is gone is removed")
+	require.ElementsMatch(t, []string{project1 + ":API_KEY", "15",
+		"0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/" + tool1p1 + "/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02",
+		"0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/" + tool1p1 + "/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e03"},
+		column(t, pool, `SELECT credential_id FROM elitea_identity.credential_last_use`),
+		"a key of a project or a toolkit that is gone is removed; a grant key with no project in its row is read in the project of the grant")
 	require.ElementsMatch(t, []string{project2 + ":TOKEN", "15"}, column(t, pool, `SELECT credential_id FROM elitea_identity.credential_review_state`))
 
 	// A key of the ledger that names a project.

@@ -61,6 +61,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -658,7 +659,7 @@ ORDER BY secret_name, toolkit_id`, schema, configurationJoin))
 		use := found[name]
 		credential := InventoryCredential{
 			Kind:         credentialuse.KindToolkitSecret,
-			CredentialID: strconv.FormatInt(projectID, 10) + ":" + name,
+			CredentialID: idforms.ToolkitSecretKey(strconv.FormatInt(projectID, 10), name),
 			Name:         name,
 			OwnerID:      int64Ptr(owner),
 			ProjectID:    int64Ptr(projectID),
@@ -947,7 +948,7 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 // grantUseKey mirrors credentialbroker.CredentialGrantUseID (repos may not
 // import the broker).
 func grantUseKey(agentBindingID string, toolkitID int64, referenceID string) string {
-	return agentBindingID + "/" + strconv.FormatInt(toolkitID, 10) + "/" + referenceID
+	return idforms.GrantUseKey(agentBindingID, strconv.FormatInt(toolkitID, 10), referenceID)
 }
 
 func relationExists(ctx context.Context, q interface {

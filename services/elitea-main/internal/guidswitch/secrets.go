@@ -108,9 +108,28 @@ func validateTarget(t SealTarget) error {
 	return nil
 }
 
+// rowQuerier is what a pool and a transaction both give.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// CheckAwaiting names the tables that hold a live secret and have no seal form
+// yet. The command asks it before the first change, in the check and in the
+// confirmed run, so a database that the switch cannot finish is refused while
+// it is still all numbers. The unit of the step stays as a second guard.
+func CheckAwaiting(ctx context.Context, db rowQuerier, awaiting []AwaitingForm) error {
+	var problems []error
+	for _, a := range awaiting {
+		if _, err := refuseWhileAnySecret(ctx, db, a); err != nil {
+			problems = append(problems, err)
+		}
+	}
+	return errors.Join(problems...)
+}
+
 // refuseWhileAnySecret stops the switch when a table that has no form yet holds
 // a secret. An empty table, or one that does not exist, is fine.
-func refuseWhileAnySecret(ctx context.Context, tx pgx.Tx, a AwaitingForm) (map[string]any, error) {
+func refuseWhileAnySecret(ctx context.Context, tx rowQuerier, a AwaitingForm) (map[string]any, error) {
 	if err := a.Table.Validate(); err != nil {
 		return nil, err
 	}
@@ -139,22 +158,18 @@ func refuseWhileAnySecret(ctx context.Context, tx pgx.Tx, a AwaitingForm) (map[s
 type sealRow struct {
 	key     any
 	keyText string
+	// live is the store's own test of a row that still matters. A row that is
+	// not live is sealed again when it opens, and left as it is when it does not.
+	live bool
 	// next are the fields as the new form reads them: a moving one is GUID text.
 	next    []any
 	columns [][]byte
 }
 
 func (s SecretsStep) sealTable(ctx context.Context, tx pgx.Tx, t SealTarget) (map[string]any, error) {
-	detail := map[string]any{"rows": 0, "sealed again": 0, "already done": 0}
+	detail := map[string]any{"rows": 0, "sealed again": 0, "already done": 0, "not live and left": 0}
 	if exists, err := tableExists(ctx, tx, t.Table.Relation); err != nil || !exists {
 		return detail, err
-	}
-	sealer, err := s.Sealers(t.Table.Label)
-	if err != nil {
-		return nil, fmt.Errorf("guidswitch: the sealer of %s: %w", t.Table.Name, err)
-	}
-	if sealer == nil || sealer.Label() != t.Table.Label {
-		return nil, fmt.Errorf("guidswitch: %s needs the sealer of its own label", t.Table.Name)
 	}
 	rows, err := tx.Query(ctx, sealSelect(t))
 	if err != nil {
@@ -168,8 +183,9 @@ func (s SecretsStep) sealTable(ctx context.Context, tx pgx.Tx, t SealTarget) (ma
 			return nil, fmt.Errorf("guidswitch: read %s: %w", t.Table.Name, err)
 		}
 		row := sealRow{key: values[0], keyText: fmt.Sprint(values[1])}
-		row.next = append([]any(nil), values[2:2+len(t.Table.Fields)]...)
-		for _, v := range values[2+len(t.Table.Fields):] {
+		row.live, _ = values[2].(bool)
+		row.next = append([]any(nil), values[3:3+len(t.Table.Fields)]...)
+		for _, v := range values[3+len(t.Table.Fields):] {
 			envelope, _ := v.([]byte)
 			row.columns = append(row.columns, envelope)
 		}
@@ -179,12 +195,27 @@ func (s SecretsStep) sealTable(ctx context.Context, tx pgx.Tx, t SealTarget) (ma
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("guidswitch: read %s: %w", t.Table.Name, err)
 	}
+	if len(batch) == 0 {
+		// No secret in the table: no key is needed.
+		return detail, nil
+	}
+	sealer, err := s.Sealers(t.Table.Label)
+	if err != nil {
+		return nil, fmt.Errorf("guidswitch: the sealer of %s: %w", t.Table.Name, err)
+	}
+	if sealer == nil || sealer.Label() != t.Table.Label {
+		return nil, fmt.Errorf("guidswitch: %s needs the sealer of its own label", t.Table.Name)
+	}
 	memo := map[string]int64{}
 	var changed []sealRow
 	for _, row := range batch {
 		detail["rows"] = detail["rows"].(int) + 1
 		oldFields, err := s.oldFields(ctx, tx, t, row, memo)
 		if err != nil {
+			if !row.live {
+				detail["not live and left"] = detail["not live and left"].(int) + 1
+				continue
+			}
 			return nil, err
 		}
 		moved := false
@@ -193,8 +224,16 @@ func (s SecretsStep) sealTable(ctx context.Context, tx pgx.Tx, t SealTarget) (ma
 			if envelope == nil {
 				continue
 			}
+			// A row that is not live (revoked, expired) is the store's to prune.
+			// It is sealed again when it opens, and left as it is when it does
+			// not, so that it can never stop the switch.
+			left := func() { detail["not live and left"] = detail["not live and left"].(int) + 1 }
 			newAAD, err := t.New(column, row.next)
 			if err != nil {
+				if !row.live {
+					left()
+					continue
+				}
 				return nil, fmt.Errorf("guidswitch: %s, row %s: the form after the switch cannot be built: %w", t.Table.Name, row.keyText, err)
 			}
 			if plain, err := sealer.Open(envelope, newAAD); err == nil {
@@ -204,10 +243,18 @@ func (s SecretsStep) sealTable(ctx context.Context, tx pgx.Tx, t SealTarget) (ma
 			}
 			oldAAD, err := t.Table.AAD(column, oldFields)
 			if err != nil {
+				if !row.live {
+					left()
+					continue
+				}
 				return nil, fmt.Errorf("guidswitch: %s, row %s: the old form cannot be built: %w", t.Table.Name, row.keyText, err)
 			}
 			plain, err := sealer.Open(envelope, oldAAD)
 			if err != nil {
+				if !row.live {
+					left()
+					continue
+				}
 				return nil, fmt.Errorf("%w: %s, column %s, row %s", ErrSecretDoesNotOpen, t.Table.Name, column, row.keyText)
 			}
 			row.columns[i] = sealer.Seal(plain, newAAD)
@@ -232,6 +279,9 @@ func (s SecretsStep) sealTable(ctx context.Context, tx pgx.Tx, t SealTarget) (ma
 	return detail, nil
 }
 
+// nilGUIDText is the nil GUID as the text of a read column.
+const nilGUIDText = "00000000-0000-0000-0000-000000000000"
+
 // oldFields gives the fields of the old form: a moving field is the number that
 // the map has for its GUID.
 func (s SecretsStep) oldFields(ctx context.Context, tx pgx.Tx, t SealTarget, row sealRow, memo map[string]int64) ([]any, error) {
@@ -239,6 +289,13 @@ func (s SecretsStep) oldFields(ctx context.Context, tx pgx.Tx, t SealTarget, row
 	for i, kind := range t.Moving {
 		guid, _ := row.next[i].(string)
 		if guid == "" {
+			continue
+		}
+		if guid == nilGUIDText {
+			// A column that could not hold NULL turned the number 0 ("no object")
+			// into the nil GUID; the map has no row for it, and the old form
+			// named 0.
+			out[i] = int64(0)
 			continue
 		}
 		cacheKey := kind + ":" + guid
@@ -258,14 +315,15 @@ func (s SecretsStep) oldFields(ctx context.Context, tx pgx.Tx, t SealTarget, row
 	return out, nil
 }
 
-// sealSelect reads the key (as it is and as text), the fields (a moving one as
-// text) and the envelope columns, locking the rows.
+// sealSelect reads the key (as it is and as text), whether the row is live, the
+// fields (a moving one as text) and the envelope columns, locking the rows.
+// Every row that holds an envelope is read, live or not.
 func sealSelect(t SealTarget) string {
 	live := "true"
 	if t.Table.Live != "" {
 		live = t.Table.Live
 	}
-	selected := []string{t.Table.Key, t.Table.Key + "::text"}
+	selected := []string{t.Table.Key, t.Table.Key + "::text", "COALESCE((" + live + "), false)"}
 	for i, field := range t.Table.Fields {
 		if _, moving := t.Moving[i]; moving {
 			field = "(" + field + ")::text"
@@ -277,8 +335,8 @@ func sealSelect(t SealTarget) string {
 	for _, column := range t.Table.Columns {
 		present = append(present, column+" IS NOT NULL")
 	}
-	return fmt.Sprintf(`SELECT %s FROM %s WHERE (%s) AND (%s) ORDER BY %s::text FOR UPDATE`,
-		strings.Join(selected, ", "), t.Table.Relation, live, strings.Join(present, " OR "), t.Table.Key)
+	return fmt.Sprintf(`SELECT %s FROM %s WHERE (%s) ORDER BY %s::text FOR UPDATE`,
+		strings.Join(selected, ", "), t.Table.Relation, strings.Join(present, " OR "), t.Table.Key)
 }
 
 func sealUpdate(t SealTarget) string {

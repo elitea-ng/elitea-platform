@@ -80,8 +80,17 @@
 // the table, the column and the key of the row, and nothing of the value. A
 // table that names an id that moves and has no target yet is in the awaiting
 // list: the step stops while it holds a live secret, because nothing would open
-// it afterwards. The stores of sealedSecretTargets in cmd/elitea-migrate join
-// the targets when their form after the switch is written.
+// it afterwards. CheckAwaiting asks the same before the first change, so the
+// check and the confirmed run refuse while the database is still all numbers.
+// The stores and their forms after the switch are in internal/guidswitchstores;
+// each store builds both forms from one function, so they cannot drift. A row
+// that is not live is sealed again when it opens and left when it does not. The
+// number 0 that became the nil GUID is read back as 0. The key ring is read
+// only when a table holds a secret.
+//
+// The definition digests of bindings and releases are not computed again here:
+// DigestsGuard (and CheckDigests before the first change) stops the switch while
+// one exists, until the step that computes them is written.
 //
 // # One transaction per unit, and how it continues
 //

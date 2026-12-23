@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 )
 
 // ErrNoObject is what a TextRewriter returns when a number in the key names no
@@ -70,6 +72,20 @@ func DefaultRules() Rules {
 		Key:      `gate_id::text`,
 	}
 
+	// The evidence of the use of a grant is keyed by the grant, whose toolkit has no
+	// project of its own. The project is the grant's, or else the one the evidence
+	// row itself names, read before any column is converted. A key that names no
+	// grant and has no project is removed like the key of any object that is gone.
+	grantUse := ScopeVia{
+		Name:  "credential_grant_project",
+		Table: "elitea_identity.credential_use_grants",
+		Snapshot: `SELECT agent_binding_id::text || '/' || toolkit_id::text || '/' || credential_reference_id::text, tenant_project_id
+  FROM elitea_identity.credential_use_grants
+UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_last_use WHERE kind = 'credential_grant' AND project_id IS NOT NULL
+UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_review_state WHERE kind = 'credential_grant' AND project_id IS NOT NULL`,
+		Key: `credential_id`,
+	}
+
 	// What an entity kind of a pin, a like, a folder item or a change set means.
 	object := func(column string) string {
 		return `CASE ` + column + ` WHEN 'application' THEN 'agent' WHEN 'agent' THEN 'agent' WHEN 'pipeline' THEN 'agent'
@@ -92,6 +108,8 @@ func DefaultRules() Rules {
 			"shared elitea_runtime.code_platform_toolkit_children.toolkit_id":  execution(`child_execution_id || '/' || child_generation::text`),
 			"shared public.pipeline_runs.application_id":                       pipelineRun,
 			"shared public.pipeline_runs.version_id":                           pipelineRun,
+			"shared elitea_identity.credential_last_use.credential_id":         grantUse,
+			"shared elitea_identity.credential_review_state.credential_id":     grantUse,
 			"shared centry.platform_config.value $ (key = scope_agent_ids)":    platform("platform_scope_project", "scope_project_ids"),
 			"shared centry.platform_config.value $ (key = support_agent_id)":   platform("platform_support_project", "support_agent_project_id"),
 		},
@@ -304,7 +322,7 @@ func rewriteVaultRowKey(old string, resolve Resolver) (string, error) {
 	if !found {
 		return "", fmt.Errorf("%w: project %d", ErrNoObject, number)
 	}
-	return "project-" + guid, nil
+	return idforms.ProjectVaultRowID(guid), nil
 }
 
 var (
@@ -319,9 +337,10 @@ var (
 //	credential_grant "<binding uuid>/<toolkit>/<reference uuid>" -> the toolkit becomes a GUID
 //
 // The other kinds hold an id that stays (a token number, a uuid). The grant key
-// has no project of its own, so the toolkit is read in the project of the row.
-// A grant key whose row has no project cannot be read, and is treated as a key
-// of an object that is gone.
+// has no project of its own, so the toolkit is read in the project of the grant
+// (DefaultRules reads it from the grant table, or from the evidence row itself,
+// before any column is converted). A grant key with no project cannot be read,
+// and is treated as a key of an object that is gone.
 func rewriteCredentialUseKey(old string, project int64, hasProject bool, resolve Resolver) (string, error) {
 	if parts := strings.Split(old, "/"); len(parts) == 3 && uuidText.MatchString(parts[0]) && uuidText.MatchString(parts[2]) {
 		toolkit, err := strconv.ParseInt(parts[1], 10, 64)
@@ -338,8 +357,7 @@ func rewriteCredentialUseKey(old string, project int64, hasProject bool, resolve
 		if !found {
 			return "", fmt.Errorf("%w: toolkit %d of project %d", ErrNoObject, toolkit, project)
 		}
-		parts[1] = guid
-		return strings.Join(parts, "/"), nil
+		return idforms.GrantUseKey(parts[0], guid, parts[2]), nil
 	}
 	if m := secretKeyHead.FindStringSubmatch(old); m != nil {
 		number, _ := strconv.ParseInt(m[1], 10, 64)
@@ -350,7 +368,7 @@ func rewriteCredentialUseKey(old string, project int64, hasProject bool, resolve
 		if !found {
 			return "", fmt.Errorf("%w: project %d", ErrNoObject, number)
 		}
-		return guid + ":" + m[2], nil
+		return idforms.ToolkitSecretKey(guid, m[2]), nil
 	}
 	return old, nil
 }

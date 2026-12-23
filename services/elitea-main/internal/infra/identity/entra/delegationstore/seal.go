@@ -55,9 +55,13 @@ type DelegationAAD struct {
 	ExpiresAt       time.Time
 }
 
-func (a DelegationAAD) bytes() []byte {
+func (a DelegationAAD) bytes() []byte { return a.bytesFor(a.TenantProjectID) }
+
+// bytesFor lays the additional data out with the given value for the tenant
+// project: its number now, its GUID after the switch to GUIDs (ADR-0068).
+func (a DelegationAAD) bytesFor(project any) []byte {
 	encoded, _ := json.Marshal([]any{
-		"delegation", KeyLabel, a.TenantProjectID, a.DelegationID, a.TenantID, a.ObjectID,
+		"delegation", KeyLabel, project, a.DelegationID, a.TenantID, a.ObjectID,
 		a.AgentBindingID, a.Audience, a.ExpiresAt.UTC().UnixMicro(),
 	})
 	return encoded
@@ -125,20 +129,31 @@ func DelegationsTable() vaultseal.Table {
 		Fields: []string{"tenant_project_id", "id::text", "tenant_id", "subject_object_id", "agent_binding_id::text",
 			"assertion_audience", "assertion_expires_at"},
 		AAD: func(_ string, f []any) ([]byte, error) {
-			tenant, err1 := vaultseal.Int64(f, 0)
-			id, err2 := vaultseal.String(f, 1)
-			tid, err3 := vaultseal.String(f, 2)
-			oid, err4 := vaultseal.String(f, 3)
-			agent, err5 := vaultseal.String(f, 4)
-			audience, err6 := vaultseal.String(f, 5)
-			expires, err7 := vaultseal.Time(f, 6)
-			if err := errors.Join(err1, err2, err3, err4, err5, err6, err7); err != nil {
-				return nil, err
-			}
-			return DelegationAAD{TenantProjectID: tenant, DelegationID: id, TenantID: tid, ObjectID: oid,
-				AgentBindingID: agent, Audience: audience, ExpiresAt: expires}.bytes(), nil
+			return delegationsAAD(f, vaultseal.IntegerID)
 		},
 	}
+}
+
+// DelegationsAADAfterSwitch is the additional data of a delegation's assertion
+// after the switch to GUIDs: the layout of the table's own, with the tenant
+// project as its GUID text.
+func DelegationsAADAfterSwitch(_ string, f []any) ([]byte, error) {
+	return delegationsAAD(f, vaultseal.GUIDText)
+}
+
+func delegationsAAD(f []any, projectOf vaultseal.IDField) ([]byte, error) {
+	tenant, err1 := projectOf(f, 0)
+	id, err2 := vaultseal.String(f, 1)
+	tid, err3 := vaultseal.String(f, 2)
+	oid, err4 := vaultseal.String(f, 3)
+	agent, err5 := vaultseal.String(f, 4)
+	audience, err6 := vaultseal.String(f, 5)
+	expires, err7 := vaultseal.Time(f, 6)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7); err != nil {
+		return nil, err
+	}
+	return DelegationAAD{DelegationID: id, TenantID: tid, ObjectID: oid, AgentBindingID: agent,
+		Audience: audience, ExpiresAt: expires}.bytesFor(tenant), nil
 }
 
 // SignInsTable is the active sign-in assertions for the vault key rotation.

@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 )
 
@@ -61,9 +62,9 @@ func (r *CurrentSecretVaultRepository) ClearCurrentModelDefault(
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	vaultID := "admin"
+	vaultID := idforms.AdminVaultRowID
 	if !request.Admin {
-		vaultID = "project-" + strconv.FormatInt(int64(request.ProjectID), 10)
+		vaultID = idforms.ProjectVaultRowID(strconv.FormatInt(int64(request.ProjectID), 10))
 	}
 	prefix := "default_" + request.Section + "_model_"
 	nameKey, projectIDKey := prefix+"name", prefix+"project_id"

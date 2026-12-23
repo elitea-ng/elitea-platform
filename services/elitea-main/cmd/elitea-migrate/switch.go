@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -134,7 +135,21 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			}
 			objects = &checked
 		}
-		ready := report.OK() && len(report.Deferred) == 0 && (objects == nil || objects.Complete())
+		// A store of sealed secrets that has no form after the switch and holds a
+		// live secret would stop the run after the columns were converted. It is
+		// named here, before any change.
+		var sealing []string
+		if !started {
+			_, awaiting, err := sealingPlan(list)
+			if err != nil {
+				_, _ = fmt.Fprintln(stderr, err)
+				return switchExitFailed
+			}
+			if err := errors.Join(guidswitch.CheckAwaiting(ctx, pool, awaiting), guidswitch.CheckDigests(ctx, pool)); err != nil {
+				sealing = strings.Split(err.Error(), "\n")
+			}
+		}
+		ready := report.OK() && len(report.Deferred) == 0 && (objects == nil || objects.Complete()) && len(sealing) == 0
 		encoder := json.NewEncoder(stdout)
 		encoder.SetIndent("", "  ")
 		if err := encoder.Encode(struct {
@@ -142,7 +157,8 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			Started bool              `json:"started"`
 			Check   guidswitch.Report `json:"check"`
 			Guids   *guids.Report     `json:"guids,omitempty"`
-		}{ready, started, report, objects}); err != nil {
+			Sealing []string          `json:"sealing,omitempty"`
+		}{ready, started, report, objects, sealing}); err != nil {
 			return switchExitFailed
 		}
 		if !ready {
@@ -168,7 +184,13 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 				if !report.Complete() {
 					return errors.New("the GUIDs of the objects are not complete: run elitea-migrate -guid-status")
 				}
-				return nil
+				// Refuse now, while the database is still all numbers, a store of
+				// sealed secrets that the switch could not seal again.
+				_, awaiting, err := sealingPlan(list)
+				if err != nil {
+					return err
+				}
+				return errors.Join(guidswitch.CheckAwaiting(ctx, pool, awaiting), guidswitch.CheckDigests(ctx, pool))
 			},
 		}
 		secrets, release, err := secretsStep(ctx, list, os.LookupEnv)
@@ -177,7 +199,7 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			return switchExitFailed
 		}
 		defer release()
-		options.After = append(options.After, secrets)
+		options.After = append(options.After, secrets, guidswitch.DigestsGuard{})
 		if err := guidswitch.Run(ctx, pool, list, options); err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
 			if errors.Is(err, guidswitch.ErrBlocked) {

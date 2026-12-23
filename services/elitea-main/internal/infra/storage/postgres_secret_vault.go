@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -150,7 +151,7 @@ func (l *PostgresSecretVaultLoader) LoadProjectVault(ctx context.Context, projec
 	if projectID <= 0 {
 		return nil, ErrContentRejected
 	}
-	return l.load(ctx, "project-"+strconv.FormatInt(projectID, 10))
+	return l.load(ctx, idforms.ProjectVaultRowID(strconv.FormatInt(projectID, 10)))
 }
 
 func (l *PostgresSecretVaultLoader) LoadAdminVault(ctx context.Context) (SecretVault, error) {

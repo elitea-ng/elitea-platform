@@ -11,6 +11,7 @@ import (
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 )
 
@@ -117,7 +118,7 @@ func (u *CurrentVaultUnsecreter) Unsecret(
 // ToolkitSecretCredentialID is the inventory id of a vault secret a
 // toolkit names: "<project id>:<secret name>".
 func ToolkitSecretCredentialID(projectID int64, name string) string {
-	return strconv.FormatInt(projectID, 10) + ":" + name
+	return idforms.ToolkitSecretKey(strconv.FormatInt(projectID, 10), name)
 }
 
 type currentSecretResolution struct {

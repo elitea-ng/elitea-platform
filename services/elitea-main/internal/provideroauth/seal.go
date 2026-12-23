@@ -67,9 +67,13 @@ type GrantAAD struct {
 	purpose         tokenPurpose
 }
 
-func (a GrantAAD) bytes() []byte {
+func (a GrantAAD) bytes() []byte { return a.bytesFor(a.TenantProjectID) }
+
+// bytesFor lays the additional data out with the given value for the tenant
+// project: its number now, its GUID after the switch to GUIDs (ADR-0068).
+func (a GrantAAD) bytesFor(project any) []byte {
 	encoded, _ := json.Marshal([]any{
-		"provider_grant", KeyLabel, string(a.purpose), a.TenantProjectID, a.GrantID, a.Provider,
+		"provider_grant", KeyLabel, string(a.purpose), project, a.GrantID, a.Provider,
 		a.TargetBindingID, a.SubjectUserID, a.AgentBindingID,
 	})
 	return encoded
@@ -92,9 +96,13 @@ type stateAAD struct {
 	ExpiresAt       time.Time
 }
 
-func (a stateAAD) bytes() []byte {
+func (a stateAAD) bytes() []byte { return a.bytesFor(a.TenantProjectID) }
+
+// bytesFor lays the additional data out with the given value for the tenant
+// project: its number now, its GUID after the switch to GUIDs (ADR-0068).
+func (a stateAAD) bytesFor(project any) []byte {
 	encoded, _ := json.Marshal([]any{
-		"consent_state", KeyLabel, a.StateDigest[:], a.Provider, a.TenantProjectID, a.UserID,
+		"consent_state", KeyLabel, a.StateDigest[:], a.Provider, project, a.UserID,
 		a.AgentBindingID, a.TargetBindingID, a.RedirectURI, a.ExpiresAt.UTC().UnixMicro(),
 	})
 	return encoded
@@ -144,24 +152,34 @@ func GrantsTable() vaultseal.Table {
 		Fields: []string{"id::text", "tenant_project_id", "provider_type", "target_binding_id::text",
 			"subject_user_id", "agent_binding_id::text"},
 		AAD: func(column string, f []any) ([]byte, error) {
-			id, err1 := vaultseal.String(f, 0)
-			tenant, err2 := vaultseal.Int64(f, 1)
-			provider, err3 := vaultseal.String(f, 2)
-			target, err4 := vaultseal.String(f, 3)
-			subject, err5 := vaultseal.Int64(f, 4)
-			agent, err6 := vaultseal.String(f, 5)
-			if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
-				return nil, err
-			}
-			purpose := purposeAccess
-			if column == "refresh_token_ciphertext" {
-				purpose = purposeRefresh
-			}
-			key := GrantKey{TenantProjectID: tenant, Provider: provider, TargetBindingID: target,
-				SubjectUserID: subject, AgentBindingID: agent}
-			return key.aad(id).with(purpose).bytes(), nil
+			return grantsAAD(column, f, vaultseal.IntegerID)
 		},
 	}
+}
+
+// GrantsAADAfterSwitch is the additional data of a grant ciphertext after the
+// switch to GUIDs: the layout of the table's own, with the tenant project as
+// its GUID text. The switch command seals the stored tokens again with it.
+func GrantsAADAfterSwitch(column string, f []any) ([]byte, error) {
+	return grantsAAD(column, f, vaultseal.GUIDText)
+}
+
+func grantsAAD(column string, f []any, projectOf vaultseal.IDField) ([]byte, error) {
+	id, err1 := vaultseal.String(f, 0)
+	tenant, err2 := projectOf(f, 1)
+	provider, err3 := vaultseal.String(f, 2)
+	target, err4 := vaultseal.String(f, 3)
+	subject, err5 := vaultseal.Int64(f, 4)
+	agent, err6 := vaultseal.String(f, 5)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
+		return nil, err
+	}
+	purpose := purposeAccess
+	if column == "refresh_token_ciphertext" {
+		purpose = purposeRefresh
+	}
+	key := GrantKey{Provider: provider, TargetBindingID: target, SubjectUserID: subject, AgentBindingID: agent}
+	return key.aad(id).with(purpose).bytesFor(tenant), nil
 }
 
 // ConsentStatesTable is the open consent states for the vault key rotation.
@@ -173,21 +191,32 @@ func ConsentStatesTable() vaultseal.Table {
 		Fields: []string{"state_digest", "provider_type", "tenant_project_id", "user_id", "agent_binding_id::text",
 			"target_binding_id::text", "redirect_uri", "expires_at"},
 		AAD: func(_ string, f []any) ([]byte, error) {
-			digest, err1 := vaultseal.Digest(f, 0)
-			provider, err2 := vaultseal.String(f, 1)
-			tenant, err3 := vaultseal.Int64(f, 2)
-			user, err4 := vaultseal.Int64(f, 3)
-			agent, err5 := vaultseal.String(f, 4)
-			target, err6 := vaultseal.String(f, 5)
-			redirect, err7 := vaultseal.String(f, 6)
-			expires, err8 := vaultseal.Time(f, 7)
-			if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8); err != nil {
-				return nil, err
-			}
-			return stateAAD{StateDigest: digest, Provider: provider, TenantProjectID: tenant, UserID: user,
-				AgentBindingID: agent, TargetBindingID: target, RedirectURI: redirect, ExpiresAt: expires}.bytes(), nil
+			return consentStatesAAD(f, vaultseal.IntegerID)
 		},
 	}
+}
+
+// ConsentStatesAADAfterSwitch is the additional data of a consent state's
+// sealed verifier after the switch to GUIDs: the layout of the table's own,
+// with the tenant project as its GUID text.
+func ConsentStatesAADAfterSwitch(_ string, f []any) ([]byte, error) {
+	return consentStatesAAD(f, vaultseal.GUIDText)
+}
+
+func consentStatesAAD(f []any, projectOf vaultseal.IDField) ([]byte, error) {
+	digest, err1 := vaultseal.Digest(f, 0)
+	provider, err2 := vaultseal.String(f, 1)
+	tenant, err3 := projectOf(f, 2)
+	user, err4 := vaultseal.Int64(f, 3)
+	agent, err5 := vaultseal.String(f, 4)
+	target, err6 := vaultseal.String(f, 5)
+	redirect, err7 := vaultseal.String(f, 6)
+	expires, err8 := vaultseal.Time(f, 7)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8); err != nil {
+		return nil, err
+	}
+	return stateAAD{StateDigest: digest, Provider: provider, UserID: user, AgentBindingID: agent,
+		TargetBindingID: target, RedirectURI: redirect, ExpiresAt: expires}.bytesFor(tenant), nil
 }
 
 // stateDigest is the stored form of a consent state value.

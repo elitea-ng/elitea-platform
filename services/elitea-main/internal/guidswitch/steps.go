@@ -22,7 +22,7 @@ const (
 
 func projectKey(n int64) string { return fmt.Sprintf("project:%d", n) }
 
-func tableExists(ctx context.Context, tx pgx.Tx, qualified string) (bool, error) {
+func tableExists(ctx context.Context, tx rowQuerier, qualified string) (bool, error) {
 	var exists bool
 	err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, qualified).Scan(&exists)
 	return exists, err
