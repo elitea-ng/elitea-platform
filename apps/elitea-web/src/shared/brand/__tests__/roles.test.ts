@@ -269,6 +269,25 @@ function labelOf(
   return leaf(style, ['color']);
 }
 
+describe('the label of an outlined button', () => {
+  it.each([
+    ['primary', 'primaryText'],
+    ['error', 'danger'],
+  ])('%s: is a text role with enough contrast on the page and on a card, in both schemes', (color, role) => {
+    const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
+    const label = labelOf(theme, MuiButton?.variants, { variant: 'outlined', color });
+    expect(label).toBe(leaf(theme, ['vars', 'palette', ROLE_GROUP, role]));
+    for (const scheme of SCHEMES) {
+      const palette = ['colorSchemes', scheme, 'palette'];
+      const value = leaf(theme, [...palette, ROLE_GROUP, role]) as string;
+      for (const surface of ['default', 'paper']) {
+        const behind = leaf(theme, [...palette, 'background', surface]) as string;
+        expect(contrastRatio(value, behind), `${scheme} ${surface}`).toBeGreaterThanOrEqual(WCAG_AA_NORMAL_TEXT);
+      }
+    }
+  });
+});
+
 describe('brand.onBrand reaches the labels of brand-coloured roles', () => {
   /** A light yellow brand hue (50°), where the default white label fails the contrast of tokens.json. */
   const ON_BRAND = brandRoles('dark')['onSignal'] as string;

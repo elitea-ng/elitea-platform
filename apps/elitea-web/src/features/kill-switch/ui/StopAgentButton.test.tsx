@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 
 import { StopAgentButton } from './StopAgentButton';
@@ -108,10 +109,16 @@ describe('StopAgentButton', () => {
     serve(['safety.suspend']);
     renderButton();
     // MUI 9 sets variant and colour as separate classes (no compound `outlinedError`).
-    expect(await screen.findByTestId('stop-agent-button')).toHaveClass('MuiButton-outlined', 'MuiButton-colorError');
+    const button = await screen.findByTestId('stop-agent-button');
+    expect(button).toHaveClass('MuiButton-outlined', 'MuiButton-colorError');
+    // The red of the theme's outlined error button, not one of its own.
+    expect(rulesOf(button)).toMatch(/[^-]color:\s*var\(--[\w-]*role-danger/);
+    expect(rulesOf(button)).not.toMatch(/[^-]color:\s*var\(--[\w-]*error-main/);
 
     active = [{ id: 3, scope: 'agent', project_id: 7, application_id: 31, reason: 'r', active: true }];
     renderButton();
-    expect(await screen.findByTestId('agent-stopped-chip')).toHaveClass('MuiChip-outlined');
+    const chip = await screen.findByTestId('agent-stopped-chip');
+    expect(chip).toHaveClass('MuiChip-outlined');
+    expect(rulesOf(chip)).toMatch(/[^-]color:\s*var\(--[\w-]*role-danger/);
   });
 });
