@@ -460,7 +460,10 @@ fn a_messages_hops_share_default_versions_and_a_new_message_starts_empty() {
     use super::super::turn::DefaultVersions;
     let message = DefaultVersions::default();
     let hop = message.clone();
-    message.keep(ApplicationId::from_i64(5), ApplicationVersionId::from_i64(9));
+    message.keep(
+        ApplicationId::from_i64(5),
+        ApplicationVersionId::from_i64(9),
+    );
     assert_eq!(
         hop.get(ApplicationId::from_i64(5)),
         Some(ApplicationVersionId::from_i64(9)),
