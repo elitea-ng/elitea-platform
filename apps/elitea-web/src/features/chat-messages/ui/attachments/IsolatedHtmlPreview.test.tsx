@@ -54,7 +54,7 @@ describe('IsolatedHtmlPreview security boundary', () => {
     expect(srcDoc).toContain("connect-src 'none'");
     expect(srcDoc).toContain("form-action 'none'");
     expect(srcDoc).not.toContain('frame-ancestors');
-    expect(srcDoc).toContain(HTML_PREVIEW_CSP.replace(/'/g, "'"));
+    expect(srcDoc).toContain(HTML_PREVIEW_CSP);
   });
 
   it('rejects oversized HTML (> 2 MiB) and falls back to download-only without rendering an iframe', () => {

@@ -37,6 +37,8 @@
  * parser — and that rename is exactly what hid issue 845 for as long as it did.
  * `buildImportPayloadFromExport` below posts the frontmatter's own value.
  */
+import { randomBytes } from 'node:crypto';
+
 import type { APIRequestContext, APIResponse } from '@playwright/test';
 
 import { dump as dumpYaml, load as loadYaml } from 'js-yaml';
@@ -424,7 +426,7 @@ export function buildImportPayload(
   description: string,
   version: ImportVersionInput,
 ): unknown[] {
-  const unique = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const unique = `${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;
   return [
     {
       name,

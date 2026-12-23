@@ -134,7 +134,7 @@ describe('AdminCredentialGrants', () => {
     expect(screen.getAllByRole('option')).toHaveLength(1);
     await userEvent.click(screen.getByRole('option', { name: /Agent 31/ }));
     await userEvent.click(within(dialog).getByRole('combobox', { name: /Credential/ }));
-    await userEvent.click(await screen.findByRole('option', { name: /jira.example.com/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /jira\.example\.com/ }));
     expect(document.body.textContent).not.toContain('vault-path-never-shown');
     const cached = JSON.stringify(queryClient.getQueryCache().getAll().map((query) => query.state.data));
     expect(cached).toContain('jira.example.com');

@@ -91,7 +91,7 @@ function offences(text: string): string[] {
     aliases.push(match[1]!);
   }
   for (const alias of new Set(['RN', 'ReactNative', ...aliases])) {
-    const escaped = alias.replace(/\$/g, '\\$');
+    const escaped = alias.replace(/[\\$]/g, '\\$&');
     if (new RegExp(`(?<![\\w$])${escaped}\\.(?:Image|ImageBackground)\\b`).test(text)) {
       found.push(`uses ${alias}.Image or ${alias}.ImageBackground`);
     }

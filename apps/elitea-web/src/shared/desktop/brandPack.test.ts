@@ -113,6 +113,7 @@ describe('parseBrandPayload', () => {
     ['an object literal that is not JSON', 'window.elitea_brand = { id: "x" };'],
     ['a different global', 'window.other = {"id":"x"};'],
     ['code after a comment', '/* x */ alert(1) /* y */'],
+    ['a comment that does not end', '/*/'],
     ['an array', '[1,2]'],
     ['JSON null', 'null'],
     ['garbage', '<html>'],

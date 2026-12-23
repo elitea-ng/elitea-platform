@@ -49,13 +49,11 @@ function directives(policy: string): Map<string, string[]> {
 
 /** sha256 source expressions of every inline `<script>` (no `src`) in `html`. */
 function inlineScriptHashes(html: string): string[] {
-  const hashes: string[] = [];
-  for (const match of html.matchAll(/<script(?<attrs>[^>]*)>(?<body>[\s\S]*?)<\/script>/g)) {
-    if (/\bsrc\s*=/.test(match.groups?.attrs ?? '')) continue;
-    const digest = createHash('sha256').update(match.groups?.body ?? '', 'utf8').digest('base64');
-    hashes.push(`'sha256-${digest}'`);
-  }
-  return hashes;
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  return [...page.querySelectorAll('script:not([src])')].map((script) => {
+    const digest = createHash('sha256').update(script.textContent ?? '', 'utf8').digest('base64');
+    return `'sha256-${digest}'`;
+  });
 }
 
 const POLICY = cspValue(HEADERS_CONF);

@@ -31,7 +31,7 @@ const MAIN_TYPES = TAXONOMY.types
   .filter((t) => t.floor || t.default_severity.some((d) => d.severity === 'high' || d.severity === 'critical'))
   .map((t) => t.type);
 
-const quoted = (type) => type.replace(/\./g, '\\.');
+const quoted = (type) => RegExp.escape(type);
 
 // A detection of a type: the type quoted as a search term, the form each
 // page's table or rule uses (signal.type="x", : "x", :"x", rule_name = "x",

@@ -61,7 +61,7 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('restorePreparedTurn', () => {
   it('returns the stored bytes untouched', () => {
-    const bodyJson = turn(Q1).bodyJson.replace('{', '{ '); // different spacing than JSON.stringify would produce
+    const bodyJson = `{ ${turn(Q1).bodyJson.slice(1)}`; // different spacing than JSON.stringify would produce
     const restored = restorePreparedTurn(bodyJson);
     expect(restored.bodyJson).toBe(bodyJson);
     expect(restored.request.questionId).toBe(Q1);

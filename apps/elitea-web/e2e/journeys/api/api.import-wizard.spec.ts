@@ -36,6 +36,8 @@
  * easily forgotten, because the request they came from reported a failure.
  * The fork case deletes its copy out of the second project it wrote into.
  */
+import { randomBytes } from 'node:crypto';
+
 import { test, expect } from '@playwright/test';
 
 import {
@@ -69,7 +71,7 @@ test.use({ storageState: STORAGE_STATE.admin });
 
 /** A name nobody else in the run can collide with. */
 function autotestName(tag: string): string {
-  return `${AUTOTEST_PREFIX}${tag}_${Math.random().toString(36).slice(2, 8)}`;
+  return `${AUTOTEST_PREFIX}${tag}_${randomBytes(3).toString('hex')}`;
 }
 
 /** One agent entity for the wizard, with a single version and the given tool refs. */

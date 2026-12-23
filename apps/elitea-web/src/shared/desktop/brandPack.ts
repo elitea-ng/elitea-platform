@@ -41,6 +41,8 @@ const BOOTSTRAP_JS_PATH = '/api/v2/branding/bootstrap.js';
 const LAYERS_HEADER = 'x-elitea-brand-layers';
 /** The web document base the server resolves `./brand/…` references against (`spaDocumentBase`). */
 const DOCUMENT_BASE = '/app/';
+/** A body that is one block comment and nothing else. */
+const COMMENT_ONLY = /^\/\*(?:[^*]|\*(?!\/))*\*\/$/;
 const BOOTSTRAP_PREFIX = /^\s*window\.elitea_brand\s*=\s*/;
 
 /** Above the server's per-kind caps (512 KiB image, 300 KiB font), so only a misbehaving answer is refused. */
@@ -101,7 +103,7 @@ function trimOrigin(origin: string): string {
  */
 export function parseBrandPayload(text: string): unknown {
   const trimmed = text.trim();
-  if (trimmed.startsWith('/*') && trimmed.indexOf('*/') === trimmed.length - 2) return null;
+  if (COMMENT_ONLY.test(trimmed)) return null;
   let json = trimmed;
   if (BOOTSTRAP_PREFIX.test(json)) {
     json = json.replace(BOOTSTRAP_PREFIX, '').replace(/;\s*$/, '');

@@ -22,9 +22,9 @@ const ADMIN_FILE = readFileSync(resolve(APP_DIR, 'src/entries/admin/public/asset
 
 /** The inline body: the one plain `<script>` (no src, no type) in index.html. */
 function inlineBody(html: string): string {
-  const match = /<script>([\s\S]*?)<\/script>/.exec(html);
-  if (match === null) throw new Error('index.html carries no inline <script>');
-  return match[1] ?? '';
+  const script = new DOMParser().parseFromString(html, 'text/html').querySelector('script:not([src]):not([type])');
+  if (script === null) throw new Error('index.html carries no inline <script>');
+  return script.textContent ?? '';
 }
 
 /** Comment lines and indentation are documentation; the executable text must match. */
