@@ -255,11 +255,9 @@ const BUTTON_CASES: ButtonCase[] = [
   { variant: 'outlined', color: 'primary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.text' },
   { variant: 'outlined', color: 'primary', state: 'default', selector: null, property: 'borderColor', expectedTokenPath: 'role.borderStrong' },
   { variant: 'outlined', color: 'primary', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'role.hover' },
-  { variant: 'outlined', color: 'primary', state: 'hover', selector: HOVER, property: 'borderColor', expectedTokenPath: 'role.borderStrong' },
   { variant: 'outlined', color: 'error', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.danger' },
   { variant: 'outlined', color: 'error', state: 'default', selector: null, property: 'borderColor', expectedTokenPath: 'role.danger' },
   { variant: 'outlined', color: 'error', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'role.hover' },
-  { variant: 'outlined', color: 'error', state: 'hover', selector: HOVER, property: 'borderColor', expectedTokenPath: 'role.danger' },
 
   // icon — BaseBtn.jsx:647-687
   { variant: 'icon', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.default' },
@@ -312,6 +310,11 @@ describe('MuiButton — slot-to-token wiring', () => {
     // MUI applies the matching entries in order: the later one wins.
     const order = (muiButton.variants ?? []).map((entry) => JSON.stringify(entry.props));
     expect(order.indexOf('{"variant":"text","color":"inherit"}')).toBeGreaterThan(order.indexOf('{"variant":"text"}'));
+  });
+
+  it.each(['primary', 'error'])('outlined / %s states its edge at rest only, so an edge in sx holds on hover and focus', (color) => {
+    const style = resolveVariantStyle('outlined', color);
+    expect(Object.keys(at(style, HOVER))).toEqual(['backgroundColor']);
   });
 
   it('carries no duplicate rows — a repeated key would mean the TABLE has a wiring bug', () => {

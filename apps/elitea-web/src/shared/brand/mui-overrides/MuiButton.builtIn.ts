@@ -16,6 +16,9 @@ import type { EliteaComponents } from '../theme-types';
  * - `outlined` + `error`: `error.main` is the red of a fill (3.9:1 as text,
  *   dark). `role.danger` is the red of a text.
  *
+ * The edge has no hover or focus rule: such a rule would win over the edge that
+ * a call site sets in `sx` (`FullAutoControls.tsx`, white on the red banner).
+ *
  * `outlined` with `secondary`, `warning` or `inherit` passes as MUI paints it.
  *
  * Its own file for `MuiButton.ts`'s `max-lines` budget, like
@@ -36,10 +39,7 @@ export const MuiButtonBuiltInVariants: NonNullable<NonNullable<EliteaComponents[
     style: ({ theme }) => ({
       color: theme.vars.palette.role.text,
       borderColor: theme.vars.palette.role.borderStrong,
-      '&:hover, &:focus-visible': {
-        backgroundColor: theme.vars.palette.role.hover,
-        borderColor: theme.vars.palette.role.borderStrong,
-      },
+      '&:hover, &:focus-visible': { backgroundColor: theme.vars.palette.role.hover },
     }),
   },
   {
@@ -47,10 +47,7 @@ export const MuiButtonBuiltInVariants: NonNullable<NonNullable<EliteaComponents[
     style: ({ theme }) => ({
       color: theme.vars.palette.role.danger,
       borderColor: theme.vars.palette.role.danger,
-      '&:hover, &:focus-visible': {
-        backgroundColor: theme.vars.palette.role.hover,
-        borderColor: theme.vars.palette.role.danger,
-      },
+      '&:hover, &:focus-visible': { backgroundColor: theme.vars.palette.role.hover },
     }),
   },
 ];
