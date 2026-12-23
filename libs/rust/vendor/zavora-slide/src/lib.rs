@@ -27,19 +27,22 @@ pub use design::{
 pub use error::{Result, SlideError};
 pub use presentation::Presentation;
 pub use slide::{
-    Bullet, Fill, ImageFormat, ImageSrc, MediaEntry, ShapeInfo, Slide, SlideData, SlideRef, Table,
-    TableId,
+    Bullet, Fill, ImageFormat, ImageSrc, ParagraphInfo, ShapeInfo, ShapeMut, Slide, SlideData,
+    SlideRef, TableId, media_content_type,
 };
 pub use theme::ThemeSpec;
-pub use units::{Emu, Layout, RenderFormat, ShapePreset, SlideSize};
+pub use units::{Emu, Layout, RenderFormat, ShapePreset, SlideSize, is_preset_geometry};
 
 pub use qa::{design_lint, design_lint_with_config};
 mod from_dom;
 
 pub use zavora_slide_layout::{Color, Item, Scene, TextLine};
+pub use zavora_slide_opc::{OpcError, PackageLimits};
 pub use zavora_slide_oxml::Align;
 pub use zavora_slide_oxml::RunFormat;
 pub use zavora_slide_oxml::{AutoFit, BulletKind, SpacingValue};
 
 pub use core_properties::CoreProperties;
-pub use extraction::{DeckOutline, OutlineElement, SlideOutline, to_markdown, to_outline};
+pub use extraction::{
+    DeckOutline, OutlineElement, OutlineSeries, SlideOutline, to_markdown, to_outline,
+};

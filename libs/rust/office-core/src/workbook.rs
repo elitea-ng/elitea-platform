@@ -212,7 +212,7 @@ impl Workbook {
     }
 
     /// True when the opened file stores some text as inline strings
-    /// (`t="inlineStr"`, as openpyxl writes). zavora-xlsx 0.1.2 reads those
+    /// (`t="inlineStr"`, as openpyxl writes). zavora-xlsx 0.2.0 reads those
     /// cells back as empty text, so [`Workbook::read_cell`] and
     /// [`Workbook::sheet_to_markdown`] are incomplete for such a file. Callers
     /// should say so rather than present the blanks as content.
@@ -311,7 +311,7 @@ impl Workbook {
     /// # Errors
     /// [`Limit::Cells`] past `max_cells`, [`OfficeError::InvalidInput`]
     /// outside the sheet grid, [`OfficeError::Unsupported`] for `Error` and
-    /// `DateTime` values (zavora-xlsx 0.1.2 has no way to write either).
+    /// `DateTime` values (zavora-xlsx 0.2.0 has no way to write either).
     pub fn write_cell(
         &mut self,
         sheet: usize,
@@ -348,7 +348,7 @@ impl Workbook {
             CellValue::Formula { formula, .. } => ws.write_formula(row, col, formula).map(|_| ()),
             CellValue::Error(_) => {
                 return Err(OfficeError::Unsupported(
-                    "zavora-xlsx 0.1.2 cannot write an error cell (t=\"e\")".into(),
+                    "zavora-xlsx 0.2.0 cannot write an error cell (t=\"e\")".into(),
                 ));
             }
             _ => {
@@ -720,7 +720,7 @@ fn check_writable(row: u32, col: u16, value: &CellValue) -> Result<()> {
             crate::a1::cell_ref(row, col)
         ))),
         CellValue::Error(_) => Err(OfficeError::Unsupported(
-            "zavora-xlsx 0.1.2 cannot write an error cell (t=\"e\")".into(),
+            "zavora-xlsx 0.2.0 cannot write an error cell (t=\"e\")".into(),
         )),
         _ => Err(OfficeError::Unsupported(
             "this cell value kind cannot be written".into(),
