@@ -1445,12 +1445,11 @@ jobs:
       contents: read
     uses: ./.github/workflows/desktop-package.yml
     with:
-      # The commit, not the tag name. The tag is created at this commit
-      # (`--target "$GITHUB_SHA"`), so the tree is the same, but rollback can
-      # delete the tag while a desktop leg still waits for a runner, and a
-      # checkout of a deleted tag fails red (run 48326812433, 2026-12-09).
+      # No ref: the legs check out github.sha, the commit the tag is created at
+      # (`--target "$GITHUB_SHA"`), never the tag name. Rollback can delete the
+      # tag while a desktop leg still waits for a runner, and a checkout of a
+      # deleted tag fails red (run 48326812433, 2026-12-09).
       # A re-run of this run keeps github.sha.
-      ref: ${{ github.sha }}
       version: ${{ needs.release.outputs.new_release_version }}
       require_signed_macos: true
       require_signed_windows: false
