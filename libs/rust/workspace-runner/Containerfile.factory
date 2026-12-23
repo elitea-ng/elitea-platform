@@ -1,0 +1,129 @@
+# syntax=docker/dockerfile:1.7
+#
+# The cloud executor's workspace sandbox image WITH build tools (#3879): the
+# image of ./Containerfile (the same runner binary, the same Debian 13 base,
+# the same non-root user and entrypoint) plus Go, Rust, Node and pnpm, so an
+# agent's `run_command` can build and test this repository in the sandbox. The
+# default runner image does not change; an operator opts in by naming this
+# image in sandboxKubernetes.workspaceRuns.profile.image (the chart default is
+# the plain runner).
+#
+# Every version is the repository's own pin, so raising a pin moves the image:
+#
+#   * Go     the `golang:<tag>` below equals the `go` line of go.work;
+#   * Rust   the `rust:<tag>` below equals rust-toolchain.toml, and
+#            scripts/ci/check-rust-toolchain.mjs holds both together with the
+#            digest it shares with the other Rust images;
+#   * Node   the `node:<major>` below equals the `node-version` of every
+#            workflow;
+#   * pnpm   no file pins one, so PNPM_VERSION and its two checksums here are
+#            the pin.
+#
+# scripts/ci/check-image-pins.mjs fails when go.work or the workflows move and
+# this file does not. Every base is pinned by digest, and the pnpm download is
+# verified by SHA-256: a moved tag or a replaced release asset cannot change the
+# image. The toolchains are copied out of the official images (a Debian 13
+# userland, like the runtime base), so nothing is fetched from a third-party
+# installer script.
+#
+# The image carries no credential and no Elitea token. Read-only root file
+# system: the supervisor starts the runner with a read-only root, a writable
+# /workspace and a /tmp tmpfs (workspace_run.rs). Nothing here needs to write
+# outside them: the toolchains are read-only under /usr/local, and Rust and
+# pnpm are put on PATH by absolute directory, because the runner starts a
+# command with a cleared environment that keeps only PATH and HOME.
+#
+# Build from the repository root:
+#
+#   podman build -f libs/rust/workspace-runner/Containerfile.factory -t elitea-workspace-runner-factory:dev .
+
+FROM rust:1.99.1-trixie@sha256:767c71592f7d1f3f242292000f8efd4e67b6732363da176772f4d220332e264f AS builder
+# The runner build, line for line the one in ./Containerfile (so its layers are
+# shared when both images are built on one host).
+ENV CARGO_NET_RETRY=10 \
+    CARGO_NET_GIT_FETCH_WITH_CLI=true
+ENV CARGO_CACHE_AUTO_CLEAN_FREQUENCY=never
+WORKDIR /src
+COPY libs/rust/ libs/rust/
+COPY libs/proto/elitea/ libs/proto/elitea/
+COPY libs/proto/contracts/ libs/proto/contracts/
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/libs/rust/target,sharing=locked \
+    find /src -type f -exec touch {} + && \
+    cd libs/rust && \
+    cargo build --release --locked -p elitea-workspace-runner && \
+    install -D -m 0755 target/release/elitea-workspace-runner /out/elitea-workspace-runner
+
+# The toolchain sources. Each is a Debian 13 image; only files are copied.
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS go-toolchain
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node-toolchain
+FROM rust:1.99.1-trixie@sha256:767c71592f7d1f3f242292000f8efd4e67b6732363da176772f4d220332e264f AS rust-toolchain
+
+FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runtime
+ARG DEBIAN_SECURITY_STAMP=unpinned
+RUN echo "Debian archive stamp: ${DEBIAN_SECURITY_STAMP}" && \
+    apt-get update && \
+    apt-get upgrade -y && \
+    apt-get install --no-install-recommends -y \
+        bash build-essential ca-certificates coreutils curl findutils git \
+        grep less procps python3 python3-venv sed tar unzip xz-utils && \
+    rm -rf /var/lib/apt/lists/*
+
+# Go: GOROOT is found from the binary's own location.
+COPY --from=go-toolchain /usr/local/go /usr/local/go
+
+# Node and npm, as the official image lays them out.
+COPY --from=node-toolchain /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-toolchain /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+    ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+# Rust: the toolchain directory itself, never the rustup proxies in
+# /usr/local/cargo/bin. A proxy needs RUSTUP_HOME (or a writable HOME) at run
+# time, and the runner clears the environment of a command; the real cargo and
+# rustc in the toolchain's bin find their sysroot from their own path. The
+# official image carries the minimal profile (no clippy, no rustfmt).
+COPY --from=rust-toolchain /usr/local/rustup/toolchains/ /usr/local/rustup/toolchains/
+RUN set -eu; \
+    set -- /usr/local/rustup/toolchains/*; \
+    [ "$#" -eq 1 ] || { echo "expected one Rust toolchain, found $#" >&2; exit 1; }; \
+    ln -s "$1" /usr/local/rust
+
+# pnpm: the release's standalone build, verified by checksum. No repository file
+# pins pnpm (the web, mobile and CLI packages use npm), so this is the pin;
+# move the version and BOTH sums together, from the release's asset digests.
+ARG TARGETARCH
+ARG PNPM_VERSION=12.30.1
+ARG PNPM_SHA256_AMD64=49bb526fbc273538be733746d044ac016f20b12c74bf57dd35f5296c433ca2c2
+ARG PNPM_SHA256_ARM64=678a1e17b3c7e2c47222b6b0c64e461bac9aa5a392c093fe86842591a9c48322
+RUN set -eu; \
+    case "${TARGETARCH}" in \
+      amd64) arch=x64; sum="${PNPM_SHA256_AMD64}" ;; \
+      arm64) arch=arm64; sum="${PNPM_SHA256_ARM64}" ;; \
+      *) echo "no pnpm build for ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+      -o /tmp/pnpm.tar.gz \
+      "https://github.com/pnpm/pnpm/releases/download/v${PNPM_VERSION}/pnpm-linux-${arch}.tar.gz"; \
+    echo "${sum}  /tmp/pnpm.tar.gz" | sha256sum -c -; \
+    mkdir /usr/local/pnpm; \
+    tar -xzf /tmp/pnpm.tar.gz -C /usr/local/pnpm; \
+    rm /tmp/pnpm.tar.gz; \
+    test -x /usr/local/pnpm/pnpm
+
+COPY --from=builder /out/elitea-workspace-runner /usr/local/bin/elitea-workspace-runner
+RUN groupadd --gid 10001 elitea && \
+    useradd --uid 10001 --gid 10001 --home-dir /home/elitea --create-home --shell /bin/bash elitea && \
+    install -d -o 10001 -g 10001 -m 0700 /workspace
+USER 10001:10001
+WORKDIR /workspace
+# PATH is one of the few variables the runner passes to a command; the rest of
+# the toolchain needs none. GOTOOLCHAIN=local keeps `go` from downloading
+# another toolchain when a go.mod asks for a newer one.
+ENV HOME=/home/elitea \
+    GIT_CONFIG_NOSYSTEM=1 \
+    GIT_TERMINAL_PROMPT=0 \
+    GOTOOLCHAIN=local \
+    PATH=/usr/local/go/bin:/usr/local/rust/bin:/usr/local/pnpm:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENTRYPOINT ["/usr/local/bin/elitea-workspace-runner"]
+CMD ["serve"]

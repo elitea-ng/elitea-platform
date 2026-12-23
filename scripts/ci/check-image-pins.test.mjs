@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { check, unfrozenCaches, unpinnedFroms } from "./check-image-pins.mjs";
+import { check, factoryPinProblems, factoryTags, nodeVersions, unfrozenCaches, unpinnedFroms } from "./check-image-pins.mjs";
 
 const digest = "a".repeat(64);
 
@@ -21,4 +21,27 @@ test("--frozen=false is refused, --frozen is not", () => {
 
 test("the repository passes", () => {
   assert.deepEqual(check(new URL("../..", import.meta.url).pathname), []);
+});
+
+const factory = [
+  `FROM golang:1.27.5-trixie@sha256:${digest} AS go-toolchain`,
+  `FROM node:26-trixie-slim@sha256:${digest} AS node-toolchain`,
+  "ARG PNPM_VERSION=12.30.1",
+  `ARG PNPM_SHA256_AMD64=${digest}`,
+  `ARG PNPM_SHA256_ARM64=${digest}`,
+].join("\n");
+const workflow = (version) => `      - uses: actions/setup-node@v6\n        with:\n          node-version: "${version}"\n`;
+
+test("the factory image's toolchains must equal the repository's pins", () => {
+  assert.deepEqual(factoryTags(factory), { go: "1.27.5-trixie", node: "26-trixie-slim" });
+  const ok = { containerfile: factory, goWork: "go 1.27.5\n", nodeVersionFiles: [workflow("26"), workflow("26")] };
+  assert.deepEqual(factoryPinProblems(ok), []);
+  // A go.work bump the image did not follow, a Node bump, a second Node major.
+  assert.match(factoryPinProblems({ ...ok, goWork: "go 1.27.6\n" }).join(), /golang tag is 1\.27\.5-trixie, go\.work asks for 1\.27\.6/);
+  assert.match(factoryPinProblems({ ...ok, nodeVersionFiles: [workflow("27")] }).join(), /node tag is 26-trixie-slim, the workflows use 27/);
+  assert.match(factoryPinProblems({ ...ok, nodeVersionFiles: [workflow("26"), workflow("24")] }).join(), /not one major/);
+  // A pnpm pin without its checksum, and a go.work that cannot be read.
+  assert.match(factoryPinProblems({ ...ok, containerfile: factory.replace(/^ARG PNPM_SHA256_ARM64.*$/m, "") }).join(), /PNPM_SHA256_ARM64/);
+  assert.match(factoryPinProblems({ ...ok, goWork: "" }).join(), /no `go X\.Y\.Z` line/);
+  assert.deepEqual(nodeVersions([workflow("26.1.0"), "node-version-file: x"]), ["26.1.0"]);
 });
