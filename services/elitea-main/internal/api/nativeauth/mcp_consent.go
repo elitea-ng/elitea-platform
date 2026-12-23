@@ -118,7 +118,7 @@ func (h *Handler) describedRedirect(w http.ResponseWriter, r *http.Request, clie
 		return true
 	}
 	document, err := h.cfg.MetadataDocuments.Read(r.Context(), client.MetadataDocumentURL)
-	if err == nil && document.AdmitsRedirect(redirectURI) {
+	if err == nil && document.AdmitsRedirect(redirectURI, client.AllowLocalhostRedirect) {
 		return true
 	}
 	slog.WarnContext(r.Context(), "native authorization refused: client ID metadata document",

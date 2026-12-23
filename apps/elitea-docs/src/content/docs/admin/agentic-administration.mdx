@@ -79,7 +79,7 @@ An MCP client is a [native client](/admin/brand-apps#register-the-clients) of th
 
 | | Apps (kind `app`) | MCP clients (kind `mcp`) |
 | --- | --- | --- |
-| Redirect addresses | A private-use scheme, or loopback | An exact `https` address, or loopback |
+| Redirect addresses | A private-use scheme, or loopback | An exact `https` address, or loopback (`localhost` only if the file entry allows it) |
 | What a token opens | The application API | The administration MCP endpoint only |
 | Access token | 15 minutes by default | 10 minutes |
 | Longest sign-in | As configured for the deployment | 8 hours, then the person signs in again |
@@ -158,9 +158,28 @@ These steps are the same for each MCP client that supports sign-in with OAuth an
        - http://127.0.0.1/callback
    ```
 
-   A client on your computer uses a loopback address; any port is accepted. `localhost` is not accepted, so set the client to use `127.0.0.1`. A hosted client uses its exact `https` address. A client that runs only in a web page, without a server of its own, is not supported: it cannot read the token answer.
+   A client on your computer uses a loopback address; any port is accepted. `localhost` is not accepted unless the entry allows it (see [Clients that send `localhost`](#clients-that-send-localhost)), so set the client to use `127.0.0.1` when it can. A hosted client uses its exact `https` address. A client that runs only in a web page, without a server of its own, is not supported: it cannot read the token answer.
 3. In the client, add an MCP server with the address `https://<your deployment>/mcp/admin` and the client id `claude-code`. The client opens your browser.
 4. Sign in, choose the permissions, and select **Continue**.
+
+### Clients that send `localhost`
+
+Some clients, Claude Code and Gemini CLI among them, build their return address as `http://localhost:PORT/...` and cannot be set to an IP address. For such a client, set `allow_localhost_redirect: true` on its entry in the [clients file](/admin/brand-apps#register-the-clients):
+
+```yaml
+- client_id: claude-code
+  display_name: Claude Code
+  kind: mcp
+  allow_localhost_redirect: true
+  redirect_uris:
+    - http://localhost/callback
+```
+
+The entry then registers `http://localhost/callback` (no port, no query, no fragment) and the client may use any port at sign-in; the path must match exactly. The setting is off by default and works only in the clients file, only for the kind `mcp`: an app, an entry saved in the admin console and a client that registers itself cannot use `localhost`. Only that exact host is accepted. `localhost.`, `localhost.example.com`, `127.0.0.2`, numeric spellings of `127.0.0.1` and IPv6 forms other than `[::1]` are refused, and a registered `localhost` does not match `127.0.0.1` or the reverse: register each address the client sends.
+
+Turn it on only for a client that cannot send an IP address. The name `localhost` is resolved on the machine that runs the client; on a machine whose name resolution or hosts file has been changed, the sign-in code can reach another host. The code is single-use and lives 60 seconds, it is useless without the client's PKCE verifier, the person approves it on the consent page, and the path must match, but an intercepted redirect is still possible where an IP address would have prevented it.
+
+When the return address of a sign-in is refused, the page names `native_auth.redirect_not_registered` (the address is not registered) or `native_auth.redirect_host_refused` (it uses `localhost` and the client may not).
 
 ### The page you approve on
 

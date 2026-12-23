@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "هدف",
   "features.agentEvaluation.suites.excludedLabel": "موردهای کنارگذاشته‌شده (شمارهٔ مورد)",
   "features.agentEvaluation.suites.excludedHelp": "مثلاً 12, 14. موردی که اینجا کنار گذاشته شود در مجموعه‌دادهٔ خود و در هر اجرای دیگر می‌ماند.",
-  "features.agentEvaluation.insights.scoringDiffers": "دو اجرا وزن‌ها، هدف‌ها یا بُعدهای متفاوت داشتند، پس امتیاز کلی آن‌ها مقایسه نمی‌شود. امتیاز هر بُعد مقایسه می‌شود."
+  "features.agentEvaluation.insights.scoringDiffers": "دو اجرا وزن‌ها، هدف‌ها یا بُعدهای متفاوت داشتند، پس امتیاز کلی آن‌ها مقایسه نمی‌شود. امتیاز هر بُعد مقایسه می‌شود.",
+  "processes.chat.entityConfig.loadError": "پیکربندی بارگیری نشد. ویرایشگر را ببندید و دوباره باز کنید.",
+  "processes.chat.entityConfig.noRight": "شما اجازهٔ تغییر عامل‌ها و پایپ‌لاین‌ها را در این پروژه ندارید، بنابراین ذخیره در دسترس نیست.",
+  "processes.chat.entityConfig.publicReadOnly": "این یک مورد منتشرشدهٔ کاتالوگ است. اینجا فقط‌خواندنی است، بنابراین ذخیره در دسترس نیست."
 }

@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "Ціль (число)",
   "features.agentEvaluation.suites.excludedLabel": "Виключені випадки (номери випадків)",
   "features.agentEvaluation.suites.excludedHelp": "Наприклад, 12, 14. Виключений тут випадок залишається у своєму наборі даних і в усіх інших прогонах.",
-  "features.agentEvaluation.insights.scoringDiffers": "Два прогони використали різні ваги, цілі або виміри, тому їхні загальні оцінки не порівнюються. Оцінка кожного виміру порівнюється."
+  "features.agentEvaluation.insights.scoringDiffers": "Два прогони використали різні ваги, цілі або виміри, тому їхні загальні оцінки не порівнюються. Оцінка кожного виміру порівнюється.",
+  "processes.chat.entityConfig.loadError": "Не вдалося завантажити конфігурацію. Закрийте редактор і відкрийте його знову.",
+  "processes.chat.entityConfig.noRight": "Ви не можете змінювати агентів і пайплайни в цьому проєкті, тому «Зберегти» недоступно.",
+  "processes.chat.entityConfig.publicReadOnly": "Це опублікований запис каталогу. Тут він лише для читання, тому «Зберегти» недоступно."
 }

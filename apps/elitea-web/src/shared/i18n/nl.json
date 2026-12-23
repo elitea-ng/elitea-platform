@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "Doel",
   "features.agentEvaluation.suites.excludedLabel": "Weggelaten gevallen (gevalnummers)",
   "features.agentEvaluation.suites.excludedHelp": "Bijvoorbeeld 12, 14. Een hier weggelaten geval blijft in zijn dataset en in elke andere run.",
-  "features.agentEvaluation.insights.scoringDiffers": "De twee runs gebruikten verschillende gewichten, doelen of dimensies, dus hun totaalscores worden niet vergeleken. De score van elke dimensie wel."
+  "features.agentEvaluation.insights.scoringDiffers": "De twee runs gebruikten verschillende gewichten, doelen of dimensies, dus hun totaalscores worden niet vergeleken. De score van elke dimensie wel.",
+  "processes.chat.entityConfig.loadError": "De configuratie kon niet worden geladen. Sluit de editor en open hem opnieuw.",
+  "processes.chat.entityConfig.noRight": "Je mag agents en pipelines in dit project niet wijzigen, dus Opslaan is niet beschikbaar.",
+  "processes.chat.entityConfig.publicReadOnly": "Dit is een gepubliceerd catalogusitem. Het is hier alleen-lezen, dus Opslaan is niet beschikbaar."
 }

@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "Objectif",
   "features.agentEvaluation.suites.excludedLabel": "Cas exclus (numéros de cas)",
   "features.agentEvaluation.suites.excludedHelp": "Par exemple 12, 14. Un cas exclu ici reste dans son jeu de données et dans toutes les autres exécutions.",
-  "features.agentEvaluation.insights.scoringDiffers": "Les deux exécutions ont utilisé des poids, des objectifs ou des dimensions différents ; leurs scores globaux ne sont donc pas comparés. Le score de chaque dimension l’est."
+  "features.agentEvaluation.insights.scoringDiffers": "Les deux exécutions ont utilisé des poids, des objectifs ou des dimensions différents ; leurs scores globaux ne sont donc pas comparés. Le score de chaque dimension l’est.",
+  "processes.chat.entityConfig.loadError": "La configuration n’a pas pu être chargée. Fermez l’éditeur puis rouvrez-le.",
+  "processes.chat.entityConfig.noRight": "Vous ne pouvez pas modifier les agents ni les pipelines de ce projet, donc Enregistrer n’est pas disponible.",
+  "processes.chat.entityConfig.publicReadOnly": "Il s’agit d’une entrée publiée du catalogue. Elle est en lecture seule ici, donc Enregistrer n’est pas disponible."
 }

@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "Zielwert",
   "features.agentEvaluation.suites.excludedLabel": "Ausgelassene Fälle (Fallnummern)",
   "features.agentEvaluation.suites.excludedHelp": "Zum Beispiel 12, 14. Ein hier ausgelassener Fall bleibt in seinem Datensatz und in jedem anderen Lauf.",
-  "features.agentEvaluation.insights.scoringDiffers": "Die beiden Läufe verwendeten unterschiedliche Gewichte, Zielwerte oder Dimensionen, daher werden ihre Gesamtwerte nicht verglichen. Der Wert jeder Dimension wird verglichen."
+  "features.agentEvaluation.insights.scoringDiffers": "Die beiden Läufe verwendeten unterschiedliche Gewichte, Zielwerte oder Dimensionen, daher werden ihre Gesamtwerte nicht verglichen. Der Wert jeder Dimension wird verglichen.",
+  "processes.chat.entityConfig.loadError": "Die Konfiguration konnte nicht geladen werden. Schließen Sie den Editor und öffnen Sie ihn erneut.",
+  "processes.chat.entityConfig.noRight": "Sie dürfen Agenten und Pipelines in diesem Projekt nicht ändern, deshalb ist Speichern nicht verfügbar.",
+  "processes.chat.entityConfig.publicReadOnly": "Dies ist ein veröffentlichter Katalogeintrag. Er ist hier schreibgeschützt, deshalb ist Speichern nicht verfügbar."
 }

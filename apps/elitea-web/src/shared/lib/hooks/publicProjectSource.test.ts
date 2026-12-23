@@ -28,6 +28,13 @@ const ALLOWED = new Set(
 
 const READ = /vite_public_project_id|VITE_PUBLIC_PROJECT_ID/;
 
+/**
+ * A project id compared with, or defined as, the word 'public'. Project ids are numbers; the public project is the
+ * one the server names (`usePublicProjectId`). Two editors compared `entity_meta.project_id` with the string 'public'
+ * and so never saw a public entity (issue 3962).
+ */
+const HARD_CODED = /PUBLIC_PROJECT_ID\s*=\s*['"]public['"]|project_?id\w*\s*[!=]==?\s*['"]public['"]|['"]public['"]\s*[!=]==?\s*\w*\.?project_?id/i;
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -48,6 +55,21 @@ describe('the build-time public project id has one reader', () => {
       .filter((path) => !ALLOWED.has(path))
       .filter((path) => READ.test(code(readFileSync(join(SRC, path), 'utf8'))));
     expect(offenders, 'use usePublicProjectId / useIsPublicProject / usePublicProjectStatus instead').toEqual([]);
+  });
+
+  it('has no hard-coded \'public\' project id anywhere', () => {
+    const offenders = sourceFiles(SRC)
+      .map((path) => relative(SRC, path))
+      .filter((path) => HARD_CODED.test(code(readFileSync(join(SRC, path), 'utf8'))));
+    expect(offenders, 'ask usePublicProjectId / useEntityProject: the public project is a number the server names').toEqual([]);
+  });
+
+  it('catches a hard-coded id (the scan is not blind)', () => {
+    expect(HARD_CODED.test(code("export const PUBLIC_PROJECT_ID = 'public';"))).toBe(true);
+    expect(HARD_CODED.test(code("return agent?.entity_meta?.project_id === 'public';"))).toBe(true);
+    expect(HARD_CODED.test(code("if (projectId !== \"public\") return;"))).toBe(true);
+    expect(HARD_CODED.test(code("if ('public' === entity.projectId) return;"))).toBe(true);
+    expect(HARD_CODED.test(code("// project_id === 'public' was the old test\nconst scope = 'public';"))).toBe(false);
   });
 
   it('catches a read (the scan is not blind)', () => {

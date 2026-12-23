@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "Objetivo",
   "features.agentEvaluation.suites.excludedLabel": "Casos excluidos (números de caso)",
   "features.agentEvaluation.suites.excludedHelp": "Por ejemplo 12, 14. Un caso excluido aquí sigue en su conjunto de datos y en las demás ejecuciones.",
-  "features.agentEvaluation.insights.scoringDiffers": "Las dos ejecuciones usaron pesos, objetivos o dimensiones distintos, así que no se comparan sus puntuaciones globales. La puntuación de cada dimensión sí."
+  "features.agentEvaluation.insights.scoringDiffers": "Las dos ejecuciones usaron pesos, objetivos o dimensiones distintos, así que no se comparan sus puntuaciones globales. La puntuación de cada dimensión sí.",
+  "processes.chat.entityConfig.loadError": "No se pudo cargar la configuración. Cierre el editor y ábralo de nuevo.",
+  "processes.chat.entityConfig.noRight": "No puede modificar agentes ni pipelines en este proyecto, por lo que Guardar no está disponible.",
+  "processes.chat.entityConfig.publicReadOnly": "Esta es una entrada publicada del catálogo. Aquí es de solo lectura, por lo que Guardar no está disponible."
 }

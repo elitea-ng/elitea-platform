@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "Цель (число)",
   "features.agentEvaluation.suites.excludedLabel": "Исключённые случаи (номера случаев)",
   "features.agentEvaluation.suites.excludedHelp": "Например, 12, 14. Исключённый здесь случай остаётся в своём наборе данных и во всех других прогонах.",
-  "features.agentEvaluation.insights.scoringDiffers": "Два прогона использовали разные веса, цели или измерения, поэтому их общие оценки не сравниваются. Оценка каждого измерения сравнивается."
+  "features.agentEvaluation.insights.scoringDiffers": "Два прогона использовали разные веса, цели или измерения, поэтому их общие оценки не сравниваются. Оценка каждого измерения сравнивается.",
+  "processes.chat.entityConfig.loadError": "Не удалось загрузить конфигурацию. Закройте редактор и откройте его снова.",
+  "processes.chat.entityConfig.noRight": "Вы не можете изменять агентов и пайплайны в этом проекте, поэтому «Сохранить» недоступно.",
+  "processes.chat.entityConfig.publicReadOnly": "Это опубликованная запись каталога. Здесь она доступна только для чтения, поэтому «Сохранить» недоступно."
 }

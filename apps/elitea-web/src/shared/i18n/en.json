@@ -10436,5 +10436,8 @@
   "features.agentEvaluation.suites.overridesExplainer": "For runs of these limits only: a weight and a target that replace the library values, and cases left out of the run. The library and the dataset keep their own. A finished run keeps what it ran with.",
   "features.agentEvaluation.suites.targetLabel": "Target",
   "features.agentEvaluation.suites.tooManyCases": "A suite leaves out at most {{max}} cases.",
-  "features.agentEvaluation.suites.weightLabel": "Weight"
+  "features.agentEvaluation.suites.weightLabel": "Weight",
+  "processes.chat.entityConfig.loadError": "The configuration could not be loaded. Close the editor and open it again.",
+  "processes.chat.entityConfig.noRight": "You may not change agents and pipelines in this project, so Save is not available.",
+  "processes.chat.entityConfig.publicReadOnly": "This is a published catalogue entry. It is read-only here, so Save is not available."
 }

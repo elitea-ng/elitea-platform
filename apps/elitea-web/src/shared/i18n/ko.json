@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "목표",
   "features.agentEvaluation.suites.excludedLabel": "제외할 케이스(케이스 번호)",
   "features.agentEvaluation.suites.excludedHelp": "예: 12, 14. 여기서 제외한 케이스는 데이터셋과 다른 모든 런에 그대로 남습니다.",
-  "features.agentEvaluation.insights.scoringDiffers": "두 런은 가중치, 목표 또는 차원이 달라 전체 점수를 비교하지 않습니다. 각 차원의 점수는 비교합니다."
+  "features.agentEvaluation.insights.scoringDiffers": "두 런은 가중치, 목표 또는 차원이 달라 전체 점수를 비교하지 않습니다. 각 차원의 점수는 비교합니다.",
+  "processes.chat.entityConfig.loadError": "구성을 불러올 수 없습니다. 편집기를 닫고 다시 여세요.",
+  "processes.chat.entityConfig.noRight": "이 프로젝트에서 에이전트와 파이프라인을 변경할 수 없으므로 저장을 사용할 수 없습니다.",
+  "processes.chat.entityConfig.publicReadOnly": "게시된 카탈로그 항목입니다. 여기서는 읽기 전용이므로 저장을 사용할 수 없습니다."
 }

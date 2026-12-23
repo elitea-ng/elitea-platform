@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "目標",
   "features.agentEvaluation.suites.excludedLabel": "排除的案例（案例編號）",
   "features.agentEvaluation.suites.excludedHelp": "例如 12, 14。在此排除的案例仍留在其資料集與其他所有執行中。",
-  "features.agentEvaluation.insights.scoringDiffers": "兩次執行使用了不同的權重、目標或維度，因此不比較其總分。每個維度的分數仍會比較。"
+  "features.agentEvaluation.insights.scoringDiffers": "兩次執行使用了不同的權重、目標或維度，因此不比較其總分。每個維度的分數仍會比較。",
+  "processes.chat.entityConfig.loadError": "無法載入設定。請關閉編輯器後重新開啟。",
+  "processes.chat.entityConfig.noRight": "您無權變更此專案中的代理與管線，因此無法儲存。",
+  "processes.chat.entityConfig.publicReadOnly": "這是已發布的目錄項目。在此處為唯讀，因此無法儲存。"
 }

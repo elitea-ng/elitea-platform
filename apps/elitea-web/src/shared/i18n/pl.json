@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "Cel",
   "features.agentEvaluation.suites.excludedLabel": "Pominięte przypadki (numery przypadków)",
   "features.agentEvaluation.suites.excludedHelp": "Na przykład 12, 14. Przypadek pominięty tutaj pozostaje w swoim zbiorze danych i w każdym innym przebiegu.",
-  "features.agentEvaluation.insights.scoringDiffers": "Oba przebiegi użyły różnych wag, celów lub wymiarów, więc ich wyniki ogólne nie są porównywane. Wynik każdego wymiaru jest."
+  "features.agentEvaluation.insights.scoringDiffers": "Oba przebiegi użyły różnych wag, celów lub wymiarów, więc ich wyniki ogólne nie są porównywane. Wynik każdego wymiaru jest.",
+  "processes.chat.entityConfig.loadError": "Nie udało się wczytać konfiguracji. Zamknij edytor i otwórz go ponownie.",
+  "processes.chat.entityConfig.noRight": "Nie możesz zmieniać agentów i potoków w tym projekcie, więc Zapisz jest niedostępne.",
+  "processes.chat.entityConfig.publicReadOnly": "To opublikowany wpis katalogu. Jest tu tylko do odczytu, więc Zapisz jest niedostępne."
 }

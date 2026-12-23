@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "الهدف",
   "features.agentEvaluation.suites.excludedLabel": "الحالات المستبعدة (أرقام الحالات)",
   "features.agentEvaluation.suites.excludedHelp": "مثال: 12, 14. تبقى الحالة المستبعدة هنا في مجموعة بياناتها وفي كل تشغيل آخر.",
-  "features.agentEvaluation.insights.scoringDiffers": "استخدم التشغيلان أوزانًا أو أهدافًا أو أبعادًا مختلفة، لذلك لا تُقارن درجتاهما الإجماليتان. تُقارن درجة كل بُعد."
+  "features.agentEvaluation.insights.scoringDiffers": "استخدم التشغيلان أوزانًا أو أهدافًا أو أبعادًا مختلفة، لذلك لا تُقارن درجتاهما الإجماليتان. تُقارن درجة كل بُعد.",
+  "processes.chat.entityConfig.loadError": "تعذر تحميل الإعدادات. أغلق المحرر وافتحه من جديد.",
+  "processes.chat.entityConfig.noRight": "لا يحق لك تغيير الوكلاء وخطوط المعالجة في هذا المشروع، لذا فإن الحفظ غير متاح.",
+  "processes.chat.entityConfig.publicReadOnly": "هذا إدخال منشور في الفهرس. هو للقراءة فقط هنا، لذا فإن الحفظ غير متاح."
 }

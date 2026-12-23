@@ -5413,5 +5413,8 @@
   "features.agentEvaluation.suites.targetLabel": "目標",
   "features.agentEvaluation.suites.excludedLabel": "除外するケース（ケース番号）",
   "features.agentEvaluation.suites.excludedHelp": "例: 12, 14。ここで除外したケースはデータセットと他のすべてのランに残ります。",
-  "features.agentEvaluation.insights.scoringDiffers": "2 つのランでは重み、目標、またはディメンションが異なるため、総合スコアは比較しません。各ディメンションのスコアは比較します。"
+  "features.agentEvaluation.insights.scoringDiffers": "2 つのランでは重み、目標、またはディメンションが異なるため、総合スコアは比較しません。各ディメンションのスコアは比較します。",
+  "processes.chat.entityConfig.loadError": "設定を読み込めませんでした。エディターを閉じて、もう一度開いてください。",
+  "processes.chat.entityConfig.noRight": "このプロジェクトでエージェントとパイプラインを変更する権限がないため、保存は利用できません。",
+  "processes.chat.entityConfig.publicReadOnly": "公開されたカタログのエントリです。ここでは読み取り専用のため、保存は利用できません。"
 }
