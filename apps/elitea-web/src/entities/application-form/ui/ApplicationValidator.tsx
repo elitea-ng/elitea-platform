@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { memo, useMemo } from 'react';
 
 import { subApplicationTools, type SubApplicationToolRef } from '../model/validationStatus';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * `ApplicationValidator` — ported from
@@ -30,8 +31,8 @@ import { subApplicationTools, type SubApplicationToolRef } from '../model/valida
  */
 interface ValidateVersionArgs {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
 }
 
 interface ValidateVersionResult {
@@ -43,8 +44,8 @@ export type UseValidateVersion = (args: ValidateVersionArgs) => ValidateVersionR
 
 export interface ApplicationValidatorProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
   readonly tools: readonly SubApplicationToolRef[] | undefined;
   readonly skip?: boolean;
   readonly isCreateMode?: boolean;
@@ -55,8 +56,8 @@ export interface ApplicationValidatorProps {
 
 interface SubApplicationValidatorProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
   readonly useValidate: UseValidateVersion;
   /**
    * Required-but-possibly-`undefined` (not optional `?`) so this component
@@ -127,8 +128,8 @@ export function ApplicationValidator({
         <SubApplicationValidator
           key={`${String(tool.settings?.application_id)}-${String(tool.settings?.application_version_id)}`}
           projectId={projectId}
-          applicationId={Number(tool.settings?.application_id)}
-          versionId={Number(tool.settings?.application_version_id)}
+          applicationId={wireId(tool.settings?.application_id)}
+          versionId={wireId(tool.settings?.application_version_id)}
           useValidate={useValidate}
           onValidationError={onValidationError}
         />

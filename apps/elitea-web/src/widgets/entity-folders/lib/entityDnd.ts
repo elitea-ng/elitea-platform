@@ -7,13 +7,14 @@ import { t } from '@/shared/i18n';
 import type { DndAnnouncementLabels, DndPolicy, DropAreaState } from '@/shared/lib/dnd';
 
 import { positionLabel, type FolderReorder } from './useFolderReorder';
+import type { EntityId } from '@elitea/client-core/ids';
 
 /** The draggable id of an entity, and the droppable ids of a folder and of "no folder". */
 const ENTITY_PREFIX = 'entity-';
 const FOLDER_DROP_PREFIX = 'folder-drop-';
 const ROOT_DROP_ID = 'folder-drop-root';
 
-export const entityDragId = (entityId: number): string => `${ENTITY_PREFIX}${entityId}`;
+export const entityDragId = (entityId: EntityId): string => `${ENTITY_PREFIX}${entityId}`;
 export const folderDropId = (folderId: string): string => `${FOLDER_DROP_PREFIX}${folderId}`;
 export { ROOT_DROP_ID };
 
@@ -38,7 +39,7 @@ interface EntityFolderDndState {
   readonly draggedFromFolder: boolean;
   readonly getDropAreaState: (dropAreaId: string) => DropAreaState;
   /** Rows tell the scope their name, for the overlay and the announcements. */
-  readonly register: (entityId: number, name: string) => void;
+  readonly register: (entityId: EntityId, name: string) => void;
   /** Set while the list shows the open folder's own order: cards are then sortable, and their menu has Move up / Move down. */
   readonly reorder: FolderReorder | undefined;
 }
@@ -53,8 +54,8 @@ interface PolicyInputs {
   readonly folders: readonly EntityFolder[];
   /** The ids of the multi-selection; a drag that starts on one of them carries all of them. */
   readonly selectedIds: readonly string[];
-  readonly nameOf: (entityId: number) => string;
-  readonly move: (entityId: number, folderId: string | null) => Promise<unknown>;
+  readonly nameOf: (entityId: EntityId) => string;
+  readonly move: (entityId: EntityId, folderId: string | null) => Promise<unknown>;
 }
 
 const folderNameOf = (folders: readonly EntityFolder[], dropId: UniqueIdentifier): string | undefined => {
@@ -116,7 +117,7 @@ function pickedUpText(name: string, sortable: boolean): string {
 /** The screen reader's words for a drag of an entity: picked up, over a folder (or a place in the open one), dropped, cancelled. */
 export function entityAnnouncementLabels(
   folders: readonly EntityFolder[],
-  nameOf: (entityId: number) => string,
+  nameOf: (entityId: EntityId) => string,
   reorder?: FolderReorder,
 ): DndAnnouncementLabels {
   return {

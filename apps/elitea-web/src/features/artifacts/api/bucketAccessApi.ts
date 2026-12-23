@@ -14,6 +14,7 @@ import {
 } from '@/shared/api/generated/artifacts/artifacts';
 import type { BucketPermissionMap } from '@/shared/api/generated/model';
 import { unwrapListPage } from '@/shared/api/unwrap';
+import { wireId } from '@elitea/client-core/ids';
 
 /** One member's exceptions, as the route serves them. */
 export interface BucketPermissionRow {
@@ -24,7 +25,7 @@ export interface BucketPermissionRow {
 }
 
 function toProjectID(projectId: string): number {
-  const parsed = Number(projectId);
+  const parsed = wireId(projectId);
   if (!Number.isInteger(parsed)) throw new Error(`Project id "${projectId}" is not numeric.`);
   return parsed;
 }

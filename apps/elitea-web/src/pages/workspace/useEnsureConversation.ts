@@ -31,23 +31,24 @@ import type { SocialAuthorProfile } from '@/shared/api/generated/model';
 import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { LOCAL_WORK_SOURCE, localWorkMeta } from '@/shared/lib/localWork';
+import type { AgentId, ProjectId, VersionId } from '@elitea/client-core/ids';
 
 const MAX_NAME = 80;
 
 /** The agent (or pipeline) a conversation is created for. */
 export interface ConversationAgent {
-  projectId: number;
-  applicationId: number;
+  projectId: ProjectId;
+  applicationId: AgentId;
   applicationName: string;
-  versionId: number;
+  versionId: VersionId;
   agentType: string;
 }
 
 /** Another agent of the thread (ADR-0050 decision 7f). */
 export interface CompanionAgent {
-  applicationId: number;
+  applicationId: AgentId;
   applicationName: string;
-  versionId: number;
+  versionId: VersionId;
   agentType: string;
   cloud: boolean;
 }
@@ -55,10 +56,10 @@ export interface CompanionAgent {
 /** An agent participant of the thread, as the add answered it. */
 export interface ThreadAgent {
   participantId: number;
-  applicationId: number;
+  applicationId: AgentId;
   name: string;
   /** The version the participant is pinned to; 0 for an unpinned one (it runs its agent's default version, #1926). */
-  versionId: number;
+  versionId: VersionId;
   cloud: boolean;
 }
 
@@ -157,7 +158,7 @@ export interface EnsureConversationInput extends ConversationAgent {
 }
 
 /** A companion's APPLICATION participant: a cloud agent's mapping says `executor: cloud` (Main reads it when it routes). */
-export function companionParticipant(projectId: number, companion: CompanionAgent) {
+export function companionParticipant(projectId: ProjectId, companion: CompanionAgent) {
   return {
     entity_name: 'application',
     entity_meta: { id: companion.applicationId, name: companion.applicationName, project_id: projectId },
@@ -257,7 +258,7 @@ export function teamLeadOf(input: Pick<EnsureConversationInput, 'lead' | 'conver
   return first !== undefined && first.applicationId === input.applicationId ? first.participantId : undefined;
 }
 
-type EditMeta = (params: { projectId: number; id: string; meta: Record<string, unknown> }) => Promise<unknown>;
+type EditMeta = (params: { projectId: ProjectId; id: string; meta: Record<string, unknown> }) => Promise<unknown>;
 
 /** The ensured thread, with the team's lead written when this call created it for a lead team (`teamLeadOf`). */
 async function withTeamLead(input: EnsureConversationInput, ensured: EnsuredConversation, edit: EditMeta): Promise<EnsuredConversation> {
@@ -272,7 +273,7 @@ async function withTeamLead(input: EnsureConversationInput, ensured: EnsuredConv
  * as the chat's lead control writes it). Answers the meta written.
  */
 export async function writeThreadLead(
-  projectId: number,
+  projectId: ProjectId,
   conversationId: string,
   leadParticipantId: number,
   edit: EditMeta,

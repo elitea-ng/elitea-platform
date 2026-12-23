@@ -1,7 +1,8 @@
+import type { ProjectId } from '@elitea/client-core/ids';
 /** Source pin: consumer-contract2. These values identify content; they grant no access. */
 export interface CodeDebugArtifactReference {
   readonly schema_version: 'elitea.runtime.code-debug-artifact.v1';
-  readonly project_id: number;
+  readonly project_id: ProjectId;
   readonly bucket: 'code-debug';
   readonly name: string;
   readonly media_type: 'application/json';

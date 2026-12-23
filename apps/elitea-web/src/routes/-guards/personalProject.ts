@@ -32,6 +32,7 @@ import { useListProjects } from '@/shared/api/generated/applications/application
 import type { ProjectWithGroups } from '@/shared/api/generated/model';
 import { isPersonalProjectName } from '@/entities/project';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
+import { wireId } from '@elitea/client-core/ids';
 
 /**
  * `true` only when the selected project is the addressed personal project AND
@@ -49,7 +50,7 @@ export function useIsPersonalProject(
   personalProjectId: string | undefined,
 ): boolean {
   const publicProjectId = usePublicProjectId();
-  const numericPublicProjectId = Number(publicProjectId);
+  const numericPublicProjectId = wireId(publicProjectId);
   const query = useListProjects(numericPublicProjectId, undefined, {
     query: { enabled: Number.isFinite(numericPublicProjectId) && publicProjectId !== '' },
   });

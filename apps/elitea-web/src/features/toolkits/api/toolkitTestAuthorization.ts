@@ -1,6 +1,7 @@
+import type { ToolkitId } from '@elitea/client-core/ids';
 /** Credential-free challenge for one saved toolkit. */
 export interface ToolkitTestAuthorization {
-  readonly toolkit_id: number;
+  readonly toolkit_id: ToolkitId;
   readonly toolkit_name: string;
   readonly toolkit_type: string;
   readonly server_url: string;
@@ -8,7 +9,7 @@ export interface ToolkitTestAuthorization {
   readonly resource_metadata: Readonly<Record<string, unknown>>;
 }
 
-function matchesToolkit(identity: unknown, toolkitId: string | number | undefined): boolean {
+function matchesToolkit(identity: unknown, toolkitId: ToolkitId | undefined): boolean {
   const numeric = typeof identity === 'number' && Number.isSafeInteger(identity);
   const decimal = typeof identity === 'string' && /^[1-9][0-9]*$/.test(identity);
   return (numeric || decimal) && Number(identity) > 0 && Number(identity) <= 2147483647 && String(identity) === String(toolkitId);
@@ -29,7 +30,7 @@ function metadataObject(value: unknown): Readonly<Record<string, unknown>> | und
   return value as Record<string, unknown>;
 }
 
-export function readToolkitTestAuthorization(raw: unknown, toolkitId: string | number | undefined): ToolkitTestAuthorization | undefined {
+export function readToolkitTestAuthorization(raw: unknown, toolkitId: ToolkitId | undefined): ToolkitTestAuthorization | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const value = raw as Record<string, unknown>;
   if (!matchesToolkit(value['toolkit_id'], toolkitId)) return undefined;

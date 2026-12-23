@@ -23,6 +23,7 @@ import type {
   PickerToolEntry,
   ToolkitListRow,
 } from './toolPicker.types';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 const SWARM_TOOL_NAME = 'swarm';
 
@@ -57,7 +58,7 @@ export interface UsePipelineToolAttachmentsResult {
     application: ApplicationListRow | PickerToolEntry,
   ) => Promise<PickerToolEntry | null>;
   readonly setApplicationVersion: (
-    applicationId: number,
+    applicationId: AgentId,
     versionDetails: { readonly id?: number | undefined; readonly icon_meta?: Readonly<Record<string, unknown>> | undefined },
   ) => void;
   readonly detach: (tool: PickerToolEntry) => void;
@@ -139,7 +140,7 @@ export function usePipelineToolAttachments({
       let source: ToolkitListRow | PickerToolEntry = toolkit;
       if (!toolkit.settings) {
         try {
-          const response = await getToolkit(projectId, Number(toolkit.id));
+          const response = await getToolkit(projectId, wireId(toolkit.id));
           const body = unwrapBody(response) as ToolkitListRow | PickerToolEntry | undefined;
           if (body) source = body;
         } catch (error: unknown) {
@@ -172,7 +173,7 @@ export function usePipelineToolAttachments({
       if (!application?.id) return null;
       let details: PickerToolEntry | undefined;
       try {
-        const response = await getApplication(projectId, Number(application.id));
+        const response = await getApplication(projectId, wireId(application.id));
         details = unwrapBody(response) as PickerToolEntry | undefined;
       } catch (error: unknown) {
         onError?.(formatError(error));
@@ -194,7 +195,7 @@ export function usePipelineToolAttachments({
 
   const setApplicationVersion = useCallback(
     (
-      applicationId: number,
+      applicationId: AgentId,
       versionDetails: { readonly id?: number | undefined; readonly icon_meta?: Readonly<Record<string, unknown>> | undefined },
     ) => {
       const key = getAttachmentKey({

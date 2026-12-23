@@ -25,6 +25,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonHeaders, type AdminReason } from '../adminDangerousAction';
 import { ADMIN_MODE, adminProjectsKeys } from './adminProjectsApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * One step of the provisioning pipeline, as
@@ -189,7 +190,7 @@ export function useCreateAdminProject(): UseMutationResult<
 export function useDeleteAdminProject(): UseMutationResult<
   void,
   Error,
-  { readonly projectId: number; readonly reason: AdminReason }
+  { readonly projectId: ProjectId; readonly reason: AdminReason }
 > {
   return useMutation({
     mutationFn: async ({ projectId, reason }) => {

@@ -11,11 +11,12 @@ import { useActivityFeed, useDesktopLayout } from '@/widgets/desktop-shell';
 import { chatRoute } from '@/shared/lib/chatAddress';
 
 import type { ThreadHandoff } from './useThreadHandoff';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface SessionMenuInput {
   handoff: ThreadHandoff;
   conversationId: string;
-  projectId: number | undefined;
+  projectId: ProjectId | undefined;
   hasIndex: boolean;
   agentRef: RefObject<HTMLDivElement | null>;
   openIndexSettings: () => void;

@@ -8,11 +8,12 @@ import { useCallback, useMemo } from 'react';
 import { useListModelsQuery } from '@/shared/api/configurationsApi';
 import { isSamplingRestrictedModel } from '@/shared/lib/prompt-payload';
 import { toLlmModel, type LLMModel } from '@/widgets/llm-model-selector';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface UseChatBoxModelSelectionParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   /** The saved-or-default model. Its project identifies the implied default when no model is configured (UI-PD-2). */
-  readonly selectedModel: { readonly name?: string | undefined; readonly projectId?: string | number | undefined } | null | undefined;
+  readonly selectedModel: { readonly name?: string | undefined; readonly projectId?: ProjectId | undefined } | null | undefined;
   readonly llm?: { readonly settings?: Readonly<Record<string, unknown>>; readonly onSetSettings?: (settings: Readonly<Record<string, unknown>>) => void } | undefined;
   readonly setSelectedModel: (model: { readonly name?: string; readonly projectId?: string; readonly supportsReasoning?: boolean } | null) => void;
 }
@@ -27,12 +28,12 @@ export interface UseChatBoxModelSelectionResult {
    * clients). The send path adds it, so the turn runs the model the picker
    * shows. Undefined in every other case.
    */
-  readonly configuredModelProjectId: number | undefined;
+  readonly configuredModelProjectId: ProjectId | undefined;
   readonly effectiveLlmSettings: Readonly<Record<string, unknown>> | undefined;
 }
 
 /** Accept primitive project identities only; absent settings retain ordinary chat selection. */
-function matchesModelProject(projectId: string | number, configuredProject: unknown): boolean {
+function matchesModelProject(projectId: ProjectId, configuredProject: unknown): boolean {
   if (configuredProject == null) return true;
   if (typeof configuredProject !== 'string' && typeof configuredProject !== 'number') return false;
   return String(projectId) === String(configuredProject);
@@ -40,16 +41,16 @@ function matchesModelProject(projectId: string | number, configuredProject: unkn
 
 interface ModelLike {
   readonly name: string;
-  readonly project_id: string | number;
+  readonly project_id: ProjectId;
   readonly default?: boolean;
 }
 
 interface ModelSelectionKeys {
   readonly configuredName: unknown;
   readonly configuredProject: unknown;
-  readonly chatProjectId: string | number | undefined;
+  readonly chatProjectId: ProjectId | undefined;
   readonly selectedModelName: string | undefined;
-  readonly selectedModelProjectId: string | number | undefined;
+  readonly selectedModelProjectId: ProjectId | undefined;
 }
 
 function findFallbackModel<T extends ModelLike>(items: readonly T[], keys: ModelSelectionKeys): T | undefined {

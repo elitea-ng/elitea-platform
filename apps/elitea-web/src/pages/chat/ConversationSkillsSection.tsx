@@ -43,6 +43,7 @@ import { unwrapListPage } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 
 import { ConversationModelSkillsToggle } from './ConversationModelSkillsToggle';
+import { wireId, type SkillId } from '@elitea/client-core/ids';
 
 export interface ConversationSkillsSectionProps {
   readonly projectId: string | undefined;
@@ -220,7 +221,7 @@ function AddMenu({
   readonly anchor: HTMLElement | null;
   readonly pinned: ReadonlySet<number>;
   readonly onClose: () => void;
-  readonly onPick: (skillId: number) => void;
+  readonly onPick: (skillId: SkillId) => void;
 }): ReactNode {
   const navigate = useNavigate();
   const options = useProjectSkillOptions(projectId, anchor !== null);
@@ -348,7 +349,7 @@ export function ConversationSkillsSection({ projectId, conversationId, readOnly 
         onPick={(skillId) => {
           setAnchor(null);
           setRefusal(null);
-          pin.mutate({ skill_id: skillId }, refuse);
+          pin.mutate({ skill_id: wireId(skillId) }, refuse);
         }}
       />
     </Box>

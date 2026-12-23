@@ -20,6 +20,7 @@ import { GovernanceChangeRequestsTab } from './GovernanceChangeRequestsTab';
 import { GovernanceRegistryTab } from './GovernanceRegistryTab';
 import { GovernanceTrimmingTab } from './GovernanceTrimmingTab';
 import { certificationStateLabel, formatWhen } from './governanceLabels';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * The agent's governance (ADR-0040 decisions 1, 3, 5 and 6, #1497), from the
@@ -40,7 +41,7 @@ import { certificationStateLabel, formatWhen } from './governanceLabels';
 export interface GovernanceDialogProps {
   readonly open: boolean;
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly onClose: () => void;
 }
 

@@ -1,3 +1,4 @@
+import type { ProjectId } from '@elitea/client-core/ids';
 /**
  * Token domain type — a personal access token. No OpenAPI schema exists for
  * this resource (settings domain, not in the W2 manifest).
@@ -44,7 +45,7 @@ export interface PersonalAccessToken {
    * carries `null`. Both mean the same thing to every consumer — "this key
    * bills nothing in particular" — so treat `undefined` and `null` alike.
    */
-  readonly project_id?: number | null;
+  readonly project_id?: ProjectId | null;
   /**
    * The token's administration access (ADR-0059 decision 7). Optional for
    * the same reason as `project_id`: an older backend sends none, which

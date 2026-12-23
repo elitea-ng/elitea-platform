@@ -40,6 +40,7 @@ import { t } from '@/shared/i18n';
 import { ChatMessageList } from '../chat-box/ChatMessageList';
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
 import { useLoadPlaybackMessages } from '../../model/useLoadPlaybackMessages';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The playback mode message shape — each entry is either a chat message or a boundary marker (`isStart`/`isEnd`). */
 export interface PlaybackChatMessage {
@@ -102,7 +103,7 @@ export interface PlaybackChatBoxProps {
   /** Called with error strings from the playback hooks. */
   readonly toastError?: (message: string) => void;
   /** The project ID — needed to fetch additional playback pages via `useLoadPlaybackMessages`. */
-  readonly projectId?: string | number;
+  readonly projectId?: ProjectId;
 }
 
 /** Imperative handle for resetting playback state. */

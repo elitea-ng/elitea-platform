@@ -11,6 +11,7 @@ import { encodeSafePathSegment } from './attachmentTool.helpers';
 import { isApplicationTool } from './pipelineToolUsage.helpers';
 import { IDEMPOTENT_RELATION_ERRORS } from './toolPicker.constants';
 import type { PickerToolEntry } from './toolPicker.types';
+import type { AgentId, ToolkitId, VersionId } from '@elitea/client-core/ids';
 
 const MISSING_TOOLKIT_ERROR = 'No such toolkit';
 
@@ -75,8 +76,8 @@ function isPositiveInt(value: unknown): value is number {
 
 async function patchToolkitRelation(params: {
   readonly projectId: string;
-  readonly applicationId: number;
-  readonly versionId: number;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId;
   readonly tool: PickerToolEntry;
   readonly hasRelation: boolean;
 }): Promise<void> {
@@ -101,11 +102,11 @@ async function patchToolkitRelation(params: {
 
 async function patchApplicationRelation(params: {
   readonly projectId: string;
-  readonly applicationId: number;
-  readonly versionId: number;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId;
   readonly tool: PickerToolEntry;
   readonly hasRelation: boolean;
-}): Promise<{ readonly tool_id?: number | undefined } | null> {
+}): Promise<{ readonly tool_id?: ToolkitId | undefined } | null> {
   const safeProject = encodeSafePathSegment(params.projectId);
   const childAppId = params.tool.settings?.application_id;
   const childVersionId = params.tool.settings?.application_version_id;
@@ -124,8 +125,8 @@ async function patchApplicationRelation(params: {
 }
 
 export interface ApplyAttachmentsInput {
-  readonly applicationId: number;
-  readonly versionId: number;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId;
   readonly initialTools?: readonly PickerToolEntry[] | undefined;
   readonly tools?: readonly PickerToolEntry[] | undefined;
 }
@@ -167,7 +168,7 @@ export function useApplyPipelineAttachments({
       );
       if (!hasChanges) return { tools };
 
-      const toolIdsByKey: Record<string, number> = {};
+      const toolIdsByKey: Record<string, ToolkitId> = {};
       const run = async <T,>(
         tool: PickerToolEntry,
         request: () => Promise<T>,

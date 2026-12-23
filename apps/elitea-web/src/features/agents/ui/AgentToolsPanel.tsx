@@ -19,6 +19,7 @@ import { AgentToolRow } from './AgentToolRow';
 import { ApplicationTools } from './ApplicationTools';
 import { DelegationGrantStatus, type DelegationGrantStatusProps } from './DelegationGrantStatus';
 import { DelegationPendingBanner } from './DelegationPendingBanner';
+import { wireId, type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The composition root for an agent's Tools panel — the piece #307 named as
@@ -62,12 +63,12 @@ import { DelegationPendingBanner } from './DelegationPendingBanner';
  */
 /** Structural only — built inline by the caller against `AgentToolsPanelProps`; un-exported so knip does not flag an unused named export. */
 interface AgentToolsPanelEntity {
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
   /** `version_details.status` — `published`/`embedded` lock tool changes (see the module doc comment). */
   readonly versionStatus?: string | undefined;
   /** `version_details.meta.attachment_toolkit_id`. */
-  readonly attachmentToolkitId?: number | string | undefined;
+  readonly attachmentToolkitId?: ToolkitId | string | undefined;
 }
 
 /** Structural only, see `AgentToolsPanelEntity` above. */
@@ -200,12 +201,12 @@ export function AgentToolsPanel({ entity, versionTools, dirty, internalTools, on
   }, [unmatchedLink, clearReview]);
   // Only the first row of the named callee opens (the same agent can be attached twice).
   const reviewTool = useMemo(
-    () => (reviewCalleeId === undefined ? undefined : mirror.tools.find((tool) => tool.type === 'application' && Number(tool.settings?.application_id) === reviewCalleeId)),
+    () => (reviewCalleeId === undefined ? undefined : mirror.tools.find((tool) => tool.type === 'application' && wireId(tool.settings?.application_id) === reviewCalleeId)),
     [mirror.tools, reviewCalleeId],
   );
   const delegationOf = useCallback(
     (tool: AgentToolAssociation) => {
-      const calleeId = tool.type === 'application' ? Number(tool.settings?.application_id) : Number.NaN;
+      const calleeId = tool.type === 'application' ? wireId(tool.settings?.application_id) : Number.NaN;
       const grant = grants.find((candidate) => candidate.callee_application_id === calleeId);
       if (grant === undefined || projectId === undefined || entity.applicationId === undefined) return undefined;
       return {

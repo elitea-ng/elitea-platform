@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAutomaticActions, useWorkforcePolicyActions } from '@/features/agent-workforce';
 import { getListApplicationsQueryKey } from '@/shared/api/generated/applications/applications';
 import type { Application } from '@/shared/api/generated/model';
+import { wireId } from '@elitea/client-core/ids';
 
 /**
  * The 14-day Undo of an automatic hire, offered on its Workshop list row
@@ -28,7 +29,7 @@ export function useProbationUndo(projectId: string, rows: readonly Application[]
 
   return useCallback(
     (application: Application) => {
-      const actionId = application.meta?.['on_probation'] === true ? actionByApplication.get(Number(application.id)) : undefined;
+      const actionId = application.meta?.['on_probation'] === true ? actionByApplication.get(wireId(application.id)) : undefined;
       if (actionId === undefined) return undefined;
       return () =>
         mutate(

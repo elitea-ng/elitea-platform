@@ -21,6 +21,7 @@ import {
 } from '@tanstack/react-query';
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `eliteaFetch` resolves to the ENVELOPED shape `{data, status, headers}`,
@@ -51,7 +52,7 @@ export interface ConfigurationItem {
    * permissions". Declared as the union it really is, so a caller has to
    * normalise (`String()`) instead of assuming.
    */
-  readonly project_id: string | number;
+  readonly project_id: ProjectId;
   readonly elitea_title: string;
   readonly label: string;
   readonly type: string;

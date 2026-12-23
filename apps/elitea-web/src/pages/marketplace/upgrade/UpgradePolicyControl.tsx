@@ -20,18 +20,19 @@ import { t } from '@/shared/i18n';
 import { invalidateMarketplace } from '../invalidate';
 
 import { UPGRADE_POLICIES, policyLabel, readPolicy, wideningText, type UpgradePolicy } from './upgradeModel';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 export interface UpgradePolicyControlProps {
   readonly origin: MarketplaceOrigin;
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
 }
 
 export function UpgradePolicyControl({ origin, projectId, applicationId }: UpgradePolicyControlProps): ReactNode {
   const queryClient = useQueryClient();
   const current = readPolicy(origin.upgrade_policy);
   const save = useMutation({
-    mutationFn: (policy: UpgradePolicy) => setMarketplaceUpgradePolicy(projectId, applicationId, { policy }),
+    mutationFn: (policy: UpgradePolicy) => setMarketplaceUpgradePolicy(projectId, wireId(applicationId), { policy }),
     onSuccess: () => invalidateMarketplace(queryClient),
   });
   const waiting = origin.update_widening ?? [];

@@ -26,6 +26,7 @@ import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 import { GRANT_CAPABILITIES, capabilityLabel, obligationLabel } from './agentGovernanceCopy';
 import { futureInstant, positiveId, scopeList, scopesFit } from './agentGovernanceModel';
 import type { CredentialUseGrantCreate } from './api/adminAgentGovernanceApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** `provider.resource.verb`, the shape the server takes (for example `jira.issue.read`). */
 const OPERATION_ID = /^[a-z0-9][a-z0-9_-]{0,63}(?:\.[a-z0-9][a-z0-9_-]{0,63}){2}$/;
@@ -186,7 +187,7 @@ function ScopeFields({ form, onChange }: { readonly form: GrantForm; readonly on
 
 export interface CredentialGrantDialogProps {
   /** The project the grant is made in: shown, so it is never a surprise. */
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   /** That a choice list is cut, when it is. */
   readonly identityNote: string | undefined;
   readonly referenceNote: string | undefined;

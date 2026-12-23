@@ -50,6 +50,7 @@ import { ProjectPickerSheet } from './ProjectPickerSheet';
 import { LocalThreadRow } from './LocalThreadRow';
 import { WorktreeTaskRow } from './WorktreeTaskRow';
 import { modKey } from './shortcutLabel';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 const THREADS_SHOWN = 8;
 
@@ -135,7 +136,7 @@ function useFolderMutations(workspace: Workspace) {
   const ipc = useWorkspaceIpc();
   const queryClient = useQueryClient();
   const refresh = (): Promise<void> => queryClient.invalidateQueries({ queryKey: WORKSPACE_LIST_KEY });
-  const bind = useMutation({ mutationFn: (projectId: number) => ipc?.bindProject(workspace.id, projectId) ?? Promise.resolve(), onSettled: refresh });
+  const bind = useMutation({ mutationFn: (projectId: ProjectId) => ipc?.bindProject(workspace.id, projectId) ?? Promise.resolve(), onSettled: refresh });
   const remove = useMutation({ mutationFn: () => ipc?.remove(workspace.id) ?? Promise.resolve(), onSettled: refresh });
   return { bind, remove };
 }
@@ -148,13 +149,13 @@ function useProjectChange(workspace: Workspace, projects: readonly Project[]) {
   const { bind, remove } = useFolderMutations(workspace);
   const [pending, setPending] = useState<PendingMove | null>(null);
   const name = (id: number | null): string => projects.find((project) => project.id === id)?.name ?? '';
-  const request = (projectId: number): void => {
+  const request = (projectId: ProjectId): void => {
     if (workspace.project_id === projectId) return;
     if (workspace.project_id === null) {
       bind.mutate(projectId);
       return;
     }
-    setPending({ folder: workspace.name, from: name(workspace.project_id), to: name(projectId), confirm: () => bind.mutate(projectId) });
+    setPending({ folder: workspace.name, from: name(wireId(workspace.project_id)), to: name(wireId(projectId)), confirm: () => bind.mutate(projectId) });
   };
   const dialog = <MoveFolderDialog move={pending} onClose={() => setPending(null)} />;
   return { request, remove, dialog };
@@ -222,7 +223,7 @@ function FolderRow({ workspace, projects, run, open, selected, project, onToggle
 }
 
 /** One project's live handoff changes, for the sidebar's badges (renders nothing). */
-function HandoffLiveEvents({ projectId }: { readonly projectId: number }): null {
+function HandoffLiveEvents({ projectId }: { readonly projectId: ProjectId }): null {
   useHandoffLiveEvents(projectId);
   return null;
 }
@@ -280,7 +281,7 @@ export function LocalWorkSection({ location, run, projects, projectId }: Section
       <Box component="ul" sx={{ margin: 0, padding: 0, listStyle: 'none' }}>
         {workspaces.map((workspace) => {
           const open = !collapsed.has(workspace.id);
-          const project = projectName(workspace.project_id);
+          const project = projectName(wireId(workspace.project_id));
           const toggle = (): void => toggleIn(setCollapsed, workspace.id);
           return (
             <li key={workspace.id} data-testid="shell-folder">

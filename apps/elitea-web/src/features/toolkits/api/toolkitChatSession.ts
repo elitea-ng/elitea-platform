@@ -34,6 +34,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 
 import type { AddParticipantResult, CreateConversationResult } from '../lib/helpers/toolkitConversation.helpers';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -89,7 +90,7 @@ export interface ToolkitLlmModel {
   readonly id: string;
   readonly name: string;
   readonly display_name?: string;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
   readonly shared?: boolean;
   readonly supports_reasoning?: boolean;
   readonly [key: string]: unknown;
@@ -99,7 +100,7 @@ export interface ToolkitLlmModel {
 interface LlmModelWire {
   readonly name: string;
   readonly display_name?: string;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
   readonly shared?: boolean;
   readonly supports_reasoning?: boolean;
   readonly [key: string]: unknown;

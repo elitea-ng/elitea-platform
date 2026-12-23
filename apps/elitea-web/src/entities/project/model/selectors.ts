@@ -1,4 +1,5 @@
 import type { Project } from './types';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Recurring inline predicate in the old app
@@ -14,7 +15,7 @@ import type { Project } from './types';
  * both sides to string for the same effect without a loose-equality lint
  * violation.
  */
-export function isPublicProject(projectId: number | string, publicProjectId: number | string): boolean {
+export function isPublicProject(projectId: ProjectId | string, publicProjectId: ProjectId | string): boolean {
   return String(projectId) === String(publicProjectId);
 }
 

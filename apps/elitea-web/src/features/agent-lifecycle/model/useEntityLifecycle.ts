@@ -31,6 +31,7 @@ import {
   type NormalizedPublishValidation,
   type PublishCategory,
 } from '../lib/publishValidation';
+import { wireId, type EntityId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The write half of the lifecycle plane.
@@ -44,7 +45,7 @@ import {
  */
 
 interface PublishVariables {
-  readonly versionId: number;
+  readonly versionId: VersionId;
   readonly versionName: string;
   readonly category?: PublishCategory | '' | undefined;
   /** From a preceding validation run; lets the server skip re-validating. */
@@ -54,15 +55,15 @@ interface PublishVariables {
 }
 
 interface ValidateVariables {
-  readonly versionId: number;
+  readonly versionId: VersionId;
   readonly versionName: string;
   readonly category?: PublishCategory | '' | undefined;
 }
 
 interface ForkVariables {
-  readonly entityId: number;
+  readonly entityId: EntityId;
   /** The version to copy; the newest when absent. */
-  readonly versionId?: number | undefined;
+  readonly versionId?: VersionId | undefined;
   readonly targetProjectId: string;
 }
 
@@ -71,7 +72,7 @@ export interface EntityLifecycle {
   readonly publish: UseMutationResult<PublishOutcome, Error, PublishVariables>;
   readonly unpublish: UseMutationResult<void, Error, number>;
   readonly fork: UseMutationResult<ForkOutcome, Error, ForkVariables>;
-  readonly exportDocument: (entityId: number) => Promise<EntityExportDocument>;
+  readonly exportDocument: (entityId: EntityId) => Promise<EntityExportDocument>;
 }
 
 /**
@@ -125,7 +126,7 @@ export function useEntityLifecycle(projectId: string | undefined, entityId: stri
 
   const invalidate = useCallback(() => {
     if (projectId === undefined || entityId === undefined) return;
-    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, Number(entityId)) });
+    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(entityId)) });
   }, [queryClient, projectId, entityId]);
 
   const validate = useMutation<NormalizedPublishValidation, Error, ValidateVariables>({
@@ -167,7 +168,7 @@ export function useEntityLifecycle(projectId: string | undefined, entityId: stri
   });
 
   const exportDocument = useCallback(
-    (targetEntityId: number) => fetchExportDocument(projectId ?? '', targetEntityId),
+    (targetEntityId: EntityId) => fetchExportDocument(projectId ?? '', targetEntityId),
     [projectId],
   );
 

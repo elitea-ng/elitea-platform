@@ -5,23 +5,24 @@ import { serverErrorOf } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 
 import type { FolderOrder } from './useFolderOrder';
+import { wireId, type EntityId } from '@elitea/client-core/ids';
 
 /** What a card's handle and its menu read to rearrange the open folder. */
 export interface FolderReorder {
   /** The entity's place on screen, from 0; -1 when it is not shown. */
-  readonly indexOf: (entityId: number) => number;
+  readonly indexOf: (entityId: EntityId) => number;
   readonly count: number;
   /** Puts the entity at `toIndex` of the displayed order (a drop on another card). */
-  readonly moveTo: (entityId: number, toIndex: number) => void;
+  readonly moveTo: (entityId: EntityId, toIndex: number) => void;
   /** One step up or down (the menu's Move up / Move down). */
-  readonly step: (entityId: number, direction: 'up' | 'down') => void;
+  readonly step: (entityId: EntityId, direction: 'up' | 'down') => void;
 }
 
 interface ReorderInputs {
   readonly projectId: string | undefined;
   readonly kind: EntityFolderKind;
   readonly folderOrder: FolderOrder | undefined;
-  readonly nameOf: (entityId: number) => string;
+  readonly nameOf: (entityId: EntityId) => string;
   /** The polite live region's text: what moved where. */
   readonly announce: (message: string) => void;
   readonly fail: (message: string) => void;
@@ -44,7 +45,7 @@ export function useFolderReorder({ projectId, kind, folderOrder, nameOf, announc
   latest.current = { announce, fail, nameOf };
 
   const moveTo = useCallback(
-    (entityId: number, toIndex: number): void => {
+    (entityId: EntityId, toIndex: number): void => {
       if (folderOrder === undefined) return;
       const neighbours = neighboursAt(folderOrder.ids, entityId, toIndex);
       if (neighbours === undefined) return;
@@ -69,11 +70,11 @@ export function useFolderReorder({ projectId, kind, folderOrder, nameOf, announc
     if (folderOrder === undefined) return undefined;
     const { ids } = folderOrder;
     return {
-      indexOf: (entityId) => ids.indexOf(entityId),
+      indexOf: (entityId) => ids.indexOf(wireId(entityId)),
       count: ids.length,
       moveTo,
       step: (entityId, direction) => {
-        const from = ids.indexOf(entityId);
+        const from = ids.indexOf(wireId(entityId));
         if (from !== -1) moveTo(entityId, direction === 'up' ? from - 1 : from + 1);
       },
     };

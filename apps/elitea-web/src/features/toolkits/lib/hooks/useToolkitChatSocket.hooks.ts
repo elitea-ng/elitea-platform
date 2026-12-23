@@ -59,6 +59,7 @@ import { generateChatMessageBasedOnResponse, generateMockMessageTemplate } from 
 import { isFrameForCurrentIndexExecution } from '../../indexes/lib/helpers/indexExecution.helpers';
 import { socketFrameFinishState, buildIndexRunStoppedMessage, buildIndexRunUnfollowedMessage, ensureRunMessage, settleIndexRunProgress, settleIndexRunWithSummary } from '../helpers/indexRunNotices.helpers';
 import type { ToolkitChatMessage } from './useToolkitChat.types';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /**
  * `index.ingest.completed`'s `status` -> this app's `IndexStatuses`.
@@ -202,7 +203,7 @@ export interface UseToolkitChatSocketParams {
   readonly onRunFinish: (state: string) => void;
   readonly onStartTask: (taskId: string | undefined) => void;
   readonly setChatHistory: (update: (prev: ToolkitChatMessage[]) => ToolkitChatMessage[]) => void;
-  readonly activeConversationId: string | number | undefined;
+  readonly activeConversationId: ChatId | undefined;
   readonly activeConversationUuid: string | undefined;
   readonly projectId: string | undefined;
   readonly roomEnabled: boolean;

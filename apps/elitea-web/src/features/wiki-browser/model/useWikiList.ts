@@ -23,9 +23,10 @@ import {
   type RepositoryIdentity,
   type WikiManifest,
 } from '@/entities/wiki';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The query key namespace. Kept in one place — a disjoint key is a screen that renders nothing. */
-export const wikiListQueryKey = (projectId: string | number, repository: string | null) =>
+export const wikiListQueryKey = (projectId: ProjectId, repository: string | null) =>
   ['deepwiki', 'wiki-list', String(projectId), repository ?? ''] as const;
 
 export interface WikiListResult {
@@ -52,7 +53,7 @@ export interface WikiListResult {
  * being diagnosable.
  */
 export function useWikiList(
-  projectId: string | number,
+  projectId: ProjectId,
   identity: RepositoryIdentity | null,
   options: { enabled?: boolean } = {},
 ): UseQueryResult<WikiListResult> {

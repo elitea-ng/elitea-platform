@@ -1,4 +1,5 @@
 import type { LlmSettings } from '@/shared/api/generated/model';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `version_details.llm_settings` — the model an agent or pipeline version
@@ -63,7 +64,7 @@ export interface AgentLlmSettings {
    * `positive_u32`, which hard-fails on a string. Always coerce with
    * `Number(...)` at the point the catalogue row is read.
    */
-  readonly model_project_id: number;
+  readonly model_project_id: ProjectId;
   /** `-1` means "let the model decide"; otherwise a positive cap. */
   readonly max_tokens: number;
   /**

@@ -37,6 +37,7 @@ import {
   type AdminToolkitType,
   type ToolkitTypeGrantAvailability,
 } from './api/adminToolkitTypesApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface ToolkitTypeProjectsDialogProps {
   /** `null` closes it. */
@@ -102,7 +103,7 @@ export function ToolkitTypeProjectsDialog({ toolkitType, onClose }: ToolkitTypeP
   ]);
 
   const revoke = useCallback(
-    async (grantProjectId: number) => {
+    async (grantProjectId: ProjectId) => {
       if (toolkitType === null) return;
       setFailure(null);
       try {

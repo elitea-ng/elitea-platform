@@ -37,9 +37,10 @@ import { useAgentTeamList, useTeamAbilities } from '@/features/agent-teams';
 
 import { defaultLocalAgent, localAgentName } from './useLocalCodingAgent';
 import { teamChoice, type TeamChoice, type WorkTeam } from './workTeams';
+import { wireId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 interface LastUsed {
-  projectId: number;
+  projectId: ProjectId;
   agentId: string;
   versionId: string;
 }
@@ -52,7 +53,7 @@ function isLastUsed(raw: unknown): LastUsed | undefined {
   return typeof projectId === 'number' && typeof agentId === 'string' && typeof versionId === 'string' ? { projectId, agentId, versionId } : undefined;
 }
 
-function readLastUsed(workspaceId: string, projectId: number | null): LastUsed | null {
+function readLastUsed(workspaceId: string, projectId: ProjectId | null): LastUsed | null {
   try {
     // `getJSON` treats a validator's `undefined` as absent (`null`).
     const stored = createStorage('local').getJSON<LastUsed>(lastUsedKey(workspaceId), isLastUsed as (raw: unknown) => LastUsed);
@@ -86,7 +87,7 @@ interface VersionChoice {
 interface ThreadCompanion {
   agentId: string;
   name: string;
-  versionId: number;
+  versionId: VersionId;
   agentType: string;
   /** Runs in the cloud with the conversation's text only (participant `executor: cloud`), never the workspace. */
   cloud: boolean;
@@ -96,7 +97,7 @@ interface ThreadCompanion {
 
 /** The pick a new thread hands to the worktree's thread its first message moves to (#3128). */
 export interface SelectionSeed {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly agentId: string;
   readonly versionId: string;
   readonly companions: readonly ThreadCompanion[];
@@ -143,7 +144,7 @@ const NO_COMPANIONS: readonly ThreadCompanion[] = [];
 const NO_TEAMS: readonly TeamChoice[] = [];
 
 /** The selection's pick as a seed, or `undefined` before an agent and version are picked. */
-export function selectionSeed(selection: Pick<AgentSelection, 'agentId' | 'versionId' | 'companions' | 'team'>, projectId: number): SelectionSeed | undefined {
+export function selectionSeed(selection: Pick<AgentSelection, 'agentId' | 'versionId' | 'companions' | 'team'>, projectId: ProjectId): SelectionSeed | undefined {
   if (selection.agentId === '' || selection.versionId === '') return undefined;
   const { agentId, versionId, team } = selection;
   return { projectId, agentId, versionId, companions: selection.companions ?? NO_COMPANIONS, ...(team === undefined ? {} : { team }) };
@@ -176,7 +177,7 @@ function teamCompanions(team: WorkTeam): ThreadCompanion[] {
 
 /** `team` led by its member `next` (#3081): the former lead joins the others, first. */
 function swapLead(team: WorkTeam, next: ThreadCompanion): WorkTeam {
-  const member = team.others.find((m) => String(m.applicationId) === next.agentId) ?? { applicationId: Number(next.agentId), versionId: next.versionId, name: next.name };
+  const member = team.others.find((m) => String(m.applicationId) === next.agentId) ?? { applicationId: wireId(next.agentId), versionId: next.versionId, name: next.name };
   return { ...team, primary: member, others: [team.primary, ...team.others.filter((m) => m !== member)] };
 }
 
@@ -188,9 +189,9 @@ function wantedVersion(wanted: { agentId: string; versionId: string } | null, ag
 
 /** The first version of an agent, read when the person adds it to a thread. */
 async function firstVersion(projectId: string, agentId: string): Promise<VersionChoice | undefined> {
-  const detail = unwrapBody(await getApplication(projectId, Number(agentId))) as ApplicationDetail | undefined;
+  const detail = unwrapBody(await getApplication(projectId, wireId(agentId))) as ApplicationDetail | undefined;
   const version = detail?.versions[0];
-  return version === undefined ? undefined : { id: Number(version.id), name: version.name, agentType: version.agent_type };
+  return version === undefined ? undefined : { id: wireId(version.id), name: version.name, agentType: version.agent_type };
 }
 
 /** The pick runs only in the cloud: a pipeline (listed as one, or its version is one). */
@@ -205,7 +206,7 @@ const EMPTY_IDS: ReadonlySet<string> = new Set();
 const NO_PICK: SelectionSeed = { projectId: -1, agentId: '', versionId: '', companions: NO_COMPANIONS };
 
 /** What the session starts with: the seed, when it is of this project; else nothing picked. */
-function initialPick(seed: SelectionSeed | undefined, projectId: number | null): { pick: SelectionSeed; seeded: boolean } {
+function initialPick(seed: SelectionSeed | undefined, projectId: ProjectId | null): { pick: SelectionSeed; seeded: boolean } {
   return seed !== undefined && seed.projectId === projectId ? { pick: seed, seeded: true } : { pick: NO_PICK, seeded: false };
 }
 
@@ -215,7 +216,7 @@ export function defaultAgentId(agents: readonly Pick<Application, 'id' | 'name'>
   return agents.find((agent) => agent.name === name)?.id ?? agents[0]?.id ?? '';
 }
 
-export function useAgentSelection(workspaceId: string, projectId: number | null, seed?: SelectionSeed, folderKind?: FolderKind): AgentSelection {
+export function useAgentSelection(workspaceId: string, projectId: ProjectId | null, seed?: SelectionSeed, folderKind?: FolderKind): AgentSelection {
   const project = projectId === null ? '' : String(projectId);
   const enabled = projectId !== null;
   // A seed of another project is not this folder's pick.
@@ -241,7 +242,7 @@ export function useAgentSelection(workspaceId: string, projectId: number | null,
     return { agents: [...classic, ...extra], pipelineIds: extra.length === 0 ? EMPTY_IDS : new Set(extra.map((p) => p.id)) };
   }, [classic, pipelines]);
 
-  const detailQuery = useGetApplication(project, Number(agentId), { query: { enabled: enabled && agentId !== '' } });
+  const detailQuery = useGetApplication(project, wireId(agentId), { query: { enabled: enabled && agentId !== '' } });
   const versions = useMemo<VersionChoice[]>(() => {
     const detail = unwrapBody(detailQuery.data) as ApplicationDetail | undefined;
     return (detail?.versions ?? []).map((v) => ({ id: Number(v.id), name: v.name, agentType: v.agent_type }));

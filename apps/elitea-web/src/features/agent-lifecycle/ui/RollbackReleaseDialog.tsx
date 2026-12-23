@@ -15,6 +15,7 @@ import { t } from '@/shared/i18n';
 
 import { useRollbackRelease } from '../api/releasesApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * Confirms a rollback to `target` and asks for the reason the audit event
@@ -27,7 +28,7 @@ export function RollbackReleaseDialog({
   onClose,
 }: {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly target: ApplicationRelease | undefined;
   readonly onClose: () => void;
 }): ReactNode {

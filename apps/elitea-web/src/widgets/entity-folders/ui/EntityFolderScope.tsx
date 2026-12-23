@@ -28,6 +28,7 @@ import type { FolderReorder } from '../lib/useFolderReorder';
 import { DragHandle } from './DragHandle';
 import { MoveToFolderControl, type StepControl } from './MoveToFolderControl';
 import { PinToggle } from './PinToggle';
+import type { EntityId } from '@elitea/client-core/ids';
 
 export interface EntityFolderScopeProps {
   readonly projectId: string | undefined;
@@ -170,7 +171,7 @@ function movedNotice(name: string, folderId: string | null, folders: readonly En
 }
 
 /** Move up / Move down for a card of the open folder in its own order; undefined otherwise. */
-function stepOf(reorder: FolderReorder | undefined, entityId: number): StepControl | undefined {
+function stepOf(reorder: FolderReorder | undefined, entityId: EntityId): StepControl | undefined {
   const index = reorder?.indexOf(entityId) ?? -1;
   if (reorder === undefined || index === -1) return undefined;
   return {

@@ -41,6 +41,7 @@ import { unwrapList } from '@/shared/api/unwrap';
 import { publishErrorMessage } from '../api/skillPublishApi';
 import { useAgentsWithSkill, useAttachPublicSkill, type AttachSkillArgs } from '../model/usePublicSkills';
 import type { AgentWithSkill, AttachOutcome, PublicSkillSummary } from '../model/publishTypes';
+import { wireId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 interface AgentRow {
   readonly id?: string | number;
@@ -56,7 +57,7 @@ export interface AttachPublicSkillDialogProps {
   readonly open: boolean;
   readonly projectId: string | undefined;
   readonly skill: PublicSkillSummary | undefined;
-  readonly versionId: number | undefined;
+  readonly versionId: VersionId | undefined;
   readonly onClose: () => void;
 }
 
@@ -125,7 +126,7 @@ function useAttachTargets(
   projectId: string | undefined,
   open: boolean,
   agentId: string,
-  attachedVersionIds: ReadonlySet<number>,
+  attachedVersionIds: ReadonlySet<VersionId>,
 ): { readonly agents: readonly SelectOption[]; readonly versions: readonly SelectOption[] } {
   const agents = useListApplications(
     projectId ?? '',
@@ -135,7 +136,7 @@ function useAttachTargets(
   // `getApplication` takes a NUMERIC application id while the list carries it
   // as a string; the conversion happens here rather than in the dialog's state
   // so the Select's value stays the string the row supplied.
-  const detail = useGetApplication(projectId ?? '', Number(agentId), {
+  const detail = useGetApplication(projectId ?? '', wireId(agentId), {
     query: { enabled: open && projectId !== undefined && agentId !== '' },
   });
 
@@ -154,7 +155,7 @@ function useAttachTargets(
  * when `agents_with_skill` named its id — the write route answers a second
  * attach with 409, so this dialog never offers one.
  */
-function markIfAlreadyAttached(version: AgentVersionRow, attachedVersionIds: ReadonlySet<number>): SelectOption {
+function markIfAlreadyAttached(version: AgentVersionRow, attachedVersionIds: ReadonlySet<VersionId>): SelectOption {
   const value = String(version.id);
   const label = version.name ?? '';
   if (!attachedVersionIds.has(Number(value))) return { value, label };
@@ -169,7 +170,7 @@ function markIfAlreadyAttached(version: AgentVersionRow, attachedVersionIds: Rea
 export function alreadyAttachedVersionIds(rows: readonly AgentWithSkill[]): ReadonlySet<number> {
   const ids = new Set<number>();
   for (const row of rows) {
-    if (row.entity_version_id !== undefined) ids.add(row.entity_version_id);
+    if (row.entity_version_id !== undefined) ids.add(wireId(row.entity_version_id));
   }
   return ids;
 }
@@ -191,11 +192,11 @@ export function alreadyAttachedAgentNames(rows: readonly AgentWithSkill[]): read
  * request the server can only refuse.
  */
 export function attachRequestOf(
-  publicSkillId: number | undefined,
-  publicVersionId: number | undefined,
+  publicSkillId: SkillId | undefined,
+  publicVersionId: VersionId | undefined,
   agentVersionId: string,
 ): AttachSkillArgs | undefined {
-  const agentVersion = Number(agentVersionId);
+  const agentVersion = wireId(agentVersionId);
   if (!publicSkillId || publicVersionId === undefined || agentVersionId === '' || !agentVersion) {
     return undefined;
   }

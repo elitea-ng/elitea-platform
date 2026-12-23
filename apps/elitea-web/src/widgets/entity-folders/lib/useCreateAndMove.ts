@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { useEntityFolderMutations, type EntityFolderKind } from '@/entities/entity-folder';
 import { serverErrorOf } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
+import type { EntityId } from '@elitea/client-core/ids';
 
 /**
  * "Create folder" in a card's Move to folder menu (issue 4046): makes the folder, then moves the item into it. Resolves with the
@@ -14,7 +15,7 @@ export function useCreateAndMove(
   kind: EntityFolderKind,
   onMoved: (message: string) => void,
   onNotMoved: (message: string) => void,
-): (entityName: string, entityId: number, folderName: string) => Promise<string | undefined> {
+): (entityName: string, entityId: EntityId, folderName: string) => Promise<string | undefined> {
   const { create, moveQuiet, refreshEntities } = useEntityFolderMutations(projectId, kind);
   const { mutateAsync: createFolder } = create;
   return useCallback(

@@ -34,6 +34,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { copyMemoryInto, fetchCopyableMemory, forkAgentInto } from '../api/agentProposalsApi';
 import { AgentMadeError } from '../lib/proposalErrors';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 export interface CopyTargetProject {
   readonly id: string;
@@ -43,12 +44,12 @@ export interface CopyTargetProject {
 export interface CopyToProjectButtonProps {
   /** The personal project the agent lives in. */
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly agentName: string;
   /** Team projects the copy may go to (never the personal project itself). */
   readonly projects: readonly CopyTargetProject[];
   /** Called with the copy's project and id once it exists. */
-  readonly onCopied?: ((targetProjectId: string, applicationId: number, memoryCopied: number) => void) | undefined;
+  readonly onCopied?: ((targetProjectId: string, applicationId: AgentId, memoryCopied: number) => void) | undefined;
 }
 
 interface CopyVariables {
@@ -108,7 +109,7 @@ function CopyToProjectDialog({
       const copyId = made?.target === targetProjectId ? made.copyId : await forkAgentInto(projectId, applicationId, targetProjectId);
       if (copyId === undefined) throw new Error('fork answered no agent');
       try {
-        const copied = entryIds.length === 0 ? 0 : await copyMemoryInto(targetProjectId, copyId, Number(projectId), applicationId, entryIds);
+        const copied = entryIds.length === 0 ? 0 : await copyMemoryInto(targetProjectId, copyId, wireId(projectId), applicationId, entryIds);
         return { copyId, copied };
       } catch (cause) {
         setMade({ target: targetProjectId, copyId });

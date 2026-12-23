@@ -38,9 +38,10 @@ import { useMutation, useQuery, useQueryClient, type UseMutationResult, type Use
 import { getDeleteMessageFeedbackUrl, getGetMessageFeedbackUrl, getSetMessageFeedbackUrl } from '@/shared/api/generated/chat/chat';
 import type { MessageFeedbackSummary } from '@/shared/api/generated/model';
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface MessageFeedbackTarget {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly messageId: string;
 }
 

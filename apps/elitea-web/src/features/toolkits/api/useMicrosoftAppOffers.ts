@@ -14,15 +14,16 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { listMicrosoftAppOffers } from '@/shared/api/generated/configurations/configurations';
 import type { MicrosoftAppOffers } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 export interface UseMicrosoftAppOffersParams {
   /** The credential type, for example `outlook`. `undefined` disables the read. */
   readonly credentialType: string | undefined;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
 }
 
-function numericProjectId(projectId: string | number | undefined): number | undefined {
-  const id = typeof projectId === 'string' ? Number(projectId) : projectId;
+function numericProjectId(projectId: ProjectId | undefined): number | undefined {
+  const id = typeof projectId === 'string' ? wireId(projectId) : projectId;
   return id !== undefined && Number.isInteger(id) && id > 0 ? id : undefined;
 }
 

@@ -20,6 +20,7 @@ import {
 } from '../api/agentProposalsApi';
 import { AgentMadeError } from '../lib/proposalErrors';
 import { createRequestOf, type ReviewDraft } from '../lib/proposalDraft';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /** The inbox shows at most this many open proposals at once (3 per proposing agent). */
 const INBOX_PAGE_SIZE = 50;
@@ -58,11 +59,11 @@ interface CreateVariables {
   /** Indexes into `proposal.memory_seeds` the person kept. */
   readonly seeds: readonly number[];
   /** The agent an earlier attempt already created (AgentMadeError): a retry only records it. */
-  readonly existingApplicationId?: number | undefined;
+  readonly existingApplicationId?: AgentId | undefined;
 }
 
 export interface CreatedAgent {
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly memorySeeded: number;
 }
 

@@ -44,6 +44,7 @@ import { convertMessagesToChatHistory } from "../lib/convertMessagesToChatHistor
 import type { MessageGroupWire, MessageParticipantWire } from "@/entities/message/lib/wire";
 
 import type { UseChatStreamTransportParams, UseChatStreamTransportResult } from './useChatStreamTransport.types';
+import type { ProjectId } from '@elitea/client-core/ids';
 export type { UseChatStreamTransportParams, UseChatStreamTransportResult } from './useChatStreamTransport.types';
 
 export function useChatStreamTransport(params: UseChatStreamTransportParams): UseChatStreamTransportResult {
@@ -283,7 +284,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
    * stream to watch.
    */
   const subscribeToRun = useCallback(
-    (accepted: AgentExecutionStart, runConversationUuid: string, projectId: string | number, questionId?: string): boolean => {
+    (accepted: AgentExecutionStart, runConversationUuid: string, projectId: ProjectId, questionId?: string): boolean => {
       if (!accepted.events_url) return false;
       // The user left this conversation while the POST was in flight. The run
       // EXISTS server-side now, so nothing subscribes: those frames belong to

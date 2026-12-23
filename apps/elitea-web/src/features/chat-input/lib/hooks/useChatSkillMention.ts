@@ -26,7 +26,7 @@
  * test chat"). `activeParticipantDetails` there is a whole fetched-details
  * object with no equivalent type anywhere in this app yet. Rather than
  * inventing a `ParticipantDetails` shape this port doesn't otherwise need,
- * the fallback is taken as a plain `fallbackAppVersionId?: string | number`
+ * the fallback is taken as a plain `fallbackAppVersionId?: VersionId`
  * — the caller resolves it however it likes (e.g. from a details query it
  * already has) and passes just the one field this hook actually reads.
  */
@@ -50,6 +50,7 @@ import { untrustedSkillIds } from './useSkillPickerTrust';
 import type { ProjectSkillEntry, ProjectSkillList } from './useProjectSkillList';
 import type { MentionableItem, MentionRange } from '../utils/instructionsMention.utils';
 import type { ChatInputHandle } from '../chatInputHandle';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /**
  * A skill attached to the active agent participant's version, as surfaced to
@@ -146,7 +147,7 @@ export interface UseChatSkillMentionParams {
   /** The currently-selected conversation participant, or `null`/`undefined` if none. Skills are only sourced when this is an `'application'` participant. */
   readonly activeParticipant: Participant | null | undefined;
   /** Fallback app-version id when `activeParticipant.entitySettings.versionId` is unpopulated — see this file's header. */
-  readonly fallbackAppVersionId?: string | number | undefined;
+  readonly fallbackAppVersionId?: VersionId | undefined;
   /** Fallback project id when `activeParticipant.entityMeta.projectId` is unpopulated. */
   readonly projectId?: string | undefined;
   /** The saved conversation, so the skills pinned to it are offered first (ADR-0050 amendment 1). */

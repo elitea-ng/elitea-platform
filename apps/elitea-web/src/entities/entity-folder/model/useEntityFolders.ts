@@ -21,6 +21,7 @@ import { unwrapListPage } from '@/shared/api/unwrap';
 
 import { placeItem, type ItemNeighbours } from './itemOrder';
 import type { EntityFolderKind } from './kinds';
+import { wireId, type EntityId } from '@elitea/client-core/ids';
 
 const ROOT = ['entity-folders'] as const;
 
@@ -73,19 +74,19 @@ interface ReorderInput {
 }
 
 interface MoveInput {
-  readonly entityId: number;
+  readonly entityId: EntityId;
   /** The target folder, or null for the root. */
   readonly folderId: string | null;
 }
 
 interface PlaceInput extends ItemNeighbours {
-  readonly entityId: number;
+  readonly entityId: EntityId;
   /** The folder the entity sits in, and stays in: a place inside it. */
   readonly folderId: string;
 }
 
 interface PinInput {
-  readonly entityId: number;
+  readonly entityId: EntityId;
   readonly pinned: boolean;
 }
 
@@ -100,11 +101,11 @@ interface EntityFolderMutations {
   /** A new place inside the entity's folder, between the displayed neighbours; the folder list shows it at once and rolls back on a refusal. */
   readonly place: UseMutationResult<unknown, Error, PlaceInput, PlaceSnapshot>;
   /** One move with no refetch: the caller makes several and calls `refreshEntities` once. It lands at the top of the folder. */
-  readonly moveQuiet: (entityId: number, folderId: string | null) => Promise<unknown>;
+  readonly moveQuiet: (entityId: EntityId, folderId: string | null) => Promise<unknown>;
   /** Refetches the folders and the entity lists, after one or several quiet moves. */
   readonly refreshEntities: () => void;
   /** Moves each id in turn (there is no batch endpoint), refetches once, and says which ones the server refused. */
-  readonly moveMany: (entityIds: readonly number[], folderId: string | null) => Promise<{ readonly failed: readonly number[] }>;
+  readonly moveMany: (entityIds: readonly EntityId[], folderId: string | null) => Promise<{ readonly failed: readonly EntityId[] }>;
 }
 
 /** The folder list as it was before an optimistic place, restored on a refusal. */
@@ -162,17 +163,17 @@ export function useEntityFolderMutations(projectId: string | undefined, kind: En
     onSuccess: () => refresh(false),
   });
   const move = useMutation<unknown, Error, MoveInput>({
-    mutationFn: ({ entityId, folderId }) => moveEntityToFolder(project, kind, entityId, { folder_id: folderId }),
+    mutationFn: ({ entityId, folderId }) => moveEntityToFolder(project, kind, wireId(entityId), { folder_id: folderId }),
     onSuccess: () => refresh(true),
   });
   const pin = useMutation<unknown, Error, PinInput>({
-    mutationFn: ({ entityId, pinned }) => setEntityPin(project, kind, entityId, { pinned }),
+    mutationFn: ({ entityId, pinned }) => setEntityPin(project, kind, wireId(entityId), { pinned }),
     onSuccess: () => refresh(true),
   });
   const key = [...ROOT, projectId, kind];
   const place = useMutation<unknown, Error, PlaceInput, PlaceSnapshot>({
     mutationFn: ({ entityId, folderId, above, below }) =>
-      moveEntityToFolder(project, kind, entityId, { folder_id: folderId, neighbor_above_id: above, neighbor_below_id: below }),
+      moveEntityToFolder(project, kind, wireId(entityId), { folder_id: folderId, neighbor_above_id: wireId(above), neighbor_below_id: wireId(below) }),
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<EntityFolderData>(key);
@@ -186,14 +187,14 @@ export function useEntityFolderMutations(projectId: string | undefined, kind: En
     onSettled: () => refresh(false),
   });
   const moveQuiet = useCallback(
-    (entityId: number, folderId: string | null): Promise<unknown> => moveEntityToFolder(project, kind, entityId, { folder_id: folderId }),
+    (entityId: EntityId, folderId: string | null): Promise<unknown> => moveEntityToFolder(project, kind, wireId(entityId), { folder_id: folderId }),
     [project, kind],
   );
   const refreshEntities = useCallback((): void => {
     refresh(true);
   }, [refresh]);
-  const moveMany = async (entityIds: readonly number[], folderId: string | null): Promise<{ readonly failed: readonly number[] }> => {
-    const failed: number[] = [];
+  const moveMany = async (entityIds: readonly EntityId[], folderId: string | null): Promise<{ readonly failed: readonly EntityId[] }> => {
+    const failed: EntityId[] = [];
     for (const entityId of entityIds) {
       try {
         // eslint-disable-next-line no-await-in-loop -- sequential by design: there is no batch endpoint and each refusal is reported on its own.

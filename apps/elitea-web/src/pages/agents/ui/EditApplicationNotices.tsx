@@ -10,11 +10,12 @@ import { FailureReference } from '@/shared/ui/FailureReference';
 
 import { agentSaveErrorMessage } from '../lib/agentSaveErrorMessage';
 import { MarketplaceOriginBanner } from './MarketplaceOriginBanner';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface EditApplicationNoticesProps {
   readonly origin: MarketplaceOrigin | undefined;
   /** The agent the notices are about: the origin banner edits its bindings. */
-  readonly at: { readonly projectId: string | undefined; readonly applicationId: number | undefined };
+  readonly at: { readonly projectId: string | undefined; readonly applicationId: AgentId | undefined };
   readonly isError: boolean;
   readonly saveError: unknown;
 }

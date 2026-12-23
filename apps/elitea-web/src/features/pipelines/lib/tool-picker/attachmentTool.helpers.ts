@@ -1,5 +1,6 @@
 import { APPLICATION_TOOL_TYPE } from './toolPicker.constants';
 import type { ApplicationListRow, PickerToolEntry, ToolkitListRow } from './toolPicker.types';
+import type { VersionId } from '@elitea/client-core/ids';
 
 const SAFE_SEGMENT_RE = /^[A-Za-z0-9_-]+$/;
 
@@ -60,7 +61,7 @@ export function toPositiveInt(value: unknown): number | undefined {
 
 function resolveApplicationSettings(
   id: number | string | undefined,
-  versionId: number | undefined,
+  versionId: VersionId | undefined,
 ): PickerToolEntry['settings'] {
   return {
     application_id: toPositiveInt(id),

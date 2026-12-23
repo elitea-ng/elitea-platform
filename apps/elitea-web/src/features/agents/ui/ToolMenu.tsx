@@ -34,6 +34,7 @@ import type { AgentToolAssociation } from '../lib/types';
 import { DelegationReviewDialog } from './DelegationReviewDialog';
 import { useToolMenuEntityDetail } from './useToolMenuEntityDetail';
 import { EntityAddSection, InstanceAddSection, useEntityAssociationItems } from './ToolMenuSections';
+import { wireId, type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from
@@ -133,13 +134,13 @@ import { EntityAddSection, InstanceAddSection, useEntityAssociationItems } from 
  * keeps its own destination).
  */
 export interface ToolMenuProps {
-  readonly applicationId?: number | string | undefined;
+  readonly applicationId?: AgentId | string | undefined;
   /**
    * The version the user is on. The application detail read carries only the
    * DEFAULT version, so without this an attach on any other version was sent
    * for the default one (#2130, #2139).
    */
-  readonly versionId?: number | string | undefined;
+  readonly versionId?: VersionId | string | undefined;
   /** That version's own tools, for the "already added" filtering; falls back to the default version's. */
   readonly currentTools?: readonly AgentToolAssociation[] | undefined;
   /** Called after any successful attach (agent/pipeline/toolkit/MCP) — see the module doc comment's "known integration gap" paragraph. */
@@ -164,7 +165,7 @@ const NEW_TOOLKIT_ID_PARAM = 'newToolkitId';
  * hook's own doc comment); this mirrors the same silent-on-failure shape rather than inventing
  * error UI this file doesn't otherwise have.
  */
-async function associateToolkitInstance(projectId: string, applicationId: number, versionId: number, toolkitId: string | number): Promise<boolean> {
+async function associateToolkitInstance(projectId: string, applicationId: AgentId, versionId: VersionId, toolkitId: ToolkitId): Promise<boolean> {
   try {
     await setToolkitRelation({ projectId, applicationId, versionId, toolkitId, hasRelation: true });
     return true;
@@ -189,10 +190,10 @@ export function ToolMenu({ applicationId, versionId: pinnedVersionId, currentToo
 
   const onAssociated = useCallback(async () => {
     if (projectId !== undefined && numericApplicationId !== undefined) {
-      await queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, numericApplicationId) });
+      await queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(numericApplicationId)) });
       // A non-default version is read from its own detail query (#2130).
       if (versionId !== undefined) {
-        await queryClient.invalidateQueries({ queryKey: getGetApplicationVersionDetailQueryKey(projectId, numericApplicationId, versionId) });
+        await queryClient.invalidateQueries({ queryKey: getGetApplicationVersionDetailQueryKey(projectId, wireId(numericApplicationId), wireId(versionId)) });
       }
     }
     onToolsChanged?.();
@@ -228,7 +229,7 @@ export function ToolMenu({ applicationId, versionId: pinnedVersionId, currentToo
     if (processedReturnedToolkitIds.current.has(newToolkitId)) return;
     processedReturnedToolkitIds.current.add(newToolkitId);
 
-    const toolId = Number(newToolkitId);
+    const toolId = wireId(newToolkitId);
     const resolved = Number.isInteger(toolId) && toolId > 0 ? getToolkit(projectId, toolId).then((response) => unwrapBody(response) as Toolkit) : Promise.resolve(undefined);
     void resolved
       .catch(() => undefined)
@@ -298,8 +299,8 @@ export function ToolMenu({ applicationId, versionId: pinnedVersionId, currentToo
   const agentRows = useMemo(() => unwrapList<Application>(agentsQuery.data, 'listApplications(agents)'), [agentsQuery.data]);
   const pipelineRows = useMemo(() => unwrapList<Application>(pipelinesQuery.data, 'listApplications(pipelines)'), [pipelinesQuery.data]);
 
-  const agentItems = useEntityAssociationItems(agentRows, numericApplicationId, filterAgents, 'agent', associateAsAgent);
-  const pipelineItems = useEntityAssociationItems(pipelineRows, numericApplicationId, filterPipelines, 'pipeline', associateAsPipeline);
+  const agentItems = useEntityAssociationItems(agentRows, wireId(numericApplicationId), filterAgents, 'agent', associateAsAgent);
+  const pipelineItems = useEntityAssociationItems(pipelineRows, wireId(numericApplicationId), filterPipelines, 'pipeline', associateAsPipeline);
 
   // One distinct tooltip per button (baseline: `ToolMenu.jsx:564-650`, four separate `Tooltip`
   // titles) — NOT one shared string reused across all four, which would blur "add toolkits" vs

@@ -26,6 +26,7 @@ import type { ApplicationCreateRequest, Permission } from '@/shared/api/generate
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { productName } from '@/shared/brand';
 import type { FolderKind } from '@/shared/desktop/workspace';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 /** The two agents a session offers to create. */
 export type LocalAgentKind = 'coding' | 'documents';
@@ -74,7 +75,7 @@ export function localCodingAgentBody(model: Pick<ConfigModel, 'name' | 'project_
 
 /** The create-application body of the agent of `kind` for `model`. */
 export function localAgentBody(kind: LocalAgentKind, model: Pick<ConfigModel, 'name' | 'project_id'>): ApplicationCreateRequest {
-  const modelProject = Number(model.project_id);
+  const modelProject = wireId(model.project_id);
   return {
     name: LOCAL_AGENT_NAMES[kind],
     description: DESCRIPTIONS[kind](productName()),
@@ -111,7 +112,7 @@ function offerState(input: { permissions: QueryState; mayCreate: boolean; models
 }
 
 /** The offer for `projectId`; queries run only while `wanted` (the project has no agent). */
-export function useLocalCodingAgent(projectId: number, wanted: boolean): LocalCodingAgent {
+export function useLocalCodingAgent(projectId: ProjectId, wanted: boolean): LocalCodingAgent {
   const project = String(projectId);
   const queryClient = useQueryClient();
   const permissions = usePermissionList(project, { query: { enabled: wanted } });

@@ -14,6 +14,7 @@ import { FlowIcon } from '@/shared/ui/icons/flow-icon';
 import type { FilterableToolRef } from '../lib/useFilterAddedItems';
 import { swarmRefusalMessage } from '../lib/swarmRefusal';
 import { mapAssociationError } from '../lib/associationError';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from
@@ -90,9 +91,9 @@ interface AssociateAgentOptions {
 export interface UseAgentPipelineAssociationParams {
   readonly projectId: string | undefined;
   /** The PARENT application/pipeline currently being edited. */
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /** The PARENT version currently being edited. */
-  readonly versionId: number | undefined;
+  readonly versionId: VersionId | undefined;
 }
 
 export interface UseAgentPipelineAssociationResult {
@@ -149,8 +150,8 @@ function checkDuplicateGuard(
 interface PerformAssociationParams {
   readonly queryClient: QueryClient;
   readonly projectId: string;
-  readonly applicationId: number;
-  readonly versionId: number;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId;
   readonly candidate: AssociationCandidate;
   readonly entityLabel: 'agent' | 'pipeline';
   readonly currentTools: readonly FilterableToolRef[];
@@ -178,7 +179,7 @@ async function performAssociation({ queryClient, projectId, applicationId, versi
 
   // A write is never retried: a refused attach (400) went out four times.
   await queryClient.query({
-    ...getUpdateApplicationRelationQueryOptions(projectId, Number(selectedApplication.id), Number(candidateVersion.id), {
+    ...getUpdateApplicationRelationQueryOptions(projectId, wireId(selectedApplication.id), Number(candidateVersion.id), {
       application_id: applicationId,
       version_id: versionId,
       has_relation: true,

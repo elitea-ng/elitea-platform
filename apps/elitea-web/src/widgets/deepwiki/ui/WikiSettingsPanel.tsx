@@ -40,6 +40,7 @@ import { CodeMirrorEditor } from '@/shared/ui/CodeMirrorEditor';
 import { useSettingsDraft } from '../model/useSettingsDraft';
 import { WikiSettingsForm, type SettingsModelPicker } from './WikiSettingsForm';
 import { WikiSourcePicker, type WikiFolderSource } from './WikiSourcePicker';
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 
 /** Room for a typical toolkit document without scrolling; the editor grows with the draft. */
 const SETTINGS_EDITOR_MIN_HEIGHT = '12.5rem';
@@ -67,8 +68,8 @@ function hintMessage(hint: SettingsHint): string {
 }
 
 interface WikiSettingsPanelProps {
-  readonly projectId: string | number;
-  readonly toolkitId: string | number;
+  readonly projectId: ProjectId;
+  readonly toolkitId: ToolkitId;
   /** The toolkit row as last read. */
   readonly toolkit: Record<string, unknown>;
   readonly settings: ToolkitSettings;

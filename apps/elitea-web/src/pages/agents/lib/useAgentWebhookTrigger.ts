@@ -11,6 +11,7 @@ import {
 } from '@/shared/api/generated/applications/applications';
 import { threadTargetRefusal, type ThreadTargetFieldsBody } from '@/entities/thread-target';
 import type { PipelineInboundTrigger, PipelineInboundTriggerModeRequest } from '@/shared/api/generated/model';
+import { hasId, wireId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The data half of the agent editor's Triggers section (legacy issue 6656).
@@ -116,7 +117,7 @@ export interface AgentWebhookTrigger {
 
 function numericProjectId(projectId: string | undefined): number | undefined {
   if (projectId === undefined || projectId === '') return undefined;
-  const parsed = Number(projectId);
+  const parsed = wireId(projectId);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
@@ -128,11 +129,11 @@ interface Scoped {
 
 export function useAgentWebhookTrigger(
   projectIdText: string | undefined,
-  versionId: number | undefined,
+  versionId: VersionId | undefined,
 ): AgentWebhookTrigger {
   const projectId = numericProjectId(projectIdText) ?? 0;
   const version = versionId ?? 0;
-  const enabled = projectId > 0 && version > 0;
+  const enabled = hasId(projectId) && hasId(version);
   const scope = `${projectId}:${version}`;
   const queryClient = useQueryClient();
   // Tagged with the version they were produced for. A value from another
@@ -142,7 +143,7 @@ export function useAgentWebhookTrigger(
   const [error, setError] = useState<Scoped | undefined>(undefined);
   const [isBusy, setIsBusy] = useState(false);
 
-  const query = useGetPipelineInboundTrigger(projectId, version, { query: { enabled, retry: false } });
+  const query = useGetPipelineInboundTrigger(projectId, wireId(version), { query: { enabled, retry: false } });
   const envelope = query.data;
   const trigger = envelope?.status === 200 ? envelope.data : undefined;
 
@@ -158,7 +159,7 @@ export function useAgentWebhookTrigger(
         const answer = await action();
         const body = answer?.status === 200 ? (answer.data as PipelineInboundTrigger) : undefined;
         setSecret({ scope, value: body?.secret });
-        await queryClient.invalidateQueries({ queryKey: getGetPipelineInboundTriggerQueryKey(projectId, version) });
+        await queryClient.invalidateQueries({ queryKey: getGetPipelineInboundTriggerQueryKey(projectId, wireId(version)) });
         return undefined;
       } catch (cause) {
         // A refusal of a thread target shows on its field, not here.
@@ -174,7 +175,7 @@ export function useAgentWebhookTrigger(
 
   const rotate = useCallback(
     async (mode: AgentWebhookMode) => {
-      await run(() => rotatePipelineInboundTrigger(projectId, version, agentWebhookRotateRequest(trigger, mode)));
+      await run(() => rotatePipelineInboundTrigger(projectId, wireId(version), agentWebhookRotateRequest(trigger, mode)));
     },
     [run, projectId, version, trigger],
   );
@@ -184,17 +185,17 @@ export function useAgentWebhookTrigger(
     (mode: AgentWebhookMode, target: ThreadTargetFieldsBody) =>
       run(
         () =>
-          rotatePipelineInboundTrigger(projectId, version, { ...agentWebhookRotateRequest(trigger, mode), ...target }),
+          rotatePipelineInboundTrigger(projectId, wireId(version), { ...agentWebhookRotateRequest(trigger, mode), ...target }),
         true,
       ),
     [run, projectId, version, trigger],
   );
   const reveal = useCallback(async () => {
-    await run(() => revealPipelineInboundTrigger(projectId, version));
+    await run(() => revealPipelineInboundTrigger(projectId, wireId(version)));
   }, [run, projectId, version]);
   const revoke = useCallback(async () => {
     await run(async () => {
-      await revokePipelineInboundTrigger(projectId, version);
+      await revokePipelineInboundTrigger(projectId, wireId(version));
       return undefined;
     });
   }, [run, projectId, version]);

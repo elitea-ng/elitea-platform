@@ -36,6 +36,7 @@ import { EditApplicationPersonaPanel } from './ui/EditApplicationPersonaPanel';
 import { EditApplicationSaveBar } from './ui/EditApplicationSaveBar';
 import { EditApplicationSplit, EditApplicationTestPane } from './ui/EditApplicationTestPane';
 import { EditApplicationNotices } from './ui/EditApplicationNotices';
+import { wireId } from '@elitea/client-core/ids';
 
 interface EditApplicationParams {
   readonly tab?: string;
@@ -49,7 +50,7 @@ interface EditApplicationSearch {
 
 function parseApplicationId(agentId: string | undefined): number | undefined {
   if (agentId === undefined || !/^\d+$/.test(agentId)) return undefined;
-  return Number(agentId);
+  return wireId(agentId);
 }
 
 /**

@@ -30,6 +30,7 @@ import type { ForkMode, ForkPoint } from './useForkThread';
 import type { ComposerSkill } from './useAgentSkills';
 import type { SessionCommands } from './useSessionCommands';
 import { WithRouteNotices } from './turnNotices';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** One thumbnail of a sent prompt, as the composer's image strip takes it. */
 type StripImage = NonNullable<React.ComponentProps<typeof composer.ImageStrip>['images']>[number];
@@ -209,7 +210,7 @@ export function ThreadIntro({
 }: {
   workspace: Workspace;
   conversationId: string;
-  projectId: number | undefined;
+  projectId: ProjectId | undefined;
   title: string | undefined;
   unavailable?: boolean;
 }): React.JSX.Element {

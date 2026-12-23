@@ -13,6 +13,7 @@ import type { ModelAgent } from './ThreadSettings';
 import type { AgentSelection } from './useAgentSelection';
 import type { AgentModelEntry, ThreadFloor } from './useSendPrompt';
 import { resolveModelName, useAgentModelOptions } from './useTurnModel';
+import { hasId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The agents whose model the thread may choose (#3145): the joined ones (an unpinned participant runs the composer's
@@ -20,18 +21,18 @@ import { resolveModelName, useAgentModelOptions } from './useTurnModel';
  */
 export function modelAgents(selection: AgentSelection, floor: ThreadFloor | undefined): ModelAgent[] {
   const joined = floor?.agents ?? [];
-  const versionOf = (applicationId: number, versionId: number): number => (versionId === 0 && String(applicationId) === selection.agentId ? Number(selection.versionId) || 0 : versionId);
+  const versionOf = (applicationId: AgentId, versionId: VersionId): VersionId => (!hasId(versionId) && String(applicationId) === selection.agentId && hasId(selection.versionId) ? selection.versionId : versionId);
   const rows: ModelAgent[] = joined.map((agent) => ({ applicationId: agent.applicationId, versionId: versionOf(agent.applicationId, agent.versionId), name: agent.name, cloud: agent.cloud }));
   for (const pending of pendingAgents(selection, joined)) {
     const companion = selection.companions?.find((c) => c.agentId === pending.agentId && c.cloud === pending.cloud);
-    const versionId = pending.agentId === selection.agentId ? Number(selection.versionId) || 0 : (companion?.versionId ?? 0);
-    rows.push({ applicationId: Number(pending.agentId), versionId, name: pending.name, cloud: pending.cloud });
+    const versionId = pending.agentId === selection.agentId ? (hasId(selection.versionId) ? selection.versionId : 0) : (companion?.versionId ?? 0);
+    rows.push({ applicationId: pending.agentId, versionId, name: pending.name, cloud: pending.cloud });
   }
   // One row per agent: a participant listed twice (or joined and pending) is one model choice.
   const seen = new Set<string>();
   return rows.filter((row) => {
     const key = `${row.applicationId}:${row.cloud}`;
-    if (row.applicationId <= 0 || seen.has(key)) return false;
+    if (!hasId(row.applicationId) || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
@@ -58,7 +59,7 @@ function useDropOnRefusal(models: AgentModels, refusalCode: string | null): void
 
 interface ModelCommandsInput {
   workspaceId: string;
-  projectId: number;
+  projectId: ProjectId;
   models: AgentModels;
   /** The thread's agents (Thread settings › Models): `/model` shows the tab they make. */
   agents: readonly ModelAgent[];

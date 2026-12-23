@@ -16,6 +16,7 @@ import type {
   SendMessageData,
   SendResult,
 } from './applicationChat.types';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /**
  * "Send a message" slice of `useApplicationChat` —
@@ -32,7 +33,7 @@ export interface UseApplicationChatMessagingParams {
   readonly projectId: string | undefined;
   readonly source: ChatSource;
   readonly adapter: ChatConversationAdapter;
-  readonly activeConversationId: string | number | undefined;
+  readonly activeConversationId: ChatId | undefined;
   readonly setActiveConversation: (c: ChatConversation) => void;
   readonly setActiveParticipant: (p: Participant) => void;
   readonly onError?: ((message: string) => void) | undefined;

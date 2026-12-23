@@ -25,6 +25,7 @@ import { useEvaluationPermissions } from '../model/useEvaluationPermissions';
 import { useRunAnalytics } from '../model/useRunInsights';
 import { HealthTab, ToolsTab } from './analytics/ActivityTabs';
 import { CostsTab, TokensTab } from './analytics/UsageTabs';
+import type { AgentId } from '@elitea/client-core/ids';
 
 const RUN_ANALYTICS_TABS = ['costs', 'tokens', 'tools', 'health'] as const;
 type RunAnalyticsTab = (typeof RUN_ANALYTICS_TABS)[number];
@@ -105,7 +106,7 @@ function AnalyticsBody({ projectId, run, tab }: { readonly projectId: string | u
 
 export interface RunAnalyticsViewProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly runId: string | undefined;
   /** The agent's versions, to name the one the run scored. */
   readonly versions: readonly VersionName[] | undefined;

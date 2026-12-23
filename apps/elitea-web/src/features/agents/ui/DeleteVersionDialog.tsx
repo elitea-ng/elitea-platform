@@ -7,6 +7,7 @@ import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 import { useDeleteVersion } from '../model/useDeleteVersion';
 import type { UseDeleteVersionResult } from '../model/useDeleteVersion';
 import { VersionReplacementModal } from './VersionReplacementModal';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * The confirm step of #147's delete action, and the only place this app
@@ -80,8 +81,8 @@ type VersionUsage = Awaited<ReturnType<UseDeleteVersionResult['doCheckVersionInU
 export interface DeleteVersionDialogProps {
   readonly open: boolean;
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
   readonly versionName: string;
   readonly onClose: () => void;
   readonly onDeleted: () => void;

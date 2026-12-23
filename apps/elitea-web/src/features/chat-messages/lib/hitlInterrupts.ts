@@ -19,6 +19,7 @@
 import type { SkillScriptConfirmationDetail } from '@/entities/message/lib/wire';
 
 import { normalizeExecutionHierarchy, type AgentPathTier } from './executionHierarchy';
+import type { ToolkitId } from '@elitea/client-core/ids';
 
 function nonEmpty(value: unknown): string {
   return typeof value === 'string' && value.trim() ? value : '';
@@ -120,7 +121,7 @@ export type NormalizedHitlInterrupt = {
   /** The MCP server a delegated-auth ledger card signs in to (`display.server_url`). */
   readonly server_url?: string;
   /** FU-250: the frozen toolkit a delegated-auth ledger card signs in for (`display.toolkit_id`); absent on an older card, which stays skip-only. */
-  readonly toolkit_id?: number;
+  readonly toolkit_id?: ToolkitId;
   /** The decision for this card was submitted with its whole set; nothing is owed on it. */
   readonly decided?: boolean;
   /** The user decided this card; the decision waits for its siblings (`hitlDecisionQueue`). */

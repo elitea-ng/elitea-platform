@@ -23,9 +23,10 @@ import { listWikiObjects, type WikiManifest } from '@/entities/wiki';
 import { useDeleteWiki, type DeleteWikiResult } from '@/features/wiki-settings';
 import { t } from '@/shared/i18n';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface DeleteWikiDialogProps {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly wiki: WikiManifest;
   readonly open: boolean;
   readonly onClose: () => void;

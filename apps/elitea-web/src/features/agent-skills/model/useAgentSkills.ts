@@ -12,6 +12,7 @@ import {
   switchSkillVersion,
   type AgentSkill,
 } from '../api/agentSkillsApi';
+import { wireId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The agent editor's SKILLS section, as data.
@@ -29,19 +30,19 @@ import {
 export const agentSkillKeys = {
   // The generated hook's key, on purpose: the cache holds the raw envelope
   // for both readers and each applies its own `select`.
-  attached: (projectId: string, appVersionId: number) => getListApplicationSkillsQueryKey(projectId, appVersionId),
+  attached: (projectId: string, appVersionId: VersionId) => getListApplicationSkillsQueryKey(projectId, wireId(appVersionId)),
   picker: (projectId: string, query: string) => ['agent-skills-picker', projectId, query] as const,
 };
 
 interface AttachVariables {
-  readonly skillId: number;
-  readonly skillVersionId: number;
+  readonly skillId: SkillId;
+  readonly skillVersionId: VersionId;
 }
 
 interface SwitchVariables {
-  readonly skillId: number;
-  readonly fromVersionId: number | undefined;
-  readonly toVersionId: number;
+  readonly skillId: SkillId;
+  readonly fromVersionId: VersionId | undefined;
+  readonly toVersionId: VersionId;
 }
 
 export interface AgentSkillsState {
@@ -65,13 +66,13 @@ export interface AgentSkillsState {
   readonly isChanging: boolean;
 }
 
-export function useAgentSkills(projectId: string | undefined, appVersionId: number | undefined): AgentSkillsState {
+export function useAgentSkills(projectId: string | undefined, appVersionId: VersionId | undefined): AgentSkillsState {
   const queryClient = useQueryClient();
   const enabled = projectId !== undefined && appVersionId !== undefined && Number.isFinite(appVersionId);
 
   const attachedQuery = useQuery({
     queryKey: agentSkillKeys.attached(projectId ?? '', appVersionId ?? 0),
-    queryFn: ({ signal }) => listApplicationSkills(projectId ?? '', appVersionId ?? 0, { signal }),
+    queryFn: ({ signal }) => listApplicationSkills(projectId ?? '', wireId(appVersionId ?? 0), { signal }),
     select: selectAttachedSkills,
     enabled,
     // No `retry` override: the app-wide policy (`QUERY_DEFAULT_OPTIONS.retry`)

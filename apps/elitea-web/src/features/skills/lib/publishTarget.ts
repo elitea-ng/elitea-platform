@@ -10,6 +10,7 @@
  */
 import type { SkillRecord } from '../model/types';
 import type { SkillPublishTarget } from '../model/useSkillPublishing';
+import { wireId } from '@elitea/client-core/ids';
 
 /**
  * The status of the version the editor is showing.
@@ -48,7 +49,7 @@ export function publishTargetOf(
 ): SkillPublishTarget {
   const resolved = Number(versionId ?? skill?.version_details?.id ?? Number.NaN);
   return {
-    skillId: skillId === undefined ? undefined : Number(skillId),
+    skillId: skillId === undefined ? undefined : wireId(skillId),
     versionId: Number.isNaN(resolved) ? undefined : resolved,
     versionStatus: versionStatusOf(skill, versionId),
     versionNames: (skill?.versions ?? []).map((version) => version.name),

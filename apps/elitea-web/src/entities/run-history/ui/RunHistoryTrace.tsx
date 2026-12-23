@@ -19,6 +19,7 @@ import { NoResultsMessage } from "@/shared/ui/NoResultsMessage";
 
 import { editorTestRunKey } from "./EditorTestRunTable";
 import { RunHistoryTraceSteps } from "./RunHistoryTraceSteps";
+import { wireId } from '@elitea/client-core/ids';
 
 export interface RunHistoryTraceProps {
   readonly projectId: string;
@@ -78,7 +79,7 @@ function RunHistoryTraceBody({
   const [selectedStep, setSelectedStep] = useState<MessageTraceStep>();
   const tracesQuery = useListMessageTraces(
     projectId,
-    Number(conversationId),
+    wireId(conversationId),
     listParams(editorTestRun),
     { query: { enabled: projectId !== "" && conversationId !== "" } },
   );

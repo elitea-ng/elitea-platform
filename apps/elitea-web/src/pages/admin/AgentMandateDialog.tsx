@@ -19,6 +19,7 @@ import { choiceLimitNote } from './AgentGovernanceParts';
 import { MANDATE_KINDS, identityName, mandateKindLabel } from './agentGovernanceCopy';
 import { futureInstant, positiveId, scopeList, scopesFit } from './agentGovernanceModel';
 import { useAgentIdentities, type MandateCreate } from './api/adminAgentGovernanceApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface MandateForm {
   readonly project: string;
@@ -222,7 +223,7 @@ function ValidityFields({ form, onChange }: PartProps): ReactNode {
 
 export interface AgentMandateDialogProps {
   /** The project the list is narrowed to, as the form's start value. */
-  readonly projectId: number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly busy: boolean;
   readonly error: Error | null;
   readonly onClose: () => void;

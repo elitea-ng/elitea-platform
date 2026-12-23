@@ -25,6 +25,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -40,14 +41,14 @@ type ModelSection = 'asr' | 'tts';
 export interface ModelListItem {
   readonly id: string;
   readonly name: string;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
   readonly default?: boolean;
   readonly [key: string]: unknown;
 }
 
 interface ModelListItemWire {
   readonly name: string;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
   readonly default?: boolean;
   readonly [key: string]: unknown;
 }

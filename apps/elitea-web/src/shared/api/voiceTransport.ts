@@ -15,6 +15,7 @@
  * checks membership, and bills that project (spec-llm-project-scope §6.1).
  */
 import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export const SPEECH_PATH = '/llm/v1/audio/speech';
 export const TRANSCRIPTION_PATH = '/llm/v1/audio/transcriptions';
@@ -64,7 +65,7 @@ function toVoiceError(err: unknown): never {
 
 export interface SpeechRequest {
   /** The project the user works in. The `/llm` edge bills it. */
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly model: string;
   readonly input: string;
   readonly voice?: string | undefined;
@@ -93,7 +94,7 @@ export async function synthesizeSpeech(request: SpeechRequest, signal?: AbortSig
 }
 
 export interface TranscriptionRequest {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly model: string;
   /** A complete audio file; the voice client sends 16-bit mono WAV. */
   readonly audio: Blob;

@@ -8,9 +8,10 @@ import { useCallback } from 'react';
 
 import { useInterruptLedger } from '@/features/chat-messages';
 import type { ChatMessage, ReattachableTurn } from '@/features/chat-messages';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface UseChatBoxInterruptLedgerParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly conversationUuid: string | undefined;
   readonly messages: readonly ChatMessage[];
   readonly setChatHistory: (update: (previous: readonly ChatMessage[]) => readonly ChatMessage[]) => void;

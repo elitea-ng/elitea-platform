@@ -24,11 +24,12 @@ import { toFormState, toggleEngine, toWriteInput, validateDimensionForm } from '
 import { useEvalDimensionMutations } from '../model/useEvalDimensions';
 import type { EvalDimension, EvalDimensionForm, EvalEngine } from '../model/types';
 import { DimensionEditorFields } from './DimensionEditorFields';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface DimensionEditorDialogProps {
   readonly open: boolean;
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /** `undefined` opens the dialog in create mode. */
   readonly dimension: EvalDimension | undefined;
   /** The caller holds dimension.create: an agent dimension may move to the project library. */

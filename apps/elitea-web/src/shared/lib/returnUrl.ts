@@ -1,3 +1,4 @@
+import type { SkillId, ToolkitId } from '@elitea/client-core/ids';
 /**
  * The "Create new" round trip from an agent or pipeline editor (issue 3480
  * for skills, issue 3684 for toolkits, MCPs and applications).
@@ -32,11 +33,11 @@ function withSearchParam(href: string, key: string, value: string | number): str
 }
 
 /** `href` (already passed through {@link safeReturnHref}) with `newSkillId` set. */
-export function withNewSkillId(href: string, skillId: string | number): string {
+export function withNewSkillId(href: string, skillId: SkillId): string {
   return withSearchParam(href, 'newSkillId', skillId);
 }
 
 /** `href` (already passed through {@link safeReturnHref}) with `newToolkitId` set — what `features/agents/ui/ToolMenu.tsx` attaches on return. */
-export function withNewToolkitId(href: string, toolkitId: string | number): string {
+export function withNewToolkitId(href: string, toolkitId: ToolkitId): string {
   return withSearchParam(href, 'newToolkitId', toolkitId);
 }

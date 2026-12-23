@@ -13,6 +13,7 @@ import { LATEST_VERSION_NAME } from '@/entities/version';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { SingleSelect } from '@/shared/ui/SingleSelect';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/[fsd]/features/agent/ui/agent-details/
@@ -41,8 +42,8 @@ interface VersionReplacementOption {
 }
 
 interface VersionReplacementParent {
-  readonly application_id: number | string;
-  readonly version_id: number | string;
+  readonly application_id: AgentId | string;
+  readonly version_id: VersionId | string;
   readonly application_name: string;
   readonly version_name: string;
 }
@@ -53,9 +54,9 @@ export interface VersionReplacementModalProps {
   readonly versionName: string;
   readonly referencingParents: readonly VersionReplacementParent[] | undefined;
   readonly replacementVersions: readonly VersionReplacementOption[] | undefined;
-  readonly onReplace: (versionId: number | string) => void;
+  readonly onReplace: (versionId: VersionId | string) => void;
   readonly isReplacing?: boolean | undefined;
-  readonly defaultVersionId?: number | string | undefined;
+  readonly defaultVersionId?: VersionId | string | undefined;
 }
 
 function formatVersionName(version: VersionReplacementOption): string {
@@ -71,7 +72,7 @@ function formatVersionName(version: VersionReplacementOption): string {
 
 function sortReplacementVersions(
   versions: readonly VersionReplacementOption[],
-  defaultVersionId: number | string | undefined,
+  defaultVersionId: VersionId | string | undefined,
 ): VersionReplacementOption[] {
   return [...versions].sort((a, b) => {
     if (a.id === defaultVersionId) return -1;
@@ -92,7 +93,7 @@ export function VersionReplacementModal({
   isReplacing = false,
   defaultVersionId,
 }: VersionReplacementModalProps): ReactNode {
-  const [selectedVersionId, setSelectedVersionId] = useState<number | string>('');
+  const [selectedVersionId, setSelectedVersionId] = useState<VersionId | string>('');
 
   const sortedVersions = useMemo(
     () => (replacementVersions ? sortReplacementVersions(replacementVersions, defaultVersionId) : []),

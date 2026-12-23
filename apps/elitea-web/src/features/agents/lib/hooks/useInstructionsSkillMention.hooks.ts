@@ -13,6 +13,7 @@ import {
 import { useInstructionsTildaCommand } from './useInstructionsTildaCommand.hooks';
 import type { CommittedMention } from './useInstructionsSlashCommand.hooks';
 import type { FileReaderInputHandle } from './useInstructionsMention.hooks';
+import { wireId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from
@@ -56,7 +57,7 @@ export interface FilteredSkillMentionItem {
 export interface UseInstructionsSkillMentionParams {
   readonly fileReaderRef: RefObject<FileReaderInputHandle | null>;
   readonly projectId: string | undefined;
-  readonly versionId: string | number | undefined;
+  readonly versionId: VersionId | undefined;
   readonly instructions: string | undefined;
   readonly highlightColor: string;
 }
@@ -89,7 +90,7 @@ export function useInstructionsSkillMention({
   const inputContentRef = useRef('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
-  const appVersionId = typeof versionId === 'string' ? Number(versionId) : versionId;
+  const appVersionId = typeof versionId === 'string' ? wireId(versionId) : versionId;
   const query = useListApplicationSkills(projectId ?? '', appVersionId ?? Number.NaN, {
     query: { enabled: projectId !== undefined && appVersionId !== undefined && !Number.isNaN(appVersionId) },
   });

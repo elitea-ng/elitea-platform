@@ -23,10 +23,11 @@ import { useAgentChatModelBinding } from '@/widgets/agent-model-settings';
 
 import { applicationDetailDisplayName } from '../lib/editApplicationMappers';
 import { AgentTestChat } from './AgentTestChat';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface EditApplicationTestPaneProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly detail: ApplicationDetail | undefined;
   readonly activeVersion: ApplicationVersionDetail | undefined;
   readonly isDirty: boolean;

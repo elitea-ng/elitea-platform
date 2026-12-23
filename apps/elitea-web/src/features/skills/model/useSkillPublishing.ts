@@ -41,6 +41,7 @@ import {
 } from '../api/skillPublishApi';
 import type { SkillCategory, SkillValidationReport } from './publishTypes';
 import { skillQueryKeys } from './useSkills';
+import { sameId, type ProjectId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 /** Where the publish dialog is in its three steps. */
 type PublishStep = 'preparation' | 'validation' | 'publishing';
@@ -81,20 +82,20 @@ function useSkillPublishPolicy(projectId: string | undefined): {
     const values = settings.data?.data as
       | {
           readonly is_skill_publish_blocked?: boolean;
-          readonly skill_publish_whitelist_project_ids?: readonly number[];
+          readonly skill_publish_whitelist_project_ids?: readonly ProjectId[];
         }
       | undefined;
     if (isAdminPublish || values?.is_skill_publish_blocked !== true) {
       return { blocked: false, isAdminPublish };
     }
     const whitelist = values.skill_publish_whitelist_project_ids ?? [];
-    return { blocked: !whitelist.includes(Number(projectId)), isAdminPublish };
+    return { blocked: !whitelist.some((id) => sameId(id, projectId)), isAdminPublish };
   }, [settings.data, projectId, isAdminPublish]);
 }
 
 export interface SkillPublishTarget {
-  readonly skillId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly skillId: SkillId | undefined;
+  readonly versionId: VersionId | undefined;
   /** Status of the version in view: only a `draft` can be published. */
   readonly versionStatus: string | undefined;
   /** Every version name on this skill, for the collision check below. */

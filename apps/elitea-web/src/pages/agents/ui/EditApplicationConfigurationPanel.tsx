@@ -34,6 +34,7 @@ import { EditApplicationToolsPanel } from './EditApplicationToolsPanel';
 import { EditApplicationTriggersPanel } from './EditApplicationTriggersPanel';
 import { MetaSectionSlot } from './meta/MetaSectionSlot';
 import { RunCapsSection } from './meta/RunCapsSection';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 const mcpTagName = 'mcp';
 
@@ -46,7 +47,7 @@ function withMcpExposure(tags: readonly Tag[], enabled: boolean): readonly Tag[]
 
 export interface EditApplicationConfigurationPanelProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly activeVersion: ApplicationVersionDetail | undefined;
   readonly editor: EditApplicationEditorBridge;
   readonly versionFields: EditApplicationVersionFieldsState;
@@ -252,7 +253,7 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
        */}
       <EditApplicationTriggersPanel
         projectId={projectId}
-        versionId={activeVersion === undefined ? undefined : Number(activeVersion.id)}
+        versionId={activeVersion === undefined ? undefined : wireId(activeVersion.id)}
         isReadOnly={isReadOnly}
       />
       {/* Issue 3137 — `meta.run_caps`, bounded by the agent's tier cap. */}

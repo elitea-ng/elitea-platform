@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { syncVariableKeys, type AgentVariable } from '../lib/syncVariableKeys';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/hooks/chat/useEditAgent.js`.
@@ -25,7 +26,7 @@ interface AgentEditingNavBlocker {
 
 export interface EditAgentParticipantSettings {
   readonly variables?: readonly AgentVariable[] | undefined;
-  readonly version_id?: string | number | undefined;
+  readonly version_id?: VersionId | undefined;
   readonly llm_settings?: unknown;
 }
 

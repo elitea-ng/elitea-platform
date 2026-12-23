@@ -2,6 +2,7 @@ import * as yup from 'yup';
 import { resolveContextBudgetMode, type ContextBudgetMode } from '@/shared/lib/contextBudget';
 
 import { DEFAULT_CONTEXT_STRATEGY, SEPARATOR, VALIDATION_LIMITS } from './context-budget/constants';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export const PROFILE_INITIAL_VALUES = {
   persona: 'generic',
@@ -186,7 +187,7 @@ export function createContextStrategyFormData(formikValues: ProfileFormValues): 
   };
 }
 
-export function parseModelValue(value: string): { modelName: string; modelProjectId: number | null } {
+export function parseModelValue(value: string): { modelName: string; modelProjectId: ProjectId | null } {
   const parts = value.split(SEPARATOR);
   return {
     modelName: parts[0] ?? '',

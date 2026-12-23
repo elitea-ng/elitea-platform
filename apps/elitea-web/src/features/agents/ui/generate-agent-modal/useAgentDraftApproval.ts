@@ -11,6 +11,7 @@ import { contextResolver } from '@/shared/lib/string';
 import { mapAssociationError } from '../../lib/associationError';
 import { applicationErrorMessage, applicationServerErrorMessage } from '../../lib/errorMessage';
 import { filterEmptyStrings, type AgentDraft, type SuggestedResource } from '../../lib/agentDraft';
+import { wireId, type AgentId, type EntityId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The network-orchestration half of the baseline's `GenerateAgentModal.jsx`
@@ -75,7 +76,7 @@ export interface UseAgentDraftApprovalResult {
 }
 
 export interface DraftSelection {
-  readonly selectedAgentIds: ReadonlySet<number | string>;
+  readonly selectedAgentIds: ReadonlySet<AgentId | string>;
   readonly selectedPipelineIds: ReadonlySet<number | string>;
 }
 
@@ -93,18 +94,18 @@ export function useAgentDraftApproval({
   const [isApproving, setIsApproving] = useState(false);
 
   const associateOne = useCallback(
-    async (versionId: number, entityId: number, candidate: SuggestedResource): Promise<void> => {
+    async (versionId: VersionId, entityId: EntityId, candidate: SuggestedResource): Promise<void> => {
       if (projectId === undefined) return;
       try {
         const detailsResponse = await queryClient.query(
-          getGetApplicationQueryOptions(projectId, Number(candidate.id)),
+          getGetApplicationQueryOptions(projectId, wireId(candidate.id)),
         );
         const details = (detailsResponse as { data: { version_details?: { id?: string | number } } }).data;
         const childVersionId = details.version_details?.id;
         if (childVersionId === undefined) return;
 
         await queryClient.query(
-          getUpdateApplicationRelationQueryOptions(projectId, Number(candidate.id), Number(childVersionId), {
+          getUpdateApplicationRelationQueryOptions(projectId, wireId(candidate.id), wireId(childVersionId), {
             application_id: entityId,
             version_id: versionId,
             has_relation: true,
@@ -159,7 +160,7 @@ export function useAgentDraftApproval({
         if (!result) throw new Error('Failed to create the agent.');
 
         const entityId = Number(result.id);
-        const versionId = result.version_details?.id !== undefined ? Number(result.version_details.id) : undefined;
+        const versionId = result.version_details?.id !== undefined ? wireId(result.version_details.id) : undefined;
 
         if (versionId !== undefined) {
           const selectedAgents = draft.suggested_agents.filter((a) => selection.selectedAgentIds.has(a.id));

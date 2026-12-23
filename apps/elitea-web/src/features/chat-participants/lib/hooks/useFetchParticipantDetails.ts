@@ -13,6 +13,7 @@ import {
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { ChatParticipantType } from '../../model/constants';
+import { wireId } from '@elitea/client-core/ids';
 
 // ---------------------------------------------------------------------------
 // UseFetchParticipantDetailsResult — return shape
@@ -100,7 +101,7 @@ async function fetchVersionDetails(
     getGetApplicationVersionDetailQueryOptions(
       projectId,
       Number(id),
-      Number(versionId),
+      wireId(versionId),
       undefined,
       { staleTime: 0 },
     ),

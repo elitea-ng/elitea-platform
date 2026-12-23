@@ -13,6 +13,7 @@ import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { DEFAULT_MAX_TOKENS, DEFAULT_STEPS_LIMIT, DEFAULT_TEMPERATURE } from '@/shared/lib/constants';
 import { isSamplingRestrictedModel } from '@/shared/lib/prompt-payload';
 import type { ChatBoxProps } from '@/widgets/chat-box';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 type ActiveConversation = NonNullable<ChatBoxProps['conversation']>['active'];
 
@@ -27,7 +28,7 @@ const EMPTY_MODEL_SETTINGS: Readonly<Record<string, unknown>> = Object.freeze({}
 
 export interface UseChatModelSettingsParams {
   readonly activeConversation: ActiveConversation;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly userId: string | undefined;
   readonly onError?: (message: string) => void;
 }
@@ -88,7 +89,7 @@ interface ResolvedCatalogModel {
 function resolveCatalogModel(
   items: readonly ConfigModel[],
   persisted: Readonly<Record<string, unknown>>,
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
 ): ResolvedCatalogModel {
   if (items.length === 0) return { resolved: undefined, retired: false };
   const configuredName = persisted['model_name'];

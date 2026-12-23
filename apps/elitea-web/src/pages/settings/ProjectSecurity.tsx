@@ -25,6 +25,7 @@ import { SecuritySignalList } from '@/pages/admin/SecuritySignalList';
 import { t } from '@/shared/i18n';
 import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The selected project's id as a number, or undefined when none is selected (nothing is read). */
 function projectNumber(raw: string | number | undefined): number | undefined {
@@ -32,7 +33,7 @@ function projectNumber(raw: string | number | undefined): number | undefined {
   return Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
-function ProjectSignals({ projectId }: { readonly projectId: number }) {
+function ProjectSignals({ projectId }: { readonly projectId: ProjectId }) {
   const [selected, setSelected] = useState<string | null>(null);
   return <SecuritySignalList projectId={projectId} selectedId={selected} onSelect={setSelected} />;
 }

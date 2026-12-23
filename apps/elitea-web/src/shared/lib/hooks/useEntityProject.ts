@@ -11,6 +11,7 @@
 import { useApplicationPermissionState } from '../applicationEditAccess';
 import { PERMISSIONS } from '../permissions';
 import { usePublicProjectScope } from './usePublicProjectId';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface EntityProject {
   /** The entity's own project as a string; undefined when the participant carries none (nothing is then read or written for it). */
@@ -25,7 +26,7 @@ export interface EntityProject {
  * `entity_meta.project_id` as a string when it is a project id (a positive integer); undefined when it is missing,
  * blank or not a number.
  */
-function ownProjectIdOf(entityProjectId: string | number | null | undefined): string | undefined {
+function ownProjectIdOf(entityProjectId: ProjectId | null | undefined): string | undefined {
   if (entityProjectId === undefined || entityProjectId === null) return undefined;
   const text = String(entityProjectId).trim();
   return /^[1-9][0-9]*$/.test(text) ? text : undefined;
@@ -39,7 +40,7 @@ function ownProjectIdOf(entityProjectId: string | number | null | undefined): st
  * always keeps it.
  */
 export function useEntityProject(
-  entityProjectId: string | number | null | undefined,
+  entityProjectId: ProjectId | null | undefined,
   conversationProjectId?: string,
 ): EntityProject {
   const { publicProjectId, settled } = usePublicProjectScope();
@@ -63,7 +64,7 @@ export function mayEditEntity(entity: EntityProject, hasEditPermission: boolean,
 
 /** The entity's project state and whether the person may change it: `application.update` in the entity's OWN project (the selected one for a new entity), and `mayEditEntity`. */
 export function useEntityEditAccess(
-  entityProjectId: string | number | null | undefined,
+  entityProjectId: ProjectId | null | undefined,
   selectedProjectId: string | undefined,
   isCreateMode: boolean,
 ): { readonly entity: EntityProject; readonly canEdit: boolean } {

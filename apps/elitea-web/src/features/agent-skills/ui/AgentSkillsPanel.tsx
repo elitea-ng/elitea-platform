@@ -16,6 +16,7 @@ import { useAgentSkills, useSkillPicker } from '../model/useAgentSkills';
 import { useReturnedSkill, type ReturnedSkillProblem } from '../model/useReturnedSkill';
 import { AttachedSkillList } from './AttachedSkillList';
 import { SkillPickerMenu } from './SkillPickerMenu';
+import { wireId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The agent editor's SKILLS section.
@@ -51,13 +52,13 @@ export interface AgentSkillsPanelProps {
   /** "Create new" in the picker: the caller owns navigation. Absent, the item is not offered. */
   readonly onCreateNew?: (() => void) | undefined;
   /** Opens a skill in a new tab: the caller owns URL building (router basepath). Absent, no icon. */
-  readonly onOpenSkill?: ((skillId: number) => void) | undefined;
+  readonly onOpenSkill?: ((skillId: SkillId) => void) | undefined;
   /**
    * The skill New Skill created from "Create new" and came back with
    * (`?newSkillId=`, issue 3480). The panel attaches it once the version is
    * loaded, then calls `onReturnedSkillHandled` so the page can drop the param.
    */
-  readonly returnedSkillId?: number | undefined;
+  readonly returnedSkillId?: SkillId | undefined;
   readonly onReturnedSkillHandled?: (() => void) | undefined;
   readonly sx?: SxProps<Theme>;
 }
@@ -132,7 +133,7 @@ function AddSkillButton({
 }
 
 /** Split out of `AgentSkillsPanel` for its complexity budget. */
-function canAttachSkill(disabled: boolean, versionId: number | undefined, isFull: boolean): boolean {
+function canAttachSkill(disabled: boolean, versionId: VersionId | undefined, isFull: boolean): boolean {
   return !disabled && versionId !== undefined && !isFull;
 }
 
@@ -150,7 +151,7 @@ export function AgentSkillsPanel({
   const [query, setQuery] = useState('');
   // An unparseable id is treated as no id at all: the section then says the
   // agent must be saved first, rather than issuing a request for version NaN.
-  const numericVersionId = appVersionId === undefined ? undefined : Number(appVersionId);
+  const numericVersionId = appVersionId === undefined ? undefined : wireId(appVersionId);
   const versionId = numericVersionId !== undefined && Number.isFinite(numericVersionId) ? numericVersionId : undefined;
   const skills = useAgentSkills(projectId, versionId);
   const picker = useSkillPicker(projectId, query, anchorEl !== null);
@@ -190,12 +191,12 @@ export function AgentSkillsPanel({
                     skills={skills.attached}
                     readOnly={disabled}
                     isDetaching={skills.isChanging}
-                    onDetach={(skillId) => skills.detach.mutate(skillId)}
+                    onDetach={(skillId) => skills.detach.mutate(wireId(skillId))}
                     onOpenSkill={onOpenSkill}
                     projectId={projectId}
                     onSwitchVersion={(skill, toVersionId) =>
                       skills.switchVersion.mutate({
-                        skillId: Number(skill.id),
+                        skillId: wireId(skill.id),
                         fromVersionId: skill.version_id,
                         toVersionId,
                       })

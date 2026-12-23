@@ -24,6 +24,7 @@ import type {
   ReleaseGate,
 } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * Agent lifecycle governance (ADR-0040 decisions 1 and 3, #1497): the
@@ -35,50 +36,50 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 const KEY = ['agent-lifecycle', 'governance'] as const;
 
-function registryKey(projectId: string | undefined, applicationId: number | undefined) {
+function registryKey(projectId: string | undefined, applicationId: AgentId | undefined) {
   return [...KEY, 'registry', projectId, applicationId] as const;
 }
 
-function changeRequestsKey(projectId: string | undefined, applicationId: number | undefined) {
+function changeRequestsKey(projectId: string | undefined, applicationId: AgentId | undefined) {
   return [...KEY, 'change-requests', projectId, applicationId] as const;
 }
 
-const ready = (projectId: string | undefined, applicationId: number | undefined): boolean =>
+const ready = (projectId: string | undefined, applicationId: AgentId | undefined): boolean =>
   projectId !== undefined && projectId !== '' && applicationId !== undefined && Number.isFinite(applicationId);
 
 /** The agent's registry record: owners, tier, certification. */
-export function useAgentRegistry(projectId: string | undefined, applicationId: number | undefined, enabled = true) {
+export function useAgentRegistry(projectId: string | undefined, applicationId: AgentId | undefined, enabled = true) {
   return useQuery({
     queryKey: registryKey(projectId, applicationId),
     enabled: enabled && ready(projectId, applicationId),
     queryFn: async () =>
-      unwrapBody(await getAgentRegistry(projectId ?? '', applicationId ?? 0)) as AgentRegistryRecord,
+      unwrapBody(await getAgentRegistry(projectId ?? '', wireId(applicationId ?? 0))) as AgentRegistryRecord,
   });
 }
 
-export function useUpdateAgentRegistry(projectId: string | undefined, applicationId: number | undefined) {
+export function useUpdateAgentRegistry(projectId: string | undefined, applicationId: AgentId | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (update: AgentRegistryUpdate) =>
-      unwrapBody(await updateAgentRegistry(projectId ?? '', applicationId ?? 0, update)) as AgentRegistryRecord,
+      unwrapBody(await updateAgentRegistry(projectId ?? '', wireId(applicationId ?? 0), update)) as AgentRegistryRecord,
     onSuccess: (record) => queryClient.setQueryData(registryKey(projectId, applicationId), record),
   });
 }
 
 /** Every change request of the agent, newest first. */
-export function useChangeRequests(projectId: string | undefined, applicationId: number | undefined, enabled = true) {
+export function useChangeRequests(projectId: string | undefined, applicationId: AgentId | undefined, enabled = true) {
   return useQuery({
     queryKey: changeRequestsKey(projectId, applicationId),
     enabled: enabled && ready(projectId, applicationId),
     queryFn: async () =>
-      unwrapBody(await listAgentChangeRequests(projectId ?? '', applicationId ?? 0)) as AgentChangeRequestList,
+      unwrapBody(await listAgentChangeRequests(projectId ?? '', wireId(applicationId ?? 0))) as AgentChangeRequestList,
   });
 }
 
 /** One change request; the single read is the one that carries the gate state. */
 export function useChangeRequest(
   projectId: string | undefined,
-  applicationId: number | undefined,
+  applicationId: AgentId | undefined,
   changeRequestId: number | undefined,
 ) {
   return useQuery({
@@ -86,7 +87,7 @@ export function useChangeRequest(
     enabled: ready(projectId, applicationId) && changeRequestId !== undefined,
     queryFn: async () =>
       unwrapBody(
-        await getAgentChangeRequest(projectId ?? '', applicationId ?? 0, changeRequestId ?? 0),
+        await getAgentChangeRequest(projectId ?? '', wireId(applicationId ?? 0), changeRequestId ?? 0),
       ) as AgentChangeRequest,
   });
 }
@@ -94,14 +95,14 @@ export function useChangeRequest(
 /** The release gate in full: per-suite outcomes and the regressed cases. */
 export function useReleaseGate(
   projectId: string | undefined,
-  applicationId: number | undefined,
+  applicationId: AgentId | undefined,
   gateId: number | null | undefined,
 ) {
   return useQuery({
     queryKey: [...KEY, 'gate', projectId, applicationId, gateId],
     enabled: ready(projectId, applicationId) && typeof gateId === 'number',
     queryFn: async () =>
-      unwrapBody(await getReleaseGate(projectId ?? '', applicationId ?? 0, gateId ?? 0)) as ReleaseGate,
+      unwrapBody(await getReleaseGate(projectId ?? '', wireId(applicationId ?? 0), gateId ?? 0)) as ReleaseGate,
   });
 }
 
@@ -110,22 +111,22 @@ export function useReleaseGate(
  * the server keeps a draft state between them; the request dialog has no use
  * for a draft, so a refused submit withdraws it.
  */
-export function useRequestChange(projectId: string | undefined, applicationId: number | undefined) {
+export function useRequestChange(projectId: string | undefined, applicationId: AgentId | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (body: AgentChangeRequestCreate): Promise<AgentChangeRequest> => {
       const created = unwrapBody(
-        await createAgentChangeRequest(projectId ?? '', applicationId ?? 0, body),
+        await createAgentChangeRequest(projectId ?? '', wireId(applicationId ?? 0), body),
       ) as AgentChangeRequest;
       try {
         return unwrapBody(
-          await submitAgentChangeRequest(projectId ?? '', applicationId ?? 0, created.id),
+          await submitAgentChangeRequest(projectId ?? '', wireId(applicationId ?? 0), created.id),
         ) as AgentChangeRequest;
       } catch (error) {
         // An agent holds one open request. A draft left by a refused submit
         // would make every retry from the dialog answer
         // change_request_open, so withdraw it before reporting the refusal.
-        await withdrawAgentChangeRequest(projectId ?? '', applicationId ?? 0, created.id, {
+        await withdrawAgentChangeRequest(projectId ?? '', wireId(applicationId ?? 0), created.id, {
           reason: 'Submit refused',
         }).catch(() => undefined);
         throw error;
@@ -150,34 +151,34 @@ export interface ChangeRequestActionOutcome {
 
 async function runAction(
   projectId: string,
-  applicationId: number,
+  applicationId: AgentId,
   action: ChangeRequestAction,
 ): Promise<ChangeRequestActionOutcome> {
   const reason = 'reason' in action && action.reason !== '' ? { reason: action.reason } : {};
   switch (action.kind) {
     case 'submit':
-      return { changeRequest: unwrapBody(await submitAgentChangeRequest(projectId, applicationId, action.id)) as AgentChangeRequest };
+      return { changeRequest: unwrapBody(await submitAgentChangeRequest(projectId, wireId(applicationId), action.id)) as AgentChangeRequest };
     case 'approve': {
       const outcome = unwrapBody(
-        await approveAgentChangeRequest(projectId, applicationId, action.id, action.note === '' ? {} : { note: action.note }),
+        await approveAgentChangeRequest(projectId, wireId(applicationId), action.id, action.note === '' ? {} : { note: action.note }),
       ) as AgentChangeApprovalOutcome;
       return { changeRequest: outcome.change_request, ...(outcome.published ? { published: outcome.published } : {}) };
     }
     case 'reject':
-      return { changeRequest: unwrapBody(await rejectAgentChangeRequest(projectId, applicationId, action.id, reason)) as AgentChangeRequest };
+      return { changeRequest: unwrapBody(await rejectAgentChangeRequest(projectId, wireId(applicationId), action.id, reason)) as AgentChangeRequest };
     case 'withdraw':
-      return { changeRequest: unwrapBody(await withdrawAgentChangeRequest(projectId, applicationId, action.id, reason)) as AgentChangeRequest };
+      return { changeRequest: unwrapBody(await withdrawAgentChangeRequest(projectId, wireId(applicationId), action.id, reason)) as AgentChangeRequest };
     case 'override':
       return {
         changeRequest: unwrapBody(
-          await overrideAgentChangeRequestGate(projectId, applicationId, action.id, { reason: action.reason }),
+          await overrideAgentChangeRequestGate(projectId, wireId(applicationId), action.id, { reason: action.reason }),
         ) as AgentChangeRequest,
       };
   }
 }
 
 /** Approve, reject, withdraw or override the gate of one change request. */
-export function useChangeRequestAction(projectId: string | undefined, applicationId: number | undefined) {
+export function useChangeRequestAction(projectId: string | undefined, applicationId: AgentId | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (action: ChangeRequestAction) => runAction(projectId ?? '', applicationId ?? 0, action),
@@ -186,7 +187,7 @@ export function useChangeRequestAction(projectId: string | undefined, applicatio
       void queryClient.invalidateQueries({ queryKey: registryKey(projectId, applicationId) });
       // The final approval publishes: the editor's version list shows the status.
       if (outcome.published !== undefined && projectId !== undefined && applicationId !== undefined) {
-        void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
+        void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
       }
     },
   });

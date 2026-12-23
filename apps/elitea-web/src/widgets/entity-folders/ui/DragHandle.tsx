@@ -11,9 +11,10 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { t } from '@/shared/i18n';
 
 import { entityDragId, useEntityFolderDnd } from '../lib/entityDnd';
+import type { EntityId } from '@elitea/client-core/ids';
 
 interface DragHandleProps {
-  readonly entityId: number;
+  readonly entityId: EntityId;
   /** The row's entity name: the handle's accessible name, the overlay and what a screen reader says. */
   readonly entityName: string;
 }
@@ -46,7 +47,7 @@ export function DragHandle({ entityId, entityName }: DragHandleProps): ReactNode
   );
 }
 
-type HandleProps = DragHandleProps & { readonly register: (entityId: number, name: string) => void };
+type HandleProps = DragHandleProps & { readonly register: (entityId: EntityId, name: string) => void };
 
 function SortableHandle({ entityId, entityName, register }: HandleProps): ReactNode {
   const { attributes, listeners, setNodeRef, isDragging, isOver } = useSortable({ id: entityDragId(entityId) });

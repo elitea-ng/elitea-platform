@@ -35,9 +35,9 @@ import type { ChatMessage } from '@/features/chat-messages';
 import { refreshParticipantFields, resolveSeededChatHistory } from './useChatBoxData.seed';
 import { restoreQueuedAuthorizations } from './useChatBoxHandlers.authorization';
 import { pendingCards, restoreQueuedHitlDecisions } from './useChatBoxHandlers.hitlCards';
-import { useListModelsQuery } from '@/shared/api/configurationsApi';
-import type { ConfigModel } from '@/shared/api/configurationsApi';
+import { useListModelsQuery, type ConfigModel } from '@/shared/api/configurationsApi';
 import { useSocketClient } from '@/shared/api/socket/client';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `UseChatStreamingResult`/`StreamingChatHistoryItem` aren't re-exported from
@@ -80,7 +80,7 @@ export interface ChatBoxMessageList {
  * hook result is referentially stable across renders for the same identity.
  */
 export interface UseChatBoxDataParams {
-  readonly conversationId: string | number | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly conversationUuid: string | undefined;
   /** The transcript on screen (`useScreenConversationKey`): the seed's identity, so a conversation still loading is not a new chat (issue 3556). */
   readonly screenKey?: string | undefined;
@@ -90,7 +90,7 @@ export interface UseChatBoxDataParams {
   readonly messageGroups: MessageGroupWire[] | undefined;
   /** The active agent / pipeline / toolkit participant (may be null for model-only chat). */
   readonly activeParticipant: unknown;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly userId: string | undefined;
   readonly userName: string | undefined;
   readonly userAvatar: string | undefined;

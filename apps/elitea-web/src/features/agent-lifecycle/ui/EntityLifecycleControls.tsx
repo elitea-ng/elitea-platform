@@ -21,6 +21,7 @@ import { PublishVersionDialog } from './PublishVersionDialog';
 import { ReleaseHistoryDialog } from './ReleaseHistoryDialog';
 import { RequestPublishDialog } from './RequestPublishDialog';
 import { UnpublishVersionDialog } from './UnpublishVersionDialog';
+import { wireId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The lifecycle controls, mounted on BOTH editors.
@@ -99,7 +100,7 @@ export function EntityLifecycleControls({
   const publishPolicy = useAgentPublishPolicy(projectId);
 
   const share = useCallback(
-    (versionId: number | undefined) => {
+    (versionId: VersionId | undefined) => {
       if (entityId === undefined) return;
       const link = buildEntityShareLink({
         origin: window.location.origin,
@@ -258,7 +259,7 @@ export function EntityLifecycleControls({
         onFork={(targetProjectId) => {
           if (entityId === undefined) return;
           lifecycle.fork.mutate(
-            { entityId: Number(entityId), targetProjectId, versionId },
+            { entityId: wireId(entityId), targetProjectId, versionId },
             {
               onSuccess: (outcome) => {
                 setForkOpen(false);

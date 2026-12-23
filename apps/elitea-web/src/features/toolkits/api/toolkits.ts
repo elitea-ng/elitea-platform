@@ -115,6 +115,7 @@ import {
 } from '@/shared/api/generated/toolkits/toolkits';
 import type { ToolkitInstance } from '@/shared/api/generated/model';
 import { unwrapListPage } from '@/shared/api/unwrap';
+import { wireId } from '@elitea/client-core/ids';
 
 /* ── real: toolkit-type settings-schema catalogue ─────────────────────────── */
 
@@ -252,7 +253,7 @@ export function useToolkitDelete(): UseToolkitDeleteResult {
   const queryClient = useQueryClient();
   const deleteToolkit = useCallback(
     async ({ projectId, toolkitId }: { readonly projectId: string; readonly toolkitId: string }): Promise<void> => {
-      const options = getDeleteApplicationToolQueryOptions(projectId, Number(toolkitId));
+      const options = getDeleteApplicationToolQueryOptions(projectId, wireId(toolkitId));
       await queryClient.query(options);
     },
     [queryClient],
@@ -346,7 +347,7 @@ export function useToolkitCreate(): UseToolkitCreateMutation {
  */
 export function useToolkitEdit(): UseToolkitEditMutation {
   return useCallback(async ({ projectId, toolId, type, name, description, settings, meta }) => {
-    const response = await updateToolkit(projectId, Number(toolId), {
+    const response = await updateToolkit(projectId, wireId(toolId), {
       type,
       ...(name === undefined ? {} : { name }),
       ...(description === undefined ? {} : { description }),

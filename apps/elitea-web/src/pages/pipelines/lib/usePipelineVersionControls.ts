@@ -18,10 +18,11 @@ import type {
 import { carryPipelineGraphToVersion } from './carryPipelineGraphToVersion';
 import { toNewPipelineVersionBody, toVersionOptions, type EditPipelineVersionOption } from './editPipelineMappers';
 import type { EditPipelineVersionFields } from './useEditPipelineVersionFields';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 export interface PipelineVersionControlsArgs {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly tab: string | undefined;
   readonly versions: readonly ApplicationVersionSummary[];
   readonly activeVersion: ApplicationVersionDetail | undefined;
@@ -76,7 +77,7 @@ export interface PipelineVersionControlsState {
   /** The pipeline id in the string form `SaveNewVersionButton` takes. `''` only while `showVersionControls` is `false`. */
   readonly applicationIdText: string;
   readonly versionOptions: readonly EditPipelineVersionOption[];
-  readonly activeVersionId: number | undefined;
+  readonly activeVersionId: VersionId | undefined;
   readonly versionBody: Omit<VersionWriteRequest, 'name'>;
   readonly canSaveNewVersion: boolean;
   /**
@@ -179,7 +180,7 @@ export function usePipelineVersionControls(args: PipelineVersionControlsArgs): P
   }, [activeVersion, watchedStarters, versionFields]);
 
   const goToVersion = useCallback(
-    (versionId: number) => {
+    (versionId: VersionId) => {
       if (applicationId === undefined) return;
       void navigate({
         to: '/pipelines/$tab/$agentId/$version',
@@ -191,7 +192,7 @@ export function usePipelineVersionControls(args: PipelineVersionControlsArgs): P
 
   const invalidateDetail = useCallback(() => {
     if (projectId === undefined || applicationId === undefined) return;
-    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
+    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
   }, [queryClient, projectId, applicationId]);
 
   const finishNewVersion = useCallback(
@@ -330,7 +331,7 @@ export function usePipelineVersionControls(args: PipelineVersionControlsArgs): P
     showVersionControls: !isFetching && applicationId !== undefined,
     applicationIdText: applicationId === undefined ? '' : String(applicationId),
     versionOptions,
-    activeVersionId: activeVersion === undefined ? undefined : Number(activeVersion.id),
+    activeVersionId: activeVersion === undefined ? undefined : wireId(activeVersion.id),
     versionBody,
     canSaveNewVersion: !isReadOnly && activeVersion !== undefined,
     isSaveNewVersionBlocked: !isGraphAdmissible,

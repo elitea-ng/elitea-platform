@@ -36,6 +36,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonHeaders, type AdminReason } from '../adminDangerousAction';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const MODELS_URL = '/admin/gateway/platform_models';
 
@@ -123,7 +124,7 @@ export interface PlatformModel {
 export interface PlatformModelList {
   readonly items: readonly PlatformModel[];
   readonly total: number;
-  readonly public_project_id: number;
+  readonly public_project_id: ProjectId;
   /** The model types this deployment dispatches. */
   readonly model_types: readonly string[];
   /** The platform credentials a model may name. */

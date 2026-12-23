@@ -30,9 +30,10 @@ import { SingleSelect } from '@/shared/ui/SingleSelect';
 
 import { SchemaField } from '@/features/credentials';
 import type { ConfigSchemaNode, ConfigSchemaSubsection } from '@/features/credentials';
+import { wireId } from '@elitea/client-core/ids';
 
 function numericProjectId(projectId: string): number | undefined {
-  const id = Number(projectId);
+  const id = wireId(projectId);
   return Number.isInteger(id) && id > 0 ? id : undefined;
 }
 

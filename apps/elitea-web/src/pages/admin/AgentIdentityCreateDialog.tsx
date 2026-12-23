@@ -31,6 +31,7 @@ import {
   type AgentIdentityBindingCreate,
   type ExternalAgentIdentity,
 } from './api/adminAgentGovernanceApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface IdentityForm {
   readonly project: string;
@@ -95,7 +96,7 @@ function Field({ value, label, testId, helper, numeric = false, onChange }: Fiel
 
 export interface AgentIdentityCreateDialogProps {
   /** The project the list is narrowed to, as the form's start value. */
-  readonly projectId: number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly busy: boolean;
   readonly error: Error | null;
   readonly onClose: () => void;

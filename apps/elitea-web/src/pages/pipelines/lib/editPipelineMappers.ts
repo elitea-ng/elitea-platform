@@ -11,6 +11,7 @@ import type {
 } from '@/shared/api/generated/model';
 
 import type { EditPipelineVersionFields } from './useEditPipelineVersionFields';
+import { wireId } from '@elitea/client-core/ids';
 
 /**
  * Pure mapping helpers for `EditPipeline.tsx`, split into their own file
@@ -308,7 +309,7 @@ export interface EditPipelineVersionOption {
  */
 export function toVersionOptions(versions: readonly ApplicationVersionSummary[]): EditPipelineVersionOption[] {
   return versions.map((version) => ({
-    id: Number(version.id),
+    id: wireId(version.id),
     name: version.name,
     created_at: version.created_at,
     status: version.status,

@@ -33,6 +33,7 @@ import { useMemo } from 'react';
 import { useSectionPathname } from '@/shared/lib/chatAddress';
 
 import type { TSupportAssistantContext } from '../vendor/lib/types';
+import { wireId, wireIdOrNone, type EntityId } from '@elitea/client-core/ids';
 
 /** The project the shell has selected, passed in rather than read here — see below. */
 export interface AssistantContextProject {
@@ -76,11 +77,11 @@ export function deriveAssistantPageContext(pathname: string): {
   const [kind] = segments;
   const entityType = kind !== undefined ? ENTITY_TYPE_BY_SEGMENT[kind] : undefined;
 
-  let entityId: number | undefined;
+  let entityId: EntityId | undefined;
   for (let index = segments.length - 1; index >= 1; index -= 1) {
     const segment = segments[index];
-    if (segment !== undefined && /^\d+$/.test(segment)) {
-      entityId = Number(segment);
+    if (segment !== undefined && ENTITY_SEGMENT.test(segment)) {
+      entityId = segment;
       break;
     }
   }
@@ -91,9 +92,12 @@ export function deriveAssistantPageContext(pathname: string): {
     // holding `undefined`, so that `JSON.stringify` omits it and the agent sees
     // "not on an entity page" rather than `"current_entity_type": null`.
     ...(entityType !== undefined ? { current_entity_type: entityType } : {}),
-    ...(entityId !== undefined ? { current_entity_id: entityId } : {}),
+    ...(entityId !== undefined ? { current_entity_id: wireId(entityId) } : {}),
   };
 }
+
+/** A route segment that names an object: today's number, or a GUID. */
+const ENTITY_SEGMENT = /^(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /** Build the context payload for the current route and project. */
 export function useAssistantContext(project?: AssistantContextProject): TSupportAssistantContext {
@@ -102,10 +106,10 @@ export function useAssistantContext(project?: AssistantContextProject): TSupport
   const projectName = project?.name;
 
   return useMemo(() => {
-    const numericProjectId = projectId === undefined ? undefined : Number(projectId);
+    const numericProjectId = wireIdOrNone(projectId);
     return {
       ...deriveAssistantPageContext(pathname),
-      ...(numericProjectId !== undefined && Number.isFinite(numericProjectId)
+      ...(numericProjectId !== undefined
         ? { project_id: numericProjectId }
         : {}),
       ...(projectName !== undefined && projectName !== '' ? { project_name: projectName } : {}),

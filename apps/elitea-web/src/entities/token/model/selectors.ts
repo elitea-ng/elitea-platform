@@ -1,4 +1,5 @@
 import type { PersonalAccessToken } from './types';
+import { wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 const DAY_IN_MILLISECONDS = 24 * 3600 * 1000;
 
@@ -83,9 +84,7 @@ export function tokenProjectKey(token: PersonalAccessToken): string | null {
  * see that file's note on the §3.3 budget.
  */
 export function bindableProjectId(selectedProjectId: string): number | undefined {
-  if (!/^\d+$/.test(selectedProjectId)) return undefined;
-  const id = Number(selectedProjectId);
-  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  return wireIdOrNone(selectedProjectId);
 }
 
 /**
@@ -153,7 +152,7 @@ type TokenMintRefusalCode = (typeof TOKEN_MINT_REFUSAL_CODES)[number];
 export interface TokenMintRefusal {
   readonly code: TokenMintRefusalCode;
   /** The caller's own project binding, on `token_mint_wider_than_caller` only. */
-  readonly projectId: number | null;
+  readonly projectId: ProjectId | null;
 }
 
 /** Pull a credential-kind refusal out of a rejected create-token call. */

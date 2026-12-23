@@ -28,11 +28,12 @@ import type { ApplicationCreatedResponse } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface CreateAgentDialogProps {
   readonly open: boolean;
   readonly onClose: () => void;
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   /** The thread runs on this computer, in a folder the agent can write to. */
   readonly localFolder: boolean;
   /** A message can go out now (an agent is picked and no turn is running). */

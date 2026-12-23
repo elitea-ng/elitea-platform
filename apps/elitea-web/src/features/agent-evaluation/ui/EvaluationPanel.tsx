@@ -30,6 +30,7 @@ import { RequestPublishSlot, type RenderRequestPublish } from '../model/requestP
 import { EvaluationDatasetsView } from './EvaluationDatasetsView';
 import { EvaluationLibraryView } from './EvaluationLibraryView';
 import { EvaluationRunsView, type EvaluationRunsViewProps } from './EvaluationRunsView';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 const EVALUATION_VIEWS = {
   library: 'library',
@@ -42,9 +43,9 @@ const stripSx: SxProps<Theme> = { marginBottom: '0.75rem' };
 
 export interface EvaluationPanelProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /** The version a run scores and Build with AI reads. `undefined` disables the start control with a stated reason. */
-  readonly applicationVersionId: number | undefined;
+  readonly applicationVersionId: VersionId | undefined;
   /** Renders the change-request dialog for a draft Enhance with AI created; see `requestPublishSlot`. */
   readonly renderRequestPublish?: RenderRequestPublish;
   /** Open on Runs: the way back from the Analytics page of a run. */

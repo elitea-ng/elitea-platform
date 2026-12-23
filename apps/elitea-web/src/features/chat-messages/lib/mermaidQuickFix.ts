@@ -1,3 +1,4 @@
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 /**
  * lib/mermaidQuickFix.ts — the pure half of the canvas mermaid quick-fix
  * (Canvas slice 2b). Ported from `apps/elitea-ui/src/components/
@@ -12,7 +13,7 @@
 /** The model the quick-fix call should run on, and why it was picked. */
 export interface MermaidQuickFixModelInfo {
   readonly modelName: string;
-  readonly modelProjectId: number;
+  readonly modelProjectId: ProjectId;
   readonly tooltip: string;
   /** True when the low-tier default was absent and something else was substituted. */
   readonly isFallback: boolean;
@@ -21,20 +22,20 @@ export interface MermaidQuickFixModelInfo {
 /** The subset of `GET /configurations/models/{projectId}` this reads. */
 export interface MermaidQuickFixModelsWire {
   readonly low_tier_default_model_name?: string | undefined;
-  readonly low_tier_default_model_project_id?: string | number | undefined;
+  readonly low_tier_default_model_project_id?: ProjectId | undefined;
   readonly default_model_name?: string | undefined;
-  readonly default_model_project_id?: string | number | undefined;
-  readonly items?: readonly { readonly name?: string; readonly project_id?: string | number }[] | undefined;
+  readonly default_model_project_id?: ProjectId | undefined;
+  readonly items?: readonly { readonly name?: string; readonly project_id?: ProjectId }[] | undefined;
 }
 
 function toModelInfo(
   name: string | undefined,
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
   label: string,
   isFallback: boolean,
 ): MermaidQuickFixModelInfo | null {
   if (name === undefined || name === '' || projectId === undefined || projectId === '') return null;
-  const numericProjectId = Number(projectId);
+  const numericProjectId = wireId(projectId);
   if (!Number.isFinite(numericProjectId)) return null;
   return { modelName: String(name), modelProjectId: numericProjectId, tooltip: `Quick Fix: ${name} (${label})`, isFallback };
 }

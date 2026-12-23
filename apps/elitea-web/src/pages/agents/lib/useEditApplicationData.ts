@@ -5,6 +5,7 @@ import type {
   ApplicationVersionDetail,
   ApplicationVersionSummary,
 } from '@/shared/api/generated/model';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /** Stable empty array — `detail?.versions ?? []` would otherwise create a fresh array reference every render (`react-hooks/exhaustive-deps`: a `useMemo` depending on it would never actually memoize). */
 const EMPTY_VERSIONS: readonly ApplicationVersionSummary[] = [];
@@ -50,8 +51,8 @@ function needsExplicitVersionFetch(
 function isVersionQueryEnabled(
   needsExplicit: boolean,
   projectId: string | undefined,
-  applicationId: number | undefined,
-  explicitVersionId: number,
+  applicationId: AgentId | undefined,
+  explicitVersionId: VersionId,
 ): boolean {
   if (!needsExplicit) return false;
   if (projectId === undefined || applicationId === undefined) return false;
@@ -65,14 +66,14 @@ function combineQueryFlag(primary: boolean, needsExplicit: boolean, secondary: b
 }
 
 /** Split out purely to keep `useEditApplicationData`'s own branch count under the oxlint complexity budget. */
-function isDetailQueryEnabled(projectId: string | undefined, applicationId: number | undefined): boolean {
+function isDetailQueryEnabled(projectId: string | undefined, applicationId: AgentId | undefined): boolean {
   return projectId !== undefined && applicationId !== undefined;
 }
 
 /** Split out purely to keep `useEditApplicationData`'s own branch count under the oxlint complexity budget. */
 function resolveExplicitVersionId(needsExplicit: boolean, requestedVersionId: string | undefined): number {
   if (!needsExplicit || requestedVersionId === undefined) return 0;
-  return Number(requestedVersionId);
+  return wireId(requestedVersionId);
 }
 
 /** Split out purely to keep `useEditApplicationData`'s own branch count under the oxlint complexity budget. */
@@ -95,10 +96,10 @@ function pickActiveVersion(
  */
 export function useEditApplicationData(
   projectId: string | undefined,
-  applicationId: number | undefined,
+  applicationId: AgentId | undefined,
   requestedVersionId: string | undefined,
 ): EditApplicationData {
-  const detailQuery = useGetApplication(projectId ?? '', applicationId ?? 0, {
+  const detailQuery = useGetApplication(projectId ?? '', wireId(applicationId ?? 0), {
     query: { enabled: isDetailQueryEnabled(projectId, applicationId) },
   });
   // `.data.data`'s declared type includes the error-envelope variant — never
@@ -109,7 +110,7 @@ export function useEditApplicationData(
 
   const needsExplicit = needsExplicitVersionFetch(requestedVersionId, defaultVersion?.id);
   const explicitVersionId = resolveExplicitVersionId(needsExplicit, requestedVersionId);
-  const versionQuery = useGetApplicationVersionDetail(projectId ?? '', applicationId ?? 0, explicitVersionId, {
+  const versionQuery = useGetApplicationVersionDetail(projectId ?? '', wireId(applicationId ?? 0), explicitVersionId, {
     query: { enabled: isVersionQueryEnabled(needsExplicit, projectId, applicationId, explicitVersionId) },
   });
   const explicitVersion = versionQuery.data?.data as ApplicationVersionDetail | undefined;

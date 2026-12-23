@@ -36,11 +36,12 @@ import { t } from '@/shared/i18n';
 
 import { startIndexExecution } from '../indexes/api/indexesApi';
 import { isBoundedIndexExecutionTaskId, parseIndexStartConflictTaskId } from '../indexes/lib/helpers/indexExecution.helpers';
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 
 export interface TestToolkitToolParams {
   readonly requestId?: string;
-  readonly projectId: string | number | undefined;
-  readonly toolkitId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly toolkitId: ToolkitId | undefined;
   readonly toolName: string;
   readonly authorizationReference?: string;
   readonly llmModel?: string;
