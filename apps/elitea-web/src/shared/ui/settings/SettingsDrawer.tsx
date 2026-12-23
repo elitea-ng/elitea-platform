@@ -4,6 +4,7 @@ import { useLocation } from '@tanstack/react-router';
 
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
+import MonitorHeartOutlinedIcon from '@mui/icons-material/MonitorHeartOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 
 import Box from '@mui/material/Box';
@@ -111,6 +112,8 @@ const ICON_COMPONENTS: Record<string, React.ComponentType> = {
   'agent-workforce': GroupsOutlinedIcon,
   // ADR-0058 E5.11 (issue 2413): the project's security signals.
   security: ShieldOutlinedIcon,
+  // ADR-0040 Amendment 1 (issue 4129): the watched agents and their scores.
+  monitoring: MonitorHeartOutlinedIcon,
   logout: LogoutIcon,
 };
 

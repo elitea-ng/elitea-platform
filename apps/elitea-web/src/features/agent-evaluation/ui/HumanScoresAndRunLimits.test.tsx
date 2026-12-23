@@ -257,6 +257,8 @@ describe('run limits', () => {
         token_limit_per_run: 50000,
         cost_limit_per_run: null,
         on_run_limit: 'report',
+        dimension_overrides: {},
+        excluded_case_ids: [],
       }),
     );
   });

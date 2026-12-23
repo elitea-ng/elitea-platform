@@ -50,6 +50,8 @@ export interface DelegationReviewDialogProps {
   readonly omittedReason?: string | undefined;
   /** A line above the list, for a state the list does not say (awaiting a change request, needs re-approval). */
   readonly notice?: string | undefined;
+  /** Why the primary action is off although the caller may approve (a second approver is required): shown, never hidden. */
+  readonly blockedReason?: string | undefined;
   readonly busy?: boolean | undefined;
   readonly error?: string | undefined;
   readonly onCancel: () => void;
@@ -236,6 +238,12 @@ function ReviewContent({ props, selection }: { readonly props: DelegationReviewD
           ? t('agents.delegation.introGoverned', 'When this agent is used as a tool, it can use the following even if the agent using it does not hold them. A different approver decides this, from their own access.')
           : t('agents.delegation.intro', 'When this agent is used as a tool, it can use the following even if the agent using it does not hold them. You approve only what you can access yourself.')}
       </Typography>
+      {props.blockedReason === undefined ? null : (
+        <BannerMessage
+          message={props.blockedReason}
+          variant="warning"
+        />
+      )}
       {canApproveNothing && attachOnlyLabel !== undefined ? (
         <BannerMessage
           message={t('agents.delegation.cannotApprove', 'You cannot approve any of this. The agent is attached anyway, and the delegation stays pending until someone with access approves it.')}
@@ -294,7 +302,7 @@ export function DelegationReviewDialog(props: DelegationReviewDialogProps): Reac
         ...(primaryLabel === undefined ? {} : { confirmText: primaryLabel }),
         cancelText: primaryLabel === undefined ? t('agents.delegation.close', 'Close') : t('agents.delegation.cancel', 'Cancel'),
         confirming: busy,
-        confirmDisabled: selection.confirmDisabled,
+        confirmDisabled: selection.confirmDisabled || props.blockedReason !== undefined,
       }}
       content={
         <ReviewContent

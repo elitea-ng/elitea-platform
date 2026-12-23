@@ -59,6 +59,7 @@ import type {
   AdministrationRoleHistory,
   AdministrationRoleHolders,
   AdministratorRoleSuggestion,
+  AgentDefinitionDigest,
   AgentIdentityBinding,
   AgentIdentityBindingListResponse,
   AgentRegistryList,
@@ -90,6 +91,12 @@ import type {
   ConnectorRequestList,
   CredentialConsentResult,
   CredentialConsentStart,
+  CredentialGovernanceChange,
+  CredentialGovernanceChangeList,
+  CredentialGovernancePreflight,
+  CredentialGovernanceProposed,
+  CredentialGovernanceState,
+  CredentialGovernanceWouldDenyList,
   CredentialInventoryList,
   CredentialProbeResult,
   CredentialReference,
@@ -4612,6 +4619,417 @@ export const getRepinAgentIdentityBindingResponseMock =
     created_at: "2026-10-26T12:00:00Z",
     updated_at: "2026-10-28T09:30:00Z",
   });
+
+export const getGetCredentialGovernanceResponseMock = (
+  overrideResponse: Partial<Extract<CredentialGovernanceState, object>> = {},
+): CredentialGovernanceState => ({
+  mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  stored: faker.datatype.boolean(),
+  policy_revision_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version: faker.number.int(),
+  last_change_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  locked: faker.datatype.boolean(),
+  ignored_environment: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+  pending: faker.helpers.arrayElement([
+    {
+      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      seq: faker.number.int(),
+      from_mode: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      to_mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      from_revision_id: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      to_revision_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      note: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      proposed_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      confirmed_by: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      preflight_summary: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      acknowledged_would_deny_count: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
+      audit_chain_position: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
+      proposed_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+      decided_at: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+      expires_at: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + "Z",
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  governed_runs_in_flight: faker.helpers.arrayElement([
+    faker.number.int(),
+    undefined,
+  ]),
+  would_deny_recent: faker.helpers.arrayElement([
+    faker.number.int(),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getGetCredentialGovernancePreflightResponseMock = (
+  overrideResponse: Partial<
+    Extract<CredentialGovernancePreflight, object>
+  > = {},
+): CredentialGovernancePreflight => ({
+  from_mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  target_mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  blocked: faker.datatype.boolean(),
+  checks: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    status: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    blocking: faker.datatype.boolean(),
+    count: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    detail: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  })),
+  would_deny_count: faker.number.int(),
+  acknowledgement_required: faker.datatype.boolean(),
+  generated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  ...overrideResponse,
+});
+
+export const getListCredentialGovernanceChangesResponseMock = (
+  overrideResponse: Partial<
+    Extract<CredentialGovernanceChangeList, object>
+  > = {},
+): CredentialGovernanceChangeList => ({
+  changes: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    seq: faker.number.int(),
+    from_mode: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    to_mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    from_revision_id: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    to_revision_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    note: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    proposed_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    confirmed_by: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    preflight_summary: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    acknowledged_would_deny_count: faker.helpers.arrayElement([
+      faker.number.int(),
+      undefined,
+    ]),
+    audit_chain_position: faker.helpers.arrayElement([
+      faker.number.int(),
+      undefined,
+    ]),
+    proposed_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+    decided_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    expires_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+  })),
+  total: faker.number.int(),
+  limit: faker.number.int(),
+  offset: faker.number.int(),
+  ...overrideResponse,
+});
+
+export const getProposeCredentialGovernanceChangeResponseMock = (
+  overrideResponse: Partial<Extract<CredentialGovernanceProposed, object>> = {},
+): CredentialGovernanceProposed => ({
+  change: {
+    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    seq: faker.number.int(),
+    from_mode: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    to_mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    from_revision_id: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    to_revision_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    note: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    proposed_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    confirmed_by: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    preflight_summary: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    acknowledged_would_deny_count: faker.helpers.arrayElement([
+      faker.number.int(),
+      undefined,
+    ]),
+    audit_chain_position: faker.helpers.arrayElement([
+      faker.number.int(),
+      undefined,
+    ]),
+    proposed_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+    decided_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    expires_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+  },
+  preflight: {
+    from_mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    target_mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    blocked: faker.datatype.boolean(),
+    checks: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      status: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      blocking: faker.datatype.boolean(),
+      count: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      detail: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    })),
+    would_deny_count: faker.number.int(),
+    acknowledgement_required: faker.datatype.boolean(),
+    generated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  },
+  ...overrideResponse,
+});
+
+export const getConfirmCredentialGovernanceChangeResponseMock = (
+  overrideResponse: Partial<Extract<CredentialGovernanceChange, object>> = {},
+): CredentialGovernanceChange => ({
+  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  seq: faker.number.int(),
+  from_mode: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  to_mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  from_revision_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  to_revision_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  note: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  proposed_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  confirmed_by: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  preflight_summary: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  acknowledged_would_deny_count: faker.helpers.arrayElement([
+    faker.number.int(),
+    undefined,
+  ]),
+  audit_chain_position: faker.helpers.arrayElement([
+    faker.number.int(),
+    undefined,
+  ]),
+  proposed_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  decided_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  expires_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getDeclineCredentialGovernanceChangeResponseMock = (
+  overrideResponse: Partial<Extract<CredentialGovernanceChange, object>> = {},
+): CredentialGovernanceChange => ({
+  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  seq: faker.number.int(),
+  from_mode: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  to_mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  from_revision_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  to_revision_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  note: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  proposed_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  confirmed_by: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  preflight_summary: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  acknowledged_would_deny_count: faker.helpers.arrayElement([
+    faker.number.int(),
+    undefined,
+  ]),
+  audit_chain_position: faker.helpers.arrayElement([
+    faker.number.int(),
+    undefined,
+  ]),
+  proposed_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  decided_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  expires_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getCancelCredentialGovernanceChangeResponseMock = (
+  overrideResponse: Partial<Extract<CredentialGovernanceChange, object>> = {},
+): CredentialGovernanceChange => ({
+  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  seq: faker.number.int(),
+  from_mode: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  to_mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  from_revision_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  to_revision_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  note: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  proposed_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  confirmed_by: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  preflight_summary: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  acknowledged_would_deny_count: faker.helpers.arrayElement([
+    faker.number.int(),
+    undefined,
+  ]),
+  audit_chain_position: faker.helpers.arrayElement([
+    faker.number.int(),
+    undefined,
+  ]),
+  proposed_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  decided_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  expires_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getListCredentialGovernanceWouldDenyResponseMock = (
+  overrideResponse: Partial<
+    Extract<CredentialGovernanceWouldDenyList, object>
+  > = {},
+): CredentialGovernanceWouldDenyList => ({
+  would_deny: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    project_id: faker.number.int(),
+    application_version_id: faker.number.int(),
+    toolkit_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    reasons: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    first_seen: faker.date.past().toISOString().slice(0, 19) + "Z",
+    last_seen: faker.date.past().toISOString().slice(0, 19) + "Z",
+    occurrences: faker.number.int(),
+    last_execution_id: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  })),
+  total: faker.number.int(),
+  reason_count: {
+    [faker.string.alphanumeric(5)]: faker.number.int(),
+  },
+  limit: faker.number.int(),
+  offset: faker.number.int(),
+  ...overrideResponse,
+});
+
+export const getGetAgentDefinitionDigestResponseMock = (
+  overrideResponse: Partial<Extract<AgentDefinitionDigest, object>> = {},
+): AgentDefinitionDigest => ({
+  digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ...overrideResponse,
+});
 
 export const getListMandatesResponseMock = (
   overrideResponse: Partial<Extract<MandateListResponse, object>> = {},
@@ -10096,6 +10514,246 @@ export const getRepinAgentIdentityBindingMockHandler = (
   );
 };
 
+export const getGetCredentialGovernanceMockHandler = (
+  overrideResponse?:
+    | CredentialGovernanceState
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<CredentialGovernanceState> | CredentialGovernanceState),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/credential_governance",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetCredentialGovernanceResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetCredentialGovernancePreflightMockHandler = (
+  overrideResponse?:
+    | CredentialGovernancePreflight
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) =>
+        Promise<CredentialGovernancePreflight> | CredentialGovernancePreflight),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/credential_governance/preflight",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetCredentialGovernancePreflightResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListCredentialGovernanceChangesMockHandler = (
+  overrideResponse?:
+    | CredentialGovernanceChangeList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) =>
+        | Promise<CredentialGovernanceChangeList>
+        | CredentialGovernanceChangeList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/credential_governance/changes",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListCredentialGovernanceChangesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getProposeCredentialGovernanceChangeMockHandler = (
+  overrideResponse?:
+    | CredentialGovernanceProposed
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) =>
+        Promise<CredentialGovernanceProposed> | CredentialGovernanceProposed),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/credential_governance/changes",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getProposeCredentialGovernanceChangeResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getConfirmCredentialGovernanceChangeMockHandler = (
+  overrideResponse?:
+    | CredentialGovernanceChange
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<CredentialGovernanceChange> | CredentialGovernanceChange),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/credential_governance/changes/:id\\:confirm",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getConfirmCredentialGovernanceChangeResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeclineCredentialGovernanceChangeMockHandler = (
+  overrideResponse?:
+    | CredentialGovernanceChange
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<CredentialGovernanceChange> | CredentialGovernanceChange),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/credential_governance/changes/:id\\:decline",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getDeclineCredentialGovernanceChangeResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCancelCredentialGovernanceChangeMockHandler = (
+  overrideResponse?:
+    | CredentialGovernanceChange
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<CredentialGovernanceChange> | CredentialGovernanceChange),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/credential_governance/changes/:id\\:cancel",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCancelCredentialGovernanceChangeResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListCredentialGovernanceWouldDenyMockHandler = (
+  overrideResponse?:
+    | CredentialGovernanceWouldDenyList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) =>
+        | Promise<CredentialGovernanceWouldDenyList>
+        | CredentialGovernanceWouldDenyList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/credential_governance/would_deny",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListCredentialGovernanceWouldDenyResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetAgentDefinitionDigestMockHandler = (
+  overrideResponse?:
+    | AgentDefinitionDigest
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AgentDefinitionDigest> | AgentDefinitionDigest),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/agent_identities/definition_digest",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAgentDefinitionDigestResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListMandatesMockHandler = (
   overrideResponse?:
     | MandateListResponse
@@ -11979,6 +12637,15 @@ export const getAdminMock = () => [
   getSuspendAgentIdentityBindingMockHandler(),
   getRevokeAgentIdentityBindingMockHandler(),
   getRepinAgentIdentityBindingMockHandler(),
+  getGetCredentialGovernanceMockHandler(),
+  getGetCredentialGovernancePreflightMockHandler(),
+  getListCredentialGovernanceChangesMockHandler(),
+  getProposeCredentialGovernanceChangeMockHandler(),
+  getConfirmCredentialGovernanceChangeMockHandler(),
+  getDeclineCredentialGovernanceChangeMockHandler(),
+  getCancelCredentialGovernanceChangeMockHandler(),
+  getListCredentialGovernanceWouldDenyMockHandler(),
+  getGetAgentDefinitionDigestMockHandler(),
   getListMandatesMockHandler(),
   getCreateMandateMockHandler(),
   getApproveMandateMockHandler(),

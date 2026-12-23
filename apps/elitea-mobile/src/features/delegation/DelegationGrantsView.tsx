@@ -11,6 +11,8 @@ export const LEGACY_BANNER = (count: number): string =>
   `${count === 1 ? '1 delegation' : `${count} delegations`} from before this release await${count === 1 ? 's' : ''} review. Nothing was approved for you: a call to an attached agent that holds more than this agent is refused until you approve ${count === 1 ? 'it' : 'them'} (in report mode it only runs and is recorded).`;
 export const GOVERNED_NOTE = 'Awaiting approval, decided in a change request on the web or desktop app.';
 
+export const SECOND_APPROVER_NOTE = 'This workspace requires a second approver. You proposed this delegation, so a different person has to approve it.';
+
 export interface DelegationGrantsViewProps {
   agentName: string;
   status: { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string } | { kind: 'unavailable'; message: string };
@@ -107,6 +109,7 @@ export function DelegationGrantsView({ agentName, status, grants, names, busy, b
             const name = calleeName(grant, names);
             const label = stateLabel(grant);
             const running = busy === grant.id;
+            const blocked = grant.approveBlockedReason !== null && (canApprove(grant) || canReapprove(grant));
             const focused = focusCalleeId !== null && grant.calleeApplicationId === focusCalleeId;
             return (
               <View
@@ -172,6 +175,11 @@ export function DelegationGrantsView({ agentName, status, grants, names, busy, b
                     ))}
                   </>
                 ) : null}
+                {blocked ? (
+                  <Text variant="callout" tone="secondary">
+                    {SECOND_APPROVER_NOTE}
+                  </Text>
+                ) : null}
                 {canApprove(grant) || canReapprove(grant) || canRevoke(grant) ? (
                   <View style={styles.actions}>
                     {canApprove(grant) ? (
@@ -179,7 +187,7 @@ export function DelegationGrantsView({ agentName, status, grants, names, busy, b
                         title="Approve"
                         size="small"
                         accessibilityLabel={`Approve delegation to ${name}`}
-                        disabled={busy !== null}
+                        disabled={busy !== null || blocked}
                         loading={running}
                         onPress={() => onApprove(grant)}
                       />
@@ -189,7 +197,7 @@ export function DelegationGrantsView({ agentName, status, grants, names, busy, b
                         title="Re-approve"
                         size="small"
                         accessibilityLabel={`Re-approve delegation to ${name}`}
-                        disabled={busy !== null}
+                        disabled={busy !== null || blocked}
                         loading={running}
                         onPress={() => onApprove(grant)}
                       />

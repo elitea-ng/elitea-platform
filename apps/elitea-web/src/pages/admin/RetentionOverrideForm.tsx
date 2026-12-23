@@ -36,6 +36,8 @@ export function classLabel(dataClass: string): string {
       return t('pages.admin.retention.class.securityAudit', 'Security audit outbox');
     case 'security_signal':
       return t('pages.admin.retention.class.securitySignal', 'Security signals');
+    case 'monitoring_evidence':
+      return t('pages.admin.retention.class.monitoringEvidence', 'Agent monitoring evidence');
     default:
       return dataClass;
   }

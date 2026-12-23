@@ -54,6 +54,11 @@ func beginAnswerDelete(ctx context.Context, transaction pgx.Tx, projectID, group
 		schema(projectID), pgx.Identifier{groupColumn}.Sanitize()), ids); err != nil {
 		return fmt.Errorf("conversations: lock the deleted answers: %w", err)
 	}
+	// The chat-derived text of monitoring results follows its source (ADR-0040
+	// A1.7): erased here, inside the deleting transaction, with the rows it locked.
+	if err := eraseMonitoringText(ctx, transaction, projectID, groupColumn, ids); err != nil {
+		return err
+	}
 	return closeWaitsOfDeletedGroups(ctx, transaction, projectID, groupColumn, ids)
 }
 

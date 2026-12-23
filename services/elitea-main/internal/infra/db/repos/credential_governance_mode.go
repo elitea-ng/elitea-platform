@@ -182,17 +182,31 @@ VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, 'boot', 'applied', $8, clock_timestamp
 	if !step.Seed() {
 		reasons = append([]string{"from:" + string(step.FromMode)}, reasons...)
 	}
-	if err := s.appender.Append(ctx, tx, securityaudit.SecurityEvent{
+	event := securityaudit.SecurityEvent{
 		Type:             securityaudit.TypeConfigChanged,
-		Action:           "config.credential_governance.confirmed",
+		Action:           ActionGovernanceConfirmed,
 		Effect:           securityaudit.EffectAllow,
 		Reasons:          reasons,
 		PrincipalRef:     modeBootActor,
 		ResourceType:     "credential_governance_change",
 		ResourceID:       id,
 		PolicyRevisionID: step.ToRevisionID,
-	}); err != nil {
+	}
+	// A boot that lowers the mode weakens a control as much as a console
+	// change does: the same platform.control_disabled signal, in this
+	// transaction.
+	if step.Weakens() {
+		securityaudit.MarkControlDisabled(&event, changeCredentialGovernanceWeakened)
+	}
+	if err := s.appender.Append(ctx, tx, event); err != nil {
 		return "", fmt.Errorf("append credential governance audit event: %w", err)
 	}
 	return id, nil
 }
+
+// changeCredentialGovernanceWeakened is
+// securitysignal.ChangeCredentialGovernanceWeakened, the change kind of
+// platform.control_disabled for a lowered mode (ADR-0039 A2.6). This package
+// cannot import securitysignal (it is reachable from the internal
+// listeners); a test keeps the two equal.
+const changeCredentialGovernanceWeakened = "credential_governance_weakened"

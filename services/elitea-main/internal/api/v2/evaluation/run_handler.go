@@ -224,7 +224,7 @@ func buildSnapshot(
 		Bindings:   make([]SnapshotBinding, 0, len(dimensionIDs)),
 	}
 	for index, testCase := range cases {
-		snapshot.Cases = append(snapshot.Cases, SnapshotCase{ID: testCase.ID, OrderIndex: index})
+		snapshot.Cases = append(snapshot.Cases, SnapshotCase{ID: testCase.ID, OrderIndex: index, ExpectedPath: testCase.ExpectedPath})
 	}
 
 	for index, id := range dimensionIDs {
@@ -282,6 +282,8 @@ func runEngine(dimension Dimension) (string, bool) {
 	human, code := false, false
 	for _, engine := range dimension.AllowedEngines {
 		switch engine {
+		case EnginePath:
+			return EnginePath, true
 		case EngineAI:
 			return EngineAI, true
 		case EngineHuman:

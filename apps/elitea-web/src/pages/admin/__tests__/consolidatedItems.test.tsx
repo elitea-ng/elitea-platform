@@ -127,6 +127,7 @@ for (const { name, strip, first, second, navItem } of STRIPS) {
  */
 describe('Agent registry (issue 4133)', () => {
   const PAGES = [
+    ['/agent-governance', 'overview', 'Overview'],
     ['/agent-identities', 'identities', 'Agent identities'],
     ['/credential-grants', 'grants', 'Grants'],
     ['/agent-mandates', 'mandates', 'Mandates'],
