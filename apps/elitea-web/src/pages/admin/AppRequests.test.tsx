@@ -387,7 +387,7 @@ describe('AdminAppRequests — the decision', () => {
     expect(dialog).toHaveTextContent('alice@example.com becomes its administrator');
     expect(writes()).toHaveLength(0);
 
-    await user.click(screen.getByTestId('admin-app-requests-approve-project-confirm'));
+    await user.click(within(dialog).getByRole('button', { name: 'Approve and create project' }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).toMatchObject({ id: 505, status: 'approved' });
   });

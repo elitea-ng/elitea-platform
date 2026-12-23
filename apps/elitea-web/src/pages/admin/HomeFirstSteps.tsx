@@ -25,13 +25,13 @@ export function HomeFirstSteps({ itemLevel }: { readonly itemLevel: ConsoleItemL
     <Box
       component="section"
       aria-labelledby="admin-home-first-steps-label"
-      sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'flex-start' }}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'flex-start' }}
       data-testid="admin-home-first-steps"
     >
       <Typography id="admin-home-first-steps-label" variant="headingMedium" component="h2" sx={{ margin: 0 }}>
         {t('pages.admin.home.firstSteps.title', 'First steps')}
       </Typography>
-      <Box component="ol" sx={{ margin: 0, paddingInlineStart: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+      <Box component="ol" sx={{ margin: 0, paddingInlineStart: 3, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
         {steps.map((step) => (
           <li key={step.id}>
             <Link component={RouterLink} to={step.path} variant="bodyMedium" data-testid={`admin-home-first-step-${step.id}`}>

@@ -24,7 +24,7 @@ import type { AdminConsoleNavArea } from './adminConsoleAreas';
 import { ADMIN_ITEM } from './adminItemIds';
 import { missingPageCount, missingPagesByArea } from './adminMissingPages';
 
-const mutedSx = (theme: Theme) => ({ color: theme.vars.palette.text.secondary, margin: 0 });
+const mutedSx = (theme: Theme) => ({ color: theme.vars.palette.role.text, margin: 0 });
 
 export function HomeMissingPages({ areas }: { readonly areas: readonly AdminConsoleNavArea[] }): ReactNode {
   const [expanded, setExpanded] = useState(false);
@@ -37,7 +37,7 @@ export function HomeMissingPages({ areas }: { readonly areas: readonly AdminCons
     <Box
       component="section"
       aria-labelledby="admin-home-missing-label"
-      sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'flex-start' }}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'flex-start' }}
       data-testid="admin-home-missing"
       data-count={count}
     >
