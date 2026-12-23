@@ -100,7 +100,7 @@ describe('brandOverrides', () => {
     const out = brandOverrides(hex('#14B8A6'), 'light')!;
     expect(Object.keys(out).sort()).toEqual(
       [
-        'accent', 'accentOn', 'accentPressed', 'accentSoft', 'accentSoftOn', 'primary', 'primaryOn', 'primaryPressed',
+        'accent', 'accentOn', 'accentPressed', 'accentSoft', 'accentSoftOn', 'primary', 'primaryOn', 'primaryPressed', 'primaryText',
         'bubbleUser', 'bubbleUserText', 'chipSelected', 'chipSelectedText',
       ].sort(),
     );
