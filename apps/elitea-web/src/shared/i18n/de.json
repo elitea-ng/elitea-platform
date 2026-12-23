@@ -5382,6 +5382,10 @@
   "processes.chat.entityConfig.loadError": "Die Konfiguration konnte nicht geladen werden. Schließen Sie den Editor und öffnen Sie ihn erneut.",
   "processes.chat.entityConfig.noRight": "Sie dürfen Agenten und Pipelines in diesem Projekt nicht ändern, deshalb ist Speichern nicht verfügbar.",
   "processes.chat.entityConfig.publicReadOnly": "Dies ist ein veröffentlichter Katalogeintrag. Er ist hier schreibgeschützt, deshalb ist Speichern nicht verfügbar.",
+  "chat-participants.modal.more": "In diesem Projekt gibt es weitere Personen. Suchen Sie nach Name oder E-Mail-Adresse, um sie zu finden.",
+  "chat-participants.modal.wholeTeamAll": "Ganzes Team",
+  "chat-participants.modal.wholeTeamFailed": "Ganzes Team: Die Liste konnte nicht gelesen werden. Wählen Sie die Zeile, um es erneut zu versuchen.",
+  "chat-participants.modal.wholeTeamReading": "Ganzes Team: Liste wird gelesen…",
   "widgets.chatBox.toolkitDeleted": "Aus dem Projekt gelöscht: {{names}}. Agents antworten ohne die gelöschten Toolkits. Sie können sie unter „Teilnehmer“ entfernen.",
   "widgets.chatBox.toolkitDeleted.unnamed": "ein Toolkit ohne Namen"
 }

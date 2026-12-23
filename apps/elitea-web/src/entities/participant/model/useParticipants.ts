@@ -39,7 +39,7 @@ import type { ParticipantBrowseType, ParticipantEntityItem } from './participant
 import { buildParticipantCandidates } from './participantCandidates';
 import { usePrivateApplicationParticipants, usePublicApplicationParticipants } from './applicationParticipants';
 import { useToolkitParticipants } from './toolkitParticipants';
-import { useUserParticipants } from './userParticipants';
+import { useUserParticipants, type UserParticipantsResult } from './userParticipants';
 
 export interface UseParticipantsParams {
   readonly projectId: string | undefined;
@@ -61,6 +61,8 @@ export interface UseParticipantsParams {
 export interface UseParticipantsResult {
   readonly participants: readonly ParticipantEntityItem[];
   readonly total: number;
+  /** The project's members beyond the listed page (issue 4456). */
+  readonly people: Pick<UserParticipantsResult, 'hasMore' | 'readAll'>;
   readonly isLoading: boolean;
   readonly isFetching: boolean;
   readonly isError: boolean;
@@ -213,5 +215,5 @@ export function useParticipants(params: UseParticipantsParams): UseParticipantsR
     usersTotal: users.total,
   });
 
-  return { participants, total, isLoading, isFetching, isError, error };
+  return { participants, total, people: users, isLoading, isFetching, isError, error };
 }

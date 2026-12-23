@@ -5382,6 +5382,10 @@
   "processes.chat.entityConfig.loadError": "Не удалось загрузить конфигурацию. Закройте редактор и откройте его снова.",
   "processes.chat.entityConfig.noRight": "Вы не можете изменять агентов и пайплайны в этом проекте, поэтому «Сохранить» недоступно.",
   "processes.chat.entityConfig.publicReadOnly": "Это опубликованная запись каталога. Здесь она доступна только для чтения, поэтому «Сохранить» недоступно.",
+  "chat-participants.modal.more": "В этом проекте есть и другие люди. Чтобы найти их, введите имя или адрес электронной почты.",
+  "chat-participants.modal.wholeTeamAll": "Вся команда",
+  "chat-participants.modal.wholeTeamFailed": "Вся команда: не удалось прочитать список. Выберите строку, чтобы повторить попытку.",
+  "chat-participants.modal.wholeTeamReading": "Вся команда: чтение списка…",
   "widgets.chatBox.toolkitDeleted": "Удалены из проекта: {{names}}. Агенты отвечают без удалённых наборов инструментов. Их можно убрать в разделе «Участники».",
   "widgets.chatBox.toolkitDeleted.unnamed": "набор инструментов без имени"
 }

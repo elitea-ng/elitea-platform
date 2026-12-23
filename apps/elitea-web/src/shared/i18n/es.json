@@ -5382,6 +5382,10 @@
   "processes.chat.entityConfig.loadError": "No se pudo cargar la configuración. Cierre el editor y ábralo de nuevo.",
   "processes.chat.entityConfig.noRight": "No puede modificar agentes ni pipelines en este proyecto, por lo que Guardar no está disponible.",
   "processes.chat.entityConfig.publicReadOnly": "Esta es una entrada publicada del catálogo. Aquí es de solo lectura, por lo que Guardar no está disponible.",
+  "chat-participants.modal.more": "Hay más personas en este proyecto. Busque por nombre o correo electrónico para encontrarlas.",
+  "chat-participants.modal.wholeTeamAll": "Todo el equipo",
+  "chat-participants.modal.wholeTeamFailed": "Todo el equipo: no se pudo leer la lista. Selecciónelo para intentarlo de nuevo.",
+  "chat-participants.modal.wholeTeamReading": "Todo el equipo: leyendo la lista…",
   "widgets.chatBox.toolkitDeleted": "Eliminados del proyecto: {{names}}. Los agentes responden sin los kits de herramientas eliminados. Puede quitarlos en Participantes.",
   "widgets.chatBox.toolkitDeleted.unnamed": "un kit de herramientas sin nombre"
 }

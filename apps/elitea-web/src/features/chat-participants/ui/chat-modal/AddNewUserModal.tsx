@@ -30,6 +30,7 @@ import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 
 import { t } from '@/shared/i18n';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
+import { personName } from '@/shared/lib/personName';
 
 import { InvitedOutsideListRows } from './InvitedOutsideListRows';
 import { WholeTeamOption } from './WholeTeamOption';
@@ -145,7 +146,7 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
   const [selectedUsers, setSelectedUsers] = useState<Record<string, unknown>[]>(() => [...initialSelected]);
 
   // Use the entity hook for candidate aggregation
-  const { participants: candidates, isLoading } = useParticipants({
+  const { participants: candidates, people, isLoading } = useParticipants({
     projectId,
     publicProjectId,
     privateProjectId: currentAuthor?.personal_project_id,
@@ -178,6 +179,9 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
       }),
     [candidates, excludedUserIds],
   );
+
+  /** Who "Whole team" does not take: the people already in the chat, and the signed-in person. */
+  const leftOut = useMemo(() => new Set([...excludedUserIds, String(currentAuthor?.id)]), [excludedUserIds, currentAuthor?.id]);
 
   const handleSelectUser = useCallback((user: Record<string, unknown>) => {
     setSelectedUsers((prev) => {
@@ -225,7 +229,7 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
           {showsNoResults(isLoading, visibleCandidates.length, editsInvited) && (
             <Typography variant="bodyMedium" component="p" color="text.disabled">{t('chat-participants.modal.noResults', 'No participants found')}</Typography>
           )}
-          <WholeTeamOption candidates={visibleCandidates} searchQuery={searchQuery} selectedUsers={selectedUsers} setSelectedUsers={setSelectedUsers} />
+          <WholeTeamOption candidates={visibleCandidates} searchQuery={searchQuery} selectedUsers={selectedUsers} setSelectedUsers={setSelectedUsers} team={people} leftOut={leftOut} />
           <InvitedOutsideListRows initialSelected={initialSelected} candidates={candidates} selectedUsers={selectedUsers} onToggle={handleSelectUser} active={!isLoading && searchQuery.trim() === ''} />
           {visibleCandidates.map((candidate) => {
             // `candidate` is a `ParticipantEntityItem` (`label`/`data`, not
@@ -257,13 +261,18 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
             );
           })}
         </Box>
+        {people.hasMore && (
+          <Typography variant="bodySmall" component="p" color="text.secondary" sx={{ px: 1, pt: 1 }} data-testid="add-participants-more">
+            {t('chat-participants.modal.more', 'There are more people in this project. Search by name or e-mail address to find them.')}
+          </Typography>
+        )}
         {selectedUsers.length > 0 && (
           <Box sx={{ mt: 2, p: 1, backgroundColor: 'action.selected', borderRadius: 'var(--el-shape-radiusSm, 4px)' }}>
             {/* eslint-disable-next-line i18next/no-literal-string -- placeholder for i18n interpolation */}
             <Typography variant="bodyMedium" component="p" sx={{ mb: 0.5 }}>{`${t('chat-participants.modal.selected', 'Selected ({count}):').replace('{count}', '')} ${selectedUsers.length}`}</Typography>
             {selectedUsers.map((u) => (
               <Typography key={u.id} variant="bodySmall" color="text.secondary">
-                • {u.name || u.entity_meta?.name || t('chat-participants.common.unknown', 'Unknown')}
+                • {personName(u) ?? u.entity_meta?.name ?? t('chat-participants.common.unknown', 'Unknown')}
               </Typography>
             ))}
           </Box>

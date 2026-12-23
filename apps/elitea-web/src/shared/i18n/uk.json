@@ -5382,6 +5382,10 @@
   "processes.chat.entityConfig.loadError": "Не вдалося завантажити конфігурацію. Закрийте редактор і відкрийте його знову.",
   "processes.chat.entityConfig.noRight": "Ви не можете змінювати агентів і пайплайни в цьому проєкті, тому «Зберегти» недоступно.",
   "processes.chat.entityConfig.publicReadOnly": "Це опублікований запис каталогу. Тут він лише для читання, тому «Зберегти» недоступно.",
+  "chat-participants.modal.more": "У цьому проєкті є й інші люди. Щоб знайти їх, введіть ім’я або адресу електронної пошти.",
+  "chat-participants.modal.wholeTeamAll": "Уся команда",
+  "chat-participants.modal.wholeTeamFailed": "Уся команда: не вдалося прочитати список. Виберіть рядок, щоб спробувати ще раз.",
+  "chat-participants.modal.wholeTeamReading": "Уся команда: читання списку…",
   "widgets.chatBox.toolkitDeleted": "Видалено з проєкту: {{names}}. Агенти відповідають без видалених наборів інструментів. Їх можна прибрати в розділі «Учасники».",
   "widgets.chatBox.toolkitDeleted.unnamed": "набір інструментів без назви"
 }

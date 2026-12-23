@@ -5382,6 +5382,10 @@
   "processes.chat.entityConfig.loadError": "La configuration n’a pas pu être chargée. Fermez l’éditeur puis rouvrez-le.",
   "processes.chat.entityConfig.noRight": "Vous ne pouvez pas modifier les agents ni les pipelines de ce projet, donc Enregistrer n’est pas disponible.",
   "processes.chat.entityConfig.publicReadOnly": "Il s’agit d’une entrée publiée du catalogue. Elle est en lecture seule ici, donc Enregistrer n’est pas disponible.",
+  "chat-participants.modal.more": "Ce projet compte d’autres personnes. Recherchez par nom ou adresse e-mail pour les trouver.",
+  "chat-participants.modal.wholeTeamAll": "Toute l’équipe",
+  "chat-participants.modal.wholeTeamFailed": "Toute l’équipe : la liste n’a pas pu être lue. Sélectionnez pour réessayer.",
+  "chat-participants.modal.wholeTeamReading": "Toute l’équipe : lecture de la liste…",
   "widgets.chatBox.toolkitDeleted": "Supprimées du projet : {{names}}. Les agents répondent sans les boîtes à outils supprimées. Vous pouvez les retirer dans Participants.",
   "widgets.chatBox.toolkitDeleted.unnamed": "une boîte à outils sans nom"
 }

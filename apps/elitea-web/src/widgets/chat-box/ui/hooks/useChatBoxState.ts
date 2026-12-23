@@ -24,6 +24,7 @@ import type { VersionSummary } from '@/entities/version';
 import { chatInputCompositionHooks, mentionHooks } from '@/features/chat-input';
 import type { ChatInputHandle } from '@/features/chat-input';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
+import { personName } from '@/shared/lib/personName';
 
 import { triggerQueryEnd } from './triggerQueryRange';
 
@@ -90,6 +91,8 @@ export interface UseChatBoxStateParams {
   readonly activeParticipant: Participant | undefined;
   /** Conversation participants (for user mention resolution and the "/" toolkit dropdown). */
   readonly participants: readonly Participant[] | undefined;
+  /** People picked in "Invite Users" who join with the first message: they can be mentioned in it (issue 4456). */
+  readonly waitingPeople?: readonly Readonly<Record<string, unknown>>[] | undefined;
   /** Current user ID (for filtering own user from mentions). */
   readonly userId: string | undefined;
   /** Conversation starter items from props. */
@@ -154,6 +157,17 @@ export interface UseChatBoxStateResult {
   readonly clearHashQuery: () => void;
 }
 
+const NOBODY_WAITING: readonly Readonly<Record<string, unknown>>[] = [];
+
+/** They have no participant row yet; the message addresses them by their user id (`userId`), as any mention does. */
+function waitingMentions(people: readonly Readonly<Record<string, unknown>>[]): ResolvedUserMention[] {
+  return people.flatMap((person) => {
+    const name = personName(person);
+    const userId = String(person['id']);
+    return name === undefined ? [] : [{ id: `invited:${userId}`, name, userId, participant: { meta: { userName: name } } }];
+  });
+}
+
 /** Closes participant recommendations once for each active-participant change. */
 export function useResetRecommendationsOnParticipantChange(
   participantId: string | undefined,
@@ -173,7 +187,7 @@ export function useResetRecommendationsOnParticipantChange(
  * with a single, cohesive state bundle that can be easily reasoned about.
  */
 export function useChatBoxState(params: UseChatBoxStateParams): UseChatBoxStateResult {
-  const { activeParticipant, participants, userId, conversationStarters, isAgentsPage, chatInput, projectId, activeParticipantVersions } = params;
+  const { activeParticipant, participants, userId, conversationStarters, isAgentsPage, chatInput, projectId, activeParticipantVersions, waitingPeople = NOBODY_WAITING } = params;
   const conversationIdForSkills = params.conversationId;
 
   // -- Local state --
@@ -192,13 +206,14 @@ export function useChatBoxState(params: UseChatBoxStateParams): UseChatBoxStateR
         result.push({ id: p.id, name: metaUserName, userId: p.entityMeta.id, participant: p });
       }
     }
+    result.push(...waitingMentions(waitingPeople));
     result.push({ id: '@everyone', name: 'Everyone', participant: 'All users' });
     return result;
-  }, [participants, userId]);
+  }, [participants, waitingPeople, userId]);
 
   const hasOtherUsers = useMemo(
-    () => (participants ?? []).some((p) => p.entityName === 'user' && p.entityMeta?.id && p.entityMeta.id !== userId),
-    [participants, userId],
+    () => waitingPeople.length > 0 || (participants ?? []).some((p) => p.entityName === 'user' && p.entityMeta?.id && p.entityMeta.id !== userId),
+    [participants, waitingPeople, userId],
   );
 
   // -- "@"/"#" trigger detection, "/" toolkit mention, "~" skill mention --

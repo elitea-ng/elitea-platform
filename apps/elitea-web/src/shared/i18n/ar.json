@@ -5382,6 +5382,10 @@
   "processes.chat.entityConfig.loadError": "تعذر تحميل الإعدادات. أغلق المحرر وافتحه من جديد.",
   "processes.chat.entityConfig.noRight": "لا يحق لك تغيير الوكلاء وخطوط المعالجة في هذا المشروع، لذا فإن الحفظ غير متاح.",
   "processes.chat.entityConfig.publicReadOnly": "هذا إدخال منشور في الفهرس. هو للقراءة فقط هنا، لذا فإن الحفظ غير متاح.",
+  "chat-participants.modal.more": "يوجد أشخاص آخرون في هذا المشروع. ابحث بالاسم أو بعنوان البريد الإلكتروني للعثور عليهم.",
+  "chat-participants.modal.wholeTeamAll": "الفريق بالكامل",
+  "chat-participants.modal.wholeTeamFailed": "الفريق بالكامل: تعذّرت قراءة القائمة. اختر الصف للمحاولة مرة أخرى.",
+  "chat-participants.modal.wholeTeamReading": "الفريق بالكامل: جارٍ قراءة القائمة…",
   "widgets.chatBox.toolkitDeleted": "حُذفت من المشروع: {{names}}. يجيب الوكلاء من دون مجموعات الأدوات المحذوفة. يمكنك إزالتها من «المشاركون».",
   "widgets.chatBox.toolkitDeleted.unnamed": "مجموعة أدوات بلا اسم"
 }

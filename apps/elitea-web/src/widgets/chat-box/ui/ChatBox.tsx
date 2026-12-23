@@ -126,7 +126,7 @@ const ChatBoxInner = memo(function ChatBox({
   // consume `agentEditorParticipantDetails`'s resolved version list.
   const state = useChatBoxState(buildChatBoxStateParams({
     activeParticipant: participantForEditor,
-    participants: normalisedParticipants,
+    participants: normalisedParticipants, waitingPeople: invite.waiting,
     userId,
     conversationStarters: effectiveStarters,
     isAgentsPage,

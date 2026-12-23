@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getUserListMockHandler } from '@/shared/api/generated/admin/admin.msw';
@@ -131,5 +132,59 @@ describe('AddNewUserModal', () => {
     await user.click(row);
     await user.click(screen.getByTestId('add-participants-confirm'));
     expect(onAddUsers).toHaveBeenCalledWith([]);
+  });
+
+  describe('a project with more people than the list shows (issue 4456)', () => {
+    const TEAM = [...MEMBERS, ...Array.from({ length: 146 }, (_, i) => ({ id: String(i + 5), name: i === 145 ? '' : `Member ${i + 5}`, email: `member${i + 5}@example.test`, roles: [] }))];
+
+    beforeEach(() => {
+      server.use(
+        http.get(`${BASE}/admin/users/default/:projectId`, ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          const found = TEAM.filter((member) => member.email.includes(params.get('search') ?? ''));
+          const offset = Number(params.get('offset') ?? 0);
+          return HttpResponse.json({ rows: found.slice(offset, offset + Number(params.get('limit') ?? 20)), total: found.length });
+        }),
+      );
+    });
+
+    it('says there are more people, and "Whole team" adds all of them but the signed-in person and those in the chat', async () => {
+      const user = userEvent.setup();
+      const { onAddUsers } = renderModal({ participants: [{ entity_name: 'user', entity_meta: { id: '120' } }] });
+      expect(await screen.findByTestId('add-participants-more')).toBeInTheDocument();
+      const row = screen.getByTestId('add-participant-whole-team');
+      expect(row).toHaveTextContent(/^Whole team$/);
+
+      await user.click(row);
+      await waitFor(() => expect(row).toHaveTextContent('Whole team (148)'));
+      await user.click(screen.getByTestId('add-participants-confirm'));
+      const ids = sentIds(onAddUsers);
+      expect(ids).toHaveLength(148);
+      expect(ids).toContain('150');
+      expect(ids).not.toContain('1');
+      expect(ids).not.toContain('120');
+    });
+
+    it('says so when the whole team cannot be read, and selects nobody', async () => {
+      const user = userEvent.setup();
+      renderModal();
+      await screen.findByTestId('add-participants-more');
+      server.use(http.get(`${BASE}/admin/users/default/:projectId`, () => HttpResponse.json({ error: 'no' }, { status: 500 })));
+      await user.click(screen.getByTestId('add-participant-whole-team'));
+      await waitFor(() => expect(screen.getByTestId('add-participant-whole-team')).toHaveTextContent('could not be read'));
+      expect(screen.getByTestId('add-participants-confirm')).toBeDisabled();
+    });
+
+    it('finds a person who is not on the page, and shows the e-mail address of one without a name', async () => {
+      const user = userEvent.setup();
+      const { onAddUsers } = renderModal();
+      await screen.findByTestId('add-participants-more');
+      await user.type(screen.getByTestId('add-participants-search'), 'member150@');
+      await user.click(await screen.findByTestId('add-participant-option-150'));
+      expect(screen.getAllByText(/member150@example\.test/).length).toBeGreaterThan(1);
+      expect(screen.queryByText(/• (User|Unknown)/)).not.toBeInTheDocument();
+      await user.click(screen.getByTestId('add-participants-confirm'));
+      expect(sentIds(onAddUsers)).toEqual(['150']);
+    });
   });
 });

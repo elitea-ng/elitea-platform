@@ -5382,6 +5382,10 @@
   "processes.chat.entityConfig.loadError": "پیکربندی بارگیری نشد. ویرایشگر را ببندید و دوباره باز کنید.",
   "processes.chat.entityConfig.noRight": "شما اجازهٔ تغییر عامل‌ها و پایپ‌لاین‌ها را در این پروژه ندارید، بنابراین ذخیره در دسترس نیست.",
   "processes.chat.entityConfig.publicReadOnly": "این یک مورد منتشرشدهٔ کاتالوگ است. اینجا فقط‌خواندنی است، بنابراین ذخیره در دسترس نیست.",
+  "chat-participants.modal.more": "افراد بیشتری در این پروژه هستند. برای یافتن آن‌ها با نام یا نشانی ایمیل جست‌وجو کنید.",
+  "chat-participants.modal.wholeTeamAll": "کل تیم",
+  "chat-participants.modal.wholeTeamFailed": "کل تیم: فهرست خوانده نشد. برای تلاش دوباره انتخاب کنید.",
+  "chat-participants.modal.wholeTeamReading": "کل تیم: در حال خواندن فهرست…",
   "widgets.chatBox.toolkitDeleted": "از پروژه حذف شده: {{names}}. عامل‌ها بدون جعبه‌ابزارهای حذف‌شده پاسخ می‌دهند. می‌توانید آن‌ها را در «شرکت‌کنندگان» بردارید.",
   "widgets.chatBox.toolkitDeleted.unnamed": "یک جعبه‌ابزار بدون نام"
 }

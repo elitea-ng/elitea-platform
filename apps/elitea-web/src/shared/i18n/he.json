@@ -5382,6 +5382,10 @@
   "processes.chat.entityConfig.loadError": "לא ניתן היה לטעון את התצורה. סגרו את העורך ופתחו אותו שוב.",
   "processes.chat.entityConfig.noRight": "אין לכם הרשאה לשנות סוכנים וצינורות בפרויקט הזה, ולכן השמירה אינה זמינה.",
   "processes.chat.entityConfig.publicReadOnly": "זו רשומה שפורסמה בקטלוג. היא לקריאה בלבד כאן, ולכן השמירה אינה זמינה.",
+  "chat-participants.modal.more": "יש אנשים נוספים בפרויקט הזה. חפשו לפי שם או כתובת אימייל כדי למצוא אותם.",
+  "chat-participants.modal.wholeTeamAll": "כל הצוות",
+  "chat-participants.modal.wholeTeamFailed": "כל הצוות: לא ניתן היה לקרוא את הרשימה. בחרו כדי לנסות שוב.",
+  "chat-participants.modal.wholeTeamReading": "כל הצוות: הרשימה נקראת…",
   "widgets.chatBox.toolkitDeleted": "נמחקו מהפרויקט: {{names}}. הסוכנים עונים בלי ערכות הכלים שנמחקו. אפשר להסיר אותן ב„משתתפים”.",
   "widgets.chatBox.toolkitDeleted.unnamed": "ערכת כלים ללא שם"
 }

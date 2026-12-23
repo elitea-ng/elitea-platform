@@ -5382,6 +5382,10 @@
   "processes.chat.entityConfig.loadError": "无法加载配置。请关闭编辑器后重新打开。",
   "processes.chat.entityConfig.noRight": "您无权更改此项目中的智能体和流水线，因此无法保存。",
   "processes.chat.entityConfig.publicReadOnly": "这是已发布的目录条目。在此处为只读，因此无法保存。",
+  "chat-participants.modal.more": "此项目中还有更多成员。请按姓名或电子邮件地址搜索。",
+  "chat-participants.modal.wholeTeamAll": "整个团队",
+  "chat-participants.modal.wholeTeamFailed": "整个团队：无法读取列表。选择此项可重试。",
+  "chat-participants.modal.wholeTeamReading": "整个团队：正在读取列表…",
   "widgets.chatBox.toolkitDeleted": "已从项目中删除：{{names}}。智能体在没有这些工具包的情况下回答。您可以在“参与者”中移除它们。",
   "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具包"
 }

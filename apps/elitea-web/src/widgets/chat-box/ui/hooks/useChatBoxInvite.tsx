@@ -26,6 +26,7 @@ import type { Permission, SocialAuthorProfile } from '@/shared/api/generated/mod
 import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { t } from '@/shared/i18n';
 import { PERMISSIONS } from '@/shared/lib/permissions';
+import { personName } from '@/shared/lib/personName';
 import type { PlusChatButtonInvite } from '@/widgets/chat';
 
 type PickedUser = Readonly<Record<string, unknown>>;
@@ -46,7 +47,7 @@ function invitable(users: readonly PickedUser[]): PickedUser[] {
 }
 
 function displayNames(users: readonly PickedUser[]): string {
-  return users.map((user) => (typeof user['name'] === 'string' && user['name'] !== '' ? user['name'] : String(user['id']))).join(', ');
+  return users.map((user) => personName(user) ?? String(user['id'])).join(', ');
 }
 
 /** The picker excludes by the wire shape of a participant row. */
@@ -143,6 +144,8 @@ export interface ChatBoxInvite {
   readonly menu: PlusChatButtonInvite | undefined;
   /** Wraps the chat's created-conversation callback: attaches the people waiting to the new conversation first. */
   readonly wrapCreated: <C extends CreatedConversation>(onCreated: (conversation: C) => void) => (conversation: C) => void;
+  /** The people who join with the first message. */
+  readonly waiting: readonly PickedUser[];
   /** What `ChatBoxInvitePicker` shows: the picker and the failure toast. */
   readonly picker: {
     readonly open: boolean;
@@ -294,5 +297,5 @@ export function useChatBoxInvite(params: {
   const menu = useMemo(() => (offered ? { count: invited.length, onOpen: open } : undefined), [offered, invited.length, open]);
 
   const picker = { open: isOpen && menu !== undefined, onClose: close, onAddUsers, selected: invited, participants: excluded, error, onDismissError: () => setError(undefined) };
-  return { menu, wrapCreated, picker };
+  return { menu, wrapCreated, waiting, picker };
 }

@@ -10,12 +10,12 @@ import CheckCircleRounded from '@mui/icons-material/CheckCircleRounded';
 
 import type { ParticipantEntityItem } from '@/entities/participant';
 import { t } from '@/shared/i18n';
+import { personName } from '@/shared/lib/personName';
 
 type PickedUser = Record<string, unknown>;
 
 function nameOf(user: Readonly<PickedUser>): string {
-  const name = user['name'];
-  return typeof name === 'string' && name !== '' ? name : t('chat-participants.common.unknown', 'Unknown');
+  return personName(user) ?? t('chat-participants.common.unknown', 'Unknown');
 }
 
 export function InvitedOutsideListRows(props: {

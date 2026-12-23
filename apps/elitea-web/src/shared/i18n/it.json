@@ -5382,6 +5382,10 @@
   "processes.chat.entityConfig.loadError": "Impossibile caricare la configurazione. Chiudi l’editor e aprilo di nuovo.",
   "processes.chat.entityConfig.noRight": "Non puoi modificare agenti e pipeline in questo progetto, quindi Salva non è disponibile.",
   "processes.chat.entityConfig.publicReadOnly": "Questa è una voce pubblicata del catalogo. Qui è di sola lettura, quindi Salva non è disponibile.",
+  "chat-participants.modal.more": "In questo progetto ci sono altre persone. Cerca per nome o indirizzo e-mail per trovarle.",
+  "chat-participants.modal.wholeTeamAll": "Tutto il team",
+  "chat-participants.modal.wholeTeamFailed": "Tutto il team: impossibile leggere l’elenco. Seleziona per riprovare.",
+  "chat-participants.modal.wholeTeamReading": "Tutto il team: lettura dell’elenco…",
   "widgets.chatBox.toolkitDeleted": "Eliminati dal progetto: {{names}}. Gli agenti rispondono senza i toolkit eliminati. Puoi rimuoverli in Partecipanti.",
   "widgets.chatBox.toolkitDeleted.unnamed": "un toolkit senza nome"
 }

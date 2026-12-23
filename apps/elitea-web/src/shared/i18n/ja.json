@@ -5382,6 +5382,10 @@
   "processes.chat.entityConfig.loadError": "設定を読み込めませんでした。エディターを閉じて、もう一度開いてください。",
   "processes.chat.entityConfig.noRight": "このプロジェクトでエージェントとパイプラインを変更する権限がないため、保存は利用できません。",
   "processes.chat.entityConfig.publicReadOnly": "公開されたカタログのエントリです。ここでは読み取り専用のため、保存は利用できません。",
+  "chat-participants.modal.more": "このプロジェクトには他にもメンバーがいます。名前またはメールアドレスで検索してください。",
+  "chat-participants.modal.wholeTeamAll": "チーム全員",
+  "chat-participants.modal.wholeTeamFailed": "チーム全員: 一覧を読み取れませんでした。選択してもう一度お試しください。",
+  "chat-participants.modal.wholeTeamReading": "チーム全員: 一覧を読み取り中…",
   "widgets.chatBox.toolkitDeleted": "プロジェクトから削除されました: {{names}}。エージェントは削除されたツールキットなしで回答します。「参加者」で取り除けます。",
   "widgets.chatBox.toolkitDeleted.unnamed": "名前のないツールキット"
 }

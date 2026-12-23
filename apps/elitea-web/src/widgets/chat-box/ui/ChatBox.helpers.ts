@@ -322,7 +322,7 @@ export function buildChatBoxDataParams(params: {
 /** Builds `useChatBoxState`'s params — extracted to keep `ChatBox`'s own complexity down (see `buildChatBoxDataParams`). */
 export function buildChatBoxStateParams(params: {
   readonly activeParticipant: Participant | undefined;
-  readonly participants: readonly Participant[] | undefined;
+  readonly participants: readonly Participant[] | undefined; readonly waitingPeople?: UseChatBoxStateParams['waitingPeople'];
   readonly userId: string | undefined;
   readonly conversationStarters: readonly string[] | undefined;
   readonly isAgentsPage: boolean | undefined;
@@ -334,7 +334,7 @@ export function buildChatBoxStateParams(params: {
   return {
     ...(params.conversationId !== undefined && params.conversationId !== '' ? { conversationId: params.conversationId } : {}),
     activeParticipant: params.activeParticipant,
-    participants: params.participants,
+    participants: params.participants, waitingPeople: params.waitingPeople,
     userId: params.userId,
     conversationStarters: params.conversationStarters ?? [],
     isAgentsPage: params.isAgentsPage,
