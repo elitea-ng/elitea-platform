@@ -3,6 +3,7 @@ import { expect, spyOn, userEvent, waitFor, within } from 'storybook/test';
 
 import { setNativeTransport } from '@/shared/api/nativeTransport';
 import { resetConfigForTests } from '@/shared/config/get-config';
+import { CONFIG_KEYS } from '@/shared/config/schema';
 import trace from '@/shared/lib/fixtures/code-debug-public-trace.json';
 import snapshot from '@/shared/lib/fixtures/code-debug-snapshot.json?raw';
 
@@ -15,7 +16,9 @@ const notExported = trace.retry_current_warning.metadata.code_debug_v1;
 function serveArtifact(answer: () => Promise<Response>): () => void {
   const page = window as unknown as Record<string, unknown>;
   const previous = page['elitea_ui_config'];
-  page['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+  // The read needs a full config, and uses only the address of the server.
+  const anyValue = Object.fromEntries(CONFIG_KEYS.map((key) => [key, 'story']));
+  page['elitea_ui_config'] = { ...anyValue, vite_server_url: '/api/v2' };
   resetConfigForTests();
   setNativeTransport({
     accessToken: () => Promise.resolve(undefined),
