@@ -449,6 +449,14 @@ pub(crate) fn test_change_options(
     change_options(arguments)
 }
 
+/// The name and the argument schema of `list_pull_request_files`: what the
+/// model is given, and what the toolkit editor lists.
+#[cfg(all(test, feature = "toolkit-office"))]
+pub(in crate::toolkits) fn pull_request_files_schema() -> (&'static str, Value) {
+    let kind = AdoReposToolKind::ListPullRequestFiles;
+    (kind.name(), kind.schema())
+}
+
 /// The options of `list_pull_request_files`; a `null` is an absent argument.
 fn change_options(arguments: &Map<String, Value>) -> adk_core::Result<ChangeOptions> {
     let present: Map<String, Value> = arguments
