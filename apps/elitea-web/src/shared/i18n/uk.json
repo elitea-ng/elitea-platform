@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "Підходящих агентів немає.",
   "features.agentMonitoring.picker.placeholder": "Пошук серед агентів проєкту",
   "features.agentMonitoring.readOnly": "Цей список змінює лише адміністратор проєкту.",
-  "features.agentMonitoring.reason.actorLostAccess": "Людина, яка це налаштувала, більше не має доступу.",
+  "features.agentMonitoring.reason.actorLostAccess": "Ніхто з тих, хто це налаштував, більше не може відкрити цього агента, тож перевірку не виконано.",
   "features.agentMonitoring.reason.consentMissing": "Проєкт не погодився на оцінювання історії чатів.",
   "features.agentMonitoring.reason.dailyCap": "Досягнуто добового ліміту оцінюваних ходів.",
   "features.agentMonitoring.reason.historyTooThin": "Поки що замало ходів чату для оцінки.",

@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "Geen agenten gevonden.",
   "features.agentMonitoring.picker.placeholder": "Zoek in de agenten van het project",
   "features.agentMonitoring.readOnly": "Alleen een projectbeheerder wijzigt deze lijst.",
-  "features.agentMonitoring.reason.actorLostAccess": "De persoon die dit heeft ingesteld heeft geen toegang meer.",
+  "features.agentMonitoring.reason.actorLostAccess": "Niemand die dit heeft ingesteld kan deze agent nog openen, daarom is hij niet gecontroleerd.",
   "features.agentMonitoring.reason.consentMissing": "Het project heeft niet ingestemd met het beoordelen van de chatgeschiedenis.",
   "features.agentMonitoring.reason.dailyCap": "De daglimiet voor beoordeelde beurten is bereikt.",
   "features.agentMonitoring.reason.historyTooThin": "Nog niet genoeg chatbeurten om te beoordelen.",

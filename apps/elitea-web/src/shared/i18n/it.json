@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "Nessun agente corrisponde.",
   "features.agentMonitoring.picker.placeholder": "Cerca tra gli agenti del progetto",
   "features.agentMonitoring.readOnly": "Solo un amministratore del progetto modifica questo elenco.",
-  "features.agentMonitoring.reason.actorLostAccess": "La persona che lo ha configurato non ha più accesso.",
+  "features.agentMonitoring.reason.actorLostAccess": "Nessuna delle persone che lo hanno configurato può più aprire questo agente, quindi non è stato controllato.",
   "features.agentMonitoring.reason.consentMissing": "Il progetto non ha accettato di valutare la cronologia delle chat.",
   "features.agentMonitoring.reason.dailyCap": "È stato raggiunto il limite giornaliero di turni giudicati.",
   "features.agentMonitoring.reason.historyTooThin": "Non ci sono ancora abbastanza turni di chat da giudicare.",

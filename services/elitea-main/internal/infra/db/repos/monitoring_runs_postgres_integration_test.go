@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -344,12 +345,12 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	// is not the actor of the agents that are.
 	f.exec(`DELETE FROM p_1.applications WHERE id = 4`)
 	ghost, err := watch.Targets(t.Context())
-	if err != nil || len(ghost) != 1 || ghost[0] != (agentmonitoring.Target{ProjectID: 1, ApplicationID: 3, Mode: "history", Actor: 7}) {
+	if err != nil || len(ghost) != 1 || !reflect.DeepEqual(ghost[0], agentmonitoring.Target{ProjectID: 1, ApplicationID: 3, Mode: "history", Actor: 7}) {
 		t.Fatalf("targets with a deleted agent's row = %+v err = %v", ghost, err)
 	}
 	f.exec(`DELETE FROM elitea_lifecycle.monitored_agents WHERE application_id = 4`)
 	targets, err := watch.Targets(t.Context())
-	if err != nil || len(targets) != 1 || targets[0] != (agentmonitoring.Target{ProjectID: 1, ApplicationID: 3, Mode: "history", Actor: 7}) {
+	if err != nil || len(targets) != 1 || !reflect.DeepEqual(targets[0], agentmonitoring.Target{ProjectID: 1, ApplicationID: 3, Mode: "history", Actor: 7}) {
 		t.Fatalf("targets = %+v err = %v", targets, err)
 	}
 	last, err := runs.LastRun(t.Context(), 1, 3, "history")
@@ -516,7 +517,7 @@ func TestAResultForATurnDeletedMidRunIsStoredWithoutItsText(t *testing.T) {
 		score := 80.0
 		results = append(results, agentmonitoring.TurnResult{
 			ConversationID: int64(conversation), ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
-			AnsweringVersionID: 9, Label: "User 1", Status: agentmonitoring.StatusOK, Score: &score,
+			Digest: digestsNow(t, f.pool, qUUID, rUUID), AnsweringVersionID: 9, Label: "User 1", Status: agentmonitoring.StatusOK, Score: &score,
 			DimensionScores: map[string]float64{"5": 80}, Rationale: "The answer named a person.",
 		})
 		ids = append(ids, conversation)
@@ -579,6 +580,8 @@ VALUES ($1, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(r
 	if status != "errored" || code != agentmonitoring.ErrorRunAbandoned || judged != 1 {
 		t.Fatalf("status %q code %q judged %d", status, code, judged)
 	}
+	// The five-minute interval of Run now is its own rule: age the run past it.
+	f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '4 hours' WHERE id = $1`, started.ID)
 	if _, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{
 		ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "history", Trigger: "on_demand", Want: 50, DailyCap: 500,
 		Day: time.Now().UTC().Truncate(24 * time.Hour), Min: 3,

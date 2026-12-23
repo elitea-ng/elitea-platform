@@ -504,14 +504,61 @@ ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 		if len(live) == 0 {
 			continue
 		}
+		// The actor is the newest save; the other people who saved, newest
+		// first, are who a run may act for when the actor can no longer open
+		// the agent (the scheduler decides at every start).
 		actor := live[0].Actor
+		var fallbacks []int64
+		seenSavers := map[int64]bool{actor: true}
+		for _, t := range live[1:] {
+			if t.Actor > 0 && !seenSavers[t.Actor] {
+				seenSavers[t.Actor] = true
+				fallbacks = append(fallbacks, t.Actor)
+			}
+		}
 		for i := range live {
 			live[i].Actor = actor
+			live[i].Fallbacks = fallbacks
 		}
 		sort.Slice(live, func(i, j int) bool { return live[i].ApplicationID < live[j].ApplicationID })
 		out = append(out, live...)
 	}
 	return out, nil
+}
+
+// HiddenAgents lists the watched agents of the project that a folder denies to
+// the person: the rule of ListWatchedFor and the rest of the platform
+// (foldervisibility), asked once for the whole project. A project with no
+// folder access projection, or without the tables, hides nothing.
+func (m *MonitoringWatch) HiddenAgents(ctx context.Context, projectID, userID int64) (map[int64]bool, error) {
+	schema, err := tenantschema.QuoteInt(projectID)
+	if err != nil {
+		return nil, err
+	}
+	access, err := foldervisibility.ResolveFor(ctx, m.pool, schema, userID)
+	if err != nil {
+		return nil, fmt.Errorf("monitoring watch: folder access: %w", err)
+	}
+	hidden := map[int64]bool{}
+	if !access.FolderRestrictions {
+		return hidden, nil
+	}
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT a.id::bigint FROM %[1]s.applications AS a
+WHERE a.id IN (SELECT application_id FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1)
+  AND NOT (%[2]s)`, schema, foldervisibility.ExclusionSQL(schema, "a.id", "$2", "$3")),
+		projectID, []string{"agent", "pipeline"}, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		hidden[id] = true
+	}
+	return hidden, rows.Err()
 }
 
 // existingApplications answers which of the ids are applications of the project.

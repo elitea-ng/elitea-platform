@@ -339,6 +339,7 @@ VALUES (3, 9, 'history', 'running', (SELECT max(id) FROM elitea_lifecycle.monito
 	type source struct {
 		conversation              int
 		conversationUUID, q, resp string
+		digest                    [32]byte
 	}
 	var sources []source
 	for i := range turns {
@@ -348,6 +349,7 @@ VALUES (3, 9, 'history', 'running', (SELECT max(id) FROM elitea_lifecycle.monito
 		f.scan(&s.conversationUUID, `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`, c)
 		f.scan(&s.q, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, q)
 		f.scan(&s.resp, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, r)
+		s.digest = digestsNow(t, f.pool, s.q, s.resp)
 		sources = append(sources, s)
 	}
 	runs := NewMonitoringRuns(f.pool)
@@ -377,7 +379,7 @@ VALUES (3, 9, 'history', 'running', (SELECT max(id) FROM elitea_lifecycle.monito
 				score := 80.0
 				batch = append(batch, agentmonitoring.TurnResult{
 					ConversationID: int64(s.conversation), ConversationUUID: s.conversationUUID, QuestionGroupUUID: s.q,
-					ResponseGroupUUID: s.resp, AnsweringVersionID: 9, Label: "User 1", Status: "ok", Score: &score,
+					ResponseGroupUUID: s.resp, Digest: s.digest, AnsweringVersionID: 9, Label: "User 1", Status: "ok", Score: &score,
 					DimensionScores: map[string]float64{"4": 80}, Rationale: "masked reading",
 				})
 			}

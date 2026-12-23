@@ -82,7 +82,9 @@ func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, ru
 	for _, result := range results {
 		responses = append(responses, result.ResponseGroupUUID)
 	}
-	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT uuid::text FROM %s.chat_message_group WHERE uuid = ANY($1::uuid[]) FOR SHARE`, schema), responses)
+	// Newest first: the order of every delete of answers (beginAnswerDelete), so
+	// the two never wait on each other in a circle.
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT uuid::text FROM %s.chat_message_group WHERE uuid = ANY($1::uuid[]) ORDER BY id DESC FOR SHARE`, schema), responses)
 	if err != nil {
 		return fmt.Errorf("monitoring runs: lock the source turns: %w", err)
 	}
@@ -99,6 +101,25 @@ func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, ru
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("monitoring runs: lock the source turns: %w", err)
 	}
+	// With the answers locked, read what they say NOW and compare it with what
+	// the judge saw. A regenerate takes the same row FOR UPDATE: it either
+	// committed before the lock above (the text read here is the new one, or
+	// none yet), or it waits for this commit and then erases what is stored.
+	var refs []agentmonitoring.TurnRef
+	for _, result := range results {
+		if result.Rationale != "" && present[result.ResponseGroupUUID] {
+			refs = append(refs, agentmonitoring.TurnRef{QuestionUUID: result.QuestionGroupUUID, ResponseUUID: result.ResponseGroupUUID})
+		}
+	}
+	var current map[string][32]byte
+	if len(refs) > 0 {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`SET LOCAL search_path TO %s, public`, schema)); err != nil {
+			return fmt.Errorf("monitoring runs: bind the project: %w", err)
+		}
+		if current, err = agentmonitoring.CurrentDigests(ctx, tx, refs); err != nil {
+			return err
+		}
+	}
 	batch := &pgx.Batch{}
 	for _, result := range results {
 		scores, err := json.Marshal(result.DimensionScores)
@@ -113,7 +134,14 @@ func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, ru
 		if result.Reason != "" {
 			reason = &result.Reason
 		}
+		// The text is kept only for the answer that was judged: the source is
+		// still there and says what the judge read. The score is kept either
+		// way: it is a figure about a turn that was answered, it carries no
+		// text, and the run's headline and its judged count were made from it.
 		sourceGone := !present[result.ResponseGroupUUID]
+		if digest, ok := current[result.ResponseGroupUUID]; !sourceGone && (!ok || digest != result.Digest) {
+			sourceGone = true
+		}
 		if result.Rationale != "" && !sourceGone {
 			rationale = &result.Rationale
 		}

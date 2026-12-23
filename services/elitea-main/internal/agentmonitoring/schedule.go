@@ -15,6 +15,10 @@ type Target struct {
 	ApplicationID int64
 	Mode          string
 	Actor         int64
+	// Fallbacks are the other people who saved the project's watch list, newest
+	// save first: the people the run may act for when Actor may no longer open
+	// the agent. The rule that picked Actor picked them.
+	Fallbacks []int64
 }
 
 // Roster lists every watched agent of every project.
@@ -53,6 +57,32 @@ type Planner interface {
 // by hand: a person who lost access neither runs nor is billed.
 type ActorCheck func(ctx context.Context, projectID, userID int64) (bool, error)
 
+// HiddenAgents answers which of the project's watched agents a person may not
+// open, because a folder denies them access (the folder access rule of the
+// rest of the platform). One call answers for every agent of the project, so a
+// pass asks once per project and person, not once per agent. A project with no
+// folder access projection hides nothing.
+type HiddenAgents func(ctx context.Context, projectID, userID int64) (map[int64]bool, error)
+
+// folderAccess remembers the answers of one pass or one Run now.
+type folderAccess struct {
+	hidden HiddenAgents
+	seen   map[[2]int64]map[int64]bool
+}
+
+func (f *folderAccess) canOpen(ctx context.Context, projectID, userID, applicationID int64) (bool, error) {
+	key := [2]int64{projectID, userID}
+	set, ok := f.seen[key]
+	if !ok {
+		var err error
+		if set, err = f.hidden(ctx, projectID, userID); err != nil {
+			return false, err
+		}
+		f.seen[key] = set
+	}
+	return !set[applicationID], nil
+}
+
 // PassResult is what a pass did, in counts.
 type PassResult struct {
 	Looked    int
@@ -71,6 +101,7 @@ type Scheduler struct {
 	planner Planner
 	runner  *Runner
 	actor   ActorCheck
+	hidden  HiddenAgents
 	reason  func(ctx context.Context, projectID, applicationID int64, reason string) error
 	paused  func(context.Context) (bool, error)
 	now     func() time.Time
@@ -86,16 +117,16 @@ func (s *Scheduler) WithLiveSettle(settle func(ctx context.Context, projectID in
 }
 
 // NewScheduler returns a scheduler. Every dependency is required: a scheduler
-// without an actor check or a gate would start runs nobody vouched for.
+// without an actor check, a folder check or a gate would start runs nobody vouched for.
 func NewScheduler(gate *Gate, roster Roster, planner Planner, runner *Runner, actor ActorCheck,
-	reason func(context.Context, int64, int64, string) error, log *slog.Logger) (*Scheduler, error) {
-	if gate == nil || roster == nil || planner == nil || runner == nil || actor == nil || reason == nil {
-		return nil, errors.New("agent monitoring: a scheduler needs a gate, a roster, a planner, a runner, an actor check and a reason store")
+	hidden HiddenAgents, reason func(context.Context, int64, int64, string) error, log *slog.Logger) (*Scheduler, error) {
+	if gate == nil || roster == nil || planner == nil || runner == nil || actor == nil || hidden == nil || reason == nil {
+		return nil, errors.New("agent monitoring: a scheduler needs a gate, a roster, a planner, a runner, an actor check, a folder check and a reason store")
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Scheduler{gate: gate, roster: roster, planner: planner, runner: runner, actor: actor, reason: reason, now: time.Now, log: log}, nil
+	return &Scheduler{gate: gate, roster: roster, planner: planner, runner: runner, actor: actor, hidden: hidden, reason: reason, now: time.Now, log: log}, nil
 }
 
 // WithPause makes a pass in a maintenance window start nothing, and an
@@ -123,6 +154,7 @@ func (s *Scheduler) Pass(ctx context.Context) (PassResult, error) {
 		return result, err
 	}
 	settled := map[int64]bool{}
+	folders := s.newFolderAccess()
 	for _, target := range targets {
 		if !settled[target.ProjectID] {
 			settled[target.ProjectID] = true
@@ -137,7 +169,7 @@ func (s *Scheduler) Pass(ctx context.Context) (PassResult, error) {
 			continue
 		}
 		result.Looked++
-		started, err := s.start(ctx, target, TriggerScheduled)
+		started, err := s.start(ctx, folders, target, TriggerScheduled)
 		if err != nil {
 			s.log.Warn("agent monitoring: a start failed", "project", target.ProjectID, "agent", target.ApplicationID, "err", err)
 			continue
@@ -158,7 +190,7 @@ func (s *Scheduler) RunNow(ctx context.Context, target Target) (Result, error) {
 	target.Actor = max(target.Actor, 0)
 	// A run whose server died would answer "in progress" for ever: end it first.
 	s.settleProject(ctx, target.ProjectID)
-	return s.runTarget(ctx, target, TriggerOnDemand)
+	return s.runPlanned(ctx, s.newFolderAccess(), target, TriggerOnDemand, nil)
 }
 
 // settleProject ends the runs of the project that nothing will finish: Live
@@ -190,7 +222,7 @@ func (s *Scheduler) due(ctx context.Context, target Target, plan Plan, last *Las
 // start runs one target if it is due. It reports whether a run was made or a
 // fall back to Live was started. The decision records the newest run it saw, so
 // that a run another server made in the meantime stops this start.
-func (s *Scheduler) start(ctx context.Context, target Target, trigger string) (bool, error) {
+func (s *Scheduler) start(ctx context.Context, folders *folderAccess, target Target, trigger string) (bool, error) {
 	plan, err := s.planner.Plan(ctx, target.ProjectID, target.ApplicationID)
 	if errors.Is(err, ErrNoPlan) {
 		return false, s.reason(ctx, target.ProjectID, target.ApplicationID, ReasonNoLiveSource)
@@ -210,23 +242,54 @@ func (s *Scheduler) start(ctx context.Context, target Target, trigger string) (b
 	if last != nil {
 		seen = last.ID
 	}
-	result, err := s.runPlanned(ctx, target, trigger, &seen)
+	result, err := s.runPlanned(ctx, folders, target, trigger, &seen)
 	if err != nil {
 		return false, err
 	}
 	return result.NotEvaluated == "" && result.Status != RunRunning, nil
 }
 
-func (s *Scheduler) runTarget(ctx context.Context, target Target, trigger string) (Result, error) {
-	return s.runPlanned(ctx, target, trigger, nil)
+func (s *Scheduler) newFolderAccess() *folderAccess {
+	return &folderAccess{hidden: s.hidden, seen: map[[2]int64]map[int64]bool{}}
 }
 
-func (s *Scheduler) runPlanned(ctx context.Context, target Target, trigger string, after *int64) (Result, error) {
-	allowed, err := s.actor(ctx, target.ProjectID, target.Actor)
+// eligibleActor is the person a run starting now acts for: the target's actor
+// when they may still run evaluations and open the agent's folder, else the
+// next person of the target's fallbacks (the rule that chose the actor chose
+// them) who may. Zero means nobody may. It is decided at every start, because
+// the actor was chosen when the roster was read and a folder can deny access
+// at any time after that.
+func (s *Scheduler) eligibleActor(ctx context.Context, folders *folderAccess, target Target) (int64, error) {
+	candidates := append([]int64{target.Actor}, target.Fallbacks...)
+	for _, candidate := range candidates {
+		if candidate <= 0 {
+			continue
+		}
+		allowed, err := s.actor(ctx, target.ProjectID, candidate)
+		if err != nil {
+			return 0, err
+		}
+		if !allowed {
+			continue
+		}
+		open, err := folders.canOpen(ctx, target.ProjectID, candidate, target.ApplicationID)
+		if err != nil {
+			return 0, err
+		}
+		if open {
+			return candidate, nil
+		}
+	}
+	return 0, nil
+}
+
+func (s *Scheduler) runPlanned(ctx context.Context, folders *folderAccess, target Target, trigger string, after *int64) (Result, error) {
+	actor, err := s.eligibleActor(ctx, folders, target)
 	if err != nil {
 		return Result{}, err
 	}
-	if !allowed {
+	target.Actor = actor
+	if actor == 0 {
 		if err := s.reason(ctx, target.ProjectID, target.ApplicationID, ReasonActorLostAccess); err != nil {
 			return Result{}, err
 		}

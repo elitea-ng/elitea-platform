@@ -1049,11 +1049,6 @@ func resetCurrentAgentResponse(
 	if err != nil {
 		return executionapp.ErrInvalidAdmission
 	}
-	// The answer is replaced in its message group, so the text kept from the
-	// answer it replaces goes with it (ADR-0040 A1.7, D6). The score stays.
-	if err := eraseMonitoringTextOfAnswer(ctx, tx, turn.ProjectID, turn.ResponseMessageID); err != nil {
-		return err
-	}
 	// Narrow every id explicitly. int64->int32 truncates silently, and these
 	// address rows — see narrowRowID.
 	targetParticipantID, ok := narrowRowID(turn.TargetParticipantID)
@@ -1107,6 +1102,16 @@ func resetCurrentAgentResponse(
 	}
 	if row.ResponseMessageGroupID <= 0 || row.ResponseMessageID != responseMessageID {
 		return errors.New("current agent regeneration returned an invalid response binding")
+	}
+	// The answer is replaced in its message group, so the text kept from the
+	// answer it replaces goes with it (ADR-0040 A1.7, D6). The score stays. It
+	// runs AFTER the reset has taken the response row FOR UPDATE: a monitoring
+	// result stored by a judge call that began earlier either holds its FOR SHARE
+	// lock on that row (the reset waited, and this erase sees what it stored) or
+	// came after the reset's lock and finds the answer changed (RecordResults).
+	// Before the lock there was a gap a result could slip through.
+	if err := eraseMonitoringTextOfAnswer(ctx, tx, turn.ProjectID, turn.ResponseMessageID); err != nil {
+		return err
 	}
 	if err := writeCloudRegenerateRewind(ctx, tx, turn.ProjectID, turn.ResponseMessageID, rewind); err != nil {
 		return err

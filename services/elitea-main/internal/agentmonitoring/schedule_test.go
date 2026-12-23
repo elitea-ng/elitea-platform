@@ -28,6 +28,10 @@ type schedulerFixture struct {
 	scheduler *Scheduler
 	allowed   bool
 	checked   int
+	// hidden is, per user, the agents a folder hides from them; hiddenCalls
+	// counts the questions asked of the folder rule.
+	hidden      map[int64]map[int64]bool
+	hiddenCalls int
 }
 
 func newSchedulerFixture(t *testing.T, mode string) *schedulerFixture {
@@ -39,7 +43,8 @@ func newSchedulerFixture(t *testing.T, mode string) *schedulerFixture {
 		t.Fatal(err)
 	}
 	f.scheduler, err = NewScheduler(gate, fakeRoster{[]Target{{ProjectID: 1, ApplicationID: 3, Mode: mode, Actor: 7}}}, f.planner, f.runner,
-		func(context.Context, int64, int64) (bool, error) { f.checked++; return f.allowed, nil }, f.store.SetReason, nil)
+		func(context.Context, int64, int64) (bool, error) { f.checked++; return f.allowed, nil },
+		func(_ context.Context, _, user int64) (map[int64]bool, error) { f.hiddenCalls++; return f.hidden[user], nil }, f.store.SetReason, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,6 +141,79 @@ func TestAnActorWhoLostAccessStartsNothing(t *testing.T) {
 	}
 	if f.store.reads != 0 || len(f.judge.prompts) != 0 || last(f.store.reasons) != ReasonActorLostAccess {
 		t.Fatalf("reads %d judge calls %d reason %q", f.store.reads, len(f.judge.prompts), last(f.store.reasons))
+	}
+}
+
+// The actor was chosen when the roster was read. A folder can deny them the
+// agent after that: the run then acts for the next person who saved the watch
+// list and may open it, and charges them, not the person who lost the folder.
+func TestAFolderThatDeniesTheActorMakesTheRunActForAnotherEligiblePerson(t *testing.T) {
+	f := newSchedulerFixture(t, ModeHistory)
+	f.scheduler.roster = fakeRoster{[]Target{{ProjectID: 1, ApplicationID: 3, Mode: ModeHistory, Actor: 7, Fallbacks: []int64{8, 9}}}}
+	f.hidden = map[int64]map[int64]bool{7: {3: true}, 8: {3: true}}
+	if _, err := f.scheduler.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.store.started) != 1 || f.store.started[0].Actor != 9 {
+		t.Fatalf("the run started as %+v, want one run for person 9", f.store.started)
+	}
+	for _, billing := range f.judge.billing {
+		if billing.Actor != 9 {
+			t.Fatalf("a judge call was charged to %d, not to the person the run acts for", billing.Actor)
+		}
+	}
+	if len(f.judge.billing) == 0 {
+		t.Fatal("the run made no judge call: the test proved nothing")
+	}
+}
+
+// Nobody who saved the list may open the agent: the run ends before it reads,
+// with the registered reason, and says so on the agent's row.
+func TestNoEligibleActorEndsTheRunWithTheRegisteredReasonBeforeAnyRead(t *testing.T) {
+	f := newSchedulerFixture(t, ModeHistory)
+	f.scheduler.roster = fakeRoster{[]Target{{ProjectID: 1, ApplicationID: 3, Mode: ModeHistory, Actor: 7, Fallbacks: []int64{8}}}}
+	f.hidden = map[int64]map[int64]bool{7: {3: true}, 8: {3: true}}
+	if _, err := f.scheduler.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.store.started) != 0 || f.store.reads != 0 || len(f.judge.prompts) != 0 || last(f.store.reasons) != ReasonActorLostAccess {
+		t.Fatalf("runs %d reads %d judge calls %d reason %q", len(f.store.started), f.store.reads, len(f.judge.prompts), last(f.store.reasons))
+	}
+	// Run now: the person who pressed the button cannot open it either.
+	f.store.reasons = nil
+	if _, err := f.scheduler.RunNow(t.Context(), Target{ProjectID: 1, ApplicationID: 3, Mode: ModeHistory, Actor: 7}); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.store.started) != 0 || last(f.store.reasons) != ReasonActorLostAccess {
+		t.Fatalf("run now: runs %d reason %q", len(f.store.started), last(f.store.reasons))
+	}
+}
+
+// A pass asks the folder rule once per project and person, not once per agent.
+func TestAPassAsksTheFolderRuleOncePerProjectAndPerson(t *testing.T) {
+	f := newSchedulerFixture(t, ModeHistory)
+	var targets []Target
+	for app := int64(3); app < 3+12; app++ {
+		targets = append(targets, Target{ProjectID: 1, ApplicationID: app, Mode: ModeHistory, Actor: 7, Fallbacks: []int64{8}})
+	}
+	f.scheduler.roster = fakeRoster{targets}
+	f.hidden = map[int64]map[int64]bool{7: {5: true}}
+	if _, err := f.scheduler.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// Person 7 for every agent, person 8 for the one agent 7 cannot open.
+	if f.hiddenCalls != 2 {
+		t.Fatalf("the folder rule was asked %d times for 12 agents, want 2 (one per person)", f.hiddenCalls)
+	}
+}
+
+// A failing folder rule starts nothing: it is not read as access.
+func TestAnUnreadableFolderRuleStartsNothing(t *testing.T) {
+	f := newSchedulerFixture(t, ModeHistory)
+	f.scheduler.hidden = func(context.Context, int64, int64) (map[int64]bool, error) { return nil, errors.New("down") }
+	_, _ = f.scheduler.Pass(t.Context())
+	if len(f.store.started) != 0 || f.store.reads != 0 {
+		t.Fatalf("runs %d reads %d with an unreadable folder rule", len(f.store.started), f.store.reads)
 	}
 }
 

@@ -50,7 +50,7 @@ export function reasonLabel(reason: string | undefined): string {
     case 'no_live_source':
       return t('features.agentMonitoring.reason.noLiveSource', 'There is no live source to judge yet.');
     case 'actor_lost_access':
-      return t('features.agentMonitoring.reason.actorLostAccess', 'The person who set this up no longer has access.');
+      return t('features.agentMonitoring.reason.actorLostAccess', 'No one who set this up can open this agent any more, so it was not checked.');
     case 'never_run':
       return t('features.agentMonitoring.reason.neverRun', 'Not evaluated yet.');
     case undefined:

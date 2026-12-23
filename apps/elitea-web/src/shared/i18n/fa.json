@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "عاملی مطابقت ندارد.",
   "features.agentMonitoring.picker.placeholder": "جستجو در عامل‌های پروژه",
   "features.agentMonitoring.readOnly": "فقط مدیر پروژه این فهرست را تغییر می‌دهد.",
-  "features.agentMonitoring.reason.actorLostAccess": "فردی که این را تنظیم کرده دیگر دسترسی ندارد.",
+  "features.agentMonitoring.reason.actorLostAccess": "هیچ‌یک از افرادی که این را تنظیم کرده‌اند دیگر نمی‌توانند این عامل را باز کنند، پس بررسی انجام نشد.",
   "features.agentMonitoring.reason.consentMissing": "پروژه با ارزیابی تاریخچه گفتگو موافقت نکرده است.",
   "features.agentMonitoring.reason.dailyCap": "سقف روزانه نوبت‌های داوری‌شده پر شده است.",
   "features.agentMonitoring.reason.historyTooThin": "هنوز نوبت گفتگوی کافی برای داوری وجود ندارد.",

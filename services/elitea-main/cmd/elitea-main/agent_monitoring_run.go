@@ -231,7 +231,7 @@ func startAgentMonitoring(
 		return nil, fmt.Errorf("compose agent monitoring runs: %w", err)
 	}
 	planner := monitoringPlanner{suites: suites, dimensions: dimensions, runs: runs}
-	scheduler, err := agentmonitoring.NewScheduler(gate, watch, planner, runner, actorCheck, runs.SetReason, logger)
+	scheduler, err := agentmonitoring.NewScheduler(gate, watch, planner, runner, actorCheck, watch.HiddenAgents, runs.SetReason, logger)
 	if err != nil {
 		return nil, fmt.Errorf("compose agent monitoring runs: %w", err)
 	}

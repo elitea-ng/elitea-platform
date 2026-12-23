@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "کوئی ایجنٹ مماثل نہیں۔",
   "features.agentMonitoring.picker.placeholder": "پروجیکٹ کے ایجنٹس تلاش کریں",
   "features.agentMonitoring.readOnly": "اس فہرست کو صرف پروجیکٹ ایڈمن تبدیل کرتا ہے۔",
-  "features.agentMonitoring.reason.actorLostAccess": "جس شخص نے یہ ترتیب دیا اس کے پاس اب رسائی نہیں رہی۔",
+  "features.agentMonitoring.reason.actorLostAccess": "یہ ترتیب دینے والوں میں سے کوئی بھی اب اس ایجنٹ کو نہیں کھول سکتا، اس لیے اس کی جانچ نہیں ہوئی۔",
   "features.agentMonitoring.reason.consentMissing": "پروجیکٹ نے چیٹ ہسٹری کی جانچ پر اتفاق نہیں کیا۔",
   "features.agentMonitoring.reason.dailyCap": "جانچے گئے ٹرنز کی یومیہ حد پوری ہو گئی۔",
   "features.agentMonitoring.reason.historyTooThin": "جانچنے کے لیے ابھی چیٹ ٹرنز کافی نہیں ہیں۔",

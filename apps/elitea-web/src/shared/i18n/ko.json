@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "일치하는 에이전트가 없습니다.",
   "features.agentMonitoring.picker.placeholder": "프로젝트의 에이전트 검색",
   "features.agentMonitoring.readOnly": "프로젝트 관리자만 이 목록을 변경할 수 있습니다.",
-  "features.agentMonitoring.reason.actorLostAccess": "이를 설정한 사람이 더 이상 접근 권한이 없습니다.",
+  "features.agentMonitoring.reason.actorLostAccess": "이를 설정한 사람 중 누구도 더 이상 이 에이전트를 열 수 없어 점검하지 않았습니다.",
   "features.agentMonitoring.reason.consentMissing": "프로젝트가 채팅 기록 평가에 동의하지 않았습니다.",
   "features.agentMonitoring.reason.dailyCap": "판정 턴의 일일 한도에 도달했습니다.",
   "features.agentMonitoring.reason.historyTooThin": "판정할 채팅 턴이 아직 충분하지 않습니다.",

@@ -10446,7 +10446,7 @@
   "features.agentMonitoring.picker.none": "No agents match.",
   "features.agentMonitoring.picker.placeholder": "Search the project's agents",
   "features.agentMonitoring.readOnly": "Only a project admin changes this list.",
-  "features.agentMonitoring.reason.actorLostAccess": "The person who set this up no longer has access.",
+  "features.agentMonitoring.reason.actorLostAccess": "No one who set this up can open this agent any more, so it was not checked.",
   "features.agentMonitoring.reason.consentMissing": "The project has not agreed to evaluate chat history.",
   "features.agentMonitoring.reason.dailyCap": "The daily limit of judged turns was reached.",
   "features.agentMonitoring.reason.historyTooThin": "Not enough chat turns to judge yet.",

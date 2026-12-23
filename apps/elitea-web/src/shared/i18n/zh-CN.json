@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "没有匹配的智能体。",
   "features.agentMonitoring.picker.placeholder": "搜索项目的智能体",
   "features.agentMonitoring.readOnly": "只有项目管理员可以更改此列表。",
-  "features.agentMonitoring.reason.actorLostAccess": "设置此项的人已不再有访问权限。",
+  "features.agentMonitoring.reason.actorLostAccess": "设置此项的人都已无法打开此智能体，因此未进行检查。",
   "features.agentMonitoring.reason.consentMissing": "项目尚未同意评估聊天历史。",
   "features.agentMonitoring.reason.dailyCap": "已达到每日评判轮次上限。",
   "features.agentMonitoring.reason.historyTooThin": "聊天轮次尚不足以评判。",

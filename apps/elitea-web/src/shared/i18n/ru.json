@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "Подходящих агентов нет.",
   "features.agentMonitoring.picker.placeholder": "Поиск по агентам проекта",
   "features.agentMonitoring.readOnly": "Этот список меняет только администратор проекта.",
-  "features.agentMonitoring.reason.actorLostAccess": "У человека, который это настроил, больше нет доступа.",
+  "features.agentMonitoring.reason.actorLostAccess": "Никто из настроивших это больше не может открыть этого агента, поэтому проверка не выполнялась.",
   "features.agentMonitoring.reason.consentMissing": "Проект не согласился на оценку истории чатов.",
   "features.agentMonitoring.reason.dailyCap": "Достигнут суточный лимит оцениваемых ходов.",
   "features.agentMonitoring.reason.historyTooThin": "Пока недостаточно ходов чата для оценки.",

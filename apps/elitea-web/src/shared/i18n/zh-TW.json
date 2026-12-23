@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "沒有相符的代理程式。",
   "features.agentMonitoring.picker.placeholder": "搜尋專案的代理程式",
   "features.agentMonitoring.readOnly": "只有專案管理員可以變更此清單。",
-  "features.agentMonitoring.reason.actorLostAccess": "設定此項的人已不再有存取權限。",
+  "features.agentMonitoring.reason.actorLostAccess": "設定此項的人都已無法開啟此代理，因此未進行檢查。",
   "features.agentMonitoring.reason.consentMissing": "專案尚未同意評估聊天記錄。",
   "features.agentMonitoring.reason.dailyCap": "已達到每日評判回合上限。",
   "features.agentMonitoring.reason.historyTooThin": "聊天回合尚不足以評判。",

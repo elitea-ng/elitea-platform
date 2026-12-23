@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "Aucun agent correspondant.",
   "features.agentMonitoring.picker.placeholder": "Rechercher parmi les agents du projet",
   "features.agentMonitoring.readOnly": "Seul un administrateur du projet modifie cette liste.",
-  "features.agentMonitoring.reason.actorLostAccess": "La personne qui a configuré ceci n'a plus accès.",
+  "features.agentMonitoring.reason.actorLostAccess": "Aucune des personnes qui ont configuré ceci ne peut plus ouvrir cet agent ; il n'a donc pas été vérifié.",
   "features.agentMonitoring.reason.consentMissing": "Le projet n'a pas accepté d'évaluer l'historique des conversations.",
   "features.agentMonitoring.reason.dailyCap": "La limite quotidienne de tours jugés est atteinte.",
   "features.agentMonitoring.reason.historyTooThin": "Pas encore assez de tours de conversation à juger.",

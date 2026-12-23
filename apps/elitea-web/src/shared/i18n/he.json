@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "אין סוכנים תואמים.",
   "features.agentMonitoring.picker.placeholder": "חיפוש בסוכני הפרויקט",
   "features.agentMonitoring.readOnly": "רק מנהל הפרויקט משנה את הרשימה הזו.",
-  "features.agentMonitoring.reason.actorLostAccess": "למי שהגדיר זאת אין עוד גישה.",
+  "features.agentMonitoring.reason.actorLostAccess": "אף אחד מהמגדירים כבר לא יכול לפתוח את הסוכן הזה, ולכן הוא לא נבדק.",
   "features.agentMonitoring.reason.consentMissing": "הפרויקט לא הסכים להעריך את היסטוריית השיחות.",
   "features.agentMonitoring.reason.dailyCap": "הגעת למגבלה היומית של תורות שנשפטו.",
   "features.agentMonitoring.reason.historyTooThin": "עדיין אין מספיק תורות שיחה לשיפוט.",

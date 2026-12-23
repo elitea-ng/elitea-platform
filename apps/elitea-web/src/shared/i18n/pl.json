@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "Brak pasujących agentów.",
   "features.agentMonitoring.picker.placeholder": "Szukaj wśród agentów projektu",
   "features.agentMonitoring.readOnly": "Tylko administrator projektu zmienia tę listę.",
-  "features.agentMonitoring.reason.actorLostAccess": "Osoba, która to skonfigurowała, nie ma już dostępu.",
+  "features.agentMonitoring.reason.actorLostAccess": "Nikt z osób, które to skonfigurowały, nie może już otworzyć tego agenta, więc nie został sprawdzony.",
   "features.agentMonitoring.reason.consentMissing": "Projekt nie wyraził zgody na ocenianie historii czatów.",
   "features.agentMonitoring.reason.dailyCap": "Osiągnięto dzienny limit ocenianych tur.",
   "features.agentMonitoring.reason.historyTooThin": "Za mało tur czatu do oceny.",

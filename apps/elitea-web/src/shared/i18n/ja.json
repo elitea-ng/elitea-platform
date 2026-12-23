@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "一致するエージェントはありません。",
   "features.agentMonitoring.picker.placeholder": "プロジェクトのエージェントを検索",
   "features.agentMonitoring.readOnly": "この一覧を変更できるのはプロジェクト管理者のみです。",
-  "features.agentMonitoring.reason.actorLostAccess": "これを設定した人はアクセス権を失っています。",
+  "features.agentMonitoring.reason.actorLostAccess": "これを設定した人は誰もこのエージェントを開けなくなったため、チェックされませんでした。",
   "features.agentMonitoring.reason.consentMissing": "プロジェクトがチャット履歴の評価に同意していません。",
   "features.agentMonitoring.reason.dailyCap": "判定ターンの1日の上限に達しました。",
   "features.agentMonitoring.reason.historyTooThin": "判定するチャットのターンがまだ足りません。",

@@ -5425,7 +5425,7 @@
   "features.agentMonitoring.picker.none": "لا يوجد وكلاء مطابقون.",
   "features.agentMonitoring.picker.placeholder": "ابحث في وكلاء المشروع",
   "features.agentMonitoring.readOnly": "يغيّر هذه القائمة مسؤول المشروع فقط.",
-  "features.agentMonitoring.reason.actorLostAccess": "لم يعد للشخص الذي أعدّ هذا حق الوصول.",
+  "features.agentMonitoring.reason.actorLostAccess": "لم يعد بإمكان أي شخص أعدّ هذا فتح هذا الوكيل، لذا لم يُجرَ الفحص.",
   "features.agentMonitoring.reason.consentMissing": "لم يوافق المشروع على تقييم سجل المحادثات.",
   "features.agentMonitoring.reason.dailyCap": "تم بلوغ الحد اليومي للأدوار المقيَّمة.",
   "features.agentMonitoring.reason.historyTooThin": "لا توجد أدوار محادثة كافية للتقييم بعد.",
