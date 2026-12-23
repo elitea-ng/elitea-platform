@@ -499,6 +499,7 @@ fn operation(
         ConfluenceToolKind::DeletePage => ConfluenceOperation::DeletePage {
             page_id: optional_text(arguments, "page_id")?,
             page_title: optional_text(arguments, "page_title")?,
+            space: optional_text(arguments, "space")?,
         },
         ConfluenceToolKind::UpdatePageById => ConfluenceOperation::UpdatePageById {
             page_id: required_text(arguments, "page_id")?,
@@ -513,6 +514,7 @@ fn operation(
             new_title: optional_text(arguments, "new_title")?,
             new_body: optional_text(arguments, "new_body")?,
             new_labels: optional_list(arguments, "new_labels")?,
+            space: optional_text(arguments, "space")?,
         },
         ConfluenceToolKind::UpdatePages => ConfluenceOperation::UpdatePages {
             page_ids: optional_list(arguments, "page_ids")?,
@@ -528,9 +530,11 @@ fn operation(
         },
         ConfluenceToolKind::GetPagesWithLabel => ConfluenceOperation::GetPagesWithLabel {
             label: required_text(arguments, "label")?,
+            space: optional_text(arguments, "space")?,
         },
         ConfluenceToolKind::ListPagesWithLabel => ConfluenceOperation::ListPagesWithLabel {
             label: required_text(arguments, "label")?,
+            space: optional_text(arguments, "space")?,
         },
         ConfluenceToolKind::ReadPageById => ConfluenceOperation::ReadPageById {
             page_id: required_text(arguments, "page_id")?,
@@ -540,13 +544,16 @@ fn operation(
         ConfluenceToolKind::SearchPages => ConfluenceOperation::SearchPages {
             query: required_text(arguments, "query")?,
             skip_images: optional_bool(arguments, "skip_images")?.unwrap_or(false),
+            space: optional_text(arguments, "space")?,
         },
         ConfluenceToolKind::SearchByTitle => ConfluenceOperation::SearchByTitle {
             query: required_text(arguments, "query")?,
             skip_images: optional_bool(arguments, "skip_images")?.unwrap_or(false),
+            space: optional_text(arguments, "space")?,
         },
         ConfluenceToolKind::SiteSearch => ConfluenceOperation::SiteSearch {
             query: required_text(arguments, "query")?,
+            space: optional_text(arguments, "space")?,
         },
         ConfluenceToolKind::ExecuteGenericConfluence => {
             ConfluenceOperation::ExecuteGenericConfluence {
@@ -558,6 +565,7 @@ fn operation(
         ConfluenceToolKind::GetPageIdByTitle => ConfluenceOperation::GetPageIdByTitle {
             title: required_text(arguments, "title")?,
             page_type: optional_text(arguments, "type")?,
+            space: optional_text(arguments, "space")?,
         },
         ConfluenceToolKind::GetPageWithImageDescriptions => {
             ConfluenceOperation::GetPageWithImageDescriptions {
@@ -652,6 +660,7 @@ fn schema_for(kind: ConfluenceToolKind) -> Value {
             vec![
                 ("page_id", optional_text_schema("Page id")),
                 ("page_title", optional_text_schema("Page title")),
+                ("space", optional_text_schema(SPACE_FOR_TITLE_DELETE)),
             ],
             &[],
         ),
@@ -678,6 +687,7 @@ fn schema_for(kind: ConfluenceToolKind) -> Value {
                     "new_labels",
                     list("Page labels; replaces the page's current labels"),
                 ),
+                ("space", optional_text_schema(SPACE_FOR_TITLE)),
             ],
             &["page_title"],
         ),
@@ -702,9 +712,13 @@ fn schema_for(kind: ConfluenceToolKind) -> Value {
             &[],
         ),
         ConfluenceToolKind::GetPageTree => (vec![("page_id", text("Page id"))], &["page_id"]),
-        ConfluenceToolKind::GetPagesWithLabel | ConfluenceToolKind::ListPagesWithLabel => {
-            (vec![("label", text("Label of the pages"))], &["label"])
-        }
+        ConfluenceToolKind::GetPagesWithLabel | ConfluenceToolKind::ListPagesWithLabel => (
+            vec![
+                ("label", text("Label of the pages")),
+                ("space", optional_text_schema(SPACE_TO_NARROW)),
+            ],
+            &["label"],
+        ),
         ConfluenceToolKind::ReadPageById => (
             vec![
                 ("page_id", text("Id of page to be read")),
@@ -726,14 +740,18 @@ fn schema_for(kind: ConfluenceToolKind) -> Value {
                     json!({"type":"string","minLength":1,"description":"Query text to search pages"}),
                 ),
                 ("skip_images", skip_images()),
+                ("space", optional_text_schema(SPACE_TO_NARROW)),
             ],
             &["query"],
         ),
         ConfluenceToolKind::SiteSearch => (
-            vec![(
-                "query",
-                text("Query text to execute site search in Confluence"),
-            )],
+            vec![
+                (
+                    "query",
+                    text("Query text to execute site search in Confluence"),
+                ),
+                ("space", optional_text_schema(SPACE_TO_NARROW)),
+            ],
             &["query"],
         ),
         ConfluenceToolKind::ExecuteGenericConfluence => (
@@ -768,6 +786,7 @@ fn schema_for(kind: ConfluenceToolKind) -> Value {
                         Value::String("page".to_owned()),
                     ),
                 ),
+                ("space", optional_text_schema(SPACE_TO_NARROW)),
             ],
             &["title"],
         ),
@@ -873,6 +892,12 @@ fn schema_for(kind: ConfluenceToolKind) -> Value {
 fn text(description: &str) -> Value {
     json!({"type":"string","description":description})
 }
+
+/// The SDK's `space` descriptions: narrowing a search, and the title lookups
+/// of a delete and an update (which need a space).
+const SPACE_TO_NARROW: &str = "Optional Confluence space key to narrow this operation. Leave empty to use the toolkit's space, or all accessible spaces when the toolkit has none.";
+const SPACE_FOR_TITLE_DELETE: &str = "Key of the Confluence space to look the page title up in. Leave empty to use the toolkit's space; required for title-based deletion only when the toolkit has no space configured.";
+const SPACE_FOR_TITLE: &str = "Key of the Confluence space to look the page title up in. Leave empty to use the toolkit's space; required only when the toolkit has no space configured.";
 
 fn optional_text_schema(description: &str) -> Value {
     nullable(

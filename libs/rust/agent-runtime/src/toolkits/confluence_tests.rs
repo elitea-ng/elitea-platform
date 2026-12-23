@@ -467,6 +467,7 @@ async fn searches_build_the_sdk_cql_page_through_results_and_read_each_page() {
         ConfluenceOperation::SearchPages {
             query: "deploy \"prod\"",
             skip_images: false,
+            space: None,
         },
     )
     .await;
@@ -500,7 +501,8 @@ async fn searches_build_the_sdk_cql_page_through_results_and_read_each_page() {
             &client,
             ConfluenceOperation::SearchByTitle {
                 query: "Nothing",
-                skip_images: false
+                skip_images: false,
+                space: None,
             }
         )
         .await,
@@ -514,7 +516,14 @@ async fn searches_build_the_sdk_cql_page_through_results_and_read_each_page() {
             {"content": {"id": "8", "title": "Eight", "_links": {"self": "https://wiki.example.test/confluence/rest/api/content/8"}}, "excerpt": ""}
         ]}))],
     );
-    let output = run(&client, ConfluenceOperation::SiteSearch { query: "seven" }).await;
+    let output = run(
+        &client,
+        ConfluenceOperation::SiteSearch {
+            query: "seven",
+            space: None,
+        },
+    )
+    .await;
     assert_eq!(output.split("---").count(), 2);
     assert!(output.starts_with("{\"page_id\":\"7\""));
     assert!(
@@ -540,7 +549,10 @@ async fn label_reads_page_with_dedupe_and_list_reads_no_bodies() {
     assert_eq!(
         run(
             &client,
-            ConfluenceOperation::ListPagesWithLabel { label: "runbook" }
+            ConfluenceOperation::ListPagesWithLabel {
+                label: "runbook",
+                space: None
+            }
         )
         .await,
         "[{\"id\":\"1\",\"title\":\"One\"},{\"id\":\"2\",\"title\":\"Two\"},{\"id\":\"3\",\"title\":\"Three\"}]"
@@ -549,7 +561,7 @@ async fn label_reads_page_with_dedupe_and_list_reads_no_bodies() {
     assert_eq!(requests.len(), 2);
     assert_eq!(
         requests[0].url,
-        "https://tenant.atlassian.net/wiki/rest/api/content/search?cql=type%3Dpage+AND+label%3D%22runbook%22&limit=2"
+        "https://tenant.atlassian.net/wiki/rest/api/content/search?cql=type%3Dpage+AND+label%3D%22runbook%22+AND+space%3D%22DOCS%22&limit=2"
     );
     assert!(requests[1].url.ends_with("&start=2&limit=2"));
 
@@ -563,7 +575,10 @@ async fn label_reads_page_with_dedupe_and_list_reads_no_bodies() {
     );
     let output = run(
         &client,
-        ConfluenceOperation::GetPagesWithLabel { label: "runbook" },
+        ConfluenceOperation::GetPagesWithLabel {
+            label: "runbook",
+            space: None,
+        },
     )
     .await;
     let pages: Vec<Value> = serde_json::from_str(&output).expect("JSON");
@@ -875,6 +890,7 @@ async fn delete_tree_title_lookup_and_generic_requests() {
             ConfluenceOperation::DeletePage {
                 page_id: None,
                 page_title: Some("Old"),
+                space: None,
             }
         )
         .await,
@@ -889,6 +905,7 @@ async fn delete_tree_title_lookup_and_generic_requests() {
             ConfluenceOperation::DeletePage {
                 page_id: None,
                 page_title: None,
+                space: None,
             }
         )
         .await,
@@ -955,6 +972,7 @@ async fn delete_tree_title_lookup_and_generic_requests() {
             ConfluenceOperation::GetPageIdByTitle {
                 title: "Spec",
                 page_type: Some("blogpost"),
+                space: None,
             }
         )
         .await,
@@ -1128,4 +1146,233 @@ async fn a_refused_setting_is_named_in_the_run_notice() {
         "{notice}"
     );
     assert!(!notice.contains(TOKEN));
+}
+
+fn spaceless_settings() -> Map<String, Value> {
+    let mut settings = server_settings();
+    settings.remove("space");
+    settings
+}
+
+fn cql_of(url: &str) -> String {
+    reqwest::Url::parse(url)
+        .expect("search URL")
+        .query_pairs()
+        .find(|(name, _)| name == "cql")
+        .map(|(_, value)| value.into_owned())
+        .expect("a cql parameter")
+}
+
+#[tokio::test]
+async fn a_calls_space_narrows_a_toolkit_without_one_and_only_repeats_one_with_one() {
+    // No toolkit space: the call's space scopes the search; a placeholder
+    // reads as no space at all.
+    let (client, transport) = fixture_client(
+        &spaceless_settings(),
+        vec![
+            ok(json!({"results": []})),
+            ok(json!({"results": []})),
+            ok(json!({"results": []})),
+        ],
+    );
+    let _ = run(
+        &client,
+        ConfluenceOperation::SearchByTitle {
+            query: "Plan",
+            skip_images: false,
+            space: Some(" 'OPS' "),
+        },
+    )
+    .await;
+    let _ = run(
+        &client,
+        ConfluenceOperation::SearchByTitle {
+            query: "Plan",
+            skip_images: false,
+            space: Some("null"),
+        },
+    )
+    .await;
+    let _ = run(
+        &client,
+        ConfluenceOperation::SiteSearch {
+            query: "Plan",
+            space: Some("OPS"),
+        },
+    )
+    .await;
+    let requests = transport.requests();
+    assert_eq!(
+        cql_of(&requests[0].url),
+        "(type=page and space=\"OPS\") and (title~\"Plan\")"
+    );
+    assert_eq!(cql_of(&requests[1].url), "(type=page) and (title~\"Plan\")");
+    assert_eq!(
+        cql_of(&requests[2].url),
+        "(type=page and space=\"OPS\") and (siteSearch~\"Plan\")"
+    );
+
+    // A toolkit space wins: the same key (in any case) is accepted, another
+    // one is refused before any request is sent.
+    let (client, transport) = fixture_client(&server_settings(), vec![ok(json!({"results": []}))]);
+    let output = run(
+        &client,
+        ConfluenceOperation::SearchPages {
+            query: "Plan",
+            skip_images: false,
+            space: Some("OPS"),
+        },
+    )
+    .await;
+    assert_eq!(
+        output,
+        "This toolkit is restricted to Confluence space 'ENG'; space 'OPS' is outside its scope."
+    );
+    assert!(transport.requests().is_empty());
+    let _ = run(
+        &client,
+        ConfluenceOperation::SearchPages {
+            query: "Plan",
+            skip_images: false,
+            space: Some("eng"),
+        },
+    )
+    .await;
+    assert_eq!(
+        cql_of(&transport.requests()[0].url),
+        "(type=page and space=\"ENG\") and (title~\"Plan\" or text~\"Plan\")"
+    );
+}
+
+#[tokio::test]
+async fn title_lookups_take_the_calls_space_and_deletes_and_updates_need_one() {
+    // A delete or an update by title with no space anywhere asks for one and
+    // sends nothing.
+    let (client, transport) = fixture_client(&spaceless_settings(), Vec::new());
+    let required = "A Confluence space key is required for this operation because the toolkit has no space configured. Provide the 'space' parameter.";
+    assert_eq!(
+        run(
+            &client,
+            ConfluenceOperation::DeletePage {
+                page_id: None,
+                page_title: Some("Old"),
+                space: None,
+            }
+        )
+        .await,
+        required
+    );
+    assert_eq!(
+        run(
+            &client,
+            ConfluenceOperation::UpdatePageByTitle {
+                page_title: "Old",
+                representation: None,
+                new_title: None,
+                new_body: Some("<p>x</p>"),
+                new_labels: None,
+                space: Some("  "),
+            }
+        )
+        .await,
+        required
+    );
+    assert!(transport.requests().is_empty());
+
+    // With a space the title is looked up in it.
+    let (client, transport) = fixture_client(
+        &spaceless_settings(),
+        vec![
+            ok(json!({"results": [{"id": "77", "title": "Old"}]})),
+            status(StatusCode::NO_CONTENT, None),
+            ok(json!({"results": [{"id": "55", "title": "Spec"}]})),
+            ok(json!({"results": []})),
+        ],
+    );
+    assert_eq!(
+        run(
+            &client,
+            ConfluenceOperation::DeletePage {
+                page_id: None,
+                page_title: Some("Old"),
+                space: Some("OPS"),
+            }
+        )
+        .await,
+        "Page with ID '77' has been successfully deleted."
+    );
+    assert_eq!(
+        run(
+            &client,
+            ConfluenceOperation::GetPageIdByTitle {
+                title: "Spec",
+                page_type: None,
+                space: Some("OPS"),
+            }
+        )
+        .await,
+        "55"
+    );
+    // Labels: the space joins the CQL.
+    let _ = run(
+        &client,
+        ConfluenceOperation::ListPagesWithLabel {
+            label: "runbook",
+            space: Some("OPS"),
+        },
+    )
+    .await;
+    let requests = transport.requests();
+    assert!(requests[0].url.contains("spaceKey=OPS&title=Old"));
+    assert!(requests[2].url.contains("spaceKey=OPS&title=Spec"));
+    assert_eq!(
+        cql_of(&requests[3].url),
+        "type=page AND label=\"runbook\" AND space=\"OPS\""
+    );
+
+    // A refusal for the toolkit's own space reaches the id lookup too.
+    let (client, transport) = fixture_client(&server_settings(), Vec::new());
+    assert_eq!(
+        run(
+            &client,
+            ConfluenceOperation::GetPageIdByTitle {
+                title: "Spec",
+                page_type: None,
+                space: Some("OPS"),
+            }
+        )
+        .await,
+        "This toolkit is restricted to Confluence space 'ENG'; space 'OPS' is outside its scope."
+    );
+    assert!(transport.requests().is_empty());
+}
+
+#[tokio::test]
+async fn the_space_argument_is_served_on_the_tools_that_take_one() {
+    let with_space = [
+        "create_page",
+        "create_pages",
+        "delete_page",
+        "get_page_id_by_title",
+        "get_pages_with_label",
+        "list_pages_with_label",
+        "search_by_title",
+        "search_pages",
+        "site_search",
+        "update_page_by_title",
+    ];
+    let (client, _) = fixture_client(&server_settings(), Vec::new());
+    let api: Arc<dyn ConfluenceApi> = Arc::new(client);
+    let readonly: Arc<dyn ReadonlyContext> = context();
+    let toolset = test_build_with_api("wiki", &[], &policy(&[]), &api).expect("toolset");
+    let tools = toolset.tools(readonly).await.expect("tools");
+    for tool in &tools {
+        let schema = tool.parameters_schema().expect("schema");
+        assert_eq!(
+            schema["properties"]["space"].is_object(),
+            with_space.contains(&tool.name()),
+            "{}",
+            tool.name()
+        );
+    }
 }

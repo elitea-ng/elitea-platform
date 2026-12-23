@@ -107,6 +107,18 @@ impl AdoClientError {
         .flatten()
     }
 
+    /// A refusal a family worded itself (a request body the model got wrong,
+    /// a provider rule it must correct). The sentence is model-visible, like
+    /// the provider's own text for a refused request.
+    #[must_use]
+    pub fn refused(message: impl Into<String>) -> Self {
+        Self {
+            code: AdoClientErrorCode::InvalidInput,
+            retryable: false,
+            provider_message: Some(message.into().into_boxed_str()),
+        }
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub const fn fixture(code: AdoClientErrorCode, retryable: bool) -> Self {
         Self {
@@ -417,6 +429,13 @@ impl AdoClient {
             connection,
             transport,
         }
+    }
+
+    /// The credential this client sends, for a caller that must redact it
+    /// from text before the model reads it. It is never logged or sent on.
+    #[must_use]
+    pub fn credential_for_redaction(&self) -> &str {
+        self.connection.token()
     }
 
     pub fn organization_text(&self) -> &str {

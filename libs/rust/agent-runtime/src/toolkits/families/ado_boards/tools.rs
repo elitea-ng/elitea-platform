@@ -13,6 +13,7 @@ use crate::toolkits::families::ado::toolset::{
     required_str, schema,
 };
 use crate::toolkits::families::attachment_host::AttachmentHost;
+use crate::toolkits::mcp_error::McpErrorRedaction;
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::attach::{AttachFile, MAX_NAME_BYTES, MAX_PATH_BYTES, MAX_URL_BYTES};
@@ -467,6 +468,10 @@ impl AdoToolExecutor<AdoBoardsToolKind> for AdoBoardsClient {
         dispatch(self, kind, arguments)
             .await?
             .map_err(AdoClientError::into_adk)
+    }
+
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::new([self.credential()], "")
     }
 }
 
