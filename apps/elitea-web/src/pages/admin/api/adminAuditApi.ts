@@ -44,6 +44,7 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import { viewerTimeZone } from '../auditTimeZone';
+import type { AuditViaFilter } from '../auditVia';
 
 type AuditTabName = 'user' | 'system';
 
@@ -107,6 +108,8 @@ export interface AuditQueryFilters {
   readonly userId?: string | undefined;
   readonly projectId?: string | undefined;
   readonly traceId?: string | undefined;
+  /** The rows an agent made: `mcp`, `assistant` or `any_agent`. */
+  readonly via?: AuditViaFilter | undefined;
   readonly dateFrom?: string | undefined;
   readonly dateTo?: string | undefined;
   readonly durationMin?: number | undefined;
@@ -169,6 +172,7 @@ function wireFilters(filters: AuditQueryFilters): GetAuditSpanHeatmapParams {
     user_id: wireId(filters.userId),
     project_id: wireId(filters.projectId),
     trace_id: filters.traceId || undefined,
+    via: filters.via,
     date_from: filters.dateFrom || undefined,
     date_to: filters.dateTo || undefined,
     duration_min: filters.durationMin,

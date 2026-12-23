@@ -517,3 +517,30 @@ adminTest('J29e: the export holds exactly the filtered rows, and is itself a row
   expect(own, 'the export is a row of the trail').toBeDefined();
   expect(own?.entity_name).toContain('csv, 4 rows');
 });
+
+adminTest('J29h: the "Made by" filter keeps the rows an agent made, with what the agent recorded', async ({ page }) => {
+  await openAuditTrail(page, 'e2e');
+  await page.getByRole('tab', { name: 'Spans' }).click();
+  await page.getByRole('combobox', { name: 'Made by' }).click();
+  await page.getByRole('option', { name: 'Any agent' }).click();
+  const filtered = page.waitForResponse(
+    (r) =>
+      r.url().includes('/elitea_core/audit/administration') &&
+      new URL(r.url()).searchParams.get('via') === 'any_agent',
+  );
+  await page.getByRole('button', { name: 'Apply' }).click();
+  expect((await filtered).status()).toBe(200);
+
+  const row = page.getByTestId('audit-span-row').filter({ hasText: 'e2e-agent-row' });
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await expect(row).toContainText('Client: E2E Agent');
+  await expect(row).toContainText('Tool: plan_set_budget');
+  await expect(row).toContainText('Plan: e2e-plan');
+  await expect(page.getByTestId('audit-span-row').filter({ hasText: '/e2e' })).toHaveCount(0);
+
+  // Removing the chip brings the rows of people back.
+  await page.getByTestId('audit-via-chip').getByTestId('CancelIcon').click();
+  await expect(page.getByTestId('audit-span-row').filter({ hasText: 'legal_hold.create/e2e' })).toBeVisible({
+    timeout: 15_000,
+  });
+});

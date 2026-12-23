@@ -6308,6 +6308,12 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       trace_id: "0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0",
       span_id: "7d3e2f1a0b9c8d7e",
       parent_span_id: null,
+      via: null,
+      mcp_client: null,
+      tool: null,
+      plan_id: null,
+      approval_id: null,
+      critical_apply: null,
     },
     {
       id: 48207,
@@ -6328,6 +6334,12 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
       span_id: "00f067aa0ba902b7",
       parent_span_id: null,
+      via: null,
+      mcp_client: null,
+      tool: null,
+      plan_id: null,
+      approval_id: null,
+      critical_apply: null,
     },
     {
       id: 1204,
@@ -6348,6 +6360,12 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       trace_id: null,
       span_id: null,
       parent_span_id: null,
+      via: null,
+      mcp_client: null,
+      tool: null,
+      plan_id: null,
+      approval_id: null,
+      critical_apply: null,
     },
     {
       id: 980,
@@ -6368,6 +6386,12 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       trace_id: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
       span_id: "1a2b3c4d5e6f7081",
       parent_span_id: null,
+      via: null,
+      mcp_client: null,
+      tool: null,
+      plan_id: null,
+      approval_id: null,
+      critical_apply: null,
     },
   ],
 });
@@ -6690,7 +6714,7 @@ export const getVerifyAuditChainResponseMock = (): AuditChainVerification => ({
 
 export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>
   faker.helpers.arrayElement([
-    "id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id\n48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,\n",
+    "id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id,via,mcp_client,tool,plan_id,approval_id,critical_apply\n48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,,,,,,,\n",
     [
       {
         id: 48207,
@@ -6711,6 +6735,12 @@ export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>
         trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
         span_id: "00f067aa0ba902b7",
         parent_span_id: null,
+        via: null,
+        mcp_client: null,
+        tool: null,
+        plan_id: null,
+        approval_id: null,
+        critical_apply: null,
       },
     ],
   ]);

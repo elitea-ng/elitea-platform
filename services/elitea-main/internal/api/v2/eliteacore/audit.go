@@ -98,6 +98,16 @@ type auditSpan struct {
 	TraceID      *string    `json:"trace_id"`
 	SpanID       *string    `json:"span_id"`
 	ParentSpanID *string    `json:"parent_span_id"`
+
+	// What an agent's step carries (ADR-0064 section 5): the way in, the
+	// registered client, the tool and the plan. A console apply of an agent's
+	// plan carries them too. All null on every other row.
+	Via           *string `json:"via"`
+	MCPClient     *string `json:"mcp_client"`
+	Tool          *string `json:"tool"`
+	PlanID        *string `json:"plan_id"`
+	ApprovalID    *string `json:"approval_id"`
+	CriticalApply *string `json:"critical_apply"`
 }
 
 // AuditTrail serves `GET /elitea_core/audit/{mode}` — the flat span listing.
@@ -205,7 +215,8 @@ func (h *Handler) listAuditSpans(
 	listSQL := fmt.Sprintf(`
 SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_id, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error, e.entity_name,
-       e.tool_name, e.model_name, e.trace_id, e.span_id, e.parent_span_id
+       e.tool_name, e.model_name, e.trace_id, e.span_id, e.parent_span_id,
+       e.via, e.mcp_client, e.tool, e.plan_id, e.approval_id, e.critical_apply
 FROM (
     SELECT e.* FROM %s
     WHERE %s

@@ -247,6 +247,12 @@
                           "action": {
                             "type": "string"
                           },
+                          "approval_id": {
+                            "type": "string"
+                          },
+                          "critical_apply": {
+                            "type": "string"
+                          },
                           "duration_ms": {
                             "type": "number"
                           },
@@ -268,10 +274,16 @@
                           "is_error": {
                             "type": "boolean"
                           },
+                          "mcp_client": {
+                            "type": "string"
+                          },
                           "model_name": {
                             "type": "string"
                           },
                           "parent_span_id": {
+                            "type": "string"
+                          },
+                          "plan_id": {
                             "type": "string"
                           },
                           "project_id": {
@@ -286,6 +298,9 @@
                           "timestamp": {
                             "type": "string"
                           },
+                          "tool": {
+                            "type": "string"
+                          },
                           "tool_name": {
                             "type": "string"
                           },
@@ -297,6 +312,9 @@
                           },
                           "user_id": {
                             "type": "integer"
+                          },
+                          "via": {
+                            "type": "string"
                           }
                         },
                         "type": "object"

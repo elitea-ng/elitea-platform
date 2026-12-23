@@ -134,6 +134,8 @@ const (
 	AuditCursorInvalid Code = "audit.cursor_invalid"
 	// The Audit Trail event type filter names a type the Audit Trail does not have.
 	AuditEventTypeUnknown Code = "audit.event_type_unknown"
+	// The Audit Trail filter for agent work has a value the Audit Trail does not have.
+	AuditViaUnknown Code = "audit.via_unknown"
 	// A token of an MCP client opens only the endpoint it was issued for, so the request was refused.
 	AuthMcpTokenNotAccepted Code = "auth.mcp_token_not_accepted"
 	// The assertion request has a missing or invalid login request cookie.

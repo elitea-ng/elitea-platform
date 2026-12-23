@@ -931,6 +931,9 @@
                           "id": {
                             "type": "string"
                           },
+                          "kind": {
+                            "type": "string"
+                          },
                           "last_seen_at": {
                             "type": "string"
                           },
@@ -945,6 +948,12 @@
                           },
                           "revoked_at": {
                             "type": "string"
+                          },
+                          "scopes": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
                           },
                           "user_id": {
                             "type": "integer"

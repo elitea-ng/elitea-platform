@@ -4,8 +4,10 @@
  * and a time window. `./useAdminAuditTrailPage` seeds its first state from
  * them.
  */
+import { isAuditViaFilter, type AuditViaFilter } from './auditVia';
+
 /**
- * The filters a link may carry (`?trace_id=&project_id=&date_from=&date_to=`;
+ * The filters a link may carry (`?trace_id=&project_id=&date_from=&date_to=&via=`;
  * the signal drawer of ADR-0058 E5.4a writes them). Read once, when the page
  * mounts: a plain URL read, as `useAdminAppRequestsPage` does, since the
  * admin routes declare no search schema. A malformed value is ignored.
@@ -15,6 +17,8 @@ export interface AuditLinkFilters {
   readonly projectId: string;
   readonly dateFrom: Date | null;
   readonly dateTo: Date | null;
+  /** The agent filter, '' for none. */
+  readonly via: AuditViaFilter | '';
 }
 
 function linkDate(raw: string | null): Date | null {
@@ -26,6 +30,7 @@ function linkDate(raw: string | null): Date | null {
 export function auditLinkFilters(search: string): AuditLinkFilters {
   const params = new URLSearchParams(search);
   const trace = params.get('trace_id') ?? '';
+  const via = params.get('via') ?? '';
   const project = params.get('project_id') ?? '';
   const dateFrom = linkDate(params.get('date_from'));
   const dateTo = linkDate(params.get('date_to'));
@@ -35,6 +40,7 @@ export function auditLinkFilters(search: string): AuditLinkFilters {
     projectId: /^\d{1,18}$/.test(project) ? project : '',
     dateFrom: window ? dateFrom : null,
     dateTo: window ? dateTo : null,
+    via: isAuditViaFilter(via) ? via : '',
   };
 }
 

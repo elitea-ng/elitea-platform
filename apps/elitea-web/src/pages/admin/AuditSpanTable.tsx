@@ -20,6 +20,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
+import { AuditAgentDetails } from './AuditAgentDetails';
 import type { AuditSpanRow } from './api/adminAuditApi';
 import {
   AuditUserCell,
@@ -125,6 +126,7 @@ export const AuditSpanTable = memo(function AuditSpanTable({
                     {formatAction(row)}
                   </Typography>
                 )}
+                <AuditAgentDetails row={row} />
               </TableCell>
               <TableCell>
                 <AuditUserCell userId={row.user_id} userEmail={row.user_email} />

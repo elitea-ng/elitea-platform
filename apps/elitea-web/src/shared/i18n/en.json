@@ -10430,5 +10430,16 @@
   "pages.admin.nativeClients.metadataDocument": "Metadata document: {{url}}",
   "shared.nativeDevices.kind.mcp": "MCP client",
   "shared.nativeDevices.revokeDialog.agentBody": "“{{name}}” ({{app}}) will be signed out at once. Its next request is refused. It can only work again after a new sign-in in the browser.",
-  "shared.nativeDevices.scopes": "Allowed: {{scopes}}"
+  "shared.nativeDevices.scopes": "Allowed: {{scopes}}",
+  "pages.admin.audit.agent.appliedInClient": "Critical plan applied from the client",
+  "pages.admin.audit.agent.appliedInConsole": "Critical plan applied in the console",
+  "pages.admin.audit.agent.approval": "Approval: {{approval}}",
+  "pages.admin.audit.agent.client": "Client: {{client}}",
+  "pages.admin.audit.agent.plan": "Plan: {{plan}}",
+  "pages.admin.audit.agent.tool": "Tool: {{tool}}",
+  "pages.admin.audit.via.anyAgent": "Any agent",
+  "pages.admin.audit.via.assistant": "Agent: assistant",
+  "pages.admin.audit.via.mcp": "Agent: MCP client",
+  "pages.admin.audit.filter.anyone": "Anyone",
+  "pages.admin.audit.filter.madeBy": "Made by"
 }

@@ -44,6 +44,14 @@ function sortParams(view: AuditViewMode, sort: AuditExportSort | undefined): Par
   return sort && view === 'spans' ? { sort_by: sort.field, sort_order: sort.direction } : {};
 }
 
+/** The duration band of a clicked heatmap cell; 0 is a real lower bound. */
+function durationParams(filters: AuditQueryFilters): Partial<ExportAuditTrailParams> {
+  return {
+    ...(filters.durationMin === undefined ? {} : { duration_min: filters.durationMin }),
+    ...(filters.durationMax === undefined ? {} : { duration_max: filters.durationMax }),
+  };
+}
+
 /** The page's filters as the export's query, the same set the reads send. */
 function auditExportParams(
   filters: AuditQueryFilters,
@@ -60,12 +68,11 @@ function auditExportParams(
   if (userId !== undefined) params.user_id = userId;
   const projectId = optionalInteger(filters.projectId);
   if (projectId !== undefined) params.project_id = projectId;
+  if (filters.via) params.via = filters.via;
   if (filters.traceId) params.trace_id = filters.traceId;
   if (filters.dateFrom) params.date_from = filters.dateFrom;
   if (filters.dateTo) params.date_to = filters.dateTo;
-  if (filters.durationMin !== undefined) params.duration_min = filters.durationMin;
-  if (filters.durationMax !== undefined) params.duration_max = filters.durationMax;
-  return params;
+  return { ...params, ...durationParams(filters) };
 }
 
 /** The number of CSV records after the header, newlines in quoted cells kept. */

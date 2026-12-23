@@ -147,3 +147,69 @@ func TestAuditExportTraceViewFiltersTheTraceDuration(t *testing.T) {
 		t.Fatalf("span view export = %v, want no row (no span lasts 1 s)", spans)
 	}
 }
+
+// The rows an agent made (ADR-0064 section 5, issue 3818): `via` filters the
+// spans, the traces and the export, each row carries what the agent's step
+// recorded, and an unknown value is refused rather than read as no rows.
+func TestTheAgentFilterKeepsTheRowsAnAgentMade(t *testing.T) {
+	pool := newAuditPool(t)
+	seedTwoTraces(t, pool)
+	at := baseInstant.Add(2 * time.Minute)
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO centry.audit_events
+  (timestamp, user_id, event_type, action, status_code, is_error, trace_id, span_id, via, mcp_client, tool, plan_id, approval_id, critical_apply)
+VALUES ($1, 7, 'api', 'by the client', 200, false, 'cccccccccccccccccccccccccccccccc', 'c1', 'mcp', '=Claude Code', 'plan_set_budget', 'plan-1', 'approval-1', 'console'),
+       ($1, 7, 'api', 'by the assistant', 200, false, 'dddddddddddddddddddddddddddddddd', 'd1', 'assistant', NULL, 'discard_plan', 'plan-2', NULL, NULL)`, at); err != nil {
+		t.Fatal(err)
+	}
+	router := exportRouter(eliteacore.NewHandler(pool))
+	for via, want := range map[string]string{
+		"mcp": "by the client", "assistant": "by the assistant", "any_agent": "by the assistant,by the client", "": "4+",
+	} {
+		window := "date_from=2020-01-01T00:00:00Z&sort_by=action&sort_order=asc&via=" + via
+		var actions []string
+		for _, row := range readSpans(t, router, window).Rows {
+			actions = append(actions, row.Action)
+		}
+		if got := strings.Join(actions, ","); via != "" && got != want {
+			t.Errorf("via=%q lists %q, want %q", via, got, want)
+		} else if via == "" && len(actions) != 5 {
+			t.Errorf("no filter lists %d rows, want 5", len(actions))
+		}
+		traces := auditGet(t, router, "/elitea_core/audit_traces/administration?date_from=2020-01-01T00:00:00Z&via="+via)
+		wantTraces := map[string]string{"mcp": `"total":1`, "assistant": `"total":1`, "any_agent": `"total":2`, "": `"total":4`}[via]
+		if !strings.Contains(traces.Body.String(), wantTraces) {
+			t.Errorf("via=%q traces = %s, want %s", via, traces.Body.String(), wantTraces)
+		}
+	}
+	for _, path := range []string{"audit", "audit_traces", "audit_export", "audit_heatmap", "audit_trace_heatmap"} {
+		response := auditGet(t, router, "/elitea_core/"+path+"/administration?via=robot&date_from=2020-01-01&date_to=2030-01-01")
+		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "audit.via_unknown") {
+			t.Errorf("%s with an unknown via = %d %s", path, response.Code, response.Body.String())
+		}
+	}
+
+	body := auditGet(t, router, "/elitea_core/audit/administration?date_from=2020-01-01T00:00:00Z&via=mcp").Body.String()
+	for _, field := range []string{`"via":"mcp"`, `"mcp_client":"=Claude Code"`, `"tool":"plan_set_budget"`, `"plan_id":"plan-1"`,
+		`"approval_id":"approval-1"`, `"critical_apply":"console"`} {
+		if !strings.Contains(body, field) {
+			t.Errorf("the row lacks %s: %s", field, body)
+		}
+	}
+	_, records := exportCSV(t, router, "via=mcp")
+	if len(records) != 2 {
+		t.Fatalf("the export holds %d lines, want 2", len(records))
+	}
+	// A client's name is a text cell like any other: a formula is neutralised.
+	if got := strings.Join(records[1][len(records[1])-6:], ","); got != "mcp,'=Claude Code,plan_set_budget,plan-1,approval-1,console" {
+		t.Errorf("the export's agent fields = %q", got)
+	}
+	if got := strings.Join(records[0][len(records[0])-6:], ","); got != "via,mcp_client,tool,plan_id,approval_id,critical_apply" {
+		t.Errorf("the export's header = %q", got)
+	}
+	var summary string
+	if err := pool.QueryRow(context.Background(), `SELECT entity_name FROM centry.audit_events WHERE action = 'audit.export'`).Scan(&summary); err != nil ||
+		!strings.Contains(summary, "via=mcp") {
+		t.Errorf("the export's own row = %q (%v)", summary, err)
+	}
+}

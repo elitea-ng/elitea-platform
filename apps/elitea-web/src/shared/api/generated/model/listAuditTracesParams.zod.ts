@@ -56,6 +56,7 @@ export const ListAuditTracesParams = zod.object({
   event_type: zod.string().optional(),
   http_method: zod.string().optional(),
   is_error: zod.string().optional(),
+  via: zod.enum(["mcp", "assistant", "any_agent"]).optional(),
   user_id: zod.int().optional(),
   project_id: zod.int().optional(),
   trace_id: zod.string().optional(),

@@ -463,6 +463,16 @@ components:
       required: false
       schema: { type: string }
       description: "`true` keeps the failed rows only; any other value keeps every row."
+    AuditVia:
+      name: via
+      in: query
+      required: false
+      schema: { type: string, enum: [mcp, assistant, any_agent] }
+      description: >-
+        Client contract 1.150. The rows an agent made: through an MCP client
+        (`mcp`), through the assistant (`assistant`), or either
+        (`any_agent`). A plan an agent made and a person applied in the
+        console counts too. Another value answers 400 `audit.via_unknown`.
     AuditUserID:
       name: user_id
       in: query
@@ -10609,7 +10619,7 @@ components:
         for an expiry. No row carries a session secret or cookie value.
       required: [id, timestamp, user_id, user_email, project_id, event_type, action, http_method,
         http_route, status_code, duration_ms, is_error, entity_name, tool_name, model_name,
-        trace_id, span_id, parent_span_id]
+        trace_id, span_id, parent_span_id, via, mcp_client, tool, plan_id, approval_id, critical_apply]
       properties:
         id: { type: integer, format: int64 }
         timestamp: { type: string, format: date-time, nullable: true }
@@ -10634,6 +10644,21 @@ components:
         trace_id: { type: string, nullable: true }
         span_id: { type: string, nullable: true }
         parent_span_id: { type: string, nullable: true }
+        via:
+          type: string
+          nullable: true
+          description: >-
+            Client contract 1.150. `mcp` or `assistant` on a row an agent
+            made, also when a person applied the agent's plan in the console.
+            Null on every other row, as are the five fields below.
+        mcp_client: { type: string, nullable: true, description: The registered name of the MCP client. }
+        tool: { type: string, nullable: true, description: The administration tool of the step. }
+        plan_id: { type: string, nullable: true, description: The plan the step belongs to. }
+        approval_id: { type: string, nullable: true, description: The approval an apply used. }
+        critical_apply:
+          type: string
+          nullable: true
+          description: "`client` or `console`: where a critical plan was applied."
 
     AuditSpanPage:
       type: object
@@ -55139,6 +55164,7 @@ paths:
         - $ref: '#/components/parameters/AuditEventType'
         - $ref: '#/components/parameters/AuditHTTPMethod'
         - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditVia'
         - $ref: '#/components/parameters/AuditUserID'
         - $ref: '#/components/parameters/AuditProjectID'
         - $ref: '#/components/parameters/AuditTraceID'
@@ -55191,6 +55217,12 @@ paths:
                         trace_id: 0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0
                         span_id: 7d3e2f1a0b9c8d7e
                         parent_span_id: null
+                        via: null
+                        mcp_client: null
+                        tool: null
+                        plan_id: null
+                        approval_id: null
+                        critical_apply: null
                       - id: 48207
                         timestamp: '2026-12-04T09:02:55.031Z'
                         user_id: 3
@@ -55209,6 +55241,12 @@ paths:
                         trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
                         span_id: 00f067aa0ba902b7
                         parent_span_id: null
+                        via: null
+                        mcp_client: null
+                        tool: null
+                        plan_id: null
+                        approval_id: null
+                        critical_apply: null
                       - id: 1204
                         timestamp: '2026-11-28T16:20:03.000Z'
                         user_id: 3
@@ -55227,6 +55265,12 @@ paths:
                         trace_id: null
                         span_id: null
                         parent_span_id: null
+                        via: null
+                        mcp_client: null
+                        tool: null
+                        plan_id: null
+                        approval_id: null
+                        critical_apply: null
                       - id: 980
                         timestamp: '2026-11-20T11:00:41.772Z'
                         user_id: 31
@@ -55245,13 +55289,19 @@ paths:
                         trace_id: a1b2c3d4e5f60718293a4b5c6d7e8f90
                         span_id: 1a2b3c4d5e6f7081
                         parent_span_id: null
+                        via: null
+                        mcp_client: null
+                        tool: null
+                        plan_id: null
+                        approval_id: null
+                        critical_apply: null
         '400':
           description: >-
             `invalid_date_range`: date_from is later than date_to.
             `audit.cursor_invalid`: the cursor was not given out by this list,
             or the request sorts by another column or in the other direction.
             `audit.event_type_unknown`: an `event_type` value is not a type
-            `listAuditEventTypes` answers.
+            `listAuditEventTypes` answers. `audit.via_unknown`: an unknown `via`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -55295,6 +55345,7 @@ paths:
         - $ref: '#/components/parameters/AuditEventType'
         - $ref: '#/components/parameters/AuditHTTPMethod'
         - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditVia'
         - $ref: '#/components/parameters/AuditUserID'
         - $ref: '#/components/parameters/AuditProjectID'
         - $ref: '#/components/parameters/AuditTraceID'
@@ -55410,6 +55461,7 @@ paths:
         - $ref: '#/components/parameters/AuditEventType'
         - $ref: '#/components/parameters/AuditHTTPMethod'
         - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditVia'
         - $ref: '#/components/parameters/AuditUserID'
         - $ref: '#/components/parameters/AuditProjectID'
         - $ref: '#/components/parameters/AuditTraceID'
@@ -55474,6 +55526,7 @@ paths:
         - $ref: '#/components/parameters/AuditEventType'
         - $ref: '#/components/parameters/AuditHTTPMethod'
         - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditVia'
         - $ref: '#/components/parameters/AuditUserID'
         - $ref: '#/components/parameters/AuditProjectID'
         - $ref: '#/components/parameters/AuditTraceID'
@@ -55810,6 +55863,7 @@ paths:
         - $ref: '#/components/parameters/AuditEventType'
         - $ref: '#/components/parameters/AuditHTTPMethod'
         - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditVia'
         - $ref: '#/components/parameters/AuditUserID'
         - $ref: '#/components/parameters/AuditProjectID'
         - $ref: '#/components/parameters/AuditTraceID'
@@ -55839,8 +55893,8 @@ paths:
             text/csv:
               schema: { type: string }
               example: |
-                id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id
-                48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,
+                id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id,via,mcp_client,tool,plan_id,approval_id,critical_apply
+                48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,,,,,,,
             application/json:
               schema:
                 type: array
@@ -55864,6 +55918,12 @@ paths:
                   trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
                   span_id: 00f067aa0ba902b7
                   parent_span_id: null
+                  via: null
+                  mcp_client: null
+                  tool: null
+                  plan_id: null
+                  approval_id: null
+                  critical_apply: null
         '400':
           description: A format or view that is not valid, `invalid_date_range`, or `audit.event_type_unknown` (an `event_type` value `listAuditEventTypes` does not answer)
           content:
