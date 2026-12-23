@@ -14,7 +14,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -147,14 +146,13 @@ func (p Plan) hasSlots() bool {
 }
 
 // slotOf is the open plan of the person and the slot of a step, after the gates
-// of the step admitted the person. A step without a slot is not found.
+// of the step admitted the person. A step without a slot is not found. It does not
+// ask for `writes_enabled`: a person may look at a slot and empty it with writes
+// off, and FillSlot refuses.
 func (s *Service) slotOf(ctx context.Context, person steprunner.Person, id string, step int, recent func() bool) (Plan, payload, Slot, error) {
 	none := func(err error) (Plan, payload, Slot, error) { return Plan{}, payload{}, Slot{}, err }
 	if !isConsole(person) {
 		return none(ErrNotConfirmable)
-	}
-	if !s.cfg.Settings(ctx).WritesEnabled {
-		return none(ErrWritesDisabled)
 	}
 	plan, err := s.Show(ctx, person, id)
 	if err != nil {
@@ -219,6 +217,9 @@ type SlotInput struct {
 // voids the confirmation of the plan. The plan is ready once every slot is
 // filled.
 func (s *Service) FillSlot(ctx context.Context, in SlotInput) (Plan, error) {
+	if !s.cfg.Settings(ctx).WritesEnabled {
+		return Plan{}, ErrWritesDisabled
+	}
 	plan, step, slot, err := s.slotOf(ctx, in.Person, in.PlanID, in.Step, func() bool { return in.SignedInRecently })
 	if err != nil {
 		return Plan{}, err
@@ -249,7 +250,9 @@ func (s *Service) FillSlot(ctx context.Context, in SlotInput) (Plan, error) {
 	return s.Show(ctx, in.Person, in.PlanID)
 }
 
-// EmptySlot deletes the value of a slot; the plan waits for one again.
+// EmptySlot deletes the value of a slot; the plan waits for one again. It works
+// with `writes_enabled` off too: it only deletes, and a person can always take back
+// a secret they entered.
 func (s *Service) EmptySlot(ctx context.Context, person steprunner.Person, id string, step int) (Plan, error) {
 	plan, _, _, err := s.slotOf(ctx, person, id, step, func() bool { return true })
 	if err != nil {
@@ -391,10 +394,7 @@ const promoteSQL = `
 // writeSlotRows writes the audit rows of what just happened to a slot. What it
 // cannot write now stays in the outbox for the next pass (Housekeep).
 func (s *Service) writeSlotRows(ctx context.Context) {
-	if s.cfg.Audit == nil {
-		return
-	}
-	if _, err := slots.WriteAuditRows(context.WithoutCancel(ctx), s.cfg.Pool, s.cfg.Audit, slotRowsPerPass); err != nil {
+	if _, err := slots.WriteAuditRows(context.WithoutCancel(ctx), s.cfg.Pool, slotRowsPerPass); err != nil {
 		s.cfg.Log.WarnContext(ctx, "the audit rows of staged credentials wait for the next pass", "error", err)
 	}
 }
@@ -404,11 +404,11 @@ const slotRowsPerPass = 200
 // Housekeep closes the plans that ran out of time, which deletes their staged
 // entries, and writes the audit rows of the staged entries that any server or the
 // scheduler left in the outbox.
-func Housekeep(ctx context.Context, pool *pgxpool.Pool, recorder audit.Recorder) (closed int64, rows int, err error) {
+func Housekeep(ctx context.Context, pool *pgxpool.Pool) (closed int64, rows int, err error) {
 	if closed, err = CloseDue(ctx, pool, slotRowsPerPass); err != nil {
 		return 0, 0, fmt.Errorf("close the plans that ran out of time: %w", err)
 	}
-	if rows, err = slots.WriteAuditRows(ctx, pool, recorder, slotRowsPerPass); err != nil {
+	if rows, err = slots.WriteAuditRows(ctx, pool, slotRowsPerPass); err != nil {
 		return closed, 0, fmt.Errorf("write the audit rows of staged credentials: %w", err)
 	}
 	return closed, rows, nil

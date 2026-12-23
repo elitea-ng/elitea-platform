@@ -18,7 +18,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -40,9 +39,6 @@ type Config struct {
 	// Slots seals the secrets that wait for a step. Nil refuses a plan that needs
 	// one.
 	Slots *slots.Vault
-	// Audit gets the rows of what happens to a staged secret; without it they wait
-	// for Housekeep.
-	Audit audit.Recorder
 	// ConsoleURL answers the page of a plan in the console.
 	ConsoleURL func(planID string) string
 	// SlotURL answers the page of a slot in the console.
@@ -248,11 +244,9 @@ func (s *Service) expire(ctx context.Context, plan Plan, code string) error {
 
 // Discard ends a plan that has not started to apply, and deletes its payload.
 // Discarding a discarded plan answers it again; a plan that ended otherwise
-// cannot be discarded; a plan that is being applied cannot either.
+// cannot be discarded; a plan that is being applied cannot either. It works with
+// `writes_enabled` off too: it only deletes.
 func (s *Service) Discard(ctx context.Context, person steprunner.Person, id string) (Plan, error) {
-	if !s.cfg.Settings(ctx).WritesEnabled {
-		return Plan{}, ErrWritesDisabled
-	}
 	tx, err := s.cfg.Pool.Begin(ctx)
 	if err != nil {
 		return Plan{}, err

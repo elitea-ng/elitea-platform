@@ -686,7 +686,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The secrets that wait for the steps of agents' plans (ADR-0064 section 6):
 	// the vault that seals them, and the routine that closes the plans that ran out
 	// of time and writes the audit rows of what was deleted.
-	planSlots, err := startAgentPlanHousekeeping(ctx, pool, vaultRing.Ring, auditRecorder, logger)
+	planSlots, err := startAgentPlanHousekeeping(ctx, pool, vaultRing.Ring, logger)
 	if err != nil {
 		return err
 	}

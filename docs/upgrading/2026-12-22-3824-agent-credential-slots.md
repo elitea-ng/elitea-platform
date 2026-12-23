@@ -18,7 +18,11 @@ makes a plan that needs a secret; the first ones come with the provider and mail
   procedure is the same.
 - **A new routine**, `main.agent_plan_housekeeping`, is on the Schedules page and runs
   every minute. It closes plans that ran out of time and writes the audit rows of the
-  secrets that were deleted with them.
+  secrets that were deleted with them. An event leaves its waiting table only together
+  with its stored audit row; a routine that reports an error here means that rows wait.
+- **Turning *Allow plans* off** does not delete the waiting secrets. They go when the plan
+  expires (30 minutes), or when the person deletes the secret or discards the plan, which
+  stays possible. Turning *Enable agentic administration* off deletes all of them.
 - **The signal** `access.agent_admin_refused` has the new reason
   `credentials_via_form`: an agent sent something that looks like a key. If the secret
   is real, replace it.

@@ -135,7 +135,7 @@ func mountAdminMCP(
 			Pool: cfg.Pool, Resolver: resolver, Grants: plans.PostgresGrants{Pool: cfg.Pool}, Runner: runner, Kinds: kinds,
 			ConsoleURL:     func(id string) string { return cfg.PublicOrigin + adminplans.ConsolePath(id) },
 			SlotURL:        func(id string, step int) string { return cfg.PublicOrigin + adminplans.SlotPath(id, step) },
-			FingerprintKey: planFingerprintKey(cfg.SessionSecret), Slots: cfg.PlanSlots, Audit: recorder,
+			FingerprintKey: planFingerprintKey(cfg.SessionSecret), Slots: cfg.PlanSlots,
 		})
 		if err != nil {
 			panic(err) // the dependencies are those of this function

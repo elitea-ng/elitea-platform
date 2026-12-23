@@ -2,7 +2,6 @@ package slots
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -20,23 +19,13 @@ type Beginner interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
-// checkedRecorder is a recorder that says whether it accepted a row
-// (audit.PostgresRecorder).
-type checkedRecorder interface {
-	RecordChecked(ctx context.Context, event audit.Event) error
-}
-
-// ErrNoRecorder is an outbox that has nowhere to go.
-var ErrNoRecorder = errors.New("slots: no audit recorder")
-
-// WriteAuditRows turns up to limit rows of the outbox (what the triggers of
-// admin_plan_slots wrote) into audit rows, and removes the ones the recorder
-// accepted. Two servers never take the same row. The rows carry the fingerprint
-// and never the value: the outbox has no value to give.
-func WriteAuditRows(ctx context.Context, pool Beginner, recorder audit.Recorder, limit int) (int, error) {
-	if recorder == nil {
-		return 0, ErrNoRecorder
-	}
+// WriteAuditRows moves up to limit rows of the outbox (what the triggers of
+// admin_plan_slots wrote) into the audit trail. The audit rows and the removal
+// from the outbox are one transaction: an event that the audit trail did not
+// store stays in the outbox for the next pass, and none is written twice. Two
+// servers never take the same row. The rows carry the fingerprint and never the
+// value: the outbox has no value to give.
+func WriteAuditRows(ctx context.Context, pool Beginner, limit int) (int, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return 0, err
@@ -80,20 +69,16 @@ func WriteAuditRows(ctx context.Context, pool Beginner, recorder audit.Recorder,
 	if err := rows.Err(); err != nil || len(events) == 0 {
 		return 0, err
 	}
-	accepted := taken[:0]
-	for i, event := range events {
-		if checked, ok := recorder.(checkedRecorder); ok {
-			if err := checked.RecordChecked(ctx, event); err != nil {
-				// The queue is full: the rest waits for the next pass.
-				break
-			}
-		} else {
-			recorder.Record(ctx, event)
+	for _, event := range events {
+		if err := audit.WriteInTx(ctx, tx, event); err != nil {
+			return 0, fmt.Errorf("store the audit row of a staged credential: %w", err)
 		}
-		accepted = append(accepted, taken[i])
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM elitea_auth.admin_plan_slot_events WHERE id = ANY($1)`, accepted); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM elitea_auth.admin_plan_slot_events WHERE id = ANY($1)`, taken); err != nil {
 		return 0, err
 	}
-	return len(accepted), tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return len(events), nil
 }

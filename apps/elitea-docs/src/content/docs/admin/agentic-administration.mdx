@@ -374,7 +374,7 @@ What stays is a redacted record: the steps, their danger, the redacted diff, a r
 
 ### Kill switches
 
-Turning *Enable agentic administration* off expires every open plan at once and deletes its input. A plan whose apply was cut off half way and that has a receipt is closed as `partially_applied`, not `expired`, so the record never says that nothing ran. Turning *Allow plans* off hides the three verbs, refuses the next `apply_plan`, and stops an apply that is under way before its next step, which then ends as `partially_applied`.
+Turning *Enable agentic administration* off expires every open plan at once and deletes its input. A plan whose apply was cut off half way and that has a receipt is closed as `partially_applied`, not `expired`, so the record never says that nothing ran. Turning *Allow plans* off hides the three verbs, refuses the next `apply_plan`, and stops an apply that is under way before its next step, which then ends as `partially_applied`. The plans that are open stay until they expire. While it is off you can still open the page of your plan and discard the plan, or delete a [secret](#a-secret-a-step-needs) you entered: both only delete. Entering a secret, confirming and applying are refused with `admin_mcp.writes_disabled`.
 
 ## Resources and prompts
 
@@ -411,7 +411,7 @@ The text of a tool result is the same JSON as its `structuredContent`, on succes
 
 A refused credential, and a refused `Origin`, raises the [security signal](/admin/enterprise-controls/security-signals) `access.authn_failed` with the plane `mcp_admin`. A request without a credential raises none, because every client starts with one. A call that is refused after the person is known writes one audit event with the client, and raises `access.agent_admin_refused`. Each approval writes one audit event and raises `access.agent_admin_client_authorized` with the client and its permissions: medium for read permissions only, high with a permission to apply changes or with personal data. An approval that is refused because of the person, the browser session or a permission writes one audit event and raises `access.agent_admin_refused`. No token is ever logged.
 
-Each secret that is entered for a plan leaves an audit row when it is stored for the plan, when a step puts it into its setting, and when it is deleted. The rows name the step, the setting and the fingerprint. A deletion that no person made, such as an expiry, is recorded within a minute by the routine `main.agent_plan_housekeeping`.
+Each secret that is entered for a plan leaves an audit row when it is stored for the plan, when a step puts it into its setting, and when it is deleted. The rows name the step, the setting and the fingerprint. An event waits in the database until its audit row is stored, so a server that stops, or a database that refuses the row, loses none and writes none twice. A deletion that no person made, such as an expiry, is recorded within a minute by the routine `main.agent_plan_housekeeping`.
 
 ## Force it off for a whole deployment
 

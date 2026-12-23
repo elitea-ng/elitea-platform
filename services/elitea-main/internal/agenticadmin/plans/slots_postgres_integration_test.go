@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
@@ -108,17 +109,31 @@ func (h *harness) staged(id string) int {
 	return h.scalar(`SELECT count(*) FROM elitea_auth.admin_plan_slots WHERE plan_id = $1 AND sealed IS NOT NULL`, id)
 }
 
-// slotRows are the audit actions of the staged entries of a plan, in order.
+// slotRows are the audit actions of the staged entries of a plan, as the audit
+// trail holds them, in order.
 func (h *harness) slotRows(id string) []string {
 	h.t.Helper()
+	rows, err := h.pool.Query(context.Background(), `
+		SELECT action, COALESCE(entity_name, ''), user_id IS NOT NULL, COALESCE(via, ''), COALESCE(mcp_client, '')
+		  FROM centry.audit_events WHERE plan_id = $1 AND entity_type = $2 ORDER BY id`, id, slots.EntityType)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer rows.Close()
 	var list []string
-	for _, row := range h.audit.withPlan(id) {
-		if row.EntityType == slots.EntityType && strings.HasPrefix(row.Action, "Agent plan credential ") {
-			if !strings.Contains(row.EntityName, "fp_") || row.UserID == nil || row.Via != audit.ViaMCP || row.MCPClient != clientID {
-				h.t.Fatalf("the row of a staged entry: %+v", row)
-			}
-			list = append(list, strings.TrimPrefix(row.Action, "Agent plan credential "))
+	for rows.Next() {
+		var action, name, via, client string
+		var person bool
+		if err := rows.Scan(&action, &name, &person, &via, &client); err != nil {
+			h.t.Fatal(err)
 		}
+		if !strings.Contains(name, "fp_") || !person || via != audit.ViaMCP || client != clientID {
+			h.t.Fatalf("the row of a staged entry: %q %q %v %q %q", action, name, person, via, client)
+		}
+		list = append(list, strings.TrimPrefix(action, "Agent plan credential "))
+	}
+	if err := rows.Err(); err != nil {
+		h.t.Fatal(err)
 	}
 	return list
 }
@@ -193,12 +208,12 @@ func TestAStagedSecretIsDeletedWhicheverWayThePlanEnds(t *testing.T) {
 			if _, err := h.apply(p, id); !errors.Is(err, plans.ErrStale) {
 				return fmt.Errorf("apply: %w", err)
 			}
-			_, _, err := plans.Housekeep(context.Background(), h.pool, h.audit)
+			_, _, err := plans.Housekeep(context.Background(), h.pool)
 			return err
 		},
 		"housekeeping": func(h *harness, _ person, id string) error {
 			h.exec(past, id)
-			closed, _, err := plans.Housekeep(context.Background(), h.pool, h.audit)
+			closed, _, err := plans.Housekeep(context.Background(), h.pool)
 			if closed != 1 {
 				return fmt.Errorf("closed %d: %w", closed, err)
 			}
@@ -216,7 +231,7 @@ func TestAStagedSecretIsDeletedWhicheverWayThePlanEnds(t *testing.T) {
 			if err := plans.ExpireOnSwitchOff(h.pool, nil)(context.Background(), agenticadmin.Narrowing{EnabledOff: true}); err != nil {
 				return err
 			}
-			_, _, err := plans.Housekeep(context.Background(), h.pool, h.audit)
+			_, _, err := plans.Housekeep(context.Background(), h.pool)
 			return err
 		},
 	} {
@@ -470,26 +485,139 @@ func TestADeploymentWithoutAVaultKeyMakesNoPlanThatNeedsASecret(t *testing.T) {
 	}
 }
 
-// refusing takes no row, like a recorder whose queue is full.
-type refusing struct{ auditLog }
+// Neither a database that refuses the audit row, nor one that stops between the
+// row and the end of the pass, loses an event or writes it twice.
+func TestTheEventOfAStagedSecretLeavesTheOutboxOnlyWithItsAuditRow(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	p := h.newPerson(adminaccess.RoleLLMManager)
+	plan := h.slotPlan(p, stepSpec{label: "a"})
+	h.exec(`CREATE FUNCTION public.test_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`)
+	waiting := func() int { return h.scalar(`SELECT count(*) FROM elitea_auth.admin_plan_slot_events`) }
 
-func (*refusing) RecordChecked(context.Context, audit.Event) error { return errors.New("full") }
+	// The audit insert is refused: the fill and the clear stand, their events wait.
+	h.exec(`CREATE TRIGGER test_refuse BEFORE INSERT ON centry.audit_events FOR EACH ROW EXECUTE FUNCTION public.test_refuse()`)
+	h.mustFill(p, plan.ID, 0, slotSecret)
+	if _, err := h.svc.EmptySlot(ctx, inBrowser(p), plan.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := slots.WriteAuditRows(ctx, h.pool, 10); err == nil || n != 0 {
+		t.Fatalf("a refused audit row counts as stored: %d %v", n, err)
+	}
+	if n := waiting(); n != 2 || len(h.slotRows(plan.ID)) != 0 {
+		t.Fatalf("%d events wait", n)
+	}
+	h.exec(`DROP TRIGGER test_refuse ON centry.audit_events`)
 
-func TestTheRowOfAStagedSecretWaitsUntilTheAuditTrailTakesIt(t *testing.T) {
+	// The pass ends after the insert and before the outbox lets go: no row stays.
+	h.exec(`CREATE TRIGGER test_refuse BEFORE DELETE ON elitea_auth.admin_plan_slot_events FOR EACH ROW EXECUTE FUNCTION public.test_refuse()`)
+	if _, err := slots.WriteAuditRows(ctx, h.pool, 10); err == nil {
+		t.Fatal("a pass that could not end counts as done")
+	}
+	if n := waiting(); n != 2 || len(h.slotRows(plan.ID)) != 0 {
+		t.Fatalf("%d events wait, the trail has %v", n, h.slotRows(plan.ID))
+	}
+	h.exec(`DROP TRIGGER test_refuse ON elitea_auth.admin_plan_slot_events`)
+
+	// The next pass stores each once, in order, and a pass after it nothing.
+	if n, err := slots.WriteAuditRows(ctx, h.pool, 10); err != nil || n != 2 {
+		t.Fatalf("the next pass: %d %v", n, err)
+	}
+	if n, err := slots.WriteAuditRows(ctx, h.pool, 10); err != nil || n != 0 {
+		t.Fatalf("a pass over nothing: %d %v", n, err)
+	}
+	if got := h.slotRows(plan.ID); waiting() != 0 || !slices.Equal(got, []string{"staged", "deleted"}) {
+		t.Fatalf("the audit rows: %v", got)
+	}
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if report, err := audit.VerifyChain(ctx, tx, 0, 0); err != nil || report.Break != nil || report.Checked < 2 {
+		t.Fatalf("the hash chain: %+v %v", report, err)
+	}
+}
+
+// Servers that work the outbox at the same moment store each event once.
+func TestTwoServersStoreAnEventOfAStagedSecretOnce(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	p := h.newPerson(adminaccess.RoleLLMManager)
 	plan := h.slotPlan(p, stepSpec{label: "a"})
 	h.exec(`INSERT INTO elitea_auth.admin_plan_slot_events (event, plan_id, step_index, person_id, sealer, fingerprint)
-	        VALUES ('deleted', $1, 0, $2, 'email', 'fp_0123456789abcdef')`, plan.ID, p.UserID)
-	if n, err := slots.WriteAuditRows(ctx, h.pool, &refusing{}, 10); err != nil || n != 0 {
-		t.Fatalf("a full recorder: %d %v", n, err)
+	        SELECT 'deleted', $1, 0, $2, 'email', 'fp_0123456789abcdef' FROM generate_series(1, 40)`, plan.ID, p.UserID)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 10 {
+				if _, err := slots.WriteAuditRows(ctx, h.pool, 5); err != nil {
+					t.Error(err)
+				}
+			}
+		})
 	}
-	if h.scalar(`SELECT count(*) FROM elitea_auth.admin_plan_slot_events`) != 1 {
-		t.Fatal("the row was lost")
+	wg.Wait()
+	if n := len(h.slotRows(plan.ID)); n != 40 {
+		t.Fatalf("%d audit rows of 40 events", n)
 	}
-	if n, err := slots.WriteAuditRows(ctx, h.pool, h.audit, 10); err != nil || n != 1 || !slices.Equal(h.slotRows(plan.ID), []string{"deleted"}) {
-		t.Fatalf("the next pass: %d %v", n, err)
+}
+
+// With writes off a person still takes back what they entered; nothing else moves.
+func TestWithWritesOffAPersonStillDeletesTheirSecret(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	p, stranger := h.newPerson(adminaccess.RoleLLMManager), h.newPerson(adminaccess.RoleLLMManager)
+	emptied, discarded, declined := h.slotPlan(p, stepSpec{label: "a"}), h.slotPlan(p, stepSpec{label: "b"}), h.slotPlan(p, stepSpec{label: "c"})
+	for _, plan := range []plans.Plan{emptied, discarded, declined} {
+		h.mustFill(p, plan.ID, 0, slotSecret)
+	}
+	ready, err := h.svc.Show(ctx, p.Person, emptied.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.set(func(s *agenticadmin.State) { s.WritesEnabled = false })
+
+	// The page of the slot opens, for its person only.
+	if got, err := h.svc.ShowSlot(ctx, inBrowser(p), emptied.ID, 0); err != nil || !got.Slots[0].Filled {
+		t.Fatalf("show: %v", err)
+	}
+	if _, err := h.svc.EmptySlot(ctx, inBrowser(stranger), emptied.ID, 0); !errors.Is(err, plans.ErrNotFound) {
+		t.Fatalf("emptied by another person: %v", err)
+	}
+	if _, err := h.svc.Discard(ctx, stranger.Person, discarded.ID); !errors.Is(err, plans.ErrNotFound) {
+		t.Fatalf("discarded by another person: %v", err)
+	}
+	// What stores or applies is refused, and leaves the secret as it was.
+	if _, err := h.svc.FillSlot(ctx, fill(p, emptied.ID, 0, slotSecret+"-new")); !errors.Is(err, plans.ErrWritesDisabled) {
+		t.Fatalf("filled: %v", err)
+	}
+	if _, err := h.svc.Confirm(ctx, h.confirmation(p, ready)); !errors.Is(err, plans.ErrWritesDisabled) {
+		t.Fatalf("confirmed: %v", err)
+	}
+	if _, err := h.apply(p, emptied.ID); !errors.Is(err, plans.ErrWritesDisabled) {
+		t.Fatalf("applied: %v", err)
+	}
+	if h.staged(emptied.ID) != 1 || h.staged(discarded.ID) != 1 {
+		t.Fatal("a refused call changed a secret")
+	}
+
+	if got, err := h.svc.EmptySlot(ctx, inBrowser(p), emptied.ID, 0); err != nil || got.State != plans.StatePendingSlots {
+		t.Fatalf("empty: %v %s", err, got.State)
+	}
+	if got, err := h.svc.Discard(ctx, p.Person, discarded.ID); err != nil || got.State != plans.StateDiscarded {
+		t.Fatalf("discard: %v %s", err, got.State)
+	}
+	if got, err := h.svc.Decline(ctx, inBrowser(p), declined.ID); err != nil || got.State != plans.StateDiscarded {
+		t.Fatalf("decline: %v %s", err, got.State)
+	}
+	if n := h.scalar(`SELECT count(*) FROM elitea_auth.admin_plan_slots`); n != 0 {
+		t.Fatalf("%d secrets stayed", n)
+	}
+	for _, plan := range []plans.Plan{emptied, discarded, declined} {
+		if got := h.slotRows(plan.ID); !slices.Equal(got, []string{"staged", "deleted"}) {
+			t.Fatalf("the audit rows: %v", got)
+		}
 	}
 }
 

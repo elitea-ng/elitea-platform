@@ -14,7 +14,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
 
 // agentPlanHousekeepingID is the routine on the admin Schedules page.
@@ -26,7 +25,7 @@ const agentPlanHousekeepingID = "main.agent_plan_housekeeping"
 // time, which deletes their staged secrets, and writes the audit rows of every
 // deletion. The scheduler closes such plans too; its deletions are recorded here.
 func startAgentPlanHousekeeping(
-	ctx context.Context, pool *pgxpool.Pool, ring *vaultkey.Ring, recorder audit.Recorder, logger *slog.Logger,
+	ctx context.Context, pool *pgxpool.Pool, ring *vaultkey.Ring, logger *slog.Logger,
 ) (*slots.Vault, error) {
 	var vault *slots.Vault
 	if ring != nil {
@@ -50,7 +49,7 @@ func startAgentPlanHousekeeping(
 		Logger: logger,
 	}
 	go loop.Run(ctx, func(ctx context.Context) (string, error) {
-		closed, rows, err := plans.Housekeep(ctx, pool, recorder)
+		closed, rows, err := plans.Housekeep(ctx, pool)
 		if closed > 0 || rows > 0 {
 			logger.Info("agent plan housekeeping pass", "closed", closed, "audit_rows", rows)
 		}
