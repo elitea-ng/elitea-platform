@@ -193,7 +193,12 @@ func (l *LiveRunner) Settle(ctx context.Context, projectID int64) (int, error) {
 		if !done {
 			continue
 		}
-		if err := l.store.FinishRun(ctx, projectID, run.ID, end); err != nil {
+		err = l.store.FinishRun(ctx, projectID, run.ID, end)
+		if errors.Is(err, ErrRunNotRunning) {
+			// Another server settled it first.
+			continue
+		}
+		if err != nil {
 			return settled, err
 		}
 		settled++
@@ -222,8 +227,12 @@ func (l *LiveRunner) settleOne(ctx context.Context, projectID int64, run Pending
 		return RunEnd{Status: RunErrored, ErrorCode: ErrorLiveRunFailed}, true, nil
 	}
 	plan, err := l.plans.Plan(ctx, projectID, run.ApplicationID)
-	if err != nil {
+	if errors.Is(err, ErrNoPlan) {
 		return RunEnd{Status: RunErrored, ErrorCode: ErrorLiveRunFailed}, true, nil
+	}
+	if err != nil {
+		// A read that failed is tried again at the next pass, not turned into a failed run.
+		return RunEnd{}, false, err
 	}
 	previous, err := l.store.PreviousHeadline(ctx, projectID, run.ApplicationID, run.Mode)
 	if err != nil {

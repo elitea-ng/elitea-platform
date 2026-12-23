@@ -154,7 +154,7 @@ WHERE id = $1 AND status = 'running'`, schema),
 		return fmt.Errorf("monitoring runs: finish the run: %w", err)
 	}
 	if tag.RowsAffected() != 1 {
-		return errors.New("monitoring runs: the run is not running")
+		return fmt.Errorf("monitoring runs: %w", agentmonitoring.ErrRunNotRunning)
 	}
 	return nil
 }

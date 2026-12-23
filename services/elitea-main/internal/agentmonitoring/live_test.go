@@ -34,6 +34,8 @@ type fakeLiveStore struct {
 	pending  []PendingLive
 	previous *float64
 	ends     []RunEnd
+	// finishErr makes the finish of a run id fail.
+	finishErr map[int64]error
 }
 
 func (s *fakeLiveStore) StartLive(_ context.Context, r NewLiveRun) (LiveRow, error) {
@@ -51,7 +53,10 @@ func (s *fakeLiveStore) Pending(context.Context, int64) ([]PendingLive, error) {
 func (s *fakeLiveStore) PreviousHeadline(context.Context, int64, int64, string) (*float64, error) {
 	return s.previous, nil
 }
-func (s *fakeLiveStore) FinishRun(_ context.Context, _, _ int64, end RunEnd) error {
+func (s *fakeLiveStore) FinishRun(_ context.Context, _, id int64, end RunEnd) error {
+	if err := s.finishErr[id]; err != nil {
+		return err
+	}
 	s.ends = append(s.ends, end)
 	return nil
 }
@@ -175,6 +180,27 @@ func TestALiveRunThatIsNotOverIsLeftAloneUntilItTimesOut(t *testing.T) {
 	evals.outcome = EvalOutcome{Terminal: true, Failed: true}
 	if _, err := live.Settle(t.Context(), 1); err != nil || len(store.ends) != 1 || store.ends[0].ErrorCode != ErrorLiveRunFailed {
 		t.Fatalf("ends = %+v err = %v", store.ends, err)
+	}
+}
+
+// Two servers settling one run: the second finds it ended and goes on with the
+// others. A plan that cannot be read is tried again, never written as a failed run.
+func TestASettleThatLostTheRaceGoesOnAndAFailedPlanReadIsRetried(t *testing.T) {
+	live, store, evals, planner := newLive(t)
+	store.pending = []PendingLive{
+		{ID: 4, ApplicationID: 3, Mode: ModeLive, EvalRunID: "55", StartedAt: testNow},
+		{ID: 5, ApplicationID: 3, Mode: ModeLive, EvalRunID: "56", StartedAt: testNow},
+	}
+	evals.outcome = EvalOutcome{Terminal: true, Means: map[int64]float64{1: 80}}
+	store.finishErr = map[int64]error{4: ErrRunNotRunning}
+	n, err := live.Settle(t.Context(), 1)
+	if err != nil || n != 1 || len(store.ends) != 1 {
+		t.Fatalf("settled %d err = %v ends = %+v", n, err, store.ends)
+	}
+	store.ends, store.finishErr = nil, nil
+	planner.err = errors.New("db down")
+	if _, err := live.Settle(t.Context(), 1); err == nil || len(store.ends) != 0 {
+		t.Fatalf("a failed plan read ended a run: err = %v ends = %+v", err, store.ends)
 	}
 }
 

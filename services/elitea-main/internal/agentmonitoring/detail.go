@@ -6,6 +6,10 @@ import "errors"
 // project.
 var ErrRunNotFound = errors.New("agent monitoring: run not found")
 
+// ErrRunNotRunning is a finish of a run that has already ended: another server
+// settled it first. It is not a failure of the one who comes second.
+var ErrRunNotRunning = errors.New("agent monitoring: the run is not running")
+
 // TurnFigure is what a turn of a run shows to everyone who may read the tab:
 // figures and codes, never a word of the chat.
 type TurnFigure struct {
