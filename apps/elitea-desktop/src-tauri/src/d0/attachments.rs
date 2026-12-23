@@ -343,7 +343,7 @@ fn denied(error: elitea_local_tools::error::ToolError) -> TurnError {
 mod tests {
     use super::*;
 
-    const PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP438DwHwAGgAJ/EEwb4QAAAABJRU5ErkJggg==";
 
     // The smallest PNG the host takes (one pixel).
     fn attach(registry: &Attachments, workspace_id: &str) -> ImagePick {

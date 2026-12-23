@@ -27,6 +27,9 @@
 //! otherwise, shrinking until it fits. A picture that cannot be fit, or
 //! read, is a typed [`FitError`], which the run reports as a per-document
 //! skip.
+//!
+//! [`on_white`] is the other use of the same bounded decode: a transparent
+//! picture of ANY model request is put on white before it is sent (#4087).
 
 use std::io::Cursor;
 use std::sync::{Arc, OnceLock};
@@ -35,7 +38,10 @@ use std::time::Duration;
 use bytes::Bytes;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, GenericImageView as _, ImageFormat, ImageReader, Limits};
+use image::{
+    DynamicImage, GenericImageView as _, ImageDecoder as _, ImageFormat, ImageReader, Limits, Rgb,
+    RgbImage, Rgba,
+};
 use sha2::{Digest as _, Sha256};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -152,6 +158,15 @@ async fn fit_with(
             media_type,
         });
     }
+    bounded(permits, timeout, move || work(&original, kind, budget)).await
+}
+
+/// Runs the decode `work` on the blocking pool, under a permit and a timeout.
+async fn bounded(
+    permits: Arc<Semaphore>,
+    timeout: Duration,
+    work: impl FnOnce() -> Result<(Vec<u8>, &'static str), FitError> + Send + 'static,
+) -> Result<Fitted, FitError> {
     let permit: OwnedSemaphorePermit = permits
         .acquire_owned()
         .await
@@ -160,7 +175,7 @@ async fn fit_with(
     // decode really ends, not when the caller gives up waiting for it.
     let job = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        work(&original, kind, budget).map(|(bytes, media_type)| Fitted {
+        work().map(|(bytes, media_type)| Fitted {
             bytes: Bytes::from(bytes),
             media_type,
         })
@@ -170,12 +185,83 @@ async fn fit_with(
         Ok(Err(_)) => Err(FitError::Unreadable),
         Err(_) => {
             tracing::warn!(
-                event = "index_image_fit_timed_out",
-                "a picture took too long to decode; skipped extract_timeout"
+                event = "image_decode_timed_out",
+                "a picture took too long to decode"
             );
             Err(FitError::TimedOut)
         }
     }
+}
+
+/// `original` on white, in at most `budget` bytes, when it has transparent
+/// pixels; `None` when it is to be sent as it is.
+///
+/// A model provider drops the alpha channel, and the colour behind a
+/// transparent pixel is black in most files: black text on a transparent
+/// background arrives as a black picture (#4087). `None` is an opaque
+/// picture, and also one that cannot be read within this module's limits:
+/// that one is sent as before, and is never a reason to fail the request.
+pub(crate) async fn on_white(original: Bytes, budget: usize) -> Option<Fitted> {
+    let format = transparent_format(&original)?;
+    bounded(Arc::clone(permits()), FIT_TIMEOUT, move || {
+        flatten(&original, format, budget)
+    })
+    .await
+    .ok()
+    .filter(|fitted| !fitted.bytes.is_empty())
+}
+
+/// The format of `original` when it can hold transparency, from its content
+/// and its header: no pixel is decoded for a picture without an alpha
+/// channel. A GIF always can.
+fn transparent_format(original: &[u8]) -> Option<ImageFormat> {
+    let format = match elitea_agent_runtime::image_result::sniff_media_type(original)? {
+        "image/png" => ImageFormat::Png,
+        "image/gif" => ImageFormat::Gif,
+        "image/webp" => ImageFormat::WebP,
+        _ => return None,
+    };
+    let mut reader = ImageReader::with_format(Cursor::new(original), format);
+    let mut limits = Limits::no_limits();
+    limits.max_alloc = Some(MAX_DECODE_BYTES);
+    reader.limits(limits);
+    let decoder = reader.into_decoder().ok()?;
+    decoder.color_type().has_alpha().then_some(format)
+}
+
+/// The picture on white; empty bytes when every pixel is opaque. The first
+/// frame of an animation, the one a model provider reads.
+fn flatten(
+    original: &[u8],
+    format: ImageFormat,
+    budget: usize,
+) -> Result<(Vec<u8>, &'static str), FitError> {
+    let picture = decode(original, format)?;
+    if !has_transparency(&picture) {
+        return Ok((Vec::new(), "image/png"));
+    }
+    let (width, height) = picture.dimensions();
+    let rgb_copy = u64::from(width) * u64::from(height) * 3;
+    if u64::try_from(picture.as_bytes().len()).unwrap_or(u64::MAX) + rgb_copy > MAX_DECODE_BYTES {
+        return Err(FitError::TooLarge);
+    }
+    let white = RgbImage::from_fn(width, height, |x, y| {
+        let Rgba([red, green, blue, alpha]) = picture.get_pixel(x, y);
+        let alpha = u32::from(alpha);
+        Rgb([red, green, blue].map(|channel| {
+            let mixed = (u32::from(channel) * alpha + 255 * (255 - alpha) + 127) / 255;
+            u8::try_from(mixed).unwrap_or(u8::MAX)
+        }))
+    });
+    drop(picture);
+    let white = DynamicImage::ImageRgb8(white);
+    // PNG first, as the letters of a screenshot stay sharp in it.
+    let png = encode(&white, true)?;
+    if png.len() <= budget {
+        return Ok((png, "image/png"));
+    }
+    drop(png);
+    encode_within(&white, false, budget, 1.0)
 }
 
 fn format_of(kind: ImageKind) -> ImageFormat {
@@ -278,21 +364,33 @@ fn shrink(
         }
     }
     let picture = if png { picture } else { into_rgb(picture) };
-    let media_type = if png { "image/png" } else { "image/jpeg" };
     // The first guess follows the file's own compression; a BMP (raw pixels)
     // is first tried whole.
-    let mut scale = if matches!(kind, ImageKind::Bmp) {
+    let scale = if matches!(kind, ImageKind::Bmp) {
         1.0
     } else {
         (ratio(budget, original.len()).sqrt() * 0.9).min(1.0)
     };
+    encode_within(&picture, png, budget, scale)
+}
+
+/// `picture` encoded in at most `budget` bytes, first tried at `scale`, then
+/// smaller each round.
+fn encode_within(
+    picture: &DynamicImage,
+    png: bool,
+    budget: usize,
+    mut scale: f64,
+) -> Result<(Vec<u8>, &'static str), FitError> {
+    let (width, height) = picture.dimensions();
+    let media_type = if png { "image/png" } else { "image/jpeg" };
     for _ in 0..MAX_ROUNDS {
         let (w, h) = (scaled(width, scale), scaled(height, scale));
         if w < MIN_SIDE.min(width) || h < MIN_SIDE.min(height) {
             return Err(FitError::TooLarge);
         }
         let encoded = if w == width && h == height {
-            encode(&picture, png)?
+            encode(picture, png)?
         } else {
             encode(&picture.resize_exact(w, h, FilterType::Triangle), png)?
         };
@@ -340,7 +438,7 @@ pub(crate) mod decodes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::{Rgb, RgbImage, Rgba, RgbaImage};
+    use image::RgbaImage;
 
     const BUDGET: usize = 256 * 1024;
 
@@ -415,6 +513,78 @@ mod tests {
         assert!(fitted.bytes.len() <= BUDGET);
     }
 
+    /// Black letters (a bar) on a transparent background whose hidden colour
+    /// is black: what a model saw as one black rectangle (#4087).
+    fn black_on_clear(width: u32, height: u32) -> DynamicImage {
+        DynamicImage::ImageRgba8(RgbaImage::from_fn(width, height, |x, _| {
+            Rgba([0, 0, 0, if x < width / 2 { 255 } else { 0 }])
+        }))
+    }
+
+    #[tokio::test]
+    async fn a_transparent_picture_is_put_on_white() {
+        for format in [ImageFormat::Png, ImageFormat::WebP, ImageFormat::Gif] {
+            let original = encoded(&black_on_clear(40, 20), format);
+            let flat = on_white(original.into(), BUDGET).await.expect("flattened");
+            assert_eq!(flat.media_type, "image/png", "{format:?}");
+            let back = image::load_from_memory(&flat.bytes).expect("decodes");
+            assert!(!back.color().has_alpha(), "{format:?}");
+            assert_eq!(back.dimensions(), (40, 20));
+            assert_eq!(back.get_pixel(2, 2), Rgba([0, 0, 0, 255]), "{format:?}");
+            assert_eq!(back.get_pixel(38, 2), Rgba([255; 4]), "{format:?}");
+        }
+        // Half transparent black is grey.
+        let half = RgbaImage::from_pixel(4, 4, Rgba([0, 0, 0, 128]));
+        let original = encoded(&DynamicImage::ImageRgba8(half), ImageFormat::Png);
+        let flat = on_white(original.into(), BUDGET).await.expect("flattened");
+        let back = image::load_from_memory(&flat.bytes).expect("decodes");
+        assert_eq!(back.get_pixel(1, 1), Rgba([127, 127, 127, 255]));
+    }
+
+    #[tokio::test]
+    async fn an_opaque_picture_is_left_alone_and_one_without_alpha_is_not_decoded() {
+        let rgb = DynamicImage::ImageRgb8(noisy(30, 30));
+        for format in [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::WebP] {
+            let original = encoded(&rgb, format);
+            assert!(on_white(original.clone().into(), BUDGET).await.is_none());
+            assert_eq!(decodes::of(&original), 0, "{format:?}");
+        }
+        // An alpha channel that is opaque everywhere.
+        let rgba = DynamicImage::ImageRgba8(rgb.to_rgba8());
+        for format in [ImageFormat::Png, ImageFormat::Gif, ImageFormat::WebP] {
+            let original = encoded(&rgba, format);
+            assert!(on_white(original.into(), BUDGET).await.is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_transparent_picture_over_the_limits_or_damaged_is_left_alone() {
+        // 50 MP with alpha, as its header claims: refused before any pixel.
+        let wide = bomb(10_000, 5_000, 6);
+        assert_eq!(transparent_format(&wide), Some(ImageFormat::Png));
+        assert_eq!(
+            flatten(&wide, ImageFormat::Png, BUDGET).err(),
+            Some(FitError::TooLarge)
+        );
+        assert!(on_white(wide.into(), BUDGET).await.is_none());
+        let mut damaged = encoded(&black_on_clear(40, 20), ImageFormat::Png);
+        damaged.truncate(60);
+        for bytes in [damaged, b"not a picture".to_vec(), Vec::new()] {
+            assert!(on_white(bytes.into(), BUDGET).await.is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_flattened_picture_stays_within_the_budget() {
+        let mut rgba = DynamicImage::ImageRgb8(noisy(200, 200)).to_rgba8();
+        rgba.put_pixel(0, 0, Rgba([0, 0, 0, 0]));
+        let original = encoded(&DynamicImage::ImageRgba8(rgba), ImageFormat::Png);
+        let budget = 20 * 1024;
+        let flat = on_white(original.into(), budget).await.expect("flattened");
+        assert_eq!(flat.media_type, "image/jpeg");
+        assert!(flat.bytes.len() <= budget, "{}", flat.bytes.len());
+    }
+
     #[tokio::test]
     async fn a_bmp_is_rasterised_to_png() {
         let bmp = encoded(&DynamicImage::ImageRgb8(noisy(40, 30)), ImageFormat::Bmp);
@@ -435,8 +605,9 @@ mod tests {
         );
     }
 
-    /// A PNG header that claims `width` x `height` and nothing else.
-    fn bomb(width: u32, height: u32) -> Vec<u8> {
+    /// A PNG header that claims `width` x `height` and nothing else (colour
+    /// type 2 is RGB, 6 is RGB with alpha).
+    fn bomb(width: u32, height: u32, colour_type: u8) -> Vec<u8> {
         fn crc32(bytes: &[u8]) -> u32 {
             let mut crc = !0_u32;
             for byte in bytes {
@@ -455,7 +626,7 @@ mod tests {
         ihdr.extend_from_slice(b"IHDR");
         ihdr.extend_from_slice(&width.to_be_bytes());
         ihdr.extend_from_slice(&height.to_be_bytes());
-        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+        ihdr.extend_from_slice(&[8, colour_type, 0, 0, 0]);
         let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
         png.extend_from_slice(&13_u32.to_be_bytes());
         png.extend_from_slice(&ihdr);
@@ -473,7 +644,7 @@ mod tests {
         // 100,000 x 100,000 = 10 gigapixels in a header.
         assert_eq!(
             fit(
-                bomb(100_000, 100_000).into(),
+                bomb(100_000, 100_000, 2).into(),
                 ImageKind::Native("image/png"),
                 BUDGET
             )
@@ -484,7 +655,7 @@ mod tests {
         // Just over the limit is refused, too.
         assert_eq!(
             fit(
-                bomb(7_000, 6_000).into(),
+                bomb(7_000, 6_000, 2).into(),
                 ImageKind::Native("image/png"),
                 BUDGET
             )

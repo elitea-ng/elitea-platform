@@ -642,7 +642,8 @@ starts with it, a refused start keeps it):
   10 MiB is refused (`image_too_large`); an image over 2048 px on its longest
   side or 3.75 MB (what encodes to 5 MB of base64, under the providers' 5 MiB
   image limit) is shrunk (JPEG stays JPEG, any other becomes PNG, a GIF keeps
-  its first frame; a PNG that stays over 3.75 MB is sent as JPEG on white; one
+  its first frame; a PNG that stays over 3.75 MB is sent as JPEG; an image
+  with transparent pixels is put on white and sent as PNG, #4087; one
   no quality brings under the limit is refused `image_too_large`); more than
   five in a turn is `too_many_images`; an unknown, sent or other-workspace
   token is `attachment_unknown`.
