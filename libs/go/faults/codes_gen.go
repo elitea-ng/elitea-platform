@@ -36,6 +36,28 @@ const (
 	AdminMcpPersonalDataExternalOff Code = "admin_mcp.personal_data_external_off"
 	// This view returns personal data, and this client was not granted the personal data scope.
 	AdminMcpPersonalDataScopeMissing Code = "admin_mcp.personal_data_scope_missing"
+	// Another apply of this plan is still running.
+	AdminMcpPlanApplying Code = "admin_mcp.plan_applying"
+	// There are too many open plans, so no new plan was made.
+	AdminMcpPlanCapReached Code = "admin_mcp.plan_cap_reached"
+	// This plan needs a confirmation that only you can give in the console.
+	AdminMcpPlanConfirmationRequired Code = "admin_mcp.plan_confirmation_required"
+	// No plan of yours has this identifier, or it was removed.
+	AdminMcpPlanNotFound Code = "admin_mcp.plan_not_found"
+	// This plan still waits for a value that only you can enter on its page in the console.
+	AdminMcpPlanNotReady Code = "admin_mcp.plan_not_ready"
+	// This plan was made by another client or another sign-in, so this client cannot apply it.
+	AdminMcpPlanOtherClient Code = "admin_mcp.plan_other_client"
+	// The apply of this plan was interrupted while a step ran, and it is not known whether that step finished, so the plan stopped.
+	AdminMcpPlanOutcomeUnknown Code = "admin_mcp.plan_outcome_unknown"
+	// This client made too many plans or applies in the last hour, so this call was refused.
+	AdminMcpPlanRateLimited Code = "admin_mcp.plan_rate_limited"
+	// This plan is out of date, because who you are or what it would change is no longer as it was when the plan was made, so it was expired.
+	AdminMcpPlanStale Code = "admin_mcp.plan_stale"
+	// A step of this plan failed, so the plan stopped and the steps after it did not run.
+	AdminMcpPlanStepFailed Code = "admin_mcp.plan_step_failed"
+	// This plan has ended and cannot be applied again.
+	AdminMcpPlanTerminal Code = "admin_mcp.plan_terminal"
 	// There is no administration prompt with this name for this client, or its argument is not valid.
 	AdminMcpPromptUnknown Code = "admin_mcp.prompt_unknown"
 	// The client asked for an MCP protocol version this endpoint does not support.
@@ -62,6 +84,8 @@ const (
 	AdminMcpToolFailed Code = "admin_mcp.tool_failed"
 	// There is no administration tool with this name for this client.
 	AdminMcpToolUnknown Code = "admin_mcp.tool_unknown"
+	// Changes through the administration endpoint are switched off on this deployment, so the plan was not touched.
+	AdminMcpWritesDisabled Code = "admin_mcp.writes_disabled"
 	// This agent uses more attached agents and pipelines, counted with the ones they use in turn, than one export can carry, so nothing was exported.
 	AgentExportTooLarge Code = "agent.export_too_large"
 	// An agent with Swarm Mode on cannot be attached as a tool of another agent or pipeline, because swarm agents run only in direct chat.

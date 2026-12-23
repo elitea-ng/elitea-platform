@@ -1935,8 +1935,9 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and native_sessions gain default_project_id, NULL for every existing row.
 	// No permission.
 	//
-	// 0406 is claimed by an open pull request (#4448, the administration plan
-	// store); a gap costs nothing.
+	// 406: shared/0406_admin_plans.sql, the plan store of the admin MCP tools
+	// (ADR-0064, issue 3820): elitea_auth.admin_plans, admin_plan_payloads and
+	// admin_plan_receipts, empty after the migration. No permission.
 	//
 	// 407: shared/0407_credential_would_deny_event_time.sql,
 	// credential_would_deny.last_event_at: when the audit event of a would-deny

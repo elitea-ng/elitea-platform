@@ -58,6 +58,8 @@ const (
 	ReasonElevationActive   = "elevation_active"
 	ReasonRateLimited       = "rate_limited"
 	ReasonNoAccess          = "no_administration_access"
+	// ReasonWritesDisabled is a plan tool called while `writes_enabled` is off.
+	ReasonWritesDisabled = "writes_disabled"
 )
 
 // Config wires a Runner.
@@ -129,7 +131,35 @@ type Step struct {
 	// Via is the audit `via` of a step whose credential kind does not say it:
 	// a console apply of an agent plan. Ignored for `mcp` and `run`.
 	Via string
+	// Ref names the plan the step belongs to, for the row of a plan call or
+	// of a plan step: the row then points to the plan (audit plan_id) and says
+	// what was done to it, in place of "read".
+	Ref *PlanRef
 }
+
+// PlanRef is the plan a step belongs to, and what the step does to it.
+type PlanRef struct {
+	// ID is the plan id, written to the row's plan_id.
+	ID string
+	// Op is OpShow, OpDiscard, OpApply (the gate of an apply) or OpStep.
+	Op string
+	// Index and Kind name a plan step (OpStep): its place in the plan and its
+	// registered kind. Never its input.
+	Index int
+	Kind  string
+	// ApprovalID and CriticalApply are the approval a critical apply consumed
+	// and where it was applied (audit.CriticalApply*); empty for none.
+	ApprovalID    string
+	CriticalApply string
+}
+
+// The operations of a PlanRef.
+const (
+	OpShow    = "show"
+	OpDiscard = "discard"
+	OpApply   = "apply"
+	OpStep    = "step"
+)
 
 // Facts is what a step's function is told about its caller.
 type Facts struct {
@@ -169,6 +199,10 @@ type Refused struct {
 	RetryAfter time.Duration
 	// RequestID is the trace id of the refusal's audit row.
 	RequestID string
+	// Scopes are the scopes that would allow the call, when the refusal is a
+	// missing scope and the call knows which: the endpoint then answers 403
+	// insufficient_scope and names them.
+	Scopes []string
 }
 
 func (r *Refused) Error() string { return r.Code + ": " + r.Message }
@@ -327,6 +361,25 @@ func (r *Runner) finish(
 	var own audit.Annotation
 	status := http.StatusOK
 	switch {
+	case run.step.Ref != nil && errors.As(runErr, &refused):
+		status = refused.Status
+		refused.RequestID = run.requestID
+		own = audit.Annotation{
+			Action:     "Administration MCP call refused: " + refused.Reason,
+			EntityType: EntityTypeRefusal, EntityName: refused.Code,
+		}
+		r.signal(ctx, run, refused)
+	case run.step.Ref != nil:
+		verb := "Administration plan " + run.step.Ref.Op + ": " + run.step.Tool
+		if runErr != nil {
+			status = http.StatusInternalServerError
+			var coded interface{ HTTPStatus() int }
+			if errors.As(runErr, &coded) {
+				status = coded.HTTPStatus()
+			}
+			verb = "Administration plan " + run.step.Ref.Op + " failed: " + run.step.Tool
+		}
+		own = audit.Annotation{Action: verb, EntityType: EntityTypePlan, EntityName: run.step.Ref.detail(outcome.Count)}
 	case errors.As(runErr, &refused):
 		status = refused.Status
 		refused.RequestID = run.requestID
@@ -389,6 +442,9 @@ func (r *Runner) event(
 		TraceID: run.requestID, SpanID: spanID,
 		Tool: run.step.Tool, MCPClient: run.person.ClientID,
 		Via: via(run.person.Kind),
+	}
+	if ref := run.step.Ref; ref != nil {
+		event.PlanID, event.ApprovalID, event.CriticalApply = ref.ID, ref.ApprovalID, ref.CriticalApply
 	}
 	if event.Via == "" {
 		event.Via = run.step.Via

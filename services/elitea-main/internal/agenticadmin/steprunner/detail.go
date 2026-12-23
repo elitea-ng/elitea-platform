@@ -15,6 +15,9 @@ import (
 const (
 	// EntityTypeRead is the entity type of the row of a read tool call.
 	EntityTypeRead = "admin_read"
+	// EntityTypePlan is the entity type of the row of a plan call or of a
+	// plan step; its entity name is PlanRef.detail.
+	EntityTypePlan = "admin_plan"
 	// EntityTypeRefusal is the entity type of the row of a refused call; its
 	// entity name is the refusal code.
 	EntityTypeRefusal = "admin_refusal"
@@ -75,4 +78,13 @@ func ParseReadDetail(name string) (ReadDetail, bool) {
 		return detail, false
 	}
 	return ReadDetail{View: view, ArgsHash: hash, Count: n}, true
+}
+
+// detail is the entity name of a plan row: the plan id, the operation and, for
+// a step, its index and registered kind. Never an input of the step.
+func (p *PlanRef) detail(count int) string {
+	if p.Op == OpStep {
+		return fmt.Sprintf("plan=%s op=%s step=%d kind=%s", p.ID, p.Op, p.Index, p.Kind)
+	}
+	return fmt.Sprintf("plan=%s op=%s count=%d", p.ID, p.Op, count)
 }
