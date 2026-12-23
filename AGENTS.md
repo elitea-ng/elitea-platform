@@ -269,6 +269,13 @@ pull request ready only to see the heavy tier on code that you have not tested.
 A new workflow needs a job in `ci.yml`, an entry in `scripts/ci/tier-paths.json`
 and a place in `ci-gate`. `scripts/ci/check-tiering.mjs` checks this.
 
+**Numeric ids only shrink.** Projects, chats, agents, toolkits and skills move
+from numbers to GUIDs (#4459). `scripts/ci/check-numeric-ids.mjs` fails a pull
+request that adds an integer id column without a line in
+`services/elitea-main/migrations/id_columns.json`, or a tenant schema name built
+outside `tenantschema`. It warns about a new integer-typed id of these objects.
+What to do: `docs/contributing/ci.md`, "Numeric ids only shrink".
+
 **Upgrade notes are one file per change.** A change that needs an operator to
 act on upgrade adds `docs/upgrading/YYYY-MM-DD-<issue>-<slug>.md`
 (`docs/upgrading/README.md`). Do not edit `docs/UPGRADING.md`: it is the closed

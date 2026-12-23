@@ -4218,6 +4218,13 @@ main:
     # Main checks its default encryption at rest at startup, as it checks
     # STORAGE_CONTAINER's; Send to cloud stays off when it cannot confirm it.
     STORAGE_WORKSPACE_BUCKET: ""
+    # A second copy of every project object under a name with the project's
+    # GUID, which prepares the switch to GUIDs (issue 4471). Empty or "off":
+    # none. "copy": copy what exists in the background and write and delete
+    # under both names; the bucket then needs twice the space. "remove": delete
+    # the copies again. Turn "copy" on only when you prepare the switch. See
+    # Operations, "Prepare the object store for GUIDs".
+    STORAGE_GUID_COPIES: ""
     # The cloud executor's sandbox limits (ADR-0034 decision 11). Empty takes
     # the service defaults (one hour of wall time per turn; the sandbox
     # backend's own CPU, memory and disk defaults).

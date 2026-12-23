@@ -30,7 +30,7 @@ func TestArtifactNewObjectStoreDispatchesPerBackend(t *testing.T) {
 		store, err := newObjectStore(ctx, storage.Config{
 			Backend: "s3",
 			S3:      storage.S3Config{Region: "us-east-1", Bucket: "b"},
-		})
+		}, nil)
 		if err != nil {
 			t.Fatalf("newObjectStore(s3) returned %v, want nil", err)
 		}
@@ -45,7 +45,7 @@ func TestArtifactNewObjectStoreDispatchesPerBackend(t *testing.T) {
 		store, err := newObjectStore(ctx, storage.Config{
 			Backend: "azure",
 			Azure:   storage.AzureConfig{Account: "devstoreaccount1", Key: "a2V5", ContainerName: "b"},
-		})
+		}, nil)
 		if err != nil {
 			t.Fatalf("newObjectStore(azure) returned %v, want nil", err)
 		}
@@ -62,7 +62,7 @@ func TestArtifactNewObjectStoreDispatchesPerBackend(t *testing.T) {
 		store, err := newObjectStore(ctx, storage.Config{
 			Backend: "gcs",
 			GCS:     storage.GCSConfig{Endpoint: "http://127.0.0.1:4443/storage/v1/", Bucket: "b"},
-		})
+		}, nil)
 		if err != nil {
 			t.Fatalf("newObjectStore(gcs) returned %v, want nil", err)
 		}
@@ -72,7 +72,7 @@ func TestArtifactNewObjectStoreDispatchesPerBackend(t *testing.T) {
 	})
 
 	t.Run("unrecognised backend", func(t *testing.T) {
-		if _, err := newObjectStore(ctx, storage.Config{Backend: "filesystem"}); err == nil {
+		if _, err := newObjectStore(ctx, storage.Config{Backend: "filesystem"}, nil); err == nil {
 			t.Fatal("newObjectStore(filesystem) returned nil error, want an error")
 		}
 	})
@@ -89,7 +89,7 @@ func TestArtifactNewObjectStoreIsInstrumented(t *testing.T) {
 	store, err := newObjectStore(context.Background(), storage.Config{
 		Backend: "s3",
 		S3:      storage.S3Config{Region: "us-east-1", Bucket: "b"},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("newObjectStore: %v", err)
 	}

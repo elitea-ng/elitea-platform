@@ -60,6 +60,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // agentExecutionCapabilities is internal/infra/db/repos/analytics.go's
@@ -783,7 +784,7 @@ func estimateByAgent(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
 	}
 	estimate.AgentDimensionAvailable = true
 
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(projectID)
 	present, err := relationsPresent(ctx, tx, schema+".chat_message_group", schema+".chat_participants")
 	if err != nil {
 		return err

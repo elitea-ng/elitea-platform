@@ -135,7 +135,7 @@ SELECT namespace.nspname
   JOIN pg_namespace AS namespace ON namespace.oid = table_entry.relnamespace
  WHERE table_entry.relname = 'pipeline_schedules'
    AND table_entry.relkind = 'r'
-   AND namespace.nspname ~ '^p_[0-9]+$'
+   AND `+tenantschema.SQLIsSchema("namespace.nspname")+`
  ORDER BY namespace.nspname`)
 	if err != nil {
 		return nil, fmt.Errorf("pipelinetriggers: list schedule tenants: %w", err)
@@ -147,11 +147,11 @@ SELECT namespace.nspname
 		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		projectID, err := strconv.ParseInt(strings.TrimPrefix(name, "p_"), 10, 64)
-		if err != nil || projectID <= 0 {
+		projectID, ok := tenantschema.ProjectID(name)
+		if !ok {
 			continue
 		}
-		schema, err := tenantschema.Quote(strconv.FormatInt(projectID, 10))
+		schema, err := tenantschema.QuoteInt(projectID)
 		if err != nil {
 			continue
 		}

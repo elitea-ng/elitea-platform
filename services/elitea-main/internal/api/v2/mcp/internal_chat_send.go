@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -15,6 +14,7 @@ import (
 	agentapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/google/uuid"
 )
 
@@ -111,6 +111,10 @@ func (e *internalChatSendRuntime) execute(ctx context.Context, projectID, actorI
 	if wait <= 0 {
 		return finish(http.StatusAccepted)
 	}
+	schema, err := tenantschema.NameInt(projectID)
+	if err != nil {
+		return internalApplicationExecution{}, err
+	}
 	observing, cancel := context.WithTimeout(ctx, time.Duration(wait)*time.Second)
 	defer cancel()
 	timer := time.NewTimer(0)
@@ -121,7 +125,7 @@ func (e *internalChatSendRuntime) execute(ctx context.Context, projectID, actorI
 			return finish(http.StatusAccepted)
 		case <-timer.C:
 		}
-		state, err := e.read(observing, fmt.Sprintf("p_%d", projectID), outcome.ResponseMessageID)
+		state, err := e.read(observing, schema, outcome.ResponseMessageID)
 		if err != nil {
 			reply["observation_unavailable"] = true
 			return finish(http.StatusAccepted)

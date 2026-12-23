@@ -34,6 +34,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -276,7 +277,7 @@ func (h *Handler) lookupModelRow(ctx context.Context, projectID int, configID st
 	if configID == "" {
 		return deletedModelRow{}, false, nil
 	}
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", projectID)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(int64(projectID))
 	var id int32
 	var section, title, dataName string
 	var shared bool

@@ -652,8 +652,12 @@ WHERE l.project_id = $1
 func createProjectSchema(ctx context.Context, p *Provisioner, state *provisionState) error {
 	// Both halves are DDL, so both run through the owner seam (issue 2965):
 	// on the owner pool when one is configured, each with its audit event.
+	schema, err := state.tenantSchema()
+	if err != nil {
+		return fmt.Errorf("create tenant schema: %w", err)
+	}
 	if err := p.ownerDDL(ctx, state.projectID, OperationTenantSchemaCreate, func(pool *pgxpool.Pool) error {
-		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, state.tenantSchema()); err != nil {
+		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, schema); err != nil {
 			return fmt.Errorf("create tenant schema: %w", err)
 		}
 		return nil
@@ -669,7 +673,7 @@ func createProjectSchema(ctx context.Context, p *Provisioner, state *provisionSt
 		if err := migrator.ApplyTenant(ctx, state.projectID); err != nil {
 			return fmt.Errorf("apply tenant migrations: %w", err)
 		}
-		return grantGatewayTenant(ctx, pool, state.tenantSchema())
+		return grantGatewayTenant(ctx, pool, schema)
 	})
 }
 

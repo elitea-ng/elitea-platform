@@ -82,6 +82,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -194,7 +195,7 @@ func webProviderTypes() []string {
 }
 
 func (h *Handler) publicSchemaIdentifier() string {
-	return pgx.Identifier{fmt.Sprintf("p_%d", h.publicProjectID)}.Sanitize()
+	return tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
 }
 
 // readWebProviders reads one report per provider: the oldest shared row of each

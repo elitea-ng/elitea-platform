@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
 
@@ -560,7 +561,7 @@ func (s *DelegationGrants) ReviewQueue(ctx context.Context) ([]DelegationProject
 	rows, err := s.pool.Query(ctx, `
 SELECT p.id, COALESCE(to_jsonb(p)->>'name', '')
 FROM centry.project AS p
-WHERE to_regclass(format('%I.delegation_grants', 'p_' || p.id)) IS NOT NULL
+WHERE to_regclass(format('%I.delegation_grants', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
 ORDER BY p.id`)
 	if undefinedTable(err) {
 		return []DelegationProjectQueue{}, nil

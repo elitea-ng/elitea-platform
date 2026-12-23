@@ -50,6 +50,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -276,8 +277,8 @@ func (t *PermissionTrimming) projects(ctx context.Context, projectID int64) ([]i
 	rows, err := t.review.pool.Query(ctx, `
 SELECT p.id FROM centry.project AS p
 WHERE ($1::bigint = 0 OR p.id = $1::bigint)
-  AND to_regclass(format('%I.entity_tool_mapping', 'p_' || p.id)) IS NOT NULL
-  AND to_regclass(format('%I.application_versions', 'p_' || p.id)) IS NOT NULL
+  AND to_regclass(format('%I.entity_tool_mapping', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
+  AND to_regclass(format('%I.application_versions', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
 ORDER BY p.id`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("permission trimming: list projects: %w", err)

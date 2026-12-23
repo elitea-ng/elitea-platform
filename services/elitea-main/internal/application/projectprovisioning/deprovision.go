@@ -93,6 +93,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -856,10 +857,14 @@ func (p *Provisioner) adoptLeftovers(ctx context.Context, projectID int64) (*del
 		return nil, nil
 	}
 
+	schemaName, err := tenantschema.NameInt(projectID)
+	if err != nil {
+		return nil, fmt.Errorf("look for the tenant schema: %w", err)
+	}
 	var schema bool
 	if err := p.pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)`,
-		(&provisionState{projectID: projectID}).tenantSchema(),
+		schemaName,
 	).Scan(&schema); err != nil {
 		return nil, fmt.Errorf("look for the tenant schema: %w", err)
 	}
