@@ -328,7 +328,7 @@ func readForkPlan(ctx context.Context, q forkQuerier, s, identity string, access
 	if err != nil {
 		return forkPlan{}, fmt.Errorf("conversations: fork: read source: %w", err)
 	}
-	if src.source == conversations.EditorTestSource {
+	if src.source == conversations.EditorTestSource || src.source == EvalConversationSource {
 		return forkPlan{}, conversations.ErrForkNotSupported
 	}
 	if plan.point, err = resolveForkPoint(ctx, q, s, src.id, messageID, lock); err != nil {

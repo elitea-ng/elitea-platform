@@ -162,6 +162,14 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `evaluation.code_data_too_large` | The case's input, output and expected output are too large to hand to validation code. | Shorten the case, or score the dimension with the AI or human engine. | user | no | elitea-main |
+| `evaluation.code_execution_failed` | The code sandbox could not run the dimension's validation code for this case. | Run the evaluation again; if it repeats, ask an administrator to check the code sandbox. | both | yes | elitea-main |
+| `evaluation.code_raised` | The dimension's validation code raised an error for this case. | Read the error shown with the result, fix the validation code in the library, and run the evaluation again. | user | no | elitea-main |
+| `evaluation.code_result_invalid` | The dimension's validation code set a result that is not a number or a boolean, or is not a finite number. | Set result to a number or a boolean in the validation code, then run the evaluation again. | user | no | elitea-main |
+| `evaluation.code_result_missing` | The dimension's validation code finished without setting result. | Set the variable result in the validation code, then run the evaluation again. | user | no | elitea-main |
+| `evaluation.code_result_out_of_scale` | The dimension's validation code set a result outside the dimension's scale. | Keep result between the scale's minimum and maximum, or change the scale, then run the evaluation again. | user | no | elitea-main |
+| `evaluation.code_sandbox_unavailable` | This deployment has no code sandbox, so a dimension scored by code cannot be scored. | Ask an administrator to enable the code sandbox, or score the dimension with the AI or human engine. | both | no | elitea-main |
+| `evaluation.code_timeout` | The dimension's validation code did not finish within its time limit for this case. | Make the validation code faster or simpler, then run the evaluation again. | user | yes | elitea-main |
 | `evaluation.cost_calls_missing` | The run recorded model calls that the gateway request log does not hold, so the cost of the evaluation run is unknown. | Check the request log of the LLM gateway: it dropped calls while the run was going. | both | no | elitea-main |
 | `evaluation.cost_ledger_unavailable` | This database has no usage ledger, so the evaluation run's billed cost cannot be read. | Run the shared database migrations of the platform. | both | no | elitea-main |
 | `evaluation.cost_rows_missing` | At least one model call of the evaluation run was still not in the usage ledger 15 minutes after the run ended, so its cost is unknown. | Check the usage write-back of the LLM gateway and the scheduler; the cost settles if the missing rows arrive later. | both | yes | elitea-main |

@@ -2604,6 +2604,21 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		}),
 		clientVersionGate,
 	}
+	// A system application (the evaluation code scorer, issue 4128) is nobody's
+	// to reach by id: every route that names an application or one of its
+	// versions answers 404 for it, as for an id that does not exist. After
+	// authentication and the project membership gate, so a non-member is
+	// refused as before and reads nothing of the tenant.
+	if cfg.Pool != nil {
+		// Read through a local, as the project gate below does: this decides
+		// the answer, never which routes are registered.
+		systemAccessQuerier := cfg.ProjectAccessQuerier
+		systemAccess := apimw.RequireProjectAccess(cfg.Pool)
+		if systemAccessQuerier != nil {
+			systemAccess = apimw.RequireProjectAccessWith(systemAccessQuerier)
+		}
+		apiGates = append(apiGates, apimw.RefuseSystemApplications(r, dbrepos.NewSystemApplications(cfg.Pool), systemAccess))
+	}
 	mountArtifactRoutes(r, ArtifactDeps{
 		Handler:      artifactHandler,
 		Authenticate: authenticate,

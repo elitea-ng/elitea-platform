@@ -50,6 +50,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2entityfolders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation/runtimeplane"
 	v2events "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/events"
 	v2folders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	v2httpactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/httpactions"
@@ -3364,6 +3365,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if runner := composeEvalAgentRunner(pool, objectStore, evalAgentStart, evalAgentCancel,
 			dbrepos.NewAnalyticsRepo(pool), legacyrbac.NewPostgresResolver(pool), logger); runner != nil {
 			orchestrator.WithAgentRunner(runner)
+			// Code dimensions (issue 4128) run their validation in the code
+			// sandbox as runs of a one-node pipeline, through this same runner.
+			if scorerStore, storeErr := dbrepos.NewEvalCodeScorerStore(pool); storeErr == nil {
+				orchestrator.WithCodeExecutor(runtimeplane.NewCodeRunner(runner, scorerStore),
+					v2evaluation.DefaultCodeConcurrency, v2evaluation.DefaultCodeTimeLimit)
+			} else {
+				logger.Warn("evaluation: the code scorer store is not composed; Code dimensions are refused", "error", storeErr)
+			}
 		}
 		// Started with the PROCESS context, so the workers and the recovery
 		// sweep stop on SIGTERM. A run in flight then hands its row back to
