@@ -61,6 +61,7 @@
 
 use std::collections::BTreeMap;
 
+use elitea_object_ids::{ApplicationId, ProjectId};
 use serde_json::{Value, json};
 
 use super::definition::ModelChoice;
@@ -286,7 +287,7 @@ pub struct FloorNext {
     pub name: String,
     pub cloud: bool,
     pub workspace_id: String,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub conversation_id: Value,
     pub conversation_uuid: String,
     pub bypass: bool,
@@ -304,7 +305,7 @@ pub struct FloorNext {
     pub from: Option<i64>,
     /// The person's model choice per agent (#3145): the next local agent
     /// runs on its own, a hand-off's receiver too (a model is no permission).
-    pub agent_models: BTreeMap<i64, ModelChoice>,
+    pub agent_models: BTreeMap<ApplicationId, ModelChoice>,
 }
 
 impl FloorNext {
@@ -468,11 +469,12 @@ pub fn status(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use elitea_object_ids::ApplicationVersionId;
 
     fn answering(agents: usize) -> super::super::api::AnsweringParticipant {
         super::super::api::AnsweringParticipant {
             id: 77,
-            application_id: 5,
+            application_id: ApplicationId::from_i64(5),
             conversation_uuid: "99999999-2222-4333-8444-555555555555".into(),
             numeric_id: Some(42),
             message_count: None,
@@ -485,10 +487,10 @@ mod tests {
     fn turn(unattended: Option<super::super::unattended::UnattendedTurn>) -> TurnRequest {
         TurnRequest {
             workspace_id: "w1".into(),
-            project_id: 1,
+            project_id: ProjectId::from_i64(1),
             conversation_id: json!(42),
-            application_id: 5,
-            version_id: 9,
+            application_id: ApplicationId::from_i64(5),
+            version_id: ApplicationVersionId::from_i64(9),
             prompt: "Continue".into(),
             plan_mode: false,
             bypass: false,
@@ -541,12 +543,15 @@ mod tests {
     fn the_messages_later_turns_carry_each_agents_model_choice() {
         let choice = ModelChoice::parse("gpt-5", Some("high")).unwrap();
         let request = TurnRequest {
-            agent_models: std::iter::once((6, choice.clone())).collect(),
+            agent_models: std::iter::once((ApplicationId::from_i64(6), choice.clone())).collect(),
             ..turn(None)
         };
         let hand = FloorNext::template(&request, "q-1", "u-1");
-        assert_eq!(hand.agent_models.get(&6), Some(&choice));
-        assert!(!hand.agent_models.contains_key(&5));
+        assert_eq!(
+            hand.agent_models.get(&ApplicationId::from_i64(6)),
+            Some(&choice)
+        );
+        assert!(!hand.agent_models.contains_key(&ApplicationId::from_i64(5)));
     }
 
     #[test]

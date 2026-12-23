@@ -1926,6 +1926,7 @@ dependencies = [
  "elitea-local-embed",
  "elitea-local-index",
  "elitea-local-tools",
+ "elitea-object-ids",
  "elitea-workspace-store",
  "futures",
  "glob",

@@ -28,10 +28,10 @@ fn floor_details() -> Value {
     })
 }
 
-fn resolved_for(application_id: i64, version_id: i64) -> Value {
+fn resolved_for(application: i64, version: i64) -> Value {
     json!({
         "schema_version": "elitea.client.resolved-application-version.v1",
-        "project_id": 1, "application_id": application_id, "version_id": version_id,
+        "project_id": 1, "application_id": application, "version_id": version,
         "definition_sha256": "00", "withheld_secrets": [],
         "project_context_withheld": false,
         "version_details": floor_details(),
@@ -355,8 +355,8 @@ async fn a_cloud_agents_turn_refuses_workspace_inputs() {
     let refused = h
         .host
         .start(TurnRequest {
-            application_id: 6,
-            version_id: 10,
+            application_id: ApplicationId::from_i64(6),
+            version_id: ApplicationVersionId::from_i64(10),
             cloud: true,
             mentions: vec!["secret.txt".into()],
             ..request(&h.workspace_id)
@@ -460,11 +460,15 @@ fn a_messages_hops_share_default_versions_and_a_new_message_starts_empty() {
     use super::super::turn::DefaultVersions;
     let message = DefaultVersions::default();
     let hop = message.clone();
-    message.keep(5, 9);
-    assert_eq!(hop.get(5), Some(9), "a hop of the same message reuses it");
-    assert_eq!(hop.get(6), None);
+    message.keep(ApplicationId::from_i64(5), ApplicationVersionId::from_i64(9));
     assert_eq!(
-        DefaultVersions::default().get(5),
+        hop.get(ApplicationId::from_i64(5)),
+        Some(ApplicationVersionId::from_i64(9)),
+        "a hop of the same message reuses it"
+    );
+    assert_eq!(hop.get(ApplicationId::from_i64(6)), None);
+    assert_eq!(
+        DefaultVersions::default().get(ApplicationId::from_i64(5)),
         None,
         "a new message re-reads"
     );

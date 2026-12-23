@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter as _, Manager as _, State};
@@ -601,7 +602,7 @@ pub fn workspace_agent_settings_set(
 pub fn workspace_bind_project(
     state: State<'_, LocalState>,
     id: String,
-    project_id: i64,
+    project_id: ProjectId,
 ) -> Result<Workspace, IpcError> {
     Ok(state.agents.bind_project(&id, project_id)?)
 }
@@ -619,7 +620,7 @@ pub struct TurnModel {
 /// chose for one agent of the thread, by its application id.
 #[derive(Debug, serde::Deserialize)]
 pub struct AgentModel {
-    pub application_id: i64,
+    pub application_id: ApplicationId,
     pub name: String,
     #[serde(default)]
     pub reasoning_effort: Option<String>,
@@ -632,7 +633,7 @@ const MAX_AGENT_MODELS: usize = 64;
 /// The per-agent model choices of a start, checked like `model` is.
 fn agent_models_of(
     entries: Vec<AgentModel>,
-) -> Result<std::collections::BTreeMap<i64, ModelChoice>, IpcError> {
+) -> Result<std::collections::BTreeMap<ApplicationId, ModelChoice>, IpcError> {
     if entries.len() > MAX_AGENT_MODELS {
         return Err(IpcError::new(
             "invalid_request",
@@ -641,7 +642,7 @@ fn agent_models_of(
     }
     entries
         .into_iter()
-        .filter(|entry| entry.application_id > 0)
+        .filter(|entry| entry.application_id.is_valid())
         .map(|entry| {
             ModelChoice::parse(&entry.name, entry.reasoning_effort.as_deref())
                 .map(|choice| (entry.application_id, choice))
@@ -715,10 +716,10 @@ pub async fn agent_turn_start(
     state: State<'_, LocalState>,
     submits: State<'_, TurnSubmits>,
     workspace_id: String,
-    project_id: i64,
+    project_id: ProjectId,
     conversation_id: Value,
-    application_id: i64,
-    version_id: i64,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     prompt: String,
     plan_mode: bool,
     mentions: Option<Vec<String>>,
@@ -888,9 +889,9 @@ pub fn attachment_remove(state: State<'_, LocalState>, workspace_id: String, tok
 #[tauri::command(rename_all = "snake_case")]
 pub async fn agent_prewarm(
     state: State<'_, LocalState>,
-    project_id: i64,
-    application_id: i64,
-    version_id: i64,
+    project_id: ProjectId,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     conversation_id: Option<Value>,
 ) -> Result<Prewarmed, IpcError> {
     Ok(state
@@ -1228,8 +1229,8 @@ pub async fn thread_history_delete(
 /// One project skill pinned to a local thread.
 #[derive(Serialize)]
 pub struct ThreadSkill {
-    project_id: i64,
-    skill_id: i64,
+    project_id: ProjectId,
+    skill_id: SkillId,
     /// The person can still read the skill; `false`: deleted, or access lost.
     available: bool,
 }
@@ -1263,8 +1264,8 @@ pub async fn thread_skill_pin(
     state: State<'_, LocalState>,
     workspace_id: String,
     conversation_id: String,
-    project_id: i64,
-    skill_id: i64,
+    project_id: ProjectId,
+    skill_id: SkillId,
 ) -> Result<(), IpcError> {
     state
         .agents
@@ -1279,7 +1280,7 @@ pub async fn thread_skill_unpin(
     state: State<'_, LocalState>,
     workspace_id: String,
     conversation_id: String,
-    skill_id: i64,
+    skill_id: SkillId,
 ) -> Result<bool, IpcError> {
     Ok(state
         .agents
@@ -1472,8 +1473,8 @@ mod tests {
     /// application id; a choice without an agent is dropped.
     #[test]
     fn the_agents_model_choices_are_checked_and_keyed_by_agent() {
-        let entry = |application_id, name: &str, effort: Option<&str>| AgentModel {
-            application_id,
+        let entry = |number: i64, name: &str, effort: Option<&str>| AgentModel {
+            application_id: ApplicationId::from_i64(number),
             name: name.to_owned(),
             reasoning_effort: effort.map(str::to_owned),
         };
@@ -1484,12 +1485,12 @@ mod tests {
         .unwrap();
         assert_eq!(models.len(), 1);
         assert_eq!(
-            models.get(&6),
+            models.get(&ApplicationId::from_i64(6)),
             Some(&ModelChoice::parse("gpt-5", Some("high")).unwrap())
         );
         let max_models = agent_models_of(vec![entry(6, "gpt-5", Some("max"))]).unwrap();
         assert_eq!(
-            max_models.get(&6),
+            max_models.get(&ApplicationId::from_i64(6)),
             Some(&ModelChoice::parse("gpt-5", Some("max")).unwrap())
         );
         let bad = agent_models_of(vec![entry(6, "gpt-5", Some("ultra"))]).unwrap_err();

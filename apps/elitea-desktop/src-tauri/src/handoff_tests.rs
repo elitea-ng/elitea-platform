@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use elitea_local_tools::handoff::apply::{Mode, Outcome};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use elitea_workspace_store::digest::sha256_hex;
 use elitea_workspace_store::sync::Backoff;
 use serde_json::{Value, json};
@@ -599,7 +600,9 @@ async fn harness_scripted(
     std::fs::write(folder.join("notes.md"), "uncommitted\n").unwrap();
     let workspaces = Arc::new(WorkspaceStore::new(app.path().to_owned()));
     let workspace_id = workspaces.add(&folder).unwrap().id;
-    workspaces.bind_project(&workspace_id, 1).unwrap();
+    workspaces
+        .bind_project(&workspace_id, ProjectId::from_i64(1))
+        .unwrap();
     let policy = Arc::new(Policy(Mutex::new(
         json!({"allowed": true, "cloud_handoff": true}),
     )));
@@ -1261,10 +1264,10 @@ async fn a_retried_release_marks_the_session_for_reseeding() {
     .await;
     let local = |prompt: &str| TurnRequest {
         workspace_id: h.workspace_id.clone(),
-        project_id: 1,
+        project_id: ProjectId::from_i64(1),
         conversation_id: json!(CONVERSATION),
-        application_id: 5,
-        version_id: 9,
+        application_id: ApplicationId::from_i64(5),
+        version_id: ApplicationVersionId::from_i64(9),
         prompt: prompt.to_owned(),
         plan_mode: false,
         bypass: false,
@@ -2246,7 +2249,7 @@ async fn an_abandon_never_deletes_a_completed_handoff() {
     let h = harness().await;
     h.platform.lock().unwrap().state = "CLOUD_IDLE".into();
     h.platform.lock().unwrap().epoch = 3;
-    h.host.abandon(1, CONVERSATION).await;
+    h.host.abandon(ProjectId::from_i64(1), CONVERSATION).await;
     assert_eq!(h.platform.lock().unwrap().deletes, 0);
 }
 
@@ -2266,10 +2269,10 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     .await;
     let local = |prompt: &str| TurnRequest {
         workspace_id: h.workspace_id.clone(),
-        project_id: 1,
+        project_id: ProjectId::from_i64(1),
         conversation_id: json!(CONVERSATION),
-        application_id: 5,
-        version_id: 9,
+        application_id: ApplicationId::from_i64(5),
+        version_id: ApplicationVersionId::from_i64(9),
         prompt: prompt.to_owned(),
         plan_mode: false,
         bypass: false,
@@ -2451,10 +2454,10 @@ async fn a_partial_take_back_never_seeds_the_later_cloud_turns() {
     .await;
     let request = TurnRequest {
         workspace_id: h.workspace_id.clone(),
-        project_id: 1,
+        project_id: ProjectId::from_i64(1),
         conversation_id: json!(CONVERSATION),
-        application_id: 5,
-        version_id: 9,
+        application_id: ApplicationId::from_i64(5),
+        version_id: ApplicationVersionId::from_i64(9),
         prompt: "what did the cloud do?".to_owned(),
         plan_mode: false,
         bypass: false,
@@ -2703,10 +2706,10 @@ async fn running_turn_in(
         .agents
         .start(TurnRequest {
             workspace_id: h.workspace_id.clone(),
-            project_id: 1,
+            project_id: ProjectId::from_i64(1),
             conversation_id: json!(CONVERSATION),
-            application_id: 5,
-            version_id: 9,
+            application_id: ApplicationId::from_i64(5),
+            version_id: ApplicationVersionId::from_i64(9),
             prompt: "keep going until it is done".into(),
             plan_mode,
             bypass: false,
