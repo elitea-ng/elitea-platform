@@ -29,7 +29,7 @@ test('TOOLKIT-IMPORT-1: an existing toolkit is offered before the import, and is
   const toolkitName = uniqueName('tkimp');
   const agentName = uniqueName('agentimp');
   const created = await request.post(`${API_BASE}/elitea_core/tools/prompt_lib/${DEFAULT_PROJECT_ID}`, {
-    data: { name: toolkitName, type: 'github', settings: { repository: 'org/repo', selected_tools: ['list_issues'] } },
+    data: { name: toolkitName, type: 'artifact', settings: { bucket: 'autotest-toolkit-files', selected_tools: ['list_files'] } },
   });
   expect(created.status(), (await created.text()).slice(0, 300)).toBe(201);
   const toolkitId = String(((await created.json()) as { id?: unknown }).id);
@@ -49,12 +49,12 @@ test('TOOLKIT-IMPORT-1: an existing toolkit is offered before the import, and is
               instructions: 'You are a helpful assistant.',
               agent_type: 'openai',
               llm_settings: { model_name: 'E2E-MOCK-MODEL' },
-              tools: [{ import_uuid: 'tk-1', selected_tools: ['list_issues'] }],
+              tools: [{ import_uuid: 'tk-1', selected_tools: ['list_files'] }],
             },
           ],
         },
       ],
-      toolkits: [{ entity: 'toolkits', import_uuid: 'tk-1', name: toolkitName, type: 'github', settings: { repository: 'org/repo', selected_tools: ['list_issues'] } }],
+      toolkits: [{ entity: 'toolkits', import_uuid: 'tk-1', name: toolkitName, type: 'artifact', settings: { bucket: 'autotest-toolkit-files', selected_tools: ['list_files'] } }],
       skills: [],
     };
 
@@ -97,7 +97,7 @@ test('TOOLKIT-IMPORT-1: an existing toolkit is offered before the import, and is
 test('TOOLKIT-IMPORT-2: choosing "Create a new one" sends no reuse and creates a second toolkit', async ({ page, request }) => {
   const toolkitName = uniqueName('tkimp');
   const created = await request.post(`${API_BASE}/elitea_core/tools/prompt_lib/${DEFAULT_PROJECT_ID}`, {
-    data: { name: toolkitName, type: 'github', settings: { repository: 'org/repo', selected_tools: ['list_issues'] } },
+    data: { name: toolkitName, type: 'artifact', settings: { bucket: 'autotest-toolkit-files', selected_tools: ['list_files'] } },
   });
   expect(created.status()).toBe(201);
   const toolkitId = String(((await created.json()) as { id?: unknown }).id);
@@ -106,7 +106,7 @@ test('TOOLKIT-IMPORT-2: choosing "Create a new one" sends no reuse and creates a
   try {
     const document = {
       applications: [{ entity: 'agents', import_uuid: 'agent-1', name: agentName, versions: [{ name: 'base', import_version_uuid: 'agent-1-base', instructions: 'Hi.', agent_type: 'openai', llm_settings: { model_name: 'E2E-MOCK-MODEL' }, tools: [{ import_uuid: 'tk-1' }] }] }],
-      toolkits: [{ entity: 'toolkits', import_uuid: 'tk-1', name: toolkitName, type: 'github', settings: { repository: 'org/repo', selected_tools: ['list_issues'] } }],
+      toolkits: [{ entity: 'toolkits', import_uuid: 'tk-1', name: toolkitName, type: 'artifact', settings: { bucket: 'autotest-toolkit-files', selected_tools: ['list_files'] } }],
       skills: [],
     };
     await page.goto(`${BASE_URL}/app/agents/all`);
