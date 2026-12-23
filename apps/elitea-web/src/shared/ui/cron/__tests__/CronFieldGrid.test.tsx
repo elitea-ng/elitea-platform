@@ -46,4 +46,14 @@ describe('CronFieldGrid', () => {
     );
     expect(screen.getByText('Dec')).toBeInTheDocument();
   });
+
+  it('takes its columns from the width of its container, not of the window', () => {
+    renderWithTheme(<CronFieldGrid state={DEFAULT_EXPRESSION_STATE} onFieldChange={vi.fn()} />);
+    const grid = screen.getByRole('group', { name: 'Minute' }).parentElement?.parentElement;
+    if (!grid) throw new Error('the grid is not rendered');
+    // jsdom may report the rem inside a track list as px: the pattern takes either form.
+    expect(getComputedStyle(grid).gridTemplateColumns).toMatch(
+      /^repeat\(auto-fit, minmax\(min\(100%, (16\.5rem|264px)\), 1fr\)\)$/,
+    );
+  });
 });

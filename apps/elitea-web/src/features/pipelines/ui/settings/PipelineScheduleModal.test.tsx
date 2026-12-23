@@ -25,6 +25,14 @@ describe('PipelineScheduleModal', () => {
     expect(queryByText('Schedule settings')).not.toBeInTheDocument();
   });
 
+  it('lets the content be narrower than 25rem when the dialog is', () => {
+    renderWithTheme(<PipelineScheduleModal open onClose={vi.fn()} onSubmit={vi.fn()} cron="0 0 * * 6" />);
+    const minWidths: string[] = [];
+    let element: HTMLElement | null = screen.getByRole('radiogroup', { name: 'Schedule type' });
+    for (; element; element = element.parentElement) minWidths.push(getComputedStyle(element).minWidth);
+    expect(minWidths).toContainEqual(expect.stringMatching(/^min\(100%, (25rem|400px)\)$/));
+  });
+
   it('seeds the field from the cron prop when opened', () => {
     const { getByText } = renderWithTheme(
       <PipelineScheduleModal
