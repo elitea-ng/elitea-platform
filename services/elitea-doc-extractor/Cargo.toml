@@ -38,34 +38,34 @@ elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar", default-featu
 # crate's tower layers are not used here (the handler parents its own span).
 elitea-trace-grpc = { path = "../../libs/rust/trace-grpc" }
 # The client connector over the socket (`healthcheck`, the tests).
-hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"] }
 # The `Extract` span's trace parent from the call's `traceparent` (ADR-0058
 # E8.11c): the OpenTelemetry API and its tracing bridge only (`tracing-
 # opentelemetry` below), the versions elitea-engine-sidecar's `telemetry`
 # already links; no exporter.
 opentelemetry = { version = "=0.33.1", default-features = false, features = ["trace"] }
-prost = "=0.14.4"
+prost = "=0.14.6"
 # `getuid`, the default peer uid (the worker runs as this process's user in
 # every shipped deployment). Already in the lock through tempfile.
 rustix = { version = "=1.1.6", default-features = false, features = ["process", "std"] }
-tokio = { version = "=1.54.1", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "=1.54.2", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "=0.1.19", features = ["net"] }
 # No TLS feature: the socket is reachable only through its directory.
-tonic = { version = "=0.14.9", default-features = false, features = ["channel", "codegen", "router", "server"] }
-tonic-prost = "=0.14.9"
+tonic = { version = "=0.14.11", default-features = false, features = ["channel", "codegen", "router", "server"] }
+tonic-prost = "=0.14.11"
 tower = { version = "=0.5.3", default-features = false, features = ["util"] }
-tracing = "=0.1.44"
+tracing = "=0.1.45"
 tracing-opentelemetry = { version = "=0.34.0", default-features = false }
 
 [build-dependencies]
 protoc-bin-vendored = "=3.3.0"
-tonic-prost-build = "=0.14.9"
+tonic-prost-build = "=0.14.11"
 
 [dev-dependencies]
 # The JSON line parser of tests/log_format.rs (ADR-0058 E8.11c).
 serde_json = "=1.0.157"
 # The trace export test's OTLP/HTTP receiver reads and writes its socket.
-tokio = { version = "=1.54.1", features = ["io-util"] }
+tokio = { version = "=1.54.2", features = ["io-util"] }
 # Writes the tests' tiny DOCX/XLSX/PPTX fixtures (stored entries, no
 # compression feature). The version xberg locks.
 zip = { version = "=9.1.3", default-features = false }
