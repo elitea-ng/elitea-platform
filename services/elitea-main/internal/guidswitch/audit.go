@@ -34,17 +34,21 @@ package guidswitch
 // project in its lower-case hyphenated form. The new platform partition is the
 // nil GUID (NilGUID): the number 0 became it. The old partitions "0" and "<n>"
 // keep their rows and never get another event after the closing one. The tables
-// that hold the new chain, and the writers of its events, are not in this file.
-// The closing event names the chain; it does not create it. While the storage
-// of the new chains does not exist (newChainStored), the event says
-// "not_started" and names no chain, so no old chain ends at nothing.
+// that hold the new chain are shared migration 0432 and the writers are
+// securityaudit.Appender and the trigger of centry.audit_events. The closing unit
+// refuses to run on a database that lacks that storage (ErrNewChainStorageMissing),
+// so no old chain ends at nothing. Each closing unit appends the closing event to
+// the old chain, marks the old partition closed_to the new one (an old partition
+// takes no more events), and starts the new chain with an opening event that names
+// the old chain and the hash of its last event.
 //
 // # What a hold covers
 //
 // A hold keeps the number next to the GUID. The readers of the retention jobs
-// compare the number only, so a hold covers old evidence only. They match the
-// GUID with the story that writes the new chain. The mapping file is the join
-// for the eight frozen copies: keep it as long as the evidence.
+// (repos/legal_hold_match.go) compare both sides as text, so a hold on a number
+// protects old evidence, a hold on a GUID protects new evidence, and one form never
+// matches the other. The mapping file is the join for the eight frozen copies:
+// keep it as long as the evidence.
 //
 // # What is not closed here
 //

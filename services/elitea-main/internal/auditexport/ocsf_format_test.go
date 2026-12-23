@@ -59,7 +59,7 @@ func classOf(doc map[string]any) int {
 // fixture reads one golden envelope of libs/jsonschema/audit/v1.
 func fixture(t *testing.T, rel string) auditexport.Event {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(ocsftest.RepoRoot(), "libs/jsonschema/audit/v1", rel))
+	raw, err := os.ReadFile(filepath.Join(ocsftest.RepoRoot(), "libs/jsonschema/audit/v2", rel))
 	if err != nil {
 		t.Fatal(err)
 	}

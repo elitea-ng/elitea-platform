@@ -11,7 +11,7 @@
     ]
   },
   "event": {
-    "schema": "elitea.audit.v1",
+    "schema": "elitea.audit.v2",
     "event_id": "6f1d3c1e-7b1a-5c8e-9a51-2b0f1d0c0a01",
     "time": "2026-12-07T10:00:00Z",
     "source": "admin_audit",

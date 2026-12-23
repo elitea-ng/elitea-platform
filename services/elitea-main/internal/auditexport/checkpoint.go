@@ -27,7 +27,7 @@ package auditexport
 // length 0): source, partition, epoch, head_hash, length, delivery_seq_high,
 // chain_status, the checkpoint's own delivery_seq, time, key_id. Numbers are
 // decimal ASCII. The golden vector is
-// libs/jsonschema/audit/v1/fixtures/chain_checkpoint_signature.golden.json;
+// libs/jsonschema/audit/v2/fixtures/chain_checkpoint_signature.golden.json;
 // the Go test and the script's test both read it.
 //
 // # What each sink gets

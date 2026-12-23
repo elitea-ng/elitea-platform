@@ -7,7 +7,7 @@
 // returns nil), centry.audit_events (the HTTP access audit, tailed by
 // AuditEventsRelay in commit-safe order, with a persisted position per sink)
 // and elitea_runtime.run_steps (the step records of a run, the same relay on
-// stream run_steps). All are mapped to one versioned envelope, elitea.audit.v1 (libs/jsonschema/audit/v1), and sent
+// stream run_steps). All are mapped to one versioned envelope, elitea.audit.v2 (libs/jsonschema/audit/v2), and sent
 // to every configured Sink: an OTLP logs collector or a signed webhook.
 //
 // Delivery is at least once. A sink is acknowledged only after the receiver
@@ -34,8 +34,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
-// SchemaVersion is the envelope's "schema" value.
-const SchemaVersion = "elitea.audit.v1"
+// SchemaVersion is the envelope's "schema" value. Version 2 is the only version
+// after the switch to GUIDs (ADR-0068, decision 10): the fields keep their names,
+// tenant.project_id is the GUID of the project (or null), and chain.partition of
+// a chain that starts at the switch is a GUID. There is no period in which both
+// versions are sent. The domain labels of the signed chain links and checkpoints
+// (chainlink.Domain, CheckpointDomain) name the signed message, not this
+// envelope, and keep their text.
+const SchemaVersion = "elitea.audit.v2"
 
 // Source names the evidence stream of an event.
 type Source string
@@ -65,7 +71,7 @@ const (
 	OutcomeUnknown = "unknown"
 )
 
-// Event is one elitea.audit.v1 envelope. The JSON field order below is the
+// Event is one elitea.audit.v2 envelope. The JSON field order below is the
 // order a receiver sees; fields with no value are omitted, never null.
 type Event struct {
 	Schema      string       `json:"schema"`
@@ -101,7 +107,25 @@ type OCSF struct {
 
 // Tenant is the event's tenant project.
 type Tenant struct {
-	ProjectID *int64 `json:"project_id"`
+	// ProjectGUID is the project as a receiver sees it: the lower-case GUID, or
+	// null when the row carries no project (the platform). It is always in the
+	// envelope.
+	ProjectGUID *string `json:"project_id"`
+	// ProjectID is the number of a project that a source still holds by number
+	// (a table that the story of its ids has not moved yet, #4475). It is used
+	// inside the process by the filters of project sinks and is never
+	// serialised: an old number is not sent to a receiver.
+	ProjectID *int64 `json:"-"`
+}
+
+// TenantOfGUID is the tenant of a project named by its GUID. The nil GUID is the
+// platform, which has no project.
+func TenantOfGUID(project uuid.UUID) Tenant {
+	if project == uuid.Nil {
+		return Tenant{}
+	}
+	text := project.String()
+	return Tenant{ProjectGUID: &text}
 }
 
 // Actor is who acted.
@@ -359,6 +383,7 @@ type storedSecurityEvent struct {
 	OCSFCategoryUID int    `json:"ocsfcategoryuid"`
 	Data            struct {
 		TenantProjectID      int64                `json:"tenant_project_id"`
+		ProjectGUID          string               `json:"project_guid"`
 		Action               string               `json:"action"`
 		Effect               string               `json:"effect"`
 		Reasons              []string             `json:"reasons"`
@@ -400,7 +425,20 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 		return Event{}, fmt.Errorf("security audit record seq %d: stored event has no id or time", record.Seq)
 	}
 	d := stored.Data
-	project := d.TenantProjectID
+	// An event of a chain that starts at the switch names its project by GUID
+	// (data.project_guid, the nil GUID is the platform); an event of an old chain
+	// names it by number, which a receiver is not given.
+	tenant := Tenant{}
+	if d.ProjectGUID != "" {
+		project, err := uuid.Parse(d.ProjectGUID)
+		if err != nil {
+			return Event{}, fmt.Errorf("security audit record seq %d: project_guid: %w", record.Seq, err)
+		}
+		tenant = TenantOfGUID(project)
+	} else {
+		number := d.TenantProjectID
+		tenant.ProjectID = &number
+	}
 
 	actor := Actor{Type: "unknown", ID: "unknown", Chain: d.ActorChain, Fidelity: d.ActorFidelity}
 	switch {
@@ -436,7 +474,7 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 		Source:    SourceSecurityAudit,
 		EventType: stored.Type,
 		OCSF:      &OCSF{ClassUID: stored.OCSFClassUID, CategoryUID: stored.OCSFCategoryUID},
-		Tenant:    Tenant{ProjectID: &project},
+		Tenant:    tenant,
 		Actor:     actor,
 		Action:    d.Action,
 		Target:    target,
@@ -485,9 +523,12 @@ type AuditRow struct {
 	// (ADR-0058 E11.1b); ActorLabel the label of a caller that is not a
 	// user, from 0336 on. Only a row with no user id exports either, as its
 	// actor label.
-	UserEmail    string
-	ActorLabel   string
-	ProjectID    *int64
+	UserEmail  string
+	ActorLabel string
+	ProjectID  *int64
+	// ProjectGUID is the project of a row written after the switch (shared
+	// 0432). A row has a number or a GUID, never both.
+	ProjectGUID  *uuid.UUID
 	EventType    string
 	Action       string
 	HTTPMethod   string
@@ -598,7 +639,7 @@ func FromAuditRow(row AuditRow) Event {
 		Source:      SourceAdminAudit,
 		EventType:   row.EventType,
 		OCSF:        ocsf,
-		Tenant:      Tenant{ProjectID: row.ProjectID},
+		Tenant:      auditRowTenant(row),
 		Actor:       actor,
 		Action:      action,
 		Target:      target,
@@ -644,4 +685,14 @@ func closedValue(value string, allowed ...string) string {
 		return value
 	}
 	return ""
+}
+
+// auditRowTenant is the tenant of a row of the admin audit: the GUID of a row
+// written after the switch, the number of an older row (kept in process for the
+// filters, not sent).
+func auditRowTenant(row AuditRow) Tenant {
+	if row.ProjectGUID != nil {
+		return TenantOfGUID(*row.ProjectGUID)
+	}
+	return Tenant{ProjectID: row.ProjectID}
 }

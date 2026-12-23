@@ -26,8 +26,8 @@ import (
 
 const (
 	repoRoot           = "../../../../.."
-	envelopeSchemaPath = repoRoot + "/libs/jsonschema/audit/v1/event.schema.json"
-	checkpointFixture  = repoRoot + "/libs/jsonschema/audit/v1/fixtures/chain_checkpoint.golden.json"
+	envelopeSchemaPath = repoRoot + "/libs/jsonschema/audit/v2/event.schema.json"
+	checkpointFixture  = repoRoot + "/libs/jsonschema/audit/v2/fixtures/chain_checkpoint.golden.json"
 	surrogate          = "7f9b1a2c-3e4f-5a6b-7c8d-9e0f1a2b3c4d"
 	recipient          = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
 )
@@ -44,7 +44,7 @@ func envelopeSchema(t *testing.T) *jsonschema.Schema {
 	}
 	c := jsonschema.NewCompiler()
 	c.AssertFormat()
-	const id = "https://schemas.elitea.ai/audit/v1/event.schema.json"
+	const id = "https://schemas.elitea.ai/audit/v2/event.schema.json"
 	if err := c.AddResource(id, doc); err != nil {
 		t.Fatal(err)
 	}

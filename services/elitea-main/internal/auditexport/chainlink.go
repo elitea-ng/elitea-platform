@@ -28,7 +28,7 @@ package auditexport
 // receiver could not verify it; the audit trail names the person. The
 // signature is made once, when the link is written, so every sink receives
 // the same bytes. The golden vector is
-// libs/jsonschema/audit/v1/fixtures/chain_link_signature.golden.json.
+// libs/jsonschema/audit/v2/fixtures/chain_link_signature.golden.json.
 
 import (
 	"context"

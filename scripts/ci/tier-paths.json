@@ -88,7 +88,7 @@
         ".github/actions/npm-cache/**",
         "blueprints/**",
         "scripts/blueprints/**",
-        "libs/jsonschema/audit/v1/event.schema.json",
+        "libs/jsonschema/audit/v2/event.schema.json",
         "libs/jsonschema/audit/v1/signal-taxonomy.json",
         "services/elitea-main/internal/platformconfig/securitysignals.go",
         "services/elitea-main/internal/application/egressaudit/merger.go",

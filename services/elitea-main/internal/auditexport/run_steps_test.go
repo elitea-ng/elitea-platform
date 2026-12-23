@@ -56,7 +56,7 @@ func TestRunStepMapperOutputConformsToSchema(t *testing.T) {
 	for name, record := range records {
 		t.Run(name, func(t *testing.T) {
 			if err := validate(t, schema, FromRunStep(record)); err != nil {
-				t.Fatalf("run step does not conform to elitea.audit.v1: %v", err)
+				t.Fatalf("run step does not conform to elitea.audit.v2: %v", err)
 			}
 		})
 	}

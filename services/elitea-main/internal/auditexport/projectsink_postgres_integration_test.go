@@ -259,12 +259,13 @@ func assertScoped(t *testing.T, name string, project int64, events []Event) {
 	t.Helper()
 	own := strconv.FormatInt(project, 10)
 	for _, e := range events {
-		if e.Tenant.ProjectID == nil || *e.Tenant.ProjectID != project {
-			tenant := "none"
-			if e.Tenant.ProjectID != nil {
-				tenant = strconv.FormatInt(*e.Tenant.ProjectID, 10)
-			}
-			t.Fatalf("%s (project %d) received %s %s of tenant %s", name, project, e.EventType, e.EventID, tenant)
+		// Version 2 sends no project number, and the rows of these tests
+		// are numbered (their sink records are too, until #4475): the
+		// receiver sees a null tenant, never another project's GUID or
+		// number. What scopes the sink to its project is checked below by
+		// the partitions, the links and the checkpoints it receives.
+		if e.Tenant.ProjectGUID != nil {
+			t.Fatalf("%s (project %d) received %s %s of tenant %s", name, project, e.EventType, e.EventID, *e.Tenant.ProjectGUID)
 		}
 		if e.Chain != nil && e.Source == SourceSecuritySignal && e.Chain.Partition != own {
 			t.Fatalf("%s received a signal of partition %s", name, e.Chain.Partition)

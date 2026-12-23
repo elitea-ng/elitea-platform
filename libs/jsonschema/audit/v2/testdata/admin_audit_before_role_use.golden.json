@@ -1,5 +1,5 @@
 {
-  "schema": "elitea.audit.v1",
+  "schema": "elitea.audit.v2",
   "event_id": "59b876d1-fc18-55e1-9d29-e42e9b0e21a5",
   "time": "2026-11-25T09:30:00Z",
   "source": "admin_audit",

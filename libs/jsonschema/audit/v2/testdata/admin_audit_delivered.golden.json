@@ -1,5 +1,5 @@
 {
-  "schema": "elitea.audit.v1",
+  "schema": "elitea.audit.v2",
   "event_id": "22b6824f-159d-54e4-9866-7ed108f18f61",
   "time": "2026-11-25T09:30:00Z",
   "source": "admin_audit",
@@ -10,7 +10,7 @@
     "category_uid": 6
   },
   "tenant": {
-    "project_id": 3
+    "project_id": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f"
   },
   "actor": {
     "type": "user",

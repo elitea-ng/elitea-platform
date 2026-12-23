@@ -9,7 +9,7 @@ const PAGE = join(ROOT, 'src/content/docs/reference/audit-event-schema.mdx');
 const PAGE_TEXT = readFileSync(PAGE, 'utf8');
 
 // Read the schema straight from the repo, not the docs.
-const SCHEMA = JSON.parse(readFileSync(new URL('../../../libs/jsonschema/audit/v1/event.schema.json', import.meta.url), 'utf8'));
+const SCHEMA = JSON.parse(readFileSync(new URL('../../../libs/jsonschema/audit/v2/event.schema.json', import.meta.url), 'utf8'));
 // The published signal registry listing (internal/securitysignal keeps it
 // equal to the registry in code).
 const TAXONOMY = JSON.parse(readFileSync(new URL('../../../libs/jsonschema/audit/v1/signal-taxonomy.json', import.meta.url), 'utf8'));
