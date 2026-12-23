@@ -9,8 +9,19 @@
  * feature keeps only what it knows: how to list, what "resume" adopts, and
  * which route deletes.
  *
- * A session that cannot be resumed (`resumable: false`) is listed and disabled
- * rather than hidden: the reader can still see and delete it.
+ * A session that cannot be resumed (`resumable: false`) is listed and marked
+ * `aria-disabled` rather than hidden: the reader can still see and delete it.
+ * It is not the MUI `disabled` item: that one cannot take focus and ignores
+ * the pointer, so the row could neither be reached by keyboard nor deleted.
+ *
+ * DELETE IS NOT A BUTTON INSIDE THE ROW. A row is a `menuitem`, a widget role
+ * whose children are not interactive (WAI-ARIA; axe's `nested-interactive`),
+ * and a button in it could not be reached: Tab closes the menu. So the row
+ * itself carries the second action, as a key: **Delete** (or Backspace) on the
+ * focused row asks to delete it (`aria-keyshortcuts`). For the pointer the
+ * trash icon stays in the row, as a hidden-from-assistive-technology click
+ * target of that same action, so the look is unchanged. The keyboard path and
+ * the pointer path end in the same confirmation.
  *
  * DELETE IS CONFIRMED with `DeleteEntityModal`, the app's standing
  * delete-confirmation surface — a transcript is exactly the kind of thing
@@ -18,7 +29,6 @@
  */
 import { useCallback, useState } from 'react';
 
-import Box from '@mui/material/Box';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import HistoryIcon from '@mui/icons-material/History';
 import IconButton from '@mui/material/IconButton';
@@ -26,6 +36,7 @@ import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Tooltip from '@mui/material/Tooltip';
+import type { Theme } from '@mui/material/styles';
 
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 
@@ -42,7 +53,7 @@ export interface ChatSessionSummary {
 export interface ChatSessionsLabels {
   /** The button's tooltip and accessible name. */
   readonly open: string;
-  /** A row's delete button. */
+  /** A row's delete icon: its tooltip for the pointer. The keyboard deletes with the Delete key. */
   readonly remove: string;
   /** The confirmation dialog's title. */
   readonly removeTitle: string;
@@ -64,6 +75,16 @@ export interface ChatSessionsMenuProps<T extends ChatSessionSummary> {
    */
   readonly testIdPrefix: string;
 }
+
+/** The keys that ask to delete the focused row. */
+const DELETE_KEYS: ReadonlySet<string> = new Set(['Delete', 'Backspace']);
+
+/** What MUI's `disabled` item looks like, for a row that stays focusable: dimmed, no hover fill, no pointer cursor. */
+const NOT_RESUMABLE_ROW_SX = {
+  opacity: (theme: Theme) => theme.vars.palette.action.disabledOpacity,
+  cursor: 'default',
+  '&:hover': { backgroundColor: 'transparent' },
+} as const;
 
 /** A row's label: the stored name, falling back to the id for one with none. */
 function sessionLabel(conversation: ChatSessionSummary): string {
@@ -118,35 +139,45 @@ export function ChatSessionsMenu<T extends ChatSessionSummary>({
         </span>
       </Tooltip>
 
-      <Menu open={anchor !== null} anchorEl={anchor} onClose={closeMenu}>
+      {/* disabledItemsFocusable: arrow keys must stop on a row that cannot continue, so it can be deleted. */}
+      <Menu open={anchor !== null} anchorEl={anchor} onClose={closeMenu} slotProps={{ list: { disabledItemsFocusable: true } }}>
         {conversations.map((conversation) => (
           <MenuItem
             key={conversation.id}
             selected={conversation.id === currentConversationId}
+            aria-disabled={conversation.resumable ? undefined : true}
+            aria-keyshortcuts="Delete"
             onClick={() => {
+              if (!conversation.resumable) return;
               closeMenu();
               onResume(conversation);
             }}
-            disabled={!conversation.resumable}
+            onKeyDown={(event) => {
+              if (!DELETE_KEYS.has(event.key) || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setPendingDelete(conversation);
+            }}
+            sx={conversation.resumable ? undefined : NOT_RESUMABLE_ROW_SX}
             data-testid={`${testIdPrefix}-session-option`}
           >
             <ListItemText primary={sessionLabel(conversation)} secondary={conversation.updatedAt} />
-            <Box
+            <IconButton
               component="span"
+              size="small"
+              // Pointer-only: the keyboard asks through the row (Delete key).
+              aria-hidden
+              tabIndex={-1}
+              title={labels.remove}
               onClick={(event) => {
                 // A delete inside a resume row must not also resume it.
                 event.stopPropagation();
                 setPendingDelete(conversation);
               }}
+              data-testid={`${testIdPrefix}-session-delete`}
             >
-              <IconButton
-                size="small"
-                aria-label={labels.remove}
-                data-testid={`${testIdPrefix}-session-delete`}
-              >
-                <DeleteOutlinedIcon fontSize="small" />
-              </IconButton>
-            </Box>
+              <DeleteOutlinedIcon fontSize="small" />
+            </IconButton>
           </MenuItem>
         ))}
       </Menu>

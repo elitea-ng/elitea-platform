@@ -25,6 +25,7 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 // server would otherwise refuse to serve it. Applied at the root so every
 // project (`extends: true`) inherits it.
 import { withClientCoreAccess } from './vite.config';
+import { reactCompilerQuery } from './src/test/reactCompilerQuery';
 
 // [#coverage-pool] Coverage instrumentation makes the `node` project 2-3x
 // slower on the self-hosted 4-vCPU pool, and fixed budgets sized for a plain
@@ -59,7 +60,7 @@ function timeoutScale(): number {
 const TIMEOUT_SCALE = timeoutScale();
 
 export default defineConfig(withClientCoreAccess({
-  plugins: [react(), tsconfigPaths(), svgr({ svgrOptions: { ref: true } })],
+  plugins: [react(), reactCompilerQuery(), tsconfigPaths(), svgr({ svgrOptions: { ref: true } })],
   test: {
     projects: [
       {
