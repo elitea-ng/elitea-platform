@@ -80,14 +80,15 @@ func (h *Handler) WithSignalStreamWindow(window time.Duration) *Handler {
 
 // enforcedBy says, per class, what applies a maximum, so the page can show it.
 var enforcedBy = map[retention.DataClass]string{
-	retention.ClassConversation:      "elitea-main conversation retention routine (main.conversation_retention)",
-	retention.ClassAttachment:        "deleted with their conversation; no separate maximum yet",
-	retention.ClassStepContent:       "elitea-main step content retention routine (main.step_content_retention); also expired when its conversation is deleted",
-	retention.ClassStepRecord:        "elitea-main step record retention routine (main.step_record_retention), whole runs by their last step",
-	retention.ClassGatewayRequestLog: "LLM gateway hourly prune",
-	retention.ClassAdminAudit:        "elitea-scheduler audit retention sweeper (after an administrator saves this row; until then AUDIT_RETENTION_DAYS)",
-	retention.ClassSecurityAudit:     "elitea-scheduler security audit outbox sweeper (after an administrator saves this row; until then SECURITY_AUDIT_OUTBOX_RETENTION_DAYS)",
-	retention.ClassSecuritySignal:    "elitea-scheduler security signal epoch sweeper (scheduler.security_signal_retention), whole closed epochs by their newest row; the seeded row applies without a save",
+	retention.ClassConversation:       "elitea-main conversation retention routine (main.conversation_retention)",
+	retention.ClassAttachment:         "deleted with their conversation; no separate maximum yet",
+	retention.ClassStepContent:        "elitea-main step content retention routine (main.step_content_retention); also expired when its conversation is deleted",
+	retention.ClassStepRecord:         "elitea-main step record retention routine (main.step_record_retention), whole runs by their last step",
+	retention.ClassGatewayRequestLog:  "LLM gateway hourly prune",
+	retention.ClassAdminAudit:         "elitea-scheduler audit retention sweeper (after an administrator saves this row; until then AUDIT_RETENTION_DAYS)",
+	retention.ClassSecurityAudit:      "elitea-scheduler security audit outbox sweeper (after an administrator saves this row; until then SECURITY_AUDIT_OUTBOX_RETENTION_DAYS)",
+	retention.ClassSecuritySignal:     "elitea-scheduler security signal epoch sweeper (scheduler.security_signal_retention), whole closed epochs by their newest row; the seeded row applies without a save",
+	retention.ClassMonitoringEvidence: "elitea-main monitoring evidence sweeper (main.monitoring_evidence), the masked rationale of monitoring results past the maximum, and all of it after a consent is withdrawn; a conversation under a legal hold keeps its rows until the hold is released",
 }
 
 type policyView struct {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
@@ -68,7 +69,7 @@ func (m *MonitoringRunStore) JudgedSince(ctx context.Context, projectID int64, s
 	}
 	var n int
 	err = m.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT COALESCE(sum(judged_count), 0)::int FROM %s.monitoring_runs WHERE created_at >= $1`, schema), since).Scan(&n)
+		`SELECT `+usedSQL+` FROM %s.monitoring_runs WHERE created_at >= $1`, schema), since).Scan(&n)
 	if undefinedTable(err) {
 		return 0, nil
 	}
@@ -92,12 +93,61 @@ ORDER BY id DESC LIMIT 1`, schema), applicationID, mode).Scan(&score)
 	return score, err
 }
 
-// StartRun records a running run.
-func (m *MonitoringRunStore) StartRun(ctx context.Context, run agentmonitoring.NewRun) (int64, error) {
-	return m.runs.CreateRun(ctx, strconv.FormatInt(run.ProjectID, 10), MonitoringRunStart{
-		ApplicationID: run.ApplicationID, ApplicationVersionID: run.VersionID, Mode: run.Mode,
-		Trigger: run.Trigger, ConsentID: run.ConsentID, CreatedBy: run.Actor,
-	})
+// usedSQL is what the project's runs of one UTC day took from its cap: a running
+// run holds its reservation, a settled run what it judged.
+const usedSQL = `COALESCE(sum(CASE WHEN status = 'running' THEN reserved_count ELSE judged_count END), 0)::int`
+
+// StartRun records a running run and reserves its turns from the day's cap in
+// one transaction under the project lock. Two starts at the same time (one
+// server or two) take the lock one after the other: the second sees the first's
+// reservation. The unique index of tenant 0272 is the backstop for one running
+// run per agent.
+func (m *MonitoringRunStore) StartRun(ctx context.Context, run agentmonitoring.NewRun) (agentmonitoring.StartedRun, error) {
+	schema, err := tenantschema.QuoteInt(run.ProjectID)
+	if err != nil {
+		return agentmonitoring.StartedRun{}, err
+	}
+	tx, err := m.pool.Begin(ctx)
+	if err != nil {
+		return agentmonitoring.StartedRun{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := projectLock(ctx, tx, "monitoring_runs", run.ProjectID); err != nil {
+		return agentmonitoring.StartedRun{}, err
+	}
+	var used int
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM %s.monitoring_runs WHERE created_at >= $1`, usedSQL, schema), run.Day).Scan(&used); err != nil {
+		return agentmonitoring.StartedRun{}, err
+	}
+	room := run.DailyCap - used
+	if room <= 0 {
+		return agentmonitoring.StartedRun{}, agentmonitoring.ErrDailyCap
+	}
+	reserved := min(run.Want, room)
+	var consent, actor *int64
+	if run.ConsentID > 0 {
+		consent = &run.ConsentID
+	}
+	if run.Actor > 0 {
+		actor = &run.Actor
+	}
+	var id int64
+	err = tx.QueryRow(ctx, fmt.Sprintf(`
+INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status, consent_id,
+                                created_by, started_at, reserved_count)
+VALUES ($1::int, $2::int, $3, $4, 'running', $5, $6, now(), $7)
+RETURNING id`, schema), run.ApplicationID, run.VersionID, run.Mode, run.Trigger, consent, actor, reserved).Scan(&id)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return agentmonitoring.StartedRun{}, agentmonitoring.ErrRunInProgress
+	}
+	if err != nil {
+		return agentmonitoring.StartedRun{}, fmt.Errorf("monitoring runs: start the run: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return agentmonitoring.StartedRun{}, err
+	}
+	return agentmonitoring.StartedRun{ID: id, Reserved: reserved}, nil
 }
 
 // AddResults records the masked results of a batch.
@@ -112,7 +162,7 @@ func (m *MonitoringRunStore) AddResults(ctx context.Context, projectID, runID in
 func (m *MonitoringRunStore) FinishRun(ctx context.Context, projectID, runID int64, end agentmonitoring.RunEnd) error {
 	return m.runs.FinishRun(ctx, strconv.FormatInt(projectID, 10), runID, MonitoringRunEnd{
 		Status: end.Status, Counts: end.Counts, Judged: end.Judged, GuardrailHeld: end.Guardrail,
-		Headline: end.Headline, Outcome: end.Outcome, ErrorCode: end.ErrorCode,
+		Headline: end.Headline, Outcome: end.Outcome, ErrorCode: end.ErrorCode, Reason: end.Reason,
 	})
 }
 

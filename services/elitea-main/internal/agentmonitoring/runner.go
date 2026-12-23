@@ -91,14 +91,15 @@ type ReaderSession interface {
 type RunStore interface {
 	// OpenReader returns a reader bound to the project's tenant schema.
 	OpenReader(ctx context.Context, projectID int64) (ReaderSession, error)
-	// JudgedSince is the number of turns the project's monitoring runs judged
-	// since the time, across every agent.
-	JudgedSince(ctx context.Context, projectID int64, since time.Time) (int, error)
 	// PreviousHeadline is the headline score of the newest finished run of the
 	// agent in the same mode, or nil.
 	PreviousHeadline(ctx context.Context, projectID, applicationID int64, mode string) (*float64, error)
-	// StartRun records a running run and returns its id.
-	StartRun(ctx context.Context, run NewRun) (int64, error)
+	// StartRun records a running run and reserves its turns from the project's
+	// daily cap, in one step under the project lock, so that two starts at the
+	// same time, on one server or two, cannot spend the same turns twice. It
+	// returns ErrDailyCap when no turn is left and ErrRunInProgress when the
+	// agent already has a running run.
+	StartRun(ctx context.Context, run NewRun) (StartedRun, error)
 	// AddResults records the masked results of a batch.
 	AddResults(ctx context.Context, projectID, runID int64, results []TurnResult) error
 	// FinishRun records the end of the run.
@@ -114,7 +115,28 @@ type NewRun struct {
 	Mode, Trigger                       string
 	ConsentID                           int64
 	Actor                               int64
+	// Want is the most turns the run may judge (the per agent cap) and DailyCap
+	// the project's ceiling for the UTC day that starts at Day.
+	Want     int
+	DailyCap int
+	Day      time.Time
 }
+
+// StartedRun is a run that has started: its id, and the turns it may judge.
+type StartedRun struct {
+	ID       int64
+	Reserved int
+}
+
+// Errors of StartRun.
+var (
+	ErrDailyCap      = errors.New("agent monitoring: the project's daily judged turn cap is spent")
+	ErrRunInProgress = errors.New("agent monitoring: the agent already has a running run")
+)
+
+// ErrorAuditFailed ends a run whose read event could not be written: nothing
+// is read without it.
+const ErrorAuditFailed = "audit_failed"
 
 // RunEnd is how a run ended: counts and codes, never text.
 type RunEnd struct {
@@ -124,6 +146,8 @@ type RunEnd struct {
 	Headline  *float64
 	Judged    int
 	Guardrail int
+	// Reason is the closed-list reason of a run that judged nothing.
+	Reason string
 	// Counts are the numbers of the read, before and after each cap.
 	Counts Counts
 }
@@ -151,6 +175,7 @@ type Runner struct {
 	// Not Evaluated with no_live_source.
 	LiveSource func(ctx context.Context, req RunRequest) bool
 	gate       *Gate
+	auditor    Auditor
 	store      RunStore
 	judge      Judge
 	scorer     *Scorer
@@ -159,11 +184,11 @@ type Runner struct {
 
 // NewRunner returns a runner. The judge is the project's configured model
 // through the model gateway, called as the run's actor.
-func NewRunner(gate *Gate, store RunStore, judge Judge) (*Runner, error) {
-	if gate == nil || store == nil || judge == nil {
-		return nil, errors.New("agent monitoring: a runner needs a gate, a store and a judge")
+func NewRunner(gate *Gate, store RunStore, judge Judge, auditor Auditor) (*Runner, error) {
+	if gate == nil || store == nil || judge == nil || auditor == nil {
+		return nil, errors.New("agent monitoring: a runner needs a gate, a store, a judge and an auditor")
 	}
-	return &Runner{gate: gate, store: store, judge: judge, scorer: NewScorer(judge), now: time.Now}, nil
+	return &Runner{gate: gate, auditor: auditor, store: store, judge: judge, scorer: NewScorer(judge), now: time.Now}, nil
 }
 
 func notEvaluated(reason string) Result { return Result{NotEvaluated: reason} }
@@ -204,46 +229,64 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) (Result, error) {
 	if refusal := consent.Allows(); refusal != nil {
 		return r.notEvaluated(ctx, req, reasonOf(refusal))
 	}
-	day := r.now().UTC().Truncate(24 * time.Hour)
-	judgedToday, err := r.store.JudgedSince(ctx, req.ProjectID, day)
-	if err != nil {
+	started, err := r.store.StartRun(ctx, NewRun{
+		ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, VersionID: req.VersionID,
+		Mode: req.Mode, Trigger: req.Trigger, ConsentID: consent.ID, Actor: req.Actor,
+		Want: platform.Caps.MaxTurnsPerAgent, DailyCap: platform.Caps.MaxJudgedTurnsPerProjectPerDay,
+		Day: r.now().UTC().Truncate(24 * time.Hour),
+	})
+	switch {
+	case errors.Is(err, ErrDailyCap):
+		return r.notEvaluated(ctx, req, ReasonDailyCap)
+	case errors.Is(err, ErrRunInProgress):
+		// Another start (another server, a second click) got there first: this
+		// one makes no run, reads nothing and spends nothing.
+		return Result{Status: RunRunning}, nil
+	case err != nil:
 		return Result{}, err
 	}
-	room := platform.Caps.MaxJudgedTurnsPerProjectPerDay - judgedToday
-	if room <= 0 {
-		return r.notEvaluated(ctx, req, ReasonDailyCap)
+	runID := started.ID
+	// The read is audited before it happens: a run whose event cannot be
+	// written reads nothing.
+	if err := r.auditor.RunRead(ctx, RunReadEvent{
+		ProjectID: req.ProjectID, RunID: runID, Actor: req.Actor, ConsentID: consent.ID, Mode: req.Mode,
+	}); err != nil {
+		return r.endRun(ctx, req, runID, RunEnd{Status: RunErrored, ErrorCode: ErrorAuditFailed})
 	}
-
 	session, err := r.store.OpenReader(ctx, req.ProjectID)
 	if err != nil {
+		_, _ = r.endRun(ctx, req, runID, RunEnd{Status: RunErrored, ErrorCode: ErrorJudgeFailed})
 		return Result{}, err
 	}
 	defer func() { _ = session.Close(ctx) }()
 	start := r.now()
 	sample, err := session.Read(ctx, consent, Request{
 		ApplicationID: req.ApplicationID, VersionID: req.VersionID,
-		RunID: start.UnixNano(), Now: start, Caps: platform.Caps,
+		RunID: runID, Now: start, Caps: platform.Caps,
 	})
 	if err != nil {
 		if code, ok := RefusalCode(err); ok {
+			end := RunEnd{Status: RunCancelled, ErrorCode: ErrorConsentRevoked}
+			if reason := reasonOf(&Refusal{Code: code}); reason != ReasonConsentMissing {
+				end = RunEnd{Status: RunErrored, ErrorCode: ErrorJudgeFailed}
+			}
+			if _, err := r.endRun(ctx, req, runID, end); err != nil {
+				return Result{}, err
+			}
 			return r.notEvaluated(ctx, req, reasonOf(&Refusal{Code: code}))
 		}
+		_, _ = r.endRun(ctx, req, runID, RunEnd{Status: RunErrored, ErrorCode: ErrorJudgeFailed})
 		return Result{}, err
 	}
 	if sample.Counts.Sampled < platform.Caps.MinTurns {
+		if _, err := r.endRun(ctx, req, runID, RunEnd{Status: RunFinished, Reason: ReasonHistoryTooThin, Counts: sample.Counts}); err != nil {
+			return Result{}, err
+		}
 		return r.notEvaluated(ctx, req, ReasonHistoryTooThin)
 	}
 	turns := sample.Turns
-	if len(turns) > room {
-		turns = turns[:room]
-	}
-
-	runID, err := r.store.StartRun(ctx, NewRun{
-		ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, VersionID: req.VersionID,
-		Mode: req.Mode, Trigger: req.Trigger, ConsentID: consent.ID, Actor: req.Actor,
-	})
-	if err != nil {
-		return Result{}, err
+	if len(turns) > started.Reserved {
+		turns = turns[:started.Reserved]
 	}
 	return r.scoreTurns(ctx, req, runID, turns, sample.Counts)
 }
@@ -311,6 +354,15 @@ func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID int64, tu
 		}
 	}
 	return end(RunFinished, "")
+}
+
+// endRun records the end of a run that read nothing (or stopped early) and
+// reports it.
+func (r *Runner) endRun(ctx context.Context, req RunRequest, runID int64, end RunEnd) (Result, error) {
+	if err := r.store.FinishRun(ctx, req.ProjectID, runID, end); err != nil {
+		return Result{}, err
+	}
+	return Result{RunID: runID, Status: end.Status}, nil
 }
 
 func (r *Runner) recheck(ctx context.Context, projectID int64) (Consent, PlatformSettings, error) {

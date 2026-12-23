@@ -3363,6 +3363,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	if err := startMonitoringEvidenceSweeper(ctx, pool, logger); err != nil {
+		return err
+	}
 	// The recertification pass of agent lifecycle governance (ADR-0040
 	// decision 5) reads the gate's scheduled re-evaluations and writes the
 	// kill switch's certification suspensions.

@@ -1936,7 +1936,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// models.applications.evaluation.monitoring.read, .manage, .consent and
 	// .analyze (ADR-0040 Amendment 1, story 1; issue 4129). 0405 is taken by
 	// another branch.
-	require.EqualValues(t, 406, Head(shared))
+	//
+	// 410: shared/0410_retention_class_monitoring_evidence.sql, the retention
+	// class monitoring_evidence, 180 days by default, a project may only shorten
+	// it (ADR-0040 Amendment 1, A1.7; issue 4131). 0407 to 0409 are left to
+	// other branches.
+	require.EqualValues(t, 410, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2347,7 +2352,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 268: tenant/0268_monitoring_run_outcome.sql, monitoring_runs.outcome
 	// (passed, warning or failed), the status the list of watched agents shows
 	// (ADR-0040 Amendment 1, A1.6; issue 4129). No permission.
-	require.EqualValues(t, 268, Head(tenant))
+	//
+	// 272: tenant/0272_monitoring_run_reservation.sql, monitoring_runs
+	// .reserved_count and one running run per agent (issue 4131). 0269 to 0271
+	// are left to other branches. No permission.
+	require.EqualValues(t, 272, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

@@ -6,6 +6,7 @@ package repos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -42,7 +43,11 @@ func runnerOverDatabase(t *testing.T, f *monitoringFixture, judge agentmonitorin
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner, err := agentmonitoring.NewRunner(gate, runs, judge)
+	evidence, err := NewMonitoringEvidence(f.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner, err := agentmonitoring.NewRunner(gate, runs, judge, evidence)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,4 +204,86 @@ func TestMonitoringRunStoreReadsMissingTablesAsEmpty(t *testing.T) {
 func grantedBeforeTheTurns(f *monitoringFixture) {
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
 VALUES (1, 'granted', 7, now() - interval '1 hour')`)
+}
+
+// Several starts at the same time (two servers, a second click) take the day's
+// cap once between them: the reservations never add up to more than the cap,
+// and an agent never has two running runs.
+func TestStartsAtTheSameTimeSpendTheCapOnceAndRunAnAgentOnce(t *testing.T) {
+	f := newMonitoringFixture(t)
+	f.legacyTables()
+	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (3, 'A'), (4, 'B'), (5, 'C'), (6, 'D') ON CONFLICT (id) DO NOTHING`)
+	runs, err := NewMonitoringRunStore(f.pool, newWatchStore(t, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().UTC().Truncate(24 * time.Hour)
+	start := func(application int64) (agentmonitoring.StartedRun, error) {
+		return runs.StartRun(t.Context(), agentmonitoring.NewRun{
+			ProjectID: 1, ApplicationID: application, VersionID: 9, Mode: "history", Trigger: "scheduled", Actor: 7,
+			Want: 40, DailyCap: 100, Day: day,
+		})
+	}
+	// Four agents start at once, 40 turns each, a cap of 100: 40 + 40 + 20.
+	// Repeated, because a missing lock shows only when the starts overlap.
+	for round := range 25 {
+		f.exec(`DELETE FROM p_1.monitoring_runs`)
+		type outcome struct {
+			run agentmonitoring.StartedRun
+			err error
+		}
+		results := make(chan outcome, 4)
+		gate := make(chan struct{})
+		for _, application := range []int64{3, 4, 5, 6} {
+			go func() {
+				<-gate
+				run, err := start(application)
+				results <- outcome{run, err}
+			}()
+		}
+		close(gate)
+		reserved, capped := 0, 0
+		for range 4 {
+			o := <-results
+			switch {
+			case o.err == nil:
+				reserved += o.run.Reserved
+			case errors.Is(o.err, agentmonitoring.ErrDailyCap):
+				capped++
+			default:
+				t.Fatal(o.err)
+			}
+		}
+		if reserved != 100 || capped != 1 {
+			t.Fatalf("round %d: reserved %d turns (cap 100), %d refused", round, reserved, capped)
+		}
+
+	}
+
+	// The same agent twice at once: one run.
+	f.exec(`DELETE FROM p_1.monitoring_runs`)
+	same := make(chan error, 3)
+	gate := make(chan struct{})
+	for range 3 {
+		go func() {
+			<-gate
+			_, err := start(3)
+			same <- err
+		}()
+	}
+	close(gate)
+	started, running := 0, 0
+	for range 3 {
+		switch err := <-same; {
+		case err == nil:
+			started++
+		case errors.Is(err, agentmonitoring.ErrRunInProgress):
+			running++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if started != 1 || running != 2 {
+		t.Fatalf("started %d, refused as running %d", started, running)
+	}
 }

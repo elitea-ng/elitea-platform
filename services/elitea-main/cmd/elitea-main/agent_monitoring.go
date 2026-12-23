@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2agentmonitoring "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmonitoring"
@@ -37,4 +41,59 @@ func composeAgentMonitoring(pool *pgxpool.Pool) (*v2agentmonitoring.Handler, err
 		return apimw.HoldsResolvedPermission(resolver, auth.PermissionModeDefault, permission)(r)
 	}
 	return v2agentmonitoring.New(store, gate, holds), nil
+}
+
+// monitoringEvidenceRoutineID is the routine that erases the chat-derived text
+// of monitoring results when its reason to be kept is gone, and ages the
+// results out (ADR-0040 Amendment 1, A1.7).
+const monitoringEvidenceRoutineID = "main.monitoring_evidence"
+
+// startMonitoringEvidenceSweeper runs the sweeper on one replica at a time,
+// every 10 minutes by default (a withdrawal is erased well inside the hour),
+// at least every minute. Maintenance pauses it, like every deleting routine.
+// No pool: no sweeper.
+func startMonitoringEvidenceSweeper(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
+	if pool == nil {
+		return nil
+	}
+	store, err := repos.NewMonitoringEvidence(pool)
+	if err != nil {
+		return fmt.Errorf("compose the monitoring evidence sweeper: %w", err)
+	}
+	watch, err := repos.NewMonitoringWatch(pool)
+	if err != nil {
+		return fmt.Errorf("compose the monitoring evidence sweeper: %w", err)
+	}
+	gate, err := agentmonitoring.NewGate(agentmonitoring.NewPlatformStore(pool), watch)
+	if err != nil {
+		return fmt.Errorf("compose the monitoring evidence sweeper: %w", err)
+	}
+	sweeper, err := agentmonitoring.NewEvidenceSweeper(gate, store, repos.NewRetentionPolicyRepo(pool), logger)
+	if err != nil {
+		return fmt.Errorf("compose the monitoring evidence sweeper: %w", err)
+	}
+	sweeper.WithPause(maintenanceActive(pool))
+	loop := &routines.Loop{
+		Backend: routines.NewStore(pool),
+		Def: routines.Definition{
+			ID:              monitoringEvidenceRoutineID,
+			Owner:           routines.OwnerMain,
+			Description:     "Erases the chat-derived text of monitoring results when consent is withdrawn or the platform switch is off, and deletes monitoring evidence past its retention.",
+			DefaultSchedule: "10m",
+			MinInterval:     time.Minute,
+		},
+		Logger: logger,
+	}
+	go loop.Run(ctx, func(ctx context.Context) (string, error) {
+		result, err := sweeper.Pass(ctx)
+		if err != nil {
+			logger.Error("monitoring evidence sweep failed", "err", err)
+			return routines.OutcomeError, err
+		}
+		if result.Erased+result.Expired > 0 {
+			logger.Info("monitoring evidence sweep", "erased", result.Erased, "expired", result.Expired)
+		}
+		return routines.OutcomeOK, nil
+	})
+	return nil
 }

@@ -26,29 +26,38 @@ func (s fakeSession) Read(_ context.Context, consent Consent, _ Request) (Sample
 func (fakeSession) Close(context.Context) error { return nil }
 
 type fakeStore struct {
-	turns     []Turn
-	judged    int
-	previous  *float64
-	opened    int
-	reads     int
-	started   []NewRun
-	results   []TurnResult
-	ends      []RunEnd
-	reasons   []string
-	onResults func() // runs after a batch is stored
+	turns      []Turn
+	judged     int
+	running    bool
+	startCalls int
+	previous   *float64
+	opened     int
+	reads      int
+	started    []NewRun
+	results    []TurnResult
+	ends       []RunEnd
+	reasons    []string
+	onResults  func() // runs after a batch is stored
 }
 
 func (s *fakeStore) OpenReader(context.Context, int64) (ReaderSession, error) {
 	s.opened++
 	return fakeSession{store: s}, nil
 }
-func (s *fakeStore) JudgedSince(context.Context, int64, time.Time) (int, error) { return s.judged, nil }
 func (s *fakeStore) PreviousHeadline(context.Context, int64, int64, string) (*float64, error) {
 	return s.previous, nil
 }
-func (s *fakeStore) StartRun(_ context.Context, run NewRun) (int64, error) {
+func (s *fakeStore) StartRun(_ context.Context, run NewRun) (StartedRun, error) {
+	s.startCalls++
+	if s.running {
+		return StartedRun{}, ErrRunInProgress
+	}
+	room := run.DailyCap - s.judged
+	if room <= 0 {
+		return StartedRun{}, ErrDailyCap
+	}
 	s.started = append(s.started, run)
-	return int64(len(s.started)), nil
+	return StartedRun{ID: int64(len(s.started)), Reserved: min(run.Want, room)}, nil
 }
 func (s *fakeStore) AddResults(_ context.Context, _, _ int64, results []TurnResult) error {
 	s.results = append(s.results, results...)
@@ -65,6 +74,25 @@ func (s *fakeStore) SetReason(_ context.Context, _, _ int64, reason string) erro
 	s.reasons = append(s.reasons, reason)
 	return nil
 }
+
+type fakeAuditor struct {
+	reads  []RunReadEvent
+	failed bool
+	// readsAtAudit is how many texts the store had read when the event was
+	// written; it must be zero: the event comes first.
+	store        *fakeStore
+	readsAtAudit int
+}
+
+func (a *fakeAuditor) RunRead(_ context.Context, e RunReadEvent) error {
+	a.readsAtAudit = a.store.reads
+	if a.failed {
+		return errors.New("the audit chain is unavailable")
+	}
+	a.reads = append(a.reads, e)
+	return nil
+}
+func (a *fakeAuditor) TurnViewed(context.Context, TurnViewEvent) error { return nil }
 
 type recordingJudge struct {
 	prompts  []string
@@ -103,6 +131,7 @@ type runnerFixture struct {
 	store    *fakeStore
 	judge    *recordingJudge
 	runner   *Runner
+	auditor  *fakeAuditor
 }
 
 func newRunnerFixture(t *testing.T, turns int) *runnerFixture {
@@ -116,7 +145,8 @@ func newRunnerFixture(t *testing.T, turns int) *runnerFixture {
 		t.Fatal(err)
 	}
 	f := &runnerFixture{settings: settings, consents: consents, store: &fakeStore{turns: makeTurns(turns)}, judge: &recordingJudge{score: 90}}
-	f.runner, err = NewRunner(gate, f.store, f.judge)
+	f.auditor = &fakeAuditor{store: f.store}
+	f.runner, err = NewRunner(gate, f.store, f.judge, f.auditor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,9 +190,9 @@ func TestNoConsentNoReadOnEveryPath(t *testing.T) {
 						t.Fatalf("result = %+v err = %v", result, err)
 					}
 				}
-				if f.store.opened != 0 || f.store.reads != 0 || len(f.judge.prompts) != 0 || len(f.store.started) != 0 {
-					t.Fatalf("opened %d reads %d judge calls %d runs %d: a refused run reads and judges nothing",
-						f.store.opened, f.store.reads, len(f.judge.prompts), len(f.store.started))
+				if f.store.opened != 0 || f.store.reads != 0 || len(f.judge.prompts) != 0 || f.store.startCalls != 0 {
+					t.Fatalf("opened %d reads %d judge calls %d starts %d: a refused run reads and judges nothing",
+						f.store.opened, f.store.reads, len(f.judge.prompts), f.store.startCalls)
 				}
 			})
 		}
@@ -239,8 +269,11 @@ func TestHybridFallsBackOnlyWhereALiveSourceExists(t *testing.T) {
 func TestAThinSampleIsNotEvaluatedAndMakesNoRun(t *testing.T) {
 	f := newRunnerFixture(t, 2)
 	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
-	if err != nil || result.NotEvaluated != ReasonHistoryTooThin || len(f.store.started) != 0 || len(f.judge.prompts) != 0 {
+	if err != nil || result.NotEvaluated != ReasonHistoryTooThin || len(f.judge.prompts) != 0 {
 		t.Fatalf("result = %+v err = %v", result, err)
+	}
+	if len(f.store.ends) != 1 || f.store.ends[0].Reason != ReasonHistoryTooThin || f.store.ends[0].Judged != 0 {
+		t.Fatalf("a thin sample ends its run with the reason and nothing judged: %+v", f.store.ends)
 	}
 }
 
@@ -324,7 +357,7 @@ func TestARationaleThatRepeatsAValueIsMaskedBeforeItIsStored(t *testing.T) {
 	var err error
 	f.runner, err = NewRunner(gate, f.store, judgeFunc(func(ctx context.Context, prompt string) (string, error) {
 		return `{"score": 88, "reason": "The user (ana.k@acme-corp.io) asked about 4111 1111 1111 1111."}`, nil
-	}))
+	}), f.auditor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,5 +386,45 @@ func TestALiveAgentHasNoMonitoringRun(t *testing.T) {
 	}
 	if f.store.opened != 0 {
 		t.Fatal("a live agent read a chat")
+	}
+}
+
+// The read event is written before anything is read, and a run whose event
+// cannot be written reads nothing.
+func TestTheReadIsAuditedFirstAndNothingIsReadWithoutTheEvent(t *testing.T) {
+	f := newRunnerFixture(t, 12)
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil || result.Status != RunFinished {
+		t.Fatalf("result = %+v err = %v", result, err)
+	}
+	if len(f.auditor.reads) != 1 || f.auditor.readsAtAudit != 0 {
+		t.Fatalf("events %+v, reads before the event %d", f.auditor.reads, f.auditor.readsAtAudit)
+	}
+	if got := f.auditor.reads[0]; got != (RunReadEvent{ProjectID: 1, RunID: 1, Actor: 7, ConsentID: 3, Mode: ModeHistory}) {
+		t.Fatalf("event = %+v", got)
+	}
+
+	g := newRunnerFixture(t, 12)
+	g.auditor.failed = true
+	result, err = g.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil || result.Status != RunErrored || g.store.reads != 0 || len(g.judge.prompts) != 0 {
+		t.Fatalf("a failed audit: %+v err = %v reads = %d", result, err, g.store.reads)
+	}
+	if len(g.store.ends) != 1 || g.store.ends[0].ErrorCode != ErrorAuditFailed {
+		t.Fatalf("ends = %+v", g.store.ends)
+	}
+}
+
+// A second start of an agent that is already running reads nothing and judges
+// nothing, and a project at its cap starts nothing.
+func TestASecondStartOfARunningAgentDoesNothing(t *testing.T) {
+	f := newRunnerFixture(t, 12)
+	f.store.running = true
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil || result.Status != RunRunning || result.RunID != 0 {
+		t.Fatalf("result = %+v err = %v", result, err)
+	}
+	if f.store.reads != 0 || len(f.judge.prompts) != 0 || len(f.auditor.reads) != 0 || len(f.store.ends) != 0 {
+		t.Fatalf("reads %d judge calls %d events %d", f.store.reads, len(f.judge.prompts), len(f.auditor.reads))
 	}
 }
