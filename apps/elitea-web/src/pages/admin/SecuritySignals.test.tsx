@@ -99,6 +99,12 @@ describe('the Signals tab', () => {
     expect(screen.getByTestId('admin-nav-item-security-signals')).toHaveAttribute('aria-current', 'page');
   }, testTimeout(30_000));
 
+  it('links to who holds admin roles when the document opens Access (issue 4617)', async () => {
+    serveList(() => getListSecuritySignalsResponseMock());
+    await openSignals();
+    expect(await screen.findByTestId('admin-access-link')).toHaveAttribute('href', expect.stringContaining('/access?tab=administrators'));
+  }, testTimeout(30_000));
+
   it('sends each filter as its request parameter', async () => {
     const queries = serveList(() => ({ signals: [], next_cursor: null }));
     await openSignals();

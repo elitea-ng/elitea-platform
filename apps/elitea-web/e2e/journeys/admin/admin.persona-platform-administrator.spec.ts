@@ -7,7 +7,7 @@
  * section, and is refused what its role does not give:
  *
  *  1. Home shows the six areas.
- *  2. On Agent policies it changes Credential Review's "Stale After (days)",
+ *  2. On Agent rules it changes Credential Review's "Stale After (days)",
  *     saves, and the value comes back from the store after a reload. The
  *     section's value is put back when the test ends. Credential Review is
  *     touched by no other journey, and the change moves only when a
@@ -39,7 +39,7 @@ const DEFAULT_STALE_AFTER_DAYS = 90;
 
 const AREAS = ['people_access', 'projects', 'models_spend', 'agents_governance', 'security', 'platform'];
 
-test('the platform administrator reaches Home and changes an Agent policies section', async ({ page }) => {
+test('the platform administrator reaches Home and changes an Agent rules section', async ({ page }) => {
   test.setTimeout(180_000);
 
   /* ── Home ──────────────────────────────────────────────────────────── */
@@ -60,7 +60,7 @@ test('the platform administrator reaches Home and changes an Agent policies sect
 
     await page.getByTestId('admin-home-item-agent-policies').click();
     await expect(page).toHaveURL(/\/admin\/app\/agent-policies/);
-    // Credential Review is a section of the "content" group of Agent policies
+    // Credential Review is a section of the "content" group of Agent rules
     // (#4201): its field, and the group's one Save, are scoped to them.
     const block = page.getByTestId('admin-agent-policy-credential_review');
     const group = page.getByTestId('admin-agent-policies-group-content');

@@ -522,6 +522,10 @@ var errBudget error = &apierr.APIError{Status: http.StatusPaymentRequired, Code:
 
 // refusalCode maps a refused run start to its registered code.
 func refusalCode(err error) faults.Code {
+	var fault *faults.Error
+	if errors.As(err, &fault) && evaluation.IsPairRefusal(fault) {
+		return faults.EvaluationScheduleNotRunnable
+	}
 	var refused *apierr.APIError
 	if !errors.As(err, &refused) {
 		return faults.EvaluationScheduleStartFailed

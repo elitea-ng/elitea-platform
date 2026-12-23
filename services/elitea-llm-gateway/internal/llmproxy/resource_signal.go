@@ -58,6 +58,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 )
@@ -253,7 +254,7 @@ func refusalSignal(v budgetVerdict, src refusalSignalSource) (signalpub.Signal, 
 		s.Detector = &signalpub.Detector{Component: component, Name: name, Type: name}
 	}
 	s.Labels = refusalLabels(v)
-	s.ProjectID = positiveID(src.projectID)
+	s.ProjectID = objectids.ProjectIDFromInt64(positiveID(src.projectID))
 	s.UserID = positiveID(src.userID)
 	if e, err := signalpub.ParseExecutionID(src.executionID); err == nil {
 		s.ExecutionID = e

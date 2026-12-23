@@ -24,6 +24,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 )
@@ -51,7 +52,7 @@ type fakeBudgetChecker struct {
 	// mu protects lastUpdate* fields which are written by the billing goroutine.
 	mu                  sync.Mutex
 	lastUpdateCostNano  int64
-	lastUpdateProjectID int
+	lastUpdateProjectID objectids.ProjectID
 
 	// updated is closed by the first UpdateUsage call so tests can wait for
 	// the async billing goroutine without a busy-poll or sleep. It is
@@ -74,12 +75,12 @@ func (f *fakeBudgetChecker) waitForUpdate(t *testing.T) {
 	}
 }
 
-func (f *fakeBudgetChecker) CheckBudget(_ context.Context, projectID int, _, _ string, _, _ int64) (failmode.Decision, error) {
+func (f *fakeBudgetChecker) CheckBudget(_ context.Context, projectID objectids.ProjectID, _, _ string, _, _ int64) (failmode.Decision, error) {
 	f.checkCalls.Add(1)
 	return f.checkVerdict, f.checkErr
 }
 
-func (f *fakeBudgetChecker) UpdateUsage(_ context.Context, projectID int, scope, _, _ string, costNano, _, _ int64, dims *failmode.UsageDimensions) error {
+func (f *fakeBudgetChecker) UpdateUsage(_ context.Context, projectID objectids.ProjectID, scope, _, _ string, costNano, _, _ int64, dims *failmode.UsageDimensions) error {
 	f.updateCalls.Add(1)
 	f.mu.Lock()
 	f.lastUpdateProjectID = projectID
@@ -111,7 +112,7 @@ type blockingBudgetChecker struct {
 	once        sync.Once
 }
 
-func (b *blockingBudgetChecker) CheckBudget(_ context.Context, _ int, _, _ string, _, _ int64) (failmode.Decision, error) {
+func (b *blockingBudgetChecker) CheckBudget(_ context.Context, _ objectids.ProjectID, _, _ string, _, _ int64) (failmode.Decision, error) {
 	if b.checkCalls.Add(1) == 1 {
 		return failmode.Decision{Verdict: failmode.Allow, State: failmode.StateNATSHealthy}, nil
 	}
@@ -119,7 +120,7 @@ func (b *blockingBudgetChecker) CheckBudget(_ context.Context, _ int, _, _ strin
 	return failmode.Decision{Verdict: failmode.Allow, State: failmode.StateNATSHealthy}, nil
 }
 
-func (b *blockingBudgetChecker) UpdateUsage(_ context.Context, _ int, _, _, _ string, _, _, _ int64, _ *failmode.UsageDimensions) error {
+func (b *blockingBudgetChecker) UpdateUsage(_ context.Context, _ objectids.ProjectID, _, _, _ string, _, _, _ int64, _ *failmode.UsageDimensions) error {
 	b.updateCalls.Add(1)
 	b.once.Do(func() { close(b.updated) })
 	return nil
@@ -137,7 +138,7 @@ func (f *fakeBudgetChecker) getLastUpdateCostNano() int64 {
 }
 
 // getLastUpdateProjectID returns lastUpdateProjectID under the mutex.
-func (f *fakeBudgetChecker) getLastUpdateProjectID() int {
+func (f *fakeBudgetChecker) getLastUpdateProjectID() objectids.ProjectID {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.lastUpdateProjectID
@@ -542,7 +543,7 @@ type deadlineCapturingBudgetChecker struct {
 	updated chan struct{}
 }
 
-func (d *deadlineCapturingBudgetChecker) CheckBudget(ctx context.Context, _ int, _, _ string, _, _ int64) (failmode.Decision, error) {
+func (d *deadlineCapturingBudgetChecker) CheckBudget(ctx context.Context, _ objectids.ProjectID, _, _ string, _, _ int64) (failmode.Decision, error) {
 	n := d.checkCalls.Add(1)
 	if n == 1 {
 		// Request-path admission check — return immediately.
@@ -559,7 +560,7 @@ func (d *deadlineCapturingBudgetChecker) CheckBudget(ctx context.Context, _ int,
 	return failmode.Decision{Verdict: failmode.Allow, State: failmode.StateNATSHealthy}, nil
 }
 
-func (d *deadlineCapturingBudgetChecker) UpdateUsage(ctx context.Context, _ int, _, _, _ string, _, _, _ int64, _ *failmode.UsageDimensions) error {
+func (d *deadlineCapturingBudgetChecker) UpdateUsage(ctx context.Context, _ objectids.ProjectID, _, _, _ string, _, _, _ int64, _ *failmode.UsageDimensions) error {
 	dl, _ := ctx.Deadline()
 	d.mu.Lock()
 	d.updateUsageDeadline = dl
@@ -1252,7 +1253,7 @@ type slowFakeBudgetChecker struct {
 	proceed chan struct{}
 }
 
-func (s *slowFakeBudgetChecker) UpdateUsage(ctx context.Context, projectID int, scope, scopeID, eventID string, costNano, periodStart, periodEnd int64, dims *failmode.UsageDimensions) error {
+func (s *slowFakeBudgetChecker) UpdateUsage(ctx context.Context, projectID objectids.ProjectID, scope, scopeID, eventID string, costNano, periodStart, periodEnd int64, dims *failmode.UsageDimensions) error {
 	// Block until the test says to continue (simulates a slow NATS round-trip).
 	select {
 	case <-s.proceed:

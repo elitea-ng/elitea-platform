@@ -40,6 +40,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
@@ -53,7 +54,7 @@ const contentJourneyFixture = "../../../elitea-main/internal/securitysignal/test
 // a sink received for them.
 const (
 	journeyProject  = "42"
-	journeyAgent    = int64(9001)
+	journeyAgent    = objectids.ApplicationID(9001)
 	journeyUploader = "736251421" // user A, who uploaded the attachment
 	journeyReader   = "736251437" // user B, who reads it in a run
 )

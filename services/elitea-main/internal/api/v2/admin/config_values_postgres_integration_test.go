@@ -577,7 +577,7 @@ func TestGovernanceIsWithheldWithItsOwnReason(t *testing.T) {
 		t.Fatalf("status = %d, want 501 (body %s)", recorder.Code, recorder.Body.String())
 	}
 	reason := decodeConfigBody(t, recorder).Error
-	if !bytes.Contains([]byte(reason), []byte("Admin › Models and spend › LLM Governance")) {
+	if !bytes.Contains([]byte(reason), []byte("Admin › Models and spend › Model limits and rules")) {
 		t.Errorf("governance reason does not point at the surface that owns it: %q", reason)
 	}
 }
@@ -910,7 +910,7 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 // TestEverySectionDeclaresWhichPageItBelongsTo - the placement the reference
 // keeps in two client-side lists that must stay each other's complement. Here
 // the server says it, so a section cannot end up on both pages or on neither:
-// the Configuration page (no `page`) or the Agent policies page (#4201). The
+// the Configuration page (no `page`) or the Agent rules page (#4201). The
 // Features page is gone; its sections are ordinary Configuration sections.
 func TestEverySectionDeclaresWhichPageItBelongsTo(t *testing.T) {
 	_, router := newConfigEnvironment(t)
@@ -951,11 +951,11 @@ func TestEverySectionDeclaresWhichPageItBelongsTo(t *testing.T) {
 	}
 	for _, id := range want {
 		if !policies[id] {
-			t.Errorf("section %q is not on the Agent policies page", id)
+			t.Errorf("section %q is not on the Agent rules page", id)
 		}
 	}
 	if len(policies) != len(want) {
-		t.Errorf("Agent policies page has %d sections, want %d", len(policies), len(want))
+		t.Errorf("Agent rules page has %d sections, want %d", len(policies), len(want))
 	}
 	// The Features sections are Configuration sections now, and the sections
 	// that stay on Configuration for their own reasons stay.

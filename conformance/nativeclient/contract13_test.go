@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/conformance/nativeclient/client"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ── 9. Client contract 1.3, over a native access token ─────────────────────
@@ -302,7 +303,7 @@ func (s *suite) discoverStartChat(ctx context.Context, t *testing.T) {
 	// The same catalogue agent, claimed from a project that is not the public
 	// one, is never admitted.
 	foreign := s.foreignProject(t)
-	if foreign == catalogueProject || foreign == project {
+	if foreign == catalogueProject || foreign == project.Int64() {
 		t.Fatalf("ELITEA_CONFORMANCE_FOREIGN_PROJECT_ID=%d must be neither the public nor the caller's project", foreign)
 	}
 	response := need(t)(api.Do(ctx, http.MethodPost, participants, map[string]any{
@@ -362,7 +363,7 @@ func (s *suite) foreignProject(t *testing.T) int64 {
 // awaitAnswer waits for one answer of a conversation to settle: no
 // is_streaming and metadata.is_error PRESENT (absent means running). An answer
 // that settles as an error fails.
-func (s *suite) awaitAnswer(ctx context.Context, t *testing.T, project int64, conversationID, responseID string) {
+func (s *suite) awaitAnswer(ctx context.Context, t *testing.T, project objectids.ProjectID, conversationID, responseID string) {
 	t.Helper()
 	deadline := time.Now().Add(90 * time.Second)
 	var last *client.Response

@@ -27,6 +27,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/credentialgrant"
@@ -188,7 +189,7 @@ type RemoteResolverConfig struct {
 	// vault also drops the cached guardrail secrets (credential_change.go).
 	// 0 means unknown: a vault event then drops the guardrail secrets for
 	// every project.
-	PublicProjectID int64
+	PublicProjectID objectids.ProjectID
 }
 
 // RemoteResolver resolves secrets through elitea-main. It is safe for
@@ -201,7 +202,7 @@ type RemoteResolver struct {
 	cache  *credentialCache
 	flight singleflight.Group
 	// publicProjectID is RemoteResolverConfig.PublicProjectID.
-	publicProjectID int64
+	publicProjectID objectids.ProjectID
 }
 
 var _ CredentialResolver = (*RemoteResolver)(nil)

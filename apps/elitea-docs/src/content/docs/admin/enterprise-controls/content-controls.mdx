@@ -13,7 +13,7 @@ A prompt can carry data that must not leave the platform, for example a cloud ke
 
 ### What is enforced
 
-The LLM gateway runs **guardrail** entries on every `/llm` model request. An administrator creates the entries under **Admin › LLM Governance**, with the type **Content guardrail**.
+The LLM gateway runs **guardrail** entries on every `/llm` model request. An administrator creates the entries under **Admin › Model limits and rules**, with the type **Content guardrail**.
 
 An entry has these settings:
 
@@ -518,11 +518,11 @@ The entries are inserted only on a fresh install: the database has no person oth
 
 ### Presets
 
-**Admin › LLM Governance › Credentials / Personal data** is a one-screen preset. Choose whether to check credentials (the `secrets` rules), personal data (the `personal_data` rules) or both, what to do with a match (block, redact or warn) and where to check (what people send to the model, the answer of the model, or both). The preset creates the entries through the ordinary create route, one for each stage, for example `Credentials and personal data - input` and `Credentials and personal data - output`. The defaults block credentials and mask personal data. The entries apply to every project; edit an entry to narrow its scope. They are ordinary entries: change or delete them like any other.
+**Admin › Model limits and rules › Credentials / Personal data** is a one-screen preset. Choose whether to check credentials (the `secrets` rules), personal data (the `personal_data` rules) or both, what to do with a match (block, redact or warn) and where to check (what people send to the model, the answer of the model, or both). The preset creates the entries through the ordinary create route, one for each stage, for example `Credentials and personal data - input` and `Credentials and personal data - output`. The defaults block credentials and mask personal data. The entries apply to every project; edit an entry to narrow its scope. They are ordinary entries: change or delete them like any other.
 
 ### Configure
 
-1. Open **Admin › LLM Governance** and select **New entry**.
+1. Open **Admin › Model limits and rules** and select **New entry**.
 2. Select the type **Content guardrail**.
 3. Set the scope: the projects, and optionally the providers, models and agents.
 4. Select the stage and write the detectors as a JSON list.
@@ -753,11 +753,11 @@ A project can change the marker text, but it cannot remove the marker. Only a pl
 
 ### Configure
 
-1. Under **Agent policies › AI Disclosure**, a platform administrator (permission `agents.governance.manage`) sets **Marker Text**. Empty is the default text.
+1. Under **Agent rules › AI Disclosure**, a platform administrator (permission `agents.governance.manage`) sets **Marker Text**. Empty is the default text.
 2. In the same section, **Toolkit Types a Project Can Opt Out Of** lists the toolkit types whose projects can turn the marker off. We recommend an empty list.
 3. A project admin (permission `models.project_settings.edit`) can add the project setting **AI disclosure**. Its **Marker text** replaces the platform's text for the project. Its **Opt-out toolkit types** turn the marker off for the project, but only for the types that the platform administrator allows.
 
-Until an administrator saves **Agent policies › AI Disclosure**, the worker uses the default text, and the project setting has no effect. Save the section only after every worker runs this release. A worker of an earlier release refuses commands that carry the content controls.
+Until an administrator saves **Agent rules › AI Disclosure**, the worker uses the default text, and the project setting has no effect. Save the section only after every worker runs this release. A worker of an earlier release refuses commands that carry the content controls.
 
 ### Evidence
 
@@ -798,7 +798,7 @@ When the main service admits an agent turn, it freezes the newest revision into 
 
 ### Configure
 
-Under **Agent policies › Platform Preamble**, a platform administrator (permission `agents.governance.manage`) sets **Preamble**. Save the section only after every worker runs this release.
+Under **Agent rules › Platform Preamble**, a platform administrator (permission `agents.governance.manage`) sets **Preamble**. Save the section only after every worker runs this release.
 
 ### Evidence
 
@@ -966,7 +966,7 @@ The rule applies to root agents, nested agents and pipeline LLM nodes. The rule 
 
 ### Configure
 
-The envelope and the built-in preamble are always on. The rule is in **Agent policies › Approval Policy › Tiers With the Read Untrusted, Then Act Rule**. The default is `high` and `critical`. See [Tool categories and approval policy](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
+The envelope and the built-in preamble are always on. The rule is in **Agent rules › Approval Policy › Tiers With the Read Untrusted, Then Act Rule**. The default is `high` and `critical`. See [Tool categories and approval policy](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
 ### Evidence
 
