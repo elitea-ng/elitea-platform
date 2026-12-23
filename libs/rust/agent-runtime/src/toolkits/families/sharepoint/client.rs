@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 
 use crate::egress::BuildForRun as _;
 use crate::toolkits::DelegatedAuthorizationRequirement;
+use crate::toolkits::mcp_error::McpErrorRedaction;
 
 use super::config::SharePointClientConfig;
 
@@ -256,6 +257,12 @@ pub(in crate::toolkits) struct SharePointFileListOptions {
 #[async_trait]
 pub(in crate::toolkits) trait SharePointApi: Send + Sync {
     fn authorization(&self) -> &DelegatedAuthorizationRequirement;
+
+    /// The credential values an error sentence must never carry. A client
+    /// that holds none (a fixture) redacts by pattern only.
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::default()
+    }
 
     async fn read_list(
         &self,
@@ -838,6 +845,10 @@ impl SharePointClient {
 impl SharePointApi for SharePointClient {
     fn authorization(&self) -> &DelegatedAuthorizationRequirement {
         &self.config.authorization
+    }
+
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::new([self.config.access_token.as_str()], "")
     }
 
     async fn read_list(

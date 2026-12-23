@@ -198,15 +198,57 @@ async fn create_sends_a_json_patch_to_the_typed_route_and_reports_the_sdk_messag
             {"op":"add","path":"/fields/System.Title","value":"New"}
         ])
     );
+    let error = boards
+        .create_work_item(r#"{"title":"x"}"#, "Task")
+        .await
+        .expect_err("a body that is wrong is an error, not a text result");
+    assert_eq!(error.code(), AdoClientErrorCode::InvalidInput);
     assert_eq!(
-        boards
-            .create_work_item(r#"{"title":"x"}"#, "Task")
-            .await
-            .expect("missing fields is a model-visible result"),
-        json!(
+        error.model_visible_message(),
+        Some(
             "Issues during attempt to parse work_item_json: The 'fields' property is missing from the work_item_json."
         )
     );
+}
+
+/// Through the admitted tool a provider refusal stays an error that keeps
+/// its category and the provider's sentence; the token is redacted and the
+/// text is bounded.
+#[tokio::test]
+async fn a_refused_create_reaches_the_model_redacted_and_bounded() {
+    let refused = FixtureTransport::new(|_, _| {
+        let message = format!(
+            "TF401320: Rule Error for field Severity ({TOKEN}). {}",
+            "x".repeat(5_000)
+        );
+        status(StatusCode::BAD_REQUEST, Some(message.as_str()))
+    });
+    let toolset = build_with_client(
+        "boards",
+        &["create_work_item".into()],
+        &policy(&[]),
+        Arc::new(boards(refused)),
+    )
+    .expect("toolset");
+    let served = tools(&toolset).await;
+    let error = tool(&served, "create_work_item")
+        .execute(
+            context(),
+            json!({"work_item_json": r#"{"fields":{"System.Title":"x"}}"#, "work_item_type": "Bug"}),
+        )
+        .await
+        .expect_err("a provider refusal is an error");
+    assert_eq!(error.category, adk_core::ErrorCategory::InvalidInput);
+    assert!(
+        error.message.starts_with(
+            "the Azure DevOps request is invalid: TF401320: Rule Error for field Severity"
+        ),
+        "{}",
+        error.message
+    );
+    assert!(!error.message.contains(TOKEN), "{}", error.message);
+    assert!(error.message.contains("[redacted]"), "{}", error.message);
+    assert!(error.message.chars().count() <= 1_003);
 }
 
 #[tokio::test]
@@ -217,14 +259,19 @@ async fn a_refused_create_shows_the_provider_rule_and_a_failed_effect_is_unknown
             Some("TF401320: Rule Error for field Severity. Error code: Required."),
         )
     });
+    let error = boards(refused)
+        .create_work_item(r#"{"fields":{"System.Title":"x"}}"#, "Bug")
+        .await
+        .expect_err("a provider rule is an error that carries its text");
+    assert_eq!(error.code(), AdoClientErrorCode::InvalidInput);
     assert_eq!(
-        boards(refused)
-            .create_work_item(r#"{"fields":{"System.Title":"x"}}"#, "Bug")
-            .await
-            .expect("validation failure is model-visible"),
-        json!(
-            "Error creating work item: TF401320: Rule Error for field Severity. Error code: Required."
-        )
+        error.model_visible_message(),
+        Some("TF401320: Rule Error for field Severity. Error code: Required.")
+    );
+    let adk = <AdoClientError as IntoAdk>::into_adk(error);
+    assert_eq!(
+        adk.message,
+        "the Azure DevOps request is invalid: TF401320: Rule Error for field Severity. Error code: Required."
     );
     let unavailable = FixtureTransport::new(|_, _| status(StatusCode::BAD_GATEWAY, None));
     let error = boards(unavailable)

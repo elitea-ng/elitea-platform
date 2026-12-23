@@ -87,6 +87,10 @@ Optional arguments:
 ## Common issues
 
 <Note>
+When a Azure DevOps repos tool fails, the agent gets an error that says why, not a text that starts with `Error`. The sentence is cut at 1000 characters, and credentials, tokens and request headers are replaced by `[redacted]` before the agent sees it. Some refusals (for example a branch or pull request that is not found) still come back as a plain text answer, not an error.
+</Note>
+
+<Note>
 The Indexes tab only appears when the configured worker can run this type's `index_data` tool; if the worker can't, the tab is hidden and shows the worker's refusal message. `index_data` itself can't be run from the Test tools pane — use the Indexes tab.
 </Note>
 

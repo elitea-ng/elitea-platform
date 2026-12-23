@@ -819,6 +819,58 @@ async fn invalid_arguments_fail_before_api_or_network() {
     assert_eq!(api.calls(), [] as [serde_json::Value; 0]);
 }
 
+/// A failed send reaches the model as an error that keeps its category, its
+/// stable code and its sentence (which step the SMTP server refused), never
+/// the server's own text, and the password is redacted from any sentence.
+#[tokio::test]
+async fn a_failed_send_is_an_error_with_its_sentence_and_the_password_is_redacted() {
+    let connector = Arc::new(TranscriptConnector::new([
+        ReadStep::line("220 ready\r\n"),
+        ReadStep::line("250-server\r\n"),
+        ReadStep::line("250 AUTH PLAIN\r\n"),
+        ReadStep::line("235 auth\r\n"),
+        ReadStep::line("250 sender\r\n"),
+        ReadStep::line("550 private rejection detail\r\n"),
+    ]));
+    let client = client_with(
+        connector,
+        "smtp.example.test",
+        "sender@example.com",
+        PASSWORD,
+    );
+    let redaction = YagmailApi::redaction(&client);
+    let api: Arc<dyn YagmailApi> = Arc::new(client);
+    let toolset =
+        test_build_with_api("mail", &[], &policy(&[]), &api).expect("Yagmail fixture toolset");
+    let readonly: Arc<dyn ReadonlyContext> = context();
+    let tool = toolset
+        .tools(readonly)
+        .await
+        .expect("Yagmail tools")
+        .pop()
+        .expect("send tool");
+    let error = tool
+        .execute(
+            context(),
+            json!({"receiver":"to@example.com","message":"m","subject":"s"}),
+        )
+        .await
+        .expect_err("a rejected send is an error");
+    assert_eq!(error.category, adk_core::ErrorCategory::InvalidInput);
+    assert_eq!(error.code, "yagmail.recipients.rejected");
+    assert_eq!(error.message, "the SMTP server rejected every recipient");
+    assert!(!error.message.contains("private rejection detail"));
+
+    let sentence = super::mcp_error::family_visible_error(
+        adk_core::ErrorCategory::Unauthorized,
+        &format!("login failed for {PASSWORD} {}", "x".repeat(5_000)),
+        &redaction,
+    );
+    assert!(!sentence.message.contains(PASSWORD), "{}", sentence.message);
+    assert!(sentence.message.contains("[redacted]"));
+    assert!(sentence.message.chars().count() <= 1_003);
+}
+
 #[test]
 fn family_remains_capability_disabled_and_has_no_forbidden_production_macros() {
     let registry = include_str!("families/mod.rs");

@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
 use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_toolset};
+use crate::toolkits::mcp_error::family_visible_from;
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::client::{
@@ -217,7 +218,23 @@ impl Tool for YagmailTool {
         Some(send_schema())
     }
 
+    /// A failure stays an error with its own sentence (the SMTP step that
+    /// failed): the runtime reduces a raised tool error to its category,
+    /// which would hide whether the sender, the recipients or the login was
+    /// refused. The sentence is bounded and the password is redacted.
     async fn execute(
+        &self,
+        context: Arc<dyn ToolContext>,
+        arguments: Value,
+    ) -> adk_core::Result<Value> {
+        self.send(context, arguments)
+            .await
+            .map_err(|error| family_visible_from(error, &self.client.redaction()))
+    }
+}
+
+impl YagmailTool {
+    async fn send(
         &self,
         context: Arc<dyn ToolContext>,
         arguments: Value,

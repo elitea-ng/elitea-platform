@@ -210,6 +210,24 @@ impl JiraToolkitConfig {
         &self.credential
     }
 
+    /// The values an error sentence must never carry: the token or password,
+    /// and every custom header value (they may hold a proxy or tenant secret).
+    pub(super) fn redaction(&self) -> crate::toolkits::mcp_error::McpErrorRedaction {
+        let mut secrets: Vec<&str> = Vec::new();
+        match &self.credential {
+            JiraCredential::Bearer(token) | JiraCredential::Cookie(token) => {
+                secrets.push(token.as_str());
+            }
+            JiraCredential::Basic { password, .. } => secrets.push(password.as_str()),
+        }
+        secrets.extend(
+            self.custom_headers
+                .iter()
+                .filter_map(|(_, value)| value.to_str().ok()),
+        );
+        crate::toolkits::mcp_error::McpErrorRedaction::new(secrets, "")
+    }
+
     pub(super) const fn cloud(&self) -> bool {
         self.cloud
     }

@@ -116,12 +116,13 @@ async fn plans_and_suites_are_created_from_python_attribute_json() {
             .expect("suite"),
         json!("Test suite 13 created successfully.")
     );
+    let error = plans
+        .create_test_plan(r#"{"name":"x","areaPath":"y"}"#)
+        .await
+        .expect_err("an unknown attribute is an error that carries its text");
     assert_eq!(
-        plans
-            .create_test_plan(r#"{"name":"x","areaPath":"y"}"#)
-            .await
-            .expect("an unknown attribute is model-visible"),
-        json!(
+        error.model_visible_message(),
+        Some(
             "Error creating test plan: TestPlanCreateParams.__init__() got an unexpected keyword argument 'areaPath'"
         )
     );
@@ -213,7 +214,7 @@ async fn a_rule_error_on_create_points_at_the_field_discovery_tool() {
             Some("TF401320: Rule Error for field SDLC. Error code: Required, InvalidEmpty."),
         )
     });
-    let result = plans(transport)
+    let error = plans(transport)
         .create_test_case(&NewTestCase {
             plan_id: 1,
             suite_id: 2,
@@ -224,8 +225,8 @@ async fn a_rule_error_on_create_points_at_the_field_discovery_tool() {
             additional_fields: None,
         })
         .await
-        .expect("model-visible");
-    let text = result.as_str().expect("text");
+        .expect_err("a provider rule is an error that carries its text");
+    let text = error.model_visible_message().expect("the provider's text");
     assert!(text.starts_with("Error creating work item: TF401320: Rule Error for field SDLC."));
     assert!(text.contains("get_all_test_case_fields_for_project()"));
 

@@ -82,6 +82,10 @@ The tool is a write tool for every method, so its approval rules apply to each c
 ## Common issues
 
 <Note>
+When a Jira tool fails, the agent gets an error that says why, not a text that starts with `Error`. The sentence is cut at 1000 characters, and credentials, tokens and request headers are replaced by `[redacted]` before the agent sees it.
+</Note>
+
+<Note>
 The Indexes tab only appears when the configured worker can run this type's `index_data` tool; if the worker can't, the tab is hidden and shows the worker's refusal message. `index_data` itself can't be run from the Test tools pane — use the Indexes tab.
 </Note>
 

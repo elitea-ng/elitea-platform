@@ -11,6 +11,7 @@ use crate::toolkits::families::ado::toolset::{
     build_toolset, invalid_arguments, optional_bool, optional_id, optional_str,
     optional_string_list, reject_unknown_keys, required_id, required_id_text, required_str, schema,
 };
+use crate::toolkits::mcp_error::McpErrorRedaction;
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::client::{AdoPlansClient, MAX_CREATE_TEST_CASES, NewTestCase};
@@ -331,6 +332,10 @@ impl AdoToolExecutor<AdoPlansToolKind> for AdoPlansClient {
         dispatch(self, kind, arguments)
             .await?
             .map_err(AdoClientError::into_adk)
+    }
+
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::new([self.credential()], "")
     }
 }
 

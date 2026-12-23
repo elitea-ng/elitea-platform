@@ -139,6 +139,10 @@ impl SqlApi for FixtureApi {
             .push(FixtureCall::List);
         self.response()
     }
+
+    fn redaction(&self) -> super::mcp_error::McpErrorRedaction {
+        super::mcp_error::McpErrorRedaction::new([PASSWORD], "db.example.test")
+    }
 }
 
 #[test]
@@ -548,6 +552,80 @@ async fn tool_admission_precedes_api_calls_and_preserves_exact_statement() {
             .is_err()
     );
     assert_eq!(api.calls().len(), 2, "invalid calls stop before the API");
+}
+
+/// A failed statement reaches the model as an error that keeps its category
+/// and its sentence: the rule a statement broke, or the database's own message
+/// for a statement it refused. The password and host are redacted and the text
+/// is bounded.
+#[tokio::test]
+async fn a_failed_statement_is_an_error_with_a_redacted_bounded_sentence() {
+    let api = Arc::new(FixtureApi::new([
+        Err(
+            SqlClientError::fixture(SqlClientErrorCode::InvalidInput, false).with_detail(&format!(
+                "column \"nme\" does not exist; login {PASSWORD} at db.example.test {}",
+                "x".repeat(5_000)
+            )),
+        ),
+        Err(SqlClientError::fixture(SqlClientErrorCode::Timeout, true)),
+    ]));
+    let api_trait: Arc<dyn SqlApi> = api.clone();
+    let toolset = test_build_with_api(
+        "database",
+        &[],
+        SqlDialect::Postgres,
+        &policy(&[]),
+        &api_trait,
+    )
+    .expect("SQL fixture toolset");
+    let readonly: Arc<dyn ReadonlyContext> = context();
+    let tools = toolset.tools(readonly).await.expect("SQL tools");
+
+    let error = tools[0]
+        .execute(context(), json!({"sql_query": "SELECT nme FROM users"}))
+        .await
+        .expect_err("a refused statement is an error");
+    assert_eq!(error.category, adk_core::ErrorCategory::InvalidInput);
+    assert!(
+        error.message.starts_with(
+            "the SQL statement is invalid or unsupported: column \"nme\" does not exist"
+        ),
+        "{}",
+        error.message
+    );
+    assert!(!error.message.contains(PASSWORD), "{}", error.message);
+    assert!(
+        !error.message.contains("db.example.test"),
+        "{}",
+        error.message
+    );
+    assert!(error.message.chars().count() <= 1_003);
+
+    // An infrastructure failure keeps its category and its retry hint.
+    let error = tools[0]
+        .execute(context(), json!({"sql_query": "SELECT 1"}))
+        .await
+        .expect_err("a timeout is an error");
+    assert_eq!(error.category, adk_core::ErrorCategory::Timeout);
+    assert_eq!(error.message, "the database operation timed out");
+
+    // A statement rule broken before any call says which rule.
+    let error = tools[0]
+        .execute(context(), json!({"sql_query": "SELECT 1; SELECT 2"}))
+        .await
+        .expect_err("two statements are refused");
+    assert_eq!(error.category, adk_core::ErrorCategory::InvalidInput);
+    assert!(
+        error.message.contains("more than one statement"),
+        "{}",
+        error.message
+    );
+    let error = tools[0]
+        .execute(context(), json!({"sql_query": "ROLLBACK"}))
+        .await
+        .expect_err("transaction control is refused");
+    assert!(error.message.contains("transaction"), "{}", error.message);
+    assert_eq!(api.calls().len(), 2, "rule failures stop before the API");
 }
 
 #[test]

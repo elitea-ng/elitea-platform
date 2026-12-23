@@ -15,6 +15,7 @@ use zeroize::Zeroizing;
 use super::config::{JiraApiVersion, JiraCredential, JiraToolkitConfig, MAX_SEARCH_RESULTS};
 use crate::egress::BuildForRun as _;
 use crate::toolkits::families::attachment_host::AttachmentHost;
+use crate::toolkits::mcp_error::McpErrorRedaction;
 
 mod attachments;
 
@@ -275,6 +276,12 @@ pub(in crate::toolkits) enum JiraOperation<'a> {
 #[async_trait]
 pub(in crate::toolkits) trait JiraApi: Send + Sync {
     async fn execute(&self, operation: JiraOperation<'_>) -> Result<Value, JiraClientError>;
+
+    /// The credential values an error sentence must never carry. A client
+    /// that holds none (a fixture) redacts by pattern only.
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::default()
+    }
 }
 
 pub(in crate::toolkits) struct JiraHttpResponse {
@@ -697,10 +704,9 @@ impl JiraClient {
             let document = match self.send(Method::GET, url, None, false).await? {
                 Reply::Accepted(document) => document,
                 Reply::Refused(message) => {
-                    return text(
-                        format!("Failed to fetch issues from Jira: Jira API error: {message}"),
-                        false,
-                    );
+                    return failed(format!(
+                        "Failed to fetch issues from Jira: Jira API error: {message}"
+                    ));
                 }
             };
             let Some(page) = document
@@ -852,19 +858,18 @@ impl JiraClient {
         const PREFIX: &str = "Error creating Jira issue";
         let params = match parse_object(issue_json) {
             Ok(params) => params,
-            Err(message) => return text(format!("{PREFIX}: {message}"), false),
+            Err(message) => return failed(format!("{PREFIX}: {message}")),
         };
         let Some(fields) = params.get("fields").filter(|value| !value.is_null()) else {
-            return text(CREATE_FIELDS_HINT.to_owned(), false);
+            return failed(CREATE_FIELDS_HINT.to_owned());
         };
         let Some(fields) = fields.as_object() else {
-            return text(format!("{PREFIX}: 'fields' must be a JSON object"), false);
+            return failed(format!("{PREFIX}: 'fields' must be a JSON object"));
         };
         if fields.get("project").is_none_or(Value::is_null) {
-            return text(
+            return failed(
                 "Jira project key is required to create an issue. Ask user to provide it."
                     .to_owned(),
-                false,
             );
         }
         let mut fields = fields.clone();
@@ -881,7 +886,7 @@ impl JiraClient {
         body.insert("fields".into(), Value::Object(fields));
         if let Some(update) = params.get("update").filter(|value| !value.is_null()) {
             if !update.is_object() {
-                return text(format!("{PREFIX}: 'update' must be a JSON object"), false);
+                return failed(format!("{PREFIX}: 'update' must be a JSON object"));
             }
             body.insert("update".into(), update.clone());
         }
@@ -892,7 +897,7 @@ impl JiraClient {
             .await?
         {
             Reply::Accepted(issue) => issue,
-            Reply::Refused(message) => return text(format!("{PREFIX}: {message}"), false),
+            Reply::Refused(message) => return failed(format!("{PREFIX}: {message}")),
         };
         let key = issue
             .get("key")
@@ -912,25 +917,24 @@ impl JiraClient {
         const PREFIX: &str = "Error updating Jira issue";
         let params = match parse_object(issue_json) {
             Ok(params) => params,
-            Err(message) => return text(format!("{PREFIX}: {message}"), false),
+            Err(message) => return failed(format!("{PREFIX}: {message}")),
         };
         let Some(key) = params.get("key").filter(|value| !value.is_null()) else {
-            return text(
+            return failed(
                 "Jira issue key is required to update an issue. Ask user to provide it.".to_owned(),
-                false,
             );
         };
         let Some(key) = key.as_str() else {
-            return text(format!("{PREFIX}: 'key' must be a string"), false);
+            return failed(format!("{PREFIX}: 'key' must be a string"));
         };
         let fields = params.get("fields").filter(|value| !value.is_null());
         let update = params.get("update").filter(|value| !value.is_null());
         if fields.is_none() && update.is_none() {
-            return text(UPDATE_FIELDS_HINT.to_owned(), false);
+            return failed(UPDATE_FIELDS_HINT.to_owned());
         }
         let mut output = match self.put_issue(key, fields, update).await? {
             Ok(output) => output,
-            Err(message) => return text(format!("{PREFIX}: {message}"), false),
+            Err(message) => return failed(format!("{PREFIX}: {message}")),
         };
         self.append_default_labels(key, &mut output).await;
         text(output, true)
@@ -980,10 +984,7 @@ impl JiraClient {
         remove_labels: Option<&[&str]>,
     ) -> Result<Value, JiraClientError> {
         if add_labels.is_none() && remove_labels.is_none() {
-            return text(
-                "You must provide at least 1 label to be added or removed".to_owned(),
-                false,
-            );
+            return failed("You must provide at least 1 label to be added or removed".to_owned());
         }
         let update = labels_update(
             add_labels.unwrap_or_default(),
@@ -991,7 +992,7 @@ impl JiraClient {
         );
         match self.put_issue(issue_key, None, Some(&update)).await? {
             Ok(output) => text(output, true),
-            Err(message) => text(format!("Error updating Jira issue: {message}"), false),
+            Err(message) => failed(format!("Error updating Jira issue: {message}")),
         }
     }
 
@@ -1024,10 +1025,9 @@ impl JiraClient {
         let document = match self.send(Method::GET, url, None, false).await? {
             Reply::Accepted(document) => document,
             Reply::Refused(message) => {
-                return text(
-                    format!("Error during the attempt to extract available comments: {message}"),
-                    false,
-                );
+                return failed(format!(
+                    "Error during the attempt to extract available comments: {message}"
+                ));
             }
         };
         let comments = document
@@ -1071,10 +1071,7 @@ impl JiraClient {
         {
             Reply::Accepted(response) => response,
             Reply::Refused(message) => {
-                return text(
-                    format!("Error adding comment to Jira issue: {message}"),
-                    false,
-                );
+                return failed(format!("Error adding comment to Jira issue: {message}"));
             }
         };
         let comment_id = response.get("id").map_or_else(
@@ -1103,7 +1100,7 @@ impl JiraClient {
             for _ in 0..MAX_PROJECT_PAGES {
                 let document = match self.send(Method::GET, url, None, false).await? {
                     Reply::Accepted(document) => document,
-                    Reply::Refused(message) => return text(format!("{PREFIX}: {message}"), false),
+                    Reply::Refused(message) => return failed(format!("{PREFIX}: {message}")),
                 };
                 let values = document
                     .get("values")
@@ -1130,7 +1127,7 @@ impl JiraClient {
             match self.send(Method::GET, url, None, false).await? {
                 Reply::Accepted(Value::Array(values)) => projects = values,
                 Reply::Accepted(_) => return Err(invalid_response()),
-                Reply::Refused(message) => return text(format!("{PREFIX}: {message}"), false),
+                Reply::Refused(message) => return failed(format!("{PREFIX}: {message}")),
             }
         }
         let parsed = projects
@@ -1166,12 +1163,12 @@ impl JiraClient {
         validate_identifier(issue_key)?;
         let params = match parse_object(mandatory_fields_json) {
             Ok(params) => params,
-            Err(message) => return text(format!("{PREFIX}: {message}"), false),
+            Err(message) => return failed(format!("{PREFIX}: {message}")),
         };
         let url = self.api_url(self.version(), &["issue", issue_key, "transitions"])?;
         let document = match self.send(Method::GET, url, None, false).await? {
             Reply::Accepted(document) => document,
-            Reply::Refused(message) => return text(format!("{PREFIX}: {message}"), false),
+            Reply::Refused(message) => return failed(format!("{PREFIX}: {message}")),
         };
         let transitions = document
             .get("transitions")
@@ -1202,19 +1199,16 @@ impl JiraClient {
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
-            return text(
-                format!(
-                    "{PREFIX}: no transition to status '{status_name}' is available for {issue_key}; available target statuses: {available}"
-                ),
-                false,
-            );
+            return failed(format!(
+                "{PREFIX}: no transition to status '{status_name}' is available for {issue_key}; available target statuses: {available}"
+            ));
         };
         let mut body = Map::new();
         body.insert("transition".into(), json!({ "id": transition_id }));
         for name in ["fields", "update"] {
             if let Some(value) = params.get(name).filter(|value| !value.is_null()) {
                 if !value.is_object() {
-                    return text(format!("{PREFIX}: '{name}' must be a JSON object"), false);
+                    return failed(format!("{PREFIX}: '{name}' must be a JSON object"));
                 }
                 body.insert(name.into(), value.clone());
             }
@@ -1224,7 +1218,7 @@ impl JiraClient {
             .send(Method::POST, url, Some(&Value::Object(body)), true)
             .await?
         {
-            return text(format!("{PREFIX}: {message}"), false);
+            return failed(format!("{PREFIX}: {message}"));
         }
         let mut output = format!(
             "Done. Status for issue {issue_key} was updated successfully. You can view it at {}.",
@@ -1244,7 +1238,7 @@ impl JiraClient {
         url.query_pairs_mut().append_pair("fields", field_name);
         let issue = match self.send(Method::GET, url, None, false).await? {
             Reply::Accepted(issue) => issue,
-            Reply::Refused(message) => return text(format!("Jira API error: {message}"), false),
+            Reply::Refused(message) => return failed(format!("Jira API error: {message}")),
         };
         if let Some(value) = issue
             .get("fields")
@@ -1263,7 +1257,7 @@ impl JiraClient {
         url.query_pairs_mut().append_pair("fields", "*all");
         let issue = match self.send(Method::GET, url, None, false).await? {
             Reply::Accepted(issue) => issue,
-            Reply::Refused(message) => return text(format!("Jira API error: {message}"), false),
+            Reply::Refused(message) => return failed(format!("Jira API error: {message}")),
         };
         let existing = issue
             .get("fields")
@@ -1277,9 +1271,9 @@ impl JiraClient {
                     .join(", ")
             })
             .unwrap_or_default();
-        text(
+        failed_as(
+            ErrorCategory::NotFound,
             format!("Unable to find field '{field_name}'. All available fields are '{existing}'"),
-            false,
         )
     }
 
@@ -1288,7 +1282,7 @@ impl JiraClient {
         let url = self.api_url(self.version(), &["issue", issue_key, "remotelink"])?;
         let links = match self.send(Method::GET, url, None, false).await? {
             Reply::Accepted(links) => links,
-            Reply::Refused(message) => return text(format!("Jira API error: {message}"), false),
+            Reply::Refused(message) => return failed(format!("Jira API error: {message}")),
         };
         text(
             format!(
@@ -1323,7 +1317,7 @@ impl JiraClient {
         if let Reply::Refused(message) =
             self.send(Method::POST, url, Some(&link_data), true).await?
         {
-            return text(format!("Jira API error: {message}"), false);
+            return failed(format!("Jira API error: {message}"));
         }
         text(
             format!("Link created using following data: {}.", render(&link_data)),
@@ -1347,28 +1341,22 @@ impl JiraClient {
             "PATCH" => (Method::PATCH, true),
             "DELETE" => (Method::DELETE, true),
             _ => {
-                return text(
-                    format!(
-                        "JIRA tool exception. Unsupported HTTP method '{method}'; use GET, POST, PUT, PATCH or DELETE."
-                    ),
-                    false,
-                );
+                return failed(format!(
+                    "JIRA tool exception. Unsupported HTTP method '{method}'; use GET, POST, PUT, PATCH or DELETE."
+                ));
             }
         };
         let Some(mut url) = self.relative_url(relative_url) else {
-            return text(
+            return failed(
                 "JIRA tool exception. relative_url must be a path on this Jira instance that starts with '/', for example '/rest/api/2/issue/PROJ-1', without a query string, fragment or '..' segment."
-                    .to_owned(),
-                false,
-            );
+                    .to_owned());
         };
         let payload = match parse_payload_params(params) {
             Ok(payload) => payload,
             Err(message) => {
-                return text(
-                    format!("JIRA tool exception. Passed params are not valid JSON. {message}"),
-                    false,
-                );
+                return failed(format!(
+                    "JIRA tool exception. Passed params are not valid JSON. {message}"
+                ));
             }
         };
         // A write sends any JSON value as its body: some endpoints take an
@@ -1378,12 +1366,9 @@ impl JiraClient {
             (Some(payload), Map::new())
         } else {
             let Value::Object(query) = payload else {
-                return text(
-                    format!(
-                        "JIRA tool exception. For {method_name}, params must be a JSON object of query parameters, for example {{\"maxResults\": 5}}."
-                    ),
-                    false,
-                );
+                return failed(format!(
+                    "JIRA tool exception. For {method_name}, params must be a JSON object of query parameters, for example {{\"maxResults\": 5}}."
+                ));
             };
             append_query(&mut url, &query);
             (None, query)
@@ -1402,10 +1387,7 @@ impl JiraClient {
                 });
             }
             status if status.is_client_error() => {
-                return text(
-                    format!("Jira API error: {}", provider_message(&response)),
-                    false,
-                );
+                return failed(format!("Jira API error: {}", provider_message(&response)));
             }
             _ => {}
         }
@@ -1522,17 +1504,15 @@ impl JiraClient {
 
 #[async_trait]
 impl JiraApi for JiraClient {
-    /// The tool error layer replaces every `Err` message with a generic line,
-    /// so a failure that carries its own sentence (a refused artifact, an
-    /// upload whose follow-up step failed) is returned as the tool's text.
+    /// A failure stays an error, with its own sentence in `detail` (a Jira
+    /// refusal, a refused artifact, an upload whose follow-up step failed):
+    /// the tool turns it into a bounded, redacted model-visible error.
     async fn execute(&self, operation: JiraOperation<'_>) -> Result<Value, JiraClientError> {
-        match self.dispatch(operation).await {
-            Err(JiraClientError {
-                detail: Some(detail),
-                ..
-            }) => Ok(Value::String(detail.message)),
-            other => other,
-        }
+        self.dispatch(operation).await
+    }
+
+    fn redaction(&self) -> McpErrorRedaction {
+        self.config.redaction()
     }
 }
 
@@ -1540,7 +1520,12 @@ impl JiraClient {
     #[allow(clippy::too_many_lines)] // One arm per SDK tool.
     async fn dispatch(&self, operation: JiraOperation<'_>) -> Result<Value, JiraClientError> {
         if let Some(refusal) = self.ensure_authenticated().await? {
-            return text(refusal, false);
+            let category = if refusal.starts_with("Authentication failed") {
+                ErrorCategory::Unauthorized
+            } else {
+                ErrorCategory::InvalidInput
+            };
+            return failed_as(category, refusal);
         }
         match operation {
             JiraOperation::SearchUsingJql { jql, limit } => self.search_using_jql(jql, limit).await,
@@ -1948,6 +1933,25 @@ fn validate_identifier(value: &str) -> Result<(), JiraClientError> {
 
 /// Results are text, as the SDK's are. A read over the bound is refused; an
 /// effect has already happened, so its confirmation is cut short instead.
+/// A failure the model can act on: the SDK's own sentence, raised as an error
+/// (never an `Ok` text that reads as success).
+fn failed(message: String) -> Result<Value, JiraClientError> {
+    failed_as(ErrorCategory::InvalidInput, message)
+}
+
+fn failed_as(category: ErrorCategory, message: String) -> Result<Value, JiraClientError> {
+    Err(JiraClientError::described(
+        if category == ErrorCategory::Unauthorized {
+            JiraClientErrorCode::Authentication
+        } else {
+            JiraClientErrorCode::InvalidInput
+        },
+        category,
+        "jira.request.refused",
+        message,
+    ))
+}
+
 fn text(value: String, effect: bool) -> Result<Value, JiraClientError> {
     if value.len() <= MAX_OUTPUT_BYTES {
         return Ok(Value::String(value));
