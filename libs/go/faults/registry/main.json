@@ -1538,6 +1538,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "monitoring.run_too_soon",
+      "sentence": "This agent was run less than five minutes ago.",
+      "action": "Wait a few minutes, then run it again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "monitoring.run_in_progress",
       "sentence": "This agent already has a monitoring run in progress.",
       "action": "Wait for the run to finish, then start another.",

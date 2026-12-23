@@ -5405,7 +5405,7 @@
   "features.agentEvaluation.suites.excludedHelp": "Por ejemplo 12, 14. Un caso excluido aquí sigue en su conjunto de datos y en las demás ejecuciones.",
   "features.agentEvaluation.insights.scoringDiffers": "Las dos ejecuciones usaron pesos, objetivos o dimensiones distintos, así que no se comparan sus puntuaciones globales. La puntuación de cada dimensión sí.",
   "features.agentMonitoring.consent.adminOnly": "Solo un administrador del proyecto puede cambiar esto.",
-  "features.agentMonitoring.consent.help": "Al activarlo, los agentes que elija vigilar se puntúan a partir de sus chats reales. Los secretos, correos electrónicos, números de teléfono y de tarjeta se enmascaran antes de juzgar o guardar nada, y solo quien puede leer evidencias ve texto. Puede desactivarlo en cualquier momento: la siguiente evaluación no leerá nada.",
+  "features.agentMonitoring.consent.help": "Si se activa, los agentes que elija vigilar se puntúan a partir de sus chats reales. Los secretos, correos electrónicos, números de teléfono, números de tarjeta y números de cuenta bancaria se enmascaran antes de evaluar o guardar nada. Los nombres y las direcciones postales NO se enmascaran: el modelo evaluador puede verlos. Solo ve texto quien puede leer evidencias. Puede desactivarlo en cualquier momento: la siguiente evaluación no leerá nada.",
   "features.agentMonitoring.consent.label": "Evaluar agentes a partir del historial de chat",
   "features.agentMonitoring.consent.platformOff": "La supervisión del historial de chat está desactivada en esta plataforma, por lo que no se puede activar.",
   "features.agentMonitoring.consent.section": "Supervisión de agentes",
@@ -5445,7 +5445,11 @@
   "pages.settings.monitoring.title": "Supervisión",
   "features.agentMonitoring.error.runInProgress": "Este agente ya tiene una ejecución en curso.",
   "features.agentMonitoring.row.runNow": "Ejecutar ahora la supervisión de {{name}}",
-  "features.agentMonitoring.run.notEvaluated": "No se evaluó nada para {{name}}: {{reason}}",
   "features.agentMonitoring.run.started": "Se aceptó la ejecución de {{name}}. La fila muestra cómo termina.",
-  "features.agentMonitoring.live.note": "Una comprobación Live hace al agente unas preguntas como una sola llamada al modelo desde sus instrucciones, sin sus herramientas. Aprobar no demuestra que sus herramientas, toolkits o fuentes de conocimiento funcionen."
+  "features.agentMonitoring.live.note": "Una comprobación Live hace al agente unas preguntas como una sola llamada al modelo desde sus instrucciones, sin sus herramientas. Aprobar no demuestra que sus herramientas, toolkits o fuentes de conocimiento funcionen.",
+  "features.agentMonitoring.error.runTooSoon": "Este agente se ejecutó hace menos de cinco minutos. Inténtelo de nuevo dentro de unos minutos.",
+  "features.agentMonitoring.runDialog.body": "La comprobación de {{name}} usa el presupuesto de modelos de este proyecto: cada respuesta que puntúa es una llamada a un modelo que se cobra al proyecto. El agente puede volver a ejecutarse pasados cinco minutos.",
+  "features.agentMonitoring.runDialog.cancel": "Cancelar",
+  "features.agentMonitoring.runDialog.confirm": "Ejecutar ahora",
+  "features.agentMonitoring.runDialog.title": "¿Ejecutar ahora la supervisión?"
 }

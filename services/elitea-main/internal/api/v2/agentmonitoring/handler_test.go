@@ -45,6 +45,7 @@ type fakeStore struct {
 	notes    []string
 	sinces   []time.Time
 	viewers  []int64
+	refusal  error
 	err      error
 }
 

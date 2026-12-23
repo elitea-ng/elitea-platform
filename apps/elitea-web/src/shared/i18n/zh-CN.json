@@ -5405,7 +5405,7 @@
   "features.agentEvaluation.suites.excludedHelp": "例如 12, 14。在此排除的用例仍留在其数据集和其他所有运行中。",
   "features.agentEvaluation.insights.scoringDiffers": "两次运行使用了不同的权重、目标或维度，因此不比较它们的总分。每个维度的分数仍会比较。",
   "features.agentMonitoring.consent.adminOnly": "只有项目管理员可以更改此项。",
-  "features.agentMonitoring.consent.help": "开启后，您选择监控的智能体将根据其真实聊天进行评分。在任何内容被评判或保存之前，密钥、电子邮件地址、电话号码和银行卡号都会被屏蔽，只有有权读取证据的人才能看到文本。可随时关闭：下一次评估不会读取任何内容。",
+  "features.agentMonitoring.consent.help": "开启后，您选择关注的智能体会根据其真实聊天来评分。密钥、电子邮件地址、电话号码、银行卡号和银行账号在评估或保存之前会被屏蔽。姓名和邮寄地址不会被屏蔽：评审模型可以看到它们。只有有权阅读证据的人才能看到文本。可随时关闭：下一次评估不会读取任何内容。",
   "features.agentMonitoring.consent.label": "根据聊天历史评估智能体",
   "features.agentMonitoring.consent.platformOff": "此平台已关闭聊天历史监控，因此无法开启。",
   "features.agentMonitoring.consent.section": "智能体监控",
@@ -5445,7 +5445,11 @@
   "pages.settings.monitoring.title": "监控",
   "features.agentMonitoring.error.runInProgress": "此智能体已有一次运行正在进行。",
   "features.agentMonitoring.row.runNow": "立即运行 {{name}} 的监控",
-  "features.agentMonitoring.run.notEvaluated": "未对 {{name}} 做任何评估：{{reason}}",
   "features.agentMonitoring.run.started": "已接受 {{name}} 的运行。该行会显示其结果。",
-  "features.agentMonitoring.live.note": "Live 检查仅根据智能体的指令，以一次模型调用的方式向其提出几个问题，不使用它的工具。通过并不表示它的工具、工具包或知识源可用。"
+  "features.agentMonitoring.live.note": "Live 检查仅根据智能体的指令，以一次模型调用的方式向其提出几个问题，不使用它的工具。通过并不表示它的工具、工具包或知识源可用。",
+  "features.agentMonitoring.error.runTooSoon": "该智能体在不到五分钟前运行过。请几分钟后再试。",
+  "features.agentMonitoring.runDialog.body": "对 {{name}} 的检查会使用此项目的模型预算：每个被评分的回答都是一次计入项目的模型调用。五分钟后才能再次运行该智能体。",
+  "features.agentMonitoring.runDialog.cancel": "取消",
+  "features.agentMonitoring.runDialog.confirm": "立即运行",
+  "features.agentMonitoring.runDialog.title": "立即运行监控？"
 }

@@ -5405,7 +5405,7 @@
   "features.agentEvaluation.suites.excludedHelp": "Na przykład 12, 14. Przypadek pominięty tutaj pozostaje w swoim zbiorze danych i w każdym innym przebiegu.",
   "features.agentEvaluation.insights.scoringDiffers": "Oba przebiegi użyły różnych wag, celów lub wymiarów, więc ich wyniki ogólne nie są porównywane. Wynik każdego wymiaru jest.",
   "features.agentMonitoring.consent.adminOnly": "Tylko administrator projektu może to zmienić.",
-  "features.agentMonitoring.consent.help": "Po włączeniu agenci, których wybierzesz do obserwacji, są oceniani na podstawie rzeczywistych czatów. Sekrety, adresy e-mail, numery telefonów i numery kart są maskowane, zanim cokolwiek zostanie ocenione lub zapisane, a tekst widzi tylko osoba uprawniona do odczytu dowodów. Można to wyłączyć w dowolnej chwili: następna ocena niczego nie odczyta.",
+  "features.agentMonitoring.consent.help": "Gdy opcja jest włączona, agenci, których wybierzesz do obserwowania, są oceniani na podstawie prawdziwych czatów. Sekrety, adresy e-mail, numery telefonów, numery kart i numery rachunków bankowych są maskowane, zanim cokolwiek zostanie ocenione lub zapisane. Imiona i nazwiska oraz adresy pocztowe NIE są maskowane: model oceniający może je zobaczyć. Tekst widzi tylko osoba uprawniona do czytania dowodów. Możesz ją wyłączyć w dowolnej chwili: następna ocena nic nie odczyta.",
   "features.agentMonitoring.consent.label": "Oceniaj agentów na podstawie historii czatów",
   "features.agentMonitoring.consent.platformOff": "Monitorowanie historii czatów jest wyłączone na tej platformie, więc nie można go włączyć.",
   "features.agentMonitoring.consent.section": "Monitorowanie agentów",
@@ -5445,7 +5445,11 @@
   "pages.settings.monitoring.title": "Monitorowanie",
   "features.agentMonitoring.error.runInProgress": "Ten agent ma już uruchomione sprawdzenie.",
   "features.agentMonitoring.row.runNow": "Uruchom teraz monitorowanie agenta {{name}}",
-  "features.agentMonitoring.run.notEvaluated": "Dla agenta {{name}} nic nie oceniono: {{reason}}",
   "features.agentMonitoring.run.started": "Uruchomienie dla {{name}} zostało przyjęte. Wiersz pokazuje, jak się zakończy.",
-  "features.agentMonitoring.live.note": "Kontrola Live zadaje agentowi kilka pytań jako jedno wywołanie modelu na podstawie jego instrukcji, bez jego narzędzi. Zaliczenie nie dowodzi, że jego narzędzia, toolkity lub źródła wiedzy działają."
+  "features.agentMonitoring.live.note": "Kontrola Live zadaje agentowi kilka pytań jako jedno wywołanie modelu na podstawie jego instrukcji, bez jego narzędzi. Zaliczenie nie dowodzi, że jego narzędzia, toolkity lub źródła wiedzy działają.",
+  "features.agentMonitoring.error.runTooSoon": "Ten agent był uruchomiony mniej niż pięć minut temu. Spróbuj ponownie za kilka minut.",
+  "features.agentMonitoring.runDialog.body": "Sprawdzenie agenta {{name}} zużywa budżet modeli tego projektu: każda oceniana odpowiedź to wywołanie modelu, którym obciążany jest projekt. Agenta można uruchomić ponownie po pięciu minutach.",
+  "features.agentMonitoring.runDialog.cancel": "Anuluj",
+  "features.agentMonitoring.runDialog.confirm": "Uruchom teraz",
+  "features.agentMonitoring.runDialog.title": "Uruchomić teraz monitorowanie?"
 }

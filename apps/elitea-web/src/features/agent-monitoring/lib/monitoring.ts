@@ -3,7 +3,7 @@
  * closed lists has its own sentence; a code this build does not know is shown
  * as the generic one, never as the raw code.
  */
-import type { MonitoringAgent, MonitoringRunStarted } from '@/shared/api/generated/model';
+import type { MonitoringAgent } from '@/shared/api/generated/model';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { t } from '@/shared/i18n';
 
@@ -59,25 +59,25 @@ export function reasonLabel(reason: string | undefined): string {
   }
 }
 
+/** The sentence of each refusal code the monitoring routes answer with. */
+const REFUSALS: Readonly<Record<string, () => string>> = {
+  'monitoring.cap_reached': () => t('features.agentMonitoring.error.capReached', 'The project already watches the most agents it can.'),
+  'monitoring.disabled_by_platform': () => t('features.agentMonitoring.error.disabledByPlatform', 'Monitoring of chat history is off on this platform.'),
+  'monitoring.run_in_progress': () => t('features.agentMonitoring.error.runInProgress', 'This agent already has a run in progress.'),
+  'monitoring.run_too_soon': () =>
+    t('features.agentMonitoring.error.runTooSoon', 'This agent was run less than five minutes ago. Try again in a few minutes.'),
+  'monitoring.consent_missing': () => reasonLabel('consent_missing'),
+  'monitoring.platform_disabled': () => reasonLabel('platform_disabled'),
+  'monitoring.session_required': () => t('features.agentMonitoring.error.sessionRequired', 'Sign in to the web app to change this.'),
+};
+
 /** The server's answer to a refused or failed write, as a sentence. */
 export function monitoringError(error: unknown): string {
   if (error instanceof EliteaApiError && error.failure.kind === 'http') {
     const body = error.failure.body;
     const code = typeof body === 'object' && body !== null ? (body as Record<string, unknown>)['code'] : undefined;
-    if (code === 'monitoring.cap_reached') {
-      return t('features.agentMonitoring.error.capReached', 'The project already watches the most agents it can.');
-    }
-    if (code === 'monitoring.disabled_by_platform') {
-      return t('features.agentMonitoring.error.disabledByPlatform', 'Monitoring of chat history is off on this platform.');
-    }
-    if (code === 'monitoring.run_in_progress') {
-      return t('features.agentMonitoring.error.runInProgress', 'This agent already has a run in progress.');
-    }
-    if (code === 'monitoring.consent_missing') return reasonLabel('consent_missing');
-    if (code === 'monitoring.platform_disabled') return reasonLabel('platform_disabled');
-    if (code === 'monitoring.session_required') {
-      return t('features.agentMonitoring.error.sessionRequired', 'Sign in to the web app to change this.');
-    }
+    const sentence = typeof code === 'string' ? REFUSALS[code] : undefined;
+    if (sentence !== undefined) return sentence();
     if (error.failure.status === 403) {
       return t('features.agentMonitoring.error.forbidden', 'You do not have permission to change this.');
     }
@@ -85,13 +85,7 @@ export function monitoringError(error: unknown): string {
   return t('features.agentMonitoring.error.generic', 'That did not go through.');
 }
 
-/** What a started run says: it began, or why nothing was judged. */
-export function runStartedMessage(name: string, result: MonitoringRunStarted): string {
-  if (result.not_evaluated !== undefined && result.not_evaluated !== '') {
-    return t('features.agentMonitoring.run.notEvaluated', 'Nothing was judged for {{name}}: {{reason}}', {
-      name,
-      reason: reasonLabel(result.not_evaluated),
-    });
-  }
+/** What an accepted run says: the row follows it. */
+export function runStartedMessage(name: string): string {
   return t('features.agentMonitoring.run.started', 'The run for {{name}} was accepted. The row shows how it ends.', { name });
 }

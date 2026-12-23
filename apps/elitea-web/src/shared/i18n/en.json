@@ -10426,7 +10426,7 @@
   "features.agentEvaluation.suites.tooManyCases": "A suite leaves out at most {{max}} cases.",
   "features.agentEvaluation.suites.weightLabel": "Weight",
   "features.agentMonitoring.consent.adminOnly": "Only a project admin can change this.",
-  "features.agentMonitoring.consent.help": "When on, the agents you choose to watch are scored from their real chats. Secrets, email addresses, phone numbers and card numbers are masked before anything is judged or kept, and only a person who may read evidence sees any text. Turn it off at any time: the next evaluation reads nothing.",
+  "features.agentMonitoring.consent.help": "When on, the agents you choose to watch are scored from their real chats. Secrets, email addresses, phone numbers, card numbers and bank account numbers are masked before anything is judged or kept. Names and postal addresses are NOT masked: the judge model can see them. Only a person who may read evidence sees any text. Turn it off at any time: the next evaluation reads nothing.",
   "features.agentMonitoring.consent.label": "Evaluate agents from chat history",
   "features.agentMonitoring.consent.platformOff": "Monitoring of chat history is off on this platform, so it cannot be turned on.",
   "features.agentMonitoring.consent.section": "Agent monitoring",
@@ -10466,7 +10466,11 @@
   "pages.settings.monitoring.title": "Monitoring",
   "features.agentMonitoring.error.runInProgress": "This agent already has a run in progress.",
   "features.agentMonitoring.row.runNow": "Run monitoring for {{name}} now",
-  "features.agentMonitoring.run.notEvaluated": "Nothing was judged for {{name}}: {{reason}}",
   "features.agentMonitoring.run.started": "The run for {{name}} was accepted. The row shows how it ends.",
-  "features.agentMonitoring.live.note": "A Live check asks the agent a few questions as one model call from its instructions, without its tools. A pass does not show that its tools, toolkits or knowledge sources work."
+  "features.agentMonitoring.live.note": "A Live check asks the agent a few questions as one model call from its instructions, without its tools. A pass does not show that its tools, toolkits or knowledge sources work.",
+  "features.agentMonitoring.error.runTooSoon": "This agent was run less than five minutes ago. Try again in a few minutes.",
+  "features.agentMonitoring.runDialog.body": "The check for {{name}} uses this project's model budget: every answer it scores is a model call charged to the project. The agent can be run again after five minutes.",
+  "features.agentMonitoring.runDialog.cancel": "Cancel",
+  "features.agentMonitoring.runDialog.confirm": "Run now",
+  "features.agentMonitoring.runDialog.title": "Run monitoring now?"
 }

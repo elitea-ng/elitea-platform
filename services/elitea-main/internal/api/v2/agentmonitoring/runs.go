@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -13,17 +14,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 )
 
-// RunStarted is the answer of Run now. NotEvaluated is a code of the closed
-// list when nothing was judged; a run id is set when a run was made or a Live
-// run was started.
+// RunStarted is the answer of Run now: the run was accepted and goes on in the
+// background. The page follows it in the list (status, last run, reason).
 type RunStarted struct {
-	RunID          int64  `json:"run_id"`
-	Status         string `json:"status"`
-	Outcome        string `json:"outcome,omitempty"`
-	NotEvaluated   string `json:"not_evaluated,omitempty"`
-	Fallback       string `json:"fallback,omitempty"`
-	FallbackReason string `json:"fallback_reason,omitempty"`
-	JudgedTurns    int    `json:"judged_turns"`
+	Status string `json:"status"`
 }
 
 // TurnFigure is one judged turn without a word of the chat.
@@ -128,31 +122,36 @@ func (h *Handler) RunNow(w http.ResponseWriter, r *http.Request) {
 	// The run goes on when the browser or a proxy gives up waiting: a run that
 	// lost its request would be cut off half way, and pressing the button again
 	// would pay for the same turns twice. The runner bounds it (RunTimeout).
-	result, err := h.starter.RunNow(context.WithoutCancel(r.Context()), agentmonitoring.Target{
-		ProjectID: projectID, ApplicationID: got[0], Mode: watched.Mode, Actor: user,
+	// The refusals that can be told at once are told before the run is
+	// accepted; the database applies the same guard again under the project
+	// lock when the run is recorded, so two servers make one run.
+	if err := h.store.RunNowRefusal(r.Context(), projectID, got[0]); err != nil {
+		h.refuseRun(r.Context(), w, err)
+		return
+	}
+	target := agentmonitoring.Target{ProjectID: projectID, ApplicationID: got[0], Mode: watched.Mode, Actor: user}
+	starter := h.starter
+	// The run outlives this request: a closed connection must not end it.
+	ctx := context.WithoutCancel(r.Context())
+	h.spawn(func() {
+		if _, err := starter.RunNow(ctx, target); err != nil &&
+			!errors.Is(err, agentmonitoring.ErrRunInProgress) && !errors.Is(err, agentmonitoring.ErrRunTooSoon) &&
+			!errors.Is(err, agentmonitoring.ErrDailyCap) {
+			slog.ErrorContext(ctx, "agent monitoring: run now", "project_id", projectID, "application_id", target.ApplicationID, "error", err)
+		}
 	})
+	writeJSON(w, http.StatusAccepted, RunStarted{Status: "accepted"})
+}
+
+func (h *Handler) refuseRun(ctx context.Context, w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, agentmonitoring.ErrRunInProgress):
 		writeCode(w, http.StatusConflict, faults.MonitoringRunInProgress)
-		return
-	case errors.Is(err, agentmonitoring.ErrDailyCap):
-		writeJSON(w, http.StatusOK, RunStarted{Status: "not_evaluated", NotEvaluated: agentmonitoring.ReasonDailyCap})
-		return
-	case err != nil:
-		h.internal(r.Context(), w, err)
-		return
+	case errors.Is(err, agentmonitoring.ErrRunTooSoon):
+		writeCode(w, http.StatusTooManyRequests, faults.MonitoringRunTooSoon)
+	default:
+		h.internal(ctx, w, err)
 	}
-	out := RunStarted{
-		RunID: result.RunID, Status: result.Status, Outcome: result.Outcome, NotEvaluated: result.NotEvaluated,
-		Fallback: result.Fallback, FallbackReason: result.FallbackReason, JudgedTurns: result.Judged,
-	}
-	if out.Status == "" {
-		out.Status = "not_evaluated"
-		if result.Fallback == "live" {
-			out.Status = "running"
-		}
-	}
-	writeJSON(w, http.StatusAccepted, out)
 }
 
 // RunFigures serves GET of one run: figures and codes only.

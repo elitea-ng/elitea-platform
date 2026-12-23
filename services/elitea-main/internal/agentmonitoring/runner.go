@@ -28,6 +28,10 @@ const (
 const (
 	// ErrorConsentRevoked ends a running History run at its next batch (A1.2).
 	ErrorConsentRevoked = "consent_revoked"
+	// ErrorConsentCheckFailed ends a run whose consent could not be read
+	// between two batches (a database error): it stops, as it would for a
+	// withdrawal, but the code says the reason was the read.
+	ErrorConsentCheckFailed = "consent_check_failed"
 	// ErrorBudgetExhausted ends a run when the gateway refuses the judge call
 	// for the project's budget.
 	ErrorBudgetExhausted = "budget_exhausted"
@@ -165,6 +169,9 @@ type StartedRun struct {
 var (
 	ErrDailyCap      = errors.New("agent monitoring: the project's daily judged turn cap is spent")
 	ErrRunInProgress = errors.New("agent monitoring: the agent already has a running run")
+	// ErrRunTooSoon refuses a Run now within MinRunNowInterval of the agent's
+	// last run of any mode, scheduled or not, history or Live.
+	ErrRunTooSoon = errors.New("agent monitoring: the agent was run less than five minutes ago")
 )
 
 // ErrorAuditFailed ends a run whose read event could not be written: nothing
@@ -375,7 +382,11 @@ func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID int64, tu
 		// A consent withdrawn since the last batch stops the run here; nothing
 		// of the next batch is judged.
 		if _, _, err := r.recheck(ctx, req.ProjectID); err != nil {
-			return end(RunCancelled, ErrorConsentRevoked)
+			var refusal *Refusal
+			if errors.As(err, &refusal) {
+				return end(RunCancelled, ErrorConsentRevoked)
+			}
+			return end(RunErrored, ErrorConsentCheckFailed)
 		}
 		// The actor too, before each batch: from here on nothing is charged.
 		if allowed, err := r.actor(ctx, req.ProjectID, req.Actor); err != nil || !allowed {
@@ -600,3 +611,8 @@ func mergeTurn(results []TurnResult) TurnResult {
 	merged.Status, merged.Reason, merged.Score = StatusOK, "", &mean
 	return merged
 }
+
+// MinRunNowInterval is the fewest time between a run of an agent and a Run now
+// of it. The database enforces it under the project lock, with its own clock, so
+// two servers agree.
+const MinRunNowInterval = 5 * time.Minute

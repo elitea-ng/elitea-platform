@@ -66,6 +66,8 @@ type Store interface {
 	AppendConsent(ctx context.Context, tenantProjectID int64, state string, decidedBy int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error)
 	RunDetail(ctx context.Context, tenantProjectID, applicationID, runID int64) (agentmonitoring.RunDetail, error)
 	TurnText(ctx context.Context, tenantProjectID, applicationID, runID, turnID, consentID int64) (agentmonitoring.TurnText, error)
+	// RunNowRefusal is nil, or ErrRunInProgress or ErrRunTooSoon.
+	RunNowRefusal(ctx context.Context, tenantProjectID, applicationID int64) error
 }
 
 // Starter starts one run for a person who pressed Run now (*agentmonitoring.Scheduler).
@@ -94,6 +96,8 @@ type Handler struct {
 	now     func() time.Time
 	starter Starter
 	viewed  Viewed
+	// spawn runs an accepted run in the background; tests run it inline.
+	spawn func(func())
 }
 
 // WithRuns sets what Run now and the turn read need. Without a starter Run now
@@ -106,7 +110,7 @@ func (h *Handler) WithRuns(starter Starter, viewed Viewed) *Handler {
 
 // New builds the handler. A nil store or gate answers 503 on every route.
 func New(store Store, gate Gate, holds Holds) *Handler {
-	return &Handler{store: store, gate: gate, holds: holds, now: time.Now}
+	return &Handler{store: store, gate: gate, holds: holds, now: time.Now, spawn: func(f func()) { go f() }}
 }
 
 // Mount registers the routes. gate wraps a route in the permission check.

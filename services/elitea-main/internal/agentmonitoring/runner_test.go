@@ -264,6 +264,28 @@ func TestWithdrawingTheConsentStopsARunningRunAtTheNextBatch(t *testing.T) {
 	}
 }
 
+// A database error while the consent is read between two batches stops the run
+// too, with a code that says the read failed: it is not a withdrawal and is not
+// reported as one.
+func TestAFailedConsentReadBetweenBatchesStopsTheRunWithItsOwnCode(t *testing.T) {
+	f := newRunnerFixture(t, 4*BatchSize)
+	f.store.onResults = func() {
+		if len(f.store.results) == BatchSize {
+			f.consents.err = errors.New("connection reset")
+		}
+	}
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != RunErrored || len(f.store.ends) != 1 || f.store.ends[0].ErrorCode != ErrorConsentCheckFailed {
+		t.Fatalf("result = %+v ends = %+v", result, f.store.ends)
+	}
+	if len(f.judge.prompts) != BatchSize {
+		t.Fatalf("the judge was called %d times after a failed consent read", len(f.judge.prompts))
+	}
+}
+
 func TestTheDailyCapStopsTheRunAndTrimsTheSample(t *testing.T) {
 	f := newRunnerFixture(t, 12)
 	f.settings.settings.Caps.MaxJudgedTurnsPerProjectPerDay = 50

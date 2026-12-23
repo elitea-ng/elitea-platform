@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
@@ -33,6 +34,11 @@ func TestTheJudgeChargesTheWatchedProjectAndNeverCallsWithoutOne(t *testing.T) {
 	got := completer.requests[0]
 	if got.ProjectID != "12" || got.UserID != "7" || got.Messages[0].Content != "score this" || got.Model != "" {
 		t.Fatalf("request = %+v", got)
+	}
+	// The gateway's request log keeps the attribution id and no content: the id
+	// is a constant that is a valid header value and never a piece of the prompt.
+	if got.AttributionID != "monitoring:judge" || !predictapi.ValidAttributionID(got.AttributionID) || strings.Contains(got.AttributionID, "score") {
+		t.Fatalf("attribution = %q", got.AttributionID)
 	}
 	if _, err := judge.Complete(t.Context(), "score this"); err == nil || len(completer.requests) != 1 {
 		t.Fatalf("a call without a billing target was made: err = %v calls = %d", err, len(completer.requests))

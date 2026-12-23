@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -321,7 +322,9 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	if err != nil || two.Status != agentmonitoring.RunRunning || rows != 1 || len(judge.prompts) != 4 {
 		t.Fatalf("second: %+v err = %v, %d runs, %d judge calls", two, err, rows, len(judge.prompts))
 	}
-	// A person's start is not held back by it.
+	// A person's start is not held back by it (the five minutes since the last
+	// run of the agent are a rule of their own, tested below).
+	f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '10 minutes'`)
 	manual, err := second.Run(t.Context(), monitoringRunRequest(agentmonitoring.TriggerOnDemand))
 	if err != nil || manual.Status != agentmonitoring.RunFinished {
 		t.Fatalf("manual: %+v err = %v", manual, err)
@@ -420,6 +423,7 @@ func TestALiveMonitoringRunIsStartedLinkedAndSettled(t *testing.T) {
 		t.Fatalf("a settled run is still pending: %+v", pending)
 	}
 	// The list reads it as the agent's newest scored run.
+	f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '10 minutes'`)
 	if _, err := runs.StartLive(t.Context(), agentmonitoring.NewLiveRun{ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "live", Trigger: "on_demand"}); err != nil {
 		t.Fatalf("a Live agent's own run: %v", err)
 	}
@@ -598,5 +602,102 @@ func TestLessRoomThanMinTurnsIsTheDailyCap(t *testing.T) {
 	}
 	if _, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "history", Trigger: "on_demand", Want: 48, DailyCap: 50, Day: day, Min: 3}); !errors.Is(err, agentmonitoring.ErrDailyCap) {
 		t.Fatalf("two turns of room with min 3: err = %v", err)
+	}
+}
+
+// A Run now within five minutes of any run of the agent is refused by the
+// database, whatever the mode of the earlier run (history, Live, a Hybrid
+// fallback), and two servers that press at the same moment make one run. A
+// scheduled run is not held back by it.
+func TestRunNowHasAMinimumIntervalThatTheDatabaseKeeps(t *testing.T) {
+	f := newMonitoringFixture(t)
+	f.legacyTables()
+	runs, err := NewMonitoringRunStore(f.pool, newWatchStore(t, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().UTC().Truncate(24 * time.Hour)
+	history := func(trigger string) error {
+		_, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{
+			ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "history", Trigger: trigger, Actor: 7, Want: 10, DailyCap: 500, Day: day,
+		})
+		return err
+	}
+	live := func(mode, trigger string) error {
+		_, err := runs.StartLive(t.Context(), agentmonitoring.NewLiveRun{ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: mode, Trigger: trigger, Actor: 7})
+		return err
+	}
+	finish := func() {
+		f.exec(`UPDATE p_1.monitoring_runs SET status = 'finished', finished_at = now() WHERE status = 'running'`)
+	}
+	refusal := func() error { return runs.watch.RunNowRefusal(t.Context(), 1, 3) }
+
+	if err := refusal(); err != nil {
+		t.Fatalf("an agent never run: %v", err)
+	}
+	// A scheduled history run, then a Run now straight after: too soon, in every mode.
+	if err := history("scheduled"); err != nil {
+		t.Fatal(err)
+	}
+	if err := refusal(); !errors.Is(err, agentmonitoring.ErrRunInProgress) {
+		t.Fatalf("a running run: %v", err)
+	}
+	finish()
+	for name, try := range map[string]func() error{
+		"history now": func() error { return history("on_demand") },
+		"live now":    func() error { return live("live", "on_demand") },
+		"hybrid now":  func() error { return live("hybrid", "on_demand") },
+	} {
+		if err := try(); !errors.Is(err, agentmonitoring.ErrRunTooSoon) {
+			t.Errorf("%s straight after a run: %v", name, err)
+		}
+	}
+	if err := refusal(); !errors.Is(err, agentmonitoring.ErrRunTooSoon) {
+		t.Fatalf("the pre-check after a run: %v", err)
+	}
+	// A scheduled run is not held back; a Live run counts for the next Run now.
+	if err := live("live", "scheduled"); err != nil {
+		t.Fatalf("a scheduled live run: %v", err)
+	}
+	finish()
+	f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '6 minutes'`)
+	if err := refusal(); err != nil {
+		t.Fatalf("six minutes on: %v", err)
+	}
+	// A Hybrid fallback run is a run: it holds the next Run now off.
+	if err := live("hybrid", "on_demand"); err != nil {
+		t.Fatalf("a run now six minutes on: %v", err)
+	}
+	finish()
+	if err := history("on_demand"); !errors.Is(err, agentmonitoring.ErrRunTooSoon) {
+		t.Fatalf("after a fallback run: %v", err)
+	}
+	// Two presses at the same moment, a long time after: one run.
+	f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '1 hour'`)
+	for round := range 15 {
+		f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '1 hour', status = 'finished'`)
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		made := 0
+		gate := make(chan struct{})
+		for range 4 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-gate
+				if err := history("on_demand"); err == nil {
+					mu.Lock()
+					made++
+					mu.Unlock()
+				} else if !errors.Is(err, agentmonitoring.ErrRunTooSoon) && !errors.Is(err, agentmonitoring.ErrRunInProgress) {
+					t.Error(err)
+				}
+			}()
+		}
+		close(gate)
+		wg.Wait()
+		if made != 1 {
+			t.Fatalf("round %d: %d runs were made by 4 presses", round, made)
+		}
 	}
 }

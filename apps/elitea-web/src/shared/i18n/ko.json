@@ -5405,7 +5405,7 @@
   "features.agentEvaluation.suites.excludedHelp": "예: 12, 14. 여기서 제외한 케이스는 데이터셋과 다른 모든 런에 그대로 남습니다.",
   "features.agentEvaluation.insights.scoringDiffers": "두 런은 가중치, 목표 또는 차원이 달라 전체 점수를 비교하지 않습니다. 각 차원의 점수는 비교합니다.",
   "features.agentMonitoring.consent.adminOnly": "프로젝트 관리자만 이 설정을 변경할 수 있습니다.",
-  "features.agentMonitoring.consent.help": "켜면 감시하도록 선택한 에이전트가 실제 채팅을 바탕으로 평가됩니다. 비밀 값, 이메일 주소, 전화번호, 카드 번호는 판정하거나 저장하기 전에 마스킹되며, 증거를 읽을 권한이 있는 사람만 텍스트를 볼 수 있습니다. 언제든 끌 수 있으며, 다음 평가에서는 아무것도 읽지 않습니다.",
+  "features.agentMonitoring.consent.help": "켜면 지켜보기로 선택한 에이전트가 실제 채팅으로 채점됩니다. 비밀 값, 이메일 주소, 전화번호, 카드 번호, 은행 계좌 번호는 평가하거나 저장하기 전에 가려집니다. 이름과 우편 주소는 가려지지 않으며, 평가 모델이 볼 수 있습니다. 증거를 읽을 수 있는 사람만 텍스트를 볼 수 있습니다. 언제든 끌 수 있으며, 다음 평가부터는 아무것도 읽지 않습니다.",
   "features.agentMonitoring.consent.label": "채팅 기록으로 에이전트 평가",
   "features.agentMonitoring.consent.platformOff": "이 플랫폼에서는 채팅 기록 모니터링이 꺼져 있어 켤 수 없습니다.",
   "features.agentMonitoring.consent.section": "에이전트 모니터링",
@@ -5445,7 +5445,11 @@
   "pages.settings.monitoring.title": "모니터링",
   "features.agentMonitoring.error.runInProgress": "이 에이전트는 이미 실행 중입니다.",
   "features.agentMonitoring.row.runNow": "{{name}} 모니터링을 지금 실행",
-  "features.agentMonitoring.run.notEvaluated": "{{name}}에 대해 평가된 항목이 없습니다: {{reason}}",
   "features.agentMonitoring.run.started": "{{name}}의 실행이 접수되었습니다. 행에 결과가 표시됩니다.",
-  "features.agentMonitoring.live.note": "Live 점검은 에이전트의 지침만으로 도구 없이 한 번의 모델 호출로 몇 가지 질문을 합니다. 통과했다고 해서 도구, 툴킷 또는 지식 소스가 작동한다는 뜻은 아닙니다."
+  "features.agentMonitoring.live.note": "Live 점검은 에이전트의 지침만으로 도구 없이 한 번의 모델 호출로 몇 가지 질문을 합니다. 통과했다고 해서 도구, 툴킷 또는 지식 소스가 작동한다는 뜻은 아닙니다.",
+  "features.agentMonitoring.error.runTooSoon": "이 에이전트는 5분 이내에 실행되었습니다. 몇 분 후에 다시 시도하세요.",
+  "features.agentMonitoring.runDialog.body": "{{name}} 검사는 이 프로젝트의 모델 예산을 사용합니다. 채점하는 각 답변은 프로젝트에 청구되는 모델 호출입니다. 에이전트는 5분 후에 다시 실행할 수 있습니다.",
+  "features.agentMonitoring.runDialog.cancel": "취소",
+  "features.agentMonitoring.runDialog.confirm": "지금 실행",
+  "features.agentMonitoring.runDialog.title": "지금 모니터링을 실행할까요?"
 }

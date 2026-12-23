@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/artifactbootstrap"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
@@ -516,5 +517,92 @@ func TestDeprovisionPurgesTheHiddenWorkspaceAndIndexBuckets(t *testing.T) {
 	}
 	if got := countRows(ctx, t, pool, ownedRowTables["elitea_storage.buckets"], projectID); got != 0 {
 		t.Errorf("%d bucket row(s) survive the delete", got)
+	}
+}
+
+// A project is deleted while a run is storing results and the project's admin
+// withdraws the consent. The three finish without a deadlock; the delete
+// succeeds; the project's schema, consent rows and watch rows are gone; and no
+// store after the delete keeps anything (the schema is not there to take it).
+func TestDeprovisionWhileARunStoresResultsAndTheConsentIsWithdrawn(t *testing.T) {
+	pool := newProvisioningPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	provisioner := newPurgingProvisioner(t, pool, newPurgeStore())
+	for round := range 4 {
+		created, err := provisioner.Provision(ctx, projectprovisioning.Request{
+			Name: fmt.Sprintf("Race %d", round), OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		})
+		if err != nil {
+			t.Fatalf("provision: %v", err)
+		}
+		projectID := created.ProjectID
+		schema := fmt.Sprintf("p_%d", projectID)
+		var run int64
+		if err := pool.QueryRow(ctx, `INSERT INTO `+schema+`.monitoring_runs (application_id, application_version_id, mode, status)
+VALUES (5, 9, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
+			t.Fatalf("seed the run: %v", err)
+		}
+		watch, err := repos.NewMonitoringWatch(pool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs := repos.NewMonitoringRuns(pool)
+
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		stop := make(chan struct{})
+		var deleteErr error
+		wg.Add(3)
+		go func() { // the run storing results until the project is gone
+			defer wg.Done()
+			<-start
+			for i := 0; ; i++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				score := 80.0
+				_ = runs.RecordResults(ctx, fmt.Sprint(projectID), run, []agentmonitoring.TurnResult{{
+					ConversationID: int64(i + 1), ConversationUUID: "00000000-0000-4000-8000-000000000001",
+					QuestionGroupUUID: "00000000-0000-4000-8000-000000000002", ResponseGroupUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
+					AnsweringVersionID: 9, Label: "User 1", Status: "ok", Score: &score, Rationale: "masked reading",
+				}})
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			_, _, _ = watch.AppendConsent(ctx, projectID, "revoked", 1, "", time.Time{})
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			_, deleteErr = provisioner.Deprovision(ctx, projectID)
+			close(stop)
+		}()
+		close(start)
+		done := make(chan struct{})
+		go func() { wg.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			t.Fatalf("round %d: deadlock between the store, the withdrawal and the project delete", round)
+		}
+		if deleteErr != nil {
+			t.Fatalf("round %d: deprovision: %v", round, deleteErr)
+		}
+		if countRows(ctx, t, pool, `SELECT count(*) FROM pg_namespace WHERE nspname = $1`, schema) != 0 {
+			t.Errorf("round %d: the schema of the deleted project is still there", round)
+		}
+		// A withdrawal that lost the race to the delete may leave its one row (a
+		// revoked row can only withhold consent); a watch row or a grant never stays.
+		if n := countRows(ctx, t, pool, `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1`, projectID); n != 0 {
+			t.Errorf("round %d: %d watch rows outlived the project", round, n)
+		}
+		if n := countRows(ctx, t, pool, `SELECT count(*) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1 AND state = 'granted'`, projectID); n != 0 {
+			t.Errorf("round %d: a grant outlived the project", round)
+		}
 	}
 }

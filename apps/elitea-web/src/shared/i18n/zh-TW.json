@@ -5405,7 +5405,7 @@
   "features.agentEvaluation.suites.excludedHelp": "例如 12, 14。在此排除的案例仍留在其資料集與其他所有執行中。",
   "features.agentEvaluation.insights.scoringDiffers": "兩次執行使用了不同的權重、目標或維度，因此不比較其總分。每個維度的分數仍會比較。",
   "features.agentMonitoring.consent.adminOnly": "只有專案管理員可以變更此項。",
-  "features.agentMonitoring.consent.help": "開啟後，您選擇監控的代理程式會依據其真實聊天進行評分。在任何內容被評判或儲存之前，金鑰、電子郵件地址、電話號碼和信用卡號都會被遮蔽，只有有權讀取證據的人才能看到文字。可隨時關閉：下一次評估不會讀取任何內容。",
+  "features.agentMonitoring.consent.help": "開啟後，您選擇關注的代理會依其真實聊天來評分。密鑰、電子郵件地址、電話號碼、卡號與銀行帳號在評估或儲存之前會被遮蔽。姓名與郵寄地址不會被遮蔽：評審模型可以看到它們。只有有權閱讀證據的人才看得到文字。可隨時關閉：下一次評估不會讀取任何內容。",
   "features.agentMonitoring.consent.label": "依據聊天記錄評估代理程式",
   "features.agentMonitoring.consent.platformOff": "此平台已關閉聊天記錄監控，因此無法開啟。",
   "features.agentMonitoring.consent.section": "代理程式監控",
@@ -5445,7 +5445,11 @@
   "pages.settings.monitoring.title": "監控",
   "features.agentMonitoring.error.runInProgress": "此代理已有一次執行正在進行。",
   "features.agentMonitoring.row.runNow": "立即執行 {{name}} 的監控",
-  "features.agentMonitoring.run.notEvaluated": "未對 {{name}} 進行任何評估：{{reason}}",
   "features.agentMonitoring.run.started": "已接受 {{name}} 的執行。該列會顯示其結果。",
-  "features.agentMonitoring.live.note": "Live 檢查僅根據代理的指示，以一次模型呼叫的方式向其提出幾個問題，不使用它的工具。通過並不代表它的工具、工具包或知識來源可用。"
+  "features.agentMonitoring.live.note": "Live 檢查僅根據代理的指示，以一次模型呼叫的方式向其提出幾個問題，不使用它的工具。通過並不代表它的工具、工具包或知識來源可用。",
+  "features.agentMonitoring.error.runTooSoon": "該代理在不到五分鐘前執行過。請幾分鐘後再試。",
+  "features.agentMonitoring.runDialog.body": "對 {{name}} 的檢查會使用此專案的模型預算：每個被評分的回答都是一次計入專案的模型呼叫。五分鐘後才能再次執行該代理。",
+  "features.agentMonitoring.runDialog.cancel": "取消",
+  "features.agentMonitoring.runDialog.confirm": "立即執行",
+  "features.agentMonitoring.runDialog.title": "立即執行監控？"
 }

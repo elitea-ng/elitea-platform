@@ -146,6 +146,11 @@ WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationI
 			return agentmonitoring.StartedRun{}, agentmonitoring.ErrRunInProgress
 		}
 	}
+	if run.Trigger == agentmonitoring.TriggerOnDemand {
+		if err := runNowGuard(ctx, tx, schema, run.ApplicationID); err != nil {
+			return agentmonitoring.StartedRun{}, err
+		}
+	}
 	var used int
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM %s.monitoring_runs WHERE created_at >= $1`, usedSQL, schema), run.Day).Scan(&used); err != nil {
 		return agentmonitoring.StartedRun{}, err
@@ -179,6 +184,29 @@ RETURNING id`, schema), run.ApplicationID, run.VersionID, run.Mode, run.Trigger,
 		return agentmonitoring.StartedRun{}, err
 	}
 	return agentmonitoring.StartedRun{ID: id, Reserved: reserved}, nil
+}
+
+// runNowGuard is the refusal of a Run now: a run still running is
+// ErrRunInProgress, a run of the agent in any mode that began less than
+// MinRunNowInterval ago is ErrRunTooSoon. It reads the database's clock, under
+// the caller's project lock when there is one, so two servers agree.
+func runNowGuard(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, schema string, applicationID int64) error {
+	var running, soon bool
+	if err := q.QueryRow(ctx, fmt.Sprintf(`SELECT
+  EXISTS (SELECT 1 FROM %[1]s.monitoring_runs WHERE application_id = $1 AND status = 'running'),
+  EXISTS (SELECT 1 FROM %[1]s.monitoring_runs WHERE application_id = $1 AND created_at > clock_timestamp() - make_interval(secs => $2))`, schema),
+		applicationID, agentmonitoring.MinRunNowInterval.Seconds()).Scan(&running, &soon); err != nil {
+		return err
+	}
+	switch {
+	case running:
+		return agentmonitoring.ErrRunInProgress
+	case soon:
+		return agentmonitoring.ErrRunTooSoon
+	}
+	return nil
 }
 
 // AddResults records the masked results of a batch.
@@ -254,6 +282,11 @@ WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationI
 		}
 		if newer {
 			return agentmonitoring.LiveRow{}, agentmonitoring.ErrRunInProgress
+		}
+	}
+	if run.Trigger == agentmonitoring.TriggerOnDemand {
+		if err := runNowGuard(ctx, tx, schema, run.ApplicationID); err != nil {
+			return agentmonitoring.LiveRow{}, err
 		}
 	}
 	var actor *int64

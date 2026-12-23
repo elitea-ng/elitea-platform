@@ -5405,7 +5405,7 @@
   "features.agentEvaluation.suites.excludedHelp": "למשל 12, 14. מקרה שהושמט כאן נשאר במערך הנתונים שלו ובכל ריצה אחרת.",
   "features.agentEvaluation.insights.scoringDiffers": "שתי הריצות השתמשו במשקלים, ביעדים או בממדים שונים, ולכן הציונים הכוללים שלהן אינם מושווים. הציון של כל ממד מושווה.",
   "features.agentMonitoring.consent.adminOnly": "רק מנהל הפרויקט יכול לשנות זאת.",
-  "features.agentMonitoring.consent.help": "כשהאפשרות פעילה, הסוכנים שבחרתם לעקוב אחריהם מקבלים ציון לפי השיחות האמיתיות שלהם. סודות, כתובות אימייל, מספרי טלפון ומספרי כרטיס מוסתרים לפני שמשהו נשפט או נשמר, ורק מי שמורשה לקרוא ראיות רואה טקסט. אפשר לכבות בכל עת: ההערכה הבאה לא תקרא דבר.",
+  "features.agentMonitoring.consent.help": "כשהאפשרות פעילה, הסוכנים שבחרתם לעקוב אחריהם מקבלים ציון על סמך השיחות האמיתיות שלהם. סודות, כתובות דוא\"ל, מספרי טלפון, מספרי כרטיס ומספרי חשבון בנק מוסתרים לפני שמשהו מוערך או נשמר. שמות וכתובות דואר אינם מוסתרים: מודל השופט יכול לראות אותם. טקסט נראה רק למי שמורשה לקרוא ראיות. אפשר לכבות בכל עת: ההערכה הבאה לא תקרא דבר.",
   "features.agentMonitoring.consent.label": "הערכת סוכנים לפי היסטוריית השיחות",
   "features.agentMonitoring.consent.platformOff": "ניטור היסטוריית השיחות כבוי בפלטפורמה הזו, ולכן אי אפשר להפעיל אותו.",
   "features.agentMonitoring.consent.section": "ניטור סוכנים",
@@ -5445,7 +5445,11 @@
   "pages.settings.monitoring.title": "ניטור",
   "features.agentMonitoring.error.runInProgress": "לסוכן הזה כבר יש הרצה בתהליך.",
   "features.agentMonitoring.row.runNow": "הפעל עכשיו ניטור עבור {{name}}",
-  "features.agentMonitoring.run.notEvaluated": "לא הוערך דבר עבור {{name}}: {{reason}}",
   "features.agentMonitoring.run.started": "ההרצה של {{name}} התקבלה. השורה מציגה כיצד היא מסתיימת.",
-  "features.agentMonitoring.live.note": "בדיקת Live שואלת את הסוכן כמה שאלות כקריאה אחת למודל על סמך ההוראות שלו, בלי הכלים שלו. מעבר אינו מראה שהכלים, ערכות הכלים או מקורות הידע שלו פועלים."
+  "features.agentMonitoring.live.note": "בדיקת Live שואלת את הסוכן כמה שאלות כקריאה אחת למודל על סמך ההוראות שלו, בלי הכלים שלו. מעבר אינו מראה שהכלים, ערכות הכלים או מקורות הידע שלו פועלים.",
+  "features.agentMonitoring.error.runTooSoon": "הסוכן הזה הורץ לפני פחות מחמש דקות. נסו שוב בעוד כמה דקות.",
+  "features.agentMonitoring.runDialog.body": "הבדיקה של {{name}} משתמשת בתקציב המודלים של הפרויקט: כל תשובה שמקבלת ציון היא קריאה למודל שמחויבת לפרויקט. אפשר להריץ את הסוכן שוב אחרי חמש דקות.",
+  "features.agentMonitoring.runDialog.cancel": "ביטול",
+  "features.agentMonitoring.runDialog.confirm": "הרץ עכשיו",
+  "features.agentMonitoring.runDialog.title": "להריץ את הניטור עכשיו?"
 }

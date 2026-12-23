@@ -5405,7 +5405,7 @@
   "features.agentEvaluation.suites.excludedHelp": "Zum Beispiel 12, 14. Ein hier ausgelassener Fall bleibt in seinem Datensatz und in jedem anderen Lauf.",
   "features.agentEvaluation.insights.scoringDiffers": "Die beiden Läufe verwendeten unterschiedliche Gewichte, Zielwerte oder Dimensionen, daher werden ihre Gesamtwerte nicht verglichen. Der Wert jeder Dimension wird verglichen.",
   "features.agentMonitoring.consent.adminOnly": "Nur ein Projektadministrator kann das ändern.",
-  "features.agentMonitoring.consent.help": "Wenn aktiviert, werden die beobachteten Agenten anhand ihrer echten Chats bewertet. Geheimnisse, E-Mail-Adressen, Telefonnummern und Kartennummern werden maskiert, bevor etwas beurteilt oder gespeichert wird, und nur wer Nachweise lesen darf, sieht Text. Jederzeit abschaltbar: Die nächste Auswertung liest nichts.",
+  "features.agentMonitoring.consent.help": "Wenn aktiviert, werden die Agenten, die Sie beobachten, anhand ihrer echten Chats bewertet. Geheimnisse, E-Mail-Adressen, Telefonnummern, Kartennummern und Bankkontonummern werden maskiert, bevor etwas bewertet oder gespeichert wird. Namen und Postadressen werden NICHT maskiert: Das Bewertungsmodell kann sie sehen. Text sieht nur, wer Belege lesen darf. Sie können es jederzeit ausschalten: Die nächste Bewertung liest nichts.",
   "features.agentMonitoring.consent.label": "Agenten anhand des Chatverlaufs bewerten",
   "features.agentMonitoring.consent.platformOff": "Die Überwachung des Chatverlaufs ist auf dieser Plattform ausgeschaltet und kann nicht aktiviert werden.",
   "features.agentMonitoring.consent.section": "Agentenüberwachung",
@@ -5445,7 +5445,11 @@
   "pages.settings.monitoring.title": "Überwachung",
   "features.agentMonitoring.error.runInProgress": "Dieser Agent hat bereits einen laufenden Durchlauf.",
   "features.agentMonitoring.row.runNow": "Überwachung für {{name}} jetzt ausführen",
-  "features.agentMonitoring.run.notEvaluated": "Für {{name}} wurde nichts bewertet: {{reason}}",
   "features.agentMonitoring.run.started": "Der Durchlauf für {{name}} wurde angenommen. Die Zeile zeigt, wie er endet.",
-  "features.agentMonitoring.live.note": "Eine Live-Prüfung stellt dem Agenten einige Fragen als einen einzigen Modellaufruf aus seinen Anweisungen, ohne seine Werkzeuge. Ein Bestehen zeigt nicht, dass seine Werkzeuge, Toolkits oder Wissensquellen funktionieren."
+  "features.agentMonitoring.live.note": "Eine Live-Prüfung stellt dem Agenten einige Fragen als einen einzigen Modellaufruf aus seinen Anweisungen, ohne seine Werkzeuge. Ein Bestehen zeigt nicht, dass seine Werkzeuge, Toolkits oder Wissensquellen funktionieren.",
+  "features.agentMonitoring.error.runTooSoon": "Dieser Agent wurde vor weniger als fünf Minuten ausgeführt. Versuchen Sie es in ein paar Minuten erneut.",
+  "features.agentMonitoring.runDialog.body": "Die Prüfung von {{name}} verbraucht das Modellbudget dieses Projekts: Jede bewertete Antwort ist ein Modellaufruf, der dem Projekt berechnet wird. Der Agent kann nach fünf Minuten erneut ausgeführt werden.",
+  "features.agentMonitoring.runDialog.cancel": "Abbrechen",
+  "features.agentMonitoring.runDialog.confirm": "Jetzt ausführen",
+  "features.agentMonitoring.runDialog.title": "Überwachung jetzt ausführen?"
 }

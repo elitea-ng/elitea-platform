@@ -13,6 +13,7 @@ import (
 
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -304,5 +305,146 @@ func TestAConsentGrantedAgainDoesNotBringBackTheTextOfTheOneThatWasWithdrawn(t *
 	}
 	if text, _, _ := f.rationaleOf(after); text == nil {
 		t.Fatal("the text of a run under the current consent was erased")
+	}
+}
+
+// While a run is storing results, the delete of their sources, the withdrawal of
+// the consent and the sweep (a second server's pass) all run at the same moment.
+// None of them deadlocks or fails, and when they have all finished no text is
+// left: what the run stored after a delete or the withdrawal was erased by the
+// delete's own transaction or by the next sweep, never kept.
+func TestStoringResultsWhileSourcesAreDeletedConsentIsWithdrawnAndTheSweepRuns(t *testing.T) {
+	for range 5 {
+		storingWhileDeletingAndWithdrawing(t, true)
+	}
+}
+
+// The same without a withdrawal: a result stored while its source was deleted
+// keeps no text, and the results of the sources that stay keep theirs.
+func TestAResultStoredWhileItsSourceIsDeletedKeepsNoText(t *testing.T) {
+	for range 5 {
+		storingWhileDeletingAndWithdrawing(t, false)
+	}
+}
+
+func storingWhileDeletingAndWithdrawing(t *testing.T, withdrawing bool) {
+	t.Helper()
+	f, store, conversations := evidenceFixture(t)
+	grantedBeforeTheTurns(f)
+	var run int
+	f.scan(&run, `INSERT INTO p_1.monitoring_runs (application_id, application_version_id, mode, status, consent_id)
+VALUES (3, 9, 'history', 'running', (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = 1)) RETURNING id`)
+
+	const turns = 24
+	type source struct {
+		conversation              int
+		conversationUUID, q, resp string
+	}
+	var sources []source
+	for i := range turns {
+		c := f.conversation(7+i%3, "elitea")
+		q, r := f.turn(monitoringTurn{conversation: c, user: 7 + i%3, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
+		s := source{conversation: c}
+		f.scan(&s.conversationUUID, `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`, c)
+		f.scan(&s.q, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, q)
+		f.scan(&s.resp, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, r)
+		sources = append(sources, s)
+	}
+	runs := NewMonitoringRuns(f.pool)
+	sweeper := sweeperOverDatabase(t, f, store)
+	watch := newWatchStore(t, f)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	errs := make(chan error, 64)
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	spawn := func(name string, fn func() error) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			if err := fn(); err != nil {
+				errs <- fmt.Errorf("%s: %w", name, err)
+			}
+		}()
+	}
+	spawn("store", func() error {
+		for i := 0; i < turns; i += 2 {
+			batch := make([]agentmonitoring.TurnResult, 0, 2)
+			for _, s := range sources[i : i+2] {
+				score := 80.0
+				batch = append(batch, agentmonitoring.TurnResult{
+					ConversationID: int64(s.conversation), ConversationUUID: s.conversationUUID, QuestionGroupUUID: s.q,
+					ResponseGroupUUID: s.resp, AnsweringVersionID: 9, Label: "User 1", Status: "ok", Score: &score,
+					DimensionScores: map[string]float64{"4": 80}, Rationale: "masked reading",
+				})
+			}
+			if err := runs.RecordResults(ctx, "1", int64(run), batch); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	spawn("delete", func() error {
+		for i, s := range sources {
+			if i%2 == 1 {
+				if _, err := conversations.Delete(ctx, "1", fmt.Sprint(s.conversation)); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if withdrawing {
+		spawn("withdraw", func() error {
+			_, _, err := watch.AppendConsent(ctx, 1, "revoked", 7, "", time.Time{})
+			return err
+		})
+		spawn("sweep", func() error {
+			for range 6 {
+				if _, err := sweeper.Pass(ctx); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	close(start)
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("deadlock: the store, the delete, the withdrawal and the sweep did not finish")
+	}
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	if !withdrawing {
+		// Deleted conversations have no text; the ones that stay have theirs.
+		var deletedWithText, keptWithText int
+		f.scan(&deletedWithText, `SELECT count(*) FROM p_1.monitoring_turn_results r
+WHERE r.rationale IS NOT NULL AND NOT EXISTS (SELECT 1 FROM p_1.chat_conversations c WHERE c.id = r.conversation_id)`)
+		f.scan(&keptWithText, `SELECT count(*) FROM p_1.monitoring_turn_results r WHERE r.rationale IS NOT NULL`)
+		if deletedWithText != 0 || keptWithText == 0 {
+			t.Fatalf("text kept for a deleted source: %d; texts kept in all: %d", deletedWithText, keptWithText)
+		}
+	} else {
+		// One more pass after everything: nothing of the withdrawn consent is kept.
+		if _, err := sweeper.Pass(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		var kept int
+		f.scan(&kept, `SELECT count(*) FROM p_1.monitoring_turn_results WHERE rationale IS NOT NULL`)
+		if kept != 0 {
+			t.Fatalf("%d texts are still stored after the withdrawal, the deletes and the sweep", kept)
+		}
+	}
+	var scores int
+	f.scan(&scores, `SELECT count(*) FROM p_1.monitoring_turn_results WHERE score IS NOT NULL`)
+	if scores == 0 {
+		t.Fatal("the run stored no result at all: the test proved nothing")
 	}
 }

@@ -16,14 +16,21 @@ import type {
 
 import { decideConsent, fetchOverview, runNow, unwatchAgent, watchAgent } from '../api/agentMonitoringApi';
 
-export function useMonitoringOverview(projectId: string, enabled = true) {
+/**
+ * The overview, read again every few seconds while a run is going (or just
+ * accepted), so the row shows how it ends without a reload.
+ */
+export function useMonitoringOverview(projectId: string, enabled = true, follow = false) {
   return useQuery<MonitoringOverview>({
     queryKey: getGetAgentMonitoringQueryKey(projectId),
     queryFn: () => fetchOverview(projectId),
     enabled: enabled && projectId !== '',
     retry: false,
+    refetchInterval: (query) => (follow || query.state.data?.agents.some((agent) => agent.last_run_status === 'running') ? FOLLOW_MS : false),
   });
 }
+
+const FOLLOW_MS = 3000;
 
 export function useMonitoringActions(projectId: string) {
   const client = useQueryClient();

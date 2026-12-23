@@ -58,7 +58,7 @@ export function MonitoringConsentCard({ projectId }: MonitoringConsentCardProps)
       <Typography variant="bodySmall" color="role.textMuted">
         {t(
           'features.agentMonitoring.consent.help',
-          'When on, the agents you choose to watch are scored from their real chats. Secrets, email addresses, phone numbers and card numbers are masked before anything is judged or kept, and only a person who may read evidence sees any text. Turn it off at any time: the next evaluation reads nothing.',
+          'When on, the agents you choose to watch are scored from their real chats. Secrets, email addresses, phone numbers, card numbers and bank account numbers are masked before anything is judged or kept. Names and postal addresses are NOT masked: the judge model can see them. Only a person who may read evidence sees any text. Turn it off at any time: the next evaluation reads nothing.',
         )}
       </Typography>
       {canTurnOn ? null : (

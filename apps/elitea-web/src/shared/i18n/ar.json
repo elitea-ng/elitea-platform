@@ -5405,7 +5405,7 @@
   "features.agentEvaluation.suites.excludedHelp": "مثال: 12, 14. تبقى الحالة المستبعدة هنا في مجموعة بياناتها وفي كل تشغيل آخر.",
   "features.agentEvaluation.insights.scoringDiffers": "استخدم التشغيلان أوزانًا أو أهدافًا أو أبعادًا مختلفة، لذلك لا تُقارن درجتاهما الإجماليتان. تُقارن درجة كل بُعد.",
   "features.agentMonitoring.consent.adminOnly": "يمكن لمسؤول المشروع فقط تغيير هذا.",
-  "features.agentMonitoring.consent.help": "عند التفعيل، يتم تقييم الوكلاء الذين تختار مراقبتهم اعتمادًا على محادثاتهم الفعلية. تُخفى الأسرار وعناوين البريد الإلكتروني وأرقام الهواتف وأرقام البطاقات قبل تقييم أي شيء أو حفظه، ولا يرى النص إلا من يحق له قراءة الأدلة. يمكنك إيقافه في أي وقت: لن يقرأ التقييم التالي شيئًا.",
+  "features.agentMonitoring.consent.help": "عند التفعيل، يتم تقييم الوكلاء الذين تختار مراقبتهم من محادثاتهم الحقيقية. تُحجب الأسرار وعناوين البريد الإلكتروني وأرقام الهواتف وأرقام البطاقات وأرقام الحسابات المصرفية قبل تقييم أي شيء أو حفظه. أما الأسماء والعناوين البريدية فلا تُحجب: يمكن لنموذج التقييم رؤيتها. لا يرى أي نص إلا من يحق له قراءة الأدلة. يمكنك إيقافه في أي وقت: لن يقرأ التقييم التالي شيئاً.",
   "features.agentMonitoring.consent.label": "تقييم الوكلاء من سجل المحادثات",
   "features.agentMonitoring.consent.platformOff": "مراقبة سجل المحادثات متوقفة على هذه المنصة، لذا لا يمكن تفعيلها.",
   "features.agentMonitoring.consent.section": "مراقبة الوكلاء",
@@ -5445,7 +5445,11 @@
   "pages.settings.monitoring.title": "المراقبة",
   "features.agentMonitoring.error.runInProgress": "لدى هذا الوكيل تشغيل قيد التنفيذ بالفعل.",
   "features.agentMonitoring.row.runNow": "شغّل المراقبة لـ {{name}} الآن",
-  "features.agentMonitoring.run.notEvaluated": "لم يتم تقييم أي شيء لـ {{name}}: {{reason}}",
   "features.agentMonitoring.run.started": "تم قبول التشغيل لـ {{name}}. يعرض الصف كيف ينتهي.",
-  "features.agentMonitoring.live.note": "يطرح فحص Live على الوكيل بضعة أسئلة كاستدعاء واحد للنموذج انطلاقًا من تعليماته، دون أدواته. النجاح لا يدل على أن أدواته أو مجموعات أدواته أو مصادر معرفته تعمل."
+  "features.agentMonitoring.live.note": "يطرح فحص Live على الوكيل بضعة أسئلة كاستدعاء واحد للنموذج انطلاقًا من تعليماته، دون أدواته. النجاح لا يدل على أن أدواته أو مجموعات أدواته أو مصادر معرفته تعمل.",
+  "features.agentMonitoring.error.runTooSoon": "تم تشغيل هذا الوكيل قبل أقل من خمس دقائق. حاول مرة أخرى بعد بضع دقائق.",
+  "features.agentMonitoring.runDialog.body": "يستخدم فحص {{name}} ميزانية النماذج لهذا المشروع: كل إجابة يقيّمها هي استدعاء نموذج يُحتسب على المشروع. يمكن تشغيل الوكيل مرة أخرى بعد خمس دقائق.",
+  "features.agentMonitoring.runDialog.cancel": "إلغاء",
+  "features.agentMonitoring.runDialog.confirm": "تشغيل الآن",
+  "features.agentMonitoring.runDialog.title": "تشغيل المراقبة الآن؟"
 }

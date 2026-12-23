@@ -55,6 +55,25 @@ WHERE rationale IS NOT NULL AND %s`, s, where), ids); err != nil {
 	return nil
 }
 
+// eraseMonitoringTextOfAnswer erases the text kept from one answer that a
+// regenerate replaces, by the answer's message group uuid. The score stays.
+func eraseMonitoringTextOfAnswer(ctx context.Context, tx pgx.Tx, projectID int64, responseUUID string) error {
+	s := schema(strconv.FormatInt(projectID, 10))
+	var present bool
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT to_regclass('%s.monitoring_turn_results') IS NOT NULL`, s)).Scan(&present); err != nil {
+		return fmt.Errorf("monitoring evidence: table lookup: %w", err)
+	}
+	if !present {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.monitoring_turn_results
+SET rationale = NULL, rationale_erased_at = now()
+WHERE rationale IS NOT NULL AND response_group_uuid = $1::uuid`, s), responseUUID); err != nil {
+		return fmt.Errorf("monitoring evidence: erase the text of the replaced answer: %w", err)
+	}
+	return nil
+}
+
 // MonitoringEvidence is the store of the evidence sweeper and the audit of
 // monitoring reads.
 type MonitoringEvidence struct {

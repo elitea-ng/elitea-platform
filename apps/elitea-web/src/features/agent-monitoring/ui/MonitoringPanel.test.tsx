@@ -154,32 +154,44 @@ describe('MonitoringPanel', () => {
     expect(await screen.findByTestId('agent-monitoring-refusal')).toHaveTextContent('most agents it can');
   });
 
-  it('runs an agent now and says what came of it, or why nothing was judged', async () => {
+  it('asks first that the check uses model budget, sends nothing on Cancel, and follows the run after the 202', async () => {
     const runs: string[] = [];
-    mock(overview());
+    let running = false;
     server.use(
+      http.get(ROOT, () => HttpResponse.json(overview({ agents: [agent({ last_run_status: running ? 'running' : 'finished' })] }))),
       http.post(`${ROOT}/agents/:applicationId/runs`, ({ params }) => {
         runs.push(String(params['applicationId']));
-        return HttpResponse.json({ run_id: 0, status: 'not_evaluated', not_evaluated: 'consent_missing', judged_turns: 0 }, { status: 202 });
+        running = true;
+        return HttpResponse.json({ status: 'accepted' }, { status: 202 });
       }),
     );
     renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
     await userEvent.click(await screen.findByTestId('agent-monitoring-run-41'));
+    expect(await screen.findByTestId('agent-monitoring-run-dialog')).toHaveTextContent('uses this project\'s model budget');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(runs).toEqual([]);
+    await userEvent.click(screen.getByTestId('agent-monitoring-run-41'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Run now' }));
     await waitFor(() => expect(runs).toEqual(['41']));
-    expect(await screen.findByTestId('agent-monitoring-run-result')).toHaveTextContent('Nothing was judged for Triage');
-    expect(screen.getByTestId('agent-monitoring-run-result')).toHaveTextContent('has not agreed');
+    expect(await screen.findByTestId('agent-monitoring-run-result')).toHaveTextContent('was accepted');
   });
 
-  it('shows the server refusal of a run that is already in progress, and offers an editor no run button', async () => {
+  it('shows the server refusal of a run in progress and of a run too soon, and offers an editor no run button', async () => {
     mock(overview());
+    let code = 'monitoring.run_in_progress';
     server.use(
       http.post(`${ROOT}/agents/:applicationId/runs`, () =>
-        HttpResponse.json({ error: 'monitoring.run_in_progress', code: 'monitoring.run_in_progress', message: 'busy' }, { status: 409 }),
+        HttpResponse.json({ error: code, code, message: 'no' }, { status: code === 'monitoring.run_too_soon' ? 429 : 409 }),
       ),
     );
     const { unmount } = renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
     await userEvent.click(await screen.findByTestId('agent-monitoring-run-41'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Run now' }));
     expect(await screen.findByTestId('agent-monitoring-refusal')).toHaveTextContent('already has a run in progress');
+    code = 'monitoring.run_too_soon';
+    await userEvent.click(screen.getByTestId('agent-monitoring-run-41'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Run now' }));
+    await waitFor(() => expect(screen.getByTestId('agent-monitoring-refusal')).toHaveTextContent('less than five minutes ago'));
     unmount();
     mock(overview({ can_manage: false, can_consent: false }));
     renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);

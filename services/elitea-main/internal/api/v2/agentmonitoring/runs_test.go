@@ -20,6 +20,8 @@ import (
 // response only for the evidence permission and only while consent allows.
 const secret = "the user asked about their billing plan"
 
+func (f *fakeStore) RunNowRefusal(context.Context, int64, int64) error { return f.refusal }
+
 func (f *fakeStore) RunDetail(_ context.Context, _, applicationID, runID int64) (agentmonitoring.RunDetail, error) {
 	if applicationID != 5 || runID != 9 {
 		return agentmonitoring.RunDetail{}, agentmonitoring.ErrRunNotFound
@@ -73,7 +75,9 @@ func serveRuns(store *fakeStore, gate fakeGate, starter Starter, viewed Viewed) 
 		return apimw.HoldsResolvedPermission(roles, auth.PermissionModeDefault, permission)(r)
 	}
 	router := chi.NewRouter()
-	New(store, gate, holds).WithRuns(starter, viewed).Mount(router, func(permission string) func(http.Handler) http.Handler {
+	h := New(store, gate, holds).WithRuns(starter, viewed)
+	h.spawn = func(f func()) { f() }
+	h.Mount(router, func(permission string) func(http.Handler) http.Handler {
 		return apimw.RequireResolvedPermissions(roles, auth.PermissionModeDefault, permission)
 	})
 	return router
@@ -159,7 +163,7 @@ func TestARunIsReadOnlyThroughItsOwnAgent(t *testing.T) {
 // Run now is for the project's admin; it starts nothing for an editor or a
 // viewer, and the person pressing it is the actor.
 func TestRunNowIsForManagersAndTheCallerIsTheActor(t *testing.T) {
-	starter := &fakeStarter{result: agentmonitoring.Result{RunID: 12, Status: "finished", Outcome: "passed", Judged: 8}}
+	starter := &fakeStarter{}
 	router := serveRuns(&fakeStore{}, enabledGate(), starter, &fakeViewed{})
 	session := auth.AuthenticationSourceSession
 	for _, role := range []string{"editor", "viewer", "stranger"} {
@@ -170,8 +174,9 @@ func TestRunNowIsForManagersAndTheCallerIsTheActor(t *testing.T) {
 	if len(starter.targets) != 0 {
 		t.Fatalf("a refused person started a run: %+v", starter.targets)
 	}
+	// The answer is 202 at once; the run goes on in the background.
 	rec := call(router, http.MethodPost, runBase, "admin", session, "")
-	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"run_id":12`) {
+	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"status":"accepted"`) {
 		t.Fatalf("admin run now = %d %s", rec.Code, rec.Body)
 	}
 	if len(starter.targets) != 1 || starter.targets[0].Actor != 7 || starter.targets[0].ProjectID != 1 ||
@@ -184,23 +189,23 @@ func TestRunNowIsForManagersAndTheCallerIsTheActor(t *testing.T) {
 	}
 }
 
-func TestRunNowAnswersTheStateOfTheStart(t *testing.T) {
+// A run that is still going, or an agent run less than five minutes ago, is
+// refused before anything is accepted, each with its own code.
+func TestRunNowRefusesARunInProgressAndARunTooSoonWithTheirOwnCodes(t *testing.T) {
 	session := auth.AuthenticationSourceSession
-	cases := map[string]struct {
-		starter *fakeStarter
+	for name, c := range map[string]struct {
+		refusal error
 		code    int
 		want    string
 	}{
-		"in progress":   {&fakeStarter{err: agentmonitoring.ErrRunInProgress}, http.StatusConflict, "monitoring.run_in_progress"},
-		"daily cap":     {&fakeStarter{err: agentmonitoring.ErrDailyCap}, http.StatusOK, agentmonitoring.ReasonDailyCap},
-		"no consent":    {&fakeStarter{result: agentmonitoring.Result{NotEvaluated: agentmonitoring.ReasonConsentMissing}}, http.StatusAccepted, agentmonitoring.ReasonConsentMissing},
-		"live fallback": {&fakeStarter{result: agentmonitoring.Result{Fallback: "live", FallbackReason: agentmonitoring.ReasonConsentMissing, RunID: 4}}, http.StatusAccepted, `"status":"running"`},
-		"failure":       {&fakeStarter{err: errors.New("boom")}, http.StatusInternalServerError, "could not read or save"},
-	}
-	for name, c := range cases {
-		rec := call(serveRuns(&fakeStore{}, enabledGate(), c.starter, &fakeViewed{}), http.MethodPost, runBase, "admin", session, "")
-		if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.want) {
-			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		"in progress": {agentmonitoring.ErrRunInProgress, http.StatusConflict, "monitoring.run_in_progress"},
+		"too soon":    {agentmonitoring.ErrRunTooSoon, http.StatusTooManyRequests, "monitoring.run_too_soon"},
+		"failure":     {errors.New("boom"), http.StatusInternalServerError, "could not read or save"},
+	} {
+		starter := &fakeStarter{}
+		rec := call(serveRuns(&fakeStore{refusal: c.refusal}, enabledGate(), starter, &fakeViewed{}), http.MethodPost, runBase, "admin", session, "")
+		if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.want) || len(starter.targets) != 0 {
+			t.Errorf("%s: %d %s starts %d", name, rec.Code, rec.Body, len(starter.targets))
 		}
 	}
 	if rec := call(serveRuns(&fakeStore{}, enabledGate(), nil, nil), http.MethodPost, runBase, "admin", session, ""); rec.Code != http.StatusServiceUnavailable {

@@ -658,3 +658,19 @@ WHERE t.id = $1 AND t.run_id = $2 AND r.application_id = $3 AND r.consent_id = $
 	out.Rationale = derefString(rationale)
 	return out, nil
 }
+
+// RunNowRefusal is the answer the Run now route gives before it accepts: nil
+// when a run may start, else ErrRunInProgress or ErrRunTooSoon. The same guard
+// runs again under the project lock when the run is recorded, so two servers
+// that both pass here still make one run.
+func (m *MonitoringWatch) RunNowRefusal(ctx context.Context, projectID, applicationID int64) error {
+	schema, err := tenantschema.QuoteInt(projectID)
+	if err != nil {
+		return err
+	}
+	err = runNowGuard(ctx, m.pool, schema, applicationID)
+	if undefinedTable(err) {
+		return nil
+	}
+	return err
+}

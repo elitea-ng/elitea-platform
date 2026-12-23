@@ -5405,7 +5405,7 @@
   "features.agentEvaluation.suites.excludedHelp": "Par exemple 12, 14. Un cas exclu ici reste dans son jeu de données et dans toutes les autres exécutions.",
   "features.agentEvaluation.insights.scoringDiffers": "Les deux exécutions ont utilisé des poids, des objectifs ou des dimensions différents ; leurs scores globaux ne sont donc pas comparés. Le score de chaque dimension l’est.",
   "features.agentMonitoring.consent.adminOnly": "Seul un administrateur du projet peut modifier ceci.",
-  "features.agentMonitoring.consent.help": "Lorsque cette option est activée, les agents que vous choisissez de surveiller sont notés d'après leurs vraies conversations. Les secrets, adresses e-mail, numéros de téléphone et numéros de carte sont masqués avant tout jugement ou stockage, et seule une personne autorisée à lire les preuves voit du texte. Désactivable à tout moment : la prochaine évaluation ne lira rien.",
+  "features.agentMonitoring.consent.help": "Lorsque l’option est activée, les agents que vous choisissez de surveiller sont évalués à partir de leurs vraies conversations. Les secrets, adresses courriel, numéros de téléphone, numéros de carte et numéros de compte bancaire sont masqués avant que quoi que ce soit soit évalué ou conservé. Les noms et les adresses postales ne sont PAS masqués : le modèle évaluateur peut les voir. Seule une personne autorisée à lire les preuves voit du texte. Vous pouvez la désactiver à tout moment : la prochaine évaluation ne lira rien.",
   "features.agentMonitoring.consent.label": "Évaluer les agents à partir de l'historique des conversations",
   "features.agentMonitoring.consent.platformOff": "La surveillance de l'historique des conversations est désactivée sur cette plateforme ; elle ne peut pas être activée.",
   "features.agentMonitoring.consent.section": "Surveillance des agents",
@@ -5445,7 +5445,11 @@
   "pages.settings.monitoring.title": "Surveillance",
   "features.agentMonitoring.error.runInProgress": "Cet agent a déjà une exécution en cours.",
   "features.agentMonitoring.row.runNow": "Lancer maintenant la surveillance de {{name}}",
-  "features.agentMonitoring.run.notEvaluated": "Rien n’a été évalué pour {{name}} : {{reason}}",
   "features.agentMonitoring.run.started": "L'exécution de {{name}} a été acceptée. La ligne montre comment elle se termine.",
-  "features.agentMonitoring.live.note": "Une vérification Live pose quelques questions à l'agent sous la forme d'un seul appel au modèle à partir de ses instructions, sans ses outils. Une réussite ne prouve pas que ses outils, toolkits ou sources de connaissances fonctionnent."
+  "features.agentMonitoring.live.note": "Une vérification Live pose quelques questions à l'agent sous la forme d'un seul appel au modèle à partir de ses instructions, sans ses outils. Une réussite ne prouve pas que ses outils, toolkits ou sources de connaissances fonctionnent.",
+  "features.agentMonitoring.error.runTooSoon": "Cet agent a été exécuté il y a moins de cinq minutes. Réessayez dans quelques minutes.",
+  "features.agentMonitoring.runDialog.body": "La vérification de {{name}} utilise le budget de modèles de ce projet : chaque réponse évaluée est un appel de modèle facturé au projet. L’agent peut être exécuté de nouveau après cinq minutes.",
+  "features.agentMonitoring.runDialog.cancel": "Annuler",
+  "features.agentMonitoring.runDialog.confirm": "Exécuter maintenant",
+  "features.agentMonitoring.runDialog.title": "Lancer la surveillance maintenant?"
 }

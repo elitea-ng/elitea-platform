@@ -304,6 +304,8 @@ const (
 	MonitoringPlatformDisabled Code = "monitoring.platform_disabled"
 	// This agent already has a monitoring run in progress.
 	MonitoringRunInProgress Code = "monitoring.run_in_progress"
+	// This agent was run less than five minutes ago.
+	MonitoringRunTooSoon Code = "monitoring.run_too_soon"
 	// Only a signed-in browser session can change the consent for scoring chat history.
 	MonitoringSessionRequired Code = "monitoring.session_required"
 	// The platform could not mask a chat turn with certainty, so it left the turn out of the sample.

@@ -8,7 +8,7 @@
  * The list holds figures and codes. No chat text reaches this page.
  */
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -22,18 +22,62 @@ import { monitoringError, reasonLabel, runStartedMessage, type MonitoringMode } 
 import { useMonitoringActions, useMonitoringOverview } from '../model/useAgentMonitoring';
 import { MonitoringAgentPicker } from './MonitoringAgentPicker';
 import { MonitoringAgentRow } from './MonitoringAgentRow';
+import { MonitoringRunDialog } from './MonitoringRunDialog';
 
 export interface MonitoringPanelProps {
   readonly projectId: string;
 }
 
 const DEFAULT_MODE: MonitoringMode = 'live';
+const FOLLOW_FOR_MS = 60_000;
+
+/** A run accepted a moment ago is followed for a while, then the list is left alone. */
+function useFollowing(): readonly [boolean, (on: boolean) => void] {
+  const [following, setFollowing] = useState(false);
+  useEffect(() => {
+    if (!following) return undefined;
+    const stop = setTimeout(() => setFollowing(false), FOLLOW_FOR_MS);
+    return () => clearTimeout(stop);
+  }, [following]);
+  return [following, setFollowing];
+}
+
+interface MonitoringNoticesProps {
+  /** Set (possibly empty) when the consent is not active. */
+  readonly inactiveReason: string | undefined;
+  readonly refusal: string | undefined;
+  readonly started: string | undefined;
+}
+
+function MonitoringNotices({ inactiveReason, refusal, started }: MonitoringNoticesProps): ReactNode {
+  return (
+    <>
+      {inactiveReason === undefined ? null : (
+        <Alert severity="info" data-testid="agent-monitoring-inactive">
+          {reasonLabel(inactiveReason === '' ? undefined : inactiveReason)}
+        </Alert>
+      )}
+      {refusal === undefined ? null : (
+        <Alert severity="error" role="alert" data-testid="agent-monitoring-refusal">
+          {refusal}
+        </Alert>
+      )}
+      {started === undefined ? null : (
+        <Alert severity="info" data-testid="agent-monitoring-run-result">
+          {started}
+        </Alert>
+      )}
+    </>
+  );
+}
 
 export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode {
-  const overview = useMonitoringOverview(projectId);
+  const [following, setFollowing] = useFollowing();
+  const overview = useMonitoringOverview(projectId, true, following);
   const { watch, unwatch, run } = useMonitoringActions(projectId);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [started, setStarted] = useState<string | undefined>(undefined);
+  const [confirming, setConfirming] = useState<MonitoringAgent | undefined>(undefined);
 
   if (overview.isPending) return <LinearProgress data-testid="agent-monitoring-loading" />;
   if (overview.isError) {
@@ -59,7 +103,10 @@ export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode 
     setRefusal(undefined);
     setStarted(undefined);
     run.mutate(agent.application_id, {
-      onSuccess: (result) => setStarted(runStartedMessage(agent.name, result)),
+      onSuccess: () => {
+        setStarted(runStartedMessage(agent.name));
+        setFollowing(true);
+      },
       onError: settle,
     });
   };
@@ -70,21 +117,7 @@ export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode 
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid="agent-monitoring-panel">
-      {data.consent.active ? null : (
-        <Alert severity="info" data-testid="agent-monitoring-inactive">
-          {reasonLabel(data.consent.inactive_reason)}
-        </Alert>
-      )}
-      {refusal === undefined ? null : (
-        <Alert severity="error" role="alert" data-testid="agent-monitoring-refusal">
-          {refusal}
-        </Alert>
-      )}
-      {started === undefined ? null : (
-        <Alert severity="info" data-testid="agent-monitoring-run-result">
-          {started}
-        </Alert>
-      )}
+      <MonitoringNotices inactiveReason={data.consent.active ? undefined : (data.consent.inactive_reason ?? "")} refusal={refusal} started={started} />
       {data.can_manage ? (
         <MonitoringAgentPicker
           projectId={projectId}
@@ -122,11 +155,20 @@ export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode 
               busy={busy}
               onMode={(mode) => change(agent.application_id, mode)}
               onRemove={() => remove(agent.application_id)}
-              onRun={() => runNow(agent)}
+              onRun={() => setConfirming(agent)}
             />
           ))}
         </Box>
       )}
+      <MonitoringRunDialog
+        agentName={confirming?.name}
+        onCancel={() => setConfirming(undefined)}
+        onConfirm={() => {
+          const agent = confirming;
+          setConfirming(undefined);
+          if (agent !== undefined) runNow(agent);
+        }}
+      />
     </Box>
   );
 }
