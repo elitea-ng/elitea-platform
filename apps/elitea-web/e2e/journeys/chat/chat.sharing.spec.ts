@@ -64,6 +64,7 @@ import {
   PUBLISH_AUTHOR_PROJECT_NAME,
   resolvePublishAuthorProjectId,
 } from '../../fixtures/api';
+import { chatIds, chatPath } from '../../fixtures/chatAddress';
 import { ensureProjectSelected } from '../../fixtures/project';
 
 /** Every entity this file creates carries this suffix (concurrent-agent hygiene). */
@@ -229,12 +230,12 @@ async function exportAs(page: Page, conversationId: string, option: string, form
     await page.getByRole('menuitem', { name: 'Export' }).click();
     await expect(entry).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
+  const exportPath = chatPath(await chatIds(page.request, conversationId), 'conversation_export');
   const [response] = await Promise.all([
     page.waitForResponse(
       (candidate) => {
         if (candidate.request().method() !== 'GET') return false;
-        const url = new URL(candidate.url());
-        return url.pathname.includes('/elitea_core/conversation_export/prompt_lib/') && url.pathname.includes(conversationId) && url.searchParams.get('format') === format;
+        return exportPath.test(candidate.url()) && new URL(candidate.url()).searchParams.get('format') === format;
       },
       { timeout: 30_000 },
     ),

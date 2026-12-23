@@ -82,7 +82,7 @@ function selectViewerId(context: unknown): string | undefined {
  * once therefore belongs here, one layer above every one of them — mounting
  * it from `widgets/chat-box/ui/ChatBox.tsx` directly would be the exact
  * upward import `no-upward-from-widgets` forbids. `src/routes/_shell/
- * chat.tsx` (unconstrained by any layer regex — verified against
+ * _chat.tsx` (unconstrained by any layer regex — verified against
  * `.dependency-cruiser.cjs`'s four `from` patterns, none of which match
  * `^src/routes/`) renders THIS component instead of `pages/chat`'s
  * `ChatPage` directly; `ChatPage` itself is still rendered here, as this

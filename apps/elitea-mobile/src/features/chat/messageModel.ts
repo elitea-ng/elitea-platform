@@ -476,6 +476,34 @@ function savedModel(participant: Participant | undefined): { name: string; proje
 }
 
 /**
+ * A toolkit that was deleted from the project after it joined (#4081). The
+ * server marks it and answers without it, so it does not count here.
+ */
+function isDeletedToolkit(participant: Participant): boolean {
+  return participant.entity_name === 'toolkit' && asRecord(participant.meta)?.toolkit_deleted === true;
+}
+
+/** The line that names the conversation's deleted toolkits; null when there is none. */
+export function deletedToolkitsNotice(detail: Pick<ConversationDetail, 'participants'> | undefined): string | null {
+  const names = (Array.isArray(detail?.participants) ? detail.participants : [])
+    .filter((p) => p && isDeletedToolkit(p))
+    .map((p) => participantName(p) ?? 'a toolkit without a name');
+  return names.length === 0 ? null : `Deleted from the project: ${names.join(', ')}. Agents answer without the deleted toolkits.`;
+}
+
+/**
+ * The conversation in the web app: `/app/{project}/chat/{conversation}`, by the
+ * conversation's GUID, so it opens the right chat whatever project the web app
+ * has selected (issue 4458).
+ */
+export function conversationWebUrl(origin: string, projectId: number | null, detail: Pick<ConversationDetail, 'id' | 'uuid'> | undefined): string | null {
+  const conversation = detail?.uuid || detail?.id;
+  if (!conversation) return null;
+  const project = projectId === null ? '' : `/${projectId}`;
+  return `${origin}/app${project}/chat/${encodeURIComponent(String(conversation))}`;
+}
+
+/**
  * Whether an agent may be added to the conversation from mobile. Not next to
  * toolkits: the server refuses a turn that mixes them, so adding one would
  * turn a working model chat into one that cannot be messaged.
@@ -483,7 +511,7 @@ function savedModel(participant: Participant | undefined): { name: string; proje
 export function agentsCanJoin(detail: Pick<ConversationDetail, 'participants'> | undefined): boolean {
   if (!detail) return false;
   const participants = Array.isArray(detail.participants) ? detail.participants : [];
-  return !participants.some((p) => p?.entity_name === 'toolkit');
+  return !participants.some((p) => p?.entity_name === 'toolkit' && !isDeletedToolkit(p));
 }
 
 export interface TargetChoice {
@@ -509,7 +537,7 @@ export function chatTarget(detail: Pick<ConversationDetail, 'participants'> | un
   if (!detail) return { ok: false, reason: 'none' };
   const participants = (Array.isArray(detail.participants) ? detail.participants : []).filter((p) => p);
   const agents = agentOptions(detail);
-  const toolkits = participants.filter((p) => p.entity_name === 'toolkit');
+  const toolkits = participants.filter((p) => p.entity_name === 'toolkit' && !isDeletedToolkit(p));
   if (agents.length > 0) {
     if (toolkits.length > 0) return { ok: false, reason: 'toolkit_agent' };
     const picked = agents.find((a) => a.participantId === choice.targetParticipantId);

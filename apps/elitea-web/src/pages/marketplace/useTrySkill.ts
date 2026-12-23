@@ -24,6 +24,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import type { PinConversationSkillRequest } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { ChatParticipantType } from '@/shared/lib/chat';
+import { chatAddressId, chatRoute } from '@/shared/lib/chatAddress';
 import { useSelectedProjectId } from '@/pages/skills/lib/useSelectedProjectId';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -100,7 +101,7 @@ export function useTrySkill(): TrySkill {
     mutationFn: async ({ project, target }: { readonly project: string; readonly target: TrySkillTarget }): Promise<string> => {
       // Resolved first: with no model there is nothing to create (issue 3360).
       const participants = await defaultParticipants(project);
-      const created = await eliteaFetch<{ data: { readonly id?: string | number } }>(
+      const created = await eliteaFetch<{ data: { readonly id?: string | number; readonly uuid?: string } }>(
         `/elitea_core/conversations/prompt_lib/${project}`,
         {
           method: 'POST',
@@ -121,12 +122,12 @@ export function useTrySkill(): TrySkill {
         await eliteaFetch(`/elitea_core/conversation/prompt_lib/${project}/${String(conversationId)}`, { method: 'DELETE' }).catch(() => undefined);
         throw error;
       }
-      return String(conversationId);
+      return chatAddressId(created.data);
     },
-    onSuccess: (conversationId) => {
+    onSuccess: (conversationId, { project }) => {
       void queryClient.invalidateQueries({ queryKey: ['folder', 'list'] });
       if (projectId !== undefined) void queryClient.invalidateQueries({ queryKey: conversationSkillKeys.all(projectId) });
-      void navigate({ to: '/chat/$conversationId', params: { conversationId } });
+      void navigate(chatRoute(project, conversationId));
     },
   });
 

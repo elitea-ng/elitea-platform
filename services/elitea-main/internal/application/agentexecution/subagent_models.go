@@ -146,15 +146,15 @@ func currentFrozenSubagentPolicy(version map[string]any) (*runtimev1.SubAgentPol
 	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 	}
 	var models []*runtimev1.SubAgentModelV1
 	if json.Unmarshal(encoded, &models) != nil || len(models) > maxSubagentModels {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 	}
 	for _, model := range models {
 		if model == nil || !validFrozenModel(model.LlmSettings, model.ModelContextLimits) {
-			return nil, ErrUnsupportedCurrentAgentStart
+			return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 		}
 	}
 	return &runtimev1.SubAgentPolicyV1{Models: models}, nil

@@ -299,6 +299,7 @@ func (r *ConversationsRepo) ListParticipants(ctx context.Context, projectID, con
 	r.enrichAgentParticipantTools(ctx, s, items)
 	r.enrichAgentParticipantPublication(ctx, s, items)
 	r.enrichParticipantNesting(ctx, s, items)
+	r.enrichToolkitParticipantDeletion(ctx, s, items)
 	return items, nil
 }
 

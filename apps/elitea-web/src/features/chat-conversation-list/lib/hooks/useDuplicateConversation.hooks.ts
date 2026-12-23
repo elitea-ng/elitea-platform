@@ -47,6 +47,7 @@ import { clipToLimit, NAME_MAX_LENGTH } from '@elitea/client-core/limits';
 import type { Conversation } from '@/entities/conversation';
 import { conversationApi } from '@/entities/conversation';
 import { useAddParticipantMutation } from '@/entities/participant';
+import { chatAddressId } from '@/shared/lib/chatAddress';
 
 /**
  * The prefix `entities/folder/api/foldersApi.ts`'s own folder-list query key
@@ -111,7 +112,7 @@ export function useDuplicateConversation(projectId: string | undefined, toastErr
 
         void queryClient.invalidateQueries({ queryKey: FOLDER_LIST_QUERY_KEY });
 
-        return String(created.id);
+        return chatAddressId(created);
       } catch {
         toastError('Failed to duplicate the conversation');
         return undefined;

@@ -65,6 +65,7 @@ function mount(path = '/chat/72', canArchive = true, canDeleteFolder = false) {
       createRoute({ getParentRoute: () => rootRoute, path: '/chat', component: page }),
       createRoute({ getParentRoute: () => rootRoute, path: '/chat/archived', component: page }),
       createRoute({ getParentRoute: () => rootRoute, path: '/chat/$conversationId', component: page }),
+      createRoute({ getParentRoute: () => rootRoute, path: '/$projectId/chat/$conversationId', component: page }),
     ]),
     history: createMemoryHistory({ initialEntries: [path] }),
   });
@@ -207,7 +208,7 @@ describe('ChatsSection', () => {
     await user.click(caption('Previous 7 days'));
     expect(screen.getByText('Helm values').closest('button')).not.toHaveAttribute('aria-current');
     await user.click(screen.getByText('Helm values'));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/77'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/77'));
   });
 
   it('archives from the ⋯ menu after a confirmation, and the row leaves the list', async () => {
@@ -284,7 +285,7 @@ describe('ChatsSection', () => {
     const target = screen.getAllByTestId('shell-conversation').find((node) => node.textContent?.includes('Helm'));
     await user.click(within(target as HTMLElement).getByTestId('shell-conversation-more'));
     await user.click(await screen.findByRole('menuitem', { name: 'Fork' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/90'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/00000000-0000-4000-8000-000000000090'));
     expect(forked).toEqual([{ id: '77', body: {} }]);
   });
 
@@ -409,7 +410,7 @@ describe('ChatsSection — "N needs you" finds the chats (issue 3915)', () => {
     const router = mount('/chat');
     const button = await screen.findByRole('button', { name: '1 needs you' });
     await user.click(button);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/75'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/75'));
   });
 
   it('loads the next page instead of showing an empty filter when none of the waiting chats is loaded yet', async () => {
@@ -519,7 +520,7 @@ describe('ChatsSection — a folder\'s "N needs you" (issue 3965)', () => {
     const user = userEvent.setup();
     const router = mount('/chat');
     await user.click(await screen.findByRole('button', { name: '1 needs you' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/90'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/90'));
   });
 
   it('draws no control for a folder with nothing waiting', async () => {

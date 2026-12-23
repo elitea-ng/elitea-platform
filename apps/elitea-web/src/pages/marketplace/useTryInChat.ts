@@ -18,11 +18,13 @@ import { ChatParticipantType } from '@/shared/lib/chat';
 import { useSelectedProjectId } from '@/pages/skills/lib/useSelectedProjectId';
 
 import type { PublicApplicationSummary } from '@/shared/api/generated/model';
+import { chatAddressId, chatRoute } from '@/shared/lib/chatAddress';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
 interface CreatedConversationBody {
   readonly id?: string | number;
+  readonly uuid?: string;
 }
 
 export interface TryInChat {
@@ -60,11 +62,11 @@ export function useTryInChat(app: PublicApplicationSummary): TryInChat {
         ]),
         headers: JSON_HEADERS,
       });
-      return String(conversationId);
+      return chatAddressId(created.data);
     },
-    onSuccess: (conversationId) => {
+    onSuccess: (conversationId, project) => {
       void queryClient.invalidateQueries({ queryKey: ['folder', 'list'] });
-      void navigate({ to: '/chat/$conversationId', params: { conversationId } });
+      void navigate(chatRoute(project, conversationId));
     },
   });
 

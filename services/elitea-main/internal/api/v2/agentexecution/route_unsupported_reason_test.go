@@ -143,3 +143,30 @@ func TestWriteStartRequestErrorTypedRefusalsAndStructuredOperatorLogging(t *test
 		})
 	}
 }
+
+// #4491: a refusal the sender cannot act on keeps the generic sentence, and
+// the operator log names its code.
+func TestWriteStartRequestErrorNamesALogOnlyRefusalInTheLogOnly(t *testing.T) {
+	for _, code := range []agentexecutionapp.StartRefusal{
+		agentexecutionapp.RefusalSourceRefused, agentexecutionapp.RefusalTurnNotStored,
+		agentexecutionapp.RefusalHistoryInvalid,
+	} {
+		t.Run(string(code), func(t *testing.T) {
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+			defer slog.SetDefault(prev)
+			response := httptest.NewRecorder()
+			writeStartRequestError(response, httptest.NewRequest(http.MethodPost, "/", nil),
+				fmt.Errorf("wrapped: %w", agentexecutionapp.UnsupportedStartRefused(code)))
+			if response.Code != http.StatusUnprocessableEntity ||
+				!strings.Contains(response.Body.String(), "This agent turn requires the current execution path.") ||
+				strings.Contains(response.Body.String(), string(code)) {
+				t.Fatalf("answer = %d %s", response.Code, response.Body)
+			}
+			if !strings.Contains(logs.String(), "refusal_codes=["+string(code)+"]") {
+				t.Fatalf("the log does not name the refusal: %s", logs.String())
+			}
+		})
+	}
+}

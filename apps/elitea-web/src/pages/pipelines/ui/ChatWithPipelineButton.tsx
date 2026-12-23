@@ -12,6 +12,7 @@ import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 import { applicationParticipant } from '@/shared/lib/editorTestConversation';
+import { chatAddressId, chatRoute } from '@/shared/lib/chatAddress';
 
 /** `ChatBox` truncates a conversation name to 50 characters; match it so the sidebar entry reads the same everywhere. */
 const MAX_CONVERSATION_NAME = 50;
@@ -116,14 +117,15 @@ export function ChatWithPipelineButton({ projectId, applicationId, name, activeV
   const handleClick = useCallback(async () => {
     if (input === undefined || isStarting) return;
     setIsStarting(true);
-    let conversationId: string;
+    let address: string;
     try {
       const conversation = await createConversation({
         projectId: input.projectId,
         name: (input.name ?? '').slice(0, MAX_CONVERSATION_NAME) || t('pages.pipelines.chatWithPipeline.defaultName', 'New Chat'),
         is_private: true,
       });
-      conversationId = String(conversation.id);
+      const conversationId = String(conversation.id);
+      address = chatAddressId(conversation);
       await addParticipants({
         projectId: input.projectId,
         conversationId,
@@ -170,7 +172,7 @@ export function ChatWithPipelineButton({ projectId, applicationId, name, activeV
     // (effectively unreachable for this static, well-formed `to`) still
     // reaches the same error surface via `.catch`.
     setIsStarting(false);
-    void navigate({ to: '/chat/$conversationId', params: { conversationId } }).catch(onError);
+    void navigate(chatRoute(input.projectId, address)).catch(onError);
   }, [input, isStarting, createConversation, addParticipants, navigate, onError]);
 
   return (

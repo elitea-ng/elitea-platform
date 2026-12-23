@@ -12,6 +12,7 @@ import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 import { applicationParticipant } from '@/shared/lib/editorTestConversation';
+import { chatAddressId, chatRoute } from '@/shared/lib/chatAddress';
 
 /** `ChatBox` truncates a conversation name to 50 characters; match it so the sidebar entry reads the same everywhere. */
 const MAX_CONVERSATION_NAME = 50;
@@ -31,8 +32,8 @@ type AddParticipants = ReturnType<typeof useAddParticipantMutation>['mutateAsync
 
 /**
  * Creates a private conversation and attaches the user and the agent: the
- * same steps the chat page's "+" menu performs. Answers the new
- * conversation's id. `entity_settings.version_id` is load-bearing (see
+ * same steps the chat page's "+" menu performs. Answers the id
+ * of the new conversation's address. `entity_settings.version_id` is load-bearing (see
  * `ChatWithAgentButton`): a participant without it refuses every turn.
  */
 export async function openAgentConversation(
@@ -59,7 +60,7 @@ export async function openAgentConversation(
       }),
     ],
   });
-  return conversationId;
+  return chatAddressId(conversation);
 }
 
 /** The signed-in user's id from the current-author query, through the one envelope peel (`unwrapBody`). */
@@ -108,7 +109,7 @@ export function useStartAgentChat(projectId: string | undefined) {
           return;
         }
         const conversationId = await openAgentConversation({ createConversation, addParticipants }, { projectId, applicationId, name, userId, ...run });
-        void navigate({ to: '/chat/$conversationId', params: { conversationId } });
+        void navigate(chatRoute(projectId, conversationId));
       } catch (cause) {
         setError(serverErrorMessage(cause, t('pages.agents.list.chatFailed', 'The chat could not be started. Try again.')));
       } finally {

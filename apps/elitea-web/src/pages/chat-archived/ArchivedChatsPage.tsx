@@ -36,6 +36,7 @@ import { t } from '@/shared/i18n';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 import { combineSx } from '@/shared/ui/lib/combineSx';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
+import { chatRoute } from '@/shared/lib/chatAddress';
 import { useSelectedProject } from '@/widgets/app-shell';
 import { PageToolbar, pageBodySx, pageSx, useListSearchQuery } from '@/widgets/page-header';
 
@@ -137,7 +138,7 @@ export default function ArchivedChatsPage(): ReactNode {
           archived={archived}
           query={query}
           canArchive={canArchive}
-          onOpen={(row) => void navigate({ to: '/chat/$conversationId', params: { conversationId: String(row.id) } })}
+          onOpen={(row) => void navigate(chatRoute(projectId, row))}
           onDelete={setDeleting}
         />
       </Box>

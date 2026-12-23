@@ -10,6 +10,7 @@
  * stack.
  */
 import type { Page, Route } from '@playwright/test';
+import { chatIds, chatPath } from './chatAddress';
 
 const ANSWER_ID = '00000000-0000-4000-8000-000000003067';
 /** CI Doctor's own answer: Main names one participant, the run's, on every frame of an answer. */
@@ -104,13 +105,17 @@ async function openStream(page: Page, frames: readonly Record<string, unknown>[]
 /** Serves the page's reads of `conversationId` (a real conversation, so its uuid and rights are the stack's). */
 export async function serveTeamPresence(page: Page, conversationId: string, options: TeamPresenceOptions = {}): Promise<void> {
   const live = options.live ?? true;
-  const id = (resource: string) => new RegExp(`/api/v2/elitea_core/${resource}/prompt_lib/[^/?#]+/${conversationId}(?:[/?#]|$)`);
+  const chat =
+    options.servedName === undefined
+      ? await chatIds(page.request, conversationId)
+      : { number: conversationId, guid: `00000000-0000-4000-8000-${conversationId.padStart(12, '0')}` };
+  const id = (resource: string) => chatPath(chat, resource);
   await page.route(id('conversation'), async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     const real: Record<string, unknown> =
       options.servedName === undefined
         ? ((await (await route.fetch()).json()) as Record<string, unknown>)
-        : { id: Number(conversationId), uuid: `00000000-0000-4000-8000-${conversationId.padStart(12, '0')}`, name: options.servedName, is_private: true, participants: [{ id: 1, entity_name: 'user', kind: 'human', entity_meta: { id: 1 }, meta: { user_name: 'Visual Reader' } }], meta: {} };
+        : { id: Number(conversationId), uuid: chat.guid, name: options.servedName, is_private: true, participants: [{ id: 1, entity_name: 'user', kind: 'human', entity_meta: { id: 1 }, meta: { user_name: 'Visual Reader' } }], meta: {} };
     const participants = [...((real['participants'] as unknown[] | undefined) ?? []), ...AGENTS];
     const meta = { ...(real['meta'] as Record<string, unknown> | undefined), floor: { policy: 'lead', lead_participant_id: 2 }, ...(options.localWork === true ? { local_work: { folder_name: 'elitea-platform' } } : {}) };
     return json(route, { ...real, participants, meta, ...(options.localWork === true ? { source: 'local_work' } : {}) });

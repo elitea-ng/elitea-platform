@@ -28,6 +28,7 @@ import { conversationApi } from '@/entities/conversation';
 import { convertConversationToChatHistory, useBuilderResultRefresh, useChatStreamTransport, type ChatMessage, type ConversationDetails } from '@/features/chat-messages';
 import { getExecutionTokens } from '@/features/mcps';
 import { t } from '@/shared/i18n';
+import { chatRoute } from '@/shared/lib/chatAddress';
 import { useActivityFeed } from '@/widgets/desktop-shell';
 
 import { useChatPageData } from '@/pages/chat/useChatPageData';
@@ -162,8 +163,8 @@ export function useCloudChat({ conversationId, workspace, active, mayChat }: Clo
   );
   const navigate = useNavigate();
   const openInChat = useCallback((): void => {
-    if (conversationId !== '') void navigate({ to: '/chat/$conversationId', params: { conversationId } });
-  }, [navigate, conversationId]);
+    if (conversationId !== '') void navigate(chatRoute(projectId, uuid ?? conversationId));
+  }, [navigate, projectId, uuid, conversationId]);
 
   /** Resume the paused message over the continue route; the stream folds in like any cloud turn. */
   const resume = useCallback(

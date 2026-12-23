@@ -63,13 +63,13 @@ func currentFrozenModelContextLimits(version map[string]any) (*runtimev1.ModelCo
 	}
 	raw, err := json.Marshal(value)
 	if err != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 	}
 	var limits runtimev1.ModelContextLimitsV1
 	if json.Unmarshal(raw, &limits) != nil || limits.ContextWindowTokens == 0 ||
 		limits.MaxOutputTokens == 0 || limits.MaxOutputTokens >= limits.ContextWindowTokens ||
 		(limits.MaxInputTokens != nil && *limits.MaxInputTokens == 0) {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 	}
 	return &limits, nil
 }

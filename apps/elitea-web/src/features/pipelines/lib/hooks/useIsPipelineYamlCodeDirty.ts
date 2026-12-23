@@ -25,7 +25,7 @@
  */
 import { useMemo } from 'react';
 
-import { useRouterState } from '@tanstack/react-router';
+import { useSectionPathname } from '@/shared/lib/chatAddress';
 
 import { usePipelineYamlStore } from '../../model/pipelineYamlStore';
 import { pipelineYamlFingerprint } from '../pipelineYamlState.helpers';
@@ -106,9 +106,7 @@ function baselineFingerprint(initYamlCode: string): string | typeof UNPARSEABLE 
 }
 
 export function useIsPipelineYamlCodeDirty(): boolean {
-  const pathname = useRouterState({
-    select: (routerState) => routerState.location.pathname,
-  });
+  const pathname = useSectionPathname();
   const yamlCode = usePipelineYamlStore((state) => state.yamlCode);
   const initYamlCode = usePipelineYamlStore((state) => state.initYamlCode);
 

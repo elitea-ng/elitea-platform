@@ -126,7 +126,7 @@ const ChatBoxInner = memo(function ChatBox({
   // consume `agentEditorParticipantDetails`'s resolved version list.
   const state = useChatBoxState(buildChatBoxStateParams({
     activeParticipant: participantForEditor,
-    participants: normalisedParticipants,
+    participants: normalisedParticipants, waitingPeople: invite.waiting,
     userId,
     conversationStarters: effectiveStarters,
     isAgentsPage,
@@ -385,7 +385,7 @@ const ChatBoxInner = memo(function ChatBox({
       <ChatBoxWithdrawnNotice withdrawn={state.isActiveParticipantWithdrawn} />
       <ChatBoxDeleteModal alert={deleteAlert} />
       <ChatBoxShareHistoryDialog question={entityParticipantActions.shareHistory} />
-      <ChatBoxNotices copy={composer.actions.copyNotice} selectionError={entityParticipantActions.selectionError} model={chatModel} />
+      <ChatBoxNotices participants={normalisedParticipants} copy={composer.actions.copyNotice} selectionError={entityParticipantActions.selectionError} model={chatModel} />
       {llmSettingsDialog.dialog}
       {voiceFeedback.alert}
       <ChatBoxInvitePicker invite={invite} />
