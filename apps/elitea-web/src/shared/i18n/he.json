@@ -5383,5 +5383,8 @@
   "shared.nativeDevices.endpoint.other": "נקודת קצה אחרת",
   "shared.nativeDevices.reason.settingOff": "נקודת הקצה כובתה על ידי מנהל",
   "pages.admin.configuration.codingClientsWiden.title": "הרחבת ההרשאות של לקוחות קוד",
-  "pages.admin.configuration.codingClientsWiden.change": "פעולה זו מאפשרת ללקוחות קוד להתחבר לנקודת קצה שהייתה כבויה, או לזמן ארוך יותר. הפעלות שכיבוי נקודת קצה סיים אינן חוזרות. השינוי נרשם כאות אבטחה."
+  "pages.admin.configuration.codingClientsWiden.change": "פעולה זו מאפשרת ללקוחות קוד להתחבר לנקודת קצה שהייתה כבויה, או לזמן ארוך יותר. הפעלות שכיבוי נקודת קצה סיים אינן חוזרות. השינוי נרשם כאות אבטחה.",
+  "processes.chat.entityConfig.loadError": "לא ניתן היה לטעון את התצורה. סגרו את העורך ופתחו אותו שוב.",
+  "processes.chat.entityConfig.noRight": "אין לכם הרשאה לשנות סוכנים וצינורות בפרויקט הזה, ולכן השמירה אינה זמינה.",
+  "processes.chat.entityConfig.publicReadOnly": "זו רשומה שפורסמה בקטלוג. היא לקריאה בלבד כאן, ולכן השמירה אינה זמינה."
 }

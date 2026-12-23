@@ -5383,5 +5383,8 @@
   "shared.nativeDevices.endpoint.other": "Altro endpoint",
   "shared.nativeDevices.reason.settingOff": "Endpoint disattivato da un amministratore",
   "pages.admin.configuration.codingClientsWiden.title": "Amplia i client di codice",
-  "pages.admin.configuration.codingClientsWiden.change": "Questo consente ai client di codice di accedere a un endpoint che era disattivato, o per più tempo. Le sessioni terminate dalla disattivazione di un endpoint non tornano. La modifica viene registrata come segnale di sicurezza."
+  "pages.admin.configuration.codingClientsWiden.change": "Questo consente ai client di codice di accedere a un endpoint che era disattivato, o per più tempo. Le sessioni terminate dalla disattivazione di un endpoint non tornano. La modifica viene registrata come segnale di sicurezza.",
+  "processes.chat.entityConfig.loadError": "Impossibile caricare la configurazione. Chiudi l’editor e aprilo di nuovo.",
+  "processes.chat.entityConfig.noRight": "Non puoi modificare agenti e pipeline in questo progetto, quindi Salva non è disponibile.",
+  "processes.chat.entityConfig.publicReadOnly": "Questa è una voce pubblicata del catalogo. Qui è di sola lettura, quindi Salva non è disponibile."
 }

@@ -5383,5 +5383,8 @@
   "shared.nativeDevices.endpoint.other": "Inny punkt końcowy",
   "shared.nativeDevices.reason.settingOff": "Punkt końcowy wyłączony przez administratora",
   "pages.admin.configuration.codingClientsWiden.title": "Rozszerz klientów kodowania",
-  "pages.admin.configuration.codingClientsWiden.change": "Pozwala to klientom kodowania logować się do wyłączonego punktu końcowego lub na dłużej. Sesje zakończone wyłączeniem punktu końcowego nie wracają. Zmiana jest zapisywana jako sygnał bezpieczeństwa."
+  "pages.admin.configuration.codingClientsWiden.change": "Pozwala to klientom kodowania logować się do wyłączonego punktu końcowego lub na dłużej. Sesje zakończone wyłączeniem punktu końcowego nie wracają. Zmiana jest zapisywana jako sygnał bezpieczeństwa.",
+  "processes.chat.entityConfig.loadError": "Nie udało się wczytać konfiguracji. Zamknij edytor i otwórz go ponownie.",
+  "processes.chat.entityConfig.noRight": "Nie możesz zmieniać agentów i potoków w tym projekcie, więc Zapisz jest niedostępne.",
+  "processes.chat.entityConfig.publicReadOnly": "To opublikowany wpis katalogu. Jest tu tylko do odczytu, więc Zapisz jest niedostępne."
 }

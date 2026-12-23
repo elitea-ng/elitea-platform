@@ -5383,5 +5383,8 @@
   "shared.nativeDevices.endpoint.other": "Otro punto de acceso",
   "shared.nativeDevices.reason.settingOff": "Punto de acceso desactivado por un administrador",
   "pages.admin.configuration.codingClientsWiden.title": "Ampliar los clientes de código",
-  "pages.admin.configuration.codingClientsWiden.change": "Esto permite que los clientes de código inicien sesión en un punto de acceso que estaba desactivado, o durante más tiempo. Las sesiones que terminó la desactivación de un punto de acceso no vuelven. Se registra como una señal de seguridad."
+  "pages.admin.configuration.codingClientsWiden.change": "Esto permite que los clientes de código inicien sesión en un punto de acceso que estaba desactivado, o durante más tiempo. Las sesiones que terminó la desactivación de un punto de acceso no vuelven. Se registra como una señal de seguridad.",
+  "processes.chat.entityConfig.loadError": "No se pudo cargar la configuración. Cierre el editor y ábralo de nuevo.",
+  "processes.chat.entityConfig.noRight": "No puede modificar agentes ni pipelines en este proyecto, por lo que Guardar no está disponible.",
+  "processes.chat.entityConfig.publicReadOnly": "Esta es una entrada publicada del catálogo. Aquí es de solo lectura, por lo que Guardar no está disponible."
 }

@@ -5383,5 +5383,8 @@
   "shared.nativeDevices.endpoint.other": "Ander eindpunt",
   "shared.nativeDevices.reason.settingOff": "Eindpunt uitgezet door een beheerder",
   "pages.admin.configuration.codingClientsWiden.title": "Codeerclients verruimen",
-  "pages.admin.configuration.codingClientsWiden.change": "Hiermee kunnen codeerclients inloggen op een eindpunt dat uitstond, of voor langere tijd. Sessies die door het uitzetten van een eindpunt zijn beëindigd, komen niet terug. Dit wordt vastgelegd als beveiligingssignaal."
+  "pages.admin.configuration.codingClientsWiden.change": "Hiermee kunnen codeerclients inloggen op een eindpunt dat uitstond, of voor langere tijd. Sessies die door het uitzetten van een eindpunt zijn beëindigd, komen niet terug. Dit wordt vastgelegd als beveiligingssignaal.",
+  "processes.chat.entityConfig.loadError": "De configuratie kon niet worden geladen. Sluit de editor en open hem opnieuw.",
+  "processes.chat.entityConfig.noRight": "Je mag agents en pipelines in dit project niet wijzigen, dus Opslaan is niet beschikbaar.",
+  "processes.chat.entityConfig.publicReadOnly": "Dit is een gepubliceerd catalogusitem. Het is hier alleen-lezen, dus Opslaan is niet beschikbaar."
 }

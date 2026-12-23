@@ -5383,5 +5383,8 @@
   "shared.nativeDevices.endpoint.other": "Autre point d’accès",
   "shared.nativeDevices.reason.settingOff": "Point d’accès désactivé par un administrateur",
   "pages.admin.configuration.codingClientsWiden.title": "Élargir les clients de code",
-  "pages.admin.configuration.codingClientsWiden.change": "Cela permet aux clients de code de se connecter à un point d’accès qui était désactivé, ou plus longtemps. Les sessions que la désactivation d’un point d’accès a terminées ne reviennent pas. L’opération est enregistrée comme signal de sécurité."
+  "pages.admin.configuration.codingClientsWiden.change": "Cela permet aux clients de code de se connecter à un point d’accès qui était désactivé, ou plus longtemps. Les sessions que la désactivation d’un point d’accès a terminées ne reviennent pas. L’opération est enregistrée comme signal de sécurité.",
+  "processes.chat.entityConfig.loadError": "La configuration n’a pas pu être chargée. Fermez l’éditeur puis rouvrez-le.",
+  "processes.chat.entityConfig.noRight": "Vous ne pouvez pas modifier les agents ni les pipelines de ce projet, donc Enregistrer n’est pas disponible.",
+  "processes.chat.entityConfig.publicReadOnly": "Il s’agit d’une entrée publiée du catalogue. Elle est en lecture seule ici, donc Enregistrer n’est pas disponible."
 }

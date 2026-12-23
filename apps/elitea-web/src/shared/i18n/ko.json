@@ -5383,5 +5383,8 @@
   "shared.nativeDevices.endpoint.other": "기타 엔드포인트",
   "shared.nativeDevices.reason.settingOff": "관리자가 엔드포인트를 껐습니다",
   "pages.admin.configuration.codingClientsWiden.title": "코딩 클라이언트 허용 범위 넓히기",
-  "pages.admin.configuration.codingClientsWiden.change": "꺼져 있던 엔드포인트에 코딩 클라이언트가 로그인하거나 더 오래 로그인할 수 있게 합니다. 엔드포인트를 꺼서 종료된 세션은 돌아오지 않습니다. 이 변경은 보안 신호로 기록됩니다."
+  "pages.admin.configuration.codingClientsWiden.change": "꺼져 있던 엔드포인트에 코딩 클라이언트가 로그인하거나 더 오래 로그인할 수 있게 합니다. 엔드포인트를 꺼서 종료된 세션은 돌아오지 않습니다. 이 변경은 보안 신호로 기록됩니다.",
+  "processes.chat.entityConfig.loadError": "구성을 불러올 수 없습니다. 편집기를 닫고 다시 여세요.",
+  "processes.chat.entityConfig.noRight": "이 프로젝트에서 에이전트와 파이프라인을 변경할 수 없으므로 저장을 사용할 수 없습니다.",
+  "processes.chat.entityConfig.publicReadOnly": "게시된 카탈로그 항목입니다. 여기서는 읽기 전용이므로 저장을 사용할 수 없습니다."
 }

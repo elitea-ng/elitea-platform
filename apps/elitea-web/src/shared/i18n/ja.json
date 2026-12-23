@@ -5383,5 +5383,8 @@
   "shared.nativeDevices.endpoint.other": "その他のエンドポイント",
   "shared.nativeDevices.reason.settingOff": "管理者がエンドポイントをオフにしました",
   "pages.admin.configuration.codingClientsWiden.title": "コーディングクライアントの許可を広げる",
-  "pages.admin.configuration.codingClientsWiden.change": "オフだったエンドポイントへのサインインや、より長いサインインをコーディングクライアントに許可します。エンドポイントをオフにして終了したセッションは戻りません。この変更はセキュリティシグナルとして記録されます。"
+  "pages.admin.configuration.codingClientsWiden.change": "オフだったエンドポイントへのサインインや、より長いサインインをコーディングクライアントに許可します。エンドポイントをオフにして終了したセッションは戻りません。この変更はセキュリティシグナルとして記録されます。",
+  "processes.chat.entityConfig.loadError": "設定を読み込めませんでした。エディターを閉じて、もう一度開いてください。",
+  "processes.chat.entityConfig.noRight": "このプロジェクトでエージェントとパイプラインを変更する権限がないため、保存は利用できません。",
+  "processes.chat.entityConfig.publicReadOnly": "公開されたカタログのエントリです。ここでは読み取り専用のため、保存は利用できません。"
 }

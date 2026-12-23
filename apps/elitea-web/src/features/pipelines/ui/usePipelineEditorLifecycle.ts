@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { load as loadYaml } from 'js-yaml';
 
 import { pipelineCreationSchema } from '@/entities/application-form';
-import { LATEST_VERSION_NAME } from '@/entities/version';
-import { useGetApplicationVersionDetail, useGetPublicApplication } from '@/shared/api/generated/applications/applications';
+import { useGetApplicationVersionDetail } from '@/shared/api/generated/applications/applications';
+import { usePublicApplicationLatest } from '@/shared/api/publicApplicationLatest';
 import type { ApplicationCreatedResponse, ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { ChatParticipantType } from '@/shared/lib/chat';
 
@@ -85,6 +85,8 @@ export interface UsePipelineVersionQueryArgs {
   readonly isVisible: boolean;
   readonly isCreateMode: boolean;
   readonly isPublishedPipeline: boolean;
+  /** The public project is settled. Until it is, nothing is read: the entity may be the public one, and the private route is not its route. */
+  readonly publicKnown?: boolean;
 }
 
 export interface UsePipelineVersionQueryResult {
@@ -95,15 +97,15 @@ export interface UsePipelineVersionQueryResult {
 
 /** Split out purely to keep `usePipelineVersionQuery`'s own branch count under the oxlint complexity budget. */
 function isPrivateVersionQueryEnabled(args: UsePipelineVersionQueryArgs): boolean {
-  const { isVisible, projectId, pipelineId, versionId, isCreateMode, isPublishedPipeline } = args;
-  if (!isVisible || isCreateMode || isPublishedPipeline) return false;
+  const { isVisible, projectId, pipelineId, versionId, isCreateMode, isPublishedPipeline, publicKnown = true } = args;
+  if (!isVisible || isCreateMode || isPublishedPipeline || !publicKnown) return false;
   return Boolean(projectId && pipelineId && versionId);
 }
 
 /** Split out purely to keep `usePipelineVersionQuery`'s own branch count under the oxlint complexity budget. */
 function isPublicVersionQueryEnabled(args: UsePipelineVersionQueryArgs): boolean {
-  const { isVisible, pipelineId, isCreateMode, isPublishedPipeline } = args;
-  if (!isVisible || isCreateMode || !isPublishedPipeline) return false;
+  const { isVisible, pipelineId, isCreateMode, isPublishedPipeline, publicKnown = true } = args;
+  if (!isVisible || isCreateMode || !isPublishedPipeline || !publicKnown) return false;
   return Boolean(pipelineId);
 }
 
@@ -123,11 +125,10 @@ export function usePipelineVersionQuery(args: UsePipelineVersionQueryArgs): UseP
   const privateQuery = useGetApplicationVersionDetail(projectId ?? '', Number(pipelineId ?? 0), Number(versionId ?? 0), {
     query: { enabled: isPrivateVersionQueryEnabled(args) },
   });
-  const publicQuery = useGetPublicApplication(Number(pipelineId ?? 0), LATEST_VERSION_NAME, {
-    query: { enabled: isPublicVersionQueryEnabled(args) },
-  });
+  // The newest published version: a published version has the name its publisher chose, not a fixed one.
+  const publicQuery = usePublicApplicationLatest(pipelineId === undefined ? undefined : Number(pipelineId), isPublicVersionQueryEnabled(args));
 
-  const publicVersionDetails = (publicQuery.data?.data as { readonly version_details?: ApplicationVersionDetail } | undefined)?.version_details;
+  const publicVersionDetails = publicQuery.data?.version_details;
   const privateVersionDetails = privateQuery.data?.data as ApplicationVersionDetail | undefined;
   const versionDetails = selectVersionDetails(isPublishedPipeline, publicVersionDetails, privateVersionDetails);
   const fetchError = isPublishedPipeline ? publicQuery.error : privateQuery.error;

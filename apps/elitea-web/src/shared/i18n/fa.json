@@ -5383,5 +5383,8 @@
   "shared.nativeDevices.endpoint.other": "نقطه پایانی دیگر",
   "shared.nativeDevices.reason.settingOff": "نقطه پایانی توسط مدیر خاموش شد",
   "pages.admin.configuration.codingClientsWiden.title": "گسترش دسترسی کلاینت‌های کدنویسی",
-  "pages.admin.configuration.codingClientsWiden.change": "این کار به کلاینت‌های کدنویسی اجازه می‌دهد به نقطه پایانی که خاموش بود یا برای مدت طولانی‌تر وارد شوند. نشست‌هایی که خاموش‌کردن نقطه پایانی پایان داده است بازنمی‌گردند. این تغییر به‌عنوان سیگنال امنیتی ثبت می‌شود."
+  "pages.admin.configuration.codingClientsWiden.change": "این کار به کلاینت‌های کدنویسی اجازه می‌دهد به نقطه پایانی که خاموش بود یا برای مدت طولانی‌تر وارد شوند. نشست‌هایی که خاموش‌کردن نقطه پایانی پایان داده است بازنمی‌گردند. این تغییر به‌عنوان سیگنال امنیتی ثبت می‌شود.",
+  "processes.chat.entityConfig.loadError": "پیکربندی بارگیری نشد. ویرایشگر را ببندید و دوباره باز کنید.",
+  "processes.chat.entityConfig.noRight": "شما اجازهٔ تغییر عامل‌ها و پایپ‌لاین‌ها را در این پروژه ندارید، بنابراین ذخیره در دسترس نیست.",
+  "processes.chat.entityConfig.publicReadOnly": "این یک مورد منتشرشدهٔ کاتالوگ است. اینجا فقط‌خواندنی است، بنابراین ذخیره در دسترس نیست."
 }

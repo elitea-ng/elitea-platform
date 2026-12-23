@@ -10406,5 +10406,8 @@
   "shared.nativeDevices.endpoint.other": "Other endpoint",
   "shared.nativeDevices.reason.settingOff": "Endpoint turned off by an administrator",
   "pages.admin.configuration.codingClientsWiden.title": "Widen coding clients",
-  "pages.admin.configuration.codingClientsWiden.change": "This lets coding clients sign in to an endpoint that was off, or for longer. Sessions that turning an endpoint off ended do not come back. It is recorded as a security signal."
+  "pages.admin.configuration.codingClientsWiden.change": "This lets coding clients sign in to an endpoint that was off, or for longer. Sessions that turning an endpoint off ended do not come back. It is recorded as a security signal.",
+  "processes.chat.entityConfig.loadError": "The configuration could not be loaded. Close the editor and open it again.",
+  "processes.chat.entityConfig.noRight": "You may not change agents and pipelines in this project, so Save is not available.",
+  "processes.chat.entityConfig.publicReadOnly": "This is a published catalogue entry. It is read-only here, so Save is not available."
 }

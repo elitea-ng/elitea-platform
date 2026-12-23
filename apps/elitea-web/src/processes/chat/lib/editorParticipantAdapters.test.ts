@@ -63,7 +63,7 @@ describe('readAgentParticipantSnapshot', () => {
 const PIPELINE_PARTICIPANT: Participant = {
   id: '7',
   entityName: 'pipeline',
-  entityMeta: { id: '7', projectId: 'public' },
+  entityMeta: { id: '7', projectId: '1' },
   entitySettings: { versionId: 3 },
   meta: { name: 'My Pipeline' },
 };
@@ -72,7 +72,7 @@ describe('toPipelineParticipantSnapshot', () => {
   it('maps camelCase Participant fields to the snake_case pipeline shape', () => {
     expect(toPipelineParticipantSnapshot(PIPELINE_PARTICIPANT)).toEqual({
       id: '7',
-      entity_meta: { id: '7', project_id: 'public' },
+      entity_meta: { id: '7', project_id: '1' },
       entity_settings: { version_id: 3 },
       meta: { name: 'My Pipeline' },
       participantType: 'pipeline',

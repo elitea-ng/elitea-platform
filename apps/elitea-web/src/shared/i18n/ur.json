@@ -5383,5 +5383,8 @@
   "shared.nativeDevices.endpoint.other": "دوسرا اینڈ پوائنٹ",
   "shared.nativeDevices.reason.settingOff": "ایڈمنسٹریٹر نے اینڈ پوائنٹ بند کر دیا",
   "pages.admin.configuration.codingClientsWiden.title": "کوڈنگ کلائنٹس کی رسائی بڑھائیں",
-  "pages.admin.configuration.codingClientsWiden.change": "اس سے کوڈنگ کلائنٹس بند اینڈ پوائنٹ میں، یا زیادہ دیر کے لیے سائن اِن کر سکتے ہیں۔ اینڈ پوائنٹ بند کرنے سے ختم ہونے والے سیشن واپس نہیں آتے۔ یہ تبدیلی سکیورٹی سگنل کے طور پر ریکارڈ ہوتی ہے۔"
+  "pages.admin.configuration.codingClientsWiden.change": "اس سے کوڈنگ کلائنٹس بند اینڈ پوائنٹ میں، یا زیادہ دیر کے لیے سائن اِن کر سکتے ہیں۔ اینڈ پوائنٹ بند کرنے سے ختم ہونے والے سیشن واپس نہیں آتے۔ یہ تبدیلی سکیورٹی سگنل کے طور پر ریکارڈ ہوتی ہے۔",
+  "processes.chat.entityConfig.loadError": "ترتیب لوڈ نہیں ہو سکی۔ ایڈیٹر بند کر کے دوبارہ کھولیں۔",
+  "processes.chat.entityConfig.noRight": "آپ کو اس پروجیکٹ میں ایجنٹس اور پائپ لائنز تبدیل کرنے کی اجازت نہیں، اس لیے محفوظ کریں دستیاب نہیں۔",
+  "processes.chat.entityConfig.publicReadOnly": "یہ کیٹلاگ کی شائع شدہ اندراج ہے۔ یہاں یہ صرف پڑھنے کے لیے ہے، اس لیے محفوظ کریں دستیاب نہیں۔"
 }

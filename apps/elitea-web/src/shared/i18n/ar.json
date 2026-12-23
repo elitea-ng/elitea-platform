@@ -5383,5 +5383,8 @@
   "shared.nativeDevices.endpoint.other": "نقطة نهاية أخرى",
   "shared.nativeDevices.reason.settingOff": "أوقف مسؤول نقطة النهاية",
   "pages.admin.configuration.codingClientsWiden.title": "توسيع صلاحيات عملاء البرمجة",
-  "pages.admin.configuration.codingClientsWiden.change": "يتيح هذا لعملاء البرمجة تسجيل الدخول إلى نقطة نهاية كانت معطلة أو لمدة أطول. الجلسات التي أنهاها إيقاف نقطة النهاية لا تعود. يُسجَّل التغيير كإشارة أمان."
+  "pages.admin.configuration.codingClientsWiden.change": "يتيح هذا لعملاء البرمجة تسجيل الدخول إلى نقطة نهاية كانت معطلة أو لمدة أطول. الجلسات التي أنهاها إيقاف نقطة النهاية لا تعود. يُسجَّل التغيير كإشارة أمان.",
+  "processes.chat.entityConfig.loadError": "تعذر تحميل الإعدادات. أغلق المحرر وافتحه من جديد.",
+  "processes.chat.entityConfig.noRight": "لا يحق لك تغيير الوكلاء وخطوط المعالجة في هذا المشروع، لذا فإن الحفظ غير متاح.",
+  "processes.chat.entityConfig.publicReadOnly": "هذا إدخال منشور في الفهرس. هو للقراءة فقط هنا، لذا فإن الحفظ غير متاح."
 }
