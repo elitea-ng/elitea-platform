@@ -11,6 +11,7 @@ import (
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -147,7 +148,7 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("chunk diff: %v", err)
 	}
-	if err := projector.recordAgentToolCalls(t.Context(), execNoToolWrite, 1, 9, "exec-1", changed, started); err != nil {
+	if err := projector.recordAgentToolCalls(t.Context(), execNoToolWrite, 1, 9, "exec-1", 1, changed, started); err != nil {
 		t.Fatalf("recordAgentToolCalls chunk: %v", err)
 	}
 	if len(execNoToolWrite.execCalls) != 1 {
@@ -159,15 +160,19 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 	for i := 61; i <= 70; i++ {
 		withNew = append(withNew, makeBenchTraceToolRow(9, 0, fmt.Sprintf("run-%02d", i), "ok", started, finished))
 	}
-	execBatch := &scriptedExecutor{execTags: []pgconn.CommandTag{
-		pgconn.NewCommandTag("INSERT 0 10"),
-		pgconn.NewCommandTag("INSERT 0 10"),
-	}}
+	execBatch := &scriptedExecutor{
+		execTags: []pgconn.CommandTag{
+			pgconn.NewCommandTag("INSERT 0 10"),
+			pgconn.NewCommandTag("INSERT 0 10"),
+		},
+		// The person who started the turn (#3312): the job's actor id.
+		rowResults: []scriptedRow{{values: []any{"42"}}},
+	}
 	changed, err = reconcileCurrentAgentTraceRowsDiff(t.Context(), execBatch, `"p_1"`, 9, existing, withNew)
 	if err != nil {
 		t.Fatalf("new batch diff: %v", err)
 	}
-	if err := projector.recordAgentToolCalls(t.Context(), execBatch, 1, 9, "exec-1", changed, started); err != nil {
+	if err := projector.recordAgentToolCalls(t.Context(), execBatch, 1, 9, "exec-1", 1, changed, started); err != nil {
 		t.Fatalf("recordAgentToolCalls batch: %v", err)
 	}
 	if len(execBatch.execCalls) != 2 {
@@ -176,6 +181,19 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 	if !strings.Contains(execBatch.execCalls[1].sql, "elitea_runtime.tool_call_records") ||
 		!strings.Contains(execBatch.execCalls[1].sql, "FROM unnest(") {
 		t.Fatalf("expected batched tool_call_records unnest upsert, got: %s", execBatch.execCalls[1].sql)
+	}
+	if len(execBatch.rowCalls) != 1 || execBatch.rowCalls[0].args[0] != "exec-1" {
+		t.Fatalf("expected one actor lookup for the execution, got %+v", execBatch.rowCalls)
+	}
+	// Every call in the batch is attributed to the person who started the turn.
+	actors, _ := execBatch.execCalls[1].args[10].([]*int64)
+	if len(actors) != 10 {
+		t.Fatalf("expected 10 actor ids in the batch, got %d", len(actors))
+	}
+	for i, actor := range actors {
+		if actor == nil || *actor != 42 {
+			t.Fatalf("tool call %d: actor = %v, want 42", i, actor)
+		}
 	}
 	refs := execBatch.execCalls[1].args[2].([]string)
 	if len(refs) != 10 {
@@ -227,3 +245,23 @@ func BenchmarkReconcileCurrentAgentTraceRowsDiff60Unchanged(b *testing.B) {
 
 var _ = outputapp.NodeEventFrame{}
 var _ = runtimedomain.Fence{}
+
+func TestAgentTurnActor(t *testing.T) {
+	for name, tc := range map[string]struct {
+		row  scriptedRow
+		want int64
+	}{
+		"a person":        {scriptedRow{values: []any{"42"}}, 42},
+		"not a user id":   {scriptedRow{values: []any{"system"}}, 0},
+		"zero":            {scriptedRow{values: []any{"0"}}, 0},
+		"no admitted job": {scriptedRow{err: pgx.ErrNoRows}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			exec := &scriptedExecutor{rowResults: []scriptedRow{tc.row}}
+			got, err := agentTurnActor(t.Context(), exec, 1, "exec-1", 3)
+			if err != nil || got != tc.want {
+				t.Fatalf("agentTurnActor = %d, %v; want %d", got, err, tc.want)
+			}
+		})
+	}
+}

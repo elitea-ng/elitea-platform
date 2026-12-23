@@ -263,6 +263,7 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 		projectID,
 		messageGroupID,
 		frame.Fence.ExecutionID,
+		frame.Fence.Generation,
 		changedRows,
 		frame.OccurredAt,
 	); err != nil {
@@ -1955,6 +1956,7 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 	projectID int64,
 	messageGroupID int64,
 	executionID string,
+	generation uint64,
 	changed []currentAgentTraceRow,
 	occurredAt time.Time,
 ) error {
@@ -2001,7 +2003,49 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 	if err != nil || !ready {
 		return err
 	}
+	// The person who started the turn owns every tool call inside it, so the
+	// per-person tool counts include them (#3312).
+	actor, err := agentTurnActor(ctx, tx, projectID, executionID, generation)
+	if err != nil {
+		return err
+	}
+	for i := range records {
+		records[i].ActorUserID = actor
+	}
 	return RecordToolCalls(ctx, tx, records)
+}
+
+// agentTurnActor is the person who started the execution: the admitted job's
+// actor id, which the start path writes as the person's decimal id. It is 0
+// (recorded as NULL) when the job has no person, as for a run no one started,
+// or an actor that is not a user id.
+func agentTurnActor(
+	ctx context.Context,
+	tx sqlExecutor,
+	projectID int64,
+	executionID string,
+	generation uint64,
+) (int64, error) {
+	var actor string
+	err := tx.QueryRow(ctx, `
+SELECT actor_id
+FROM elitea_runtime.execution_jobs
+WHERE execution_id = $1
+  AND generation = $2
+  AND resource_project_id = $3`,
+		executionID, int64(generation), projectID,
+	).Scan(&actor)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("load agent turn actor: %w", err)
+	}
+	id, err := strconv.ParseInt(actor, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, nil
+	}
+	return id, nil
 }
 
 // currentAgentToolkitAttr reads one allowlisted toolkit attribute out of a

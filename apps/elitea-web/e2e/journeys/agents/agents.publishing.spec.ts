@@ -630,6 +630,7 @@ test.describe('the publish rules the wizard rests on', () => {
     const models = await readCatalogueModels(request, catalogueProjectId);
     expect(models.length, 'the catalogue project serves no model').toBeGreaterThan(0);
     const model = models[0];
+    if (!model) throw new Error('the catalogue project serves no model');
 
     const name = uniqueName('sharedmodel');
     const agent = await createAgentWithVersion(request, name, {

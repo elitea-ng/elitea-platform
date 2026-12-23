@@ -382,7 +382,7 @@ interface TimeoutExtendable {
  * impose one.
  */
 export function readsPlatformFlags(test: {
-  beforeEach: (fn: (args: Record<string, never>, testInfo: TimeoutExtendable) => Promise<void>) => void;
+  beforeEach: (fn: (args: object, testInfo: TimeoutExtendable) => Promise<void>) => void;
   afterEach: (fn: () => Promise<void>) => void;
 }): void {
   let release: (() => Promise<void>) | undefined;
@@ -390,7 +390,7 @@ export function readsPlatformFlags(test: {
   /* Playwright reads the first parameter's SOURCE and requires an object
      pattern there; a named one is refused before the file is even listed. */
   // eslint-disable-next-line no-empty-pattern
-  test.beforeEach(async ({}: Record<string, never>, testInfo: TimeoutExtendable) => {
+  test.beforeEach(async ({}: object, testInfo: TimeoutExtendable) => {
     if (testInfo.timeout > 0) testInfo.setTimeout(testInfo.timeout + STALE_MS);
     release = await acquirePlatformFlagRead();
   });
