@@ -52,6 +52,9 @@ export const MonitoringRefusal = zod
       "monitoring.agent_not_found",
       "monitoring.disabled_by_platform",
       "monitoring.session_required",
+      "monitoring.run_in_progress",
+      "monitoring.consent_missing",
+      "monitoring.platform_disabled",
     ]),
     message: zod.string(),
   })

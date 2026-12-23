@@ -127,6 +127,9 @@ import type {
   MonitoringAgent,
   MonitoringConsentResult,
   MonitoringOverview,
+  MonitoringRunFigures,
+  MonitoringRunStarted,
+  MonitoringTurnReading,
   OkResponse,
   PermissionTrimmingRemoveResult,
   PermissionTrimmingReport,
@@ -17222,6 +17225,32 @@ export const getPutMonitoredAgentResponseMock = (): MonitoringAgent =>
     },
   ]);
 
+export const getRunMonitoredAgentNowResponseMock = (): MonitoringRunStarted =>
+  faker.helpers.arrayElement([
+    { run_id: 12, status: "finished", outcome: "passed", judged_turns: 8 },
+    { run_id: 12, status: "finished", outcome: "passed", judged_turns: 8 },
+  ]);
+
+export const getGetMonitoringRunResponseMock = (): MonitoringRunFigures => ({
+  id: 9,
+  mode: "history",
+  trigger: "scheduled",
+  status: "finished",
+  outcome: "passed",
+  headline: 81,
+  judged_turns: 1,
+  sampled_turns: 1,
+  finished_at: "2026-12-22T10:00:00Z",
+  created_at: "2026-12-22T09:58:00Z",
+  turns: [],
+});
+
+export const getGetMonitoringTurnResponseMock = (): MonitoringTurnReading => ({
+  id: 31,
+  run_id: 9,
+  rationale: "The answer was on topic and in the agent's role.",
+});
+
 export const getPutMonitoringConsentResponseMock =
   (): MonitoringConsentResult => ({
     platform_enabled: true,
@@ -21563,6 +21592,84 @@ export const getDeleteMonitoredAgentMockHandler = (
   );
 };
 
+export const getRunMonitoredAgentNowMockHandler = (
+  overrideResponse?:
+    | MonitoringRunStarted
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<MonitoringRunStarted> | MonitoringRunStarted),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/projects/:projectId/agent_monitoring/agents/:applicationId/runs",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRunMonitoredAgentNowResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetMonitoringRunMockHandler = (
+  overrideResponse?:
+    | MonitoringRunFigures
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<MonitoringRunFigures> | MonitoringRunFigures),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/agent_monitoring/agents/:applicationId/runs/:runId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetMonitoringRunResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetMonitoringTurnMockHandler = (
+  overrideResponse?:
+    | MonitoringTurnReading
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<MonitoringTurnReading> | MonitoringTurnReading),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/agent_monitoring/agents/:applicationId/runs/:runId/turns/:turnId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetMonitoringTurnResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getPutMonitoringConsentMockHandler = (
   overrideResponse?:
     | MonitoringConsentResult
@@ -22215,6 +22322,9 @@ export const getApplicationsMock = () => [
   getGetAgentMonitoringMockHandler(),
   getPutMonitoredAgentMockHandler(),
   getDeleteMonitoredAgentMockHandler(),
+  getRunMonitoredAgentNowMockHandler(),
+  getGetMonitoringRunMockHandler(),
+  getGetMonitoringTurnMockHandler(),
   getPutMonitoringConsentMockHandler(),
   getGetProjectContextMockHandler(),
   getUpdateProjectContextMockHandler(),
