@@ -537,20 +537,18 @@ adminTest('J29h: the "Made by" filter keeps the rows an agent made, with what th
   await expect(row).toContainText('Client: E2E Agent');
   await expect(row).toContainText('Tool: plan_set_budget');
   await expect(row).toContainText('Plan: e2e-plan');
-  await expect(page.getByTestId('audit-span-row').filter({ hasText: '/e2e' })).toHaveCount(0);
+  // A row that a person made has no agent details.
+  const madeByPeople = page
+    .getByTestId('audit-span-row')
+    .filter({ hasNot: page.getByTestId('audit-agent-details') });
+  await expect(madeByPeople).toHaveCount(0);
 
   // Removing the chip brings the rows of people back. Which of them stand on
   // the first page depends on the journeys that ran before (the search also
-  // matches the test users' addresses), so any row the agent did not make will do.
+  // matches the test users' addresses), so any of them will do. No wait for a
+  // request: the page still has the unfiltered list and may show it at once.
   // The icon goes by MUI's class: its own test id exists in development builds only.
-  const unfiltered = page.waitForResponse(
-    (r) =>
-      r.url().includes('/elitea_core/audit/administration') && !new URL(r.url()).searchParams.has('via'),
-  );
   await page.getByTestId('audit-via-chip').locator('.MuiChip-deleteIcon').click();
-  expect((await unfiltered).status()).toBe(200);
   await expect(page.getByTestId('audit-via-chip')).toHaveCount(0);
-  await expect(page.getByTestId('audit-span-row').filter({ hasNotText: 'e2e-agent-row' }).first()).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(madeByPeople.first()).toBeVisible({ timeout: 15_000 });
 });
