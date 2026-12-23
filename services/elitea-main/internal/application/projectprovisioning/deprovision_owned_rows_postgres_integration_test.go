@@ -18,12 +18,14 @@ package projectprovisioning_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/artifactbootstrap"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
@@ -140,19 +142,22 @@ func stepFailed(steps []projectprovisioning.StepStatus, name string) bool {
 // ownedRowTables names every table C1 lists, plus the storage tables that
 // belong to a bucket or a project. Each query counts the rows of $1.
 var ownedRowTables = map[string]string{
-	"elitea_storage.buckets":                `SELECT count(*) FROM elitea_storage.buckets WHERE project_id = $1`,
-	"elitea_storage.objects":                `SELECT count(*) FROM elitea_storage.objects o JOIN elitea_storage.buckets b ON b.id = o.bucket_id WHERE b.project_id = $1`,
-	"elitea_storage.bucket_permissions":     `SELECT count(*) FROM elitea_storage.bucket_permissions WHERE project_id = $1`,
-	"elitea_storage.project_storage_policy": `SELECT count(*) FROM elitea_storage.project_storage_policy WHERE project_id = $1`,
-	"elitea_storage.attachment_chunks":      `SELECT count(*) FROM elitea_storage.attachment_chunks WHERE project_id = $1`,
-	"public.pipeline_runs":                  `SELECT count(*) FROM public.pipeline_runs WHERE project_id = ($1::bigint)::text`,
-	"centry.social_pins":                    `SELECT count(*) FROM centry.social_pins WHERE project_id = $1`,
-	"elitea_runtime.tool_call_records":      `SELECT count(*) FROM elitea_runtime.tool_call_records WHERE project_id = $1`,
-	"elitea_runtime.http_action_rules":      `SELECT count(*) FROM elitea_runtime.http_action_rules WHERE project_id = $1`,
-	"elitea_runtime.http_action_rule_audit": `SELECT count(*) FROM elitea_runtime.http_action_rule_audit WHERE project_id = $1`,
-	"elitea_runtime.db_action_rules":        `SELECT count(*) FROM elitea_runtime.db_action_rules WHERE project_id = $1`,
-	"elitea_runtime.db_action_rule_audit":   `SELECT count(*) FROM elitea_runtime.db_action_rule_audit WHERE project_id = $1`,
-	"elitea_runtime.approval_ledger":        `SELECT count(*) FROM elitea_runtime.approval_ledger WHERE project_id = $1`,
+	"elitea_storage.buckets":                    `SELECT count(*) FROM elitea_storage.buckets WHERE project_id = $1`,
+	"elitea_storage.objects":                    `SELECT count(*) FROM elitea_storage.objects o JOIN elitea_storage.buckets b ON b.id = o.bucket_id WHERE b.project_id = $1`,
+	"elitea_storage.bucket_permissions":         `SELECT count(*) FROM elitea_storage.bucket_permissions WHERE project_id = $1`,
+	"elitea_storage.project_storage_policy":     `SELECT count(*) FROM elitea_storage.project_storage_policy WHERE project_id = $1`,
+	"elitea_storage.attachment_chunks":          `SELECT count(*) FROM elitea_storage.attachment_chunks WHERE project_id = $1`,
+	"public.pipeline_runs":                      `SELECT count(*) FROM public.pipeline_runs WHERE project_id = ($1::bigint)::text`,
+	"centry.social_pins":                        `SELECT count(*) FROM centry.social_pins WHERE project_id = $1`,
+	"elitea_runtime.tool_call_records":          `SELECT count(*) FROM elitea_runtime.tool_call_records WHERE project_id = $1`,
+	"elitea_runtime.http_action_rules":          `SELECT count(*) FROM elitea_runtime.http_action_rules WHERE project_id = $1`,
+	"elitea_runtime.http_action_rule_audit":     `SELECT count(*) FROM elitea_runtime.http_action_rule_audit WHERE project_id = $1`,
+	"elitea_runtime.db_action_rules":            `SELECT count(*) FROM elitea_runtime.db_action_rules WHERE project_id = $1`,
+	"elitea_runtime.db_action_rule_audit":       `SELECT count(*) FROM elitea_runtime.db_action_rule_audit WHERE project_id = $1`,
+	"elitea_runtime.approval_ledger":            `SELECT count(*) FROM elitea_runtime.approval_ledger WHERE project_id = $1`,
+	"elitea_lifecycle.monitoring_consents":      `SELECT count(*) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1`,
+	"elitea_lifecycle.monitoring_audit_retries": `SELECT count(*) FROM elitea_lifecycle.monitoring_audit_retries WHERE tenant_project_id = $1`,
+	"elitea_lifecycle.monitored_agents":         `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1`,
 	"elitea_runtime.audit_export_dead_letters": `SELECT count(*) FROM elitea_runtime.audit_export_dead_letters WHERE project_id = $1
 	    OR (event #>> '{tenant,project_id}') = ($1::bigint)::text`,
 }
@@ -188,6 +193,14 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		// decision transaction, issue 2484).
 		`INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
 		 VALUES ($1::bigint, 'exec-al-' || ($1::bigint)::text, 'i-1', 'root', 'decision', 'approved', 'user', 1, gen_random_uuid())`,
+		// The consent to score agents from chat history and the watch list
+		// (shared 0408, issue 4129): the consent table is append-only, and a
+		// project delete must still remove its rows, so that a project created
+		// later with the same id does not start with a grant.
+		`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ($1, 'granted', 1)`,
+		`INSERT INTO elitea_lifecycle.monitoring_audit_retries (consent_id, tenant_project_id, decided_by)
+		 SELECT id, tenant_project_id, 1 FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1 LIMIT 1`,
+		`INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode) VALUES ($1, 5, 'live')`,
 		// Two export dead letters of the project (shared 0310): the insert
 		// names no project, as a replica of the previous release writes
 		// it, so the trigger derives it from the envelope.
@@ -235,6 +248,22 @@ func TestDeprovisionRemovesTheProjectOwnedRowsThatHaveNoForeignKey(t *testing.T)
 	seedProjectOwnedRows(ctx, t, pool, projectID)
 	seedProjectOwnedRows(ctx, t, pool, bystander)
 	store.seed("user-bucket", "a.txt")
+	// The monitoring runs, their turn results (with the text of a rationale) and
+	// the evidence of the project live in its tenant schema (tenant 0265, 0270,
+	// issue 4131): they must go with it, not stay under the id.
+	schema := fmt.Sprintf("p_%d", projectID)
+	for _, statement := range []string{
+		`INSERT INTO ` + schema + `.monitoring_runs (application_id, application_version_id, mode, status, judged_count)
+		 VALUES (5, 9, 'history', 'finished', 1)`,
+		`INSERT INTO ` + schema + `.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid, response_group_uuid,
+		        text_digest, answering_version_id, label, status, score, rationale)
+		 SELECT id, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), 9, 'User 1', 'ok', 80, 'on topic'
+		   FROM ` + schema + `.monitoring_runs`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatalf("seed the monitoring rows of the project: %v", err)
+		}
+	}
 	for table, rows := range countOwnedRows(ctx, t, pool, projectID) {
 		if rows == 0 {
 			t.Fatalf("the seed wrote no row in %s, so the delete proves nothing there", table)
@@ -253,6 +282,11 @@ func TestDeprovisionRemovesTheProjectOwnedRowsThatHaveNoForeignKey(t *testing.T)
 	for table, rows := range countOwnedRows(ctx, t, pool, bystander) {
 		if rows == 0 {
 			t.Errorf("%s lost the bystander project's rows: the delete is not scoped", table)
+		}
+	}
+	for _, table := range []string{"monitoring_runs", "monitoring_turn_results"} {
+		if countRows(ctx, t, pool, `SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2`, schema, table) != 0 {
+			t.Errorf("%s.%s outlived the deleted project", schema, table)
 		}
 	}
 	if store.count("user-bucket") != 0 {
@@ -483,5 +517,92 @@ func TestDeprovisionPurgesTheHiddenWorkspaceAndIndexBuckets(t *testing.T) {
 	}
 	if got := countRows(ctx, t, pool, ownedRowTables["elitea_storage.buckets"], projectID); got != 0 {
 		t.Errorf("%d bucket row(s) survive the delete", got)
+	}
+}
+
+// A project is deleted while a run is storing results and the project's admin
+// withdraws the consent. The three finish without a deadlock; the delete
+// succeeds; the project's schema, consent rows and watch rows are gone; and no
+// store after the delete keeps anything (the schema is not there to take it).
+func TestDeprovisionWhileARunStoresResultsAndTheConsentIsWithdrawn(t *testing.T) {
+	pool := newProvisioningPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	provisioner := newPurgingProvisioner(t, pool, newPurgeStore())
+	for round := range 4 {
+		created, err := provisioner.Provision(ctx, projectprovisioning.Request{
+			Name: fmt.Sprintf("Race %d", round), OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		})
+		if err != nil {
+			t.Fatalf("provision: %v", err)
+		}
+		projectID := created.ProjectID
+		schema := fmt.Sprintf("p_%d", projectID)
+		var run int64
+		if err := pool.QueryRow(ctx, `INSERT INTO `+schema+`.monitoring_runs (application_id, application_version_id, mode, status)
+VALUES (5, 9, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
+			t.Fatalf("seed the run: %v", err)
+		}
+		watch, err := repos.NewMonitoringWatch(pool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs := repos.NewMonitoringRuns(pool)
+
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		stop := make(chan struct{})
+		var deleteErr error
+		wg.Add(3)
+		go func() { // the run storing results until the project is gone
+			defer wg.Done()
+			<-start
+			for i := 0; ; i++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				score := 80.0
+				_ = runs.RecordResults(ctx, fmt.Sprint(projectID), run, []agentmonitoring.TurnResult{{
+					ConversationID: int64(i + 1), ConversationUUID: "00000000-0000-4000-8000-000000000001",
+					QuestionGroupUUID: "00000000-0000-4000-8000-000000000002", ResponseGroupUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
+					AnsweringVersionID: 9, Label: "User 1", Status: "ok", Score: &score, Rationale: "masked reading",
+				}})
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			_, _, _ = watch.AppendConsent(ctx, projectID, "revoked", 1, "", time.Time{})
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			_, deleteErr = provisioner.Deprovision(ctx, projectID)
+			close(stop)
+		}()
+		close(start)
+		done := make(chan struct{})
+		go func() { wg.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			t.Fatalf("round %d: deadlock between the store, the withdrawal and the project delete", round)
+		}
+		if deleteErr != nil {
+			t.Fatalf("round %d: deprovision: %v", round, deleteErr)
+		}
+		if countRows(ctx, t, pool, `SELECT count(*) FROM pg_namespace WHERE nspname = $1`, schema) != 0 {
+			t.Errorf("round %d: the schema of the deleted project is still there", round)
+		}
+		// A withdrawal that lost the race to the delete may leave its one row (a
+		// revoked row can only withhold consent); a watch row or a grant never stays.
+		if n := countRows(ctx, t, pool, `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1`, projectID); n != 0 {
+			t.Errorf("round %d: %d watch rows outlived the project", round, n)
+		}
+		if n := countRows(ctx, t, pool, `SELECT count(*) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1 AND state = 'granted'`, projectID); n != 0 {
+			t.Errorf("round %d: a grant outlived the project", round)
+		}
 	}
 }

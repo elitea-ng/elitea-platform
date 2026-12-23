@@ -1618,6 +1618,54 @@
       "owner": "elitea-main"
     },
     {
+      "code": "monitoring.cap_reached",
+      "sentence": "The project already watches the most agents it may watch.",
+      "action": "Stop watching another agent first.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.disabled_by_platform",
+      "sentence": "The platform setting for scoring chat history is off, so the project cannot agree to it.",
+      "action": "Ask a platform administrator to turn the setting on.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.session_required",
+      "sentence": "Only a signed-in browser session can change the consent for scoring chat history.",
+      "action": "Sign in to the web app as a project administrator and change it there.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.agent_not_found",
+      "sentence": "The agent is not an agent of this project.",
+      "action": "Choose an agent of this project.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.run_too_soon",
+      "sentence": "This agent was run less than five minutes ago.",
+      "action": "Wait a few minutes, then run it again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.run_in_progress",
+      "sentence": "This agent already has a monitoring run in progress.",
+      "action": "Wait for the run to finish, then start another.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "monitoring.judge_unparseable",
       "sentence": "The judge model answered in a form that the platform cannot read, so the turn has no score.",
       "action": "No action is needed; the next run judges the turn again.",

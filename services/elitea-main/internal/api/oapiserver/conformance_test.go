@@ -33,6 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	v2agentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentidentity"
+	v2agentmonitoring "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmonitoring"
 	v2analytics "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/analytics"
 	v2applicationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applicationskills"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
@@ -287,6 +288,10 @@ func buildFullSurfaceConfig() api.RouterConfig {
 		// never serves a request, so the zero handler is enough.
 		AgentIdentityAdmin:        &v2agentidentity.Handler{},
 		CredentialGovernanceAdmin: &v2credentialgovernance.Handler{},
+		// ADR-0040 Amendment 1 (issue 4129): the project monitoring routes,
+		// mounted when the composition root builds the handler. The zero
+		// handler answers 503 and the walk never serves a request.
+		AgentMonitoring: &v2agentmonitoring.Handler{},
 		// ADR-0039 (#1116): the credential use grant admin operations,
 		// mounted only with credential governance on. Same zero handler.
 		CredentialGrantsAdmin: &v2credentialgrants.Handler{},

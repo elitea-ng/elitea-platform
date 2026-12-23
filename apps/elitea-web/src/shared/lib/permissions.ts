@@ -177,6 +177,16 @@ export const PERMISSIONS = {
     humanScoreRead: 'models.applications.evaluation.human_score.read',
     humanScoreCreate: 'models.applications.evaluation.human_score.create',
   },
+  /**
+   * Project monitoring of agents (ADR-0040 Amendment 1, issue 4129), granted
+   * by `migrations/shared/0408_agent_monitoring.sql`: the list to project
+   * admin and editor, the rest to project admin only.
+   */
+  monitoring: {
+    read: 'models.applications.evaluation.monitoring.read',
+    manage: 'models.applications.evaluation.monitoring.manage',
+    consent: 'models.applications.evaluation.monitoring.consent',
+  },
   /** The analytics reads: usage and cost, by user too. The server gates every analytics route on it. */
   analytics: {
     view: 'models.monitoring.tracing.view',

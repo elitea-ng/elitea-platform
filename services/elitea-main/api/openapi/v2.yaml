@@ -12215,6 +12215,261 @@ components:
       description: >
         NOTE(W2): internal/api/v2/releasegates/handler.go, Handler.ListGates.
 
+    MonitoringRefusal:
+      type: object
+      required: [error, code, message]
+      properties:
+        error: { type: string, description: 'The code again: some clients read error only.' }
+        code:
+          type: string
+          enum: [monitoring.cap_reached, monitoring.agent_not_found, monitoring.disabled_by_platform, monitoring.session_required,
+            monitoring.run_in_progress, monitoring.run_too_soon, monitoring.consent_missing, monitoring.platform_disabled]
+        message: { type: string }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, writeCode.
+      example:
+        error: monitoring.cap_reached
+        code: monitoring.cap_reached
+        message: The project already watches the most agents it may watch.
+
+    MonitoringRunStarted:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [accepted] }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/runs.go, RunStarted.
+      example:
+        status: accepted
+
+    MonitoringTurnFigure:
+      type: object
+      required: [id, label, status, score, dimension_scores, has_text]
+      properties:
+        id: { type: integer, format: int64 }
+        label: { type: string, description: 'User 1: local to the run, with no stored mapping to a person.' }
+        status: { type: string, enum: [ok, error, skipped] }
+        reason: { type: string, description: 'A fixed reason code for error and skipped.' }
+        score: { type: number, nullable: true }
+        dimension_scores: { type: object, additionalProperties: { type: number } }
+        has_text: { type: boolean, description: 'True while a masked reading is kept; it has its own route and permission.' }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/runs.go, TurnFigure.
+      example:
+        id: 31
+        label: User 1
+        status: ok
+        score: 81
+        dimension_scores: { '4': 81 }
+        has_text: true
+
+    MonitoringRunFigures:
+      type: object
+      required: [id, mode, trigger, status, headline, judged_turns, sampled_turns, finished_at, created_at, turns]
+      properties:
+        id: { type: integer, format: int64 }
+        mode: { type: string, enum: [live, history, hybrid] }
+        trigger: { type: string, enum: [on_demand, scheduled] }
+        status: { type: string, enum: [running, finished, errored, cancelled] }
+        outcome: { type: string, enum: [passed, warning, failed] }
+        headline: { type: number, nullable: true }
+        judged_turns: { type: integer }
+        sampled_turns: { type: integer }
+        fallback: { type: string, enum: [live] }
+        reason: { type: string }
+        error_code: { type: string }
+        finished_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        turns: { type: array, items: { $ref: '#/components/schemas/MonitoringTurnFigure' } }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/runs.go, RunFigures.
+      example:
+        id: 9
+        mode: history
+        trigger: scheduled
+        status: finished
+        outcome: passed
+        headline: 81
+        judged_turns: 1
+        sampled_turns: 1
+        finished_at: '2026-12-22T10:00:00Z'
+        created_at: '2026-12-22T09:58:00Z'
+        turns: []
+
+    MonitoringTurnReading:
+      type: object
+      required: [id, run_id, rationale]
+      properties:
+        id: { type: integer, format: int64 }
+        run_id: { type: integer, format: int64 }
+        rationale: { type: string, description: 'The masked reading, at most 1000 characters.' }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/runs.go, TurnReading.
+      example:
+        id: 31
+        run_id: 9
+        rationale: The answer was on topic and in the agent's role.
+
+    MonitoringCaps:
+      type: object
+      required: [lookback_days, max_turns_per_agent, max_turns_per_conversation, max_user_share_percent, min_turns,
+        max_judged_turns_per_project_per_day, max_watched_agents, reevaluate_days]
+      properties:
+        lookback_days: { type: integer }
+        max_turns_per_agent: { type: integer }
+        max_turns_per_conversation: { type: integer }
+        max_user_share_percent: { type: integer }
+        min_turns: { type: integer }
+        max_judged_turns_per_project_per_day: { type: integer }
+        max_watched_agents: { type: integer, maximum: 25 }
+        reevaluate_days: { type: integer }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, Caps. The sampling
+        caps in force (ADR-0040 A1.5), the platform values.
+      example:
+        lookback_days: 30
+        max_turns_per_agent: 50
+        max_turns_per_conversation: 3
+        max_user_share_percent: 25
+        min_turns: 3
+        max_judged_turns_per_project_per_day: 500
+        max_watched_agents: 25
+        reevaluate_days: 1
+
+    MonitoringConsent:
+      type: object
+      required: [state, active, decided_at]
+      properties:
+        state: { type: string, enum: [granted, revoked, none], description: 'none: the project never decided.' }
+        active:
+          type: boolean
+          description: >
+            True only when a read of a chat turn would be allowed now: the
+            platform setting is on and the consent was granted after it was last
+            turned on.
+        inactive_reason: { type: string, enum: [consent_missing, platform_disabled], description: Why active is false. }
+        decided_at: { type: string, format: date-time, nullable: true }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, Consent.
+      example:
+        state: granted
+        active: true
+        decided_at: '2026-12-22T09:00:00Z'
+
+    MonitoringTrendPoint:
+      type: object
+      required: [run_id, mode, score, finished_at]
+      properties:
+        run_id: { type: integer, format: int64 }
+        mode: { type: string, enum: [history, hybrid] }
+        score: { type: number, minimum: 0, maximum: 100 }
+        finished_at: { type: string, format: date-time }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, TrendPoint.
+      example: { run_id: 9, mode: history, score: 82.5, finished_at: '2026-12-22T09:00:00Z' }
+
+    MonitoringAgent:
+      type: object
+      required: [application_id, name, mode, status, score, trend, last_run_id, last_run_at, judged_turns, updated_at]
+      properties:
+        application_id: { type: integer, format: int64 }
+        name: { type: string, description: The agent's name in this project. }
+        mode: { type: string, enum: [live, history, hybrid] }
+        status: { type: string, enum: [passed, warning, failed, not_evaluated] }
+        reason:
+          type: string
+          description: >
+            For not_evaluated, a code of the closed list (consent_missing,
+            platform_disabled, history_too_thin, daily_cap, no_live_source,
+            actor_lost_access, never_run); for a scored Hybrid run that took
+            the Live path, why.
+        fallback: { type: string, enum: [live], description: The last scored run took the Live path. }
+        score: { type: number, nullable: true, minimum: 0, maximum: 100, description: The headline score of the last scored run. }
+        trend:
+          type: array
+          maxItems: 10
+          description: Scores of the last finished runs, oldest first.
+          items: { $ref: '#/components/schemas/MonitoringTrendPoint' }
+        last_run_id: { type: integer, format: int64, nullable: true }
+        last_run_status: { type: string, enum: [running, finished, errored, cancelled] }
+        last_run_mode: { type: string, enum: [history, hybrid] }
+        last_run_at: { type: string, format: date-time, nullable: true }
+        judged_turns: { type: integer, description: 'Turns the last run judged ("History, 3 turns").' }
+        updated_at: { type: string, format: date-time }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, Agent. Figures and
+        codes only: no field carries the text of a chat.
+      example:
+        application_id: 5
+        name: Capital cities
+        mode: history
+        status: passed
+        score: 82.5
+        trend: [{ run_id: 9, mode: history, score: 82.5, finished_at: '2026-12-22T09:00:00Z' }]
+        last_run_id: 9
+        last_run_status: finished
+        last_run_mode: history
+        last_run_at: '2026-12-22T09:00:00Z'
+        judged_turns: 12
+        updated_at: '2026-12-20T09:00:00Z'
+
+    MonitoringOverview:
+      type: object
+      required: [platform_enabled, consent, caps, watched_limit, can_manage, can_consent, agents]
+      properties:
+        platform_enabled: { type: boolean, description: The platform setting that lets a project agree. Off by default. }
+        consent: { $ref: '#/components/schemas/MonitoringConsent' }
+        caps: { $ref: '#/components/schemas/MonitoringCaps' }
+        watched_limit: { type: integer, maximum: 25, description: The most agents the project can watch. }
+        can_manage: { type: boolean }
+        can_consent: { type: boolean }
+        agents:
+          type: array
+          items: { $ref: '#/components/schemas/MonitoringAgent' }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, Overview.
+      example:
+        platform_enabled: true
+        consent: { state: granted, active: true, decided_at: '2026-12-22T09:00:00Z' }
+        caps: { lookback_days: 30, max_turns_per_agent: 50, max_turns_per_conversation: 3, max_user_share_percent: 25, min_turns: 3, max_judged_turns_per_project_per_day: 500, max_watched_agents: 25, reevaluate_days: 1 }
+        watched_limit: 25
+        can_manage: true
+        can_consent: true
+        agents: []
+
+    MonitoringAgentRequest:
+      type: object
+      required: [mode]
+      additionalProperties: false
+      properties:
+        mode: { type: string, enum: [live, history, hybrid] }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, AgentRequest.
+      example: { mode: live }
+
+    MonitoringConsentRequest:
+      type: object
+      required: [granted]
+      additionalProperties: false
+      properties:
+        granted: { type: boolean }
+        note: { type: string, maxLength: 500, description: 'Optional. Stored with the decision and never put in the audit event.' }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, ConsentRequest.
+      example: { granted: true }
+
+    MonitoringConsentResult:
+      type: object
+      required: [platform_enabled, consent]
+      properties:
+        platform_enabled: { type: boolean }
+        consent: { $ref: '#/components/schemas/MonitoringConsent' }
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/handler.go, PutConsent.
+      example:
+        platform_enabled: true
+        consent: { state: revoked, active: false, inactive_reason: consent_missing, decided_at: '2026-12-22T10:00:00Z' }
+
     ReleaseGateRefusal:
       type: object
       required: [error, code, message]
@@ -59646,6 +59901,304 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/agent_monitoring:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getAgentMonitoring
+      summary: Read the project's agent monitoring
+      description: >
+        The Monitoring tab of a project (ADR-0040 Amendment 1): the watched
+        agents with status, score, trend, reason, mode and last run, the
+        project's consent to score agents from chat history, and the caps in
+        force. The answer holds figures, codes and the names of the project's
+        own agents; it has no field that can carry the text of a chat. Requires
+        `models.applications.evaluation.monitoring.read` (project admin and
+        editor). `can_manage` and `can_consent` say what the caller may change.
+        A consent or platform setting that cannot be read is shown as not active.
+      tags: [applications]
+      responses:
+        '200':
+          description: The monitoring of the project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringOverview' }
+        '400':
+          description: A bad project id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+
+  /projects/{project_id}/agent_monitoring/agents/{application_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    put:
+      operationId: putMonitoredAgent
+      summary: Watch an agent, or change the mode of a watched agent
+      description: >
+        Adds the agent to the project's watch list in the given mode, or
+        changes the mode of an agent already on it. The cap is checked in the
+        same transaction that adds the agent, under a project lock: with
+        the cap reached the add answers 409 `monitoring.cap_reached`, also for
+        two adds at the same time. Changing the mode of a watched agent is not
+        an add. Requires `models.applications.evaluation.monitoring.manage`
+        (project admin only).
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MonitoringAgentRequest' }
+      responses:
+        '200':
+          description: The agent was already watched; its mode is saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringAgent' }
+        '201':
+          description: The agent is now watched
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringAgent' }
+        '400':
+          description: A bad id, an unknown mode or an unknown field
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: (code monitoring.agent_not_found) The agent is not an agent of this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '409':
+          description: (code monitoring.cap_reached) The project already watches the most agents it may
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+    delete:
+      operationId: deleteMonitoredAgent
+      summary: Stop watching an agent
+      description: >
+        Takes the agent off the watch list. Its past runs and scores stay.
+        Requires `models.applications.evaluation.monitoring.manage`.
+      tags: [applications]
+      responses:
+        '204': { description: The agent is no longer watched }
+        '400':
+          description: A bad id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: (code monitoring.agent_not_found) The agent is not on the watch list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+
+  /projects/{project_id}/agent_monitoring/agents/{application_id}/runs:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    post:
+      operationId: runMonitoredAgentNow
+      summary: Run the monitoring of a watched agent now
+      description: >
+        Accepts one monitoring run of a watched agent for the person who calls,
+        who is the run's actor and is charged for the judge calls. The answer is
+        202 at once and the run goes on in the background; the list shows it
+        (status, last run, reason). It goes through the same scheduler as the
+        routine: a History or Hybrid agent reads no chat unless the platform
+        setting is on and the project's consent was granted after it, a Hybrid
+        agent that cannot read history falls to the Live run, and the caps
+        apply. An agent that has a run in progress answers 409
+        `monitoring.run_in_progress`; a Run now within five minutes of any run
+        of the agent, whatever its mode or trigger, answers 429
+        `monitoring.run_too_soon`, the interval the database keeps for every
+        server. Requires `models.applications.evaluation.monitoring.manage`
+        (project admin only).
+      tags: [applications]
+      responses:
+        '202':
+          description: The run was accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRunStarted' }
+        '400':
+          description: A bad id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: (code monitoring.agent_not_found) The agent is not on the watch list, or the caller may not open it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '409':
+          description: (code monitoring.run_in_progress) The agent already has a run in progress
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '429':
+          description: (code monitoring.run_too_soon) The agent was run less than five minutes ago
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '503': { description: 'Monitoring runs are not available on this server' }
+
+  /projects/{project_id}/agent_monitoring/agents/{application_id}/runs/{run_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: run_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      operationId: getMonitoringRun
+      summary: Read one monitoring run as figures
+      description: >
+        The run and the figures of its judged turns: labels (`User 1`, local to
+        the run), status, score, the score of each dimension, and whether a
+        masked reading is still kept. It has no field that can carry a word of
+        a chat. Requires `models.applications.evaluation.monitoring.read`
+        (project admin and editor).
+      tags: [applications]
+      responses:
+        '200':
+          description: The run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRunFigures' }
+        '400':
+          description: A bad id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: (code monitoring.agent_not_found) The agent is not on the list, or the run is not one of its runs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+
+  /projects/{project_id}/agent_monitoring/agents/{application_id}/runs/{run_id}/turns/{turn_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: run_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: turn_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      operationId: getMonitoringTurn
+      summary: Read the masked reading of one judged turn
+      description: >
+        The masked text kept for one judged turn. It is for the evidence
+        permission alone, `models.applications.evaluation.monitoring.analyze`
+        (project admin only); an editor reads the figures and no turn. The text
+        stops being served the moment the project's consent is withdrawn or the
+        platform setting is turned off, before it is erased. Each view is one
+        security audit event (`monitoring.turn.viewed`, the viewer, the run and
+        the conversation, never the text), and a view whose event cannot be
+        written serves nothing.
+      tags: [applications]
+      responses:
+        '200':
+          description: The masked reading
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringTurnReading' }
+        '400':
+          description: A bad id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: (code monitoring.agent_not_found) No such turn of this agent, or its text is erased
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '409':
+          description: (code monitoring.consent_missing or monitoring.platform_disabled) The project's consent no longer allows reading
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '503': { description: 'The evidence recorder is not available, so no text is served' }
+
+  /projects/{project_id}/agent_monitoring/consent:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    put:
+      operationId: putMonitoringConsent
+      summary: Grant or withdraw the project's consent to score agents from chat history
+      description: >
+        Appends one consent decision (the record is append-only; asking for
+        the state the project is already in changes nothing). Granting needs the
+        platform setting `agent_monitoring.chat_history_enabled` to be on, else
+        409 `monitoring.disabled_by_platform`; withdrawing is always allowed and
+        stops every read of a chat turn at the next read. Each decision is one
+        security audit event; the optional note is stored with the decision and
+        never put in the event. Only a signed-in browser session may call it:
+        an API token or an MCP client is refused with 403
+        `monitoring.session_required`. Requires
+        `models.applications.evaluation.monitoring.consent` (project admin only).
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MonitoringConsentRequest' }
+      responses:
+        '200':
+          description: The consent as it now stands
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringConsentResult' }
+        '400':
+          description: A malformed body or a note over 500 characters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: Not allowed, or (code monitoring.session_required) the caller is not a browser session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: (code monitoring.disabled_by_platform) The platform setting is off, so the project cannot agree
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
 
   /projects/{project_id}/credential_references/{id}:probe:
     parameters:

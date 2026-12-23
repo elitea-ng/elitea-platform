@@ -131,6 +131,7 @@ POST	/api/v2/admin/permissions/{scope}/{mode}	-	critical	true	deny	never	true
 PUT	/api/v2/admin/permissions/{scope}/{mode}	-	critical	true	deny	never	true
 PUT	/api/v2/admin/platform_routines/administration/{id}	-	none	false	allow	allowed	false
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	agent_lifecycle	none	false	allow	allowed	false
+PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	agent_monitoring	none	false	allow	allowed	false
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	agent_publishing	none	false	allow	allowed	false
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	agentic_administration:narrow	none	false	deny	never	false
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	agentic_administration:widen	dangerous	true	deny	never	false

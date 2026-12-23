@@ -506,6 +506,7 @@ func actionRows() []Action {
 		agentic.outcome(ClassifyAgenticAdministration, OutcomeWidenCritical).critical(deny),
 		agentic.outcome(ClassifyAgenticAdministration, OutcomeWiden).dangerous(),
 		agentic.outcome(ClassifyAgenticAdministration, OutcomeNarrow),
+		section("agent_monitoring", AgentsGovernanceManage),
 		section("agents", AgentsGovernanceManage),
 		section("ai_disclosure", AgentsGovernanceManage),
 		section("analytics", PlatformConfigManage),

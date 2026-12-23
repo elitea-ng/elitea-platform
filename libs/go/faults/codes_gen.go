@@ -330,16 +330,28 @@ const (
 	McpSseRequired Code = "mcp.sse_required"
 	// Toolkit run observation is not available on this server.
 	McpToolkitObservationUnavailable Code = "mcp.toolkit_observation_unavailable"
+	// The agent is not an agent of this project.
+	MonitoringAgentNotFound Code = "monitoring.agent_not_found"
+	// The project already watches the most agents it may watch.
+	MonitoringCapReached Code = "monitoring.cap_reached"
 	// A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read.
 	MonitoringCapsInvalid Code = "monitoring.caps_invalid"
 	// The project has not agreed that agent answers are scored from chat history, so no chat turn was read.
 	MonitoringConsentMissing Code = "monitoring.consent_missing"
+	// The platform setting for scoring chat history is off, so the project cannot agree to it.
+	MonitoringDisabledByPlatform Code = "monitoring.disabled_by_platform"
 	// The agent has too few eligible chat turns after the sampling caps, so it was not scored from chat history.
 	MonitoringHistoryTooThin Code = "monitoring.history_too_thin"
 	// The judge model answered in a form that the platform cannot read, so the turn has no score.
 	MonitoringJudgeUnparseable Code = "monitoring.judge_unparseable"
 	// The platform setting for scoring chat history is off, so no chat turn was read.
 	MonitoringPlatformDisabled Code = "monitoring.platform_disabled"
+	// This agent already has a monitoring run in progress.
+	MonitoringRunInProgress Code = "monitoring.run_in_progress"
+	// This agent was run less than five minutes ago.
+	MonitoringRunTooSoon Code = "monitoring.run_too_soon"
+	// Only a signed-in browser session can change the consent for scoring chat history.
+	MonitoringSessionRequired Code = "monitoring.session_required"
 	// The platform could not mask a chat turn with certainty, so it left the turn out of the sample.
 	MonitoringTurnUnmaskable Code = "monitoring.turn_unmaskable"
 	// This browser session cannot approve an MCP client.

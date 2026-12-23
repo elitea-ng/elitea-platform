@@ -52,12 +52,16 @@ const (
 	ClassAdminAudit        DataClass = "admin_audit"
 	ClassSecurityAudit     DataClass = "security_audit"
 	ClassSecuritySignal    DataClass = "security_signal"
+	// ClassMonitoringEvidence is the masked rationale and the references of a
+	// monitoring run of real chat turns (ADR-0040 Amendment 1, A1.7).
+	ClassMonitoringEvidence DataClass = "monitoring_evidence"
 )
 
 // Classes are the data classes a policy can be stored for.
 var Classes = []DataClass{
 	ClassConversation, ClassAttachment, ClassStepContent, ClassStepRecord,
 	ClassGatewayRequestLog, ClassAdminAudit, ClassSecurityAudit, ClassSecuritySignal,
+	ClassMonitoringEvidence,
 }
 
 // MaxAgeCeilingDays bounds every age at 100 years: a larger number is a typo,
@@ -91,6 +95,8 @@ var rules = map[DataClass]classRules{
 	// elitea-scheduler epoch sweeper (E0.7a2, #2631) deletes whole closed
 	// epochs whose newest row is older than the maximum.
 	ClassSecuritySignal: {floorDays: 30, forever: true, overridable: false, enforced: true},
+	// ADR-0040 A1.7: 180 days by default, a project may only shorten it.
+	ClassMonitoringEvidence: {floorDays: 1, forever: false, overridable: true, enforced: true},
 }
 
 // Validation errors. ErrInvalid wraps every refusal so a handler can map the

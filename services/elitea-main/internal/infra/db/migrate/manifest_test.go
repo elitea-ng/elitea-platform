@@ -1942,7 +1942,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// credential_would_deny.last_event_at: when the audit event of a would-deny
 	// group was last written, so a group writes one event per 24 hours
 	// (ADR-0039 Amendment 2, A2.2; issue 4224). No permission.
-	require.EqualValues(t, 407, Head(shared))
+	//
+	// 408: shared/0408_agent_monitoring.sql, the consent record
+	// (elitea_lifecycle.monitoring_consents, append-only), the watch list
+	// (elitea_lifecycle.monitored_agents) and the four permissions
+	// models.applications.evaluation.monitoring.read, .manage, .consent and
+	// .analyze (ADR-0040 Amendment 1, story 1; issue 4129).
+	//
+	// 409: shared/0409_retention_class_monitoring_evidence.sql, the retention
+	// class monitoring_evidence, 180 days by default, a project may only shorten
+	// it (ADR-0040 Amendment 1, A1.7; issue 4131).
+	require.EqualValues(t, 409, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2354,7 +2364,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// delegation_grants.second_approver_required and its CHECK that the approver
 	// of such a grant is not its proposer (ADR-0039 Amendment 2, A2.9; issue
 	// 4134). Every existing row reads false. No permission.
-	require.EqualValues(t, 268, Head(tenant))
+	//
+	// 269: tenant/0269_monitoring_run_outcome.sql, monitoring_runs.outcome
+	// (passed, warning or failed), the status the list of watched agents shows
+	// (ADR-0040 Amendment 1, A1.6; issue 4129). No permission.
+	//
+	// 270: tenant/0270_monitoring_run_reservation.sql, monitoring_runs
+	// .reserved_count and one running run per agent (issue 4131). No
+	// permission.
+	require.EqualValues(t, 270, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

@@ -3413,6 +3413,27 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			return err
 		}
 	}
+	// Project monitoring of agents: the watch list and the consent.
+	agentMonitoringHandler, err := composeAgentMonitoring(pool)
+	if err != nil {
+		return err
+	}
+	if err := startMonitoringEvidenceSweeper(ctx, pool, logger); err != nil {
+		return err
+	}
+	// The routine that starts the due monitoring runs. Nil without a model
+	// gateway: nothing is scored and nothing is read.
+	if pool != nil {
+		monitoringScheduler, err := startAgentMonitoring(ctx, pool, predictCompleter, legacyrbac.NewPostgresResolver(pool),
+			evalDimensionsRepository(pool), monitoringLive(pool, evalRunsRepo, evalOrchestrator), logger)
+		if err != nil {
+			return err
+		}
+		// Run now goes through the same scheduler; without one it answers 503.
+		if err := wireMonitoringRunNow(agentMonitoringHandler, monitoringScheduler, pool); err != nil {
+			return err
+		}
+	}
 	// The recertification pass of agent lifecycle governance (ADR-0040
 	// decision 5) reads the gate's scheduled re-evaluations and writes the
 	// kill switch's certification suspensions.
@@ -3762,6 +3783,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		AgentIdentityAdmin:            agentIdentity.Admin,
 		CredentialGovernanceAdmin:     credentialGovernanceAdmin,
 		CredentialGrantsAdmin:         credentialGrantsAdminHandler,
+		AgentMonitoring:               agentMonitoringHandler,
 		CredentialProbe:               credentialProbeHandler,
 		CredentialConsent:             credentialConsentHandler,
 		ExternalAgentIdentityAdmin:    agentIdentity.ExternalAdmin,
