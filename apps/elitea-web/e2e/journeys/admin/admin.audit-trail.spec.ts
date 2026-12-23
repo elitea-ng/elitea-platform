@@ -540,7 +540,8 @@ adminTest('J29h: the "Made by" filter keeps the rows an agent made, with what th
   await expect(page.getByTestId('audit-span-row').filter({ hasText: '/e2e' })).toHaveCount(0);
 
   // Removing the chip brings the rows of people back.
-  await page.getByTestId('audit-via-chip').getByTestId('CancelIcon').click();
+  // By MUI's class: the icon's own test id exists in development builds only.
+  await page.getByTestId('audit-via-chip').locator('.MuiChip-deleteIcon').click();
   await expect(page.getByTestId('audit-span-row').filter({ hasText: 'legal_hold.create/e2e' })).toBeVisible({
     timeout: 15_000,
   });

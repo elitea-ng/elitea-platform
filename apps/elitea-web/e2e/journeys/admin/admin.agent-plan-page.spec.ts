@@ -25,8 +25,23 @@ const PROTOCOL = '2025-11-25';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-/** Signs the stub client in with every area permission the consent offers. */
-async function agentToken(page: Page): Promise<string> {
+/**
+ * Signs the stub client in with every area permission the consent offers.
+ *
+ * In a tab of its own: the consent ends in a redirect to the client's loopback
+ * address, where nothing listens (a route does not see a redirect). In the
+ * test's own tab, the error page of that redirect can interrupt the next goto.
+ */
+async function agentToken(owner: Page): Promise<string> {
+  const page = await owner.context().newPage();
+  try {
+    return await signInAgent(page);
+  } finally {
+    await page.close();
+  }
+}
+
+async function signInAgent(page: Page): Promise<string> {
   const verifier = randomBytes(32).toString('base64url');
   await page.route('http://127.0.0.1/**', (route) => route.fulfill({ status: 200, body: 'signed in' }));
   const callback = page.waitForRequest((request) => request.url().startsWith(`${REDIRECT_URI}?`), { timeout: 60_000 });
