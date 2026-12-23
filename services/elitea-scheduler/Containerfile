@@ -39,8 +39,10 @@ WORKDIR /src/services/elitea-scheduler
 # cache-from imports that layer, the step never runs, the mount starts empty,
 # and `go build` fetches the whole graph itself with no retry (seen in CI).
 COPY services/elitea-scheduler/ ./
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
+# No default: a default here replaces the platform the builder passes in, and an
+# arm64 image then holds an amd64 binary (check-target-platform-args.mjs).
+ARG TARGETOS
+ARG TARGETARCH
 # VERSION is declared for build-time labelling; no version symbol exists in the
 # source tree, so it is NOT injected via -X (only stripped/optimised flags).
 ARG VERSION=dev
