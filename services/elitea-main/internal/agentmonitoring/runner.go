@@ -78,6 +78,12 @@ type RunRequest struct {
 	// are charged (the last person to save the watch row, A1.8).
 	Actor      int64
 	Dimensions []RunDimension
+	// AfterRunID is set by a scheduled start: the id of the newest run of the
+	// agent in this mode that the decision to start saw (0 for none). The run
+	// is not made if a newer one exists when it is about to start, so two
+	// servers that both found the agent due make one run between them. Nil for
+	// a person's start.
+	AfterRunID *int64
 }
 
 // ReaderSession is a tenant-bound reader for one read.
@@ -120,6 +126,8 @@ type NewRun struct {
 	Want     int
 	DailyCap int
 	Day      time.Time
+	// AfterRunID is RunRequest.AfterRunID.
+	AfterRunID *int64
 }
 
 // StartedRun is a run that has started: its id, and the turns it may judge.
@@ -233,7 +241,7 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) (Result, error) {
 		ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, VersionID: req.VersionID,
 		Mode: req.Mode, Trigger: req.Trigger, ConsentID: consent.ID, Actor: req.Actor,
 		Want: platform.Caps.MaxTurnsPerAgent, DailyCap: platform.Caps.MaxJudgedTurnsPerProjectPerDay,
-		Day: r.now().UTC().Truncate(24 * time.Hour),
+		Day: r.now().UTC().Truncate(24 * time.Hour), AfterRunID: req.AfterRunID,
 	})
 	switch {
 	case errors.Is(err, ErrDailyCap):

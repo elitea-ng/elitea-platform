@@ -160,6 +160,12 @@ func (e *GatewayStatusError) Error() string {
 // that shows the failure names the budget, not the number (issue 4160).
 func (e *GatewayStatusError) BudgetRefused() bool { return e.Status == http.StatusPaymentRequired }
 
+// GuardrailBlocked reports a 400 the gateway gave because an input guardrail
+// (ADR-0043) blocked the request. The code is the gateway's fixed one.
+func (e *GatewayStatusError) GuardrailBlocked() bool {
+	return e.Status == http.StatusBadRequest && e.Code == "guardrail_blocked"
+}
+
 // MemberBudget reports that the refused budget is the caller's own cap in the
 // project, not the project's.
 func (e *GatewayStatusError) MemberBudget() bool { return e.Code == "member_budget_exceeded" }
@@ -167,7 +173,7 @@ func (e *GatewayStatusError) MemberBudget() bool { return e.Code == "member_budg
 // budgetRefusal reads the gateway's refusal body of a 402.
 func budgetRefusal(status int, body io.Reader) *GatewayStatusError {
 	refusal := &GatewayStatusError{Status: status}
-	if status != http.StatusPaymentRequired {
+	if status != http.StatusPaymentRequired && status != http.StatusBadRequest {
 		return refusal
 	}
 	var parsed struct {

@@ -287,3 +287,55 @@ func TestStartsAtTheSameTimeSpendTheCapOnceAndRunAnAgentOnce(t *testing.T) {
 		t.Fatalf("started %d, refused as running %d", started, running)
 	}
 }
+
+// Two servers (two runners over one database) starting the same agent at the
+// same moment make one run between them, judge each turn once, and the roster
+// and the last run read back what they made.
+func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
+	f := newMonitoringFixture(t)
+	f.legacyTables()
+	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (3, 'Triage') ON CONFLICT (id) DO NOTHING`)
+	f.seedEligible(func(i int) string { return fmt.Sprintf("A%d", i) })
+	judge := &promptJudge{}
+	first, watch, runs := runnerOverDatabase(t, f, judge, 500)
+	second, _, _ := runnerOverDatabase(t, f, judge, 500)
+	if _, _, err := watch.SaveAgent(t.Context(), 1, 3, agentmonitoring.ModeHistory, 7, 25); err != nil {
+		t.Fatal(err)
+	}
+	grantedBeforeTheTurns(f)
+
+	// Both servers decided from the same state (no run yet), and the first one
+	// finishes its whole run before the second one gets to start: the second
+	// must still not start another.
+	none := int64(0)
+	request := monitoringRunRequest(agentmonitoring.TriggerScheduled)
+	request.AfterRunID = &none
+	one, err := first.Run(t.Context(), request)
+	if err != nil || one.Status != agentmonitoring.RunFinished {
+		t.Fatalf("first: %+v err = %v", one, err)
+	}
+	two, err := second.Run(t.Context(), request)
+	var rows int
+	f.scan(&rows, `SELECT count(*) FROM p_1.monitoring_runs`)
+	if err != nil || two.Status != agentmonitoring.RunRunning || rows != 1 || len(judge.prompts) != 4 {
+		t.Fatalf("second: %+v err = %v, %d runs, %d judge calls", two, err, rows, len(judge.prompts))
+	}
+	// A person's start is not held back by it.
+	manual, err := second.Run(t.Context(), monitoringRunRequest(agentmonitoring.TriggerOnDemand))
+	if err != nil || manual.Status != agentmonitoring.RunFinished {
+		t.Fatalf("manual: %+v err = %v", manual, err)
+	}
+	f.exec(`DELETE FROM p_1.monitoring_runs WHERE trigger = 'on_demand'`)
+
+	targets, err := watch.Targets(t.Context())
+	if err != nil || len(targets) != 1 || targets[0] != (agentmonitoring.Target{ProjectID: 1, ApplicationID: 3, Mode: "history", Actor: 7}) {
+		t.Fatalf("targets = %+v err = %v", targets, err)
+	}
+	last, err := runs.LastRun(t.Context(), 1, 3, "history")
+	if err != nil || last == nil || last.VersionID != 9 {
+		t.Fatalf("last run = %+v err = %v", last, err)
+	}
+	if none, err := runs.LastRun(t.Context(), 1, 3, "hybrid"); err != nil || none != nil {
+		t.Fatalf("a run of another mode: %+v err = %v", none, err)
+	}
+}

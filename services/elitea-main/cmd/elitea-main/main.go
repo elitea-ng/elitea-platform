@@ -3366,6 +3366,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := startMonitoringEvidenceSweeper(ctx, pool, logger); err != nil {
 		return err
 	}
+	// The routine that starts the due monitoring runs. Nil without a model
+	// gateway: nothing is scored and nothing is read.
+	if pool != nil {
+		if _, err := startAgentMonitoring(ctx, pool, predictCompleter, legacyrbac.NewPostgresResolver(pool),
+			evalDimensionsRepository(pool), logger); err != nil {
+			return err
+		}
+	}
 	// The recertification pass of agent lifecycle governance (ADR-0040
 	// decision 5) reads the gate's scheduled re-evaluations and writes the
 	// kill switch's certification suspensions.

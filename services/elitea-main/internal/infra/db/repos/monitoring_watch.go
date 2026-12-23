@@ -275,6 +275,35 @@ ORDER BY lower(a.name), w.application_id`, schema), tenantProjectID)
 	return out, rows.Err()
 }
 
+// Targets lists every watched agent of every project, with the user who last
+// saved its row (the actor of its model calls). Rows only: whether the agent
+// still exists is the planner's to find out. A deployment without the table
+// has none.
+func (m *MonitoringWatch) Targets(ctx context.Context) ([]agentmonitoring.Target, error) {
+	rows, err := m.pool.Query(ctx, `
+SELECT tenant_project_id, application_id, mode, COALESCE(updated_by, added_by, 0)
+FROM elitea_lifecycle.monitored_agents
+ORDER BY tenant_project_id, application_id`)
+	if err != nil {
+		if undefinedTable(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer rows.Close()
+	var out []agentmonitoring.Target
+	for rows.Next() {
+		var t agentmonitoring.Target
+		if err := rows.Scan(&t.ProjectID, &t.ApplicationID, &t.Mode, &t.Actor); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+var _ agentmonitoring.Roster = (*MonitoringWatch)(nil)
+
 // RecentRuns returns, per agent, its newest monitoring runs (at most limit),
 // newest first. Figures and codes only. A project without the monitoring
 // tables has no runs.

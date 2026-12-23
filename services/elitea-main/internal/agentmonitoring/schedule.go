@@ -1,0 +1,242 @@
+package agentmonitoring
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+)
+
+// Target is one watched agent a pass looks at: the project, the agent, its
+// mode and the user who last saved its row (the actor of the model calls,
+// ADR-0040 A1.8).
+type Target struct {
+	ProjectID     int64
+	ApplicationID int64
+	Mode          string
+	Actor         int64
+}
+
+// Roster lists every watched agent of every project.
+type Roster interface {
+	Targets(ctx context.Context) ([]Target, error)
+}
+
+// Plan is what a run of an agent needs: the version it measures and the
+// dimensions with their targets (the agent's release-gate suites, else the
+// platform health-check dimensions, A1.6).
+type Plan struct {
+	VersionID  int64
+	Dimensions []RunDimension
+}
+
+// ErrNoPlan reports an agent with no version or no dimension to score on. The
+// agent stays watched and is not evaluated.
+var ErrNoPlan = errors.New("agent monitoring: the agent has no version or no dimension to score")
+
+// LastRun is the newest monitoring run of an agent in one mode.
+type LastRun struct {
+	ID        int64
+	VersionID int64
+	StartedAt time.Time
+}
+
+// Planner resolves what a run needs and when the last one was.
+type Planner interface {
+	Plan(ctx context.Context, projectID, applicationID int64) (Plan, error)
+	// LastRun returns the newest run of the agent in the mode, or nil.
+	LastRun(ctx context.Context, projectID, applicationID int64, mode string) (*LastRun, error)
+}
+
+// ActorCheck answers whether the user may still run evaluations and manage
+// monitoring in the project. It is asked again on every start, scheduled or
+// by hand: a person who lost access neither runs nor is billed.
+type ActorCheck func(ctx context.Context, projectID, userID int64) (bool, error)
+
+// PassResult is what a pass did, in counts.
+type PassResult struct {
+	Looked    int
+	Started   int
+	NotRun    int
+	Paused    bool
+	SwitchOff bool
+}
+
+// Scheduler starts the monitoring runs that are due (A1.8). It starts nothing
+// while the platform switch is off, and every start it makes goes through
+// Runner.Run, which checks the project's consent again before any read.
+type Scheduler struct {
+	gate    *Gate
+	roster  Roster
+	planner Planner
+	runner  *Runner
+	actor   ActorCheck
+	reason  func(ctx context.Context, projectID, applicationID int64, reason string) error
+	paused  func(context.Context) (bool, error)
+	now     func() time.Time
+	log     *slog.Logger
+	// Live starts the Live run of an agent in Live mode, or of a Hybrid agent
+	// that fell back to Live. Nil means there is no Live source.
+	Live func(ctx context.Context, target Target, plan Plan) error
+}
+
+// NewScheduler returns a scheduler. Every dependency is required: a scheduler
+// without an actor check or a gate would start runs nobody vouched for.
+func NewScheduler(gate *Gate, roster Roster, planner Planner, runner *Runner, actor ActorCheck,
+	reason func(context.Context, int64, int64, string) error, log *slog.Logger) (*Scheduler, error) {
+	if gate == nil || roster == nil || planner == nil || runner == nil || actor == nil || reason == nil {
+		return nil, errors.New("agent monitoring: a scheduler needs a gate, a roster, a planner, a runner, an actor check and a reason store")
+	}
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return &Scheduler{gate: gate, roster: roster, planner: planner, runner: runner, actor: actor, reason: reason, now: time.Now, log: log}, nil
+}
+
+// WithPause makes a pass in a maintenance window start nothing, and an
+// unreadable switch fail the pass (fail closed).
+func (s *Scheduler) WithPause(paused func(context.Context) (bool, error)) *Scheduler {
+	s.paused = paused
+	return s
+}
+
+// Pass starts the due runs.
+func (s *Scheduler) Pass(ctx context.Context) (PassResult, error) {
+	var result PassResult
+	if s.paused != nil {
+		paused, err := s.paused(ctx)
+		if err != nil {
+			return result, err
+		}
+		if paused {
+			result.Paused = true
+			return result, nil
+		}
+	}
+	targets, err := s.roster.Targets(ctx)
+	if err != nil {
+		return result, err
+	}
+	for _, target := range targets {
+		// The switch is read for every target, not once per pass: turning it
+		// off stops the very next start.
+		if _, platform, err := s.gate.Open(ctx, target.ProjectID); err != nil || !platform.Enabled {
+			result.SwitchOff = true
+			continue
+		}
+		result.Looked++
+		started, err := s.start(ctx, target, TriggerScheduled)
+		if err != nil {
+			s.log.Warn("agent monitoring: a start failed", "project", target.ProjectID, "agent", target.ApplicationID, "err", err)
+			continue
+		}
+		if started {
+			result.Started++
+		} else {
+			result.NotRun++
+		}
+	}
+	return result, nil
+}
+
+// RunNow starts one run for a person who pressed Run now. The person is the
+// actor: they must hold the permissions, and the judge calls are charged to the
+// project on their behalf. A due check does not apply.
+func (s *Scheduler) RunNow(ctx context.Context, target Target) (Result, error) {
+	target.Actor = max(target.Actor, 0)
+	return s.runTarget(ctx, target, TriggerOnDemand)
+}
+
+func (s *Scheduler) due(ctx context.Context, target Target, plan Plan, last *LastRun) (bool, error) {
+	if last == nil {
+		return true, nil
+	}
+	_, platform, err := s.gate.Open(ctx, target.ProjectID)
+	if err != nil {
+		return false, err
+	}
+	days := max(platform.ReevaluateDays, 1)
+	return last.VersionID != plan.VersionID || !s.now().Before(last.StartedAt.Add(time.Duration(days)*24*time.Hour)), nil
+}
+
+// start runs one target if it is due. It reports whether a run was made or a
+// fall back to Live was started. The decision records the newest run it saw, so
+// that a run another server made in the meantime stops this start.
+func (s *Scheduler) start(ctx context.Context, target Target, trigger string) (bool, error) {
+	plan, err := s.planner.Plan(ctx, target.ProjectID, target.ApplicationID)
+	if errors.Is(err, ErrNoPlan) {
+		return false, s.reason(ctx, target.ProjectID, target.ApplicationID, ReasonNoLiveSource)
+	}
+	if err != nil {
+		return false, err
+	}
+	last, err := s.planner.LastRun(ctx, target.ProjectID, target.ApplicationID, target.Mode)
+	if err != nil {
+		return false, err
+	}
+	due, err := s.due(ctx, target, plan, last)
+	if err != nil || !due {
+		return false, err
+	}
+	seen := int64(0)
+	if last != nil {
+		seen = last.ID
+	}
+	result, err := s.runPlanned(ctx, target, trigger, &seen)
+	if err != nil {
+		return false, err
+	}
+	return result.NotEvaluated == "" && result.Status != RunRunning, nil
+}
+
+func (s *Scheduler) runTarget(ctx context.Context, target Target, trigger string) (Result, error) {
+	return s.runPlanned(ctx, target, trigger, nil)
+}
+
+func (s *Scheduler) runPlanned(ctx context.Context, target Target, trigger string, after *int64) (Result, error) {
+	allowed, err := s.actor(ctx, target.ProjectID, target.Actor)
+	if err != nil {
+		return Result{}, err
+	}
+	if !allowed {
+		if err := s.reason(ctx, target.ProjectID, target.ApplicationID, ReasonActorLostAccess); err != nil {
+			return Result{}, err
+		}
+		return notEvaluated(ReasonActorLostAccess), nil
+	}
+	plan, err := s.planner.Plan(ctx, target.ProjectID, target.ApplicationID)
+	if errors.Is(err, ErrNoPlan) {
+		if err := s.reason(ctx, target.ProjectID, target.ApplicationID, ReasonNoLiveSource); err != nil {
+			return Result{}, err
+		}
+		return notEvaluated(ReasonNoLiveSource), nil
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	if target.Mode == ModeLive {
+		return s.live(ctx, target, plan)
+	}
+	return s.runner.Run(ctx, RunRequest{
+		ProjectID: target.ProjectID, ApplicationID: target.ApplicationID, VersionID: plan.VersionID,
+		Mode: target.Mode, Trigger: trigger, Actor: target.Actor, Dimensions: plan.Dimensions, AfterRunID: after,
+	})
+}
+
+// live starts the Live source of an agent in Live mode. Without one, the agent
+// is not evaluated with no_live_source, which says so honestly.
+func (s *Scheduler) live(ctx context.Context, target Target, plan Plan) (Result, error) {
+	if s.Live == nil {
+		if err := s.reason(ctx, target.ProjectID, target.ApplicationID, ReasonNoLiveSource); err != nil {
+			return Result{}, err
+		}
+		return notEvaluated(ReasonNoLiveSource), nil
+	}
+	if err := s.Live(ctx, target, plan); err != nil {
+		return Result{}, err
+	}
+	if err := s.reason(ctx, target.ProjectID, target.ApplicationID, ""); err != nil {
+		return Result{}, err
+	}
+	return Result{Fallback: "live"}, nil
+}

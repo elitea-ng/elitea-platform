@@ -93,6 +93,26 @@ ORDER BY id DESC LIMIT 1`, schema), applicationID, mode).Scan(&score)
 	return score, err
 }
 
+// LastRun is the newest monitoring run of the agent in the mode, of any end
+// (a run that found the history too thin counts: the agent was looked at), or
+// nil. A project without the table has none.
+func (m *MonitoringRunStore) LastRun(ctx context.Context, projectID, applicationID int64, mode string) (*agentmonitoring.LastRun, error) {
+	schema, err := tenantschema.QuoteInt(projectID)
+	if err != nil {
+		return nil, err
+	}
+	var last agentmonitoring.LastRun
+	err = m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT id, COALESCE(application_version_id, 0)::bigint, started_at FROM %s.monitoring_runs
+WHERE application_id = $1 AND mode = $2 ORDER BY id DESC LIMIT 1`, schema), applicationID, mode).Scan(&last.ID, &last.VersionID, &last.StartedAt)
+	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &last, nil
+}
+
 // usedSQL is what the project's runs of one UTC day took from its cap: a running
 // run holds its reservation, a settled run what it judged.
 const usedSQL = `COALESCE(sum(CASE WHEN status = 'running' THEN reserved_count ELSE judged_count END), 0)::int`
@@ -114,6 +134,16 @@ func (m *MonitoringRunStore) StartRun(ctx context.Context, run agentmonitoring.N
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := projectLock(ctx, tx, "monitoring_runs", run.ProjectID); err != nil {
 		return agentmonitoring.StartedRun{}, err
+	}
+	if run.AfterRunID != nil {
+		var newer bool
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s.monitoring_runs
+WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationID, run.Mode, *run.AfterRunID).Scan(&newer); err != nil {
+			return agentmonitoring.StartedRun{}, err
+		}
+		if newer {
+			return agentmonitoring.StartedRun{}, agentmonitoring.ErrRunInProgress
+		}
 	}
 	var used int
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM %s.monitoring_runs WHERE created_at >= $1`, usedSQL, schema), run.Day).Scan(&used); err != nil {
