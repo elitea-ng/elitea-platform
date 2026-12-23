@@ -57,10 +57,10 @@ type Pin struct {
 	SkillID *objectids.SkillID `json:"skill_id,omitempty"`
 	// ListingID and ListingVersionID name the pinned Marketplace listing
 	// version, for kind `listing`.
-	ListingID        *int64                          `json:"listing_id,omitempty"`
-	ListingVersionID *objectids.ApplicationVersionID `json:"listing_version_id,omitempty"`
-	Name             string                          `json:"name"`
-	Description      string                          `json:"description"`
+	ListingID        *int64 `json:"listing_id,omitempty"`
+	ListingVersionID *int64 `json:"listing_version_id,omitempty"`
+	Name             string `json:"name"`
+	Description      string `json:"description"`
 	// VersionName is the listing version's name, for kind `listing`.
 	VersionName string `json:"version_name,omitempty"`
 	Trust       Trust  `json:"trust"`
@@ -141,9 +141,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type pinBody struct {
-	SkillID          *objectids.SkillID              `json:"skill_id"`
-	ListingID        *int64                          `json:"listing_id"`
-	ListingVersionID *objectids.ApplicationVersionID `json:"listing_version_id"`
+	SkillID          *objectids.SkillID `json:"skill_id"`
+	ListingID        *int64             `json:"listing_id"`
+	ListingVersionID *int64             `json:"listing_version_id"`
 }
 
 func (b pinBody) valid() bool {
@@ -180,7 +180,7 @@ func (h *Handler) Pin(w http.ResponseWriter, r *http.Request) {
 	if body.SkillID != nil {
 		pin, created, err = h.repo.PinSkill(r.Context(), projectID, conversationID, (*body.SkillID).Int64())
 	} else {
-		pin, created, err = h.repo.PinListing(r.Context(), projectID, conversationID, *body.ListingID, (*body.ListingVersionID).Int64())
+		pin, created, err = h.repo.PinListing(r.Context(), projectID, conversationID, *body.ListingID, *body.ListingVersionID)
 	}
 	if err != nil {
 		apierr.Write(w, err)

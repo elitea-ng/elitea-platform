@@ -58,7 +58,7 @@ func (stub *repoStub) PinSkill(_ context.Context, _, _ string, skillID int64) (P
 
 func (stub *repoStub) PinListing(_ context.Context, _, _ string, listingID, versionID int64) (Pin, bool, error) {
 	stub.pinned = append(stub.pinned, "listing")
-	return Pin{ID: 12, Kind: KindListing, ListingID: &listingID, ListingVersionID: new(objectids.ApplicationVersionIDFromInt64(int64(versionID))), Name: "Reviewer"}, stub.created, stub.err
+	return Pin{ID: 12, Kind: KindListing, ListingID: &listingID, ListingVersionID: new(int64(versionID)), Name: "Reviewer"}, stub.created, stub.err
 }
 
 func (stub *repoStub) Unpin(_ context.Context, _, _ string, pinID int64) error {

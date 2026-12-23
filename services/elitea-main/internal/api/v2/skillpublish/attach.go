@@ -29,7 +29,7 @@ import (
 
 type attachRequest struct {
 	PublicSkillID   objectids.SkillID                `json:"public_skill_id"`
-	PublicVersionID objectids.ApplicationVersionID   `json:"public_version_id"`
+	PublicVersionID objectids.SkillVersionID         `json:"public_version_id"`
 	AgentVersionIDs []objectids.ApplicationVersionID `json:"agent_version_ids"`
 	EntityType      string                           `json:"entity_type"`
 	// ForkOnly forks the published version into the project and attaches it to nothing: the
@@ -176,7 +176,7 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		results = append(results, h.insertAttachment(ctx, schema, entityType, objectids.ApplicationVersionIDFromInt64(int64(agentVersionID)), objectids.SkillIDFromInt64(int64(localSkillID)), objectids.ApplicationVersionIDFromInt64(int64(localVersionID))))
+		results = append(results, h.insertAttachment(ctx, schema, entityType, objectids.ApplicationVersionIDFromInt64(int64(agentVersionID)), objectids.SkillIDFromInt64(int64(localSkillID)), objectids.SkillVersionIDFromInt64(int64(localVersionID))))
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"results": results, "skill_id": localSkillID, "skill_version_id": localVersionID})
@@ -187,7 +187,7 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 // one transaction that holds the agent version's row lock, so a full agent is
 // refused with a per-agent result the dialog shows, and two concurrent attaches
 // cannot both take the 50th place.
-func (h *Handler) insertAttachment(ctx context.Context, schema, entityType string, agentVersionID objectids.ApplicationVersionID, localSkillID objectids.SkillID, localVersionID objectids.ApplicationVersionID) attachResult {
+func (h *Handler) insertAttachment(ctx context.Context, schema, entityType string, agentVersionID objectids.ApplicationVersionID, localSkillID objectids.SkillID, localVersionID objectids.SkillVersionID) attachResult {
 	failed := func(step string, err error) attachResult {
 		slog.WarnContext(ctx, "attach public skill: "+step+" failed",
 			"schema", schema, "agent_version_id", agentVersionID, "error", err)
@@ -242,7 +242,7 @@ func (h *Handler) insertAttachment(ctx context.Context, schema, entityType strin
 func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, schema, publicQuoted, publicID string, body attachRequest, userID int) (int, int, bool) {
 	var (
 		skillID   objectids.SkillID
-		versionID objectids.ApplicationVersionID
+		versionID objectids.SkillVersionID
 	)
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT skill_id, id FROM %s.skill_versions
@@ -297,7 +297,7 @@ func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, schema, publicQuo
 	if err != nil {
 		return 0, 0, false
 	}
-	if err := setDefaultVersionIfUnset(ctx, tx, schema, forkedSkillID, objectids.ApplicationVersionIDFromInt64(int64(forkedVersionID))); err != nil {
+	if err := setDefaultVersionIfUnset(ctx, tx, schema, forkedSkillID, objectids.SkillVersionIDFromInt64(int64(forkedVersionID))); err != nil {
 		return 0, 0, false
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -392,7 +392,7 @@ func (h *Handler) AgentsWithSkill(w http.ResponseWriter, r *http.Request) {
 }
 
 // marketplaceVersion finds the listing version of a catalogue skill version.
-func (h *Handler) marketplaceVersion(ctx context.Context, publicVersionID objectids.ApplicationVersionID) (int64, [32]byte, bool) {
+func (h *Handler) marketplaceVersion(ctx context.Context, publicVersionID objectids.SkillVersionID) (int64, [32]byte, bool) {
 	match, found, err := marketplace.LookupByCatalogueVersion(ctx, h.pool, marketplace.KindSkill, publicVersionID.Int64())
 	if err != nil || !found {
 		return 0, [32]byte{}, false

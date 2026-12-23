@@ -43,13 +43,13 @@ var (
 // but a pointer preserves the Python handler's defensive missing-version
 // projection without weakening the PostgreSQL fixture.
 type CurrentApplicationSkill struct {
-	Name           string                          `json:"name"`
-	Description    string                          `json:"description"`
-	SkillID        objectids.SkillID               `json:"skill_id"`
-	VersionID      *objectids.ApplicationVersionID `json:"version_id"`
-	VersionName    string                          `json:"version_name"`
-	VersionMissing bool                            `json:"version_missing"`
-	IconMeta       json.RawMessage                 `json:"icon_meta"`
+	Name           string                    `json:"name"`
+	Description    string                    `json:"description"`
+	SkillID        objectids.SkillID         `json:"skill_id"`
+	VersionID      *objectids.SkillVersionID `json:"version_id"`
+	VersionName    string                    `json:"version_name"`
+	VersionMissing bool                      `json:"version_missing"`
+	IconMeta       json.RawMessage           `json:"icon_meta"`
 	// CreatedAt carries skills.created_at for the published `items` half of
 	// the envelope. It is `json:"-"` on purpose: the legacy dict has no such
 	// key, and adding one would break the byte parity the rest of this type

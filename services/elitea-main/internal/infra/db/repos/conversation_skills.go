@@ -92,7 +92,7 @@ func (r *ConversationSkillsRepo) scanPins(ctx context.Context, projectID int64, 
 				}
 			}
 		} else {
-			pin.Kind, pin.ListingID, pin.ListingVersionID = conversationskills.KindListing, listingID, typedPtr[objectids.ApplicationVersionID](listingVer)
+			pin.Kind, pin.ListingID, pin.ListingVersionID = conversationskills.KindListing, listingID, listingVer
 			// A listing is always untrusted: trusting needs a project skill.
 			pin.Trust = conversationskills.Trust{State: "untrusted"}
 		}

@@ -21,11 +21,11 @@ import (
 )
 
 type publicVersion struct {
-	ID        objectids.ApplicationVersionID `json:"id"`
-	Name      string                         `json:"name"`
-	Status    string                         `json:"status"`
-	CreatedAt time.Time                      `json:"created_at"`
-	Tags      []string                       `json:"tags"`
+	ID        objectids.SkillVersionID `json:"id"`
+	Name      string                   `json:"name"`
+	Status    string                   `json:"status"`
+	CreatedAt time.Time                `json:"created_at"`
+	Tags      []string                 `json:"tags"`
 }
 
 type publicVersionDetail struct {
@@ -230,8 +230,8 @@ func (h *Handler) publishedVersionsFor(ctx context.Context, schema string, skill
 	}
 	defer rows.Close()
 
-	byVersionID := make(map[objectids.ApplicationVersionID]*publicVersion)
-	var versionIDs []objectids.ApplicationVersionID
+	byVersionID := make(map[objectids.SkillVersionID]*publicVersion)
+	var versionIDs []objectids.SkillVersionID
 	for rows.Next() {
 		var skillID objectids.SkillID
 		var version publicVersion
@@ -265,7 +265,7 @@ func (h *Handler) publishedVersionsFor(ctx context.Context, schema string, skill
 	}
 	defer tagRows.Close()
 	for tagRows.Next() {
-		var versionID objectids.ApplicationVersionID
+		var versionID objectids.SkillVersionID
 		var name string
 		if tagRows.Scan(&versionID, &name) != nil {
 			continue
@@ -321,7 +321,7 @@ func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 			delete(detail.Meta, key)
 		}
 	}
-	detail.Tags = h.readVersionTags(ctx, schema, objectids.ApplicationVersionIDFromInt64(int64(detail.ID)))
+	detail.Tags = h.readVersionTags(ctx, schema, objectids.SkillVersionIDFromInt64(int64(detail.ID)))
 	if detail.Tags == nil {
 		detail.Tags = []string{}
 	}

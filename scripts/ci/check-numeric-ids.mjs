@@ -312,6 +312,9 @@ function* lines(text) {
 }
 
 const GO_INTEGER = String.raw`(?:\[\]|\*|\.\.\.)*(?:u?int(?:8|16|32|64)?|(?:sql\.Null|pgtype\.)Int(?:2|4|8|16|32|64))\b`;
+// A name that follows a dot is the end of a qualified type, not a name: in
+// "projectID objectids.ProjectID, userIDs []int64" the list "ProjectID, userIDs" is not a
+// list of parameters, so only userIDs is read. The test for this is "the name of a qualified id type...".
 const GO_TYPED = new RegExp(String.raw`(\btype\s+)?(?<![\w.])([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s+${GO_INTEGER}`, 'g');
 const RUST_TYPED = /\b([a-z_]\w*)\s*:\s*(?:&(?:'\w+\s+)?(?:mut\s+)?|(?:Option|Vec|Box|Arc|HashSet|BTreeSet)<|\[)*[iu](?:8|16|32|64|128|size)\b/g;
 const TS_TYPED =
