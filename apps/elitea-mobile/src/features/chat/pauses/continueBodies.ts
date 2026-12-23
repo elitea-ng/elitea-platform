@@ -6,6 +6,7 @@ import {
   type HitlInterrupt,
   type TurnPause,
 } from '@/features/chat/toolActivity';
+import { type ObjectId, isObjectId, wireId } from '@/api/ids';
 
 /**
  * The bodies of `continueChatExecution` (client contract 1.1), pure. Ported
@@ -46,7 +47,7 @@ const ROOT_ACTIONS = ['approve', 'reject', 'edit', 'block_with_comment', 'answer
 const VALUED_ACTIONS = ['edit', 'block_with_comment', 'answer'];
 
 export interface PauseTarget {
-  projectId: number;
+  projectId: ObjectId;
   conversationUuid: string;
   /** The paused answer's message id. */
   messageId: string;
@@ -68,12 +69,12 @@ export class ContinueBodyError extends Error {
 }
 
 function identity(target: PauseTarget): Pick<ChatContinueRequest, 'project_id' | 'conversation_uuid' | 'message_id' | 'thread_id'> {
-  if (!Number.isSafeInteger(target.projectId) || target.projectId <= 0) throw new ContinueBodyError('target');
+  if (!isObjectId(target.projectId)) throw new ContinueBodyError('target');
   if (!/^[0-9a-fA-F-]{36}$/.test(target.conversationUuid) || target.messageId.trim() === '') {
     throw new ContinueBodyError('target');
   }
   return {
-    project_id: target.projectId,
+    project_id: wireId(target.projectId),
     conversation_uuid: target.conversationUuid,
     message_id: target.messageId,
     ...(target.threadId ? { thread_id: target.threadId } : {}),

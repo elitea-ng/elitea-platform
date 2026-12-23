@@ -1,4 +1,5 @@
 /** `elitea ask` and `elitea resume`: ask an agent and follow the run, resuming a lost stream. */
+import { parseObjectId, type ObjectId } from "./core/ids.ts";
 import { ApiError } from "./core/api.ts";
 import { MAX_ANSWER_CHARS, clampTimeout, createConversation, newQuestionId, sendQuestion, webLink } from "./core/ask.ts";
 import { safeLine, safeText } from "./core/safe-text.ts";
@@ -20,10 +21,10 @@ function timeoutOf(value: string | undefined): number {
   return seconds * 1000;
 }
 
-function agentOf(value: string | undefined): number {
-  const id = Number(value);
-  if (value === undefined || !/^\d+$/.test(value) || !Number.isSafeInteger(id) || id <= 0) {
-    throw new UsageError("elitea ask <agent> <question>: the agent is its numeric id (see the agent's page in the web app).");
+function agentOf(value: string | undefined): ObjectId {
+  const id = parseObjectId(value);
+  if (id === null) {
+    throw new UsageError("elitea ask <agent> <question>: the agent is its id (see the agent's page in the web app).");
   }
   return id;
 }

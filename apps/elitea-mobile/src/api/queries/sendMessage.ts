@@ -6,6 +6,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import { ApiError, parseRetryAfter, supportRefOf } from '@/api/errors';
 import type { components } from '@/api/generated/elitea.gen';
 import { isSameOriginApiPath } from '@/api/paths';
+import { type ObjectId, isObjectId, objectIdSchema, wireId } from '@/api/ids';
 
 /**
  * Chat send: `sendChatMessage` (client contract), with the application
@@ -30,7 +31,7 @@ export const QUESTION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 export interface TurnModel {
   name: string;
   /** The project the model belongs to, when it is shared from another one. */
-  projectId: number | null;
+  projectId: ObjectId | null;
 }
 
 /** Who a message mentions (client contract `user_ids` / `is_mentioning_everyone`). */
@@ -55,7 +56,7 @@ export const MAX_MENTION_IDS = 64;
 export const MAX_TURN_ATTACHMENTS = 64;
 
 export interface TurnRequest {
-  projectId: number;
+  projectId: ObjectId;
   conversationUuid: string;
   /**
    * The addressed participant: the agent (application contract, at least 1),
@@ -105,7 +106,7 @@ const utf8Bytes = (s: string) => new TextEncoder().encode(s).byteLength;
 export function prepareTurn(request: TurnRequest): PreparedTurn {
   if (!QUESTION_ID_RE.test(request.questionId)) throw new TurnInputError('question_id');
   if (request.userInput.trim() === '') throw new TurnInputError('empty');
-  if (!Number.isSafeInteger(request.projectId) || request.projectId <= 0) throw new TurnInputError('invalid');
+  if (!isObjectId(request.projectId)) throw new TurnInputError('invalid');
   const peopleOnly = isPeopleOnlyTurn(request);
   // A message for people alone has no answerer: no agent, no model.
   const model = peopleOnly ? null : (request.model ?? null);
@@ -116,7 +117,7 @@ export function prepareTurn(request: TurnRequest): PreparedTurn {
   if (!/^[0-9a-fA-F-]{36}$/.test(request.conversationUuid)) throw new TurnInputError('invalid');
   if (model !== null) {
     if (model.name.trim() === '' || model.name.length > 500) throw new TurnInputError('invalid');
-    if (model.projectId !== null && (!Number.isSafeInteger(model.projectId) || model.projectId <= 0)) {
+    if (model.projectId !== null && (!isObjectId(model.projectId))) {
       throw new TurnInputError('invalid');
     }
   }
@@ -129,7 +130,7 @@ export function prepareTurn(request: TurnRequest): PreparedTurn {
       user_input: request.userInput,
       ...(attachments.length > 0 ? { attachments: attachments.map((a) => ({ filepath: a.filepath, name: a.name })) } : {}),
     },
-    project_id: request.projectId,
+    project_id: wireId(request.projectId),
     ...(peopleOnly ? {} : { participant_id: request.participantId }),
     conversation_uuid: request.conversationUuid,
     question_id: request.questionId,
@@ -217,7 +218,7 @@ const StoredBody = z.object({
     user_input: z.string(),
     attachments: z.array(z.object({ filepath: z.string(), name: z.string().optional() })).optional(),
   }),
-  project_id: z.number(),
+  project_id: objectIdSchema,
   participant_id: z.number().optional(),
   conversation_uuid: z.string(),
   question_id: z.string(),
@@ -225,7 +226,7 @@ const StoredBody = z.object({
   is_mentioning_everyone: z.boolean().optional(),
   addressed_to: z.array(z.number()).optional(),
   llm_settings: z
-    .looseObject({ model_name: z.string(), model_project_id: z.number().optional(), stream: z.boolean().optional() })
+    .looseObject({ model_name: z.string(), model_project_id: objectIdSchema.optional(), stream: z.boolean().optional() })
     .optional(),
 });
 
@@ -486,7 +487,7 @@ export type ChatRegenerateRequest = components['schemas']['ChatRegenerateRequest
 
 /** A plain retry of the newest answer (regenerateChatMessage). */
 export interface RegenerationRequest {
-  projectId: number;
+  projectId: ObjectId;
   conversationUuid: string;
   /** The answer's author participant (the agent, or the model participant); 0 lets the server use the answer's. */
   participantId: number;
@@ -510,7 +511,7 @@ const UUID_ANY = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 /** The body every attempt of one regeneration sends (byte-identical, like a send). */
 export function prepareRegeneration(request: RegenerationRequest): { request: RegenerationRequest; bodyJson: string } {
   if (!QUESTION_ID_RE.test(request.regenerationId)) throw new TurnInputError('question_id');
-  if (!Number.isSafeInteger(request.projectId) || request.projectId <= 0) throw new TurnInputError('invalid');
+  if (!isObjectId(request.projectId)) throw new TurnInputError('invalid');
   if (!Number.isSafeInteger(request.participantId) || request.participantId < 0) throw new TurnInputError('invalid');
   for (const id of [request.conversationUuid, request.questionUuid, request.answerUuid]) {
     if (!UUID_ANY.test(id)) throw new TurnInputError('invalid');
@@ -530,7 +531,7 @@ export function prepareRegeneration(request: RegenerationRequest): { request: Re
             },
           }),
     },
-    project_id: request.projectId,
+    project_id: wireId(request.projectId),
     participant_id: request.participantId,
     conversation_uuid: request.conversationUuid,
     question_id: request.questionUuid,

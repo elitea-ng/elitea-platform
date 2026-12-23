@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { unwrap } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
+import { type ObjectId, wireId } from '@/api/ids';
 
 /**
  * The caller's projects (`listProjects`). The contract mounts the list at
@@ -12,7 +13,7 @@ import { queryKeys } from '@/api/queries/keys';
 export const PROJECT_LIST_SEGMENT = 1;
 
 export interface Project {
-  id: number;
+  id: ObjectId;
   name: string;
   suspended: boolean;
 }
@@ -46,9 +47,9 @@ export function selectableProjects(projects: readonly Project[]): Project[] {
  */
 export function resolveProjectSelection(
   projects: readonly Project[],
-  selectedId: number | null,
-  personalProjectId: number | null = null,
-): number | null {
+  selectedId: ObjectId | null,
+  personalProjectId: ObjectId | null = null,
+): ObjectId | null {
   const selectable = selectableProjects(projects);
   if (selectedId !== null && selectable.some((p) => p.id === selectedId)) return selectedId;
   if (personalProjectId !== null && selectable.some((p) => p.id === personalProjectId)) return personalProjectId;
@@ -67,7 +68,7 @@ export interface ProjectGroups {
  * The personal project is named by "who am I" (`personal_project_id`); until
  * that is known every project is listed as a team project.
  */
-export function groupProjects(projects: readonly Project[], personalProjectId: number | null): ProjectGroups {
+export function groupProjects(projects: readonly Project[], personalProjectId: ObjectId | null): ProjectGroups {
   const selectable = selectableProjects(projects);
   const personal = personalProjectId === null ? null : (selectable.find((p) => p.id === personalProjectId) ?? null);
   return { personal, team: selectable.filter((p) => p !== personal) };

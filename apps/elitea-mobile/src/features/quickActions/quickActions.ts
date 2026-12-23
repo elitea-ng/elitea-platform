@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import { log } from '@/lib/log';
 import { registerWipeHook } from '@/security/endSession';
 import { maySurfaceWorkspace } from '@/features/surfaces/surfaceGate';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Home-screen quick actions (long-press the app icon), for the ACTIVE
@@ -41,7 +42,7 @@ export interface RecentChat {
 export interface QuickActionInput {
   workspaceId: string;
   /** The project the recent chats were listed in (conversation ids are per project). */
-  projectId?: number | null;
+  projectId?: ObjectId | null;
   allowTitles: boolean;
   unread: number;
   recent: readonly RecentChat[];
@@ -90,7 +91,7 @@ function titlesCanBeCleared(): boolean {
  * another project would open a 404 or a different conversation with the same
  * id (F2). A chat action naming no project is refused.
  */
-export function actionBelongsTo(action: QuickActions.Action, workspaceId: string | null, projectId: number | null = null): boolean {
+export function actionBelongsTo(action: QuickActions.Action, workspaceId: string | null, projectId: ObjectId | null = null): boolean {
   const owner = action.params?.workspace;
   if (workspaceId === null || typeof owner !== 'string' || owner !== workspaceId) return false;
   const href = action.params?.href;

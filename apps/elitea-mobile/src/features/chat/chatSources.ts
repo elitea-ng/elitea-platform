@@ -1,6 +1,7 @@
 import { WIKI_QUERY_TOOLKIT_TYPE, answerSourcesFromText } from '@elitea/client-core/wiki';
 
 import type { ToolStep } from '@/features/chat/toolActivity';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The Sources row of an answer (#4016): what the answer's markers cite
@@ -18,7 +19,7 @@ import type { ToolStep } from '@/features/chat/toolActivity';
  */
 
 export type SourceTarget =
-  | { kind: 'wiki'; toolkitId: number; page: string; slug: string | null }
+  | { kind: 'wiki'; toolkitId: ObjectId; page: string; slug: string | null }
   | { kind: 'web'; url: string }
   | { kind: 'link'; url: string };
 

@@ -10,6 +10,7 @@ import { queryKeys } from '@/api/queries/keys';
 import { syncManager } from '@/sync/appSync';
 import { useDeviceCopy } from '@/api/queries/deviceCopy';
 import { offlineConversationRows, readWithFallback } from '@/sync/offlineReads';
+import type { ObjectId } from '@/api/ids';
 
 /** A list row as any supported server sends it (`is_pinned` is absent on a 1.3 server; see src/db/repo.ts). */
 export type { ConversationSummary };
@@ -30,7 +31,7 @@ export interface ConversationPage {
  * comes from the store instead (`offline: true`).
  */
 export async function fetchConversationPage(
-  projectId: number,
+  projectId: ObjectId,
   offset: number,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
@@ -151,7 +152,7 @@ export function savedFirstPage(
  * The caller's Local work threads (desktop agent threads): the same paging, its own cache key
  * and saved copy. Only fetched once `enabled` (the Local work filter is open).
  */
-export function useLocalWorkConversations(projectId: number | null, enabled: boolean) {
+export function useLocalWorkConversations(projectId: ObjectId | null, enabled: boolean) {
   const on = enabled && projectId !== null;
   const saved = useDeviceCopy(queryKeys.localWork(projectId ?? 0), on, () =>
     offlineConversationRows(projectId as number, 0, CONVERSATIONS_PAGE_SIZE, undefined, 'local_work'),
@@ -168,7 +169,7 @@ export function useLocalWorkConversations(projectId: number | null, enabled: boo
   return query;
 }
 
-export function useConversations(projectId: number | null) {
+export function useConversations(projectId: ObjectId | null) {
   const saved = useDeviceCopy(queryKeys.conversations(projectId ?? 0), projectId !== null, () =>
     offlineConversationRows(projectId as number, 0, CONVERSATIONS_PAGE_SIZE),
   );

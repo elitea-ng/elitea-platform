@@ -8,6 +8,7 @@ import { isOfflineError } from '@/features/chats/offlineEmpty';
 import { network } from '@/lib/network';
 import { getSession } from '@/state/session';
 import { syncManager } from '@/sync/appSync';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Fork a conversation into a new one (client contract 1.11, `forkConversation`), as the web app
@@ -35,7 +36,7 @@ export const FORK_BUSY_TEXT = 'Forking…';
 /** Where a fork started: conversation ids are per project (and workspace). */
 export interface ForkScope {
   workspaceId: string | null;
-  projectId: number | null;
+  projectId: ObjectId | null;
 }
 
 /**
@@ -54,8 +55,8 @@ export interface ForkOptions {
 
 /** Sends the fork; throws `ApiError` on a refusal or no answer. */
 export async function forkConversation(
-  projectId: number,
-  conversationId: number | string,
+  projectId: ObjectId,
+  conversationId: ObjectId | string,
   options: ForkOptions = {},
   client: ApiClient = sessionApiClient(),
 ): Promise<ConversationSummary> {
@@ -92,8 +93,8 @@ export type ForkResult = { ok: true; row: ConversationSummary } | { ok: false; m
  */
 export async function runFork(
   client: QueryClient,
-  projectId: number,
-  conversationId: number | string,
+  projectId: ObjectId,
+  conversationId: ObjectId | string,
   options: ForkOptions = {},
   api?: ApiClient,
   isOnline: () => boolean = network.isOnline,

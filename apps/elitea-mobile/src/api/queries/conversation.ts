@@ -7,6 +7,7 @@ import { queryKeys } from '@/api/queries/keys';
 import { rememberConversation } from '@/sync/appSync';
 import { useDeviceCopy } from '@/api/queries/deviceCopy';
 import { offlineConversation, readWithFallback } from '@/sync/offlineReads';
+import type { ObjectId } from '@/api/ids';
 
 export type ConversationDetail = components['schemas']['ConversationDetail'];
 
@@ -28,7 +29,7 @@ export function isConversationRef(value: unknown): value is string {
  * returned instead (`isOfflineCopy`).
  */
 export async function fetchConversation(
-  projectId: number,
+  projectId: ObjectId,
   conversationRef: string,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
@@ -91,7 +92,7 @@ export function conversationPollInterval(detail: ConversationDetail | undefined,
   return newest > 0 && now - newest < FLOOR_FOLLOW_MS ? STREAMING_POLL_MS : false;
 }
 
-export function useConversation(projectId: number | null, conversationRef: string, options: { pollWhileStreaming?: boolean } = {}) {
+export function useConversation(projectId: ObjectId | null, conversationRef: string, options: { pollWhileStreaming?: boolean } = {}) {
   const poll = options.pollWhileStreaming ?? true;
   const enabled = projectId !== null && isConversationRef(conversationRef);
   // The saved copy shows at once while the workspace is asked (DEF-R5). A

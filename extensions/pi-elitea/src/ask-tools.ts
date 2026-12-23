@@ -3,6 +3,7 @@
  */
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { parseObjectId } from "./core/ids.ts";
 import { ApiError, errorText } from "./core/api.ts";
 import { MAX_ANSWER_CHARS, clampTimeout, describeOutcome } from "./core/ask.ts";
 import { readConversation, startQuestion, type Question } from "./chats.ts";
@@ -134,9 +135,9 @@ export function registerAsk(pi: ExtensionAPI, session: EliteaSession, queue = ne
   pi.registerCommand("elitea-ask", {
     description: "Ask an agent or pipeline: /elitea-ask <agent-id> <question...>",
     handler: async (args, ctx) => {
-      const match = /^(\d+)\s+(\S[\s\S]*)$/.exec(args.trim());
-      const agentId = Number(match?.[1]);
-      if (!match || !Number.isSafeInteger(agentId) || agentId <= 0) {
+      const match = /^(\S+)\s+(\S[\s\S]*)$/.exec(args.trim());
+      const agentId = parseObjectId(match?.[1]);
+      if (!match || agentId === null) {
         ctx.ui.notify("Usage: /elitea-ask <agent-id> <question...>", "warning");
         return;
       }

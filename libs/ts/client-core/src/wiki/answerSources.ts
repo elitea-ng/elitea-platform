@@ -12,11 +12,12 @@
  */
 import { parseCitations, type WikiCitation } from './wikiCitations';
 import { buildSourceLink } from './sourceLink';
+import type { ObjectId } from '../ids';
 
 /** What the surface knows about where the cited wiki or repository lives. */
 export interface AnswerSourceContext {
   /** The DeepWiki toolkit the answer came from; wiki sources name it. */
-  readonly toolkitId?: string | number | null | undefined;
+  readonly toolkitId?: ObjectId | null | undefined;
   readonly repository?: string | null | undefined;
   readonly providerType?: string | null | undefined;
   readonly commitHash?: string | null | undefined;

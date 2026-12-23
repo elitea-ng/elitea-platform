@@ -2,6 +2,7 @@ import type { components } from '@/api/generated/elitea.gen';
 import type { Db, SqlExecutor, SqlValue } from '@/db/sql';
 import { isLocalWork } from '@/features/localWork/model';
 import { parseServerTime } from '@/lib/time';
+import { parseObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * Row-level reads and writes of the offline store. Rows are kept in the
@@ -28,7 +29,7 @@ export type Notification = components['schemas']['Notification'];
 export const DETAIL_ONLY_GEN = -1;
 
 /** The sync scope of a project's conversation list (the app always lists with `mine=true`). */
-export function conversationsScope(projectId: number): string {
+export function conversationsScope(projectId: ObjectId): string {
   return `conv:${projectId}:mine`;
 }
 
@@ -36,17 +37,17 @@ export function conversationsScope(projectId: number): string {
 export type ListKind = 'chat' | 'local_work';
 
 /** The sync scope of a project's Local work list (`source=local_work&mine=true`; its own cursor). */
-export function localWorkScope(projectId: number): string {
+export function localWorkScope(projectId: ObjectId): string {
   return `conv:${projectId}:local_work`;
 }
 
 /** The sync scope of one conversation's transcript. */
-export function messagesScope(projectId: number, conversationId: number): string {
+export function messagesScope(projectId: ObjectId, conversationId: ObjectId): string {
   return `msg:${projectId}:${conversationId}`;
 }
 
 /** The sync scope of the caller's notifications, read through a project. */
-export function notificationsScope(projectId: number): string {
+export function notificationsScope(projectId: ObjectId): string {
   return `notif:${projectId}`;
 }
 
@@ -58,7 +59,7 @@ export async function hasSynced(db: Db, scope: string): Promise<boolean> {
 
 /** Deletes conversations matching `where`, with their transcripts and transcript cursors. */
 export async function deleteConversations(tx: SqlExecutor, where: string, params: readonly SqlValue[]): Promise<number> {
-  const doomed = await tx.all<{ project_id: number; id: number }>(
+  const doomed = await tx.all<{ project_id: ObjectId; id: number }>(
     `SELECT project_id, id FROM conversations WHERE ${where}`,
     params,
   );
@@ -71,7 +72,7 @@ export async function deleteConversations(tx: SqlExecutor, where: string, params
 }
 
 /** Forgets one conversation (deleted, access lost) and its transcript. */
-export async function deleteConversation(tx: SqlExecutor, projectId: number, conversationId: number): Promise<void> {
+export async function deleteConversation(tx: SqlExecutor, projectId: ObjectId, conversationId: ObjectId): Promise<void> {
   await deleteConversations(tx, 'project_id = ? AND id = ?', [projectId, conversationId]);
   // A transcript synced without a list row.
   await tx.run('DELETE FROM messages WHERE project_id = ? AND conversation_id = ?', [projectId, conversationId]);
@@ -79,7 +80,7 @@ export async function deleteConversation(tx: SqlExecutor, projectId: number, con
 }
 
 /** Everything of one project (the caller lost access to it: 403), unsent messages included. */
-export async function dropProject(tx: SqlExecutor, projectId: number): Promise<void> {
+export async function dropProject(tx: SqlExecutor, projectId: ObjectId): Promise<void> {
   for (const table of ['messages', 'conversations', 'notifications', 'sync_state', 'outbox', 'conversation_ops']) {
     await tx.run(`DELETE FROM ${table} WHERE project_id = ?`, [projectId]);
   }
@@ -108,7 +109,7 @@ export function notArchivedSql(alias = ''): string {
  */
 export async function upsertConversationRow(
   tx: SqlExecutor,
-  projectId: number,
+  projectId: ObjectId,
   row: ConversationSummary,
   gen: number,
   kind: ListKind = 'chat',
@@ -148,8 +149,8 @@ export function jsonColumnSet(column: 'row_json' | 'detail_json', path: string, 
  */
 export async function setRowJsonField(
   db: SqlExecutor,
-  projectId: number,
-  conversationId: number,
+  projectId: ObjectId,
+  conversationId: ObjectId,
   field: 'is_pinned' | 'is_archived' | 'unread',
   value: boolean,
 ): Promise<void> {
@@ -166,12 +167,12 @@ export async function setRowJsonField(
  */
 export async function saveConversationDetail(
   db: Db,
-  projectId: number,
+  projectId: ObjectId,
   detail: ConversationDetail,
   now: number = Date.now(),
 ): Promise<void> {
-  const id = Number(detail.id);
-  if (!Number.isSafeInteger(id) || id <= 0) return;
+  const id = parseObjectId(detail.id);
+  if (id === null) return;
   const { message_groups: _omit, ...rest } = detail;
   await db.run(
     `INSERT INTO conversations (project_id, id, uuid, name, updated_ms, detail_json, opened_ms, sync_gen, list_kind)
@@ -199,7 +200,7 @@ export async function saveConversationDetail(
 
 export async function readConversationRows(
   db: Db,
-  projectId: number,
+  projectId: ObjectId,
   limit: number,
   offset: number,
   kind: ListKind = 'chat',
@@ -224,7 +225,7 @@ export interface ConversationRecord {
 }
 
 /** A conversation by numeric id or uuid. */
-export async function readConversation(db: Db, projectId: number, ref: string): Promise<ConversationRecord | null> {
+export async function readConversation(db: Db, projectId: ObjectId, ref: string): Promise<ConversationRecord | null> {
   const byId = /^[1-9]\d{0,15}$/.test(ref);
   const found = await db.get<{ id: number; row_json: string | null; detail_json: string | null }>(
     byId
@@ -241,7 +242,7 @@ export async function readConversation(db: Db, projectId: number, ref: string): 
 }
 
 /** Conversations whose transcript should be synced next, most recently updated first. */
-export async function dirtyConversations(db: Db, projectId: number, limit: number): Promise<number[]> {
+export async function dirtyConversations(db: Db, projectId: ObjectId, limit: number): Promise<number[]> {
   const rows = await db.all<{ id: number }>(
     `SELECT id FROM conversations WHERE project_id = ? AND messages_dirty = 1 AND row_json IS NOT NULL
      ORDER BY COALESCE(updated_ms, 0) DESC LIMIT ?`,
@@ -260,8 +261,8 @@ export function messageGroupId(row: { id?: unknown }): number | null {
 
 export async function upsertMessageRow(
   tx: SqlExecutor,
-  projectId: number,
-  conversationId: number,
+  projectId: ObjectId,
+  conversationId: ObjectId,
   row: ConversationMessage,
   gen: number,
 ): Promise<void> {
@@ -276,7 +277,7 @@ export async function upsertMessageRow(
   );
 }
 
-export async function readMessageRows(db: Db, projectId: number, conversationId: number): Promise<ConversationMessage[]> {
+export async function readMessageRows(db: Db, projectId: ObjectId, conversationId: ObjectId): Promise<ConversationMessage[]> {
   const rows = await db.all<{ row_json: string }>(
     'SELECT row_json FROM messages WHERE project_id = ? AND conversation_id = ? ORDER BY COALESCE(created_ms, 0) ASC, id ASC',
     [projectId, conversationId],
@@ -286,7 +287,7 @@ export async function readMessageRows(db: Db, projectId: number, conversationId:
 
 // --- notifications ---------------------------------------------------------
 
-export async function upsertNotificationRow(tx: SqlExecutor, projectId: number, row: Notification, gen: number): Promise<void> {
+export async function upsertNotificationRow(tx: SqlExecutor, projectId: ObjectId, row: Notification, gen: number): Promise<void> {
   await tx.run(
     `INSERT INTO notifications (project_id, id, uuid, is_seen, created_ms, row_json, sync_gen)
      VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -297,7 +298,7 @@ export async function upsertNotificationRow(tx: SqlExecutor, projectId: number, 
   );
 }
 
-export async function readNotificationRows(db: Db, projectId: number, limit: number): Promise<Notification[]> {
+export async function readNotificationRows(db: Db, projectId: ObjectId, limit: number): Promise<Notification[]> {
   const rows = await db.all<{ row_json: string }>(
     'SELECT row_json FROM notifications WHERE project_id = ? ORDER BY COALESCE(created_ms, 0) DESC, id DESC LIMIT ?',
     [projectId, limit],
@@ -305,7 +306,7 @@ export async function readNotificationRows(db: Db, projectId: number, limit: num
   return rows.map((r) => JSON.parse(r.row_json) as Notification);
 }
 
-export async function countUnseenNotifications(db: Db, projectId: number): Promise<number> {
+export async function countUnseenNotifications(db: Db, projectId: ObjectId): Promise<number> {
   const row = await db.get<{ n: number }>('SELECT count(*) AS n FROM notifications WHERE project_id = ? AND is_seen = 0', [projectId]);
   return row?.n ?? 0;
 }

@@ -6,6 +6,7 @@
  * `agent` application with one version.
  */
 import type { StreamedAgentDraft } from './draftStream';
+import type { ObjectId } from '../ids';
 
 /** The first version's name, as every create path names it. */
 export const BASE_VERSION_NAME = 'base';
@@ -14,7 +15,7 @@ export const GENERATED_AGENT_STEP_LIMIT = 25;
 
 export interface AgentCreateModel {
   readonly name: string;
-  readonly project_id?: number | undefined;
+  readonly project_id?: ObjectId | undefined;
 }
 
 export interface AgentCreateInput {

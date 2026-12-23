@@ -7,6 +7,7 @@ import { turnBlockedNotices } from '@/features/chat/blockedNotice';
 import type { ChatMessage } from '@/features/chat/messageModel';
 import { readGuardrailNotices } from '@/features/chat/useGuardrailNotices';
 import { getSession, subscribeSession } from '@/state/session';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The blocked notices of a stored failed answer (ADR-0058 E6.6): a reloaded
@@ -55,7 +56,7 @@ export function storedNoticeRun(message: Pick<ChatMessage, 'role' | 'failure' | 
   return message.runId ?? null;
 }
 
-function cacheKey(projectId: number | null, runId: string | null): string | null {
+function cacheKey(projectId: ObjectId | null, runId: string | null): string | null {
   if (projectId === null || runId === null) return null;
   const { workspaceId, serverOrigin } = getSession();
   return `${workspaceId ?? ''}|${serverOrigin ?? ''}|${projectId}|${runId}`;
@@ -66,7 +67,7 @@ const readStoredNotices: typeof readGuardrailNotices = (projectId, runId, signal
   readGuardrailNotices(projectId, runId, signal, (p, r, client, s) => fetchGuardrailNotices(p, r, client, s, 0));
 
 /** One shared read per run: a second row of the same run waits for the first read. */
-function sharedRead(key: string, projectId: number, runId: string, reader: typeof readGuardrailNotices): Promise<RunNotices> {
+function sharedRead(key: string, projectId: ObjectId, runId: string, reader: typeof readGuardrailNotices): Promise<RunNotices> {
   const pending = inflight.get(key);
   if (pending !== undefined) return pending;
   // Not tied to one row's lifetime: the answer is recorded even when the row that asked has gone.
@@ -88,7 +89,7 @@ function sharedRead(key: string, projectId: number, runId: string, reader: typeo
  * without a run too, and the route's once read. Nothing for any other answer.
  */
 export function useStoredBlockedNotices(
-  projectId: number | null,
+  projectId: ObjectId | null,
   message: Pick<ChatMessage, 'role' | 'failure' | 'runId' | 'isStreaming'>,
   reader: typeof readGuardrailNotices = readStoredNotices,
 ): readonly BlockedNotice[] {

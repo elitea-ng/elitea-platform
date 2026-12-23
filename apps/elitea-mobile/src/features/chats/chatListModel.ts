@@ -1,3 +1,4 @@
+import type { ObjectId } from '@/api/ids';
 import type { ConversationSummary } from '@/api/queries/conversations';
 import type { SearchHit } from '@/db/search';
 import type { ChatListItem } from '@/features/chats/ConversationList';
@@ -26,9 +27,9 @@ export function buildChatRows({
 }: {
   loaded: readonly ConversationSummary[];
   savedPinned: readonly ConversationSummary[];
-  overlay: ReadonlyMap<number, ConversationOverlay>;
+  overlay: ReadonlyMap<ObjectId, ConversationOverlay>;
   /** Rows on their way out (a delete waiting out its undo). */
-  hidden?: ReadonlySet<number>;
+  hidden?: ReadonlySet<ObjectId>;
   now?: number;
   /** The Local work list: every row carries where its thread runs (the badge). */
   localWork?: boolean;
@@ -80,8 +81,8 @@ export function buildSearchRows({
   hits: readonly SearchHit[] | null;
   loaded: readonly ConversationSummary[];
   query: string;
-  overlay: ReadonlyMap<number, ConversationOverlay>;
-  hidden?: ReadonlySet<number>;
+  overlay: ReadonlyMap<ObjectId, ConversationOverlay>;
+  hidden?: ReadonlySet<ObjectId>;
   now?: number;
   localWork?: boolean;
 }): ChatListItem[] {
@@ -128,7 +129,7 @@ export function buildArchivedRows({
   overlay,
 }: {
   loaded: readonly ConversationSummary[];
-  overlay: ReadonlyMap<number, ConversationOverlay>;
+  overlay: ReadonlyMap<ObjectId, ConversationOverlay>;
 }): ChatListItem[] {
   return applyOverlay(loaded, overlay)
     .filter((row) => row.is_archived !== false)

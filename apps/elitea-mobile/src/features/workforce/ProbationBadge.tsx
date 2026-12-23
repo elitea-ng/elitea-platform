@@ -5,6 +5,7 @@ import { useDesign } from '@/design/DesignProvider';
 import { useWorkforceAvailable } from '@/features/workforce/useWorkforceAvailable';
 import { parseServerTime, formatShortDate } from '@/lib/time';
 import { Icon, Text } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 /** "On probation until Nov 24", from the probation end the server sent. */
 export function probationText(until: string | null): string {
@@ -18,7 +19,7 @@ export function probationText(until: string | null): string {
  * the hire on the web or desktop. Nothing is drawn for any other agent, or on a workspace before
  * client contract 1.56.
  */
-export function ProbationBadge({ projectId, agentId }: { projectId: number | null; agentId: number | null }) {
+export function ProbationBadge({ projectId, agentId }: { projectId: ObjectId | null; agentId: ObjectId | null }) {
   const { colors, radius } = useDesign();
   const available = useWorkforceAvailable();
   const probation = useAgentProbation(projectId, agentId, available);

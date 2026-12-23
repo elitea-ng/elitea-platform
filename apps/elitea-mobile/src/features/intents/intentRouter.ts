@@ -1,3 +1,4 @@
+import { parseObjectId, type ObjectId } from '@/api/ids';
 /**
  * Siri / Shortcuts invocations (app-intents/Intents.swift) to app
  * screens. Every intent is OPEN-APP only: it opens a screen behind the device
@@ -35,8 +36,8 @@ export const MAX_PREFILL = 4000;
 
 export interface AgentRef {
   workspaceId: string;
-  projectId: number;
-  agentId: number;
+  projectId: ObjectId;
+  agentId: ObjectId;
 }
 
 export function agentEntityId(ref: AgentRef): string {
@@ -45,17 +46,17 @@ export function agentEntityId(ref: AgentRef): string {
 
 export function parseAgentEntityId(raw: unknown): AgentRef | null {
   if (typeof raw !== 'string') return null;
-  const match = /^([0-9A-Za-z_-]{1,64}):(\d{1,15}):(\d{1,15})$/.exec(raw);
+  const match = /^([0-9A-Za-z_-]{1,64}):([0-9A-Za-z-]{1,36}):([0-9A-Za-z-]{1,36})$/.exec(raw);
   if (!match) return null;
-  const projectId = Number(match[2]);
-  const agentId = Number(match[3]);
-  if (!Number.isSafeInteger(projectId) || projectId <= 0 || !Number.isSafeInteger(agentId) || agentId <= 0) return null;
+  const projectId = parseObjectId(match[2]);
+  const agentId = parseObjectId(match[3]);
+  if (projectId === null || agentId === null) return null;
   return { workspaceId: match[1]!, projectId, agentId };
 }
 
 export type IntentAction =
   | { kind: 'open'; href: '/notifications' }
-  | { kind: 'newChat'; agent: { projectId: number; agentId: number } | null; prefill: string | null }
+  | { kind: 'newChat'; agent: { projectId: ObjectId; agentId: ObjectId } | null; prefill: string | null }
   /** Not an intent this build knows, or a malformed one: removed, nothing opens. */
   | { kind: 'discard' };
 

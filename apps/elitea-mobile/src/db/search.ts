@@ -1,5 +1,6 @@
 import { notArchivedSql, type ConversationSummary, type ListKind } from '@/db/repo';
 import type { Db } from '@/db/sql';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Offline chat search: FTS5 over the titles and the message text the device keeps
@@ -93,7 +94,7 @@ function toHit(row: HitRow, snippet: SnippetPart[] | null): SearchHit {
  * Conversations of a project matching `input`: title matches first, then conversations
  * whose messages match (one hit each, with its best passage); each group newest first.
  */
-export async function searchConversations(db: Db, projectId: number, input: string, limit = 50, kind: ListKind = 'chat'): Promise<SearchHit[]> {
+export async function searchConversations(db: Db, projectId: ObjectId, input: string, limit = 50, kind: ListKind = 'chat'): Promise<SearchHit[]> {
   const query = ftsQuery(input);
   if (query === null) return [];
   const titles = await db.all<HitRow>(
@@ -148,7 +149,7 @@ export async function searchConversations(db: Db, projectId: number, input: stri
 }
 
 /** The project's pinned conversations in the synced list (client contract 1.4 `is_pinned`), newest first. */
-export async function readPinnedConversationRows(db: Db, projectId: number): Promise<ConversationSummary[]> {
+export async function readPinnedConversationRows(db: Db, projectId: ObjectId): Promise<ConversationSummary[]> {
   const rows = await db.all<{ row_json: string }>(
     `SELECT row_json FROM conversations
       WHERE project_id = ? AND row_json IS NOT NULL AND json_valid(row_json)

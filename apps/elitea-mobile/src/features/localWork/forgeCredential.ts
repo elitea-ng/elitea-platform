@@ -1,4 +1,5 @@
 import { FORGES, type ForgeCredential, type ForgeType, listForgeTitles } from '@/api/queries/workspaceHandoff';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The cloud thread's push and pull-request credential (ADR-0034 decision 10, amended 2026-10-26;
@@ -51,7 +52,7 @@ export function credentialButtonTitle(current: ForgeCredential | null | undefine
 }
 
 /** The project's listings (with shared ones), and the owner's personal project's when it is another one. */
-export async function loadCredentialChoices(projectId: number, personalProjectId: number | null, signal?: AbortSignal): Promise<CredentialChoice[]> {
+export async function loadCredentialChoices(projectId: ObjectId, personalProjectId: ObjectId | null, signal?: AbortSignal): Promise<CredentialChoice[]> {
   const other = personalProjectId !== null && personalProjectId !== projectId ? personalProjectId : null;
   const listings = await Promise.all(
     FORGES.map(async (type): Promise<ForgeListing> => ({

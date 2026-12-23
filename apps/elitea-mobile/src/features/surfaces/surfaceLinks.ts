@@ -1,5 +1,6 @@
 import { identity } from '@/config/identity';
 import { splitAppLink } from '@/linking/appLinkPath';
+import { type ObjectId, isObjectId, parseObjectId } from '@/api/ids';
 
 /**
  * Deep links from the system surfaces (widgets, the Live Activity) into the
@@ -18,11 +19,10 @@ export type SurfaceTarget =
   | { kind: 'home' }
   | { kind: 'new' }
   | { kind: 'notifications' }
-  | { kind: 'conversation'; ref: string; projectId?: number | null };
+  | { kind: 'conversation'; ref: string; projectId?: ObjectId | null };
 
 const CONVERSATION_REF = /^[0-9A-Za-z-]{1,64}$/;
 const WORKSPACE_ID = /^[0-9A-Za-z_-]{1,64}$/;
-const PROJECT_ID = /^[0-9]{1,15}$/;
 
 function targetPath(target: SurfaceTarget): string {
   switch (target.kind) {
@@ -42,7 +42,7 @@ export function surfaceUrl(target: SurfaceTarget, workspaceId: string): string {
   if (target.kind === 'conversation' && !CONVERSATION_REF.test(target.ref)) return surfaceUrl({ kind: 'home' }, workspaceId);
   const scheme = identity.connectSchemes[0];
   const project =
-    target.kind === 'conversation' && target.projectId != null && Number.isSafeInteger(target.projectId) && target.projectId >= 0
+    target.kind === 'conversation' && target.projectId != null && isObjectId(target.projectId)
       ? `&p=${target.projectId}`
       : '';
   return `${scheme}://surface/${targetPath(target)}?ws=${encodeURIComponent(workspaceId)}${project}`;
@@ -53,7 +53,7 @@ export interface SurfaceLink {
   href: string;
   workspaceId: string | null;
   /** The project a conversation link was built for, or null when it names none. */
-  projectId: number | null;
+  projectId: ObjectId | null;
 }
 
 /**
@@ -69,7 +69,7 @@ export function parseSurfaceLink(raw: string): SurfaceLink | null {
   const ws = params.get('ws');
   const workspaceId = ws !== null && WORKSPACE_ID.test(ws) ? ws : null;
   const p = params.get('p');
-  const projectId = p !== null && PROJECT_ID.test(p) ? Number(p) : null;
+  const projectId = parseObjectId(p);
   // A dot segment, an encoded slash or a first segment that only decodes to `surface` opens the start.
   if (link.unsafe || segments[0]!.toLowerCase() !== 'surface') return { href: '/', workspaceId, projectId };
   const [first, second] = [segments[1]?.toLowerCase(), segments[2]];
@@ -92,7 +92,7 @@ export function routeForSurfaceLink(
   link: SurfaceLink,
   active: string | null,
   hydrated: boolean,
-  activeProject: number | null = null,
+  activeProject: ObjectId | null = null,
 ): string {
   if (!hydrated || link.workspaceId === null) return link.href;
   if (link.workspaceId !== active) return '/';
