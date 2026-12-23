@@ -256,13 +256,13 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
                 }}
               >
                 <Typography variant="bodyMedium" component="p">{name}</Typography>
-                {isSelected && <CheckCircleRounded sx={{ color: 'primary.main' }} />}
+                {isSelected && <CheckCircleRounded sx={{ color: 'role.primary' }} />}
               </Box>
             );
           })}
         </Box>
         {people.hasMore && (
-          <Typography variant="bodySmall" component="p" color="text.secondary" sx={{ px: 1, pt: 1 }} data-testid="add-participants-more">
+          <Typography variant="bodySmall" component="p" color="role.text" sx={{ px: 1, pt: 1 }} data-testid="add-participants-more">
             {t('chat-participants.modal.more', 'There are more people in this project. Search by name or e-mail address to find them.')}
           </Typography>
         )}
@@ -271,7 +271,7 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
             {/* eslint-disable-next-line i18next/no-literal-string -- placeholder for i18n interpolation */}
             <Typography variant="bodyMedium" component="p" sx={{ mb: 0.5 }}>{`${t('chat-participants.modal.selected', 'Selected ({count}):').replace('{count}', '')} ${selectedUsers.length}`}</Typography>
             {selectedUsers.map((u) => (
-              <Typography key={u.id} variant="bodySmall" color="text.secondary">
+              <Typography key={u.id} variant="bodySmall" color="role.text">
                 • {personName(u) ?? u.entity_meta?.name ?? t('chat-participants.common.unknown', 'Unknown')}
               </Typography>
             ))}
