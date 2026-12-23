@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "Zatrzymaj zadanie",
   "pages.admin.tasks.cancelDescription": "Zadanie zostało poproszone o zatrzymanie. Wykonana już praca jest zachowana.",
   "pages.admin.tasks.cancelTitle": "Zatrzymać to zadanie?",
+  "pages.admin.tasks.column.actions": "Akcje",
   "pages.admin.tasks.column.finished": "Zakończono",
   "pages.admin.tasks.column.kind": "Rodzaj",
   "pages.admin.tasks.column.name": "Zadanie",

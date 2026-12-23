@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "停止作業",
   "pages.admin.tasks.cancelDescription": "已請求作業停止。它已完成的工作會保留。",
   "pages.admin.tasks.cancelTitle": "停止此作業？",
+  "pages.admin.tasks.column.actions": "操作",
   "pages.admin.tasks.column.finished": "已完成",
   "pages.admin.tasks.column.kind": "種類",
   "pages.admin.tasks.column.name": "任務",

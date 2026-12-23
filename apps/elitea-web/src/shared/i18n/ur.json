@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "جاب روکیں",
   "pages.admin.tasks.cancelDescription": "جاب کو رکنے کو کہا گیا ہے۔ جو کام وہ کر چکی ہے وہ برقرار رہتا ہے۔",
   "pages.admin.tasks.cancelTitle": "یہ جاب روکیں؟",
+  "pages.admin.tasks.column.actions": "کارروائیاں",
   "pages.admin.tasks.column.finished": "ختم",
   "pages.admin.tasks.column.kind": "قسم",
   "pages.admin.tasks.column.name": "ٹاسک",

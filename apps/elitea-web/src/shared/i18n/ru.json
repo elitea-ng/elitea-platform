@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "Остановить задание",
   "pages.admin.tasks.cancelDescription": "Заданию отправлена просьба остановиться. Уже выполненная работа сохраняется.",
   "pages.admin.tasks.cancelTitle": "Остановить это задание?",
+  "pages.admin.tasks.column.actions": "Действия",
   "pages.admin.tasks.column.finished": "Завершено",
   "pages.admin.tasks.column.kind": "Вид",
   "pages.admin.tasks.column.name": "Задача",

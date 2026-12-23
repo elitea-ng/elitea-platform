@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "Зупинити завдання",
   "pages.admin.tasks.cancelDescription": "Завданню надіслано прохання зупинитися. Уже виконана робота зберігається.",
   "pages.admin.tasks.cancelTitle": "Зупинити це завдання?",
+  "pages.admin.tasks.column.actions": "Дії",
   "pages.admin.tasks.column.finished": "Завершено",
   "pages.admin.tasks.column.kind": "Вид",
   "pages.admin.tasks.column.name": "Завдання",

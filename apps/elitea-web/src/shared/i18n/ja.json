@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "ジョブを停止",
   "pages.admin.tasks.cancelDescription": "ジョブに停止を要求しました。既に完了した作業は保持されます。",
   "pages.admin.tasks.cancelTitle": "このジョブを停止しますか?",
+  "pages.admin.tasks.column.actions": "アクション",
   "pages.admin.tasks.column.finished": "完了",
   "pages.admin.tasks.column.kind": "種類",
   "pages.admin.tasks.column.name": "タスク",

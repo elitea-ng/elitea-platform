@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "Job stoppen",
   "pages.admin.tasks.cancelDescription": "Der Job wird zum Stoppen aufgefordert. Bereits erledigte Arbeit bleibt erhalten.",
   "pages.admin.tasks.cancelTitle": "Diesen Job stoppen?",
+  "pages.admin.tasks.column.actions": "Aktionen",
   "pages.admin.tasks.column.finished": "Beendet",
   "pages.admin.tasks.column.kind": "Art",
   "pages.admin.tasks.column.name": "Aufgabe",

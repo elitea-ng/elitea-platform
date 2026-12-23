@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "توقف کار",
   "pages.admin.tasks.cancelDescription": "از کار خواسته شد متوقف شود. کاری که انجام داده نگه داشته می‌شود.",
   "pages.admin.tasks.cancelTitle": "این کار متوقف شود؟",
+  "pages.admin.tasks.column.actions": "اقدامات",
   "pages.admin.tasks.column.finished": "پایان‌یافته",
   "pages.admin.tasks.column.kind": "نوع",
   "pages.admin.tasks.column.name": "وظیفه",

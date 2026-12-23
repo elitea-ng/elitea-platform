@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "إيقاف المهمة",
   "pages.admin.tasks.cancelDescription": "طُلب من المهمة أن تتوقف. يُحتفظ بما أنجزته بالفعل.",
   "pages.admin.tasks.cancelTitle": "هل تريد إيقاف هذه المهمة؟",
+  "pages.admin.tasks.column.actions": "الإجراءات",
   "pages.admin.tasks.column.finished": "انتهت",
   "pages.admin.tasks.column.kind": "النوع",
   "pages.admin.tasks.column.name": "المهمة",

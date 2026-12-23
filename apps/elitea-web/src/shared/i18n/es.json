@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "Detener trabajo",
   "pages.admin.tasks.cancelDescription": "Se pide al trabajo que se detenga. El trabajo que ya haya hecho se conserva.",
   "pages.admin.tasks.cancelTitle": "¿Detener este trabajo?",
+  "pages.admin.tasks.column.actions": "Acciones",
   "pages.admin.tasks.column.finished": "Finalizado",
   "pages.admin.tasks.column.kind": "Clase",
   "pages.admin.tasks.column.name": "Tarea",

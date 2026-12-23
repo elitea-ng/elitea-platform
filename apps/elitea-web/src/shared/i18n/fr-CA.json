@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "Arrêter la tâche",
   "pages.admin.tasks.cancelDescription": "La tâche reçoit une demande d’arrêt. Le travail déjà effectué est conservé.",
   "pages.admin.tasks.cancelTitle": "Arrêter cette tâche?",
+  "pages.admin.tasks.column.actions": "Actions",
   "pages.admin.tasks.column.finished": "Terminée",
   "pages.admin.tasks.column.kind": "Type",
   "pages.admin.tasks.column.name": "Tâche",

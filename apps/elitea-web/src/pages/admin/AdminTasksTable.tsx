@@ -81,7 +81,7 @@ export function AdminTasksTable(props: AdminTasksTableProps): ReactNode {
   }
 
   return (
-    <TableContainer>
+    <TableContainer component="section" tabIndex={0} aria-label={t('pages.admin.tasks.tableLabel', 'Background jobs')}>
       <Table size="small" aria-label={t('pages.admin.tasks.tableLabel', 'Background jobs')}>
         <TableHead>
           <TableRow>
@@ -92,7 +92,7 @@ export function AdminTasksTable(props: AdminTasksTableProps): ReactNode {
             <TableCell>{t('pages.admin.tasks.column.started', 'Started')}</TableCell>
             <TableCell>{t('pages.admin.tasks.column.finished', 'Finished')}</TableCell>
             <TableCell>{t('pages.admin.tasks.column.status', 'Status')}</TableCell>
-            <TableCell align="right" />
+            <TableCell align="right">{t('pages.admin.tasks.column.actions', 'Actions')}</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>

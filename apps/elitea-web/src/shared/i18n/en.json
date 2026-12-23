@@ -4190,6 +4190,7 @@
   "pages.admin.tasks.cancelConfirm": "Stop job",
   "pages.admin.tasks.cancelDescription": "The job is asked to stop. Work it has already done is kept.",
   "pages.admin.tasks.cancelTitle": "Stop this job?",
+  "pages.admin.tasks.column.actions": "Actions",
   "pages.admin.tasks.column.finished": "Finished",
   "pages.admin.tasks.column.kind": "Kind",
   "pages.admin.tasks.column.name": "Task",

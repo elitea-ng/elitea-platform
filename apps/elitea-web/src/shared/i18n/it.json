@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "Ferma job",
   "pages.admin.tasks.cancelDescription": "Al job viene chiesto di fermarsi. Il lavoro già svolto viene conservato.",
   "pages.admin.tasks.cancelTitle": "Fermare questo job?",
+  "pages.admin.tasks.column.actions": "Azioni",
   "pages.admin.tasks.column.finished": "Terminato",
   "pages.admin.tasks.column.kind": "Tipo",
   "pages.admin.tasks.column.name": "Attività",

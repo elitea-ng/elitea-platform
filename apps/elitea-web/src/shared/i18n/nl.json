@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "Job stoppen",
   "pages.admin.tasks.cancelDescription": "De job wordt gevraagd te stoppen. Werk dat al is gedaan blijft bewaard.",
   "pages.admin.tasks.cancelTitle": "Deze job stoppen?",
+  "pages.admin.tasks.column.actions": "Acties",
   "pages.admin.tasks.column.finished": "Voltooid",
   "pages.admin.tasks.column.kind": "Soort",
   "pages.admin.tasks.column.name": "Taak",

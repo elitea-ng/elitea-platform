@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "작업 중지",
   "pages.admin.tasks.cancelDescription": "작업에 중지를 요청했습니다. 이미 수행한 작업은 유지됩니다.",
   "pages.admin.tasks.cancelTitle": "이 작업을 중지하시겠습니까?",
+  "pages.admin.tasks.column.actions": "작업",
   "pages.admin.tasks.column.finished": "완료됨",
   "pages.admin.tasks.column.kind": "종류",
   "pages.admin.tasks.column.name": "작업",

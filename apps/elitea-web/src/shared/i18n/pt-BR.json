@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "Parar job",
   "pages.admin.tasks.cancelDescription": "O job é solicitado a parar. O trabalho já feito é mantido.",
   "pages.admin.tasks.cancelTitle": "Parar este job?",
+  "pages.admin.tasks.column.actions": "Ações",
   "pages.admin.tasks.column.finished": "Concluído",
   "pages.admin.tasks.column.kind": "Tipo",
   "pages.admin.tasks.column.name": "Tarefa",

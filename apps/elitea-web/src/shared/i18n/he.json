@@ -3961,6 +3961,7 @@
   "pages.admin.tasks.cancelConfirm": "עצירת עבודה",
   "pages.admin.tasks.cancelDescription": "העבודה התבקשה לעצור. מה שכבר בוצע נשמר.",
   "pages.admin.tasks.cancelTitle": "לעצור את העבודה הזו?",
+  "pages.admin.tasks.column.actions": "פעולות",
   "pages.admin.tasks.column.finished": "הסתיים",
   "pages.admin.tasks.column.kind": "סוג",
   "pages.admin.tasks.column.name": "משימה",
