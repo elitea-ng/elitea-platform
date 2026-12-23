@@ -147,12 +147,13 @@ pub(crate) struct Check<'a> {
 /// (no second library parse) and refuse the save if it holds less than the
 /// file did, lacks what the call added, or has the wrong number of slides.
 ///
-/// The slide library has save paths that silently drop what it did not model
-/// when the file was opened from bytes: adding speaker notes to a slide that
-/// has none, or replacing the theme, makes it rewrite the whole file from its
-/// build model, and tables, charts and pictures read from the file are not in
-/// that model. Rather than ship a deck that lost them, the edit is refused
-/// and nothing is written.
+/// The slide library 0.1.1 had save paths that silently dropped what it did
+/// not model when the file was opened from bytes (adding speaker notes to a
+/// slide that has none, replacing the theme). 0.2.0 edits those in place, but
+/// the check stays: a library that rewrites a file it opened must not be
+/// trusted to have carried everything through. Rather than ship a deck that
+/// lost a table, a chart or a picture, the edit is refused and nothing is
+/// written.
 pub(crate) fn finish_edit(
     opened: &Opened,
     limits: &elitea_office_core::Limits,
@@ -195,7 +196,7 @@ fn loss_check(before: &Inventory, after: &Inventory) -> Result<(), Sentence> {
         "a save would have dropped content; refused"
     );
     Err(format!(
-        "Nothing was saved: this edit would have removed {} from the file (the document library rewrites the whole file when speaker notes are first added to a slide or the theme is replaced, and cannot carry tables, charts or pictures through that). Make this change in PowerPoint, or apply it to a copy of the deck before adding those elements.",
+        "Nothing was saved: this edit would have removed {} from the file (the document library did not carry them through the save). Make this change in PowerPoint, or apply it to a copy of the deck before adding those elements.",
         [
             (tables, "table"),
             (charts, "chart"),
@@ -1647,4 +1648,40 @@ pub(super) fn chart_data(facts: &SlideFacts) -> Vec<Value> {
 
 pub(super) fn slide_count(deck: &Deck) -> Result<usize, Sentence> {
     count(deck)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Inventory, loss_check};
+
+    fn inventory(shapes: usize, tables: usize, charts: usize, pictures: usize) -> Inventory {
+        Inventory {
+            shapes,
+            tables,
+            charts,
+            pictures,
+        }
+    }
+
+    /// The guard that refuses a save which lost a table, a chart or a picture.
+    /// No library edit loses one since the slide library holds every slide as
+    /// XML (0.2.0), so the refusal is proved here on counts, where the toolkit
+    /// tests can no longer provoke it.
+    #[test]
+    fn a_save_that_holds_less_is_refused_and_names_what_it_lost() {
+        let before = inventory(6, 1, 1, 1);
+        assert!(loss_check(&before, &before).is_ok());
+        assert!(loss_check(&before, &inventory(7, 1, 1, 1)).is_ok());
+        let said = loss_check(&before, &inventory(3, 0, 0, 0)).unwrap_err();
+        assert!(said.starts_with("Nothing was saved"), "{said}");
+        assert!(
+            said.contains("1 table, 1 chart, 1 picture, 0 other")
+                || (said.contains("1 table")
+                    && said.contains("1 chart")
+                    && said.contains("1 picture")),
+            "{said}"
+        );
+        let said = loss_check(&inventory(4, 0, 0, 0), &inventory(2, 0, 0, 0)).unwrap_err();
+        assert!(said.contains("2 other shapes"), "{said}");
+    }
 }

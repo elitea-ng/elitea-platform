@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 )
@@ -382,9 +383,9 @@ func parseScope(data map[string]any) (Scope, error) {
 	return Scope{
 		Providers:  stringSlice(s, "providers"),
 		Models:     stringSlice(s, "models"),
-		ProjectIDs: intSlice(s, "project_ids"),
-		TeamIDs:    intSlice(s, "team_ids"),
-		AgentIDs:   agents,
+		ProjectIDs: idSlice(s, "project_ids", objectids.ProjectIDFromInt64),
+		TeamIDs:    idSlice(s, "team_ids", objectids.AgentTeamIDFromInt64),
+		AgentIDs:   convertIDs(agents, objectids.ApplicationIDFromInt64),
 		UserIDs:    users,
 	}, nil
 }
@@ -483,6 +484,22 @@ func stringSlice(data map[string]any, key string) []string {
 	}
 	if len(out) == 0 {
 		return nil
+	}
+	return out
+}
+
+func idSlice[T any](data map[string]any, key string, conv func(int64) T) []T {
+	return convertIDs(intSlice(data, key), conv)
+}
+
+// convertIDs maps numbers to typed ids. A nil or empty list stays nil.
+func convertIDs[S ~int | ~int64, T any](in []S, conv func(int64) T) []T {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]T, len(in))
+	for i, v := range in {
+		out[i] = conv(int64(v))
 	}
 	return out
 }

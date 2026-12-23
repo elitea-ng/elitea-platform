@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/engine"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
@@ -169,11 +169,11 @@ func (r *Runner) StopGenerations(ctx context.Context, wikiID string) error {
 //
 // The project comes from the call and is stamped on the engine call exactly
 // as an invocation's is; there is no user and no identity here.
-func (r *Runner) DeleteProject(ctx context.Context, projectID int32) (*spi.ProjectDeletion, error) {
+func (r *Runner) DeleteProject(ctx context.Context, projectID objectids.ProjectID) (*spi.ProjectDeletion, error) {
 	if r.deleteProject == nil {
 		return nil, spi.Failf(spi.KindRuntime, "this host has no search index engine, so there is no index to delete")
 	}
-	project, ok := validProject(strconv.FormatInt(int64(projectID), 10))
+	project, ok := validProject(projectID.String())
 	if !ok {
 		return nil, spi.Failf(spi.KindValue, "%d is not a project id", projectID)
 	}
@@ -204,7 +204,7 @@ func (r *Runner) DeleteProject(ctx context.Context, projectID int32) (*spi.Proje
 func legacyBusyText(text string) bool { return strings.Contains(text, "is being published") }
 
 // projectDeletionOf reads the engine's delete_project_wikis result.
-func projectDeletionOf(project int32, result map[string]any) *spi.ProjectDeletion {
+func projectDeletionOf(project objectids.ProjectID, result map[string]any) *spi.ProjectDeletion {
 	deletion := &spi.ProjectDeletion{
 		ProjectID:          project,
 		LiveBuilds:         spi.JSONInt(result["live_builds"]),

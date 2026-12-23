@@ -263,6 +263,7 @@
         "libs/go/natsconn/**",
         "libs/go/secretstrength/**",
         "libs/go/tenantschema/**",
+        "libs/go/objectids/**",
         "libs/go/guardrailoutcome/**",
         "deploy/helm/elitea/values.yaml",
         "deploy/helm/elitea/values-nats-ha.yaml",

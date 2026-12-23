@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The scaffolding every platform operation (platform.go) shares when it calls
@@ -98,14 +100,14 @@ func JSONNumber(value any) float64 {
 // JSONInt is JSONNumber as an integer count.
 func JSONInt(value any) int64 { return int64(JSONNumber(value)) }
 
-// JSONIDs reads a JSON list of integer ids (numbers or digit strings), in
+// JSONToolkitIDs reads a JSON list of integer ids (numbers or digit strings), in
 // order, skipping what is not an id.
-func JSONIDs(value any) []int64 {
+func JSONToolkitIDs(value any) []objectids.ToolkitID {
 	entries, _ := value.([]any)
-	var ids []int64
+	var ids []objectids.ToolkitID
 	for _, entry := range entries {
 		if id, ok := JSONID(entry); ok {
-			ids = append(ids, id)
+			ids = append(ids, objectids.ToolkitIDFromInt64(id))
 		}
 	}
 	return ids

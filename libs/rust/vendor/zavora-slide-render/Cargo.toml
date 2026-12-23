@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.94.1"
 name = "zavora-slide-render"
-version = "0.1.1"
+version = "0.2.0"
 authors = ["James Karanja Maina"]
 build = false
 autolib = false
@@ -63,7 +63,7 @@ version = "0.20.1"
 version = "2"
 
 [dependencies.zavora-slide-layout]
-version = "0.1.1"
+version = "0.2.0"
 
 [dependencies.zavora-slide-oxml]
-version = "0.1.1"
+version = "0.2.0"

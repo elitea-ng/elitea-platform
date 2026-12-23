@@ -209,6 +209,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `evaluation.agent_not_in_project` | The evaluation run names an agent that is not in this project. | Pick an agent of this project, then start the run again. | user | no | elitea-main |
 | `evaluation.code_data_too_large` | The case's input, output and expected output are too large to hand to validation code. | Shorten the case, or score the dimension with the AI or human engine. | user | no | elitea-main |
 | `evaluation.code_execution_failed` | The code sandbox could not run the dimension's validation code for this case. | Run the evaluation again; if it repeats, ask an administrator to check the code sandbox. | both | yes | elitea-main |
 | `evaluation.code_raised` | The dimension's validation code raised an error for this case. | Read the error shown with the result, fix the validation code in the library, and run the evaluation again. | user | no | elitea-main |
@@ -246,6 +247,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `evaluation.verdict_reason_score_low` | The overall score is below 50. | Read the results with a low score. | user | n/a | elitea-main |
 | `evaluation.verdict_reason_targets_missed` | At least one dimension missed its target. | Read the results that say Missed. | user | n/a | elitea-main |
 | `evaluation.verdict_warning` | The evaluation run's score is not below 50, but a target was missed or some of the evidence is missing. | Read the reasons next to it, then the results that missed a target or have no score. | user | n/a | elitea-main |
+| `evaluation.version_not_of_agent` | The evaluation run names a version that does not belong to the agent it names. | Pick a version of that agent, then start the run again. | user | no | elitea-main |
 
 ### events
 

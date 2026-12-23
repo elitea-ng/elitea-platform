@@ -695,7 +695,15 @@ fn split_text_nodes(xml: &str) -> String {
 
 fn render_copy(d: &mut ZDocument, l: &Limits, dpi: f64) -> Result<ZDocument> {
     let raw = d.to_bytes().map_err(map_err)?;
-    let r = validate_and_repack(&raw, Kind::Docx, Mode::Render { dpi }, l)?;
+    let r = validate_and_repack(
+        &raw,
+        Kind::Docx,
+        Mode::Render {
+            dpi,
+            reencode: false,
+        },
+        l,
+    )?;
     ZDocument::from_bytes(&r.bytes).map_err(map_err)
 }
 

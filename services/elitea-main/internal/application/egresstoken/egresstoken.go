@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // EnvSigningKeyFile names the file that holds the PKCS#8 PEM Ed25519 signing
@@ -126,7 +127,7 @@ func (m *Minter) Mint(executionID string, projectID int64, allowlist []string, t
 	now := m.now().Truncate(time.Second)
 	return m.signer.Sign(runtoken.Claims{
 		ExecutionID: executionID,
-		ProjectID:   projectID,
+		ProjectID:   objectids.ProjectIDFromInt64(projectID),
 		Allowlist:   append([]string(nil), allowlist...),
 		IssuedAt:    now,
 		NotBefore:   now,
@@ -151,7 +152,7 @@ func (m *Minter) MintOpen(executionID string, projectID int64, ttl time.Duration
 	now := m.now().Truncate(time.Second)
 	return m.signer.Sign(runtoken.Claims{
 		ExecutionID: executionID,
-		ProjectID:   projectID,
+		ProjectID:   objectids.ProjectIDFromInt64(projectID),
 		Open:        true,
 		IssuedAt:    now,
 		NotBefore:   now,

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // SummaryEvent is the stable message of a run summary log line. The same
@@ -37,7 +38,7 @@ type refusalKey struct {
 // run is one execution's state on this replica.
 type run struct {
 	executionID string
-	projectID   int64
+	projectID   objectids.ProjectID
 	expiresAt   time.Time
 
 	bytes atomic.Int64 // up and down, against the run's byte limit
@@ -95,7 +96,7 @@ type Runs struct {
 // first connection here.
 type Summary struct {
 	ExecutionID     string
-	ProjectID       int64
+	ProjectID       objectids.ProjectID
 	Final           bool
 	ReplicaShutdown bool
 	TokenExpiresAt  time.Time
@@ -293,7 +294,7 @@ func (r *run) summary(final, shutdown bool) Summary {
 func (s Summary) attrs() []slog.Attr {
 	return []slog.Attr{
 		slog.String("execution_id", s.ExecutionID),
-		slog.Int64("project_id", s.ProjectID),
+		slog.Int64("project_id", s.ProjectID.Int64()),
 		slog.Bool("final", s.Final),
 		slog.Bool("replica_shutdown", s.ReplicaShutdown),
 		slog.Time("token_expires_at", s.TokenExpiresAt),

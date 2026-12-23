@@ -32,6 +32,7 @@ import (
 
 	"github.com/sony/gobreaker/v2"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/api"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
@@ -629,7 +630,7 @@ func WithParams(p failmode.Params) SeededGovernanceOption {
 // cancels the background context when the test ends.
 func NewSeededGovernance(
 	t *testing.T,
-	projectID int,
+	projectID objectids.ProjectID,
 	hardLimitNano, spentNano int64,
 	opts ...SeededGovernanceOption,
 ) (*governance.GovernanceStore, *FakeNATS, *FakeDB) {
@@ -655,7 +656,7 @@ func NewSeededGovernance(
 	now := time.Now().UTC()
 	y, m, _ := now.Date()
 	periodStart := time.Date(y, m, 1, 0, 0, 0, 0, time.UTC).Unix()
-	scopeID := itoa(projectID)
+	scopeID := projectID.String()
 	subject := natspkg.BudgetSubject("project", scopeID, periodStart)
 
 	nc := NewFakeNATS()
@@ -683,31 +684,6 @@ func NewSeededGovernance(
 	gs.Start(ctx)
 
 	return gs, nc, db
-}
-
-// itoa converts an int to a string without importing strconv in the exported
-// surface (keeps the import list minimal; used only internally in this file).
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := false
-	if n < 0 {
-		neg = true
-		n = -n
-	}
-	buf := [20]byte{}
-	pos := len(buf)
-	for n > 0 {
-		pos--
-		buf[pos] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		pos--
-		buf[pos] = '-'
-	}
-	return string(buf[pos:])
 }
 
 // ── MountedHandler ────────────────────────────────────────────────────────────

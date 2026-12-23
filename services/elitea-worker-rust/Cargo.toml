@@ -234,15 +234,10 @@ adk-sandbox = { path = "../../libs/rust/vendor/adk-sandbox" }
 zavora-slide = { path = "../../libs/rust/vendor/zavora-slide" }
 zavora-slide-render = { path = "../../libs/rust/vendor/zavora-slide-render" }
 zavora-slide-pdf = { path = "../../libs/rust/vendor/zavora-slide-pdf" }
-# Zip 9 security fixes (../../libs/rust/vendor/README.md), as in the libs/rust
-# workspace. zip 2.6.1 and zip 8.6.0 carry CVE-2026-115905, CVE-2026-115907,
-# CVE-2026-115908 and CVE-2026-115909. Each copy moves to zip 9.10.1.
-# `calamine` is absent here. This crate takes doc-extract without
-# `documents`, so no xberg spreadsheet reader links into this lock.
-zavora-xlsx = { path = "../../libs/rust/vendor/zavora-xlsx" }
-zavora-docx-opc = { path = "../../libs/rust/vendor/zavora-docx-opc" }
-zavora-slide-opc = { path = "../../libs/rust/vendor/zavora-slide-opc" }
-zavora-slide-xlsx = { path = "../../libs/rust/vendor/zavora-slide-xlsx" }
+# No zip 9 copy is patched in here: every zavora crate that took zip 8 or zip 2
+# takes zip 9 from the registry now, and `calamine` (vendored in libs/rust) is
+# absent from this lock. This crate takes doc-extract without `documents`, so
+# no xberg spreadsheet reader links into this lock.
 # SQLx 0.9.0 guarded dial + TLS hostname separation and environment-free
 # PostgreSQL options (../../libs/rust/vendor/README.md), as in libs/rust.
 sqlx-postgres = { path = "../../libs/rust/vendor/sqlx-postgres" }
