@@ -11,6 +11,7 @@ use elitea_agent_runtime::delegation::{
 };
 use elitea_agent_runtime::egress::PublicPolicy;
 use elitea_agent_runtime::subagents::{ChildTools, ChildToolset};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use elitea_platform_rpc::internal_tools::InternalToolClient;
 use elitea_platform_rpc::pb;
 use elitea_platform_rpc::testing::{FakeInternalTools, serve};
@@ -110,7 +111,7 @@ async fn stage1_overflow_renders_search_only_and_searches_over_rpc() {
     let runtime = Arc::new(OrchestratorRuntime {
         client,
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
-        project_id: 7,
+        project_id: ProjectId::from_i64(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
         fallback_llm_settings: None,
@@ -163,7 +164,7 @@ async fn stage2_describe_frames_untrusted_spec_with_xml_escaping() {
     let runtime = Arc::new(OrchestratorRuntime {
         client,
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
-        project_id: 7,
+        project_id: ProjectId::from_i64(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
         fallback_llm_settings: None,
@@ -202,7 +203,7 @@ fn skill_answer_runtime(fake: FakeInternalTools) -> Arc<OrchestratorRuntime> {
     Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
-        project_id: 7,
+        project_id: ProjectId::from_i64(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
         fallback_llm_settings: None,
@@ -298,7 +299,7 @@ async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_d
 
     let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
         "agent",
-        10,
+        ApplicationId::from_i64(10),
         pb::AdmitDelegatedLaunchResponseV1 {
             admitted: true,
             refusal_code: String::new(),
@@ -328,7 +329,7 @@ async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_d
     let runtime = Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake.clone()))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
-        project_id: 7,
+        project_id: ProjectId::from_i64(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
         fallback_llm_settings: Some(json!({"model_name": "gpt-4o"})),
@@ -373,7 +374,7 @@ async fn stage3_launch_refuses_delegation_depth_and_missing_grant() {
     });
     let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
         "agent",
-        10,
+        ApplicationId::from_i64(10),
         pb::AdmitDelegatedLaunchResponseV1 {
             admitted: true,
             refusal_code: String::new(),
@@ -397,7 +398,7 @@ async fn stage3_launch_refuses_delegation_depth_and_missing_grant() {
     let denied_runtime = Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake.clone()))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
-        project_id: 7,
+        project_id: ProjectId::from_i64(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
         fallback_llm_settings: None,
@@ -436,7 +437,7 @@ async fn stage3_launch_refuses_delegation_depth_and_missing_grant() {
     let grant_denied_runtime = Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
-        project_id: 7,
+        project_id: ProjectId::from_i64(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
         fallback_llm_settings: None,
@@ -611,7 +612,7 @@ async fn nb2_and_nb3_trust_normalization_and_ancestor_guard_cleanup_on_failure()
         }])
         .with_admit_launch(
             "agent",
-            10,
+            ApplicationId::from_i64(10),
             pb::AdmitDelegatedLaunchResponseV1 {
                 admitted: true,
                 refusal_code: String::new(),
@@ -629,7 +630,7 @@ async fn nb2_and_nb3_trust_normalization_and_ancestor_guard_cleanup_on_failure()
     let runtime = Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
-        project_id: 7,
+        project_id: ProjectId::from_i64(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
         fallback_llm_settings: None,
@@ -830,8 +831,8 @@ async fn b4_runtime_runner_executes_saved_pipeline_graph_and_pause_via_materiali
     let pipe_outcome = runner
         .launch(AdmittedCapabilityLaunch {
             kind: "pipeline".to_owned(),
-            application_id: 201,
-            version_id: 11,
+            application_id: ApplicationId::from_i64(201),
+            version_id: ApplicationVersionId::from_i64(11),
             name: "Report Pipeline".to_owned(),
             task: "verify graph".to_owned(),
             inputs: json!({}),
@@ -862,8 +863,8 @@ async fn b4_runtime_runner_executes_saved_pipeline_graph_and_pause_via_materiali
     let paused_outcome = runner
         .launch(AdmittedCapabilityLaunch {
             kind: "pipeline".to_owned(),
-            application_id: 202,
-            version_id: 12,
+            application_id: ApplicationId::from_i64(202),
+            version_id: ApplicationVersionId::from_i64(12),
             name: "Hitl Pipeline".to_owned(),
             task: "pause step".to_owned(),
             inputs: json!({}),
@@ -914,8 +915,8 @@ async fn b4_runtime_runner_executes_saved_agent_with_pinned_model_via_materializ
     let agent_outcome = runner
         .launch(AdmittedCapabilityLaunch {
             kind: "agent".to_owned(),
-            application_id: 203,
-            version_id: 13,
+            application_id: ApplicationId::from_i64(203),
+            version_id: ApplicationVersionId::from_i64(13),
             name: "Specialist Agent".to_owned(),
             task: "solve subproblem".to_owned(),
             inputs: json!({}),
@@ -967,27 +968,29 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
     })])
     .expect("json");
     assert_eq!(
-        parse_and_verify_admitted_grants(&valid_bytes, 10)
+        parse_and_verify_admitted_grants(&valid_bytes, ApplicationId::from_i64(10))
             .expect("valid grant")
             .len(),
         1
     );
 
     assert_eq!(
-        parse_and_verify_admitted_grants(b"", 10).expect("empty grant payload"),
+        parse_and_verify_admitted_grants(b"", ApplicationId::from_i64(10))
+            .expect("empty grant payload"),
         Vec::new()
     );
     assert_eq!(
-        parse_and_verify_admitted_grants(b"null", 10).expect("null grant payload"),
+        parse_and_verify_admitted_grants(b"null", ApplicationId::from_i64(10))
+            .expect("null grant payload"),
         Vec::new()
     );
     assert_eq!(
-        parse_and_verify_admitted_grants(b"  null \n", 10)
+        parse_and_verify_admitted_grants(b"  null \n", ApplicationId::from_i64(10))
             .expect("whitespace-padded null grant payload"),
         Vec::new()
     );
-    assert!(parse_and_verify_admitted_grants(b"{not-json", 10).is_err());
-    assert!(parse_and_verify_admitted_grants(b"{}", 10).is_err());
+    assert!(parse_and_verify_admitted_grants(b"{not-json", ApplicationId::from_i64(10)).is_err());
+    assert!(parse_and_verify_admitted_grants(b"{}", ApplicationId::from_i64(10)).is_err());
 
     let bad_digest_bytes = serde_json::to_vec(&vec![json!({
         "id": 9,
@@ -1001,7 +1004,7 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
     .expect("json");
     let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
         "agent",
-        10,
+        ApplicationId::from_i64(10),
         pb::AdmitDelegatedLaunchResponseV1 {
             admitted: true,
             refusal_code: String::new(),
@@ -1028,7 +1031,7 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
     let runtime = Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
-        project_id: 7,
+        project_id: ProjectId::from_i64(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
         fallback_llm_settings: None,
@@ -1080,7 +1083,7 @@ fn build_b4_guarded_orchestrator(deps: Arc<LaunchMaterializationDeps>) -> Arc<dy
             None,
             Some(FakeInternalTools::new("elmrt_tok").with_admit_launch(
                 "pipeline",
-                202,
+                ApplicationId::from_i64(202),
                 pb::AdmitDelegatedLaunchResponseV1 {
                     admitted: true,
                     refusal_code: String::new(),
@@ -1097,7 +1100,7 @@ fn build_b4_guarded_orchestrator(deps: Arc<LaunchMaterializationDeps>) -> Arc<dy
             )),
         )),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
-        project_id: 7,
+        project_id: ProjectId::from_i64(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
         fallback_llm_settings: None,
@@ -1211,7 +1214,7 @@ async fn launch_capability_refusals_include_resolved_entity_name() {
             required_toolkit_types: vec![],
             required_data_classes: vec![],
         },
-        1,
+        ApplicationId::from_i64(1),
     )
     .await;
     assert_eq!(denied["admitted"], false);
@@ -1232,7 +1235,7 @@ async fn launch_capability_refusals_include_resolved_entity_name() {
             required_toolkit_types: vec![],
             required_data_classes: vec![],
         },
-        2,
+        ApplicationId::from_i64(2),
     )
     .await;
     assert_eq!(bad_grant["admitted"], false);
@@ -1242,7 +1245,7 @@ async fn launch_capability_refusals_include_resolved_entity_name() {
 
 async fn run_launch_refusal_fixture(
     admission: pb::AdmitDelegatedLaunchResponseV1,
-    id: i64,
+    id: ApplicationId,
 ) -> Value {
     struct UnreachableRunner;
     #[async_trait]
@@ -1259,7 +1262,7 @@ async fn run_launch_refusal_fixture(
     let runtime = Arc::new(OrchestratorRuntime {
         client: InternalToolClient::new(serve(None, Some(fake))),
         bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
-        project_id: 7,
+        project_id: ProjectId::from_i64(7),
         parent_execution_id: "exec-1".to_owned(),
         parent_generation: 1,
         fallback_llm_settings: None,

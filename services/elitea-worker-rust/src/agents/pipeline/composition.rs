@@ -6,6 +6,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use elitea_agent_runtime::delegation::DelegationScope;
+use elitea_object_ids::ProjectId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -173,8 +174,9 @@ impl CompositionAdmission<'_> {
         // AdmittedSavedPipeline.version JSON immediately after parsing
         // it into profile.db_action_snapshot (Zeroizing<String>).
         version.remove("db_action_snapshot");
-        let project_id =
-            i64::try_from(self.project_id).map_err(|_| invalid_pipeline_tool_scope())?;
+        let project_id = ProjectId::from_i64(
+            i64::try_from(self.project_id).map_err(|_| invalid_pipeline_tool_scope())?,
+        );
         profile.verify_db_action_snapshot_scope(project_id, identity.0, identity.1)?;
         let frozen = FrozenToolSnapshot::from_version_details(&version)
             .map_err(|_| invalid_pipeline_tool_scope())?;

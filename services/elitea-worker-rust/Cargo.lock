@@ -1941,6 +1941,7 @@ dependencies = [
  "elitea-llm-wire",
  "elitea-metrics",
  "elitea-model-rpc",
+ "elitea-object-ids",
  "elitea-office-core",
  "elitea-platform-rpc",
  "elitea-trace-grpc",
@@ -2009,6 +2010,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "bytes",
+ "elitea-object-ids",
  "flate2",
  "gix-features",
  "gix-hash",

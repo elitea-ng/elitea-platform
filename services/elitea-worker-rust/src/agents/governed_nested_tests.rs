@@ -13,6 +13,7 @@ use adk_rust::tool::{BasicToolset, SimpleToolContext};
 use adk_rust::{ReadonlyContext, Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use elitea_agent_runtime::toolkits::governed::canonical_resource_uri;
+use elitea_object_ids::ProjectId;
 use serde_json::{Map, Value, json};
 use tonic::{Request, Response, Status};
 
@@ -801,7 +802,7 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
     let host = crate::toolkits::ProviderToolHost::new(
         InternalToolClient::new(serve(None, Some(fake.clone()))),
         Bearer::new("actor-of-the-claim").expect("bearer"),
-        7,
+        ProjectId::from_i64(7),
     );
     let version = json!({"tools": [{
         "id": 60, "type": "wikis_query", "toolkit_name": "team_wiki", "settings": {}
@@ -863,7 +864,7 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
     let invoke = fake.calls().pop().expect("invoke");
     assert_eq!(
         (invoke.bearer.as_str(), invoke.project_id),
-        ("actor-of-the-claim", 7)
+        ("actor-of-the-claim", ProjectId::from_i64(7))
     );
 
     // Without a bridge (a worker with no platform channel) the toolkit is

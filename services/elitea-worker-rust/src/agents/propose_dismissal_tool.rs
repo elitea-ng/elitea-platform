@@ -22,6 +22,7 @@ use adk_rust::tool::BasicToolset;
 use adk_rust::{Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use elitea_agent_runtime::host::HostErrorCode;
+use elitea_object_ids::{ApplicationId, ToolkitId};
 use serde_json::{Map, Value, json};
 
 use crate::protocol::control::ClaimBoundRuntimeContextAuthority;
@@ -63,12 +64,17 @@ fn error(code: &str, message: &str) -> Value {
     json!({"status": code, "message": message})
 }
 
-fn id_list(object: &Map<String, Value>, key: &str) -> Result<Vec<i64>, ()> {
+fn id_list(object: &Map<String, Value>, key: &str) -> Result<Vec<ToolkitId>, ()> {
     match object.get(key) {
         None | Some(Value::Null) => Ok(Vec::new()),
         Some(Value::Array(items)) if items.len() <= MAX_LIST => items
             .iter()
-            .map(|item| item.as_i64().filter(|id| *id > 0).ok_or(()))
+            .map(|item| {
+                item.as_i64()
+                    .filter(|id| *id > 0)
+                    .map(ToolkitId::from_i64)
+                    .ok_or(())
+            })
             .collect(),
         Some(_) => Err(()),
     }
@@ -162,6 +168,7 @@ fn validate(arguments: &Value) -> Result<ProposeDismissalRequest, Value> {
         .get("application_id")
         .and_then(Value::as_i64)
         .filter(|id| *id > 0 && *id <= i64::from(i32::MAX))
+        .map(ApplicationId::from_i64)
     else {
         return Err(invalid(
             "application_id must be the id of an agent of this project.",
