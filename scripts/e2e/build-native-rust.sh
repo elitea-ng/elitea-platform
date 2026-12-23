@@ -88,6 +88,8 @@ if [ "$GATEWAY" = true ]; then
   (
     cd "$REPO_ROOT/services/elitea-llm-gateway"
     export CGO_ENABLED=0 GOWORK=off
+    # No Go cache is restored here, so the plain download. Shell: this job has
+    # no node on the pool.
     for attempt in 1 2 3 4 5; do
       go mod download && break
       [ "$attempt" = 5 ] && { echo "go mod download failed after 5 attempts" >&2; exit 1; }

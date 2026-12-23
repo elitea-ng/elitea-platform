@@ -73,7 +73,7 @@ jobs:
 
   # The repository's Actions cache (10 GB cap, LRU eviction). scripts/ci/prune-actions-caches.mjs
   # says why and how: no pull-request copies, one entry per key family, and the
-  # least recently used entries out above 9.5 GiB, so what GitHub would evict
+  # least recently used entries out above 9.25 GiB, so what GitHub would evict
   # blindly is chosen instead. After the nightly cache writers (00:05-01:07 UTC).
   actions-cache:
     name: Keep the Actions cache under its cap
@@ -112,7 +112,7 @@ jobs:
       # against what main's entries actually hold after the prune, by key family.
       # A drift of more than 1 GiB is a warning: the measured sizes need
       # updating (2026-11-20 the plan said 0.1 GiB per registry-only Rust entry
-      # and they held 0.4). Main's entries over the 9.25 GiB budget FAIL the job:
+      # and they held 0.4). Main's entries over the 9 GiB budget FAIL the job:
       # that is a real overrun, and LRU eviction of the entries pull requests
       # restore is next (2026-11-23: 8.33 GiB held against a plan of 7.71, and
       # no warning had been read). A report that cannot run stays a warning.
