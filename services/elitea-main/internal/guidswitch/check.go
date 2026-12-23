@@ -22,8 +22,10 @@ func Check(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Rules)
 	if finished, err := Finished(ctx, pool); err != nil {
 		return Report{}, err
 	} else if finished {
-		// The numbers are gone: there is nothing left to read.
-		return Report{Finished: true}, nil
+		// The numbers are gone, so there is nothing to count. What is left to read is
+		// the catalog and the places where a number could still be.
+		problems, err := verifyFinished(ctx, pool, entries, rules)
+		return Report{Finished: true, Problems: problems}, err
 	}
 	plan, report, err := BuildPlan(ctx, pool, entries, rules)
 	if err != nil {

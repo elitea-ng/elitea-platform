@@ -46,19 +46,36 @@
 //     column, every listed column has its new type, nothing is left unrestored.
 //  8. rename. Each project schema p_<number> becomes p_<32 hex digits of the
 //     GUID> (libs/go/tenantschema.GUIDName).
-//  9. Plug-in steps in Options.After. Functions that expect digits after "p_"
-//     (story 4493) are replaced here, with the sealed secrets, digests, NATS
-//     counters, audit chain and paused runs (stories 4478 to 4481). They run
-//     while the map still exists.
-//  10. export. The number-to-GUID file (decision 10): one CSV line for every
+//  9. functions (functions.go). Every function of a project schema is made again
+//     with the new schema name, and the functions that expect digits after "p_"
+//     or keep an id in a number type are replaced (story 4493). A scan at the end
+//     names any function that still expects digits, and stops the run.
+//  10. Plug-in steps in Options.After. The sealed secrets, digests, NATS counters,
+//     audit chain and paused runs (stories 4478 to 4481) run here, while the map
+//     still exists.
+//  11. export. The number-to-GUID file (decision 10): one CSV line for every
 //     object, kind, project number, old number and GUID, with a file of its
 //     SHA-256 beside it (the form "sha256sum -c" reads). It is written to a
 //     temporary name and moved. A run without a file name is refused, because
 //     the numbers exist nowhere else when the run ends.
-//  11. cleanup. The helper tables and functions (guid_map, saved, scope_snapshot,
+//  12. cleanup. The helper tables and functions (guid_map, saved, scope_snapshot,
 //     guid_of, guids_of, scope_via) are dropped. elitea_switch.run and
 //     elitea_switch.progress stay: they are the record that the switch finished,
 //     and a second run, and -check, read it and do nothing.
+//
+// # The Marketplace (story #4638)
+//
+// A listing is an agent, a skill or a team, and the kind of the row says which
+// (marketplace.go). The map step adds the version of every listing as the kind
+// listing_version, with the listing in the place of the project: a version of an
+// agent or skill keeps the GUID of its twin in the public project (Options.
+// PublicProject, or the project that the data points to), and a version of a team
+// gets a GUID of its own, one for each pair of listing and counter. The counter
+// stays in the new column listing_versions.version_number. A version whose twin is
+// gone also gets a GUID of its own, because an install holds its snapshot, and the
+// source of a listing that no longer exists gets one too, so the listing and its
+// installs are not removed. The fourteen columns that hold a listing's entity or
+// version have a Kind and a Scope rule and none is deferred.
 //
 // # Sealed secrets and keys of the vault (story 18)
 //
@@ -185,9 +202,9 @@
 //   - Views: saved with their grants, dropped (also the views that depend on
 //     them) and created again in the same order.
 //   - Triggers that name a moving column in UPDATE OF or WHEN are saved and
-//     created again. A trigger function that expects digits is not touched: it
-//     is replaced by the plug-in step of story 4493, and Check does not see
-//     inside function bodies.
+//     created again. A trigger function that expects digits is replaced by
+//     the functions step (functions.go); Check does not see inside function
+//     bodies, but the check of a finished database does.
 //   - Anything else that depends on a moving column (a policy, a rule) stops
 //     the ALTER with the PostgreSQL message, and the unit rolls back.
 //

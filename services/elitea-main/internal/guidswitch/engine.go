@@ -77,6 +77,10 @@ type Options struct {
 	AllowDeferred bool
 	// Rules say what the list cannot say.
 	Rules Rules
+	// PublicProject is the number of the public project, which holds the catalogue
+	// twins of the Marketplace listings. 0 asks the command to find it from the
+	// data; it refuses when two projects fit equally well.
+	PublicProject int64
 	// Replacements give the definition of a constraint, index, trigger or view
 	// that cannot be created again as it was. The key is "kind:table:name" and
 	// the text may contain {schema}.
@@ -132,8 +136,33 @@ type ScopedTextRewriter func(old string, project int64, hasProject bool, resolve
 // Run converts the database. It returns when every step is done, or at the
 // first error; running it again continues.
 func Run(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Options) error {
+	_, err := RunWithSummary(ctx, pool, rawList, options)
+	return err
+}
+
+// Summary says how a run that returned without an error ended.
+type Summary struct {
+	// Finished is true when the last step ran: the helper tables are gone, and the
+	// file of old numbers is written (when one was asked for).
+	Finished bool
+	// HelpersKept is true when the helper tables (the map of numbers to GUIDs, the
+	// saved definitions) are still in the database. They are the only record of
+	// the old numbers besides the file, so the run does not drop them while a
+	// column is still a number.
+	HelpersKept bool
+	// Columns are the keys of the columns that are still numbers, and the reason
+	// of each, when HelpersKept.
+	Columns []Finding
+	// MappingFile is the file of old numbers that the run wrote, if it did.
+	MappingFile string
+}
+
+// RunWithSummary is Run, and it says on return whether the switch is finished
+// and, if the helper tables were kept, which columns are the reason.
+func RunWithSummary(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Options) (Summary, error) {
+	var summary Summary
 	if !options.Confirm {
-		return ErrNotConfirmed
+		return summary, ErrNotConfirmed
 	}
 	if options.Log == nil {
 		options.Log = slog.Default()
@@ -142,40 +171,41 @@ func Run(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Option
 		options.Parallel = defaultWorkers
 	}
 	if options.MappingFile == "" && !options.NoMappingFile {
-		return ErrNoMappingFile
+		return summary, ErrNoMappingFile
 	}
 	if options.MappingFile != "" {
 		// Find a path that cannot be written now, and not after hours of work.
 		if err := checkWritable(options.MappingFile); err != nil {
-			return err
+			return summary, err
 		}
 	}
 	entries, err := LoadList(rawList)
 	if err != nil {
-		return err
+		return summary, err
 	}
 	if finished, err := Finished(ctx, pool); err != nil {
-		return err
+		return summary, err
 	} else if finished {
 		if err := sameList(ctx, pool, ListHash(rawList)); err != nil {
-			return err
+			return summary, err
 		}
 		options.Log.InfoContext(ctx, "guidswitch: the switch was finished before; nothing to do")
-		return nil
+		summary.Finished = true
+		return summary, nil
 	}
 	plan, report, err := BuildPlan(ctx, pool, entries, options.Rules)
 	if err != nil {
-		return err
+		return summary, err
 	}
 	if !report.OK() {
-		return fmt.Errorf("guidswitch: the check found %d problems; run it with -check to read them: %w", len(report.Problems), ErrBlocked)
+		return summary, fmt.Errorf("guidswitch: the check found %d problems; run it with -check to read them: %w", len(report.Problems), ErrBlocked)
 	}
 	if len(plan.Deferred) > 0 && !options.AllowDeferred {
-		return fmt.Errorf("%w: %d columns are left to other steps, the first is %s: %s", ErrDeferred, len(plan.Deferred), plan.Deferred[0].Key(), plan.Deferred[0].Defer)
+		return summary, fmt.Errorf("%w: %d columns are left to other steps, the first is %s: %s", ErrDeferred, len(plan.Deferred), plan.Deferred[0].Key(), plan.Deferred[0].Defer)
 	}
 	lock, err := acquireLock(ctx, pool, options.LockWait)
 	if err != nil {
-		return err
+		return summary, err
 	}
 	defer lock()
 	// The preflight asks whether the database is ready for a start. After the
@@ -183,15 +213,15 @@ func Run(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Option
 	// after a stop must not ask again.
 	started, err := Started(ctx, pool)
 	if err != nil {
-		return err
+		return summary, err
 	}
 	if options.Preflight != nil && !started {
 		if err := options.Preflight(ctx, pool); err != nil {
-			return err
+			return summary, err
 		}
 	}
 	if err := ensureState(ctx, pool, ListHash(rawList)); err != nil {
-		return err
+		return summary, err
 	}
 	env := &Env{Pool: pool, Plan: plan, Options: options, Log: options.Log}
 	kept := remainingDeferred(plan, options.Before, options.After)
@@ -208,10 +238,18 @@ func Run(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Option
 					err = errors.Join(err, resetErr)
 				}
 			}
-			return fmt.Errorf("step %s: %w", step.Name(), err)
+			return summary, fmt.Errorf("step %s: %w", step.Name(), err)
 		}
 	}
-	return nil
+	summary.Finished = len(kept) == 0
+	summary.HelpersKept = len(kept) > 0
+	for _, c := range kept {
+		summary.Columns = append(summary.Columns, Finding{Column: c.Key(), Problem: c.Defer})
+	}
+	if options.MappingFile != "" {
+		summary.MappingFile = options.MappingFile
+	}
+	return summary, nil
 }
 
 // ErrDeferred refuses a run that would leave columns of the list unconverted.
@@ -221,12 +259,13 @@ var ErrDeferred = errors.New("guidswitch: the list has columns that this command
 var ErrBlocked = errors.New("blocked")
 
 // orderSteps puts the plug-ins around the built-in steps: Before steps run
-// after the map and before drop, After steps run after rename and before the file and the clean-up.
+// after the map and before drop, After steps run after rename and the functions
+// step and before the file and the clean-up.
 func orderSteps(before, after []Step, cleanup bool) []Step {
 	var all []Step
 	all = append(all, mapStep{})
 	all = append(all, before...)
-	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{})
+	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{}, functionsStep{})
 	all = append(all, after...)
 	all = append(all, exportStep{})
 	if cleanup {
