@@ -234,7 +234,7 @@ async fn a_refused_create_reaches_the_model_redacted_and_bounded() {
     let error = tool(&served, "create_work_item")
         .execute(
             context(),
-            json!({"work_item_json": r#"{"fields":{"System.Title":"x"}}"#, "work_item_type": "Bug"}),
+            json!({"work_item_json": r#"{"fields":{"System.Title":"x"}}"#, "wi_type": "Bug"}),
         )
         .await
         .expect_err("a provider refusal is an error");

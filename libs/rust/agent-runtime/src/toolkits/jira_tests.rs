@@ -1229,7 +1229,7 @@ async fn a_generic_write_sends_the_whole_body_and_a_generic_read_needs_an_object
     }
     // An array that is not complete is refused, not sent as its first object.
     let (client, transport) = client_after_probe(&server_settings(), Vec::new());
-    let output = run(
+    let output = run_failed(
         &client,
         JiraOperation::ExecuteGenericRq {
             method: "POST",
