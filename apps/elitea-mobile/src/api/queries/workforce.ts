@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError, unwrap } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
+import { type ObjectId, wireId } from '@/api/ids';
 
 /**
  * Workforce managers on the Marketplace (ADR-0051 decision 6, client contract 1.56:
@@ -93,7 +94,7 @@ export function proposalsErrorText(error: unknown): string {
   return 'The proposals could not be loaded.';
 }
 
-export async function fetchMarketplaceProposals(projectId: number, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<MarketplaceProposalView[]> {
+export async function fetchMarketplaceProposals(projectId: ObjectId, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<MarketplaceProposalView[]> {
   const data = await unwrap(
     client.GET('/elitea_core/agent_workforce/prompt_lib/{project_id}/proposals', {
       params: { path: { project_id: String(projectId) }, query: { kind: 'marketplace', limit: 50 } },
@@ -103,7 +104,7 @@ export async function fetchMarketplaceProposals(projectId: number, client: ApiCl
   return marketplaceProposalsOf(data);
 }
 
-export function useMarketplaceProposals(projectId: number | null, enabled: boolean) {
+export function useMarketplaceProposals(projectId: ObjectId | null, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'workforce-proposals'],
     enabled: enabled && projectId !== null,
@@ -129,17 +130,17 @@ export function probationOf(data: unknown): { until: string | null } | null {
   return { until: agent.probation_until ?? null };
 }
 
-export async function fetchAgentProbation(projectId: number, agentId: number, client: ApiClient = sessionApiClient(), signal?: AbortSignal) {
+export async function fetchAgentProbation(projectId: ObjectId, agentId: ObjectId, client: ApiClient = sessionApiClient(), signal?: AbortSignal) {
   const data = await unwrap(
     client.GET('/elitea_core/agent_workforce/prompt_lib/{project_id}/agents/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: agentId } },
+      params: { path: { project_id: String(projectId), application_id: wireId(agentId) } },
       signal,
     }),
   );
   return probationOf(data);
 }
 
-export function useAgentProbation(projectId: number | null, agentId: number | null, enabled: boolean) {
+export function useAgentProbation(projectId: ObjectId | null, agentId: ObjectId | null, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'workforce-agent', agentId ?? 0],
     enabled: enabled && projectId !== null && agentId !== null,

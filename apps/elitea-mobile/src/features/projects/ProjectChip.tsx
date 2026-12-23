@@ -7,6 +7,7 @@ import { useProjectSelection } from '@/features/projects/useProjectSelection';
 import { usePersonalProjectId } from '@/state/selfIdentity';
 import { hitTarget, Icon, ripple, Text, uiPlatform, type UiPlatform } from '@/ui';
 import { useDesign } from '@/design/DesignProvider';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The active project as the user sees it: "My project" for the personal one, else its NAME;
@@ -19,7 +20,7 @@ export function useProjectLabel(): string {
   return projectLabel(projectId, project?.name ?? null, personal);
 }
 
-export function projectLabel(projectId: number | null, name: string | null, personalProjectId: number | null): string {
+export function projectLabel(projectId: ObjectId | null, name: string | null, personalProjectId: ObjectId | null): string {
   if (projectId !== null && projectId === personalProjectId) return PERSONAL_PROJECT_LABEL;
   return name?.trim() || 'Project';
 }

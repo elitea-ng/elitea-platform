@@ -7,10 +7,11 @@ import { AgentFeedback } from '@/features/discover/AgentFeedback';
 import { AgentIcon } from '@/features/discover/AgentIcon';
 import { TagList } from '@/features/discover/TagList';
 import { Button, Icon, ListRow, ListSection, Text } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 export interface PublicAgentViewProps {
   agent: PublicAgent;
-  projectId: number | null;
+  projectId: ObjectId | null;
   /** Where the chat is created ("My project", the project's name). */
   projectLabel: string;
   welcome: string | null;

@@ -11,11 +11,12 @@ import { confirmAndOpenLink, safeLinkHost } from '@/features/markdown/links';
 import { useSession } from '@/state/session';
 import { Chip, Icon, Text } from '@/ui';
 import type { IconName } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 const ICON: Record<ChatSource['kind'], IconName> = { wiki: 'document', code: 'code', document: 'document', entity: 'grid' };
 
 /** The in-app wiki reader at a page (and heading). */
-export function wikiPageHref(toolkitId: number, page: string, slug: string | null): Href {
+export function wikiPageHref(toolkitId: ObjectId, page: string, slug: string | null): Href {
   return { pathname: '/wiki/[toolkitId]/page', params: { toolkitId: String(toolkitId), page, ...(slug === null ? {} : { slug }) } } as Href;
 }
 
@@ -89,7 +90,7 @@ export function LiveAnswerSources({ text, steps }: { text: string; steps: readon
 const isPersisted = (step: ToolStep): step is PersistedToolStep => typeof (step as Partial<PersistedToolStep>).traceId === 'number';
 
 /** A stored answer's sources: its Inventory citations are read from the trace once (the step list carries no output). */
-export function StoredAnswerSources({ text, steps, projectId, online }: { text: string; steps: readonly ToolStep[]; projectId: number | null; online: boolean }) {
+export function StoredAnswerSources({ text, steps, projectId, online }: { text: string; steps: readonly ToolStep[]; projectId: ObjectId | null; online: boolean }) {
   const origin = useSession((s) => s.serverOrigin);
   const stored = useMemo(() => steps.filter(isPersisted), [steps]);
   const cited = useCitedEntities(projectId, stored, online);

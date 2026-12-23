@@ -43,6 +43,9 @@ describe('surface links name the project of a conversation', () => {
     expect(url).toBe(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=7`);
     expect(parseSurfaceLink(url)).toEqual({ href: `/c/${REF}`, workspaceId: WS, projectId: 7 });
     expect(parseSurfaceLink(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=x7`)?.projectId).toBeNull();
+    const guid = '3f2b8c1e-5a47-4d6b-9e0f-1c2d3e4f5a6b';
+    expect(parseSurfaceLink(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=${guid}`)?.projectId).toBe(guid);
+    expect(parseSurfaceLink(`elitea://surface/c/${REF}?ws=aaaaaaaaaaaa&p=0`)?.projectId).toBeNull();
   });
 
   it('a conversation link of another project (a project change since) opens the start', () => {

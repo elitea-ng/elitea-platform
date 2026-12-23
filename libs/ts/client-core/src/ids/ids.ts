@@ -17,7 +17,46 @@ export type TeamId = string | number;
 /** An agent, a skill or a team: the object a folder item or a pin points to. */
 export type EntityId = AgentId | SkillId | TeamId;
 
-type AnyId = string | number;
+/**
+ * The id of any of the objects above: an opaque value. Compare it with `sameId`, put it in a path
+ * or a key, store it. Never count with it or sort by it. Mobile, Pi and the CLI use this name for
+ * a place that holds an id of any of those objects.
+ */
+export type ObjectId = string | number;
+type AnyId = ObjectId;
+
+/** A GUID in its written form. */
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A number as text, the old form, as a link or a stored value spells it. */
+const NUMBER_TEXT = /^[1-9]\d{0,15}$/;
+
+/** Whether a value has the shape of an id: a positive whole number (the old form) or a GUID. */
+export function isObjectId(value: unknown): value is ObjectId {
+  return (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) || (typeof value === 'string' && GUID.test(value));
+}
+
+/**
+ * Reads an id from a number, from text that spells a number, or from a GUID (kept in lower case).
+ * Text that spells a number becomes that number, so an id has one form while the server still
+ * sends numbers. Returns null for anything else. Use it for a link, a route or a saved file.
+ */
+export function parseObjectId(value: unknown): ObjectId | null {
+  if (typeof value === 'number') return isObjectId(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  if (NUMBER_TEXT.test(value)) return Number.isSafeInteger(Number(value)) ? Number(value) : null;
+  return GUID.test(value) ? value.toLowerCase() : null;
+}
+
+/**
+ * idOrNone reads an id from a payload that nobody typed: a number above zero, or text that is not
+ * empty, comes back as it is; everything else (missing, 0, NaN, a fraction, a negative number,
+ * empty text, an object) gives `undefined`. It does not look inside the text, so it accepts a
+ * GUID and today's number alike. It replaces every check of the kind "is a positive integer".
+ */
+export function idOrNone(value: unknown): ObjectId | undefined {
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
 
 /**
  * hasId is true for an id that is set. Missing, empty text, 0 (which older code

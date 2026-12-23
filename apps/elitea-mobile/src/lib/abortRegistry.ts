@@ -1,3 +1,4 @@
+import type { ObjectId } from '@/api/ids';
 /**
  * Process-wide registry of in-flight work that must stop when the session ends
  * (REST calls and event streams). `endSession` calls `abortAll()`.
@@ -37,7 +38,7 @@ export function abortScope(scope: string, reason: string = 'scope_ended'): numbe
 }
 
 /** The abort scope of work that belongs to one project. */
-export function projectScope(projectId: number): string {
+export function projectScope(projectId: ObjectId): string {
   return `project:${projectId}`;
 }
 

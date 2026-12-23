@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { Agent } from '@/api/queries/agents';
 import { queryKeys } from '@/api/queries/keys';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Suggested agents for the empty new-chat screen (client contract 1.3,
@@ -37,7 +38,7 @@ export function recommendationsOf(data: unknown): Agent[] {
   return out;
 }
 
-export async function fetchRecommendations(projectId: number, client: ApiClient = sessionApiClient()): Promise<Agent[]> {
+export async function fetchRecommendations(projectId: ObjectId, client: ApiClient = sessionApiClient()): Promise<Agent[]> {
   const { data, response } = await client.GET('/elitea_core/recommendations/prompt_lib/{project_id}', {
     params: { path: { project_id: String(projectId) }, query: { limit: MAX_RECOMMENDATIONS } },
   });
@@ -45,7 +46,7 @@ export async function fetchRecommendations(projectId: number, client: ApiClient 
   return recommendationsOf(data);
 }
 
-export function useRecommendations(projectId: number | null, enabled: boolean) {
+export function useRecommendations(projectId: ObjectId | null, enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.recommendations(projectId ?? 0),
     queryFn: () => fetchRecommendations(projectId!),

@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 
+import { parseObjectId } from '@/api/ids';
 import { queryClient } from '@/api/queryClient';
 import { listLiveTurns, subscribeLiveTurns } from '@/features/chat/turnController';
 import { TurnActivityController, type ActivityFactory } from '@/features/surfaces/turnActivityController';
@@ -32,9 +33,9 @@ function nativeFactory(): ActivityFactory | null {
 /** The conversation's title from the query cache (`<projectId>:<uuid>`), or null. */
 export function cachedConversationTitle(key: string): string | null {
   const split = key.indexOf(':');
-  const projectId = Number(key.slice(0, split));
+  const projectId = parseObjectId(key.slice(0, split));
   const uuid = key.slice(split + 1).toLowerCase();
-  if (!Number.isSafeInteger(projectId)) return null;
+  if (projectId === null) return null;
   for (const [, data] of queryClient.getQueriesData<{ uuid?: unknown; name?: unknown }>({ queryKey: ['p', projectId, 'conversation'] })) {
     if (data && typeof data.uuid === 'string' && data.uuid.toLowerCase() === uuid && typeof data.name === 'string') return data.name;
   }

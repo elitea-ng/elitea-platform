@@ -11,6 +11,7 @@ import type { Db } from '@/db/sql';
 import { blockedNoticeHeadline } from '@/features/chat/blockedNotice';
 import { TURN_TAKING_COPY } from '@/features/chat/turnTakingCopy';
 import { log } from '@/lib/log';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The offline outbox (plan-app B4.6, ADR-0025 WP6).
@@ -55,7 +56,7 @@ export type OutboxFailure =
 
 export interface OutboxItem {
   questionId: string;
-  projectId: number;
+  projectId: ObjectId;
   conversationRef: string;
   conversationUuid: string;
   bodyJson: string;
@@ -69,7 +70,7 @@ export interface OutboxItem {
 
 interface OutboxRow {
   question_id: string;
-  project_id: number;
+  project_id: ObjectId;
   conversation_ref: string;
   conversation_uuid: string;
   body_json: string;
@@ -145,7 +146,7 @@ export async function enqueue(
   );
 }
 
-export async function listOutbox(db: Db, projectId: number, conversationUuid: string): Promise<OutboxItem[]> {
+export async function listOutbox(db: Db, projectId: ObjectId, conversationUuid: string): Promise<OutboxItem[]> {
   const rows = await db.all<OutboxRow>(
     'SELECT * FROM outbox WHERE project_id = ? AND conversation_uuid = ? ORDER BY created_ms ASC',
     [projectId, conversationUuid],
@@ -154,7 +155,7 @@ export async function listOutbox(db: Db, projectId: number, conversationUuid: st
 }
 
 /** True when the conversation has a message the outbox has not sent yet (queued or sending). */
-export async function hasUnsent(db: Db, projectId: number, conversationUuid: string): Promise<boolean> {
+export async function hasUnsent(db: Db, projectId: ObjectId, conversationUuid: string): Promise<boolean> {
   const row = await db.get<{ n: number }>(
     "SELECT 1 AS n FROM outbox WHERE project_id = ? AND conversation_uuid = ? AND state IN ('queued', 'sending') LIMIT 1",
     [projectId, conversationUuid],

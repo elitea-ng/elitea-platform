@@ -5,6 +5,7 @@ import { offlineStore } from '@/db/offlineStore';
 import type { Db } from '@/db/sql';
 import { log } from '@/lib/log';
 import { registerWipeHook } from '@/security/endSession';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The text a person typed in a composer and did not send, per conversation
@@ -35,7 +36,7 @@ export const WRITE_DELAY_MS = 300;
 export const MAX_DRAFTS = 50;
 
 /** The key of a conversation's draft; `null` is the conversation not created yet. */
-export function draftKey(projectId: number, conversationRef: string | null): string {
+export function draftKey(projectId: ObjectId, conversationRef: string | null): string {
   return `${projectId}:${conversationRef ?? 'new'}`;
 }
 

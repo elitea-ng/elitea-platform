@@ -40,6 +40,7 @@ import { participantAvatarPack } from '@/features/chat/avatarPackMedia';
 import { ProbationBadge } from '@/features/workforce/ProbationBadge';
 import { LockAwareModal } from '@/security/lock/LockAwareModal';
 import { Avatar, Button, hitTarget, Icon, ListRow, ListSection, maxScale, ramp, Text } from '@/ui';
+import { type ObjectId, parseObjectId } from '@/api/ids';
 
 const KIND_LABEL: Record<string, string> = {
   user: 'Person',
@@ -59,7 +60,7 @@ export function isRemovable(participant: Participant, selfUserId: number | null)
 export interface ParticipantsSheetProps {
   visible: boolean;
   onClose: () => void;
-  projectId: number;
+  projectId: ObjectId;
   /** The conversation's numeric id (the participant routes take it). */
   conversationId: string;
   participants: readonly Participant[];
@@ -88,9 +89,9 @@ export interface ParticipantsSheetProps {
    * Opens what an agent participant remembers (client contract 1.44, ADR-0050 1b). When given,
    * each agent row offers "What it remembers"; the caller closes the sheet and navigates.
    */
-  onAgentMemory?: (agentId: number, name: string) => void;
+  onAgentMemory?: (agentId: ObjectId, name: string) => void;
   /** Opens the agent's delegation grants (client contract 1.59). When given, each agent row offers "Delegations". */
-  onAgentDelegations?: (agentId: number, name: string) => void;
+  onAgentDelegations?: (agentId: ObjectId, name: string) => void;
   /**
    * A Local work thread viewed here (ADR-0061 Parity, #3069): the team is read-only. Each agent
    * row says where it runs (Local or Cloud) and the lead keeps its badge, but the lead cannot be
@@ -120,7 +121,7 @@ function ExecutorBadge({ name, cloud, participantId }: { name: string; cloud: bo
  * read from the participant as web and desktop read it), else its monogram. The logo is downloaded
  * only when there is no pack (the pack's still wins).
  */
-function AgentRowAvatar({ projectId, participant, name }: { projectId: number; participant: Participant; name: string }) {
+function AgentRowAvatar({ projectId, participant, name }: { projectId: ObjectId; participant: Participant; name: string }) {
   const pack = participantAvatarPack(participant);
   const icon = useAgentIconUri(projectId, pack === undefined ? participantIconPath(participant) : null);
   return <PackAvatar projectId={projectId} pack={pack} motion="still" name={name} imageUri={icon} mark={false} size={36} />;
@@ -195,7 +196,7 @@ function SheetBody({
   const modelSkills = useConversationModelSkills(projectId, conversationId, !offline);
   const skillOptions = useProjectSkills(projectId, mode === 'skills' && !offline);
   const pinList = pins.data ?? null;
-  const pinnedSkillIds = new Set((pinList ?? []).flatMap((pin) => (pin.skill_id === undefined ? [] : [pin.skill_id])));
+  const pinnedSkillIds = new Set<ObjectId>((pinList ?? []).flatMap((pin) => (pin.skill_id === undefined ? [] : [pin.skill_id])));
   const runSkills = (work: () => Promise<unknown>) => {
     if (busy || offline) return;
     setBusy(true);
@@ -293,7 +294,7 @@ function SheetBody({
   };
 
   const attachedAgentIds = new Set(
-    participants.filter((p) => p.entity_name === 'application' || p.entity_name === 'pipeline').map((p) => Number(p.entity_meta?.id)),
+    participants.filter((p) => p.entity_name === 'application' || p.entity_name === 'pipeline').map((p) => parseObjectId(p.entity_meta?.id)),
   );
 
   const title = mode === 'people' ? 'Add people' : mode === 'agents' ? 'Add agent' : mode === 'skills' ? 'Add skill' : 'Participants';

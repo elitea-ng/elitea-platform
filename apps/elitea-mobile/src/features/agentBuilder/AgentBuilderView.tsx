@@ -6,6 +6,7 @@ import { BlueprintGallery } from '@/features/blueprints/BlueprintGallery';
 import { Button, DESCRIPTION_MAX_LENGTH, exceedsLimit, Text, TextField } from '@/ui';
 
 import type { AgentBuilder, EditableDraft } from './useAgentBuilder';
+import type { ObjectId } from '@/api/ids';
 
 /** The streamed text's last characters, so a person sees the model write the draft. */
 const PREVIEW_CHARS = 600;
@@ -16,7 +17,7 @@ const EMPTY: EditableDraft = { name: '', description: '', instructions: '' };
  * The builder's one screen: describe the agent, watch the draft stream, then
  * review it (every field editable), ask for changes, and save.
  */
-export function AgentBuilderView({ builder, onSaved }: { builder: AgentBuilder; onSaved: (conversationId: number) => void }) {
+export function AgentBuilderView({ builder, onSaved }: { builder: AgentBuilder; onSaved: (conversationId: ObjectId) => void }) {
   const { colors } = useDesign();
   const { state } = builder;
   const [request, setRequest] = useState('');

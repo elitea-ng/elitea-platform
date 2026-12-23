@@ -9,6 +9,7 @@ import { CAP_REACHED_CODE, capReachedNotice, kindOfFailureCode } from '@/feature
 import { storedDelegationNotices } from '@/features/chat/delegationNotices';
 import { storedSubAgents } from '@/features/chat/subAgentLanes';
 import { projectInstructionsOf, ranInFullAuto, ranOutsideSandbox, type ProjectInstructionsRecord } from '@/features/localWork/model';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Persisted conversation history → what the thread renders.
@@ -406,11 +407,11 @@ export interface AgentOption {
   participantId: number;
   name: string | null;
   /** The application id (`entity_meta.id`). */
-  agentId: number | null;
+  agentId: ObjectId | null;
   /** The application's project (`entity_meta.project_id`). */
-  agentProjectId: number | null;
+  agentProjectId: ObjectId | null;
   /** The pinned version (`entity_settings.version_id`). */
-  versionId: number | null;
+  versionId: ObjectId | null;
 }
 
 const AGENT_KINDS = new Set(['application', 'pipeline']);
@@ -459,7 +460,7 @@ export type ChatTarget =
       participantId: number;
       name: string | null;
       /** The model saved on that participant; null means "the project's default". */
-      model: { name: string; projectId: number | null } | null;
+      model: { name: string; projectId: ObjectId | null } | null;
     }
   /**
    * none: nothing mobile can address; several: several models;
@@ -467,7 +468,7 @@ export type ChatTarget =
    */
   | { ok: false; reason: 'none' | 'several' | 'toolkit_agent' };
 
-function savedModel(participant: Participant | undefined): { name: string; projectId: number | null } | null {
+function savedModel(participant: Participant | undefined): { name: string; projectId: ObjectId | null } | null {
   const llm = asRecord(asRecord(participant?.entity_settings)?.llm_settings);
   const name = asString(llm?.model_name)?.trim();
   if (!name) return null;
@@ -496,7 +497,7 @@ export function deletedToolkitsNotice(detail: Pick<ConversationDetail, 'particip
  * conversation's GUID, so it opens the right chat whatever project the web app
  * has selected (issue 4458).
  */
-export function conversationWebUrl(origin: string, projectId: number | null, detail: Pick<ConversationDetail, 'id' | 'uuid'> | undefined): string | null {
+export function conversationWebUrl(origin: string, projectId: ObjectId | null, detail: Pick<ConversationDetail, 'id' | 'uuid'> | undefined): string | null {
   const conversation = detail?.uuid || detail?.id;
   if (!conversation) return null;
   const project = projectId === null ? '' : `/${projectId}`;
