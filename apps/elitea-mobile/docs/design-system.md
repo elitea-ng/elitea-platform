@@ -239,7 +239,9 @@ hairline), `separatorStrong` (input borders, 3:1), `accent`, `accentPressed`, `a
 `bubbleUser`, `bubbleUserText`, `bubbleAgent`, `bubbleAgentText`, `bubbleAgentBorder`,
 `chip`, `chipText`, `chipSelected`, `chipSelectedText`, `badge`, `badgeText`, `focus`,
 `scrim`, `orb` (decorative), `skeleton`, and since v2 `primary`, `primaryPressed`,
-`primaryOn` (the one filled action colour), `ai`, `aiText` (AI presence) and `dot`.
+`primaryOn` (the one filled action colour), `primaryText` (the brand colour as text, an icon or a thin
+edge: indigo on light, `#7E91FF` on dark, the brand's own corrected accent for a workspace brand; ADR-0062
+Amendment 3), `ai`, `aiText` (AI presence) and `dot`.
 
 `accent` is the **signal** colour (tint of links, focus, active controls and spinners: cyan on
 dark, indigo on light); `primary` is the **fill** of filled buttons and the send button (indigo
@@ -315,6 +317,9 @@ gradient stop and the flat background. Gradient rows use the worst stop.
 | aiText / elevated | 5.67 | 5.81 | 4.5 |
 | aiText / secondarySoft | 4.76 | 5.08 | 4.5 |
 | ai / background | 4.37 | 4.47 | 3.0 |
+| primaryText / background | 5.97 | 6.86 | 4.5 |
+| primaryText / surface | 5.52 | 6.24 | 4.5 |
+| primaryText / elevated | 5.97 | 5.66 | 4.5 |
 
 **Not proven, by design:**
 

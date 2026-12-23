@@ -116,6 +116,8 @@ With no argument it checks the brand `ELITEA_BRAND` selects. `--json` prints a m
 - for every brand except `elitea`: no asset byte-identical to one of `brand/elitea`'s, and no product name, id, scheme, domain, URL or support address of `brand/elitea`'s. A product name that contains "Elitea" fails;
 - when several folders are checked together, no two share an id or identifier.
 
+The hue is the only colour the web build derives from. Its text colour (`role.primaryText`), the links and the status text colours are derived from it and moved only as far as 4.5:1 needs on the page, card and raised surfaces (3:1 for the control edge), so a pale hue such as yellow gives olive text on the light scheme. The hue itself and a colour that your `pack.json` states are never moved.
+
 CI runs it on both brands, with the unit tests (`scripts/brand-check.test.mjs`, `scripts/brand/*.test.mjs`), in the **No Binaries** workflow's brand job on every pull request.
 
 ## Mobile app

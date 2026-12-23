@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { BRAND_TOKENS } from '@elitea/client-core/brand';
+
 import {
   BRAND_FAMILY_ARC,
   DERIVED_LIGHTNESS_MAX,
@@ -17,6 +19,9 @@ import {
   rgbaToHsla,
   shortestAngle,
 } from '../color';
+import type { Rgba } from '../color';
+import { floorContrast, relativeLuminance, washOver } from '../contrast';
+import { contrastRatio } from '../preview';
 
 /**
  * A pack that asks for hue 240 while the reference accent sits at 200:
@@ -186,5 +191,90 @@ describe('hueOf', () => {
 
   it('throws rather than guessing when the pack hue is unparseable', () => {
     expect(() => hueOf('brand-blue')).toThrow(/not a colour this build understands/);
+  });
+});
+
+describe('floorContrast', () => {
+  const { dark, light } = BRAND_TOKENS.schemes;
+  const darkSurfaces = [dark.bg, dark.surface, dark.elevated];
+  const lightSurfaces = [light.bg, light.surface, light.elevated];
+  const worst = (color: string, surfaces: readonly string[]): number =>
+    Math.min(...surfaces.map((surface) => contrastRatio(color, surface) as number));
+  const luminanceOf = (color: string): number => relativeLuminance(parseColor(color) as Rgba);
+
+  it('returns the same string when the colour already passes, in any spelling', () => {
+    for (const color of [dark.text, dark.text.toLowerCase(), dark.signal]) {
+      expect(floorContrast(color, darkSurfaces, 4.5, 'lighter')).toBe(color);
+    }
+    for (const color of [light.text, light.text.toLowerCase(), light.primary]) {
+      expect(floorContrast(color, lightSurfaces, 4.5, 'darker')).toBe(color);
+    }
+  });
+
+  it('reaches the minimum on every surface for every hue, in both directions, and moves the least', () => {
+    for (let h = 0; h < 360; h += 5) {
+      const color = hex(h, 0.7, 0.5);
+      for (const [surfaces, direction] of [
+        [darkSurfaces, 'lighter'],
+        [lightSurfaces, 'darker'],
+      ] as const) {
+        const result = floorContrast(color, surfaces, 4.5, direction);
+        expect(worst(result, surfaces), `${color} -> ${result} ${direction}`).toBeGreaterThanOrEqual(4.5);
+        if (result === color) continue;
+        // Moved toward the surfaces' opposite, and no further than needed: the result sits at the minimum.
+        const gained = luminanceOf(result) - luminanceOf(color);
+        expect(direction === 'lighter' ? gained > 0 : gained < 0, `${color} -> ${result}`).toBe(true);
+        expect(worst(result, surfaces), `${color} -> ${result}`).toBeLessThan(4.7);
+      }
+    }
+  });
+
+  it('holds a translucent wash under the colour, as the caller composites it', () => {
+    const wash = formatHex(hslaToRgba({ h: 0, s: 0, l: 0.9, a: 0.14 }));
+    const surfaces = darkSurfaces.flatMap((surface) => [surface, washOver(wash, surface)]);
+    expect(surfaces[1]).not.toBe(surfaces[0]);
+    const result = floorContrast(hex(239, 0.77, 0.59), surfaces, 4.5, 'lighter');
+    expect(worst(result, surfaces)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ['grey', hex(0, 0, 0.5)],
+    ['very light', hex(60, 1, 0.97)],
+    ['very dark', hex(240, 1, 0.03)],
+    ['black', hex(0, 0, 0)],
+    ['white', hex(0, 0, 1)],
+  ])('floors a %s colour', (_name, color) => {
+    for (const [surfaces, direction] of [
+      [darkSurfaces, 'lighter'],
+      [lightSurfaces, 'darker'],
+    ] as const) {
+      const result = floorContrast(color, surfaces, 4.5, direction);
+      expect(worst(result, surfaces), `${color} ${direction}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('returns the input when no direction reaches the minimum, and when it cannot read', () => {
+    const middle = [hex(0, 0, 0.5)];
+    const source = hex(200, 0.5, 0.5);
+    expect(floorContrast(source, middle, 21, 'lighter')).toBe(source);
+    expect(floorContrast(source, middle, 21, 'darker')).toBe(source);
+    // A surface on the far side: the other direction is tried before giving up.
+    const onBlack = floorContrast(hex(0, 0.8, 0.3), [formatHex({ r: 0, g: 0, b: 0, a: 1 })], 4.5, 'darker');
+    expect(onBlack).not.toBe(hex(0, 0.8, 0.3));
+    expect(worst(onBlack, [formatHex({ r: 0, g: 0, b: 0, a: 1 })])).toBeGreaterThanOrEqual(4.5);
+    expect(floorContrast('not a colour', darkSurfaces, 4.5, 'lighter')).toBe('not a colour');
+    expect(floorContrast(dark.text, ['not a colour'], 4.5, 'lighter')).toBe(dark.text);
+    expect(floorContrast(dark.text, [], 4.5, 'lighter')).toBe(dark.text);
+    const translucent = hex(239, 0.77, 0.4, 0.5);
+    expect(floorContrast(translucent, darkSurfaces, 4.5, 'lighter')).toBe(translucent);
+  });
+});
+
+describe('washOver', () => {
+  it('shows a translucent wash over its base, and gives the base back for what it cannot read', () => {
+    const base = hex(0, 0, 0);
+    expect(washOver(hex(0, 0, 1, 0.5), base)).toBe(formatHex({ r: 128, g: 128, b: 128, a: 1 }));
+    expect(washOver('nothing', base)).toBe(base);
+    expect(washOver(base, 'nothing')).toBe('nothing');
   });
 });
