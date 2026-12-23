@@ -70,10 +70,13 @@ const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|s
 const OTHER_PRODUCT =
   /(?:ado|azure|bitbucket|carrier|confluence|devops|external|figma|github|gitlab|jira|mcp_?client|pull_?request|qtest|rally|salesforce|sentry|service_?now|sharepoint|slack|sonar|telegram|testio|testrail|xray|zephyr)/i;
 const ID_NAME = new RegExp(`(?:^|_|[a-z0-9])${OBJECT}_?ids?$`, 'i');
+// A marketplace listing and its versions stay as they are (ADR-0068, decision 1):
+// `listing_version_id` ends in `version_id` and is not the version of an agent.
+const LISTING = /(?:^|_)listing_?/i;
 
 /** isObjectID: the name is an id of an object that moves to a GUID. */
 export function isObjectID(name) {
-  return ID_NAME.test(name) && !OTHER_PRODUCT.test(name);
+  return ID_NAME.test(name) && !OTHER_PRODUCT.test(name) && !LISTING.test(name);
 }
 
 // ---------------------------------------------------------------------------

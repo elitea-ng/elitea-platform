@@ -128,6 +128,10 @@ test('an id of another product passes when its name says so', () => {
   assert.equal(isObjectID('qtest_project_id'), false);
   assert.equal(isObjectID('model_project_id'), true);
   assert.equal(isObjectID('user_id'), false);
+  // A listing and its versions keep their numbers (ADR-0068).
+  assert.equal(isObjectID('listing_version_id'), false);
+  assert.equal(isObjectID('listingVersionId'), false);
+  assert.equal(isObjectID('version_id'), true);
 });
 
 test('a parameter, a list and an inline schema count in v2.yaml', () => {
