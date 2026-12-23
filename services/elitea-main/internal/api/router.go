@@ -5059,7 +5059,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 
 				// Skills (UI calls /skill/ and /skills/ paths)
 				if cfg.SkillsRepo != nil {
-					skillHandler := v2skills.NewHandler(cfg.SkillsRepo)
+					// An import that replaces a skill needs the update
+					// permission as well as the create one the route holds, and
+					// the name check reports it as can_replace.
+					skillHandler := v2skills.NewHandler(cfg.SkillsRepo, v2skills.WithUpdatePermission(
+						apimw.HoldsPermissionIn(coreResolver, platformauth.PermissionModeDefault, "models.applications.skills.update")),
+						// The name check names existing skills only to a caller who may list them.
+						v2skills.WithListPermission(
+							apimw.HoldsPermissionIn(coreResolver, platformauth.PermissionModeDefault, "models.applications.skills.list")))
 					requireSkillCreate := projectPermission("models.applications.skills.create")
 					requireSkillUpdate := projectPermission("models.applications.skills.update")
 					requireSkillExport := projectPermission("models.applications.skills.export")
@@ -5157,6 +5164,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// every value of {mode}, so the deleted wildcard carried no
 					// authorization meaning and no client used another mode.
 					r.With(requireSkillCreate).Post("/skill_import/{mode}/{projectID}", skillHandler.Import)
+					// Client contract 1.151: the names an import holds, checked
+					// before it, under the permission the import needs.
+					r.With(requireSkillCreate).Post("/skill_name_check/{mode}/{projectID}", skillHandler.CheckNames)
 					r.With(requireSkillExport).Get("/skill_export/{mode}/{projectID}/{skillID}", skillHandler.Export)
 					r.With(requireSkillExport).
 						Get("/skill_export/{mode}/{projectID}/{skillID}/{versionID}", skillHandler.Export)
@@ -6773,6 +6783,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// Import wizard
 				r.With(projectPermission("models.applications.export_import.import")).
 					Post("/import_wizard/prompt_lib/{projectID}", coreHandler.ExportImportPost)
+				// The read behind the import preview (client contract 1.151):
+				// which existing toolkits a file's toolkits could reuse.
+				r.With(projectPermission("models.applications.export_import.import")).
+					Post("/toolkit_import_check/prompt_lib/{projectID}", coreHandler.CheckToolkitImport)
 				// A set of agents imported as one saved team, in one transaction
 				// (issue 3010): it creates agents AND a team, so it takes both
 				// rights.

@@ -43,6 +43,14 @@ function ToolkitsToConnect({ toolkits, testIdPrefix }: { readonly toolkits: Impo
   );
 }
 
+function ReusedToolkits({ names, testIdPrefix }: { readonly names: readonly string[]; readonly testIdPrefix: string }): ReactNode {
+  return names.map((name, index) => (
+    <Typography key={`${name}-${String(index)}`} variant="bodySmall" data-testid={`${testIdPrefix}-import-reused`}>
+      {t('features.agentLifecycle.import.reused', '"{{name}}": the existing toolkit is used. The settings in your file were not applied.', { name })}
+    </Typography>
+  ));
+}
+
 function modelText(notice: ImportedAgentModelNotice): string {
   const model =
     notice.contextWindow === undefined
@@ -102,6 +110,7 @@ export function ImportFollowUpsView({ names, followUps, testIdPrefix }: ImportFo
         {t('features.agentLifecycle.import.done', 'Imported: {{names}}', { names: names.join(', ') })}
       </Alert>
       <ImportedModels models={followUps.models} testIdPrefix={testIdPrefix} />
+      <ReusedToolkits names={followUps.reusedToolkits} testIdPrefix={testIdPrefix} />
       <ToolkitsToConnect toolkits={followUps.toolkits} testIdPrefix={testIdPrefix} />
       {followUps.memorySeeds > 0 && (
         <Typography variant="bodySmall" data-testid={`${testIdPrefix}-import-seeds`}>

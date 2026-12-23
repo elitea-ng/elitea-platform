@@ -95,6 +95,7 @@ export function BlueprintGalleryButton({ projectId, initialTab, testIdPrefix, on
         onClose={blueprintImport.close}
         testIdPrefix="blueprints"
         renderAvatar={renderImportAvatar}
+        projectId={projectId}
       />
       {crafting !== undefined && (
         <GenerateAgentModal

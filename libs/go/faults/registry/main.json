@@ -642,6 +642,54 @@
       "owner": "elitea-main"
     },
     {
+      "code": "skill.name_exists",
+      "sentence": "A skill with this name already exists in the project.",
+      "action": "Choose Replace, create a duplicate under a new name, or cancel the import.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "skill.target_changed",
+      "sentence": "The skill chosen to be replaced is gone, was renamed or has changed since the import dialog checked it.",
+      "action": "Check the import again and choose from the fresh list.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "skill.base_not_draft",
+      "sentence": "The skill chosen to be replaced has a base version that is not a draft, so it cannot be replaced.",
+      "action": "Create a duplicate under a new name instead.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "skill.replace_ambiguous",
+      "sentence": "The archive holds several skills of one name, so Replace cannot tell which one is meant.",
+      "action": "Create duplicates instead, or remove the repeated skill from the archive.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.reuse_unavailable",
+      "sentence": "The existing toolkit chosen for this import is no longer available in the project.",
+      "action": "Run the import preview again and choose a toolkit from the fresh list, or create a new one.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.reuse_forbidden",
+      "sentence": "You may not attach the existing toolkit chosen for this import.",
+      "action": "Create a new toolkit instead, or ask for the permission to edit toolkits.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "audit.activity_user_invalid",
       "sentence": "The activity summary needs one user, named by a positive whole number.",
       "action": "Open the summary from the user's row on the Users page.",
