@@ -154,9 +154,11 @@ keeps the strict check. */ -}}
 {{- end -}}
 {{- $policyRevision := toString $cfg.policyRevision -}}
 {{- if eq $pyRuntime "cpython" -}}
-{{- if and (eq $key "deno") (or (not $policyRevision) (eq $policyRevision "python-js-v1")) -}}
+{{- if eq $key "deno" -}}
+{{- if not (has $policyRevision (list "" "python-js-v1" "python-native-v1")) }}{{ fail (printf "sandboxKubernetes.code.pythonRuntime=cpython needs sandboxKubernetes.code.deno.policyRevision python-native-v1 (or unset), not %q. Set it to python-native-v1, or set pythonRuntime to pyodide." $policyRevision) }}{{ end -}}
 {{- $policyRevision = "python-native-v1" -}}
-{{- else if and (eq $key "python-preparation") (or (not $policyRevision) (eq $policyRevision "python-preparation-v1")) -}}
+{{- else if eq $key "python-preparation" -}}
+{{- if not (has $policyRevision (list "" "python-preparation-v1" "python-native-preparation-v1")) }}{{ fail (printf "sandboxKubernetes.code.pythonRuntime=cpython needs sandboxKubernetes.code.preparation.python.policyRevision python-native-preparation-v1 (or unset), not %q. Set it to python-native-preparation-v1, or set pythonRuntime to pyodide." $policyRevision) }}{{ end -}}
 {{- $policyRevision = "python-native-preparation-v1" -}}
 {{- end -}}
 {{- end -}}
