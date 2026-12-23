@@ -65,6 +65,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // The ledger NAMES of the migrations whose apply time bounds what a run read
@@ -819,7 +820,7 @@ func (r *AnalyticsRepo) GetEvaluationRunAnalytics(ctx context.Context, projectID
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(id, 10)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(id)
 	present, err := checkRelations(ctx, tx, "gateway.llm_request_logs", schema+".eval_runs")
 	if err != nil {
 		return analytics.EvaluationRunAnalytics{}, err

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -673,19 +673,19 @@ func (r *EvalRunsRepo) FinishRun(
 // cannot distinguish a dead run from a slow one, which is why the heartbeat
 // column exists.
 func (r *EvalRunsRepo) RequeueStaleRuns(ctx context.Context, olderThanSeconds int) ([]evaluation.RunRef, error) {
-	schemas, err := r.projectSchemas(ctx)
+	projects, err := r.evalProjects(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	requeued := []evaluation.RunRef{}
-	for _, schema := range schemas {
+	for _, projectID := range projects {
 		rows, queryErr := r.pool.Query(ctx, fmt.Sprintf(`
 			UPDATE %s.eval_runs
 			SET status = $1, heartbeat_at = NULL, resume_count = resume_count + 1
 			WHERE status = $2
 			  AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $3))
-			RETURNING id::text`, quoteSchema(schema)),
+			RETURNING id::text`, tenantschema.QuoteIntOrInvalid(projectID)),
 			evaluation.RunStatusCreated, evaluation.RunStatusRunning, olderThanSeconds)
 		if queryErr != nil {
 			// One project's failure must not stop the sweep for every other
@@ -700,7 +700,7 @@ func (r *EvalRunsRepo) RequeueStaleRuns(ctx context.Context, olderThanSeconds in
 				continue
 			}
 			requeued = append(requeued, evaluation.RunRef{
-				ProjectID: projectIDFromSchema(schema), RunID: runID,
+				ProjectID: strconv.FormatInt(projectID, 10), RunID: runID,
 			})
 		}
 		rows.Close()
@@ -722,20 +722,20 @@ func (r *EvalRunsRepo) FailAbandonedRuns(
 	staleSeconds, maxResumes int,
 	reason string,
 ) ([]evaluation.RunRef, error) {
-	schemas, err := r.projectSchemas(ctx)
+	projects, err := r.evalProjects(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	failed := []evaluation.RunRef{}
-	for _, schema := range schemas {
+	for _, projectID := range projects {
 		rows, queryErr := r.pool.Query(ctx, fmt.Sprintf(`
 			UPDATE %s.eval_runs
 			SET status = $1, error = $2, finished_at = now(), heartbeat_at = NULL
 			WHERE status = $3
 			  AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $4::double precision))
 			  AND resume_count >= $5
-			RETURNING id::text`, quoteSchema(schema)),
+			RETURNING id::text`, tenantschema.QuoteIntOrInvalid(projectID)),
 			evaluation.RunStatusErrored, reason, evaluation.RunStatusRunning,
 			float64(staleSeconds), maxResumes)
 		if queryErr != nil {
@@ -748,7 +748,7 @@ func (r *EvalRunsRepo) FailAbandonedRuns(
 				continue
 			}
 			failed = append(failed, evaluation.RunRef{
-				ProjectID: projectIDFromSchema(schema), RunID: runID,
+				ProjectID: strconv.FormatInt(projectID, 10), RunID: runID,
 			})
 		}
 		rows.Close()
@@ -784,19 +784,19 @@ func (r *EvalRunsRepo) ReleaseRun(ctx context.Context, projectID, runID string) 
 
 // PendingRuns lists `created` runs across every tenant schema, oldest first.
 func (r *EvalRunsRepo) PendingRuns(ctx context.Context, limit int) ([]evaluation.RunRef, error) {
-	schemas, err := r.projectSchemas(ctx)
+	projects, err := r.evalProjects(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	pending := []evaluation.RunRef{}
-	for _, schema := range schemas {
+	for _, projectID := range projects {
 		if len(pending) >= limit {
 			break
 		}
 		rows, queryErr := r.pool.Query(ctx, fmt.Sprintf(
 			`SELECT id::text FROM %s.eval_runs WHERE status = $1 ORDER BY id ASC LIMIT $2`,
-			quoteSchema(schema)), evaluation.RunStatusCreated, limit-len(pending))
+			tenantschema.QuoteIntOrInvalid(projectID)), evaluation.RunStatusCreated, limit-len(pending))
 		if queryErr != nil {
 			continue
 		}
@@ -806,7 +806,7 @@ func (r *EvalRunsRepo) PendingRuns(ctx context.Context, limit int) ([]evaluation
 				continue
 			}
 			pending = append(pending, evaluation.RunRef{
-				ProjectID: projectIDFromSchema(schema), RunID: runID,
+				ProjectID: strconv.FormatInt(projectID, 10), RunID: runID,
 			})
 		}
 		rows.Close()
@@ -814,18 +814,18 @@ func (r *EvalRunsRepo) PendingRuns(ctx context.Context, limit int) ([]evaluation
 	return pending, nil
 }
 
-// projectSchemas lists the tenant schemas that actually carry an eval_runs
-// table.
+// evalProjects lists the projects whose tenant schema actually carries an
+// eval_runs table.
 //
 // The `to_regclass` join is not an optimisation. Interpolating a schema name
 // that has no eval_runs table produces a 42P01 per project on every sweep,
 // which is a log full of errors that mean nothing — and during a rolling
 // migration that is EVERY project.
-func (r *EvalRunsRepo) projectSchemas(ctx context.Context) ([]string, error) {
+func (r *EvalRunsRepo) evalProjects(ctx context.Context) ([]int64, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT schema_name
 		FROM information_schema.schemata
-		WHERE schema_name ~ '^p_[0-9]+$'
+		WHERE `+tenantschema.SQLIsSchema("schema_name")+`
 		  AND to_regclass(schema_name || '.eval_runs') IS NOT NULL
 		ORDER BY schema_name`)
 	if err != nil {
@@ -833,24 +833,18 @@ func (r *EvalRunsRepo) projectSchemas(ctx context.Context) ([]string, error) {
 	}
 	defer rows.Close()
 
-	schemas := []string{}
+	projects := []int64{}
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
 			return nil, fmt.Errorf("eval runs: project schema scan: %w", err)
 		}
-		schemas = append(schemas, name)
+		if projectID, ok := tenantschema.ProjectID(name); ok {
+			projects = append(projects, projectID)
+		}
 	}
-	return schemas, rows.Err()
+	return projects, rows.Err()
 }
-
-// quoteSchema re-quotes a name that the `^p_[0-9]+$` predicate has already
-// proved safe. It is applied anyway, because "the query that produced this
-// string is safe" is a property a later edit can remove without any test
-// noticing.
-func quoteSchema(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
-
-func projectIDFromSchema(name string) string { return strings.TrimPrefix(name, "p_") }
 
 // AgentVersion reads the instructions and model the agent turn is built from.
 //

@@ -61,6 +61,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -534,9 +535,9 @@ func (s *CredentialReview) loadTenants(ctx context.Context, projectID int64) (*t
 	projects, err := s.pool.Query(ctx, `
 SELECT p.id, p.owner_id FROM centry.project AS p
 WHERE ($1::bigint = 0 OR p.id = $1::bigint)
-  AND to_regclass(format('%I.elitea_tools', 'p_' || p.id)) IS NOT NULL
-  AND to_regclass(format('%I.entity_tool_mapping', 'p_' || p.id)) IS NOT NULL
-  AND to_regclass(format('%I.applications', 'p_' || p.id)) IS NOT NULL
+  AND to_regclass(format('%I.elitea_tools', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
+  AND to_regclass(format('%I.entity_tool_mapping', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
+  AND to_regclass(format('%I.applications', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
 ORDER BY p.id`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("credential review: list projects: %w", err)

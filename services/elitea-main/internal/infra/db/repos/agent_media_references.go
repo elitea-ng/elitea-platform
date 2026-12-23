@@ -28,6 +28,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // agentMediaURLPattern is agentmedia's URL shape as a PostgreSQL regular
@@ -68,12 +70,12 @@ func NewAgentMediaReferencesRepository(pool *pgxpool.Pool) (*AgentMediaReference
 // in id order: the buckets the sweep looks in.
 func (r *AgentMediaReferencesRepository) TenantProjects(ctx context.Context) ([]int64, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT substring(namespace.nspname FROM 3)::bigint
+		SELECT `+tenantschema.SQLProjectID("namespace.nspname")+`
 		  FROM pg_class AS relation
 		  JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
 		 WHERE relation.relname = 'application_versions'
 		   AND relation.relkind = 'r'
-		   AND namespace.nspname ~ '^p_[0-9]+$'
+		   AND `+tenantschema.SQLIsSchema("namespace.nspname")+`
 		 ORDER BY 1`)
 	if err != nil {
 		return nil, fmt.Errorf("agent media references: list tenants: %w", err)
@@ -135,7 +137,7 @@ func (r *AgentMediaReferencesRepository) sources(ctx context.Context) ([]agentMe
 		  FROM information_schema.columns AS c
 		  JOIN unnest($1::text[], $2::text[]) AS wanted(table_name, column_name)
 		    ON wanted.table_name = c.table_name AND wanted.column_name = c.column_name
-		 WHERE c.table_schema ~ '^p_[0-9]+$'
+		 WHERE `+tenantschema.SQLIsSchema("c.table_schema")+`
 		UNION
 		SELECT c.table_schema, c.table_name, c.column_name
 		  FROM information_schema.columns AS c

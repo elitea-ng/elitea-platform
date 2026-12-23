@@ -3,8 +3,6 @@ package eliteacore
 import (
 	"net/http"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
@@ -60,20 +58,5 @@ func publicProjectIDOrDefault() string {
 // PostgreSQL identifier. It cannot fail: publicProjectIDOrDefault gives a
 // valid id or the default.
 func publicTenantSchema() string {
-	quoted, err := tenantschema.Quote(publicProjectIDOrDefault())
-	if err != nil {
-		// Unreachable: publicProjectIDOrDefault only returns a valid id.
-		return `"p_1"`
-	}
-	return quoted
-}
-
-// catalogueSchema quotes a schema name that came out of the database
-// catalogue, such as the 'p_' || project_id list the author page reads.
-//
-// The value is the database's own, not a caller's, so it is not refused. It is
-// quoted with SQL rules all the same, because a name is quoted by the rule
-// that applies to it and not by how much its source is trusted.
-func catalogueSchema(name string) string {
-	return pgx.Identifier{name}.Sanitize()
+	return tenantschema.QuoteIntOrInvalid(int64(publicproject.ID()))
 }

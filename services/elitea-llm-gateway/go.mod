@@ -12,6 +12,7 @@ require (
 	github.com/elitea-ng/elitea-platform/libs/go/natsconn v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/observability v0.0.0
 	github.com/elitea-ng/elitea-platform/libs/go/secretstrength v0.0.0-00010101000000-000000000000
+	github.com/elitea-ng/elitea-platform/libs/go/tenantschema v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/proto/gen/go v0.0.0-00010101000000-000000000000
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/google/uuid v1.6.0
@@ -149,3 +150,5 @@ replace github.com/elitea-ng/elitea-platform/libs/proto/gen/go => ../../libs/pro
 replace github.com/elitea-ng/elitea-platform/libs/go/secretstrength => ../../libs/go/secretstrength
 
 replace github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome => ../../libs/go/guardrailoutcome
+
+replace github.com/elitea-ng/elitea-platform/libs/go/tenantschema => ../../libs/go/tenantschema

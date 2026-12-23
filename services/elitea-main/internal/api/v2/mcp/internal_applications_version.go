@@ -24,6 +24,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolenvelope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -730,12 +731,16 @@ func cloneInternalVersion(
 		}
 	}
 
+	schemaName, err := tenantschema.NameInt(int64(projectID))
+	if err != nil {
+		return internalVersionBackup{}, err
+	}
 	var toolMappingHasEntityID bool
 	if err := tx.QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM information_schema.columns
 			WHERE table_schema = $1 AND table_name = 'entity_tool_mapping' AND column_name = 'entity_id'
-		)`, fmt.Sprintf("p_%d", projectID)).Scan(&toolMappingHasEntityID); err != nil {
+		)`, schemaName).Scan(&toolMappingHasEntityID); err != nil {
 		return internalVersionBackup{}, err
 	}
 	toolCopy := fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping
@@ -753,8 +758,7 @@ func cloneInternalVersion(
 	}
 
 	var legacyApplicationTools bool
-	relation := fmt.Sprintf("p_%d.application_tools", projectID)
-	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, relation).Scan(&legacyApplicationTools); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schemaName+".application_tools").Scan(&legacyApplicationTools); err != nil {
 		return internalVersionBackup{}, err
 	}
 	if legacyApplicationTools {

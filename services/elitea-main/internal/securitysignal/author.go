@@ -29,6 +29,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // AuthorResolver resolves the source record of one provenance kind to the
@@ -109,7 +111,7 @@ func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, proj
 	if projectID <= 0 || query == "" {
 		return 0, false, nil
 	}
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(projectID)
 	var raw *string
 	err := tx.QueryRow(ctx, fmt.Sprintf(query, schema), arg).Scan(&raw)
 	switch {

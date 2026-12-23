@@ -1,17 +1,8 @@
 package repos
 
 import (
-	"github.com/jackc/pgx/v5"
-
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
-
-// invalidTenantSchema is the identifier substituted for a project id that is
-// not a plain decimal number. `!` cannot appear in a schema created by
-// create_tenant_schema (migrations/001_initial.sql), so any query built with
-// it fails closed with "relation does not exist" instead of touching data.
-// It is quoted by the same rule as every other identifier here.
-var invalidTenantSchema = pgx.Identifier{"p_!invalid"}.Sanitize()
 
 // schema returns the project's tenant schema as a QUOTED PostgreSQL
 // identifier, for example `"p_1"`, ready to interpolate with %s.
@@ -27,7 +18,7 @@ var invalidTenantSchema = pgx.Identifier{"p_!invalid"}.Sanitize()
 func schema(projectID string) string {
 	quoted, err := tenantschema.Quote(projectID)
 	if err != nil {
-		return invalidTenantSchema
+		return tenantschema.InvalidQuoted
 	}
 	return quoted
 }

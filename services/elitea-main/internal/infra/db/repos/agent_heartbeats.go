@@ -72,7 +72,7 @@ SELECT namespace.nspname
   JOIN pg_namespace AS namespace ON namespace.oid = table_entry.relnamespace
  WHERE table_entry.relname = 'agent_heartbeat_settings'
    AND table_entry.relkind = 'r'
-   AND namespace.nspname ~ '^p_[0-9]+$'
+   AND `+tenantschema.SQLIsSchema("namespace.nspname")+`
  ORDER BY namespace.nspname`)
 	if err != nil {
 		return nil, fmt.Errorf("agent heartbeat: list the projects: %w", err)
@@ -84,7 +84,7 @@ SELECT namespace.nspname
 		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		if id, err := strconv.ParseInt(strings.TrimPrefix(name, "p_"), 10, 64); err == nil && id > 0 {
+		if id, ok := tenantschema.ProjectID(name); ok {
 			projects = append(projects, id)
 		}
 	}

@@ -154,7 +154,7 @@ func projectSchema(raw string) (string, bool) {
 func publicSchema() string {
 	quoted, err := tenantschema.Quote(publicProjectID())
 	if err != nil {
-		return `"p_1"`
+		return tenantschema.InvalidQuoted
 	}
 	return quoted
 }

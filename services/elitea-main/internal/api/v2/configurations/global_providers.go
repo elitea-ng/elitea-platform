@@ -84,10 +84,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
-	"github.com/go-chi/chi/v5"
 )
 
 // GlobalProviderSection is the configuration section a provider credential
@@ -411,7 +413,7 @@ func (h *Handler) ListGlobalProviders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", h.publicProjectID)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
 
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(listGlobalProvidersSQL, schema))
 	if err != nil {
@@ -734,7 +736,7 @@ func (h *Handler) readStoredGlobalProvider(w http.ResponseWriter, r *http.Reques
 		return storedGlobalProvider{}, true
 	}
 	configID := chi.URLParam(r, "configID")
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", h.publicProjectID)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
 	var raw []byte
 	stored := storedGlobalProvider{found: true}
 	err := h.pool.QueryRow(r.Context(), fmt.Sprintf(
@@ -1110,7 +1112,7 @@ func (h *Handler) requireGlobalRowSection(
 // the fence's QUERY exists once: a second copy would be where a later edit
 // makes one surface's scoping disagree with another's.
 func (h *Handler) globalRowSection(ctx context.Context, configID string) (string, bool, error) {
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", h.publicProjectID)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
 
 	var section string
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(

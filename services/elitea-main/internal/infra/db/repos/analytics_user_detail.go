@@ -40,6 +40,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // actorOnLog is the person predicate for a statement that reads the request
@@ -269,7 +270,7 @@ func userAgents(ctx context.Context, q analyticsQuerier, id int64, params analyt
 	// Without the chat projection no execution maps to an agent, so the
 	// dimension is not recorded here; agentUsage would answer an empty list,
 	// which the Agents tab may show but this detail must not.
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(id, 10)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(id)
 	projection, err := checkRelations(ctx, q, schema+".chat_message_group", schema+".chat_participants")
 	if err != nil || !projection {
 		return analytics.AgentBreakdown{}, err

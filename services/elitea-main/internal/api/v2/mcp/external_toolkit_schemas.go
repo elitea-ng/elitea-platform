@@ -5,11 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 const externalSchemaDeadline = 60 * time.Second
@@ -33,10 +33,8 @@ func (p postgresToolSource) toolkitInstanceSchemas(ctx context.Context, schema s
 		return schemas, nil, false, err
 	}
 	// Schema comes from the authenticated route. Require its canonical spelling.
-	rawProject := strings.TrimSuffix(strings.TrimPrefix(schema, `"p_`), `"`)
-	expected, valid := projectSchema(rawProject)
-	projectID, err := strconv.ParseInt(rawProject, 10, 64)
-	if !valid || expected != schema || err != nil || actorID <= 0 || toolkitID <= 0 {
+	projectID, valid := tenantschema.ProjectID(schema)
+	if !valid || tenantschema.QuoteIntOrInvalid(projectID) != schema || actorID <= 0 || toolkitID <= 0 {
 		return nil, nil, true, errExternalCatalogIdentity
 	}
 	result, err := p.handler.toolkitDiscovery.AvailableTools(ctx, discovery.Request{ProjectID: projectID, ActorUserID: actorID, ToolkitID: toolkitID})

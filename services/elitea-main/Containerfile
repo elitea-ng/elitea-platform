@@ -88,6 +88,8 @@ COPY libs/go/secretstrength ./libs/go/secretstrength
 COPY libs/go/vaultkey ./libs/go/vaultkey
 # The guardrail outcome vocabulary, shared with the LLM gateway (issue 2487).
 COPY libs/go/guardrailoutcome ./libs/go/guardrailoutcome
+# The tenant schema names (issue 4463).
+COPY libs/go/tenantschema ./libs/go/tenantschema
 COPY services/elitea-main/go.mod services/elitea-main/go.sum ./services/elitea-main/
 WORKDIR /src/services/elitea-main
 # A TRANSIENT proxy.golang.org failure must not fail the build.

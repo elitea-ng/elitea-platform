@@ -36,12 +36,12 @@ package analytics
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // evaluationAttributionMigration is the ledger NAME of the migration that
@@ -61,7 +61,7 @@ const estimateEvaluationAgentRows = 100
 // predict_blocking case's call is signed. A project without the table reads the
 // log's id as it is.
 func evalAttribution(ctx context.Context, tx pgx.Tx, projectID int64) (expr, join string, err error) {
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(projectID)
 	present, err := relationsPresent(ctx, tx, schema+".eval_case_runs")
 	if err != nil || !present {
 		return "l.execution_id", "", err
@@ -212,7 +212,7 @@ FROM calls`
 func evaluationByAgent(ctx context.Context, tx pgx.Tx, block *estimateEvaluation,
 	pricesPresent, priced bool, projectID int64, from, to time.Time,
 ) error {
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(projectID)
 	runsPresent, err := relationsPresent(ctx, tx, schema+".eval_runs")
 	if err != nil {
 		return err

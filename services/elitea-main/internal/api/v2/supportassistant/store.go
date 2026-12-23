@@ -353,11 +353,7 @@ type Conversation struct {
 // (issue #543). A value that is not a project id gives a schema that cannot
 // exist, so the statement fails closed instead of reading another tenant.
 func tenantSchema(projectID int64) string {
-	quoted, err := tenantschema.QuoteInt(projectID)
-	if err != nil {
-		return `"p_!invalid"`
-	}
-	return quoted
+	return tenantschema.QuoteIntOrInvalid(projectID)
 }
 
 // listConversations returns the CALLER'S support conversations, newest first.

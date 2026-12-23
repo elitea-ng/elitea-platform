@@ -20,6 +20,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workeregress"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // ConnectorInUse is one connector configured in at least one project.
@@ -81,7 +82,7 @@ func (s *ConnectorRequests) Inventory(ctx context.Context) (ConnectorInventory, 
 func (s *ConnectorRequests) connectorsInUse(ctx context.Context) ([]ConnectorInUse, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT p.id FROM centry.project AS p
-WHERE to_regclass(format('%I.elitea_tools', 'p_' || p.id)) IS NOT NULL
+WHERE to_regclass(format('%I.elitea_tools', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
 ORDER BY p.id`)
 	if undefinedTable(err) {
 		return []ConnectorInUse{}, nil

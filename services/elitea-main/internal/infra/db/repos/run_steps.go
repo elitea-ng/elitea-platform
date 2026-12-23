@@ -146,7 +146,7 @@ func (s *RunSteps) EvidenceFields(ctx context.Context, projectID int64, toolkitI
 	}
 	project := strconv.FormatInt(projectID, 10)
 	var present bool
-	if err := s.pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "p_"+project+".elitea_tools").Scan(&present); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema(project)+".elitea_tools").Scan(&present); err != nil {
 		return nil, false, fmt.Errorf("run steps: toolkit lookup: %w", err)
 	}
 	if !present {

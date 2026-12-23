@@ -126,7 +126,7 @@ func (h *Handler) ResolveProjectSecretsHeaderValue(ctx context.Context, projectI
 	}
 	value, err := h.ResolveSecretValue(ctx, strconv.FormatInt(projectID, 10), SecretsHeaderValueName)
 	if err != nil {
-		return "", fmt.Errorf("resolve the p_%d secrets header value: %w", projectID, err)
+		return "", fmt.Errorf("resolve the secrets header value of project %d: %w", projectID, err)
 	}
 	return value, nil
 }

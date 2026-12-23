@@ -41,6 +41,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // TenantMigrator applies the embedded tenant history to one project's schema.
@@ -543,12 +544,9 @@ func (s *provisionState) projectIDString() string {
 }
 
 // tenantSchema is the tenant schema name for the project being provisioned.
-// The `p_<id>` convention is fixed across this repository — see
-// migrate.Runner.ApplyTenant and tenant.BindProject, which derive it the same
-// way. The id is an int64 from a SERIAL column, so it cannot carry an
-// identifier-breaking character; the DDL path still quotes it.
-func (s *provisionState) tenantSchema() string {
-	return "p_" + strconv.FormatInt(s.projectID, 10)
+// The DDL path still quotes it.
+func (s *provisionState) tenantSchema() (string, error) {
+	return tenantschema.NameInt(s.projectID)
 }
 
 // safeStepMessage is what the caller is told about a failed step.
@@ -607,10 +605,11 @@ WHERE target_kind = 'tenant' AND target_id = $1`,
 // dropTenantSchema removes the project's tenant ledger rows, then its schema
 // and everything in it, as one owner operation.
 func (p *Provisioner) dropTenantSchema(ctx context.Context, projectID int64) error {
-	schema := "p_" + strconv.FormatInt(projectID, 10)
-	// pgx cannot parameterise an identifier, so the name is quoted rather than
-	// interpolated. It is derived from an int64 id, never from caller input.
-	statement := "DROP SCHEMA IF EXISTS " + pgx.Identifier{schema}.Sanitize() + " CASCADE"
+	schema, err := tenantschema.QuoteInt(projectID)
+	if err != nil {
+		return fmt.Errorf("drop tenant schema: %w", err)
+	}
+	statement := "DROP SCHEMA IF EXISTS " + schema + " CASCADE"
 	return p.ownerDDL(ctx, projectID, OperationTenantSchemaDrop, func(pool *pgxpool.Pool) error {
 		// Ledger first: if the DROP succeeds and this fails, the ledger would
 		// claim a corpus is applied to a schema that no longer exists.

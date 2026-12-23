@@ -15,6 +15,8 @@ COPY libs/go/natsconn ./libs/go/natsconn
 COPY libs/go/routines ./libs/go/routines
 # The shared error registry and fault convention (FU-299).
 COPY libs/go/faults ./libs/go/faults
+# The tenant schema names (issue 4463).
+COPY libs/go/tenantschema ./libs/go/tenantschema
 COPY services/elitea-scheduler/go.mod services/elitea-scheduler/go.sum ./services/elitea-scheduler/
 WORKDIR /src/services/elitea-scheduler
 # A TRANSIENT proxy.golang.org failure must not fail the build.

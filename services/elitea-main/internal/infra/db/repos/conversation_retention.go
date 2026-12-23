@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	retentionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conversationretention"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -139,16 +140,16 @@ func (r *ConversationsRepo) ConversationHeld(ctx context.Context, projectID, con
 }
 
 // RetentionTenantProjects lists the projects whose tenant schema carries the
-// chat tables, in id order. The `^p_[0-9]+$` match is the tenant naming every
+// chat tables, in id order. The name match is the one every
 // other catalogue scan uses.
 func (r *ConversationsRepo) RetentionTenantProjects(ctx context.Context) ([]int64, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT substring(namespace.nspname FROM 3)::bigint AS project_id
+		SELECT `+tenantschema.SQLProjectID("namespace.nspname")+` AS project_id
 		  FROM pg_class AS relation
 		  JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
 		 WHERE relation.relname = 'chat_conversations'
 		   AND relation.relkind = 'r'
-		   AND namespace.nspname ~ '^p_[0-9]+$'
+		   AND `+tenantschema.SQLIsSchema("namespace.nspname")+`
 		 ORDER BY 1`)
 	if err != nil {
 		return nil, fmt.Errorf("conversation retention: list tenants: %w", err)

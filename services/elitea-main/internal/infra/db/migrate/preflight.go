@@ -16,6 +16,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // Queryer is the read side of a pool or a transaction.
@@ -42,7 +44,7 @@ SELECT
     EXISTS (
         SELECT 1
         FROM pg_catalog.pg_namespace
-        WHERE nspname = 'p_' || project.id::text
+        WHERE nspname = `+tenantschema.SQLName("project.id")+`
     ) AS schema_exists
 FROM centry.project AS project
 WHERE project.create_success = TRUE

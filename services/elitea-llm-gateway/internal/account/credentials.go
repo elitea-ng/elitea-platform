@@ -8,6 +8,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/workloadidentity"
 )
@@ -241,8 +242,8 @@ func (d credentialData) credentialKeyRef() string {
 	return storedValue(d.APIToken)
 }
 
-// credentialsSQL reads the ai_credentials rows for one project scope. %q is the
-// schema name and %s is the scope predicate: empty for the caller's own project
+// credentialsSQL reads the ai_credentials rows for one project scope. The first
+// %s is the quoted schema name, the second is the scope predicate: empty for the caller's own project
 // (a project sees all of its own credentials) and sharedPredicate for the public
 // project (a caller may see ONLY the rows the platform published). `shared` is
 // selected so the result can be re-verified in Go. `type` is selected because
@@ -250,7 +251,7 @@ func (d credentialData) credentialKeyRef() string {
 // AI DIAL routes (dial_protocol.go).
 const credentialsSQL = `
 		SELECT COALESCE(uuid::text, id::text), COALESCE(elitea_title, ''), data, shared, type
-		FROM %q.configuration
+		FROM %s.configuration
 		WHERE section = 'ai_credentials' AND type = ANY($1) AND status_ok = true%s
 		ORDER BY id`
 
@@ -346,7 +347,11 @@ func (a *EliteaAccount) loadCredentialScope(
 	if sharedOnly {
 		predicate = sharedPredicate
 	}
-	q := fmt.Sprintf(credentialsSQL, fmt.Sprintf("p_%s", scopeProjectID), predicate)
+	schema, err := tenantschema.Quote(scopeProjectID)
+	if err != nil {
+		return nil, fmt.Errorf("query configuration for project %s: %w", scopeProjectID, err)
+	}
+	q := fmt.Sprintf(credentialsSQL, schema, predicate)
 
 	rows, err := a.db.Query(ctx, q, types)
 	if err != nil {

@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // AuthorizeRuntimeContext reuses the private content repository's verified
@@ -106,7 +108,7 @@ WHERE j.execution_id = $1 AND j.generation = $2`,
 	if toolkitID <= 0 {
 		return RuntimeContextAuthorization{}, ErrContentUnauthorized
 	}
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(authorization.ResourceProjectID, 10)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(authorization.ResourceProjectID)
 	var artifact bool
 	err = r.store.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM `+schema+`.elitea_tools WHERE id = $1 AND type = 'artifact')`,

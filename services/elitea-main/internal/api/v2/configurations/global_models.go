@@ -72,9 +72,8 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
-
-	"github.com/jackc/pgx/v5"
 )
 
 // globalModelSections are the (type → section) pairs the gateway dispatches.
@@ -220,7 +219,7 @@ func (h *Handler) ListGlobalModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", h.publicProjectID)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
 
 	// The credential names are read FIRST, so every row can be reported with
 	// whether its link resolves. Reading them per row would be one query per
@@ -579,7 +578,7 @@ func (h *Handler) admitGlobalModelCredential(
 		return false
 	}
 
-	schema := pgx.Identifier{fmt.Sprintf("p_%d", h.publicProjectID)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
 	credentials, err := h.globalCredentialTitles(r.Context(), schema)
 	if err != nil {
 		// NOT permissive. Admitting the link because the check could not run

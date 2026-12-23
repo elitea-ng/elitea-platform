@@ -61,6 +61,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // Permissions the routes are gated on in internal/api/router.go, transcribed
@@ -546,7 +548,7 @@ func tenantSchema(r *http.Request) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize(), true
+	return tenantschema.QuoteIntOrInvalid(projectID), true
 }
 
 // argList accumulates bound parameters and hands out their `$n` placeholders,

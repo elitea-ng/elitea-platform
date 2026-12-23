@@ -18,13 +18,15 @@ import (
 	"sync"
 	"time"
 
-	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/singleflight"
+
+	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 )
 
 // HTTP action credentials (decision D3): a rule's configuration_id names an
@@ -121,7 +123,7 @@ func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID, act
 	}
 	// The schema name is built from Main's own integer project id, never from
 	// request input; identifiers cannot be parameters.
-	table := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10), "configuration"}.Sanitize()
+	table := tenantschema.QuoteIntOrInvalid(projectID) + ".configuration"
 	statement := `SELECT id,uuid::text,type,data::text,shared,author_id,COALESCE(updated_at,created_at)::text FROM ` + table + ` WHERE id=$1 AND project_id=$2`
 	if lock {
 		statement += " FOR SHARE"
