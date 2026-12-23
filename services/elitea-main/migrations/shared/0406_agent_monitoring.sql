@@ -52,7 +52,11 @@ CREATE INDEX IF NOT EXISTS monitoring_consents_project_idx
 CREATE OR REPLACE FUNCTION elitea_lifecycle.monitoring_consents_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    RAISE EXCEPTION 'elitea_lifecycle.monitoring_consents is append-only';
+    IF TG_OP = 'DELETE'
+       AND current_setting('elitea.monitoring_consent_delete', true) = 'project:' || OLD.tenant_project_id::text THEN
+        RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'elitea_lifecycle.monitoring_consents is append-only (rows go only with their project)';
 END
 $$;
 

@@ -43,10 +43,15 @@ type fakeStore struct {
 	removed  []int64
 	consents []string
 	notes    []string
+	sinces   []time.Time
+	viewers  []int64
 	err      error
 }
 
-func (f *fakeStore) ListWatched(context.Context, int64) ([]agentmonitoring.Watched, error) {
+func (f *fakeStore) ListWatchedFor(_ context.Context, _, viewer int64) ([]agentmonitoring.Watched, error) {
+	f.mu.Lock()
+	f.viewers = append(f.viewers, viewer)
+	f.mu.Unlock()
 	return []agentmonitoring.Watched{{ApplicationID: 5, Name: "Capitals", Mode: "live", UpdatedAt: time.Now()}}, nil
 }
 func (f *fakeStore) RecentRuns(context.Context, int64, []int64, int) (map[int64][]agentmonitoring.RunSummary, error) {
@@ -62,17 +67,18 @@ func (f *fakeStore) SaveAgent(_ context.Context, _, applicationID int64, mode st
 	f.saved = append(f.saved, applicationID)
 	return agentmonitoring.Watched{ApplicationID: applicationID, Name: "a", Mode: mode}, true, nil
 }
-func (f *fakeStore) RemoveAgent(_ context.Context, _, applicationID int64) (bool, error) {
+func (f *fakeStore) RemoveAgent(_ context.Context, _, applicationID, _ int64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.removed = append(f.removed, applicationID)
 	return true, nil
 }
-func (f *fakeStore) AppendConsent(_ context.Context, _ int64, state string, _ int64, note string) (agentmonitoring.ConsentRecord, bool, error) {
+func (f *fakeStore) AppendConsent(_ context.Context, _ int64, state string, _ int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.consents = append(f.consents, state)
 	f.notes = append(f.notes, note)
+	f.sinces = append(f.sinces, since)
 	return agentmonitoring.ConsentRecord{ID: 1, State: state}, true, nil
 }
 
@@ -267,5 +273,33 @@ func TestAHandlerWithoutAStoreAnswers503(t *testing.T) {
 	})
 	if rec := call(router, http.MethodGet, "/projects/1/agent_monitoring", "admin", auth.AuthenticationSourceSession, ""); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d", rec.Code)
+	}
+}
+
+// A grant is asked "since when does a grant count": the time the platform switch
+// was last turned on. Without it the store cannot tell a grant that still counts
+// from one the switch cycle made void, and the project could not renew it.
+func TestGrantCarriesTheTimeThePlatformSwitchWasLastTurnedOn(t *testing.T) {
+	store := &fakeStore{}
+	gate := enabledGate()
+	turnedOn := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	gate.platform.EnabledSince = turnedOn
+	router := serve(t, store, gate)
+	rec := call(router, http.MethodPut, "/projects/1/agent_monitoring/consent", "admin", auth.AuthenticationSourceSession, `{"granted":true}`)
+	if rec.Code != http.StatusOK || len(store.sinces) != 1 || !store.sinces[0].Equal(turnedOn) {
+		t.Fatalf("grant: %d %s since = %v, want %v", rec.Code, rec.Body, store.sinces, turnedOn)
+	}
+}
+
+// The list is read for the person who asks (an agent in a folder that denies
+// them access is left out by the store), so the handler must name that person.
+func TestOverviewAndRemoveNameTheCallerToTheStore(t *testing.T) {
+	store := &fakeStore{}
+	router := serve(t, store, enabledGate())
+	if rec := call(router, http.MethodGet, "/projects/1/agent_monitoring", "editor", auth.AuthenticationSourceSession, ""); rec.Code != http.StatusOK {
+		t.Fatalf("overview: %d %s", rec.Code, rec.Body)
+	}
+	if len(store.viewers) != 1 || store.viewers[0] != 7 {
+		t.Fatalf("the list was read for %v, want the caller 7", store.viewers)
 	}
 }

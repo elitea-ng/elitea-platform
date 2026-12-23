@@ -153,6 +153,8 @@ var ownedRowTables = map[string]string{
 	"elitea_runtime.db_action_rules":        `SELECT count(*) FROM elitea_runtime.db_action_rules WHERE project_id = $1`,
 	"elitea_runtime.db_action_rule_audit":   `SELECT count(*) FROM elitea_runtime.db_action_rule_audit WHERE project_id = $1`,
 	"elitea_runtime.approval_ledger":        `SELECT count(*) FROM elitea_runtime.approval_ledger WHERE project_id = $1`,
+	"elitea_lifecycle.monitoring_consents":  `SELECT count(*) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1`,
+	"elitea_lifecycle.monitored_agents":     `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1`,
 	"elitea_runtime.audit_export_dead_letters": `SELECT count(*) FROM elitea_runtime.audit_export_dead_letters WHERE project_id = $1
 	    OR (event #>> '{tenant,project_id}') = ($1::bigint)::text`,
 }
@@ -188,6 +190,12 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		// decision transaction, issue 2484).
 		`INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
 		 VALUES ($1::bigint, 'exec-al-' || ($1::bigint)::text, 'i-1', 'root', 'decision', 'approved', 'user', 1, gen_random_uuid())`,
+		// The consent to score agents from chat history and the watch list
+		// (shared 0406, issue 4129): the consent table is append-only, and a
+		// project delete must still remove its rows, so that a project created
+		// later with the same id does not start with a grant.
+		`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ($1, 'granted', 1)`,
+		`INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode) VALUES ($1, 5, 'live')`,
 		// Two export dead letters of the project (shared 0310): the insert
 		// names no project, as a replica of the previous release writes
 		// it, so the trigger derives it from the envelope.

@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -91,7 +93,14 @@ const (
 // transaction. A request for the state the project is already in changes
 // nothing and returns the newest row with changed false. The rows of a project
 // are written one at a time under a lock.
-func (m *MonitoringWatch) AppendConsent(ctx context.Context, tenantProjectID int64, state string, decidedBy int64, note string) (agentmonitoring.ConsentRecord, bool, error) {
+//
+// since is when the platform switch was last turned on. A grant that is the
+// newest row but was written at or before since no longer counts (A1.2: turning
+// the switch off and on again revives nothing), so it is NOT "the state the
+// project is already in": asking to grant again writes a new row, the one that
+// counts. Without that the project administrator would be shown a granted
+// consent that reads nothing and could not renew it.
+func (m *MonitoringWatch) AppendConsent(ctx context.Context, tenantProjectID int64, state string, decidedBy int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error) {
 	if tenantProjectID <= 0 || decidedBy <= 0 || (state != "granted" && state != "revoked") {
 		return agentmonitoring.ConsentRecord{}, false, errors.New("monitoring watch: the consent names no project, user or state")
 	}
@@ -107,7 +116,7 @@ func (m *MonitoringWatch) AppendConsent(ctx context.Context, tenantProjectID int
 	if err != nil {
 		return agentmonitoring.ConsentRecord{}, false, err
 	}
-	if found && current.State == state {
+	if found && current.State == state && (state != "granted" || current.DecidedAt.After(since)) {
 		return current, false, nil
 	}
 	if !found && state == "revoked" {
@@ -151,7 +160,9 @@ RETURNING id, state, decided_by, decided_at`, tenantProjectID, state, decidedBy,
 // counted in the same transaction that adds the row, under a project lock, so
 // two adds at the same time cannot both take the last place. limit is the
 // effective cap (the platform value, at most 25). It answers ErrAgentNotFound
-// for an application that is not an application of this project's schema.
+// for an application that is not an application of this project's schema, and
+// for one the person saving may not see (a folder that denies them access): the
+// answer does not tell the two apart, and the name is never returned.
 func (m *MonitoringWatch) SaveAgent(ctx context.Context, tenantProjectID, applicationID int64, mode string, by int64, limit int) (agentmonitoring.Watched, bool, error) {
 	if !agentmonitoring.ValidMode(mode) || applicationID <= 0 || by <= 0 || limit < 1 {
 		return agentmonitoring.Watched{}, false, errors.New("monitoring watch: the request names no agent, mode, user or limit")
@@ -159,6 +170,16 @@ func (m *MonitoringWatch) SaveAgent(ctx context.Context, tenantProjectID, applic
 	schema, err := tenantschema.QuoteInt(tenantProjectID)
 	if err != nil {
 		return agentmonitoring.Watched{}, false, err
+	}
+	// Read on the pool BEFORE the transaction takes its connection: inside it,
+	// every concurrent add would hold one connection and wait for a second, and
+	// the pool would starve.
+	hidden, err := m.hiddenFrom(ctx, schema, by, applicationID)
+	if err != nil {
+		return agentmonitoring.Watched{}, false, err
+	}
+	if hidden {
+		return agentmonitoring.Watched{}, false, agentmonitoring.ErrAgentNotFound
 	}
 	tx, err := m.pool.Begin(ctx)
 	if err != nil {
@@ -175,6 +196,7 @@ func (m *MonitoringWatch) SaveAgent(ctx context.Context, tenantProjectID, applic
 		}
 		return agentmonitoring.Watched{}, false, err
 	}
+
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_lifecycle.monitored_agents
 WHERE tenant_project_id = $1 AND application_id = $2)`, tenantProjectID, applicationID).Scan(&exists); err != nil {
@@ -215,7 +237,20 @@ RETURNING mode, added_at, updated_at, not_evaluated_reason`,
 }
 
 // RemoveAgent takes an agent off the watch list. It reports whether a row went.
-func (m *MonitoringWatch) RemoveAgent(ctx context.Context, tenantProjectID, applicationID int64) (bool, error) {
+// An agent the person may not see (a folder that denies them access) is not
+// theirs to take off: the answer is the one for an agent that is not watched.
+func (m *MonitoringWatch) RemoveAgent(ctx context.Context, tenantProjectID, applicationID, by int64) (bool, error) {
+	schema, err := tenantschema.QuoteInt(tenantProjectID)
+	if err != nil {
+		return false, err
+	}
+	hidden, err := m.hiddenFrom(ctx, schema, by, applicationID)
+	if err != nil {
+		return false, err
+	}
+	if hidden {
+		return false, nil
+	}
 	tag, err := m.pool.Exec(ctx, `DELETE FROM elitea_lifecycle.monitored_agents
 WHERE tenant_project_id = $1 AND application_id = $2`, tenantProjectID, applicationID)
 	if err != nil {
@@ -241,18 +276,66 @@ WHERE tenant_project_id = $1 AND application_id = $2`, tenantProjectID, applicat
 
 // ListWatched returns the watch list of a project, agents that still exist
 // only, by name. Only this project's rows are read: the key carries the project
-// and the names come from the project's own schema.
+// and the names come from the project's own schema. It is the server's view,
+// for the run starter: it shows every agent. A request lists with
+// ListWatchedFor.
 func (m *MonitoringWatch) ListWatched(ctx context.Context, tenantProjectID int64) ([]agentmonitoring.Watched, error) {
+	return m.listWatched(ctx, tenantProjectID, 0)
+}
+
+// ListWatchedFor is ListWatched for a person: an agent whose folder denies that
+// person access is left out, with its name and score (ADR-0040 A1.10: the row
+// shows an agent only to a person who may read it). viewer must be a user id.
+func (m *MonitoringWatch) ListWatchedFor(ctx context.Context, tenantProjectID, viewer int64) ([]agentmonitoring.Watched, error) {
+	if viewer <= 0 {
+		return nil, errors.New("monitoring watch: the list for a person names no person")
+	}
+	return m.listWatched(ctx, tenantProjectID, viewer)
+}
+
+// hiddenFrom reports whether the person may not see the application: a folder
+// that holds it denies them access. False for an application that does not
+// exist, and for a project with no folder access projection.
+func (m *MonitoringWatch) hiddenFrom(ctx context.Context, schema string, viewer, applicationID int64) (bool, error) {
+	access, err := foldervisibility.ResolveFor(ctx, m.pool, schema, viewer)
+	if err != nil {
+		return false, fmt.Errorf("monitoring watch: folder access: %w", err)
+	}
+	if !access.FolderRestrictions {
+		return false, nil
+	}
+	var hidden bool
+	err = m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT NOT (%s) FROM %s.applications AS a WHERE a.id = $1`,
+		foldervisibility.ExclusionSQL(schema, "a.id", "$2", "$3"), schema),
+		applicationID, []string{"agent", "pipeline"}, viewer).Scan(&hidden)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return hidden, err
+}
+
+func (m *MonitoringWatch) listWatched(ctx context.Context, tenantProjectID, viewer int64) ([]agentmonitoring.Watched, error) {
 	schema, err := tenantschema.QuoteInt(tenantProjectID)
 	if err != nil {
 		return nil, err
+	}
+	visible, args := "", []any{tenantProjectID}
+	if viewer > 0 {
+		access, err := foldervisibility.ResolveFor(ctx, m.pool, schema, viewer)
+		if err != nil {
+			return nil, fmt.Errorf("monitoring watch: folder access: %w", err)
+		}
+		if access.FolderRestrictions {
+			visible = " AND " + foldervisibility.ExclusionSQL(schema, "a.id", "$2", "$3")
+			args = append(args, []string{"agent", "pipeline"}, viewer)
+		}
 	}
 	rows, err := m.pool.Query(ctx, fmt.Sprintf(`
 SELECT w.application_id, a.name, w.mode, w.added_at, w.updated_at, w.not_evaluated_reason
 FROM elitea_lifecycle.monitored_agents AS w
 JOIN %s.applications AS a ON a.id = w.application_id
-WHERE w.tenant_project_id = $1
-ORDER BY lower(a.name), w.application_id`, schema), tenantProjectID)
+WHERE w.tenant_project_id = $1%s
+ORDER BY lower(a.name), w.application_id`, schema, visible), args...)
 	if err != nil {
 		if undefinedTable(err) {
 			return nil, nil
