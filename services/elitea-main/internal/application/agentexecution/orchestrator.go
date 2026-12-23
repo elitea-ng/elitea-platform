@@ -496,7 +496,7 @@ func FilterAndRankCapabilities(entries []CapabilityEntry, req SearchCapabilities
 	if limit <= 0 || limit > MaxSearchCapabilitiesLimit {
 		limit = MaxSearchCapabilitiesLimit
 	}
-	out := make([]CapabilityEntry, 0, min(len(matches), limit))
+	out := []CapabilityEntry{}
 	for i := 0; i < len(matches) && i < limit; i++ {
 		out = append(out, matches[i].entry)
 	}

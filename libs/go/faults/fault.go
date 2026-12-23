@@ -74,8 +74,7 @@ func (e *Error) Stack() string { return e.stack }
 // message, with the code, action, ids, support_ref and cause added by the
 // logx handler.
 func Log(ctx context.Context, logger *slog.Logger, level slog.Level, err *Error) {
-	args := make([]any, 0, 8+len(err.attrs))
-	args = append(args, "err", err, "code", err.code.String(), "action", err.code.Action())
+	args := []any{"err", err, "code", err.code.String(), "action", err.code.Action()}
 	if err.stack != "" {
 		args = append(args, "stack", err.stack)
 	}

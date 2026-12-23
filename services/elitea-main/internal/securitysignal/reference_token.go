@@ -23,6 +23,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -191,8 +192,7 @@ func (c ReferenceCodec) Verify(token string, now time.Time) (EvidenceReference, 
 // referenceSignedBytes is what a reference signature covers: the domain
 // and the exact payload bytes.
 func referenceSignedBytes(payload []byte) []byte {
-	out := make([]byte, 0, len(ReferenceSigningDomain)+len(payload))
-	return append(append(out, ReferenceSigningDomain...), payload...)
+	return slices.Concat([]byte(ReferenceSigningDomain), payload)
 }
 
 func splitReference(token string) (payload, sig []byte, ok bool) {

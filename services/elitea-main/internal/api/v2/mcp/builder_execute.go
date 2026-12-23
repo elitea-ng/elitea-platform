@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -1826,10 +1827,8 @@ func validateBuilderCreateFields(entityType string, fields map[string]any) strin
 }
 
 func mergeAllowedFields(entityType string, before, changes map[string]any) (map[string]any, string) {
-	after := make(map[string]any, len(before)+len(changes))
-	for k, v := range before {
-		after[k] = v
-	}
+	after := make(map[string]any, len(before))
+	maps.Copy(after, before)
 	for k, v := range changes {
 		var allowed bool
 		switch entityType {

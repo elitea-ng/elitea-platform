@@ -748,10 +748,9 @@ func decodeAllowlist(raw []byte) ([]string, error) {
 // mergeAllowlist appends the hosts a list lacks, keeping its order.
 func mergeAllowlist(current, hosts []string) ([]string, bool) {
 	present := map[string]bool{}
-	merged := make([]string, 0, len(current)+len(hosts))
+	merged := append([]string{}, current...)
 	for _, entry := range current {
 		present[entry] = true
-		merged = append(merged, entry)
 	}
 	changed := false
 	for _, host := range hosts {

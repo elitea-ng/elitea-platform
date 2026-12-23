@@ -266,7 +266,7 @@ func appendParticipantKeys(data json.RawMessage, participantID int64, addressedT
 		return nil, false
 	}
 	body := bytes.TrimSpace(trimmed[1 : len(trimmed)-1])
-	out := make([]byte, 0, len(trimmed)+48+len(addressed))
+	out := make([]byte, 0, len(trimmed))
 	out = append(out, '{')
 	out = append(out, body...)
 	if len(body) > 0 {

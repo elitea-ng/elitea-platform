@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // toolkitDigestDomain separates the toolkit digest from every other sha256
@@ -29,10 +30,5 @@ func ToolkitDigest(toolkitType string, settings map[string]any) ([32]byte, error
 	if err != nil {
 		return [32]byte{}, fmt.Errorf("%w: %v", ErrInvalidToolkitDefinition, err)
 	}
-	material := make([]byte, 0, len(toolkitDigestDomain)+len(toolkitType)+1+len(canonical))
-	material = append(material, toolkitDigestDomain...)
-	material = append(material, toolkitType...)
-	material = append(material, 0)
-	material = append(material, canonical...)
-	return sha256.Sum256(material), nil
+	return sha256.Sum256(slices.Concat([]byte(toolkitDigestDomain+toolkitType+"\x00"), canonical)), nil
 }

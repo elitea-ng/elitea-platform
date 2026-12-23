@@ -121,7 +121,7 @@ func computeBuilderFingerprint(entityType, op string, entityID, versionID *int64
 
 // computeFieldDiff computes sorted field-level changes between flat before and after state maps.
 func computeFieldDiff(before, after map[string]any) []map[string]any {
-	keysMap := make(map[string]struct{}, len(before)+len(after))
+	keysMap := make(map[string]struct{}, len(before))
 	for k := range before {
 		keysMap[k] = struct{}{}
 	}

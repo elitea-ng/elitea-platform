@@ -44,6 +44,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -538,10 +539,7 @@ func (s *SyslogSink) compact() {
 // RFC 5425 section 4.3): the decimal length in octets, a space, the
 // message.
 func octetFrame(msg []byte) []byte {
-	out := make([]byte, 0, len(msg)+8)
-	out = strconv.AppendInt(out, int64(len(msg)), 10)
-	out = append(out, ' ')
-	return append(out, msg...)
+	return slices.Concat([]byte(strconv.Itoa(len(msg))+" "), msg)
 }
 
 // loadCAFile reads a PEM CA bundle.

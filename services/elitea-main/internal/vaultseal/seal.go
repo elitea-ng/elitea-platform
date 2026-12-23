@@ -40,6 +40,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 )
@@ -148,11 +149,8 @@ func sealUnder(kid string, aead cipher.AEAD, plaintext, aad []byte) []byte {
 		// while the active kid is legacy.
 		return aead.Seal(nil, nil, plaintext, aad)
 	}
-	out := make([]byte, 0, headerFixed+len(kid)+aead.NonceSize()+len(plaintext)+aead.Overhead())
-	out = append(out, Magic...)
-	out = append(out, byte(len(kid)))
-	out = append(out, kid...)
-	return aead.Seal(out, nil, plaintext, aad)
+	header := slices.Concat(Magic, []byte{byte(len(kid))}, []byte(kid))
+	return aead.Seal(header, nil, plaintext, aad)
 }
 
 // Open opens an envelope sealed with aad. An envelope without a kid opens

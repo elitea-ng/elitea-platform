@@ -105,6 +105,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"sort"
@@ -633,10 +634,8 @@ func (h *Handler) storeSectionValues(
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if beforeWrite != nil {
-		extended := make(map[string]any, len(values)+1)
-		for key, value := range values {
-			extended[key] = value
-		}
+		extended := make(map[string]any, len(values))
+		maps.Copy(extended, values)
 		if err := beforeWrite(ctx, tx, extended); err != nil {
 			return err
 		}

@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -331,10 +332,8 @@ func SettleModel(ctx context.Context, envelope *Envelope, catalogue ModelAvailab
 	if err != nil {
 		return "", err
 	}
-	merged := make(map[string]json.RawMessage, len(config)+len(tool))
-	for key, value := range config {
-		merged[key] = value
-	}
+	merged := make(map[string]json.RawMessage, len(config))
+	maps.Copy(merged, config)
 	for _, key := range engineModelKeys {
 		if String(tool, key) != "" {
 			merged[key] = tool[key]

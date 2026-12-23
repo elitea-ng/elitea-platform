@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -1200,10 +1201,8 @@ func withPinnedTools(decision connectorapproval.Decision, settings map[string]an
 	if !decision.Gated || decision.Kind != connectorapproval.TargetCustomMCP || settings == nil {
 		return settings
 	}
-	rebuilt := make(map[string]any, len(settings)+1)
-	for key, value := range settings {
-		rebuilt[key] = value
-	}
+	rebuilt := make(map[string]any, len(settings))
+	maps.Copy(rebuilt, settings)
 	rebuilt[connectorapproval.PinnedToolsSetting] = connectorapproval.PinsSetting(decision.Pins)
 	return rebuilt
 }
