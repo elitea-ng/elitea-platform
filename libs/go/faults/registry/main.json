@@ -202,6 +202,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "run.abandoned",
+      "sentence": "The run stopped reporting and the platform ended it, so its answer may be incomplete.",
+      "action": "Send the message again. An operator finds the run by its support reference; a worker log line agent_delivery.terminal_abandoned with the same reference shows why the worker gave up.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "output.runtime_failure_recorded",
       "sentence": "A Worker reported a terminal runtime failure for an execution, and Main recorded it.",
       "action": "Read runtime_code and search Worker logs by support_ref to inspect the execution failure.",
