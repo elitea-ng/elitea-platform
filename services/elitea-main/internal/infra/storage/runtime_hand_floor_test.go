@@ -176,9 +176,11 @@ func TestHandFloorTellsTheModelThatTheFloorReturns(t *testing.T) {
 	if result := hand(22); sink.writes[1].Return || result.Message != turntaking.HandBackMessage {
 		t.Fatalf("result=%+v write=%+v", result, sink.writes[1])
 	}
-	// The calling agent has no turn left: the floor does not return.
+	// The calling agent has no turn left: the floor could not return, so
+	// nothing is handed and no guard stops the exchange.
 	sink.view.Exchange = turntaking.Exchange{First: 21, Turns: []turntaking.Turn{{From: 22, To: 21}}}
-	if result := hand(23); sink.writes[2].Return || result.Message == turntaking.ReturnsMessage {
+	if result := hand(23); len(sink.writes[2].Queue) != 0 || sink.writes[2].Return || sink.writes[2].Stop != "" ||
+		len(result.HandedTo) != 0 || result.Stopped != "" || result.Message != turntaking.NoReturnMessage {
 		t.Fatalf("result=%+v write=%+v", result, sink.writes[2])
 	}
 }

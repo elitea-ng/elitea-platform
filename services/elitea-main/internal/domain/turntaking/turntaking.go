@@ -35,9 +35,10 @@
 // have answered: one more turn of its own, with their answers as input, in
 // which it finishes the request it was given (issue 3931). The return is
 // queued with the hand-off, so the message still owes it while the peers
-// answer. It is a turn of the agent (MaxTurnsPerAgent) and no hand-off. An
-// agent with no turn left hands the floor for good. A desktop exchange has
-// no returns.
+// answer. It is a turn of the agent (MaxTurnsPerAgent) and no hand-off. A
+// hand-off by an agent with no turn left is refused (NoReturnMessage): the
+// exchange would end with an agent the person did not ask, and the goal
+// check would continue that agent. A desktop exchange has no returns.
 package turntaking
 
 import (
@@ -548,6 +549,12 @@ const ReturnPreamble = ReturnNote + " Their messages are below. " +
 const ReturnsMessage = "Handed the floor. They answer after your turn, in order. Then the floor returns to you " +
 	"with their answers, and you give the final answer. End this turn now with one short sentence: " +
 	"do not answer for them, and do not say that you cannot get their answer."
+
+// NoReturnMessage is what the model reads when its hand-off was refused
+// because it has no turn left in which the floor could return to it.
+var NoReturnMessage = fmt.Sprintf("The hand-off was not made: you already have your %d turns for this message, "+
+	"so you cannot get another answer back. Do not hand the floor again. Use the answers you have, "+
+	"and give your complete final answer now. If something is missing, say what.", MaxTurnsPerAgent)
 
 // HandBackMessage is what the model reads when it handed the floor to an
 // agent that gets it back anyway.

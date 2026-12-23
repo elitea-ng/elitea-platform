@@ -135,7 +135,8 @@ func TestHandWithTheFloorsReturn(t *testing.T) {
 	if !FloorReturns(asked, 2, []int64{3, 1}) || !FloorReturns(asked, 1, []int64{3}) {
 		t.Fatal("an agent that asked a peer gets no return")
 	}
-	// Agent 1 took its return: it can still hand on, but has no turn left.
+	// Agent 1 took its return: no guard refuses its hand-off, but the floor
+	// cannot return, so the cloud refuses it (storage.DecideHandFloor).
 	taken := Exchange{First: 1, Turns: asked.Turns}
 	decision, err = Hand(taken, 1, []int64{3}, agents)
 	if err != nil || !slices.Equal(decision.Handed, []int64{3}) || FloorReturns(taken, 1, decision.Handed) {

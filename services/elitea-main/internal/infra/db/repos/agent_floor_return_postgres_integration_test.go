@@ -523,6 +523,48 @@ func TestPostgresGoalContinuationGoesToTheAgentThatAsked(t *testing.T) {
 	c.wantChainEnd(unattended.EndCompleted)
 }
 
+// An agent that took both its turns cannot hand the floor again: the peer
+// would answer with nobody to return to, and the goal check would continue
+// the peer, which the person did not ask. The hand-off is refused, and every
+// continuation goes to the agent the person asked.
+func TestPostgresFloorIsNotHandedWithNoTurnToGetItBack(t *testing.T) {
+	for _, chainFirst := range []bool{true, false} {
+		t.Run(fmt.Sprintf("chainFirst=%v", chainFirst), func(t *testing.T) {
+			c := newFloorChat(t, true)
+			c.chainFirst = chainFirst
+			var seen []agentexecutionapp.FloorTurn
+			script := askingScript(scriptedReply{text: "Mars."}, &seen)
+			continued := 0
+			c.reply = func(agent string, request agentexecutionapp.CurrentApplicationStartRequest) scriptedReply {
+				again := scriptedReply{handTo: "Scout Third", handSay: "Name another one.", text: "I ask again."}
+				switch {
+				case agent == "Scribe" && request.FloorTurn != nil && request.FloorTurn.Returned:
+					return again
+				case agent == "Scribe" && request.UnattendedContinuation != nil:
+					if continued++; continued == 1 {
+						return again
+					}
+					return scriptedReply{text: "Final: Mars."}
+				}
+				return script(agent, request)
+			}
+			c.goalMet = func() bool { return strings.HasPrefix(c.answers["Scribe"], "Final") }
+			c.ask()
+			c.wantLog(
+				"person->Scribe", "Scribe: I've asked Scout.",
+				"Scribe->Scout", "Scout: Mars.",
+				"person->Scribe", "Scribe: I ask again.",
+				"person->Scribe", "Scribe: I ask again.",
+				"person->Scribe", "Scribe: Final: Mars.",
+			)
+			if !slices.Equal(c.checks, []string{"Scribe", "Scribe", "Scribe"}) {
+				t.Fatalf("checks = %v", c.checks)
+			}
+			c.wantChainEnd(unattended.EndCompleted)
+		})
+	}
+}
+
 // The turn in which the floor returned writes no question: the real insert
 // takes a second answer of the same agent to the person's own question, shown
 // to the person and not as side talk.
