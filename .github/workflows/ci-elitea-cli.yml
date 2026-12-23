@@ -8,8 +8,7 @@ name: CI — elitea command line
 # (typecheck, the tests with real processes, a build and the package contents),
 # the release consistency check (scripts/ci/check-pi-elitea-release.mjs, run for
 # this directory) and an install of the packed tarball into an empty directory.
-# publish-elitea-cli.yml runs the same steps again; it publishes nothing until the
-# package name and the registry are decided.
+# publish-elitea-cli.yml runs the same steps again before it publishes.
 on:
   # Called by ci.yml, which owns the PR tiers and the path filter
   # (scripts/ci/tier-paths.json); no `pull_request` arm of its own.

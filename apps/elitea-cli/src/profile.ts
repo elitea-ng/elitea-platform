@@ -30,6 +30,6 @@ configureClient({
   version: CLIENT_VERSION,
   productName: "elitea",
   signInCommand: "elitea login",
-  updateHint: "npm update -g elitea-cli",
+  updateHint: `npm install -g @elitea-ng/cli@${CLIENT_VERSION.includes("-") ? "beta" : "latest"}`,
   conversationLabel: "CLI ask",
 });

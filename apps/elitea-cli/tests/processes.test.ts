@@ -113,7 +113,8 @@ test("--version and --help need no deployment and no session", async () => {
   await inWorld({}, async (w) => {
     const version = cli(w, "--version");
     assert.equal((await version.done).code, 0);
-    assert.match(version.out, /^elitea \d+\.\d+\.\d+\n$/);
+    const pkg = JSON.parse(await readFile(join(import.meta.dirname, "..", "package.json"), "utf8")) as { version: string };
+    assert.equal(version.out, `elitea ${pkg.version}\n`);
     const help = cli(w, "--help");
     assert.equal((await help.done).code, 0);
     assert.match(help.out, /Exit codes:/);

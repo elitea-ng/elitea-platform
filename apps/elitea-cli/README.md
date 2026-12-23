@@ -1,5 +1,9 @@
 # elitea (command line)
 
+```bash
+npm install -g @elitea-ng/cli@beta
+```
+
 The `elitea` command signs you in to an Elitea deployment from a terminal, keeps
 the sign-in fresh, and prints access tokens for tools that take a key from a
 helper command (Claude Code's `apiKeyHelper`, Codex's `auth` command).
@@ -46,9 +50,12 @@ tarball into an empty directory and runs it.
 
 ## Release
 
-`package.json` says `"private": true` and the name is a placeholder: the npm name,
-scope and registry are not decided, so nothing can be published by mistake.
-`.github/workflows/publish-elitea-cli.yml` verifies and dry-runs a release by hand
-and publishes nothing while the package is private. A change to this package or to
-the shared core raises the version and adds a `CHANGELOG.md` entry
-(`scripts/ci/check-pi-elitea-release.mjs apps/elitea-cli`).
+The npm package is `@elitea-ng/cli`; the command stays `elitea` and the native
+client id stays `elitea-cli`. A version with a pre-release part (`0.2.0-beta.1`)
+goes out under the npm tag `beta`, any other version under `latest`.
+`.github/workflows/publish-elitea-cli.yml` verifies a release and, when started by
+hand from `main` with `publish: true`, publishes it with provenance through npm's
+trusted publisher. npm lets a trusted publisher be set only on a package that
+exists, so an owner of the npm organization publishes the first version by hand.
+A change to this package or to the shared core raises the version and adds a
+`CHANGELOG.md` entry (`scripts/ci/check-pi-elitea-release.mjs apps/elitea-cli`).
