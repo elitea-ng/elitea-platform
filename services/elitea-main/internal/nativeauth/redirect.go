@@ -302,6 +302,13 @@ func MatchingRedirect(registered []string, presented string, allowLocalhost bool
 	return "", false
 }
 
+// ValidRedirectURI reports whether presented is a return address this client
+// may use: one of its registered URIs, as RedirectMatches compares them.
+func (c Client) ValidRedirectURI(presented string) bool {
+	_, ok := MatchingRedirect(c.RedirectURIs, presented, c.AllowLocalhostRedirect)
+	return ok
+}
+
 // FormActionSource is the CSP `form-action` source that admits a redirect to
 // this URI: `scheme:` for a private-use URI, its origin for an https URI, both loopback addresses on any port
 // for a loopback URI, `localhost` on any port for a localhost URI. The consent POST answers with a 302 to the app, and

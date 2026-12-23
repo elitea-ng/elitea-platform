@@ -389,15 +389,17 @@ func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// its sign-in form. The parameter is APPENDED, not merged through
 	// url.Values: re-encoding would reorder the query, and a signed redirect
 	// is verified over the exact SAMLRequest, RelayState and SigAlg bytes.
+	// Only the query changes: the host is the identity provider's.
 	// An identity provider that does not know the parameter ignores it.
-	if hint := loginHint(r.URL.Query().Get("login_hint")); hint != "" {
-		separator := "&"
-		if !strings.Contains(authURL, "?") {
-			separator = "?"
-		}
-		authURL += separator + "login_hint=" + url.QueryEscape(hint)
+	signInURL, err := url.Parse(authURL)
+	if err != nil {
+		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err))
+		return
 	}
-	http.Redirect(w, r, authURL, http.StatusFound)
+	if hint := loginHint(r.URL.Query().Get("login_hint")); hint != "" {
+		signInURL.RawQuery += "&login_hint=" + url.QueryEscape(hint)
+	}
+	http.Redirect(w, r, signInURL.String(), http.StatusFound)
 }
 
 // ACS answers `POST /auth/saml/acs`.

@@ -69,7 +69,7 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) {
 		h.errorPage(w, r, http.StatusBadRequest, "The sign-in request names no return address for the app.")
 		return
 	}
-	if _, ok := domain.MatchingRedirect(client.RedirectURIs, redirectURI, client.AllowLocalhostRedirect); !ok {
+	if !client.ValidRedirectURI(redirectURI) {
 		h.refuseRedirect(w, r, client, redirectURI)
 		return
 	}
@@ -89,8 +89,9 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	returnAddress := redirectURI // registered: checked above
 	redirectError := func(code, description string) {
-		http.Redirect(w, r, h.redirectWith(redirectURI, url.Values{
+		http.Redirect(w, r, h.redirectWith(returnAddress, url.Values{
 			"error": {code}, "error_description": {description}, "state": {state},
 		}), http.StatusFound)
 	}
