@@ -119,3 +119,34 @@ func TestDecideHandTexts(t *testing.T) {
 		t.Fatalf("already stopped = %+v", out)
 	}
 }
+
+// The floor's return is a turn of the agent it returns to and no hand-off,
+// and handing the floor to that agent queues no turn (issue 3931).
+func TestHandWithTheFloorsReturn(t *testing.T) {
+	agents := []int64{1, 2, 3}
+	asked := Exchange{First: 1, Turns: []Turn{{From: 1, To: 2}, {From: 1, To: 1}}, Owed: []int64{1}}
+	decision, err := Hand(asked, 2, []int64{1}, agents)
+	if err != nil || decision.Stopped != "" || !slices.Equal(decision.Handed, []int64{1}) {
+		t.Fatalf("handing the floor back = %+v, %v", decision, err)
+	}
+	if FloorReturns(asked, 2, []int64{1}) {
+		t.Fatal("handing the floor back asked for a return")
+	}
+	if !FloorReturns(asked, 2, []int64{3, 1}) || !FloorReturns(asked, 1, []int64{3}) {
+		t.Fatal("an agent that asked a peer gets no return")
+	}
+	// Agent 1 took its return: it can still hand on, but has no turn left.
+	taken := Exchange{First: 1, Turns: asked.Turns}
+	decision, err = Hand(taken, 1, []int64{3}, agents)
+	if err != nil || !slices.Equal(decision.Handed, []int64{3}) || FloorReturns(taken, 1, decision.Handed) {
+		t.Fatalf("after the return = %+v, %v", decision, err)
+	}
+	if decision, _ = Hand(taken, 2, []int64{1}, agents); decision.Stopped != StopAgentTurns {
+		t.Fatalf("a third turn = %+v", decision)
+	}
+	// Two hand-offs and four returns are two hops, not six.
+	pair := Exchange{First: 9, Turns: []Turn{{From: 1, To: 2}, {From: 1, To: 1}, {From: 2, To: 2}, {From: 3, To: 3}, {From: 2, To: 1}, {From: 9, To: 9}}}
+	if decision, _ = Hand(pair, 1, []int64{3}, agents); decision.Stopped != "" {
+		t.Fatalf("returns counted as hops: %+v", decision)
+	}
+}

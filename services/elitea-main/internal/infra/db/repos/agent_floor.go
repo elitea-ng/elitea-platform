@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -248,10 +249,26 @@ type floorExchangeRow struct {
 	newest        bool
 }
 
+// resumedRuns adds to runExchangeMatch's runs, for a run that resumes an
+// answer (a person decided a card, or a parked fan-out woke), the runs that
+// wrote the same answer before it: the resumed run continues their turn. A
+// regeneration replaces an answer and an idle compaction writes none: neither
+// is part of its exchange.
+const resumedRuns = `
+    UNION
+    SELECT earlier.execution_id
+    FROM elitea_runtime.agent_execution_jobs AS self
+    JOIN elitea_runtime.agent_execution_jobs AS earlier
+      ON earlier.client_message_id = self.client_message_id AND earlier.client_stream_id = self.client_stream_id
+    WHERE self.execution_id = $4 AND self.sio_event = 'chat_continue_predict'
+      AND NOT EXISTS (SELECT 1 FROM elitea_runtime.execution_jobs AS job
+                      WHERE job.execution_id = self.execution_id AND job.idle_compaction)`
+
 // runExchangeMatch selects the exchanges ($1 project, $2 conversation) a
 // run ($3 participant, $4 execution) is a turn of: the exchange of its
 // question (its first turn), or one with a turn of its execution or of any
-// run of its unattended chain. The caller adds the order, limit and lock.
+// run of its unattended chain. The caller adds more runs ("" or
+// resumedRuns), the columns, the order, limit and lock.
 const runExchangeMatch = `
 WITH runs AS (
     SELECT $4::text AS execution_id
@@ -259,7 +276,7 @@ WITH runs AS (
     SELECT sibling.execution_id
     FROM elitea_runtime.run_chain_links AS self
     JOIN elitea_runtime.run_chain_links AS sibling ON sibling.root_execution_id = self.root_execution_id
-    WHERE self.execution_id = $4
+    WHERE self.execution_id = $4%s
 ), facts AS (
     SELECT binding.execution_id, binding.client_execution_generation AS question, binding.participant_id
     FROM runs
@@ -280,10 +297,10 @@ WHERE e.project_id = $1 AND e.conversation_uuid = $2::uuid
 // the newest when several match. A run of an unattended chain is a turn of
 // the exchange of any run of its chain: a step-limit or output-limit
 // continuation of a turn continues that turn.
-func lockRunExchange(ctx context.Context, tx pgx.Tx, run floorRun, executionID string) (floorExchangeRow, bool, error) {
+func lockRunExchange(ctx context.Context, tx pgx.Tx, run floorRun, executionID, moreRuns string) (floorExchangeRow, bool, error) {
 	var row floorExchangeRow
 	var stopped *string
-	err := tx.QueryRow(ctx, fmt.Sprintf(runExchangeMatch, `e.question_id::text, e.owner_user_id, e.trigger_origin, e.first_participant_id, e.stopped,
+	err := tx.QueryRow(ctx, fmt.Sprintf(runExchangeMatch, moreRuns, `e.question_id::text, e.owner_user_id, e.trigger_origin, e.first_participant_id, e.stopped,
        NOT EXISTS (SELECT 1 FROM elitea_runtime.agent_floor_exchanges AS newer
                    WHERE newer.project_id = e.project_id AND newer.conversation_uuid = e.conversation_uuid
                      AND newer.created_at > e.created_at)`)+`
@@ -319,7 +336,7 @@ func runHasExchange(ctx context.Context, queryer rowQueryer, executionID string)
 		return floorRun{}, false, err
 	}
 	var exists bool
-	err = queryer.QueryRow(ctx, `SELECT EXISTS (`+fmt.Sprintf(runExchangeMatch, `1`)+`)`,
+	err = queryer.QueryRow(ctx, `SELECT EXISTS (`+fmt.Sprintf(runExchangeMatch, resumedRuns, `1`)+`)`,
 		run.projectID, run.conversationUUID, run.participantID, executionID).Scan(&exists)
 	if err != nil {
 		if undefinedColumnOrTable(err) {
@@ -348,7 +365,7 @@ func (r *AgentFloorRepository) FloorSettle(ctx context.Context, executionID stri
 	found := false
 	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		view, found = agentexecutionapp.FloorSettleView{}, false
-		exchange, ok, err := lockRunExchange(ctx, tx, run, executionID)
+		exchange, ok, err := lockRunExchange(ctx, tx, run, executionID, resumedRuns)
 		if err != nil || !ok {
 			return err
 		}
@@ -357,6 +374,7 @@ func (r *AgentFloorRepository) FloorSettle(ctx context.Context, executionID stri
 			ProjectID: run.projectID, ConversationUUID: run.conversationUUID, QuestionID: exchange.questionID,
 		}
 		view.OwnerUserID, view.TriggerOrigin = exchange.ownerUserID, exchange.triggerOrigin
+		view.ParticipantID = run.participantID
 		if _, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.agent_floor_turns SET state = 'DONE', updated_at = clock_timestamp()
 WHERE execution_id = $1 AND state = 'STARTED'`, executionID); err != nil {
@@ -383,7 +401,7 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.agent_floor_turns
 		if !exchange.newest || exchange.stopped != "" {
 			return nil
 		}
-		next, ok, err := readNextFloorTurn(ctx, tx, view.Exchange)
+		next, ok, err := readNextFloorTurn(ctx, tx, view.Exchange, exchange.first)
 		if err != nil || !ok {
 			return err
 		}
@@ -397,7 +415,7 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.agent_floor_turns
 }
 
 func readNextFloorTurn(
-	ctx context.Context, tx pgx.Tx, key agentexecutionapp.FloorExchangeKey,
+	ctx context.Context, tx pgx.Tx, key agentexecutionapp.FloorExchangeKey, first int64,
 ) (agentexecutionapp.QueuedFloorTurn, bool, error) {
 	var next agentexecutionapp.QueuedFloorTurn
 	var from *int32
@@ -422,7 +440,20 @@ ORDER BY position LIMIT 1`, key.ProjectID, key.ConversationUUID, key.QuestionID)
 	if message != nil {
 		next.Message = *message
 	}
+	if next.FromParticipantID == next.ToParticipantID {
+		if err := readFloorReturn(ctx, tx, key, first, &next); err != nil {
+			return agentexecutionapp.QueuedFloorTurn{}, false, err
+		}
+		return next, true, nil
+	}
 	if next.FromParticipantID > 0 {
+		if err := tx.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.agent_floor_turns
+               WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uuid AND state = 'QUEUED'
+                 AND from_participant_id = $4 AND to_participant_id = $4)`,
+			key.ProjectID, key.ConversationUUID, key.QuestionID, next.FromParticipantID).Scan(&next.FloorReturns); err != nil {
+			return agentexecutionapp.QueuedFloorTurn{}, false, fmt.Errorf("agent floor: read the floor's return: %w", err)
+		}
 		name, err := readFloorAgentName(ctx, tx, key.ProjectID, key.ConversationUUID, next.FromParticipantID)
 		if err != nil {
 			return agentexecutionapp.QueuedFloorTurn{}, false, err
@@ -430,6 +461,109 @@ ORDER BY position LIMIT 1`, key.ProjectID, key.ConversationUUID, key.QuestionID)
 		next.FromName = name
 	}
 	return next, true, nil
+}
+
+// maxFloorAnswerBytes bounds one peer's answer in the input of the turn the
+// floor returns with. The whole answer is in the conversation.
+const maxFloorAnswerBytes = 16 * 1024
+
+// floorAnswerCut ends an answer that was cut.
+const floorAnswerCut = "\n[cut here: the whole answer is in the conversation above]"
+
+// readFloorReturn completes a return: the answers of the agents next's agent
+// handed the floor to, and whom it answers now. The person asked it when it
+// is the exchange's first or an addressed agent; otherwise a peer did, and
+// its return is side talk with the last peer that answered it.
+func readFloorReturn(
+	ctx context.Context, tx pgx.Tx, key agentexecutionapp.FloorExchangeKey, first int64, next *agentexecutionapp.QueuedFloorTurn,
+) error {
+	schema, err := tenantSchema(strconv.FormatInt(key.ProjectID, 10))
+	if err != nil {
+		return err
+	}
+	handedBack := next.Message
+	next.Returned, next.Message = true, ""
+	askedByPerson := next.ToParticipantID == first
+	if !askedByPerson {
+		if err := tx.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.agent_floor_turns
+               WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uuid
+                 AND to_participant_id = $4 AND cause = 'human_message')`,
+			key.ProjectID, key.ConversationUUID, key.QuestionID, next.ToParticipantID).Scan(&askedByPerson); err != nil {
+			return fmt.Errorf("agent floor: read who asked: %w", err)
+		}
+	}
+	// A peer's newest answer is its final one: its own return and a
+	// continuation of its turn (a later run of the chain) write a later one.
+	rows, err := tx.Query(ctx, fmt.Sprintf(`
+WITH peers AS (
+    SELECT to_participant_id AS id, max(position) AS position
+    FROM elitea_runtime.agent_floor_turns
+    WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uuid
+      AND from_participant_id = $4 AND to_participant_id <> $4 AND state = 'DONE'
+    GROUP BY to_participant_id
+), turns AS (
+    SELECT peers.id, turn.execution_id
+    FROM peers
+    JOIN elitea_runtime.agent_floor_turns AS turn ON turn.to_participant_id = peers.id
+    WHERE turn.project_id = $1 AND turn.conversation_uuid = $2::uuid AND turn.question_id = $3::uuid
+      AND turn.state = 'DONE'
+), runs AS (
+    SELECT id, execution_id FROM turns
+    UNION
+    SELECT turns.id, sibling.execution_id
+    FROM turns
+    JOIN elitea_runtime.run_chain_links AS self ON self.execution_id = turns.execution_id
+    JOIN elitea_runtime.run_chain_links AS sibling ON sibling.root_execution_id = self.root_execution_id
+), answers AS (
+    SELECT DISTINCT ON (runs.id) runs.id, said.content
+    FROM runs
+    JOIN elitea_runtime.agent_execution_jobs AS binding
+      ON binding.execution_id = runs.execution_id AND binding.participant_id = runs.id
+    JOIN %[1]s.chat_message_group AS answer ON answer.uuid = CASE
+        WHEN binding.client_message_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN binding.client_message_id::uuid END
+    JOIN LATERAL (
+        SELECT string_agg(text.content, E'\n' ORDER BY item.order_index) AS content
+        FROM %[1]s.chat_message_items AS item
+        JOIN %[1]s.chat_messages_text AS text ON text.id = item.id
+        WHERE item.message_group_id = answer.id
+    ) AS said ON said.content <> ''
+    ORDER BY runs.id, answer.id DESC
+)
+SELECT peers.id, COALESCE(answers.content, '')
+FROM peers LEFT JOIN answers ON answers.id = peers.id
+ORDER BY peers.position`, schema),
+		key.ProjectID, key.ConversationUUID, key.QuestionID, next.ToParticipantID)
+	if err != nil {
+		return fmt.Errorf("agent floor: read the peers' answers: %w", err)
+	}
+	type answer struct {
+		ID   int64
+		Text string
+	}
+	answers, err := pgx.CollectRows(rows, pgx.RowToStructByPos[answer])
+	if err != nil {
+		return fmt.Errorf("agent floor: read the peers' answers: %w", err)
+	}
+	next.FromParticipantID = 0
+	for _, peer := range answers {
+		name, err := readFloorAgentName(ctx, tx, key.ProjectID, key.ConversationUUID, peer.ID)
+		if err != nil {
+			return err
+		}
+		if len(peer.Text) > maxFloorAnswerBytes {
+			peer.Text = cutUTF8(peer.Text, maxFloorAnswerBytes) + floorAnswerCut
+		}
+		next.Answers = append(next.Answers, agentexecutionapp.FloorPeerAnswer{Name: name, Text: peer.Text})
+		next.FromParticipantID, next.FromName = peer.ID, name
+	}
+	if handedBack != turntaking.ReturnNote {
+		next.Answers = append(next.Answers, agentexecutionapp.FloorPeerAnswer{Name: "hand-off", Text: handedBack})
+	}
+	if askedByPerson || next.FromParticipantID == 0 {
+		next.Cause, next.FromParticipantID, next.FromName = turntaking.CauseHumanMessage, 0, ""
+	}
+	return nil
 }
 
 // readFloorAgentName is the name readConversationFloor gives one agent of
@@ -472,20 +606,46 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uui
 	return nil
 }
 
+// PauseFloorTurns skips the exchange's QUEUED turns while participantID, the
+// agent of the settled run, waits for a person, except the floor's returns
+// to the agents that wait for it.
+func (r *AgentFloorRepository) PauseFloorTurns(ctx context.Context, key agentexecutionapp.FloorExchangeKey, participantID int64) error {
+	if _, err := r.pool.Exec(ctx, `
+UPDATE elitea_runtime.agent_floor_turns
+SET state = 'SKIPPED', skip_code = $4, updated_at = clock_timestamp()
+WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uuid AND state = 'QUEUED'
+  AND (from_participant_id IS DISTINCT FROM to_participant_id OR to_participant_id = $5)`,
+		key.ProjectID, key.ConversationUUID, key.QuestionID, agentexecutionapp.FloorSkipPaused, participantID); err != nil {
+		return fmt.Errorf("agent floor: skip the queued turns of a paused exchange: %w", err)
+	}
+	return nil
+}
+
 // PendingFloorTurns reports whether the conversation still owes a floor
 // turn other than the settling run's own: a QUEUED turn, or a STARTED turn
 // of another execution. The unattended chain hook does not end a chain as
 // completed while it does. The after-settle hooks run concurrently, so the
 // floor hook may already have moved the next turn QUEUED -> STARTED when
 // this runs; counting STARTED turns makes the answer the same either way.
+// A return that waits for a paused agent can stay QUEUED for long, so a
+// return counts only for a chain that ran a turn of its exchange.
 func (r *AgentFloorRepository) PendingFloorTurns(
 	ctx context.Context, projectID int64, conversationUUID, settlingExecutionID string,
 ) (bool, error) {
 	var pending bool
 	err := r.pool.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM elitea_runtime.agent_floor_turns
-               WHERE project_id = $1 AND conversation_uuid = $2::uuid
-                 AND (state = 'QUEUED' OR (state = 'STARTED' AND execution_id <> $3)))`,
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.agent_floor_turns AS owed
+               WHERE owed.project_id = $1 AND owed.conversation_uuid = $2::uuid
+                 AND (owed.state = 'QUEUED' OR (owed.state = 'STARTED' AND owed.execution_id <> $3))
+                 AND (owed.from_participant_id IS DISTINCT FROM owed.to_participant_id OR EXISTS (
+                     SELECT 1
+                     FROM elitea_runtime.run_chain_links AS self
+                     JOIN elitea_runtime.run_chain_links AS sibling ON sibling.root_execution_id = self.root_execution_id
+                     LEFT JOIN elitea_runtime.agent_execution_jobs AS binding ON binding.execution_id = sibling.execution_id
+                     LEFT JOIN elitea_runtime.agent_floor_turns AS ran ON ran.execution_id = sibling.execution_id
+                     WHERE self.execution_id = $3
+                       AND (ran.question_id = owed.question_id
+                            OR binding.client_execution_generation = owed.question_id::text))))`,
 		projectID, conversationUUID, settlingExecutionID).Scan(&pending)
 	if err != nil {
 		if undefinedColumnOrTable(err) {
@@ -549,7 +709,7 @@ func (r *AgentFloorRepository) HandFloorInExchange(
 		if !ok || source.projectID != run.ProjectID || source.participantID != run.ParticipantID {
 			return storage.ErrContentRejected
 		}
-		exchange, ok, err := lockRunExchange(ctx, tx, source, run.ExecutionID)
+		exchange, ok, err := lockRunExchange(ctx, tx, source, run.ExecutionID, "")
 		if err != nil {
 			return err
 		}
@@ -564,7 +724,7 @@ func (r *AgentFloorRepository) HandFloorInExchange(
 			Exchange: turntaking.Exchange{First: exchange.first}, Agents: floor.Agents, Stopped: exchange.stopped,
 		}
 		rows, err := tx.Query(ctx, `
-SELECT COALESCE(from_participant_id, 0), to_participant_id, position
+SELECT COALESCE(from_participant_id, 0), to_participant_id, state = 'QUEUED'
 FROM elitea_runtime.agent_floor_turns
 WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uuid AND state <> 'SKIPPED'
 ORDER BY position`, run.ProjectID, run.ConversationUUID, exchange.questionID)
@@ -573,12 +733,15 @@ ORDER BY position`, run.ProjectID, run.ConversationUUID, exchange.questionID)
 		}
 		for rows.Next() {
 			var from, to int64
-			var at int
-			if err := rows.Scan(&from, &to, &at); err != nil {
+			var queued bool
+			if err := rows.Scan(&from, &to, &queued); err != nil {
 				rows.Close()
 				return fmt.Errorf("agent floor: scan a turn: %w", err)
 			}
 			view.Exchange.Turns = append(view.Exchange.Turns, turntaking.Turn{From: from, To: to})
+			if queued && from == to {
+				view.Exchange.Owed = append(view.Exchange.Owed, to)
+			}
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -599,7 +762,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uui
 		if write.Stop != "" {
 			return stopFloorExchange(ctx, tx, run, exchange.questionID, write)
 		}
-		for _, to := range write.Queue {
+		queue := func(from, to int64, message string) error {
 			position++
 			if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.agent_floor_turns (
@@ -608,12 +771,70 @@ INSERT INTO elitea_runtime.agent_floor_turns (
 VALUES ($1, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7, 'agent_mention', $8, 'QUEUED')`,
 				run.ProjectID, run.ConversationUUID, exchange.questionID, position,
 				agentexecutionapp.FloorTurnQuestionID(exchange.questionID, position),
-				run.ParticipantID, to, write.Message); err != nil {
+				from, to, message); err != nil {
 				return fmt.Errorf("agent floor: queue a handed agent: %w", err)
+			}
+			return nil
+		}
+		for _, to := range write.Queue {
+			if slices.Contains(view.Exchange.Owed, to) {
+				if err := addToFloorReturn(ctx, tx, run, exchange.questionID, to, floor.Agents, write.Message); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := queue(run.ParticipantID, to, write.Message); err != nil {
+				return err
+			}
+		}
+		if !write.Return {
+			return nil
+		}
+		// The returns run after the agents just asked, the calling agent's
+		// first: the floor goes back the way it came.
+		if !slices.Contains(view.Exchange.Owed, run.ParticipantID) {
+			if err := queue(run.ParticipantID, run.ParticipantID, turntaking.ReturnNote); err != nil {
+				return err
+			}
+		}
+		for _, to := range view.Exchange.Owed {
+			position++
+			if _, err := tx.Exec(ctx, `
+UPDATE elitea_runtime.agent_floor_turns SET position = $4, updated_at = clock_timestamp()
+WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uuid AND state = 'QUEUED'
+  AND from_participant_id = $5 AND to_participant_id = $5`,
+				run.ProjectID, run.ConversationUUID, exchange.questionID, position, to); err != nil {
+				return fmt.Errorf("agent floor: move a return behind the handed agents: %w", err)
 			}
 		}
 		return nil
 	})
+}
+
+// addToFloorReturn keeps what the calling agent said when it handed the
+// floor back to an agent the floor returns to anyway: that agent reads it
+// with the answers. A text that does not fit is dropped; the reply of the
+// calling agent is among the answers.
+func addToFloorReturn(
+	ctx context.Context, tx pgx.Tx, run storage.HandFloorRun, questionID string, to int64,
+	agents []agentexecutionapp.FloorAgent, message string,
+) error {
+	for _, agent := range agents {
+		if agent.ParticipantID == run.ParticipantID && agent.Name != "" {
+			message = agent.Name + ": " + message
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+UPDATE elitea_runtime.agent_floor_turns
+SET message = CASE WHEN message = $5 THEN $6 ELSE message || E'\n\n' || $6 END, updated_at = clock_timestamp()
+WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uuid AND state = 'QUEUED'
+  AND from_participant_id = $4 AND to_participant_id = $4
+  AND octet_length(CASE WHEN message = $5 THEN $6 ELSE message || E'\n\n' || $6 END) <= $7`,
+		run.ProjectID, run.ConversationUUID, questionID, to, turntaking.ReturnNote,
+		cutUTF8(message, turntaking.MaxHandMessageBytes-len("...")), turntaking.MaxHandMessageBytes); err != nil {
+		return fmt.Errorf("agent floor: add to the floor's return: %w", err)
+	}
+	return nil
 }
 
 func stopFloorExchange(ctx context.Context, tx pgx.Tx, run storage.HandFloorRun, questionID string, write storage.FloorHandWrite) error {

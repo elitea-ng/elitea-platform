@@ -153,3 +153,32 @@ func TestHandFloorRefusesARunWithoutAnExchangeOrAnotherConversation(t *testing.T
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// The write asks for the floor's return, and the model reads that it gets
+// the floor back (issue 3931).
+func TestHandFloorTellsTheModelThatTheFloorReturns(t *testing.T) {
+	sink := handFloorSink()
+	hand := func(to ...int64) RuntimeHandFloorResult {
+		t.Helper()
+		result, err := handFloorService(t, sink).Hand(context.Background(), handFloorClaim,
+			RuntimeHandFloorRequest{ParticipantIDs: to, Message: "go"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	if result := hand(22); !sink.writes[0].Return || result.Message != turntaking.ReturnsMessage {
+		t.Fatalf("result=%+v write=%+v", result, sink.writes[0])
+	}
+	// Bo waits for the floor: handing it back asks for nothing.
+	sink.view.Exchange = turntaking.Exchange{First: 22, Owed: []int64{22},
+		Turns: []turntaking.Turn{{From: 22, To: 21}, {From: 22, To: 22}}}
+	if result := hand(22); sink.writes[1].Return || result.Message != turntaking.HandBackMessage {
+		t.Fatalf("result=%+v write=%+v", result, sink.writes[1])
+	}
+	// The calling agent has no turn left: the floor does not return.
+	sink.view.Exchange = turntaking.Exchange{First: 21, Turns: []turntaking.Turn{{From: 22, To: 21}}}
+	if result := hand(23); sink.writes[2].Return || result.Message == turntaking.ReturnsMessage {
+		t.Fatalf("result=%+v write=%+v", result, sink.writes[2])
+	}
+}

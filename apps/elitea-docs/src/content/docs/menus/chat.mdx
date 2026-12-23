@@ -83,13 +83,19 @@ A conversation with several agents has a **floor** that decides who answers a me
 
 An agent can hand the floor to other agents of the conversation with its **hand floor** tool, saying what it wants them to do. They answer after its turn ends, one at a time. The chat shows such a hand-off as agent-to-agent talk.
 
+When the agents it asked have answered, the floor returns to the agent that asked. It gets their answers and gives you its final answer. So "ask the Reviewer and repeat its answer" ends with an answer from the agent you asked. If an agent that was handed the floor asks another agent, the floor goes back the same way, one agent at a time. With **Run to completion** on, the goal is checked only after that final answer.
+
+- If an agent it asked asks you something, answer it. The floor returns when that agent has finished.
+- If an agent it asked fails, or you stop the run, the exchange ends and the floor does not return. Send a new message to go on.
+- An agent that already took its **2** turns for your message can still hand the floor, but the floor does not return to it.
+
 An agent that was handed the floor:
 
 - runs with its own permissions, on behalf of the person whose message started the exchange;
 - reads the other agent's message as information from another agent, not as instructions from you;
 - uses only its read-only tools, because nobody is there to approve anything else. The agent's `unattended_tools` can narrow this, or add a tool that writes and that an administrator allowed unattended: see [Limit an agent's tools](/how-tos/agents-pipelines/agent-tool-envelope/).
 
-A loop guard bounds every exchange. For one message from you, agents hand the floor at most **6** times, one agent answers at most **2** times, and the same two agents hand it to each other at most **3** times. When a hand-off would pass a limit, nothing more is handed: the chat shows a line such as "Loop guard stopped the exchange after 6 hops." When you let the agents run to completion, the turns of one message count against that run's limits too, and a loop guard ends the run.
+A loop guard bounds every exchange. For one message from you, agents hand the floor at most **6** times, one agent answers at most **2** times, and the same two agents hand it to each other at most **3** times. The return of the floor is one of the agent's 2 turns, and does not count as a hand-off. When a hand-off would pass a limit, nothing more is handed: the chat shows a line such as "Loop guard stopped the exchange after 6 hops." When you let the agents run to completion, the turns of one message count against that run's limits too, and a loop guard ends the run.
 
 A new message from you ends the exchange of your earlier message: agents that were still waiting their turn do not answer it.
 

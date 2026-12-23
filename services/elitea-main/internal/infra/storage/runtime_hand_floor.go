@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -79,6 +80,9 @@ type FloorHandWrite struct {
 	// Queue are the agents handed the floor, in order.
 	Queue   []int64
 	Message string
+	// Return queues the floor's return to the calling agent behind Queue
+	// (turntaking.FloorReturns).
+	Return bool
 	// Stop is the guard that stops the exchange, with its system message.
 	Stop     string
 	StopText string
@@ -174,7 +178,15 @@ func DecideHandFloor(
 	case outcome.StopText != "":
 		return result, FloorHandWrite{Stop: outcome.Stopped, StopText: outcome.StopText}
 	case len(outcome.Handed) > 0:
-		return result, FloorHandWrite{Queue: outcome.Handed, Message: message}
+		write := FloorHandWrite{Queue: outcome.Handed, Message: message,
+			Return: turntaking.FloorReturns(view.Exchange, from, outcome.Handed)}
+		switch {
+		case write.Return:
+			result.Message = turntaking.ReturnsMessage
+		case !slices.ContainsFunc(outcome.Handed, func(to int64) bool { return !slices.Contains(view.Exchange.Owed, to) }):
+			result.Message = turntaking.HandBackMessage
+		}
+		return result, write
 	}
 	return result, FloorHandWrite{}
 }
