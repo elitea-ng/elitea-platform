@@ -39,12 +39,13 @@ describe('ListPageTemplate', () => {
     expect(screen.getByRole('tabpanel', { name: 'App Catalog' })).toHaveTextContent('Cards');
   });
 
-  it.each([undefined, false, 7] as const)('gives the panel no wrong name when the selected tab is %j', (selectedIndex) => {
+  it.each([undefined, false, 7] as const)('draws no tab panel when the selected tab is %j', (selectedIndex) => {
     renderWithTheme(
       <ListPageTemplate toolbar={{ tabs: { items: TABS, ...(selectedIndex === undefined ? {} : { selectedIndex }) } }}>
         <p>Cards</p>
       </ListPageTemplate>,
     );
-    expect(screen.getByRole('tabpanel')).not.toHaveAttribute('aria-label');
+    expect(screen.getByText('Cards')).toBeInTheDocument();
+    expect(screen.queryByRole('tabpanel')).toBeNull();
   });
 });
