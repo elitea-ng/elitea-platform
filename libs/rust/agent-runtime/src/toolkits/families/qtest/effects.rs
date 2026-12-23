@@ -461,7 +461,7 @@ impl Qtest {
         };
         let id = versions
             .iter()
-            .find(|version| named(*version) == reference)
+            .find(|version| named(version) == reference)
             .and_then(|version| version.get("version_id"))
             .and_then(|id| id.as_i64().or_else(|| id.as_str()?.parse().ok()));
         if let Some(id) = id {

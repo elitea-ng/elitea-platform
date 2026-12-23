@@ -2559,16 +2559,19 @@ async fn a_calls_repo_name_reaches_the_listing_and_file_reads() {
             .as_slice(),
         &["list:100:EliteaAI/other".to_owned()]
     );
+    assert_two_file_reads_of(&client, "EliteaAI/other");
+    // A name that is not owner/repo is refused before anything is read.
+    assert!(run("get_issues", json!({"repo_name": 7})).await.is_err());
+}
+
+fn assert_two_file_reads_of(client: &FixtureGitHubApi, name: &str) {
     let files = client.file_calls.lock().expect("file call fixture lock");
     assert_eq!(files.len(), 2);
     assert!(
         files
             .iter()
-            .all(|(_, _, repository)| repository.as_deref() == Some("EliteaAI/other"))
+            .all(|(_, _, repository)| repository.as_deref() == Some(name))
     );
-    drop(files);
-    // A name that is not owner/repo is refused before anything is read.
-    assert!(run("get_issues", json!({"repo_name": 7})).await.is_err());
 }
 
 #[derive(Default)]

@@ -106,12 +106,6 @@ impl SharePointClientError {
         }
     }
 
-    /// The one sentence for this cause, for a tool that tells the model
-    /// itself (never data from the provider or the arguments).
-    pub(crate) fn sentence(&self) -> &'static str {
-        self.detail.unwrap_or_else(|| self.parts().2)
-    }
-
     pub(crate) fn into_adk(self) -> AdkError {
         let (category, code, message) = self.parts();
         let message = self.detail.unwrap_or(message);

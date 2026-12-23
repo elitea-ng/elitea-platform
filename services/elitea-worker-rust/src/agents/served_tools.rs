@@ -71,7 +71,7 @@ mod tests {
         fn name(&self) -> &str {
             self.0
         }
-        fn description(&self) -> &str {
+        fn description(&self) -> &'static str {
             "fixture"
         }
         async fn execute(
@@ -88,7 +88,7 @@ mod tests {
 
     #[async_trait]
     impl Toolset for Guiding {
-        fn name(&self) -> &str {
+        fn name(&self) -> &'static str {
             "guiding"
         }
         async fn tools(

@@ -78,10 +78,11 @@ pub(super) fn format_set(
             if diff.len() > MAX_DIFF_BYTES {
                 // One huge file must not fail the whole answer: say what is
                 // missing and how to read the rest.
-                entry.push_str(&format!(
-                    "INCOMPLETE: the diff of this file is {} bytes, over the {MAX_DIFF_BYTES} this tool shows, so it is left out. Use paths_only or max_files to read the other files.\n",
-                    diff.len()
-                ));
+                entry.push_str("INCOMPLETE: the diff of this file is ");
+                entry.push_str(&diff.len().to_string());
+                entry.push_str(" bytes, over the ");
+                entry.push_str(&MAX_DIFF_BYTES.to_string());
+                entry.push_str(" this tool shows, so it is left out. Use paths_only or max_files to read the other files.\n");
             } else {
                 for row in parse_rows(diff, old_path, new_path)? {
                     entry.push_str(&row.index.to_string());

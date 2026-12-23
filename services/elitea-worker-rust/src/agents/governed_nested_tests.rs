@@ -317,12 +317,13 @@ async fn governed_nested_agent_and_saved_pipeline_call_mcp_through_the_broker() 
 async fn the_assembled_toolsets_tell_the_metric_which_tools_are_toolkit_and_mcp() {
     use crate::metrics::{ToolClass, tool_class};
 
+    // The served-tool table is process-wide: a name no other test serves.
+    const NAME: &str = "nested_metric_class_mcp_tool";
+
     let broker = Arc::new(Broker::default());
     let platform = platform(&broker);
     let authority = Arc::new(test_runtime_context_authority().governed_for_test(DIGEST));
     let (nested_agent, _) = governed_paths(&platform, &authority);
-    // The served-tool table is process-wide: a name no other test serves.
-    const NAME: &str = "nested_metric_class_mcp_tool";
     let servers = Arc::new(Servers {
         tool_name: Some(NAME),
         ..Servers::default()

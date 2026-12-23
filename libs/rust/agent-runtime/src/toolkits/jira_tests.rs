@@ -197,8 +197,7 @@ async fn run_failed(client: &JiraClient, operation: JiraOperation<'_>) -> String
     client
         .execute(operation)
         .await
-        .err()
-        .expect("a failure is an error, not a text result")
+        .expect_err("a failure is an error, not a text result")
         .into_adk()
         .message
 }

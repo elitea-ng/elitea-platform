@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(record.custom, ["red"]);
         assert_eq!(record.transitions.len(), 1);
         assert_eq!(record.transitions[0].from.as_deref(), Some("To Do"));
-        assert!(record.field_changes.is_empty());
+        assert_eq!(record.field_changes.len(), 0);
         assert!(record.changelog_complete);
     }
 
