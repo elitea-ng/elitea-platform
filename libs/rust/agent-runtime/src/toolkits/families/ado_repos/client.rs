@@ -13,10 +13,10 @@ use crate::toolkits::families::ado::client::{
     invalid_response, resource_exhausted, response_shape_failure,
 };
 use crate::toolkits::families::ado::config::AdoConnection;
-use crate::toolkits::families::ado::format::python_json_string;
 use crate::toolkits::families::gitlab_org::edit::{EditErrorCode, apply_update};
 use crate::toolkits::families::python_repr::{repr as python_repr, repr_str as python_str_repr};
 
+use super::changes::{self, ChangeOptions};
 use super::config::AdoRepository;
 use super::diff::bounded_file_diff;
 
@@ -26,7 +26,6 @@ const MAX_OUTPUT_CHARS: usize = 200_000;
 const MAX_OUTPUT_BYTES: usize = crate::toolkits::families::ado::client::MAX_OUTPUT_BYTES;
 /// Base/target reads one `list_pull_request_files` call keeps in flight.
 const DIFF_FETCH_CONCURRENCY: usize = 8;
-const MAX_PULL_REQUEST_CHANGES: usize = 100;
 /// `list_open_pull_requests` reads threads and commits for every PR.
 const MAX_OPEN_PULL_REQUESTS: usize = 100;
 const MAX_FILE_LISTING: usize = 20_000;
@@ -652,11 +651,13 @@ impl AdoReposClient {
 
     /// `list_pull_request_diffs` (served as `list_pull_request_files`): the
     /// last iteration's changes, each `edit` as a unified diff between the
-    /// target and source commits, as the SDK's `json.dumps` string.
-    #[allow(clippy::too_many_lines)] // One source-ordered ledger of the SDK's diff walk.
+    /// target and source commits, as the SDK's `json.dumps` string. Every page
+    /// of the changes is read (#4536); `options` choose the files, the window
+    /// and whether the content is read at all.
     pub(crate) async fn list_pull_request_files(
         &self,
         pull_request_id: &str,
+        options: &ChangeOptions,
     ) -> Result<Value, AdoClientError> {
         let Ok(id) = pull_request_id.trim().parse::<i64>() else {
             return Ok(Value::String(format!(
@@ -692,50 +693,97 @@ impl AdoReposClient {
         };
         let source_commit = commit("sourceRefCommit")?;
         let target_commit = commit("targetRefCommit")?;
-        let changes_segments = [
+        let listed = self.iteration_changes(&id, &iteration).await?;
+        let selection = changes::select(&listed.changes, options);
+        let window = &selection.matching[selection.start..selection.end];
+        let entries = if options.paths_only {
+            window
+                .iter()
+                .map(|(path, change_type)| changes::path_entry(path, change_type))
+                .collect()
+        } else {
+            match self
+                .diff_entries(window, &target_commit, &source_commit)
+                .await?
+            {
+                Ok(entries) => entries,
+                Err(text) => return Ok(Value::String(text)),
+            }
+        };
+        changes::render(&changes::Listing {
+            options,
+            list: &listed,
+            selection: &selection,
+            entries,
+        })
+    }
+
+    /// Every change of one iteration: pages of `$top=2000` until the server
+    /// reports no more (`nextSkip` zero) or `MAX_CHANGES_READ` files are in
+    /// hand. A page that fails fails the call.
+    async fn iteration_changes(
+        &self,
+        id: &str,
+        iteration: &str,
+    ) -> Result<changes::ChangeList, AdoClientError> {
+        let segments = [
             "git",
             "repositories",
             self.repository_id.as_ref(),
             "pullRequests",
-            id.as_str(),
+            id,
             "iterations",
-            iteration.as_str(),
+            iteration,
             "changes",
         ];
-        let changes = self
-            .ado
-            .json(Self::repository_request(&changes_segments), false)
-            .await?;
-        let entries = changes
-            .get("changeEntries")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        if entries.len() > MAX_PULL_REQUEST_CHANGES {
-            return Ok(Value::String(format!(
-                "Pull request {id} changes {} files, more than the {MAX_PULL_REQUEST_CHANGES} one call diffs.",
-                entries.len()
-            )));
+        let mut all: Vec<(String, String)> = Vec::new();
+        let (mut skip, mut pages) = (0usize, 0usize);
+        let top_text = changes::PAGE_SIZE.to_string();
+        let mut lower_bound = false;
+        loop {
+            let skip_text = skip.to_string();
+            let body = self
+                .ado
+                .json(
+                    Self::repository_request(&segments)
+                        .query("$top", top_text.as_str())
+                        .query("$skip", skip_text.as_str()),
+                    false,
+                )
+                .await?;
+            pages += 1;
+            let page = changes::parse_page(&body)?;
+            let next = changes::next_request(all.len() + page.changes.len(), pages, skip, &page)?;
+            all.extend(page.changes);
+            match next {
+                changes::Next::Done => break,
+                changes::Next::Ceiling => {
+                    lower_bound = true;
+                    break;
+                }
+                changes::Next::Page { skip: next_skip } => skip = next_skip,
+            }
         }
-        let mut changes = Vec::with_capacity(entries.len());
-        for change in &entries {
-            let path = change
-                .get("item")
-                .and_then(|item| item.get("path"))
-                .and_then(Value::as_str)
-                .ok_or_else(invalid_response)?;
-            let change_type = change
-                .get("changeType")
-                .and_then(Value::as_str)
-                .ok_or_else(invalid_response)?;
-            changes.push((path.to_owned(), change_type.to_owned()));
+        if changes::apply_ceiling(&mut all) {
+            lower_bound = true;
         }
-        // Both sides of every `edit` are read with bounded concurrency
-        // (`buffered` keeps the entry order), instead of 2 x 100 serial
-        // round-trips. The first failure IN ENTRY ORDER — base before target
-        // — answers, as the SDK's serial walk would.
-        let (target_commit, source_commit) = (&target_commit, &source_commit);
-        let texts = futures::stream::iter(changes.clone())
+        Ok(changes::ChangeList {
+            changes: all,
+            lower_bound,
+        })
+    }
+
+    /// The `{path, diff}` entries of `window`. Both sides of every `edit` are
+    /// read with bounded concurrency (`buffered` keeps the entry order). The
+    /// first failure IN ENTRY ORDER - base before target - is the inner text
+    /// answer, as the SDK's serial walk would give.
+    async fn diff_entries(
+        &self,
+        window: &[(String, String)],
+        target_commit: &str,
+        source_commit: &str,
+    ) -> Result<Result<Vec<String>, String>, AdoClientError> {
+        let texts = futures::stream::iter(window.to_vec())
             .map(|(path, change_type)| async move {
                 if change_type != "edit" {
                     return None;
@@ -748,17 +796,17 @@ impl AdoReposClient {
             .buffered(DIFF_FETCH_CONCURRENCY)
             .collect::<Vec<_>>()
             .await;
-        let mut pending = Vec::with_capacity(changes.len());
-        for ((path, change_type), texts) in changes.into_iter().zip(texts) {
+        let mut pending = Vec::with_capacity(window.len());
+        for ((path, change_type), texts) in window.iter().cloned().zip(texts) {
             let texts = match texts {
                 None => None,
                 Some((Err(error), _)) => {
-                    return Ok(Value::String(format!(
+                    return Ok(Err(format!(
                         "Failed to process base file content for path: {path}: Failed to get item text. Error: {error}"
                     )));
                 }
                 Some((Ok(_), Err(error))) => {
-                    return Ok(Value::String(format!(
+                    return Ok(Err(format!(
                         "Failed to process target file content for path: {path}: Failed to get item text. Error: {error}"
                     )));
                 }
@@ -766,9 +814,9 @@ impl AdoReposClient {
             };
             pending.push((path, change_type, texts));
         }
-        // `generate_diff` is a `difflib.SequenceMatcher` port, O(n·m) in
+        // `generate_diff` is a `difflib.SequenceMatcher` port, O(n*m) in
         // lines: it runs on the blocking pool, never on the async executor.
-        let data = tokio::task::spawn_blocking(move || {
+        let entries = tokio::task::spawn_blocking(move || {
             pending
                 .into_iter()
                 .map(|(path, change_type, texts)| {
@@ -778,26 +826,13 @@ impl AdoReposClient {
                         }
                         None => format!("Change Type: {change_type}"),
                     };
-                    (path, diff)
+                    changes::diff_entry(&path, &diff)
                 })
                 .collect::<Vec<_>>()
         })
         .await
         .map_err(|_| invalid_response())?;
-        let mut output = String::from("[");
-        for (index, (path, diff)) in data.iter().enumerate() {
-            if index > 0 {
-                output.push_str(", ");
-            }
-            let _ = write!(
-                output,
-                "{{\"path\": {}, \"diff\": {}}}",
-                python_json_string(path),
-                python_json_string(diff)
-            );
-        }
-        output.push(']');
-        bounded_output(Value::String(output))
+        Ok(Ok(entries))
     }
 
     /// `get_work_items`: the first ten work item ids linked to the PR.
