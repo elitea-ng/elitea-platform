@@ -37,6 +37,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -96,14 +97,16 @@ type BudgetStore interface {
 	AuthoredMember(ctx context.Context, projectID, userID int64) (budgets.Authored, error)
 	ProjectExists(ctx context.Context, projectID int64) (bool, error)
 	UserExists(ctx context.Context, userID int64) (bool, error)
-	SaveProject(ctx context.Context, projectID int64, w budgets.Write) error
-	SaveMember(ctx context.Context, projectID, userID int64, w budgets.Write) error
+	// SaveProjectIf and SaveMemberIf write only while the stored row is still the
+	// one the plan was built from; budgets.ErrChanged otherwise.
+	SaveProjectIf(ctx context.Context, projectID int64, w budgets.Write, same func(budgets.Authored) bool) error
+	SaveMemberIf(ctx context.Context, projectID, userID int64, w budgets.Write, same func(budgets.Authored) bool) error
 }
 
 // AlertStore is the platform-wide soft-alert store the budget-alerts route uses.
 type AlertStore interface {
 	Get(ctx context.Context) (gateway.BudgetAlertConfig, error)
-	Update(ctx context.Context, req gateway.BudgetAlertUpdateRequest) (gateway.BudgetAlertConfig, error)
+	UpdateIf(ctx context.Context, req gateway.BudgetAlertUpdateRequest, same func(gateway.BudgetAlertConfig) bool) (gateway.BudgetAlertConfig, error)
 }
 
 // PlanMaker stores a plan: plans.Service.Create.
@@ -203,6 +206,10 @@ func parseBudgetInput(arguments json.RawMessage) (budgetInput, error) {
 	switch {
 	case in.ProjectID == nil && hasBudgetField:
 		return in, &ArgumentError{Argument: "project_id"}
+	case in.ProjectID != nil && !hasBudgetField && in.AlertDefaults != nil:
+		// The platform alert default is not a project's: project_id has nothing to
+		// set here.
+		return in, &ArgumentError{Argument: "project_id"}
 	case in.ProjectID != nil && !hasBudgetField:
 		return in, &ArgumentError{Argument: "change"}
 	}
@@ -237,7 +244,7 @@ func (d BudgetDeps) plan(ctx context.Context, user auth.User, arguments json.Raw
 	if invalid != nil {
 		return d.Runner.Run(ctx, person, steprunner.Step{
 			Tool: ToolPlanSetBudget, View: "arguments", Route: projectBudgetRoute, Method: http.MethodPut, Plan: true,
-			Entries: planEntries(in), Arguments: arguments,
+			Entries: planEntries(in)[:1], Arguments: arguments, ProjectID: projectArg(in),
 		}, func(context.Context, steprunner.Facts) (steprunner.Outcome, error) {
 			return steprunner.Outcome{}, invalid
 		})
@@ -249,7 +256,7 @@ func (d BudgetDeps) plan(ctx context.Context, user auth.User, arguments json.Raw
 	// by the same function inside the step, before anything is read.
 	return d.Runner.Run(ctx, person, steprunner.Step{
 		Tool: ToolPlanSetBudget, View: "plan", Route: entries[0].Pattern, Method: http.MethodPut, Plan: true,
-		Entries: entries[:1], Arguments: arguments, Ref: ref,
+		Entries: entries[:1], Arguments: arguments, Ref: ref, ProjectID: projectArg(in),
 	}, func(ctx context.Context, facts steprunner.Facts) (steprunner.Outcome, error) {
 		if !d.writes(ctx) {
 			return steprunner.Outcome{}, writesOff()
@@ -266,6 +273,14 @@ func (d BudgetDeps) plan(ctx context.Context, user auth.User, arguments json.Raw
 		ref.ID = plan.ID
 		return steprunner.Outcome{Value: viewOf(plan, ""), Count: 1}, nil
 	})
+}
+
+// projectArg is the project the call names, for the audit row.
+func projectArg(in budgetInput) int64 {
+	if in.ProjectID == nil {
+		return 0
+	}
+	return *in.ProjectID
 }
 
 // admitPlanEntry runs the admission function, as a plan of the entry, for an
@@ -315,10 +330,14 @@ func planEntries(in budgetInput) []adminaccess.Action {
 // budgetParams is what a step keeps while its plan is open: the target and the
 // body the PUT will be given, which names no secret.
 type budgetParams struct {
-	ProjectID int64                             `json:"project_id,omitempty"`
-	UserID    int64                             `json:"user_id,omitempty"`
-	Body      json.RawMessage                   `json:"body,omitempty"`
-	Alerts    *gateway.BudgetAlertUpdateRequest `json:"alerts,omitempty"`
+	ProjectID int64           `json:"project_id,omitempty"`
+	UserID    int64           `json:"user_id,omitempty"`
+	Body      json.RawMessage `json:"body,omitempty"`
+	// Base is the state hash of the row the plan was built from (the row the
+	// body was merged over). It holds no secret. The plan's own hash is pinned
+	// to it when the plan is stored, and the write is conditional on it.
+	Base   string                            `json:"base,omitempty"`
+	Alerts *gateway.BudgetAlertUpdateRequest `json:"alerts,omitempty"`
 }
 
 // mergedBody is the body of the PUT: the stored values with the change laid
@@ -364,7 +383,7 @@ func (d BudgetDeps) makePlan(ctx context.Context, person steprunner.Person, in b
 		// Everything asked for is stored already: there is nothing to plan.
 		return plans.Plan{}, &ArgumentError{Argument: "change"}
 	}
-	plan, _, err := d.Plans.Create(ctx, plans.NewPlan{
+	plan, _, err := d.Plans.Create(pinned(ctx), plans.NewPlan{
 		Person: person, Tool: ToolPlanSetBudget, Input: canonicalJSON(arguments),
 		Summary: strings.Join(summary, " "), Steps: steps, Diff: diff,
 	})
@@ -458,6 +477,11 @@ func (d BudgetDeps) budgetStep(ctx context.Context, in budgetInput) (*plans.Step
 		return nil, nil, "", nil
 	}
 	params := budgetParams{ProjectID: projectID, Body: jsonOf(merged)}
+	if member {
+		params.Base = memberHash(projectID, *in.UserID, stored)
+	} else {
+		params.Base = projectHash(projectID, stored)
+	}
 	// The body is checked by the validation the route runs, now, so that a plan
 	// that could not be applied is not made.
 	write, err := budgets.ParseWrite(bytes.NewReader(params.Body))
@@ -513,7 +537,7 @@ func (d BudgetDeps) alertStep(ctx context.Context, in budgetInput) (*plans.StepS
 		return nil, nil, "", &ArgumentError{Argument: "alert_defaults"}
 	}
 	sentence := "Set " + strings.Join(changed, ", ") + " for the whole platform."
-	step, err := SetBudgetDecl.Spec(KindBudgetAlerts, SetBudgetDecl.entry(budgetAlertsRoute), jsonOf(budgetParams{Alerts: &request}), sentence)
+	step, err := SetBudgetDecl.Spec(KindBudgetAlerts, SetBudgetDecl.entry(budgetAlertsRoute), jsonOf(budgetParams{Alerts: &request, Base: alertHash(stored)}), sentence)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -526,8 +550,8 @@ func (d BudgetDeps) alertStep(ctx context.Context, in budgetInput) (*plans.StepS
 // plan stale when the row changes, and the function that writes it.
 func BudgetKinds(deps BudgetDeps) []plans.Kind {
 	return []plans.Kind{
-		{Name: KindBudgetProject, State: deps.projectState, Run: deps.runProject},
-		{Name: KindBudgetMember, State: deps.memberState, Run: deps.runMember},
+		{Name: KindBudgetProject, State: deps.projectState, Run: deps.runProject, Project: projectOf},
+		{Name: KindBudgetMember, State: deps.memberState, Run: deps.runMember, Project: projectOf},
 		{Name: KindBudgetAlerts, State: deps.alertState, Run: deps.runAlerts},
 	}
 }
@@ -561,16 +585,42 @@ func authoredParts(row budgets.Authored) []string {
 	return []string{strconv.FormatBool(row.Exists), limit, strconv.FormatBool(row.Enabled), soft, row.BudgetPeriod, failMode}
 }
 
+func projectHash(projectID int64, row budgets.Authored) string {
+	return stateHash(KindBudgetProject, append([]string{strconv.FormatInt(projectID, 10)}, authoredParts(row)...)...)
+}
+
+func memberHash(projectID, userID int64, row budgets.Authored) string {
+	return stateHash(KindBudgetMember, append([]string{strconv.FormatInt(projectID, 10), strconv.FormatInt(userID, 10)}, authoredParts(row)...)...)
+}
+
+func alertHash(row gateway.BudgetAlertConfig) string {
+	return stateHash(KindBudgetAlerts, strconv.FormatBool(row.Enabled), strconv.Itoa(row.ThresholdPct))
+}
+
+// buildingKey marks the context of plans.Create. While a plan is being stored
+// its step's state is the row the plan was BUILT from (params.Base), not the row
+// as it is now: a change between the two reads is then caught at apply, not
+// frozen into the hash and reverted by the write.
+type buildingKey struct{}
+
+// pinned is ctx for plans.Create.
+func pinned(ctx context.Context) context.Context { return context.WithValue(ctx, buildingKey{}, true) }
+
+func building(ctx context.Context) bool { v, _ := ctx.Value(buildingKey{}).(bool); return v }
+
 func (d BudgetDeps) projectState(ctx context.Context, raw json.RawMessage) (string, error) {
 	params, err := readParams(raw)
 	if err != nil {
 		return "", err
 	}
+	if building(ctx) {
+		return params.Base, nil
+	}
 	row, err := d.Budgets.AuthoredProject(ctx, params.ProjectID)
 	if err != nil {
 		return "", err
 	}
-	return stateHash(KindBudgetProject, append([]string{strconv.FormatInt(params.ProjectID, 10)}, authoredParts(row)...)...), nil
+	return projectHash(params.ProjectID, row), nil
 }
 
 func (d BudgetDeps) memberState(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -578,19 +628,47 @@ func (d BudgetDeps) memberState(ctx context.Context, raw json.RawMessage) (strin
 	if err != nil {
 		return "", err
 	}
+	if building(ctx) {
+		return params.Base, nil
+	}
 	row, err := d.Budgets.AuthoredMember(ctx, params.ProjectID, params.UserID)
 	if err != nil {
 		return "", err
 	}
-	return stateHash(KindBudgetMember, append([]string{strconv.FormatInt(params.ProjectID, 10), strconv.FormatInt(params.UserID, 10)}, authoredParts(row)...)...), nil
+	return memberHash(params.ProjectID, params.UserID, row), nil
 }
 
-func (d BudgetDeps) alertState(ctx context.Context, _ json.RawMessage) (string, error) {
+func (d BudgetDeps) alertState(ctx context.Context, raw json.RawMessage) (string, error) {
+	if building(ctx) {
+		params, err := readParams(raw)
+		if err != nil {
+			return "", err
+		}
+		return params.Base, nil
+	}
 	row, err := d.Alerts.Get(ctx)
 	if err != nil {
 		return "", err
 	}
-	return stateHash(KindBudgetAlerts, strconv.FormatBool(row.Enabled), strconv.Itoa(row.ThresholdPct)), nil
+	return alertHash(row), nil
+}
+
+// changedMeanwhile is what a step answers when the row is no longer the one its
+// plan was built from: the registered stale code.
+func changedMeanwhile(err error) error {
+	if errors.Is(err, budgets.ErrChanged) || errors.Is(err, gateway.ErrAlertsChanged) {
+		return faults.New(faults.AdminMcpPlanStale, err)
+	}
+	return err
+}
+
+// projectOf is the project a step touches, for the audit row.
+func projectOf(raw json.RawMessage) int64 {
+	params, err := readParams(raw)
+	if err != nil {
+		return 0
+	}
+	return params.ProjectID
 }
 
 func (d BudgetDeps) runProject(ctx context.Context, _ steprunner.Facts, raw json.RawMessage) (plans.StepResult, error) {
@@ -602,8 +680,9 @@ func (d BudgetDeps) runProject(ctx context.Context, _ steprunner.Facts, raw json
 	if err != nil {
 		return plans.StepResult{}, err
 	}
-	if err := d.Budgets.SaveProject(ctx, params.ProjectID, write); err != nil {
-		return plans.StepResult{}, err
+	same := func(row budgets.Authored) bool { return projectHash(params.ProjectID, row) == params.Base }
+	if err := d.Budgets.SaveProjectIf(ctx, params.ProjectID, write, same); err != nil {
+		return plans.StepResult{}, changedMeanwhile(err)
 	}
 	return plans.StepResult{ID: "project:" + strconv.FormatInt(params.ProjectID, 10)}, nil
 }
@@ -620,8 +699,11 @@ func (d BudgetDeps) runMember(ctx context.Context, _ steprunner.Facts, raw json.
 	if err != nil {
 		return plans.StepResult{}, err
 	}
-	if err := d.Budgets.SaveMember(ctx, params.ProjectID, params.UserID, write); err != nil {
-		return plans.StepResult{}, err
+	same := func(row budgets.Authored) bool {
+		return memberHash(params.ProjectID, params.UserID, row) == params.Base
+	}
+	if err := d.Budgets.SaveMemberIf(ctx, params.ProjectID, params.UserID, write, same); err != nil {
+		return plans.StepResult{}, changedMeanwhile(err)
 	}
 	return plans.StepResult{ID: fmt.Sprintf("member:%d:%d", params.ProjectID, params.UserID)}, nil
 }
@@ -637,8 +719,9 @@ func (d BudgetDeps) runAlerts(ctx context.Context, _ steprunner.Facts, raw json.
 	if err := params.Alerts.Validate(); err != nil {
 		return plans.StepResult{}, err
 	}
-	if _, err := d.Alerts.Update(ctx, *params.Alerts); err != nil {
-		return plans.StepResult{}, err
+	same := func(row gateway.BudgetAlertConfig) bool { return alertHash(row) == params.Base }
+	if _, err := d.Alerts.UpdateIf(ctx, *params.Alerts, same); err != nil {
+		return plans.StepResult{}, changedMeanwhile(err)
 	}
 	return plans.StepResult{ID: "alert_defaults"}, nil
 }

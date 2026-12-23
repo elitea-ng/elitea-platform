@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
@@ -30,6 +31,9 @@ type fakeBudgets struct {
 	users    map[int64]bool
 	saved    []string
 	reads    int
+	// afterRead runs once, after the first read of a project row: a change made
+	// by someone else between two reads.
+	afterRead func()
 }
 
 func newFakeBudgets() *fakeBudgets {
@@ -42,7 +46,12 @@ func newFakeBudgets() *fakeBudgets {
 
 func (f *fakeBudgets) AuthoredProject(_ context.Context, id int64) (budgets.Authored, error) {
 	f.reads++
-	return f.projects[id], nil
+	row := f.projects[id]
+	if hook := f.afterRead; hook != nil {
+		f.afterRead = nil
+		hook()
+	}
+	return row, nil
 }
 
 func (f *fakeBudgets) AuthoredMember(_ context.Context, project, user int64) (budgets.Authored, error) {
@@ -61,12 +70,22 @@ func (f *fakeBudgets) ProjectExists(_ context.Context, id int64) (bool, error) {
 
 func (f *fakeBudgets) UserExists(_ context.Context, id int64) (bool, error) { return f.users[id], nil }
 
-func (f *fakeBudgets) SaveProject(_ context.Context, id int64, _ budgets.Write) error {
+func (f *fakeBudgets) SaveProjectIf(_ context.Context, id int64, _ budgets.Write, same func(budgets.Authored) bool) error {
+	if !same(f.projects[id]) {
+		return budgets.ErrChanged
+	}
 	f.saved = append(f.saved, "project")
 	return nil
 }
 
-func (f *fakeBudgets) SaveMember(_ context.Context, _, _ int64, _ budgets.Write) error {
+func (f *fakeBudgets) SaveMemberIf(_ context.Context, project, user int64, _ budgets.Write, same func(budgets.Authored) bool) error {
+	row, ok := f.members[[2]int64{project, user}]
+	if !ok {
+		row = budgets.Authored{Enabled: true}
+	}
+	if !same(row) {
+		return budgets.ErrChanged
+	}
 	f.saved = append(f.saved, "member")
 	return nil
 }
@@ -78,7 +97,10 @@ type fakeAlerts struct {
 
 func (f *fakeAlerts) Get(context.Context) (gateway.BudgetAlertConfig, error) { return f.config, nil }
 
-func (f *fakeAlerts) Update(_ context.Context, req gateway.BudgetAlertUpdateRequest) (gateway.BudgetAlertConfig, error) {
+func (f *fakeAlerts) UpdateIf(_ context.Context, req gateway.BudgetAlertUpdateRequest, same func(gateway.BudgetAlertConfig) bool) (gateway.BudgetAlertConfig, error) {
+	if !same(f.config) {
+		return gateway.BudgetAlertConfig{}, gateway.ErrAlertsChanged
+	}
 	f.updates = append(f.updates, req)
 	return f.config, nil
 }
@@ -86,13 +108,22 @@ func (f *fakeAlerts) Update(_ context.Context, req gateway.BudgetAlertUpdateRequ
 type fakeMaker struct {
 	made []plans.NewPlan
 	err  error
+	// stateOf, when set, stores the state hash of each step as plans.Create does:
+	// from the kind's State function, with the context Create was given.
+	stateOf func(ctx context.Context, kind string, params json.RawMessage) string
+	stored  []string
 }
 
-func (f *fakeMaker) Create(_ context.Context, in plans.NewPlan) (plans.Plan, bool, error) {
+func (f *fakeMaker) Create(ctx context.Context, in plans.NewPlan) (plans.Plan, bool, error) {
 	if f.err != nil {
 		return plans.Plan{}, false, f.err
 	}
 	f.made = append(f.made, in)
+	if f.stateOf != nil {
+		for _, step := range in.Steps {
+			f.stored = append(f.stored, f.stateOf(ctx, step.Kind, step.Params))
+		}
+	}
 	level, console := LevelOfSpecs(in.Steps)
 	return plans.Plan{
 		ID: planID, State: plans.StateReady, Level: level, ConsoleOnly: console, Tool: in.Tool, Summary: in.Summary,
@@ -319,6 +350,7 @@ func TestInputThatCannotBeAPlanIsRefusedNamingTheArgument(t *testing.T) {
 		`{"project_id":12,"currency":"EUR"}`:                   "",
 		`{"project_id":12,"budget_period":"weekly"}`:           "",
 		`{"project_id":12,"enabled":true}`:                     "change",
+		`{"project_id":12,"alert_defaults":{"enabled":false}}`: "project_id",
 		`{"project_id":12,"soft_alert_pct":80,"unknown":true}`: "",
 		`not json`: "",
 	}
@@ -513,13 +545,16 @@ func TestAStepWritesOnlyWhatTheRouteValidationAccepts(t *testing.T) {
 	if len(r.budgets.saved) != 0 || len(r.alerts.updates) != 0 {
 		t.Fatalf("saved %v updates %v", r.budgets.saved, r.alerts.updates)
 	}
-	if err := run(KindBudgetProject, `{"project_id":12,"body":{"monthly_limit":10,"enabled":true}}`); err != nil {
+	projectBase := projectHash(12, r.budgets.projects[12])
+	memberBase := memberHash(12, 34, budgets.Authored{Enabled: true})
+	alertBase := alertHash(r.alerts.config)
+	if err := run(KindBudgetProject, `{"project_id":12,"base":"`+projectBase+`","body":{"monthly_limit":10,"enabled":true}}`); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(KindBudgetMember, `{"project_id":12,"user_id":34,"body":{"monthly_limit":3,"enabled":true}}`); err != nil {
+	if err := run(KindBudgetMember, `{"project_id":12,"user_id":34,"base":"`+memberBase+`","body":{"monthly_limit":3,"enabled":true}}`); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(KindBudgetAlerts, `{"alerts":{"threshold_pct":60}}`); err != nil {
+	if err := run(KindBudgetAlerts, `{"base":"`+alertBase+`","alerts":{"threshold_pct":60}}`); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(r.budgets.saved, ",") != "project,member" || len(r.alerts.updates) != 1 {
@@ -538,5 +573,73 @@ func TestTheBodyOfAPlanPassesTheRouteValidation(t *testing.T) {
 	_ = json.Unmarshal(r.maker.made[0].Steps[0].Params, &params)
 	if _, err := budgets.ParseWrite(bytes.NewReader(params.Body)); err != nil {
 		t.Fatalf("the body of the plan is refused by the route's validation: %v", err)
+	}
+}
+
+// A change made between the read a plan is built from and the read that stores
+// its state hash is not frozen into the hash: the hash is the row the plan was
+// built from, so the apply finds the row changed and the plan stale.
+func TestAChangeBetweenThePlanReadAndTheStateReadMakesThePlanStale(t *testing.T) {
+	r := newBudgetRig(t)
+	deps := BudgetDeps{Budgets: r.budgets, Alerts: r.alerts}
+	r.maker.stateOf = func(ctx context.Context, kind string, params json.RawMessage) string {
+		got, err := kindOf(t, deps, kind).State(ctx, params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	limit := "7.00"
+	r.budgets.afterRead = func() {
+		r.budgets.projects[12] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true, BudgetPeriod: "monthly"}
+	}
+	if _, err := r.call(t, `{"project_id":12,"soft_alert_pct":60}`); err != nil {
+		t.Fatal(err)
+	}
+	step := r.maker.made[0].Steps[0]
+	now, err := kindOf(t, deps, step.Kind).State(context.Background(), step.Params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now == r.maker.stored[0] {
+		t.Fatal("the hash stored with the plan is the row as it is now, so the change made meanwhile would be reverted at apply")
+	}
+}
+
+// The write is conditional: a row that changed after the hash check, and before
+// the statement, is not overwritten, and the step answers the stale code.
+func TestAStepDoesNotOverwriteARowThatChangedAfterTheCheck(t *testing.T) {
+	r := newBudgetRig(t)
+	deps := BudgetDeps{Budgets: r.budgets, Alerts: r.alerts}
+	if _, err := r.call(t, `{"project_id":12,"user_id":34,"monthly_limit":3,"alert_defaults":{"threshold_pct":55}}`,
+		readScope(adminaccess.ModelsAdminProjectBudgetsEdit), readScope(adminaccess.LLMAlertsManage)); err != nil {
+		t.Fatal(err)
+	}
+	// Someone changes all three rows after the plan was made.
+	limit := "1.00"
+	r.budgets.members[[2]int64{12, 34}] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true}
+	r.alerts.config.ThresholdPct = 90
+	for _, step := range r.maker.made[0].Steps {
+		_, err := kindOf(t, deps, step.Kind).Run(context.Background(), steprunner.Facts{}, step.Params)
+		var coded *faults.Error
+		if !errors.As(err, &coded) || coded.Code() != faults.AdminMcpPlanStale {
+			t.Fatalf("%s: %v", step.Kind, err)
+		}
+	}
+	if len(r.budgets.saved) != 0 || len(r.alerts.updates) != 0 {
+		t.Fatalf("saved %v updates %v", r.budgets.saved, r.alerts.updates)
+	}
+}
+
+// A kind that touches a project says so, for the audit row.
+func TestTheBudgetKindsNameTheProjectOfTheirStep(t *testing.T) {
+	for _, kind := range BudgetKinds(BudgetDeps{}) {
+		got := int64(0)
+		if kind.Project != nil {
+			got = kind.Project(json.RawMessage(`{"project_id":12}`))
+		}
+		if kind.Name != KindBudgetAlerts && got != 12 {
+			t.Errorf("%s names project %d", kind.Name, got)
+		}
 	}
 }

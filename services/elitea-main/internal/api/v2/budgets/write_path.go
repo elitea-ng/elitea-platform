@@ -106,12 +106,23 @@ type Authored struct {
 	NatsFailMode *string
 }
 
-// AuthoredProject reads a project's authored budget row.
-func (h *Handler) AuthoredProject(ctx context.Context, projectID int64) (Authored, error) {
-	row := Authored{Enabled: true}
-	err := h.pool.QueryRow(ctx, `
+// rowReader is what an authored row is read through: the pool, or a transaction.
+type rowReader interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+const (
+	selectProjectBudget = `
 		SELECT hard_limit_usd::text, enabled, soft_alert_pct::int, budget_period, nats_fail_mode
-		  FROM gateway.project_budget WHERE project_id = $1`, projectID).
+		  FROM gateway.project_budget WHERE project_id = $1`
+	selectMemberBudget = `
+		SELECT hard_limit_usd::text, enabled, soft_alert_pct::int
+		  FROM gateway.user_budget WHERE project_id = $1 AND user_id = $2`
+)
+
+func readProject(ctx context.Context, q rowReader, suffix string, projectID int64) (Authored, error) {
+	row := Authored{Enabled: true}
+	err := q.QueryRow(ctx, selectProjectBudget+suffix, projectID).
 		Scan(&row.MonthlyLimit, &row.Enabled, &row.SoftAlertPct, &row.BudgetPeriod, &row.NatsFailMode)
 	switch {
 	case err == nil:
@@ -123,12 +134,9 @@ func (h *Handler) AuthoredProject(ctx context.Context, projectID int64) (Authore
 	return Authored{}, fmt.Errorf("budgets: read the authored project budget: %w", err)
 }
 
-// AuthoredMember reads one member's authored budget row.
-func (h *Handler) AuthoredMember(ctx context.Context, projectID, userID int64) (Authored, error) {
+func readMember(ctx context.Context, q rowReader, suffix string, projectID, userID int64) (Authored, error) {
 	row := Authored{Enabled: true}
-	err := h.pool.QueryRow(ctx, `
-		SELECT hard_limit_usd::text, enabled, soft_alert_pct::int
-		  FROM gateway.user_budget WHERE project_id = $1 AND user_id = $2`, projectID, userID).
+	err := q.QueryRow(ctx, selectMemberBudget+suffix, projectID, userID).
 		Scan(&row.MonthlyLimit, &row.Enabled, &row.SoftAlertPct)
 	switch {
 	case err == nil:
@@ -138,6 +146,85 @@ func (h *Handler) AuthoredMember(ctx context.Context, projectID, userID int64) (
 		return Authored{Enabled: true}, nil
 	}
 	return Authored{}, fmt.Errorf("budgets: read the authored member budget: %w", err)
+}
+
+// AuthoredProject reads a project's authored budget row.
+func (h *Handler) AuthoredProject(ctx context.Context, projectID int64) (Authored, error) {
+	return readProject(ctx, h.pool, "", projectID)
+}
+
+// AuthoredMember reads one member's authored budget row.
+func (h *Handler) AuthoredMember(ctx context.Context, projectID, userID int64) (Authored, error) {
+	return readMember(ctx, h.pool, "", projectID, userID)
+}
+
+// ErrChanged: the row is not what the caller expected when the write was about
+// to be made.
+var ErrChanged = errors.New("budgets: the budget changed since it was read")
+
+// SaveProjectIf is SaveProject for a caller that must not overwrite a change it
+// has not seen (a plan applied after its state was checked). In one transaction
+// it locks the row, hands the stored row to same, and writes only when same
+// answers true; otherwise it writes nothing and returns ErrChanged. A concurrent
+// route write waits for the lock, and a route that inserts a row where none
+// exists waits for the table lock taken in that case, so no write falls between
+// the check and the statement. The routes themselves do not use it: their
+// last-write-wins behavior is unchanged.
+func (h *Handler) SaveProjectIf(ctx context.Context, projectID int64, w Write, same func(Authored) bool) error {
+	return h.writeIf(ctx, "gateway.project_budget", same,
+		func(q rowReader, suffix string) (Authored, error) { return readProject(ctx, q, suffix, projectID) },
+		func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, projectBudgetUpsert, projectID, w.parsed.monthlyLimit, w.parsed.enabled, w.parsed.softAlertPct,
+				w.parsed.budgetPeriod, w.parsed.natsFailMode, w.parsed.natsFailModeSet)
+			return err
+		})
+}
+
+// SaveMemberIf is SaveProjectIf for a member's budget.
+func (h *Handler) SaveMemberIf(ctx context.Context, projectID, userID int64, w Write, same func(Authored) bool) error {
+	if err := w.ForMember(); err != nil {
+		return err
+	}
+	return h.writeIf(ctx, "gateway.user_budget", same,
+		func(q rowReader, suffix string) (Authored, error) {
+			return readMember(ctx, q, suffix, projectID, userID)
+		},
+		func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, userBudgetUpsert, projectID, userID, w.parsed.monthlyLimit, w.parsed.enabled, w.parsed.softAlertPct)
+			return err
+		})
+}
+
+// writeIf reads the row locked for update, and when there is none locks the
+// table (the lock conflicts with the inserts and updates of the routes, not
+// with the gateway's reads) and reads again, so an insert that raced in is seen.
+func (h *Handler) writeIf(ctx context.Context, table string, same func(Authored) bool,
+	read func(q rowReader, suffix string) (Authored, error), write func(tx pgx.Tx) error,
+) error {
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("budgets: begin a conditional write: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	row, err := read(tx, " FOR UPDATE")
+	if err != nil {
+		return err
+	}
+	if !row.Exists {
+		if _, err := tx.Exec(ctx, "LOCK TABLE "+table+" IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+			return fmt.Errorf("budgets: lock %s: %w", table, err)
+		}
+		if row, err = read(tx, " FOR UPDATE"); err != nil {
+			return err
+		}
+	}
+	if !same(row) {
+		return ErrChanged
+	}
+	if err := write(tx); err != nil {
+		return fmt.Errorf("budgets: conditional write: %w", err)
+	}
+	return tx.Commit(ctx)
 }
 
 // ProjectExists answers whether a project with the id exists.

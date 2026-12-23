@@ -166,6 +166,31 @@ ORDER BY id DESC LIMIT 1`).Scan(&via, &tool, &plan, &route); err != nil {
 		t.Fatalf("the row's route is %q", route)
 	}
 
+	// The trail's project filter must find the rows of the plan: the plan call
+	// and the apply step both name the project, as the REST route's row does.
+	rows, err := e.pool.Query(t.Context(), `
+SELECT action, project_id FROM centry.audit_events
+WHERE tool = 'plan_set_budget' AND action LIKE 'Administration plan%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := 0
+	for rows.Next() {
+		var action string
+		var project *int64
+		if err := rows.Scan(&action, &project); err != nil {
+			t.Fatal(err)
+		}
+		seen++
+		if project == nil || *project != budgetE2EProject {
+			t.Errorf("%q has project_id %v, want %d", action, project, budgetE2EProject)
+		}
+	}
+	if seen < 2 {
+		t.Fatalf("%d plan rows", seen)
+	}
+
 	// An unrelated field keeps its stored value on a second plan.
 	second, _ := e.plan(e.writeToken, `{"project_id":7301,"soft_alert_pct":90}`)
 	if _, status := e.callTool(e.writeToken, "apply_plan", `{"plan_id":"`+second+`"}`); status != http.StatusOK {
@@ -229,5 +254,14 @@ func TestPlanSetBudgetRefusesBadInputAndWritesOff(t *testing.T) {
 	answer, _ = e.callTool(e.writeToken, "plan_set_budget", `{"project_id":7301,"monthly_limit":3}`)
 	if answer != nil && !answer.IsError {
 		t.Fatalf("a plan was made with writes off: %+v", answer)
+	}
+}
+
+// project_id with only the platform alert default is refused naming project_id.
+func TestPlanSetBudgetNamesProjectIDWhenOnlyTheAlertDefaultIsAsked(t *testing.T) {
+	e := newBudgetE2E(t)
+	answer, _ := e.callTool(e.writeToken, "plan_set_budget", `{"project_id":7301,"alert_defaults":{"enabled":false}}`)
+	if answer == nil || !answer.IsError || answer.code() != "admin_mcp.arguments_invalid" || answer.StructuredContent["argument"] != "project_id" {
+		t.Fatalf("%+v", answer)
 	}
 }

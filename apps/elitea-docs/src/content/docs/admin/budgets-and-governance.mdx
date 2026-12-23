@@ -49,9 +49,9 @@ With *Allow plans* on (see [Agentic administration](/admin/agentic-administratio
 | `enabled` | Whether the budget is enforced. |
 | `alert_defaults` | The platform-wide alert default (`enabled`, `threshold_pct`), a step of its own that needs `llm.alerts.manage`. |
 
-A field you leave out keeps its stored value, because a save of the page replaces the whole row. A call that would change nothing, a project or member that does not exist, a negative limit or a threshold outside 1 to 100 is refused when the plan is made, naming the argument, before any plan exists. The plan shows each change as before and after. Planning reads and never writes.
+A field you leave out keeps its stored value, because a save of the page replaces the whole row. A call that would change nothing, a `project_id` given with only `alert_defaults`, a project or member that does not exist, a negative limit or a threshold outside 1 to 100 is refused when the plan is made, naming the argument, before any plan exists. The plan shows each change as before and after. Planning reads and never writes.
 
-The plan rests on the stored budget it read. If the budget, or the alert default, is changed by anyone before the plan is applied, the plan is expired and applying it answers `admin_mcp.plan_stale`; nothing is written, and the client makes a new plan from what it finds. Each applied step writes one audit event with the client, the plan and the tool.
+The plan rests on the stored budget it read. If the budget, or the alert default, is changed by anyone before the plan is applied, the plan is expired and applying it answers `admin_mcp.plan_stale`; nothing is written, and the client makes a new plan from what it finds. The write itself is conditional too: if the budget changes in the instant between the check and the write, the step writes nothing and ends with `admin_mcp.plan_stale`. The audit events of a budget plan name the project, so the audit trail's project filter finds them. Each applied step writes one audit event with the client, the plan and the tool.
 
 Removing a budget row stays in the console; no plan tool does it.
 
