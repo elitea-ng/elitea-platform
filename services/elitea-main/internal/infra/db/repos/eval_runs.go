@@ -264,7 +264,7 @@ func (r *EvalRunsRepo) CreateRun(
 	if run.ApplicationID != nil {
 		// A tenant with no applications table (or no marker column) has no
 		// system application to refuse.
-		if err := refuseSystemApplication(ctx, r.pool, schema, strconv.Itoa(*run.ApplicationID)); err != nil && !systemMarkerAbsent(err) {
+		if err := refuseSystemApplication(ctx, r.pool, schema, strconv.Itoa(int((*run.ApplicationID).Int64()))); err != nil && !systemMarkerAbsent(err) {
 			return evaluation.Run{}, err
 		}
 	}

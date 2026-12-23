@@ -26,13 +26,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -166,11 +166,11 @@ func (h *Handler) releaseDeletedModelDefault(ctx context.Context, projectID stri
 		!configurationapp.IsSupportedCurrentModelSection(deleted.section) {
 		return
 	}
-	owner, err := strconv.ParseInt(projectID, 10, 32)
+	owner, err := objectids.ParseProjectID32(projectID)
 	if err != nil || owner <= 0 {
 		return
 	}
-	if h.publicProjectID > 0 && owner == int64(h.publicProjectID) && !isPlatformModelDelete(ctx) {
+	if h.publicProjectID > 0 && owner == h.publicProjectID && !isPlatformModelDelete(ctx) {
 		return
 	}
 	row := deleted.modelRow(int32(owner))
@@ -267,9 +267,9 @@ func (row deletedModelRow) modelRow(owner int32) configurationapp.PlatformModelD
 
 // lookupModelRow reads the identity of one configuration row. A test replaces
 // it through modelRowLookup.
-func (h *Handler) lookupModelRow(ctx context.Context, projectID int, configID string) (deletedModelRow, bool, error) {
+func (h *Handler) lookupModelRow(ctx context.Context, projectID objectids.ProjectID, configID string) (deletedModelRow, bool, error) {
 	if h.modelRowLookup != nil {
-		return h.modelRowLookup(ctx, projectID, configID)
+		return h.modelRowLookup(ctx, int(projectID.Int64()), configID)
 	}
 	if h.pool == nil {
 		return deletedModelRow{}, false, errors.New("the configuration store is not available")

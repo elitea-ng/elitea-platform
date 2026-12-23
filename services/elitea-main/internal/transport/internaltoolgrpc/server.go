@@ -35,6 +35,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
@@ -144,7 +145,7 @@ func (s *Server) ListTools(ctx context.Context, request *runtimev1.InternalToolL
 	if err != nil {
 		return nil, err
 	}
-	oboToken, err := s.authorizeOBOMetadata(ctx, request.GetScope().GetProjectId(), "read")
+	oboToken, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetScope().GetProjectId()), "read")
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +183,7 @@ func (s *Server) CallTool(request *runtimev1.InternalToolCallRequestV1, stream g
 	if err != nil {
 		return err
 	}
-	oboToken, err := s.authorizeOBOMetadata(ctx, request.GetScope().GetProjectId(), "")
+	oboToken, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetScope().GetProjectId()), "")
 	if err != nil {
 		return err
 	}
@@ -254,7 +255,7 @@ func (s *Server) InvokeToolkit(request *runtimev1.InternalToolInvokeRequestV1, s
 	if request.GetProjectId() <= 0 {
 		return status.Error(codes.InvalidArgument, "project_id must be positive")
 	}
-	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "run"); err != nil {
+	if _, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), "run"); err != nil {
 		return err
 	}
 	toolkit := request.GetToolkitId()
@@ -359,19 +360,19 @@ func (s *Server) SearchCapabilities(
 	if request.GetProjectId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "project_id must be positive")
 	}
-	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "read"); err != nil {
+	if _, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), "read"); err != nil {
 		return nil, err
 	}
 	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/search"
 	var dto struct {
 		Items []struct {
-			ID        int64    `json:"id"`
-			VersionID int64    `json:"version_id"`
-			Kind      string   `json:"kind"`
-			Name      string   `json:"name"`
-			Tags      []string `json:"tags"`
-			Summary   string   `json:"summary"`
-			Trust     string   `json:"trust"`
+			ID        int64                          `json:"id"`
+			VersionID objectids.ApplicationVersionID `json:"version_id"`
+			Kind      string                         `json:"kind"`
+			Name      string                         `json:"name"`
+			Tags      []string                       `json:"tags"`
+			Summary   string                         `json:"summary"`
+			Trust     string                         `json:"trust"`
 		} `json:"items"`
 		TotalMatching uint32 `json:"total_matching"`
 	}
@@ -388,7 +389,7 @@ func (s *Server) SearchCapabilities(
 	for _, entry := range dto.Items {
 		items = append(items, &runtimev1.CapabilityIndexEntryV1{
 			Id:        entry.ID,
-			VersionId: entry.VersionID,
+			VersionId: entry.VersionID.Int64(),
 			Kind:      entry.Kind,
 			Name:      entry.Name,
 			Tags:      entry.Tags,
@@ -410,18 +411,18 @@ func (s *Server) DescribeCapability(
 	if request.GetProjectId() <= 0 || request.GetId() <= 0 || request.GetKind() == "" {
 		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
 	}
-	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "read"); err != nil {
+	if _, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), "read"); err != nil {
 		return nil, err
 	}
 	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/describe"
 	var dto struct {
-		ID        int64           `json:"id"`
-		VersionID int64           `json:"version_id"`
-		Kind      string          `json:"kind"`
-		Name      string          `json:"name"`
-		Trust     string          `json:"trust"`
-		SpecJSON  json.RawMessage `json:"spec_json"`
-		Truncated bool            `json:"truncated"`
+		ID        int64                          `json:"id"`
+		VersionID objectids.ApplicationVersionID `json:"version_id"`
+		Kind      string                         `json:"kind"`
+		Name      string                         `json:"name"`
+		Trust     string                         `json:"trust"`
+		SpecJSON  json.RawMessage                `json:"spec_json"`
+		Truncated bool                           `json:"truncated"`
 	}
 	payload := map[string]any{
 		"kind":       request.GetKind(),
@@ -433,7 +434,7 @@ func (s *Server) DescribeCapability(
 	}
 	return &runtimev1.DescribeCapabilityResponseV1{
 		Id:        dto.ID,
-		VersionId: dto.VersionID,
+		VersionId: dto.VersionID.Int64(),
 		Kind:      dto.Kind,
 		Name:      dto.Name,
 		Trust:     dto.Trust,
@@ -450,22 +451,22 @@ func (s *Server) AdmitDelegatedLaunch(
 	if request.GetProjectId() <= 0 || request.GetId() <= 0 || request.GetKind() == "" {
 		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
 	}
-	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "run"); err != nil {
+	if _, err := s.authorizeOBOMetadata(ctx, objectids.ProjectIDFromInt64(request.GetProjectId()), "run"); err != nil {
 		return nil, err
 	}
 	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/admit_launch"
 	var dto struct {
-		Admitted              bool            `json:"admitted"`
-		RefusalCode           string          `json:"refusal_code"`
-		RefusalMessage        string          `json:"refusal_message"`
-		ApplicationID         int64           `json:"application_id"`
-		VersionID             int64           `json:"version_id"`
-		Kind                  string          `json:"kind"`
-		Name                  string          `json:"name"`
-		FrozenApplicationJSON json.RawMessage `json:"frozen_application_json"`
-		GrantJSON             json.RawMessage `json:"grant_json"`
-		RequiredToolkitTypes  []string        `json:"required_toolkit_types"`
-		RequiredDataClasses   []string        `json:"required_data_classes"`
+		Admitted              bool                           `json:"admitted"`
+		RefusalCode           string                         `json:"refusal_code"`
+		RefusalMessage        string                         `json:"refusal_message"`
+		ApplicationID         objectids.ApplicationID        `json:"application_id"`
+		VersionID             objectids.ApplicationVersionID `json:"version_id"`
+		Kind                  string                         `json:"kind"`
+		Name                  string                         `json:"name"`
+		FrozenApplicationJSON json.RawMessage                `json:"frozen_application_json"`
+		GrantJSON             json.RawMessage                `json:"grant_json"`
+		RequiredToolkitTypes  []string                       `json:"required_toolkit_types"`
+		RequiredDataClasses   []string                       `json:"required_data_classes"`
 	}
 	payload := map[string]any{
 		"parent_execution_id": request.GetParentExecutionId(),
@@ -483,8 +484,8 @@ func (s *Server) AdmitDelegatedLaunch(
 		Admitted:              dto.Admitted,
 		RefusalCode:           dto.RefusalCode,
 		RefusalMessage:        dto.RefusalMessage,
-		ApplicationId:         dto.ApplicationID,
-		VersionId:             dto.VersionID,
+		ApplicationId:         dto.ApplicationID.Int64(),
+		VersionId:             dto.VersionID.Int64(),
 		Kind:                  dto.Kind,
 		Name:                  dto.Name,
 		FrozenApplicationJson: nonNullJSONBytes(dto.FrozenApplicationJSON),
@@ -653,7 +654,7 @@ func extractOBOToken(ctx context.Context) (string, error) {
 	return headerOBO, nil
 }
 
-func (s *Server) authorizeOBOMetadata(ctx context.Context, projectID int64, requiredOp string) (string, error) {
+func (s *Server) authorizeOBOMetadata(ctx context.Context, projectID objectids.ProjectID, requiredOp string) (string, error) {
 	token, err := extractOBOToken(ctx)
 	if err != nil {
 		return "", err
@@ -664,7 +665,7 @@ func (s *Server) authorizeOBOMetadata(ctx context.Context, projectID int64, requ
 	if s.oboValidator == nil {
 		return "", status.Error(codes.PermissionDenied, "internal OBO verifier is not configured")
 	}
-	if err := s.oboValidator.ValidateOBOGRPC(ctx, token, projectID, requiredOp); err != nil {
+	if err := s.oboValidator.ValidateOBOGRPC(ctx, token, projectID.Int64(), requiredOp); err != nil {
 		if errors.Is(err, auth.ErrCredentialValidationUnavailable) {
 			return "", status.Error(codes.Unavailable, "internal OBO liveness store unavailable")
 		}

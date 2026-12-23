@@ -96,7 +96,7 @@ func Input(signal report.Signal) securitysignal.Input {
 	in := securitysignal.Input{
 		EventID:     signal.EventID,
 		Time:        signal.OccurredAt,
-		ProjectID:   signal.ProjectID,
+		ProjectID:   signal.ProjectID.Int64(),
 		Type:        signal.Type,
 		Disposition: securitysignal.Disposition(signal.Disposition),
 		Labels:      append([]string(nil), signal.Labels...),

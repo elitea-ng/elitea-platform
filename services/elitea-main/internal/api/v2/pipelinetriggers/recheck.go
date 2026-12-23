@@ -40,6 +40,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
 )
 
@@ -168,8 +169,8 @@ func recheckTarget(event string, raw []byte) (string, string, bool) {
 // trigger. The caller has checked the signature, the revocation and the event
 // filter; nothing here can start a run.
 func (h *Handler) handleRecheck(
-	w http.ResponseWriter, r *http.Request, schema string, projectID int64, trigger triggerRow, raw []byte, event string,
-	record func(status int, projectID, userID, versionID int64, reason string),
+	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, trigger triggerRow, raw []byte, event string,
+	record func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string),
 ) {
 	ignore := func(reason string) {
 		record(http.StatusNoContent, projectID, trigger.CreatedBy, trigger.VersionID, reason)
@@ -226,7 +227,7 @@ func (h *Handler) handleRecheck(
 			return
 		}
 	}
-	moved, err := h.rechecks.Recheck(r.Context(), projectID, repository, sha)
+	moved, err := h.rechecks.Recheck(r.Context(), projectID.Int64(), repository, sha)
 	if err != nil {
 		if deliveryKey != "" {
 			h.releaseDelivery(r.Context(), schema, trigger.TokenID, deliveryKey)

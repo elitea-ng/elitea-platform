@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -105,7 +106,7 @@ func (c localTurnComputerUse) ScreenshotUsage(
 func (c localTurnComputerUse) StoreScreenshot(
 	ctx context.Context, projectID int64, conversationUUID, name, mediaType string, content []byte,
 ) (string, error) {
-	return v2convs.StoreConversationAttachment(ctx, c.objects, c.attachments, projectID, conversationUUID, name, mediaType, content)
+	return v2convs.StoreConversationAttachment(ctx, c.objects, c.attachments, objectids.ProjectIDFromInt64(projectID), conversationUUID, name, mediaType, content)
 }
 
 // newLocalTurnExecutionID mints the runtime's execution id shape: 16 random

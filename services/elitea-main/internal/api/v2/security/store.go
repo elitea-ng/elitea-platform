@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,13 +15,13 @@ import (
 // derives from the caller's grant: the path project on the project surface,
 // the optional project_id filter on the central one (nil: every partition).
 type Query struct {
-	ProjectID     *int64
+	ProjectID     *objectids.ProjectID
 	Since, Until  *time.Time
 	Category      string
 	Type          string
 	Severities    []string
 	MinConfidence *int
-	AgentID       *int64
+	AgentID       *objectids.ApplicationID
 	ActorRole     string
 	// TriageState is open (new or acknowledged), new, acknowledged,
 	// resolved or false_positive; empty for every state.
@@ -43,7 +44,7 @@ type Cursor struct {
 type Record struct {
 	ID         int64
 	EventID    string
-	ProjectID  int64
+	ProjectID  objectids.ProjectID
 	OccurredAt time.Time
 	RecordedAt time.Time
 	// Canonical is the chained form (securitysignal.Canonical) as stored.
@@ -61,7 +62,7 @@ type Store interface {
 	List(ctx context.Context, q Query) ([]Record, error)
 	// Get returns one signal by its event id; projectID, when set, is the
 	// only partition it may come from.
-	Get(ctx context.Context, eventID string, projectID *int64) (Record, error)
+	Get(ctx context.Context, eventID string, projectID *objectids.ProjectID) (Record, error)
 }
 
 // PostgresStore reads elitea_runtime.security_signals (shared 0294). Epoch
@@ -144,7 +145,7 @@ func (s *PostgresStore) List(ctx context.Context, q Query) ([]Record, error) {
 }
 
 // Get reads one signal.
-func (s *PostgresStore) Get(ctx context.Context, eventID string, projectID *int64) (Record, error) {
+func (s *PostgresStore) Get(ctx context.Context, eventID string, projectID *objectids.ProjectID) (Record, error) {
 	rows, err := s.pool.Query(ctx, getSQL, eventID, projectID)
 	if err != nil {
 		return Record{}, fmt.Errorf("read security signal: %w", err)
@@ -183,7 +184,7 @@ SELECT t.id, t.event_id::text, t.project_id, t.occurred_at, t.recorded_at, t.can
    AND ($2::bigint IS NULL OR coalesce(t.project_id, w.project_id) = $2)`
 
 // ResolveReference looks a notice reference up in the caller's partition.
-func (s *PostgresStore) ResolveReference(ctx context.Context, reference string, projectID *int64) (ResolvedReference, error) {
+func (s *PostgresStore) ResolveReference(ctx context.Context, reference string, projectID *objectids.ProjectID) (ResolvedReference, error) {
 	var (
 		sigID, sigProject             *int64
 		sigEvent                      *string
@@ -205,11 +206,11 @@ func (s *PostgresStore) ResolveReference(ctx context.Context, reference string, 
 	}
 	var out ResolvedReference
 	if sigID != nil {
-		out.Signal = &Record{ID: *sigID, EventID: deref(sigEvent), ProjectID: deref(sigProject),
+		out.Signal = &Record{ID: *sigID, EventID: deref(sigEvent), ProjectID: objectids.ProjectIDFromInt64(deref(sigProject)),
 			OccurredAt: deref(sigOccurred), RecordedAt: deref(sigRecorded), Canonical: canonical}
 	}
 	if winID != nil {
-		w := WindowSummary{ProjectID: deref(winProject), Type: deref(winType), WindowStart: deref(winStart).UTC(),
+		w := WindowSummary{ProjectID: objectids.ProjectIDFromInt64(deref(winProject)), Type: deref(winType), WindowStart: deref(winStart).UTC(),
 			WindowEnd: deref(winEnd).UTC(), FirstSeen: deref(first).UTC(), LastSeen: deref(last).UTC(), Count: deref(winCount)}
 		if closedAt != nil {
 			at := closedAt.UTC()
@@ -277,7 +278,8 @@ RETURNING state, reason_code, note, action, suspension_id, response_id, created_
 func (s *PostgresStore) AppendReview(ctx context.Context, review NewReview) (Review, error) {
 	var project, suspension, responseID *int64
 	if review.Signal.ProjectID > 0 {
-		project = &review.Signal.ProjectID
+		p := review.Signal.ProjectID.Int64()
+		project = &p
 	}
 	if review.SuspensionID > 0 {
 		suspension = &review.SuspensionID

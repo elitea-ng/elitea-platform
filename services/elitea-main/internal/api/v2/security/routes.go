@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -124,22 +125,22 @@ type RouteRecipients struct {
 
 // RouteView is one route (v2.yaml SecuritySignalRoute).
 type RouteView struct {
-	ID                int64           `json:"id"`
-	Name              string          `json:"name"`
-	Enabled           bool            `json:"enabled"`
-	IsDefault         bool            `json:"is_default"`
-	MinSeverity       string          `json:"min_severity"`
-	MinConfidence     string          `json:"min_confidence"`
-	Categories        []string        `json:"categories"`
-	ProjectIDs        []int64         `json:"project_ids"`
-	IncludeFloorTypes bool            `json:"include_floor_types"`
-	IncludeDerived    bool            `json:"include_derived"`
-	Recipients        RouteRecipients `json:"recipients"`
-	Channels          []string        `json:"channels"`
-	RateCapPerHour    int             `json:"rate_cap_per_hour"`
-	DigestHourUTC     int             `json:"digest_hour_utc"`
-	CreatedAt         time.Time       `json:"created_at"`
-	UpdatedAt         time.Time       `json:"updated_at"`
+	ID                int64                 `json:"id"`
+	Name              string                `json:"name"`
+	Enabled           bool                  `json:"enabled"`
+	IsDefault         bool                  `json:"is_default"`
+	MinSeverity       string                `json:"min_severity"`
+	MinConfidence     string                `json:"min_confidence"`
+	Categories        []string              `json:"categories"`
+	ProjectIDs        []objectids.ProjectID `json:"project_ids"`
+	IncludeFloorTypes bool                  `json:"include_floor_types"`
+	IncludeDerived    bool                  `json:"include_derived"`
+	Recipients        RouteRecipients       `json:"recipients"`
+	Channels          []string              `json:"channels"`
+	RateCapPerHour    int                   `json:"rate_cap_per_hour"`
+	DigestHourUTC     int                   `json:"digest_hour_utc"`
+	CreatedAt         time.Time             `json:"created_at"`
+	UpdatedAt         time.Time             `json:"updated_at"`
 }
 
 // RouteList is the list (v2.yaml SecuritySignalRouteList).
@@ -147,6 +148,18 @@ type RouteList struct {
 	Routes []RouteView `json:"routes"`
 	// FloorTypes are the floor types the default route must keep sending.
 	FloorTypes []string `json:"floor_types"`
+}
+
+// convertIDs changes the type of every id in s. It returns nil for nil.
+func convertIDs[To, From ~int64](s []From) []To {
+	if s == nil {
+		return nil
+	}
+	out := make([]To, len(s))
+	for i, id := range s {
+		out[i] = To(id)
+	}
+	return out
 }
 
 func orNone[T any](s []T) []T {
@@ -160,7 +173,7 @@ func routeView(r notify.Route) RouteView {
 	v := RouteView{
 		ID: r.ID, Name: r.Name, Enabled: r.Enabled, IsDefault: r.IsDefault,
 		MinSeverity: string(r.MinSeverity), MinConfidence: string(r.MinConfidence),
-		Categories: orNone(r.Categories), ProjectIDs: orNone(r.ProjectIDs),
+		Categories: orNone(r.Categories), ProjectIDs: orNone(convertIDs[objectids.ProjectID](r.ProjectIDs)),
 		IncludeFloorTypes: r.IncludeFloorTypes, IncludeDerived: r.IncludeDerived,
 		Recipients: RouteRecipients{
 			Kind: string(r.Recipients.Kind), Roles: orNone(r.Recipients.Roles), UserIDs: orNone(r.Recipients.UserIDs),
@@ -181,18 +194,18 @@ func routeView(r notify.Route) RouteView {
 // routeBody is the create and update body (v2.yaml SecuritySignalRouteWrite):
 // the whole route but its id and whether it is the default.
 type routeBody struct {
-	Name              *string          `json:"name"`
-	Enabled           *bool            `json:"enabled"`
-	MinSeverity       string           `json:"min_severity"`
-	MinConfidence     string           `json:"min_confidence"`
-	Categories        []string         `json:"categories"`
-	ProjectIDs        []int64          `json:"project_ids"`
-	IncludeFloorTypes bool             `json:"include_floor_types"`
-	IncludeDerived    bool             `json:"include_derived"`
-	Recipients        *RouteRecipients `json:"recipients"`
-	Channels          []string         `json:"channels"`
-	RateCapPerHour    *int             `json:"rate_cap_per_hour"`
-	DigestHourUTC     *int             `json:"digest_hour_utc"`
+	Name              *string               `json:"name"`
+	Enabled           *bool                 `json:"enabled"`
+	MinSeverity       string                `json:"min_severity"`
+	MinConfidence     string                `json:"min_confidence"`
+	Categories        []string              `json:"categories"`
+	ProjectIDs        []objectids.ProjectID `json:"project_ids"`
+	IncludeFloorTypes bool                  `json:"include_floor_types"`
+	IncludeDerived    bool                  `json:"include_derived"`
+	Recipients        *RouteRecipients      `json:"recipients"`
+	Channels          []string              `json:"channels"`
+	RateCapPerHour    *int                  `json:"rate_cap_per_hour"`
+	DigestHourUTC     *int                  `json:"digest_hour_utc"`
 }
 
 // route is the body as the store takes it; a missing required field is a
@@ -209,7 +222,7 @@ func (b routeBody) route() (notify.Route, string) {
 	r := notify.Route{
 		Name: strings.TrimSpace(*b.Name), Enabled: *b.Enabled,
 		MinSeverity: securitysignal.Severity(b.MinSeverity), MinConfidence: securitysignal.Confidence(b.MinConfidence),
-		Categories: orNone(b.Categories), ProjectIDs: orNone(b.ProjectIDs),
+		Categories: orNone(b.Categories), ProjectIDs: orNone(convertIDs[int64](b.ProjectIDs)),
 		IncludeFloorTypes: b.IncludeFloorTypes, IncludeDerived: b.IncludeDerived,
 		Recipients: notify.Recipients{
 			Kind: notify.RecipientKind(b.Recipients.Kind), Roles: orNone(b.Recipients.Roles), UserIDs: orNone(b.Recipients.UserIDs),

@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -101,7 +102,7 @@ func caseTurnFilter(r *http.Request) (CaseTurnFilter, error) {
 	}
 	query := r.URL.Query()
 	filter := CaseTurnFilter{
-		ApplicationID: int(application),
+		ApplicationID: objectids.ApplicationIDFromInt64(application),
 		Kind:          query.Get("kind"),
 		Query:         strings.TrimSpace(query.Get("query")),
 		Limit:         DefaultCaseTurnLimit,

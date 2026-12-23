@@ -70,6 +70,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"sort"
@@ -124,13 +125,13 @@ type bulkInviteRequest struct {
 // result without holding both source lists — the same reason the legacy `logs`
 // spelled the names out.
 type bulkInviteResult struct {
-	UserID      int64  `json:"user_id"`
-	UserEmail   string `json:"user_email"`
-	ProjectID   int64  `json:"project_id"`
-	ProjectName string `json:"project_name"`
-	Status      string `json:"status"`
-	Outcome     string `json:"outcome"`
-	Msg         string `json:"msg"`
+	UserID      int64               `json:"user_id"`
+	UserEmail   string              `json:"user_email"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	ProjectName string              `json:"project_name"`
+	Status      string              `json:"status"`
+	Outcome     string              `json:"outcome"`
+	Msg         string              `json:"msg"`
 	// Provisional says the membership was given under the caller's
 	// elevation (ADR-0059 R2.12b): in effect while it is active, written to
 	// the project only once its review confirms it.
@@ -246,7 +247,7 @@ func (h *Handler) BulkInviteMembers(w http.ResponseWriter, r *http.Request) {
 	var joined []notifications.UserAddedToProject
 	for _, userID := range users {
 		for _, projectID := range projects {
-			result := h.bulkInvitePair(r, resolvedUsers[userID], userID, resolvedProjects[projectID], projectID, role,
+			result := h.bulkInvitePair(r, resolvedUsers[userID], userID, resolvedProjects[projectID], objectids.ProjectIDFromInt64(projectID), role,
 				provisional)
 			if result.newMember {
 				joined = append(joined, notifications.UserAddedToProject{ProjectID: projectID, RecipientUserID: userID})
@@ -276,7 +277,7 @@ func (h *Handler) BulkInviteMembers(w http.ResponseWriter, r *http.Request) {
 
 // bulkInvitePair applies one (user, project) pair and describes what happened.
 func (h *Handler) bulkInvitePair(
-	r *http.Request, user *userTarget, userID int64, project *projectTarget, projectID int64, role string,
+	r *http.Request, user *userTarget, userID int64, project *projectTarget, projectID objectids.ProjectID, role string,
 	provisional *adminaccess.Caller,
 ) bulkInviteResult {
 	result := bulkInviteResult{UserID: userID, ProjectID: projectID}
@@ -348,7 +349,7 @@ func (h *Handler) bulkInvitePair(
 // newMember says the user held no role in the project before this grant,
 // and the grant is not provisional: they just joined it.
 func (h *Handler) addProjectMembership(
-	r *http.Request, projectID, userID int64, roleID int, provisional *adminaccess.Caller,
+	r *http.Request, projectID objectids.ProjectID, userID int64, roleID int, provisional *adminaccess.Caller,
 ) (added, newMember bool, err error) {
 	ctx := r.Context()
 	tx, err := h.pool.Begin(ctx)
@@ -372,7 +373,7 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role
 		if err := h.appendProvisionalMembership(ctx, tx, r, *provisional, projectID, userID, []int{roleID}, true); err != nil {
 			return false, false, err
 		}
-		if err := adminaccess.GiveProvisionalMembership(ctx, tx, *provisional, projectID, userID,
+		if err := adminaccess.GiveProvisionalMembership(ctx, tx, *provisional, projectID.Int64(), userID,
 			[]int{roleID}, time.Now()); err != nil {
 			return false, false, err
 		}

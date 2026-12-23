@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
@@ -23,6 +24,17 @@ import (
 // Rewriter turns a reference-carrying body into a material-carrying one, and
 // reports the grant it minted so a failed hop can revoke it.
 type Rewriter func(ctx context.Context, body io.Reader, projectID, userID int64) ([]byte, Grant, error)
+
+// RewriteByProject adapts a rewrite that takes the project as its typed id to
+// the Rewriter a facade registers, which still names the project by its number.
+func RewriteByProject(rewrite func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64) ([]byte, Grant, error)) Rewriter {
+	if rewrite == nil {
+		return nil
+	}
+	return func(ctx context.Context, body io.Reader, projectID, userID int64) ([]byte, Grant, error) {
+		return rewrite(ctx, body, objectids.ProjectIDFromInt64(projectID), userID)
+	}
+}
 
 // Forwarder is the facade's hop, as providerhost/proxy spells it.
 type Forwarder func(w http.ResponseWriter, r *http.Request, providerPath, projectID, userID string)

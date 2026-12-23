@@ -90,6 +90,8 @@ COPY libs/go/vaultkey ./libs/go/vaultkey
 COPY libs/go/guardrailoutcome ./libs/go/guardrailoutcome
 # The tenant schema names (issue 4463).
 COPY libs/go/tenantschema ./libs/go/tenantschema
+# The id types of projects, chats, agents, toolkits and skills (issue 4464).
+COPY libs/go/objectids ./libs/go/objectids
 COPY services/elitea-main/go.mod services/elitea-main/go.sum ./services/elitea-main/
 WORKDIR /src/services/elitea-main
 # A TRANSIENT proxy.golang.org failure must not fail the build.

@@ -79,6 +79,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -283,7 +284,7 @@ func (h *Handler) writeAttachmentBytes(w http.ResponseWriter, r *http.Request) {
 
 	projectIDStr := chi.URLParam(r, "projectID")
 	conversationID := chi.URLParam(r, "conversationID")
-	projectID, err := strconv.ParseInt(projectIDStr, 10, 64)
+	projectID, err := objectids.ParseProjectID(projectIDStr)
 	if err != nil || projectID <= 0 {
 		apierr.Write(w, apierr.BadRequest("invalid project id"))
 		return
@@ -413,12 +414,12 @@ func (h *Handler) writeAttachmentBytes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.attachments.UpsertAttachmentChunk(r.Context(), projectID, conversationID, fileID, int32(chunkIndex), int32(totalChunks), fileName, contentType, content); err != nil {
+	if err := h.attachments.UpsertAttachmentChunk(r.Context(), projectID.Int64(), conversationID, fileID, int32(chunkIndex), int32(totalChunks), fileName, contentType, content); err != nil {
 		apierr.Write(w, apierr.Internal(err.Error()))
 		return
 	}
 
-	received, err := h.attachments.CountAttachmentChunks(r.Context(), projectID, conversationID, fileID)
+	received, err := h.attachments.CountAttachmentChunks(r.Context(), projectID.Int64(), conversationID, fileID)
 	if err != nil {
 		apierr.Write(w, apierr.Internal(err.Error()))
 		return
@@ -434,7 +435,7 @@ func (h *Handler) writeAttachmentBytes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	chunks, err := h.attachments.ListAttachmentChunksOrdered(r.Context(), projectID, conversationID, fileID)
+	chunks, err := h.attachments.ListAttachmentChunksOrdered(r.Context(), projectID.Int64(), conversationID, fileID)
 	if err != nil {
 		apierr.Write(w, apierr.Internal(err.Error()))
 		return
@@ -459,7 +460,7 @@ func (h *Handler) writeAttachmentBytes(w http.ResponseWriter, r *http.Request) {
 	// Always runs, success or failure — matches the legacy runtime's own `finally:
 	// cleanup_chunks(...)`. A failed delete just leaves harmless,
 	// self-healing rows (DeleteAttachmentChunks' own doc comment).
-	_ = h.attachments.DeleteAttachmentChunks(r.Context(), projectID, conversationID, fileID)
+	_ = h.attachments.DeleteAttachmentChunks(r.Context(), projectID.Int64(), conversationID, fileID)
 }
 
 // attachmentNameRetries bounds the inserts one upload makes after the
@@ -567,7 +568,7 @@ func numberedAttachmentName(name string, attempt int) string {
 // S6/S9 metadata tables, and writes the response — the shared tail of both
 // the chunked and the plain-multipart paths above, mirroring the legacy runtime's own
 // process_uploaded_files, which both call identically.
-func (h *Handler) finalizeAttachment(w http.ResponseWriter, ctx context.Context, projectID int64, projectIDStr, conversationID, fileName, contentType string, content []byte) {
+func (h *Handler) finalizeAttachment(w http.ResponseWriter, ctx context.Context, projectID objectids.ProjectID, projectIDStr, conversationID, fileName, contentType string, content []byte) {
 	created, err := h.storeAttachment(ctx, projectID, projectIDStr, conversationID, fileName, contentType, content)
 	if err != nil {
 		apierr.Write(w, err)
@@ -581,12 +582,12 @@ func (h *Handler) finalizeAttachment(w http.ResponseWriter, ctx context.Context,
 // (`/{bucket}/{key}`). The desktop computer use screenshot upload (ADR-0047
 // decision 9) stores through it.
 func StoreConversationAttachment(ctx context.Context, store storage.ObjectStore, attachments AttachmentStore,
-	projectID int64, conversationUUID, fileName, contentType string, content []byte) (string, error) {
+	projectID objectids.ProjectID, conversationUUID, fileName, contentType string, content []byte) (string, error) {
 	if store == nil || attachments == nil {
 		return "", apierr.Internal("attachment storage is not configured")
 	}
 	h := &Handler{store: store, attachments: attachments}
-	created, err := h.storeAttachment(ctx, projectID, strconv.FormatInt(projectID, 10), conversationUUID, fileName, contentType, content)
+	created, err := h.storeAttachment(ctx, projectID, strconv.FormatInt(projectID.Int64(), 10), conversationUUID, fileName, contentType, content)
 	if err != nil {
 		return "", err
 	}
@@ -595,8 +596,8 @@ func StoreConversationAttachment(ctx context.Context, store storage.ObjectStore,
 
 // storeAttachment is finalizeAttachment without the answer: the error is an
 // apierr error.
-func (h *Handler) storeAttachment(ctx context.Context, projectID int64, projectIDStr, conversationID, fileName, contentType string, content []byte) (attachmentCreated, error) {
-	bucketName, policyMaxFileBytes, policyRetentionDays, err := h.attachments.AttachmentPolicy(ctx, projectID)
+func (h *Handler) storeAttachment(ctx context.Context, projectID objectids.ProjectID, projectIDStr, conversationID, fileName, contentType string, content []byte) (attachmentCreated, error) {
+	bucketName, policyMaxFileBytes, policyRetentionDays, err := h.attachments.AttachmentPolicy(ctx, projectID.Int64())
 	if err != nil {
 		return attachmentCreated{}, apierr.Internal("get project storage policy: " + err.Error())
 	}
@@ -630,7 +631,7 @@ func (h *Handler) storeAttachment(ctx context.Context, projectID int64, projectI
 	if policyRetentionDays != nil {
 		retentionDays = *policyRetentionDays
 	}
-	bucketID, err := h.attachments.RequireAttachmentBucket(ctx, projectID, bucketName, retentionDays)
+	bucketID, err := h.attachments.RequireAttachmentBucket(ctx, projectID.Int64(), bucketName, retentionDays)
 	if errors.Is(err, storage.ErrSystemBucketNameTaken) {
 		return attachmentCreated{}, apierr.Conflict(fmt.Sprintf(
 			"the attachment bucket %q of this project is a bucket a person created, not the platform's attachment bucket; rename or delete it (Artifacts page) and upload again", bucketName))

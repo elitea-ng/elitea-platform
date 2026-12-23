@@ -545,10 +545,10 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 		// version row may have changed since, and is not read.
 		version = AgentVersion{Instructions: frozen.Instructions, ModelName: frozen.ModelName}
 		if run.ApplicationVersionID != nil {
-			version.ID = *run.ApplicationVersionID
+			version.ID = int((*run.ApplicationVersionID).Int64())
 		}
 	} else if run.ApplicationVersionID != nil {
-		version, err = o.repo.AgentVersion(ctx, ref.ProjectID, *run.ApplicationVersionID)
+		version, err = o.repo.AgentVersion(ctx, ref.ProjectID, int((*run.ApplicationVersionID).Int64()))
 		if err != nil {
 			return fmt.Errorf("the agent version could not be read: %w", err)
 		}

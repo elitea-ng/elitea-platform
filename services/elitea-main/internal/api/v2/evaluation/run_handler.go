@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -60,7 +62,7 @@ func (h *RunHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	filter := RunListFilter{Limit: DefaultRunListLimit}
 	if raw := r.URL.Query().Get("application_id"); raw != "" {
-		parsed, err := strconv.Atoi(raw)
+		parsed, err := objectids.ParseApplicationID(raw)
 		if err != nil {
 			apierr.Write(w, apierr.BadRequest("application_id must be an integer"))
 			return
@@ -187,7 +189,7 @@ func activeCases(cases []DatasetCase) []DatasetCase {
 // unknownDimension is the 400 for a dimension id the run's library does not
 // hold. A run of an agent may also use that agent's own dimensions, so the
 // message names them only when the run names an agent.
-func unknownDimension(id string, applicationID *int) error {
+func unknownDimension(id string, applicationID *objectids.ApplicationID) error {
 	if applicationID == nil {
 		return apierr.BadRequest("dimension " + id + " is not in this project's library")
 	}
@@ -204,7 +206,7 @@ func buildSnapshot(
 	ctx context.Context,
 	dimensions Repository,
 	projectID string,
-	applicationID *int,
+	applicationID *objectids.ApplicationID,
 	dimensionIDs []string,
 	cases []DatasetCase,
 	codeUnavailable string,

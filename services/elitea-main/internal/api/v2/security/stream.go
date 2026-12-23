@@ -25,6 +25,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -201,8 +202,8 @@ func (s *Stream) relay(r *http.Request, sse *ssewriter.Writer, frames <-chan nat
 	defer heartbeat.Stop()
 	refresh := time.NewTicker(s.cfg.Refresh)
 	defer refresh.Stop()
-	projects := newProjectScope(func(projectID int64) bool {
-		held, err := s.cfg.InProject(r, strconv.FormatInt(projectID, 10))
+	projects := newProjectScope(func(projectID objectids.ProjectID) bool {
+		held, err := s.cfg.InProject(r, strconv.FormatInt(projectID.Int64(), 10))
 		if err != nil {
 			slog.DebugContext(ctx, "security signal stream: project scope resolution failed", "err", err)
 		}
@@ -354,7 +355,7 @@ type viewerScope struct {
 	central bool
 	// holds answers whether a project-only viewer holds the project
 	// permission in that project.
-	holds func(projectID int64) bool
+	holds func(projectID objectids.ProjectID) bool
 }
 
 // relayFrame is the stream's filter: the payload to relay to a viewer of
@@ -387,7 +388,7 @@ func relayFrame(evt natsbus.Event, scope viewerScope) ([]byte, bool) {
 	case scope.central:
 	case frame.ProjectID == nil:
 		return nil, false
-	case scope.holds == nil || !scope.holds(*frame.ProjectID):
+	case scope.holds == nil || !scope.holds(objectids.ProjectIDFromInt64(*frame.ProjectID)):
 		return nil, false
 	}
 	out, err := json.Marshal(frame)
@@ -418,23 +419,23 @@ func validFrame(f securitysignal.FeedFrame) bool {
 // projectScope remembers a project-only viewer's answer per project until
 // the next refresh, bounded by maxScopedProjects.
 type projectScope struct {
-	resolve func(projectID int64) bool
+	resolve func(projectID objectids.ProjectID) bool
 	held    map[int64]bool
 }
 
-func newProjectScope(resolve func(int64) bool) *projectScope {
+func newProjectScope(resolve func(objectids.ProjectID) bool) *projectScope {
 	return &projectScope{resolve: resolve, held: map[int64]bool{}}
 }
 
-func (p *projectScope) holds(projectID int64) bool {
-	if held, ok := p.held[projectID]; ok {
+func (p *projectScope) holds(projectID objectids.ProjectID) bool {
+	if held, ok := p.held[projectID.Int64()]; ok {
 		return held
 	}
 	if len(p.held) >= maxScopedProjects {
 		p.reset()
 	}
 	held := p.resolve(projectID)
-	p.held[projectID] = held
+	p.held[projectID.Int64()] = held
 	return held
 }
 

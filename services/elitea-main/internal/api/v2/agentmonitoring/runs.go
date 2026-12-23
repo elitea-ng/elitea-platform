@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -60,13 +61,13 @@ type TurnReading struct {
 
 // seen answers whether the person may see the agent at all: the agent is
 // watched in the project and not behind a folder the person cannot open.
-func (h *Handler) seen(r *http.Request, projectID, applicationID, viewer int64) (agentmonitoring.Watched, bool, error) {
-	list, err := h.store.ListWatchedFor(r.Context(), projectID, viewer)
+func (h *Handler) seen(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer int64) (agentmonitoring.Watched, bool, error) {
+	list, err := h.store.ListWatchedFor(r.Context(), projectID.Int64(), viewer)
 	if err != nil {
 		return agentmonitoring.Watched{}, false, err
 	}
 	for _, w := range list {
-		if w.ApplicationID == applicationID {
+		if w.ApplicationID == applicationID.Int64() {
 			return w, true, nil
 		}
 	}
@@ -110,7 +111,7 @@ func (h *Handler) RunNow(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	watched, found, err := h.seen(r, projectID, got[0], user)
+	watched, found, err := h.seen(r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(got[0]), user)
 	if err != nil {
 		h.internal(r.Context(), w, err)
 		return
@@ -171,7 +172,7 @@ func (h *Handler) RunFigures(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, found, err := h.seen(r, projectID, got[0], user); err != nil {
+	if _, found, err := h.seen(r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(got[0]), user); err != nil {
 		h.internal(r.Context(), w, err)
 		return
 	} else if !found {
@@ -232,7 +233,7 @@ func (h *Handler) TurnText(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, found, err := h.seen(r, projectID, got[0], user); err != nil {
+	if _, found, err := h.seen(r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(got[0]), user); err != nil {
 		h.internal(r.Context(), w, err)
 		return
 	} else if !found {

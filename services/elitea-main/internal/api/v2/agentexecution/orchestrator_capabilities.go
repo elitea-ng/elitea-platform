@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"mime"
@@ -132,19 +133,19 @@ type searchCapabilitiesBody struct {
 }
 
 type describeCapabilityBody struct {
-	Kind      string `json:"kind"`
-	ID        int64  `json:"id"`
-	VersionID int64  `json:"version_id"`
+	Kind      string                         `json:"kind"`
+	ID        int64                          `json:"id"`
+	VersionID objectids.ApplicationVersionID `json:"version_id"`
 }
 
 type admitDelegatedLaunchBody struct {
-	ParentExecutionID string  `json:"parent_execution_id"`
-	ParentGeneration  uint64  `json:"parent_generation"`
-	Kind              string  `json:"kind"`
-	ID                int64   `json:"id"`
-	VersionID         int64   `json:"version_id"`
-	ActiveAncestorIDs []int64 `json:"active_ancestor_ids"`
-	CurrentDepth      uint32  `json:"current_depth"`
+	ParentExecutionID string                         `json:"parent_execution_id"`
+	ParentGeneration  uint64                         `json:"parent_generation"`
+	Kind              string                         `json:"kind"`
+	ID                int64                          `json:"id"`
+	VersionID         objectids.ApplicationVersionID `json:"version_id"`
+	ActiveAncestorIDs []int64                        `json:"active_ancestor_ids"`
+	CurrentDepth      uint32                         `json:"current_depth"`
 }
 
 func decodeOrchestratorJSON(writer http.ResponseWriter, request *http.Request, dst any) bool {
@@ -175,7 +176,7 @@ func rawJSONOrNil(raw []byte) json.RawMessage {
 }
 
 func orchestratorActor(writer http.ResponseWriter, request *http.Request) (int64, int64, bool) {
-	projectID, ok := positiveCanonicalID(chi.URLParam(request, "projectID"))
+	projectID, ok := positiveProjectID(chi.URLParam(request, "projectID"))
 	if !ok {
 		writeInvalidExecutionRequestFault(writer, request, nil)
 		return 0, 0, false
@@ -196,7 +197,7 @@ func orchestratorActor(writer http.ResponseWriter, request *http.Request) (int64
 		})
 		return 0, 0, false
 	}
-	return projectID, actorUserID, true
+	return projectID.Int64(), actorUserID, true
 }
 
 func writeCapabilityError(writer http.ResponseWriter, request *http.Request, err error) {
@@ -254,7 +255,7 @@ func (h *orchestratorCapabilitiesHandler) Describe(writer http.ResponseWriter, r
 		ActorUserID: actorUserID,
 		Kind:        strings.TrimSpace(body.Kind),
 		ID:          body.ID,
-		VersionID:   body.VersionID,
+		VersionID:   body.VersionID.Int64(),
 	})
 	if err != nil {
 		writeCapabilityError(writer, request, err)
@@ -287,7 +288,7 @@ func (h *orchestratorCapabilitiesHandler) AdmitLaunch(writer http.ResponseWriter
 		ParentGeneration:  body.ParentGeneration,
 		Kind:              strings.TrimSpace(body.Kind),
 		ID:                body.ID,
-		VersionID:         body.VersionID,
+		VersionID:         body.VersionID.Int64(),
 		ActiveAncestorIDs: body.ActiveAncestorIDs,
 		CurrentDepth:      body.CurrentDepth,
 	})

@@ -3,6 +3,7 @@ package evaluation
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"time"
@@ -68,8 +69,8 @@ type AgentRunRequest struct {
 	// ActorUserID is the run's author: the identity the agent run signs.
 	ActorUserID int
 	// ApplicationID and VersionID pin the agent version the run scores.
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	// Input is the case input with its variables substituted.
 	Input string
 	// StepLimit and TimeLimit end the run; zero StepLimit is no step limit.
@@ -270,10 +271,10 @@ func (o *Orchestrator) runtimeCase(
 		request.ActorUserID = *run.CreatedBy
 	}
 	if run.ApplicationID != nil {
-		request.ApplicationID = int64(*run.ApplicationID)
+		request.ApplicationID = objectids.ApplicationIDFromInt64(int64(*run.ApplicationID))
 	}
 	if run.ApplicationVersionID != nil {
-		request.VersionID = int64(*run.ApplicationVersionID)
+		request.VersionID = objectids.ApplicationVersionIDFromInt64(int64(*run.ApplicationVersionID))
 	}
 
 	started := time.Now()

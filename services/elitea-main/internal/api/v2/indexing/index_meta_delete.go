@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"unicode"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	indexmetaapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexmeta"
@@ -50,10 +50,10 @@ func NewCurrentIndexMetaDeleteRoute(
 		permissions,
 		CurrentIndexMetaDeleteMode,
 		func(request *http.Request) (string, bool) {
-			projectID, valid := currentIndexMetaDeleteID(
+			projectID, valid := currentIndexMetaDeleteProject(
 				chi.URLParam(request, "projectID"),
 			)
-			return strconv.FormatInt(projectID, 10), valid
+			return projectID.String(), valid
 		},
 		CurrentIndexMetaDeletePermission,
 	)(endpoint)
@@ -99,10 +99,10 @@ func (handler *currentIndexMetaDeleteHandler) delete(
 	writer http.ResponseWriter,
 	request *http.Request,
 ) {
-	projectID, projectOK := currentIndexMetaDeleteID(
+	projectID, projectOK := currentIndexMetaDeleteProject(
 		chi.URLParam(request, "projectID"),
 	)
-	toolkitID, toolkitOK := currentIndexMetaDeleteID(
+	toolkitID, toolkitOK := currentIndexMetaDeleteToolkit(
 		chi.URLParam(request, "toolkitID"),
 	)
 	principal, authenticated := auth.RuntimePrincipalFromContext(
@@ -120,16 +120,16 @@ func (handler *currentIndexMetaDeleteHandler) delete(
 		return
 	}
 	deletion := indexmetaapp.DeleteRequest{
-		ProjectID:   projectID,
+		ProjectID:   projectID.Int64(),
 		ActorUserID: actorUserID,
-		ToolkitID:   toolkitID,
+		ToolkitID:   toolkitID.Int64(),
 		IndexMetaID: chi.URLParam(request, "indexMetaID"),
 	}
 	if err := handler.deleter.Delete(request.Context(), deletion); err != nil {
 		writeCurrentIndexMetaDeleteError(
 			writer,
 			err,
-			deletion.ToolkitID,
+			toolkitID,
 			deletion.IndexMetaID,
 		)
 		return
@@ -140,7 +140,7 @@ func (handler *currentIndexMetaDeleteHandler) delete(
 func writeCurrentIndexMetaDeleteError(
 	writer http.ResponseWriter,
 	err error,
-	toolkitID int64,
+	toolkitID objectids.ToolkitID,
 	indexMetaID string,
 ) {
 	var toolkitMissing *indexmetaapp.ScheduleToolkitMissingError
@@ -159,7 +159,7 @@ func writeCurrentIndexMetaDeleteError(
 		writeJSON(writer, http.StatusBadRequest, map[string]any{
 			"ok": false,
 			"error": "Index storage is not available for toolkit " +
-				strconv.FormatInt(toolkitID, 10),
+				toolkitID.String(),
 		})
 	case errors.Is(err, indexmetaapp.ErrCurrentIndexMetaNotFound):
 		writeJSON(writer, http.StatusNotFound, map[string]any{
@@ -202,7 +202,19 @@ func currentIndexMetaDeleteIntegerToken(value string) bool {
 	return digits <= 4_300
 }
 
-func currentIndexMetaDeleteID(value string) (int64, bool) {
+func currentIndexMetaDeleteProject(value string) (objectids.ProjectID, bool) {
+	parsed, ok := currentIndexMetaDeleteNumber(value)
+	return objectids.ProjectIDFromInt64(parsed), ok
+}
+
+func currentIndexMetaDeleteToolkit(value string) (objectids.ToolkitID, bool) {
+	parsed, ok := currentIndexMetaDeleteNumber(value)
+	return objectids.ToolkitIDFromInt64(parsed), ok
+}
+
+// currentIndexMetaDeleteNumber reads the digits the way Werkzeug's int
+// converter does, Unicode decimal digits included, which strconv does not.
+func currentIndexMetaDeleteNumber(value string) (int64, bool) {
 	if !currentIndexMetaDeleteIntegerToken(value) {
 		return 0, false
 	}

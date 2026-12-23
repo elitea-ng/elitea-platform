@@ -20,6 +20,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	toolkitrun "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkitrun"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -1042,7 +1043,9 @@ func (h *Handler) runToolkitTool(w http.ResponseWriter, r *http.Request, routeTo
 		}
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, toolkitrun.MaxRequestBodyBytes)
-	request, err := toolkitrun.DecodeRequest(r, projectID, actorUserID, toolkitID)
+	request, err := toolkitrun.DecodeRequest(
+		r, objectids.ProjectIDFromInt64(projectID), actorUserID, objectids.ToolkitIDFromInt64(toolkitID),
+	)
 	if err != nil {
 		toolkitrun.WriteInvalidRequest(w)
 		return

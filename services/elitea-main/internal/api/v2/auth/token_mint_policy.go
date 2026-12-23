@@ -59,6 +59,7 @@ package auth
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -182,7 +183,7 @@ type tokenMintRefusal struct {
 	CredentialKind mintCredential
 	// BoundProjectID is the caller's own binding, on a CodeWiderThanCaller
 	// refusal only.
-	BoundProjectID *int64
+	BoundProjectID *objectids.ProjectID
 }
 
 func (r *tokenMintRefusal) Error() string { return r.Code + ": " + r.Message }
@@ -237,7 +238,7 @@ func authorizeMintScope(kind mintCredential, user identity.User, requested *int6
 	if requested != nil && *requested == *user.TokenProjectID {
 		return nil
 	}
-	bound := *user.TokenProjectID
+	bound := objectids.ProjectIDFromInt64(*user.TokenProjectID)
 	return &tokenMintRefusal{
 		Code:           CodeWiderThanCaller,
 		Message:        "your sign-in is limited to one project, so the new token must be bound to that same project",
@@ -304,7 +305,7 @@ type tokenMintJSONError struct {
 
 type tokenMintJSONErrorFields struct {
 	tokenJSONErrorFields
-	ProjectID *int64 `json:"project_id,omitempty"`
+	ProjectID *objectids.ProjectID `json:"project_id,omitempty"`
 }
 
 func writeTokenMintJSON(w http.ResponseWriter, refusal *tokenMintRefusal) {

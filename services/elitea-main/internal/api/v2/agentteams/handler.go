@@ -24,6 +24,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -89,29 +90,29 @@ func NewHandler(store Store, chat Conversations) *Handler {
 
 // MemberJSON is a roster member on the wire.
 type MemberJSON struct {
-	ApplicationID int64  `json:"application_id"`
-	ProjectID     int64  `json:"project_id"`
-	VersionID     int64  `json:"version_id"`
-	Name          string `json:"name"`
+	ApplicationID objectids.ApplicationID        `json:"application_id"`
+	ProjectID     objectids.ProjectID            `json:"project_id"`
+	VersionID     objectids.ApplicationVersionID `json:"version_id"`
+	Name          string                         `json:"name"`
 }
 
 // TeamJSON is a team on the wire.
 type TeamJSON struct {
-	ID          int64        `json:"id"`
-	ProjectID   int64        `json:"project_id"`
-	Name        string       `json:"name"`
-	Description string       `json:"description"`
-	FloorPolicy string       `json:"floor_policy"`
-	Lead        *int         `json:"lead_position"`
-	Members     []MemberJSON `json:"members"`
-	CreatedBy   int64        `json:"created_by"`
-	CreatedAt   time.Time    `json:"created_at"`
-	UpdatedAt   time.Time    `json:"updated_at"`
+	ID          int64               `json:"id"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	Name        string              `json:"name"`
+	Description string              `json:"description"`
+	FloorPolicy string              `json:"floor_policy"`
+	Lead        *int                `json:"lead_position"`
+	Members     []MemberJSON        `json:"members"`
+	CreatedBy   int64               `json:"created_by"`
+	CreatedAt   time.Time           `json:"created_at"`
+	UpdatedAt   time.Time           `json:"updated_at"`
 }
 
 func teamJSON(team agentteams.Stored) TeamJSON {
 	out := TeamJSON{
-		ID: team.ID, ProjectID: team.ProjectID, Name: team.Name, Description: team.Description,
+		ID: team.ID, ProjectID: objectids.ProjectIDFromInt64(team.ProjectID), Name: team.Name, Description: team.Description,
 		FloorPolicy: string(team.Policy), CreatedBy: team.CreatedBy, CreatedAt: team.CreatedAt, UpdatedAt: team.UpdatedAt,
 		Members: make([]MemberJSON, 0, len(team.Members)),
 	}
@@ -120,7 +121,12 @@ func teamJSON(team agentteams.Stored) TeamJSON {
 		out.Lead = &lead
 	}
 	for _, member := range team.Members {
-		out.Members = append(out.Members, MemberJSON(member))
+		out.Members = append(out.Members, MemberJSON{
+			ApplicationID: objectids.ApplicationIDFromInt64(member.ApplicationID),
+			ProjectID:     objectids.ProjectIDFromInt64(member.ProjectID),
+			VersionID:     objectids.ApplicationVersionIDFromInt64(member.VersionID),
+			Name:          member.Name,
+		})
 	}
 	return out
 }
@@ -140,7 +146,12 @@ func (b teamBody) team() agentteams.Team {
 		team.Lead = *b.Lead
 	}
 	for _, member := range b.Members {
-		team.Members = append(team.Members, agentteams.Member(member))
+		team.Members = append(team.Members, agentteams.Member{
+			ApplicationID: member.ApplicationID.Int64(),
+			ProjectID:     member.ProjectID.Int64(),
+			VersionID:     member.VersionID.Int64(),
+			Name:          member.Name,
+		})
 	}
 	return team
 }

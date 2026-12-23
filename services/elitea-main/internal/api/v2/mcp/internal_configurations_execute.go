@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -26,7 +27,7 @@ var internalConfigurationTitlePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 type internalConfigurationExecutor interface {
 	Execute(
 		context.Context,
-		int64,
+		objectids.ProjectID,
 		int64,
 		internalConfigurationOperation,
 		map[string]any,
@@ -47,7 +48,7 @@ func newHandlerInternalConfigurationExecutor(handler *configurationsapi.Handler,
 
 func (executor *handlerInternalConfigurationExecutor) Execute(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	operation internalConfigurationOperation,
 	arguments map[string]any,
@@ -64,7 +65,7 @@ func (executor *handlerInternalConfigurationExecutor) Execute(
 
 	actor := strconv.FormatInt(actorID, 10)
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
-	params := map[string]string{"projectID": strconv.FormatInt(projectID, 10)}
+	params := map[string]string{"projectID": strconv.FormatInt(projectID.Int64(), 10)}
 
 	switch operation {
 	case internalListStoredConfigurationTypes, internalListConfigurationModels, internalSetDefaultConfigurationModel:

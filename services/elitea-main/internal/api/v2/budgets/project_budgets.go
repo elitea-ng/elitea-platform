@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"sort"
@@ -77,9 +78,9 @@ type budgetState struct {
 // services/elitea-llm-gateway/internal/failmode.ResolveFailMode), which is not
 // the same as any of the three named modes.
 type projectBudgetState struct {
-	ProjectID    int64   `json:"project_id"`
-	BudgetPeriod string  `json:"budget_period"`
-	NatsFailMode *string `json:"nats_fail_mode"`
+	ProjectID    objectids.ProjectID `json:"project_id"`
+	BudgetPeriod string              `json:"budget_period"`
+	NatsFailMode *string             `json:"nats_fail_mode"`
 	budgetState
 }
 
@@ -242,8 +243,8 @@ const projectLimitJoin = `LEFT JOIN (
 // keyed by. Nothing publishes it today (see budgetScopeUser); the shape is
 // project-qualified because a user id alone would collide across projects, and
 // the accumulator's unique key is (scope, scope_id, period_start).
-func userBudgetScopeID(projectID, userID int64) string {
-	return strconv.FormatInt(projectID, 10) + ":" + strconv.FormatInt(userID, 10)
+func userBudgetScopeID(projectID objectids.ProjectID, userID int64) string {
+	return strconv.FormatInt(projectID.Int64(), 10) + ":" + strconv.FormatInt(userID, 10)
 }
 
 /* ── GET the project's own budget ──────────────────────────────────────── */
@@ -269,7 +270,7 @@ func (h *Handler) GetProjectBudget(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	state, err := h.projectBudget(ctx, projectID)
+	state, err := h.projectBudget(ctx, objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
@@ -279,7 +280,7 @@ func (h *Handler) GetProjectBudget(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
 	}
-	visible, err := h.canSeeAmounts(ctx, projectID, caller)
+	visible, err := h.canSeeAmounts(ctx, objectids.ProjectIDFromInt64(projectID), caller)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to resolve project role")
 		return
@@ -298,7 +299,7 @@ func (h *Handler) GetProjectBudgetAdmin(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
 		return
 	}
-	state, err := h.projectBudget(r.Context(), projectID)
+	state, err := h.projectBudget(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
@@ -322,10 +323,10 @@ SELECT budget_period, nats_fail_mode
 FROM gateway.project_budget
 WHERE project_id = $1`
 
-func (h *Handler) projectBudget(ctx context.Context, projectID int64) (projectBudgetState, error) {
+func (h *Handler) projectBudget(ctx context.Context, projectID objectids.ProjectID) (projectBudgetState, error) {
 	period := periodFor(h.clock())
 	state, err := h.readBudgetState(
-		ctx, projectLimitJoin, budgetScopeProject, strconv.FormatInt(projectID, 10), period, projectID,
+		ctx, projectLimitJoin, budgetScopeProject, strconv.FormatInt(projectID.Int64(), 10), period, projectID,
 	)
 	if err != nil {
 		return projectBudgetState{}, err
@@ -613,12 +614,12 @@ func (h *Handler) PutProjectBudget(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	if err := h.saveProject(ctx, projectID, parsed); err != nil {
+	if err := h.saveProject(ctx, objectids.ProjectIDFromInt64(projectID), parsed); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save project budget")
 		return
 	}
 
-	state, err := h.projectBudget(ctx, projectID)
+	state, err := h.projectBudget(ctx, objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
@@ -656,7 +657,7 @@ func (h *Handler) DeleteProjectBudget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := h.projectBudget(ctx, projectID)
+	state, err := h.projectBudget(ctx, objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read project budget")
 		return
@@ -668,12 +669,12 @@ func (h *Handler) DeleteProjectBudget(w http.ResponseWriter, r *http.Request) {
 
 // projectBudgetRow is one row of Admin → Budgets.
 type projectBudgetRow struct {
-	ProjectID   int64  `json:"project_id"`
-	Name        string `json:"name"`
-	DisplayName string `json:"display_name"`
-	OwnerName   string `json:"owner_name"`
-	OwnerEmail  string `json:"owner_email"`
-	IsPersonal  bool   `json:"is_personal"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	Name        string              `json:"name"`
+	DisplayName string              `json:"display_name"`
+	OwnerName   string              `json:"owner_name"`
+	OwnerEmail  string              `json:"owner_email"`
+	IsPersonal  bool                `json:"is_personal"`
 	budgetState
 }
 

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -91,7 +92,7 @@ func (h *currentModelDefaultHandler) post(w http.ResponseWriter, r *http.Request
 	if err := h.writer.SetCurrentModelDefault(r.Context(), configurationapp.CurrentModelDefaultSelection{
 		ProjectID:       projectID,
 		Name:            request.Name,
-		TargetProjectID: request.TargetProjectID,
+		TargetProjectID: request.TargetProjectID.Int64(),
 		Section:         request.Section,
 	}); err != nil {
 		// The current endpoint maps every Vault failure to this stable response.
@@ -104,7 +105,7 @@ func (h *currentModelDefaultHandler) post(w http.ResponseWriter, r *http.Request
 
 type currentModelDefaultRequest struct {
 	Name            string
-	TargetProjectID int64
+	TargetProjectID objectids.ProjectID
 	Section         string
 }
 
@@ -156,7 +157,7 @@ func decodeCurrentModelDefaultRequest(w http.ResponseWriter, r *http.Request) (c
 
 	return currentModelDefaultRequest{
 		Name:            name,
-		TargetProjectID: targetProjectID,
+		TargetProjectID: objectids.ProjectIDFromInt64(targetProjectID),
 		Section:         section,
 	}, nil
 }

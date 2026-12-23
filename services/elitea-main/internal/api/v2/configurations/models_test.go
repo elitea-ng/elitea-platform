@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
@@ -71,7 +72,7 @@ func TestCurrentModelCatalogRouteBindsCurrentPathAndSafeReadPermission(t *testin
 		t.Run(name, func(t *testing.T) {
 			if _, err := handler.NewCurrentModelCatalogRoute(
 				test.reader,
-				test.publicProjectID,
+				objectids.ProjectIDFromInt64(int64(test.publicProjectID)),
 				test.authConfig,
 				test.permissions,
 			); !errors.Is(err, handler.ErrInvalidCurrentModelCatalogRoute) {

@@ -48,6 +48,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"sort"
@@ -116,11 +117,11 @@ const maxBulkTypes = 512
 /* ── wire shapes ────────────────────────────────────────────────────────── */
 
 type toolkitTypeGrantView struct {
-	ProjectID    int64  `json:"project_id"`
-	Availability string `json:"availability"`
-	Reason       string `json:"reason"`
-	GrantedBy    string `json:"granted_by"`
-	GrantedAt    string `json:"granted_at"`
+	ProjectID    objectids.ProjectID `json:"project_id"`
+	Availability string              `json:"availability"`
+	Reason       string              `json:"reason"`
+	GrantedBy    string              `json:"granted_by"`
+	GrantedAt    string              `json:"granted_at"`
 }
 
 type toolkitTypeCapabilityView struct {
@@ -317,7 +318,7 @@ func grantViews(grants []toolkitcatalogue.Grant) []toolkitTypeGrantView {
 	views := make([]toolkitTypeGrantView, 0, len(grants))
 	for _, grant := range grants {
 		views = append(views, toolkitTypeGrantView{
-			ProjectID:    grant.ProjectID,
+			ProjectID:    objectids.ProjectIDFromInt64(grant.ProjectID),
 			Availability: string(grant.Availability),
 			Reason:       grant.Reason,
 			GrantedBy:    grant.GrantedBy,

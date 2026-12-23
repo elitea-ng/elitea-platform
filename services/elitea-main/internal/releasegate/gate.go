@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -491,7 +492,7 @@ func (g *Gate) startSuite(ctx context.Context, project string, request startRequ
 		trigger = evaluation.RunTriggerOfflineBatch
 	}
 	startOne := func(versionID int64, agent evaluation.SnapshotAgent) (int64, string, error) {
-		application, version := int(request.applicationID), int(versionID)
+		application, version := objectids.ApplicationIDFromInt64(request.applicationID), objectids.ApplicationVersionIDFromInt64(versionID)
 		input := evaluation.RunStartInput{
 			DatasetID: strconv.FormatInt(suite.DatasetID, 10), ApplicationID: &application,
 			ApplicationVersionID: &version, DimensionIDs: suite.DimensionIDs(), TriggerType: trigger,

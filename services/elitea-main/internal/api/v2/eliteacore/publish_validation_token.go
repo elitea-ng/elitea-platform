@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
@@ -182,7 +183,7 @@ func (h *Handler) publishTokenContentHash(ctx context.Context, schema, versionID
 	}
 	for tools.Next() {
 		var entityType, selected, toolType, settings string
-		var toolID int64
+		var toolID objectids.ToolkitID
 		if tools.Scan(&entityType, &toolID, &selected, &toolType, &settings) != nil {
 			tools.Close()
 			return ""

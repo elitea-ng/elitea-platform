@@ -16,6 +16,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strconv"
@@ -29,24 +30,24 @@ import (
 
 // Record is one trust decision, kept after a revoke as history.
 type Record struct {
-	Revision           string     `json:"revision"`
-	PublisherProjectID *int64     `json:"publisher_project_id,omitempty"`
-	TrustedBy          *int64     `json:"trusted_by,omitempty"`
-	TrustedAt          time.Time  `json:"trusted_at"`
-	RevokedBy          *int64     `json:"revoked_by,omitempty"`
-	RevokedAt          *time.Time `json:"revoked_at,omitempty"`
+	Revision           string               `json:"revision"`
+	PublisherProjectID *objectids.ProjectID `json:"publisher_project_id,omitempty"`
+	TrustedBy          *int64               `json:"trusted_by,omitempty"`
+	TrustedAt          time.Time            `json:"trusted_at"`
+	RevokedBy          *int64               `json:"revoked_by,omitempty"`
+	RevokedAt          *time.Time           `json:"revoked_at,omitempty"`
 	// Source is `user`, or `migration` for a fork that existed before trust did.
 	Source string `json:"source"`
 }
 
 // Status is what the project trusts of one skill's current text.
 type Status struct {
-	SkillID int64  `json:"skill_id"`
-	Name    string `json:"name"`
+	SkillID objectids.SkillID `json:"skill_id"`
+	Name    string            `json:"name"`
 	// Foreign is true when the skill was written in another project. A skill that
 	// is not foreign needs no trust.
-	Foreign            bool   `json:"foreign"`
-	PublisherProjectID *int64 `json:"publisher_project_id,omitempty"`
+	Foreign            bool                 `json:"foreign"`
+	PublisherProjectID *objectids.ProjectID `json:"publisher_project_id,omitempty"`
 	// Revision is the digest of the skill's current base text: what a trust
 	// request must name.
 	Revision string `json:"revision"`

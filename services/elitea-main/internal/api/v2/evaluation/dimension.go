@@ -19,6 +19,7 @@ package evaluation
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strings"
 
@@ -129,11 +130,11 @@ type Dimension struct {
 	Tier        string `json:"tier"`
 	// ApplicationID is set only for the `agent_adhoc` tier. A pointer, so
 	// "not scoped to an agent" is a JSON null rather than agent 0.
-	ApplicationID  *int     `json:"application_id"`
-	AllowedEngines []string `json:"allowed_engines"`
-	ScaleType      string   `json:"scale_type"`
-	ScaleMin       float64  `json:"scale_min"`
-	ScaleMax       float64  `json:"scale_max"`
+	ApplicationID  *objectids.ApplicationID `json:"application_id"`
+	AllowedEngines []string                 `json:"allowed_engines"`
+	ScaleType      string                   `json:"scale_type"`
+	ScaleMin       float64                  `json:"scale_min"`
+	ScaleMax       float64                  `json:"scale_max"`
 	// Polarity has no default and no zero value that is safe. It is applied
 	// LAST in normalisation, so an inverse metric (toxicity, latency) stored
 	// without it scores a good answer 0 and nothing anywhere reports that.
@@ -185,7 +186,7 @@ type Repository interface {
 // boundary (see Handler.List): any project editor may edit any agent.
 type ListFilter struct {
 	IncludePlatform bool
-	ApplicationID   *int
+	ApplicationID   *objectids.ApplicationID
 }
 
 // normalizeEngines lowercases, trims, de-duplicates and sorts the engine set.

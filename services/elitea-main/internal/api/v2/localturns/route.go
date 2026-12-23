@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopwire"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
@@ -298,7 +299,7 @@ func (h *handler) start(writer http.ResponseWriter, request *http.Request) {
 	}
 	started["executor"] = outcome.Executor
 	// The project's computer use setting (ADR-0047 decision 9, contract 1.41).
-	started["computer_use"] = h.computerUseStarted(request.Context(), projectID)
+	started["computer_use"] = h.computerUseStarted(request.Context(), objectids.ProjectIDFromInt64(projectID))
 	desktopwire.WriteJSON(writer, http.StatusOK, started)
 }
 

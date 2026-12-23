@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skilltrust"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -47,7 +48,7 @@ func (r *SkillTrustRepo) read(ctx context.Context, projectID string, skillID int
 	}
 	skill := skills[0]
 	status := skilltrust.Status{
-		SkillID: skillID, Name: skill.Name, Revision: domain.Revision(skill.Instructions),
+		SkillID: objectids.SkillIDFromInt64(skillID), Name: skill.Name, Revision: domain.Revision(skill.Instructions),
 		State: "not_required", History: []skilltrust.Record{},
 	}
 	var parent string
@@ -58,7 +59,7 @@ SELECT COALESCE(meta ->> 'parent_project_id', '') FROM %s.skill_versions WHERE s
 	publisher, foreign := domain.Foreign(parent, project)
 	status.Foreign = foreign
 	if publisher > 0 {
-		status.PublisherProjectID = &publisher
+		status.PublisherProjectID = typedRef[objectids.ProjectID](publisher)
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 SELECT revision, publisher_project_id, trusted_by, trusted_at, revoked_by, revoked_at, source
@@ -78,8 +79,7 @@ FROM %s.skill_trust WHERE skill_id = $1 ORDER BY id`, schema), skillID)
 		}
 		record.TrustedAt = trustedAt.UTC()
 		if publisherID != nil {
-			id := int64(*publisherID)
-			record.PublisherProjectID = &id
+			record.PublisherProjectID = typedRef[objectids.ProjectID](int64(*publisherID))
 		}
 		if trustedBy != nil {
 			id := int64(*trustedBy)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -25,7 +26,7 @@ import (
 // found is false when the vault holds no such name, or the project has no
 // vault yet; err is any other failure.
 type MCPHeaderSecretReader interface {
-	ReadMCPHeaderSecret(ctx context.Context, projectID int64, name string) (value string, found bool, err error)
+	ReadMCPHeaderSecret(ctx context.Context, projectID objectids.ProjectID, name string) (value string, found bool, err error)
 }
 
 // WithMCPHeaderSecrets wires the project vault reader of Load Tools. Left
@@ -75,7 +76,7 @@ func (h *Handler) resolveMCPSyncHeaders(w http.ResponseWriter, r *http.Request, 
 	ctx := r.Context()
 	resolved, err := mcpregistry.ResolveHeaderSecrets(headers, func(name string) (string, error) {
 		if hiddenSecretName.MatchString(name) {
-			bound, err := h.mcpHeaderSecretBound(ctx, projectID, serverURL, name)
+			bound, err := h.mcpHeaderSecretBound(ctx, objectids.ProjectIDFromInt64(projectID), serverURL, name)
 			if err != nil {
 				return "", err
 			}
@@ -83,7 +84,7 @@ func (h *Handler) resolveMCPSyncHeaders(w http.ResponseWriter, r *http.Request, 
 				return "", errMCPHeaderSecretUnbound
 			}
 		}
-		value, found, err := h.mcpHeaderSecrets.ReadMCPHeaderSecret(ctx, projectID, name)
+		value, found, err := h.mcpHeaderSecrets.ReadMCPHeaderSecret(ctx, objectids.ProjectIDFromInt64(projectID), name)
 		if err != nil {
 			return "", err
 		}
@@ -169,12 +170,12 @@ func (h *Handler) resolveMCPSyncMarks(w http.ResponseWriter, r *http.Request, to
 // mcpHeaderSecretBound reports whether an MCP toolkit of the project sends
 // the sealed secret name in one of its headers to serverURL. Without a pool
 // nothing is bound.
-func (h *Handler) mcpHeaderSecretBound(ctx context.Context, projectID int64, serverURL, name string) (bool, error) {
+func (h *Handler) mcpHeaderSecretBound(ctx context.Context, projectID objectids.ProjectID, serverURL, name string) (bool, error) {
 	serverURL = strings.TrimSpace(serverURL)
 	if h.pool == nil || serverURL == "" {
 		return false, nil
 	}
-	schema, err := tenantschema.QuoteInt(projectID)
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return false, nil
 	}

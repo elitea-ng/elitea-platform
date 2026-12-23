@@ -19,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -45,8 +46,8 @@ func (f *fakeStore) List(_ context.Context, q Query) ([]Record, error) {
 	return out, nil
 }
 
-func (f *fakeStore) Get(_ context.Context, eventID string, projectID *int64) (Record, error) {
-	f.gets = append(f.gets, projectID)
+func (f *fakeStore) Get(_ context.Context, eventID string, projectID *objectids.ProjectID) (Record, error) {
+	f.gets = append(f.gets, projectOrNil(projectID))
 	for _, r := range f.records {
 		if r.EventID == eventID && (projectID == nil || r.ProjectID == *projectID) {
 			return r, nil
@@ -72,7 +73,7 @@ func record(t *testing.T, id int64, project int64, c securitysignal.Canonical) R
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Record{ID: id, EventID: c.EventID, ProjectID: project, OccurredAt: at, RecordedAt: at, Canonical: raw}
+	return Record{ID: id, EventID: c.EventID, ProjectID: objectids.ProjectIDFromInt64(project), OccurredAt: at, RecordedAt: at, Canonical: raw}
 }
 
 func signal(typ string, severity securitysignal.Severity) securitysignal.Signal {
@@ -435,9 +436,9 @@ func (s *referenceStore) ResolveReference(_ context.Context, reference string, p
 	}
 	owner := int64(0)
 	if got.Signal != nil {
-		owner = got.Signal.ProjectID
+		owner = got.Signal.ProjectID.Int64()
 	} else if got.Window != nil {
-		owner = got.Window.ProjectID
+		owner = got.Window.ProjectID.Int64()
 	}
 	if projectID != nil && owner != *projectID {
 		return ResolvedReference{}, ErrNotFound
@@ -640,4 +641,12 @@ func TestTheReferenceResolutionNamesWhatItResolvedTo(t *testing.T) {
 			}
 		}
 	}
+}
+
+func projectOrNil(id *objectids.ProjectID) *int64 {
+	if id == nil {
+		return nil
+	}
+	value := id.Int64()
+	return &value
 }

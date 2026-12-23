@@ -3,6 +3,7 @@ package sharedchat
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -43,7 +44,7 @@ type Link struct {
 // CreateInput is one authorised request to publish a conversation.
 type CreateInput struct {
 	ProjectID       string
-	ConversationID  int64
+	ConversationID  objectids.ConversationID
 	Scope           string
 	MessageGroupIDs []int64
 	// TokenHash is SHA-256 of the minted token. The plaintext never crosses
@@ -66,7 +67,7 @@ type CreateInput struct {
 type Resolved struct {
 	ID              int64
 	ProjectID       string
-	ConversationID  int64
+	ConversationID  objectids.ConversationID
 	Scope           string
 	MessageGroupIDs []int64
 	PasswordHash    []byte

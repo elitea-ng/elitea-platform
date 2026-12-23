@@ -21,12 +21,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialadapters"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -140,25 +140,25 @@ func (h *Handler) Probe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rawProject := chi.URLParam(r, "projectID")
-	tenant, err := strconv.ParseInt(rawProject, 10, 64)
-	if err != nil || tenant <= 0 || strconv.FormatInt(tenant, 10) != rawProject {
+	tenant, err := objectids.ParseProjectID(rawProject)
+	if err != nil || !tenant.Valid() || tenant.String() != rawProject {
 		writeError(w, http.StatusBadRequest, "invalid project id")
 		return
 	}
 	referenceID := strings.TrimSuffix(chi.URLParam(r, "id"), ":probe")
 	ctx := r.Context()
 
-	ref, err := h.references.CredentialReference(ctx, tenant, referenceID)
+	ref, err := h.references.CredentialReference(ctx, tenant.Int64(), referenceID)
 	if errors.Is(err, credentialgrant.ErrReferenceNotFound) {
 		writeError(w, http.StatusNotFound, credentialgrant.ErrReferenceNotFound.Error())
 		return
 	}
-	if err != nil || ref.TenantProjectID != tenant || ref.ID != referenceID {
+	if err != nil || ref.TenantProjectID != tenant.Int64() || ref.ID != referenceID {
 		writeError(w, http.StatusInternalServerError, "credential probe: internal error")
 		return
 	}
 
-	grants, err := h.grants.ActiveGrantsWithCapability(ctx, tenant, ref.ID, credentialgrant.CapProbe)
+	grants, err := h.grants.ActiveGrantsWithCapability(ctx, tenant.Int64(), ref.ID, credentialgrant.CapProbe)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "credential probe: internal error")
 		return
@@ -187,7 +187,7 @@ func (h *Handler) Probe(w http.ResponseWriter, r *http.Request) {
 		operation := string(descriptor.Probe.Operation)
 		view.Operation = &operation
 		result, err = h.prober.Probe(ctx, credentialadapters.ProbeRequest{
-			TenantProjectID: tenant, Reference: ref, Operation: descriptor.Probe.Operation, Descriptor: descriptor,
+			TenantProjectID: tenant.Int64(), Reference: ref, Operation: descriptor.Probe.Operation, Descriptor: descriptor,
 		})
 		if err != nil || !result.Outcome.Valid() {
 			writeError(w, http.StatusBadGateway, "credential probe: the probe failed")
@@ -217,11 +217,11 @@ func (h *Handler) record(ctx context.Context, w http.ResponseWriter, event secur
 	return true
 }
 
-func probeEvent(tenant int64, userID, referenceID, grantID string, at time.Time, effect securityaudit.Effect, reason string) securityaudit.SecurityEvent {
+func probeEvent(tenant objectids.ProjectID, userID, referenceID, grantID string, at time.Time, effect securityaudit.Effect, reason string) securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
 		Type:            securityaudit.TypeProbe,
 		Time:            at,
-		TenantProjectID: tenant,
+		TenantProjectID: tenant.Int64(),
 		Action:          "credential.probe",
 		Effect:          effect,
 		Reasons:         []string{reason},
@@ -234,9 +234,9 @@ func probeEvent(tenant int64, userID, referenceID, grantID string, at time.Time,
 
 // probeGrant finds one grant that is active at now, lists `probe` and is
 // for exactly this reference and its target.
-func probeGrant(grants []credentialgrant.CredentialUseGrant, ref credentialgrant.CredentialReference, tenant int64, now time.Time) (credentialgrant.CredentialUseGrant, bool) {
+func probeGrant(grants []credentialgrant.CredentialUseGrant, ref credentialgrant.CredentialReference, tenant objectids.ProjectID, now time.Time) (credentialgrant.CredentialUseGrant, bool) {
 	for _, g := range grants {
-		if g.TenantProjectID == tenant && g.CredentialReferenceID == ref.ID &&
+		if g.TenantProjectID == tenant.Int64() && g.CredentialReferenceID == ref.ID &&
 			g.TargetBindingID == ref.TargetBindingID && g.ActiveAt(now) && g.Allows(credentialgrant.CapProbe) {
 			return g, true
 		}

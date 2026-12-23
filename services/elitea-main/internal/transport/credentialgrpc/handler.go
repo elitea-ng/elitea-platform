@@ -61,6 +61,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
@@ -155,7 +156,7 @@ type Config struct {
 	Grants  GrantVerifier
 	Clients grpcauth.Allowlist
 	// PublicProjectID is the operator-configured public project. Positive.
-	PublicProjectID int64
+	PublicProjectID objectids.ProjectID
 	// Logger and Meter may be nil for the default logger and global meter.
 	Logger *slog.Logger
 	Meter  metric.Meter
@@ -169,7 +170,7 @@ type Server struct {
 	vaults   storage.SecretVaultLoader
 	grants   GrantVerifier
 	clients  grpcauth.Allowlist
-	public   int64
+	public   objectids.ProjectID
 	logger   *slog.Logger
 	outcomes metric.Int64Counter
 }
@@ -408,7 +409,7 @@ func (r *resolution) credential(ctx context.Context, owner int64, configurationI
 	// The owner rule, first half: no other project's schema is read at all.
 	// The public project is the same constant the gateway reads, never a
 	// request value.
-	if owner != caller && owner != r.s.public {
+	if owner != caller && owner != r.s.public.Int64() {
 		return nil, refusalNotPermitted, nil
 	}
 	// A call that resolves no credential reads no row.
@@ -426,7 +427,7 @@ func (r *resolution) credential(ctx context.Context, owner int64, configurationI
 		// An unpublished public row: only a published model granted to the
 		// caller may lend it (the gateway's model-owner rule).
 		if r.lends == nil {
-			lends, err := r.s.rows.PublishedModelLinks(ctx, r.s.public, caller)
+			lends, err := r.s.rows.PublishedModelLinks(ctx, r.s.public.Int64(), caller)
 			if err != nil {
 				return nil, refusalNone, err
 			}
@@ -471,7 +472,7 @@ func (r *resolution) callAdmits(ctx context.Context, owner int64, row Credential
 		return true, nil
 	case gatewaygrant.ScopeModel:
 		if r.callRows == nil {
-			rows, err := r.s.rows.CallRows(ctx, r.s.public, r.claims.ProjectID, r.claims.Model)
+			rows, err := r.s.rows.CallRows(ctx, r.s.public.Int64(), r.claims.ProjectID, r.claims.Model)
 			if err != nil {
 				return false, err
 			}
@@ -511,7 +512,7 @@ func (r *resolution) guardrail(ctx context.Context, guardrailID, detector, field
 		// here, so a literal is a row written around them.
 		return "", gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_LITERAL_REFUSED, nil
 	}
-	return r.resolve(ctx, r.s.public, stored)
+	return r.resolve(ctx, r.s.public.Int64(), stored)
 }
 
 // resolve turns one stored value into its plaintext against the owner's

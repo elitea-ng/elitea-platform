@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
@@ -150,7 +151,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := NewServer(Config{Rows: rows, Vaults: vaults, Grants: verifier, Clients: clients, PublicProjectID: public})
+	server, err := NewServer(Config{Rows: rows, Vaults: vaults, Grants: verifier, Clients: clients, PublicProjectID: objectids.ProjectIDFromInt64(public)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/jackc/pgx/v5"
 )
@@ -40,7 +41,7 @@ func (h *Handler) purgeOrphanedHiddenSecrets(
 	ctx context.Context,
 	tx pgx.Tx,
 	schema string,
-	projectID int64,
+	projectID objectids.ProjectID,
 	candidates []string,
 ) error {
 	if len(candidates) == 0 {
@@ -59,7 +60,7 @@ func (h *Handler) purgeOrphanedHiddenSecrets(
 	if len(orphaned) == 0 {
 		return nil
 	}
-	if err := purger.PurgeProjectHiddenSecrets(ctx, tx, projectID, orphaned); err != nil {
+	if err := purger.PurgeProjectHiddenSecrets(ctx, tx, projectID.Int64(), orphaned); err != nil {
 		return fmt.Errorf("%w: %w", errConfigurationSecretStoreUnavailable, err)
 	}
 	return nil

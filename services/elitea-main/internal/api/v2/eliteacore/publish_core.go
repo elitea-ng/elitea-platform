@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -351,7 +352,7 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// tab listed the agent and the catalogue stayed empty, with no error on
 	// either side. See catalog_mirror.go for why the twin carries no tool or
 	// skill attachments.
-	twin, mirrorErr := mirrorPublishedVersion(ctx, tx, s, p.projectID, p.appID, cloneID, p.versionName, p.category)
+	twin, mirrorErr := mirrorPublishedVersion(ctx, tx, s, p.projectID, p.appID, objectids.ApplicationVersionIDFromInt64(int64(cloneID)), p.versionName, p.category)
 	if mirrorErr != nil {
 		if errors.Is(mirrorErr, errCatalogVersionNameTaken) {
 			return publishOutcome{}, versionNameTaken("version_name_exists_in_catalog", "version name already published to the catalog")
@@ -363,7 +364,7 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// Embed sub-agents: clone application_tools of type 'application'
 	// recursively, in the publish transaction. The release below pins the
 	// embedded copies, so they commit with it or not at all.
-	embeddedFindings, err := h.embedSubAgents(ctx, tx, s, p.projectID, p.versionID, cloneID)
+	embeddedFindings, err := h.embedSubAgents(ctx, tx, s, p.projectID, p.versionID, objectids.ApplicationVersionIDFromInt64(int64(cloneID)))
 	if refusal := brokenSkillAttachmentRefusal(err); refusal != nil {
 		return publishOutcome{}, refusal
 	}
@@ -411,7 +412,7 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// the same transaction, so its digest is the definition a run reads and
 	// a publish never commits without its release: a failure here answers
 	// 500 and leaves the agent as it was, and a retry publishes again.
-	releaseID, err := h.recordPublishedRelease(ctx, tx, p.releaseActorID, p.projectID, p.appID, cloneID, p.versionID, p.versionName)
+	releaseID, err := h.recordPublishedRelease(ctx, tx, p.releaseActorID, p.projectID, objectids.ApplicationIDFromInt64(int64(p.appID)), objectids.ApplicationVersionIDFromInt64(int64(cloneID)), p.versionID, p.versionName)
 	if err != nil {
 		slog.ErrorContext(ctx, "publish: record the agent release",
 			"project_id", p.projectID, "application_id", p.appID, "version_id", cloneID, "error", err)
@@ -447,8 +448,8 @@ func publishResponse(appID int, versionID, versionName string, outcome publishOu
 		"source_version_id": versionID,
 	}
 	if outcome.twin.VersionID != 0 {
-		response["catalog_agent_id"] = strconv.Itoa(outcome.twin.ApplicationID)
-		response["catalog_version_id"] = strconv.Itoa(outcome.twin.VersionID)
+		response["catalog_agent_id"] = strconv.Itoa(int(outcome.twin.ApplicationID.Int64()))
+		response["catalog_version_id"] = strconv.Itoa(int(outcome.twin.VersionID.Int64()))
 	}
 	// Omitted only when the deployment records no releases.
 	if outcome.releaseID > 0 {
@@ -477,7 +478,7 @@ func (h *Handler) announcePublished(ctx context.Context, projectID string, appID
 // deployment that blocks publishing, as Publish does first.
 func (h *Handler) candidateSchema(ctx context.Context, candidate agentlifecycle.PublishCandidate) (string, string, error) {
 	projectID := strconv.FormatInt(candidate.ProjectID, 10)
-	if guard := h.publishGuardrail(ctx); !guard.allows(candidate.ProjectID) {
+	if guard := h.publishGuardrail(ctx); !guard.allows(objectids.ProjectIDFromInt64(candidate.ProjectID)) {
 		return "", "", refuse(http.StatusForbidden, map[string]any{"error": "publishing is blocked on this deployment"})
 	}
 	s, err := tenantschema.QuoteInt(candidate.ProjectID)
@@ -550,8 +551,8 @@ func (h *Handler) PublishCandidateTx(ctx context.Context, tx pgx.Tx, candidate a
 
 // AnnouncePublished emits agent.version.published for a candidate a change
 // request published, after the approval committed.
-func (h *Handler) AnnouncePublished(ctx context.Context, projectID int64, published agentlifecycle.PublishedCandidate) {
-	h.announcePublished(ctx, strconv.FormatInt(projectID, 10), int(published.ApplicationID),
+func (h *Handler) AnnouncePublished(ctx context.Context, projectID objectids.ProjectID, published agentlifecycle.PublishedCandidate) {
+	h.announcePublished(ctx, strconv.FormatInt(projectID.Int64(), 10), int(published.ApplicationID),
 		int(published.PublishedVersionID), strconv.FormatInt(published.SourceVersionID, 10), published.VersionName)
 }
 

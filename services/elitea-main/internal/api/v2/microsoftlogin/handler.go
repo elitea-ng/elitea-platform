@@ -32,6 +32,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftlogin"
 )
@@ -79,19 +80,19 @@ func New(flow Flow, origin string, logger *slog.Logger) *Handler {
 }
 
 type startBody struct {
-	ProjectID       int64  `json:"project_id"`
-	CredentialID    string `json:"credential_id"`
-	ClientKind      string `json:"client_kind"`
-	ClientChallenge string `json:"client_challenge"`
-	LoopbackPort    int    `json:"loopback_port"`
-	RedirectScheme  string `json:"redirect_scheme"`
+	ProjectID       objectids.ProjectID `json:"project_id"`
+	CredentialID    string              `json:"credential_id"`
+	ClientKind      string              `json:"client_kind"`
+	ClientChallenge string              `json:"client_challenge"`
+	LoopbackPort    int                 `json:"loopback_port"`
+	RedirectScheme  string              `json:"redirect_scheme"`
 }
 
 type redeemBody struct {
-	ProjectID      int64  `json:"project_id"`
-	Handoff        string `json:"handoff"`
-	State          string `json:"state"`
-	ClientVerifier string `json:"client_verifier"`
+	ProjectID      objectids.ProjectID `json:"project_id"`
+	Handoff        string              `json:"handoff"`
+	State          string              `json:"state"`
+	ClientVerifier string              `json:"client_verifier"`
 }
 
 type bodyKey struct{}
@@ -99,11 +100,11 @@ type bodyKey struct{}
 // DecodeStart and DecodeRedeem read the request body once, keep it in the context and
 // let the permission gate read the project from it (BodyProject).
 var (
-	DecodeStart  = decode[startBody](func(b startBody) int64 { return b.ProjectID })
-	DecodeRedeem = decode[redeemBody](func(b redeemBody) int64 { return b.ProjectID })
+	DecodeStart  = decode[startBody](func(b startBody) objectids.ProjectID { return b.ProjectID })
+	DecodeRedeem = decode[redeemBody](func(b redeemBody) objectids.ProjectID { return b.ProjectID })
 )
 
-func decode[T any](project func(T) int64) func(http.Handler) http.Handler {
+func decode[T any](project func(T) objectids.ProjectID) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			raw, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
@@ -114,7 +115,7 @@ func decode[T any](project func(T) int64) func(http.Handler) http.Handler {
 			decoder := json.NewDecoder(bytes.NewReader(raw))
 			decoder.DisallowUnknownFields()
 			var body T
-			if err := decoder.Decode(&body); err != nil || project(body) <= 0 {
+			if err := decoder.Decode(&body); err != nil || !project(body).Valid() {
 				writeError(w, http.StatusBadRequest, "invalid_request", "invalid request body")
 				return
 			}
@@ -127,9 +128,9 @@ func decode[T any](project func(T) int64) func(http.Handler) http.Handler {
 func BodyProject(r *http.Request) (string, bool) {
 	switch body := r.Context().Value(bodyKey{}).(type) {
 	case startBody:
-		return strconv.FormatInt(body.ProjectID, 10), body.ProjectID > 0
+		return body.ProjectID.String(), body.ProjectID.Valid()
 	case redeemBody:
-		return strconv.FormatInt(body.ProjectID, 10), body.ProjectID > 0
+		return body.ProjectID.String(), body.ProjectID.Valid()
 	}
 	return "", false
 }
@@ -169,7 +170,7 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := r.Context().Value(bodyKey{}).(startBody)
 	result, err := h.flow.Start(r.Context(), microsoftlogin.StartRequest{
-		UserID: userID, ProjectID: body.ProjectID, CredentialID: body.CredentialID, ClientKind: body.ClientKind,
+		UserID: userID, ProjectID: body.ProjectID.Int64(), CredentialID: body.CredentialID, ClientKind: body.ClientKind,
 		ClientChallenge: body.ClientChallenge, LoopbackPort: body.LoopbackPort, ReturnScheme: body.RedirectScheme,
 	})
 	if err != nil {
@@ -229,7 +230,7 @@ func (h *Handler) Redeem(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := r.Context().Value(bodyKey{}).(redeemBody)
 	redeemed, err := h.flow.Redeem(r.Context(), microsoftlogin.RedeemRequest{
-		UserID: userID, ProjectID: body.ProjectID, Handoff: body.Handoff, State: body.State,
+		UserID: userID, ProjectID: body.ProjectID.Int64(), Handoff: body.Handoff, State: body.State,
 		ClientVerifier: body.ClientVerifier,
 	})
 	if errors.Is(err, microsoftlogin.ErrHandoffInvalid) {

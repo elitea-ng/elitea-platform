@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -36,9 +37,9 @@ func ptr(v int64) *int64 { return &v }
 // viewerOf is a project-only viewer holding the project permission in the
 // given projects.
 func viewerOf(projects ...int64) viewerScope {
-	return viewerScope{holds: func(id int64) bool {
+	return viewerScope{holds: func(id objectids.ProjectID) bool {
 		for _, p := range projects {
-			if p == id {
+			if p == id.Int64() {
 				return true
 			}
 		}
@@ -150,9 +151,9 @@ func TestRelayFrameDropsMalformedFrames(t *testing.T) {
 // The scope remembers a project's answer until the refresh, and is bounded.
 func TestProjectScopeRemembersUntilReset(t *testing.T) {
 	calls := 0
-	scope := newProjectScope(func(id int64) bool { calls++; return id == projectA })
+	scope := newProjectScope(func(id objectids.ProjectID) bool { calls++; return id.Int64() == projectA })
 	for range 3 {
-		if !scope.holds(projectA) || scope.holds(projectB) {
+		if !scope.holds(objectids.ProjectIDFromInt64(projectA)) || scope.holds(objectids.ProjectIDFromInt64(projectB)) {
 			t.Fatal("wrong answer")
 		}
 	}
@@ -160,12 +161,12 @@ func TestProjectScopeRemembersUntilReset(t *testing.T) {
 		t.Fatalf("resolved %d times, want once per project", calls)
 	}
 	scope.reset()
-	scope.holds(projectA)
+	scope.holds(objectids.ProjectIDFromInt64(projectA))
 	if calls != 3 {
 		t.Fatalf("resolved %d times after the reset, want 3", calls)
 	}
 	for id := int64(100); id < 100+maxScopedProjects+5; id++ {
-		scope.holds(id)
+		scope.holds(objectids.ProjectIDFromInt64(id))
 	}
 	if len(scope.held) > maxScopedProjects {
 		t.Fatalf("remembers %d projects, want at most %d", len(scope.held), maxScopedProjects)

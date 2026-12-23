@@ -25,6 +25,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -88,7 +89,7 @@ func (h *Handler) ListParticipantCandidates(w http.ResponseWriter, r *http.Reque
 		apierr.Write(w, apierr.NotImplemented("participant candidates are not available on this deployment"))
 		return
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
+	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
 	if err != nil || projectID <= 0 {
 		apierr.Write(w, apierr.BadRequest("invalid project id"))
 		return
@@ -123,7 +124,7 @@ func (h *Handler) ListParticipantCandidates(w http.ResponseWriter, r *http.Reque
 	}
 
 	// One row past the page says whether another page exists.
-	rows, keys, err := h.candidates.ListProjectMemberCandidates(r.Context(), projectID, needle, after, limit+1)
+	rows, keys, err := h.candidates.ListProjectMemberCandidates(r.Context(), projectID.Int64(), needle, after, limit+1)
 	if err != nil {
 		apierr.Write(w, err)
 		return

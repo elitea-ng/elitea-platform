@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 )
 
@@ -229,7 +230,7 @@ func twoCaseRun() (*fakeRunRepo, Run) {
 	}
 	version := 9
 	run := Run{
-		ID: "1", DatasetID: "5", ApplicationVersionID: &version,
+		ID: "1", DatasetID: "5", ApplicationVersionID: new(objectids.ApplicationVersionIDFromInt64(int64(version))),
 		Status: RunStatusCreated, ExecutionMode: ExecutionModePredictBlocking,
 		Progress: RunProgress{Total: 2},
 		Snapshot: RunSnapshot{

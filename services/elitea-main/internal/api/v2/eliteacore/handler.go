@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"mime"
@@ -1076,7 +1077,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 	provisional := []provisionalMember{}
 
 	if pidNum, err := strconv.Atoi(projectID); err == nil && pidNum > 0 {
-		provisional = h.provisionalMembers(ctx, pidNum)
+		provisional = h.provisionalMembers(ctx, objectids.ProjectIDFromInt64(int64(pidNum)))
 		_ = h.pool.QueryRow(ctx, usersCountQuery, pidNum, pattern).Scan(&total) // failure leaves total=0, which is safe
 
 		rows, err := h.pool.Query(ctx, usersPageQuery, pidNum, limit, offset, pattern)
@@ -1273,7 +1274,7 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 	// looked up. A refusal that arrives after validation leaks which version
 	// ids exist and whether their names collide, to a caller the platform has
 	// just decided may not publish at all.
-	if guard := h.publishGuardrail(ctx); !guard.allows(parseProjectID(projectID)) {
+	if guard := h.publishGuardrail(ctx); !guard.allows(objectids.ProjectIDFromInt64(parseProjectID(projectID))) {
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"error": "publishing is blocked on this deployment",
 		})
@@ -1534,13 +1535,13 @@ func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier
 //
 // It answers the skill-check findings of the skill texts the embed froze
 // (#3714), for the publish to refuse.
-func (h *Handler) embedSubAgents(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID string, targetVersionID int) ([]map[string]any, error) {
+func (h *Handler) embedSubAgents(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID string, targetVersionID objectids.ApplicationVersionID) ([]map[string]any, error) {
 	var findings []map[string]any
 	err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, sourceVersionID, targetVersionID, 0, &findings)
 	return findings, err
 }
 
-func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID string, targetVersionID int, depth int, findings *[]map[string]any) error {
+func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID string, targetVersionID objectids.ApplicationVersionID, depth int, findings *[]map[string]any) error {
 	if depth > 5 {
 		return nil
 	}
@@ -1614,7 +1615,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 			FROM %s.application_versions WHERE id = $2
 			RETURNING id`, schema, schema),
 			embeddedAppID, ref.VersionID, ref.VersionID, ref.ApplicationID, projectID,
-			strconv.Itoa(parentAppID), strconv.Itoa(targetVersionID)).Scan(&embeddedVerID); err != nil {
+			strconv.Itoa(parentAppID), strconv.Itoa(int(targetVersionID.Int64()))).Scan(&embeddedVerID); err != nil {
 			return fmt.Errorf("clone sub-agent version %s: %w", ref.VersionID, err)
 		}
 
@@ -1656,15 +1657,15 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 			return fmt.Errorf("read embedded version %d: %w", embeddedVerID, err)
 		}
 		if err := insertApplicationToolReference(
-			ctx, q, schema, int64(targetVersionID), ref.Name,
-			int64(embeddedAppID), int64(embeddedVerID),
-			int64(ownerProjectID), int64(embeddedAuthorID),
+			ctx, q, schema, targetVersionID, ref.Name,
+			int64(embeddedAppID), objectids.ApplicationVersionIDFromInt64(int64(embeddedVerID)),
+			objectids.ProjectIDFromInt64(int64(ownerProjectID)), int64(embeddedAuthorID),
 		); err != nil {
 			return fmt.Errorf("link embedded version %d: %w", embeddedVerID, err)
 		}
 
 		// Recursively embed sub-agents of this sub-agent
-		if err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, ref.VersionID, embeddedVerID, depth+1, findings); err != nil {
+		if err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, ref.VersionID, objectids.ApplicationVersionIDFromInt64(int64(embeddedVerID)), depth+1, findings); err != nil {
 			return err
 		}
 	}
@@ -1710,7 +1711,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	// published and the head pointed at it, and the retry answered 409
 	// "version is not published" — nothing could repair it. Now a failure
 	// leaves the version published and a retry runs the whole unpublish.
-	var revertedVersionIDs []int
+	var revertedVersionIDs []objectids.ApplicationVersionID
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to unpublish agent"})
@@ -1730,7 +1731,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if numericVersionID, convErr := strconv.Atoi(versionID); convErr == nil {
-			revertedVersionIDs = append(revertedVersionIDs, numericVersionID)
+			revertedVersionIDs = append(revertedVersionIDs, objectids.ApplicationVersionIDFromInt64(int64(numericVersionID)))
 		}
 	case "draft":
 		// Unpublish via the source draft version: find all published clones and delete them
@@ -1760,7 +1761,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 		for _, pvid := range pubVerIDs {
 			h.deleteEmbeddedSubAgents(ctx, tx, s, pvid)
 			if numericVersionID, convErr := strconv.Atoi(pvid); convErr == nil {
-				revertedVersionIDs = append(revertedVersionIDs, numericVersionID)
+				revertedVersionIDs = append(revertedVersionIDs, objectids.ApplicationVersionIDFromInt64(int64(numericVersionID)))
 			}
 		}
 		if _, err := tx.Exec(ctx, fmt.Sprintf(
@@ -1826,7 +1827,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	// wrote (issue 854). The reverted row used to keep its name, which
 	// spent the name for good.
 	for _, revertedID := range revertedVersionIDs {
-		h.releaseWithdrawnVersionName(ctx, s, strconv.Itoa(revertedID))
+		h.releaseWithdrawnVersionName(ctx, s, strconv.Itoa(int(revertedID.Int64())))
 	}
 
 	if h.events != nil {
@@ -2622,7 +2623,8 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID, toolID int
+			var etmID int
+			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tSettings []byte
@@ -2855,7 +2857,11 @@ func (h *Handler) versionUsage(ctx context.Context, schema, versionID string) (p
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var parentAppID, parentVersionID, toolID int64
+		var (
+			parentAppID     int64
+			parentVersionID objectids.ApplicationVersionID
+			toolID          objectids.ToolkitID
+		)
 		var parentAppName, parentAgentType, parentVersionName string
 		if err := rows.Scan(&parentAppID, &parentAppName, &parentAgentType, &parentVersionID, &parentVersionName, &toolID); err != nil {
 			slog.ErrorContext(ctx, "version usage: referencing parent scan failed", "err", err)
@@ -3748,7 +3754,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			// the editor, the version-detail GET, the publish validation and the
 			// next export all use. See importVersionTags for the store, the
 			// conflict rule and why each failure is reported.
-			importedTags, tagFailures := h.importVersionTags(ctx, q, s, vName, vID, v)
+			importedTags, tagFailures := h.importVersionTags(ctx, q, s, vName, objectids.ApplicationVersionIDFromInt64(int64(vID)), v)
 			for _, message := range tagFailures {
 				slog.ErrorContext(ctx, "import: application version tag write failed",
 					"schema", s, "version_id", vID, "message", message)
@@ -3835,7 +3841,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 
 		if appImportUUID != "" && len(createdVersions) > 0 {
 			firstVersion, _ := strconv.Atoi(createdVersions[0]["id"].(string))
-			importedByUUID[appImportUUID] = importedAgentRef{index: ae.entityIdx, appID: appID, versionID: firstVersion, name: name}
+			importedByUUID[appImportUUID] = importedAgentRef{index: ae.entityIdx, appID: appID, versionID: objectids.ApplicationVersionIDFromInt64(int64(firstVersion)), name: name}
 		}
 		agentResult := map[string]any{
 			"id":              fmt.Sprintf("%d", appID),
@@ -3942,7 +3948,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 					versionID := importedByUUID[settingsImportUUID].versionID
 					settingsVersionUUID, _ := settings["import_version_uuid"].(string)
 					if vID, vfound := agentVersionImportUUIDToVerID[settingsVersionUUID]; vfound {
-						versionID = vID
+						versionID = objectids.ApplicationVersionIDFromInt64(int64(vID))
 					}
 					// A child none of whose versions was written has nothing to
 					// point at: a link to version 0 would list under Tools and
@@ -4112,7 +4118,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 
 			if vIdx < len(info.skills) {
 				skillLinkFailures = append(skillLinkFailures,
-					h.attachImportedSkills(ctx, q, s, vID, info.skills[vIdx], importedSkills)...)
+					h.attachImportedSkills(ctx, q, s, objectids.ApplicationVersionIDFromInt64(int64(vID)), info.skills[vIdx], importedSkills)...)
 			}
 		}
 
@@ -4526,7 +4532,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		}
 
 		versions, _ := app["versions"].([]any)
-		var createdVersionID int
+		var createdVersionID objectids.ApplicationVersionID
 		var versionDetails map[string]any
 		createdVersions := make([]map[string]any, 0)
 
@@ -4681,7 +4687,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				})
 				continue
 			}
-			createdVersionID = vID
+			createdVersionID = objectids.ApplicationVersionIDFromInt64(int64(vID))
 			if originListing > 0 {
 				if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
 					ProjectID: parseProjectID(projectID), EntityKind: marketplace.KindAgent, EntityID: int64(appID),
@@ -4834,7 +4840,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 						"so the %d skills of version %s were not forked", len(skillReferences), vName),
 				})
 			default:
-				for _, message := range h.attachImportedSkills(ctx, h.pool, s, vID, skillReferences, importedSkills) {
+				for _, message := range h.attachImportedSkills(ctx, h.pool, s, objectids.ApplicationVersionIDFromInt64(int64(vID)), skillReferences, importedSkills) {
 					errorSkills = append(errorSkills, map[string]any{
 						"index": entityIdx, "name": name,
 						"msg": "Fork function has been failed: " + message,

@@ -1,6 +1,10 @@
 package conversations
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // AttachmentExtractionWarmer starts the text extraction of a stored
 // attachment in the background and files the result where a turn's read
@@ -29,9 +33,9 @@ func (h *Handler) WithAttachmentExtractionWarmer(warmer AttachmentExtractionWarm
 // warmAttachmentExtraction hands a just-stored document to the warmer. An
 // image is not extracted at turn time (it reaches the model as an image), so
 // it is not warmed either.
-func (h *Handler) warmAttachmentExtraction(projectID int64, bucket, key, fileName string) {
+func (h *Handler) warmAttachmentExtraction(projectID objectids.ProjectID, bucket, key, fileName string) {
 	if h.warmer == nil || isImageAttachment(fileName) {
 		return
 	}
-	h.warmer.WarmAttachmentExtraction(projectID, bucket, key)
+	h.warmer.WarmAttachmentExtraction(projectID.Int64(), bucket, key)
 }

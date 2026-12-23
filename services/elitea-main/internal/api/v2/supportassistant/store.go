@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"sync"
@@ -165,7 +166,7 @@ func (s *store) bootstrapProject(ctx context.Context) (int64, error) {
 	if adopted, err := s.projectByName(ctx, SupportProjectName); err != nil {
 		return 0, err
 	} else if adopted > 0 {
-		if err := s.recordProjectID(ctx, adopted); err != nil {
+		if err := s.recordProjectID(ctx, objectids.ProjectIDFromInt64(adopted)); err != nil {
 			return 0, err
 		}
 		s.releaseBootstrapCooldown()
@@ -184,7 +185,7 @@ func (s *store) bootstrapProject(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("support assistant: provision project: %w", err)
 	}
-	if err := s.recordProjectID(ctx, projectID); err != nil {
+	if err := s.recordProjectID(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
 		// The project EXISTS at this point. Failing to record its id would make
 		// the next request provision another one, so this is reported rather
 		// than swallowed — and the name-adoption branch above is what recovers
@@ -224,7 +225,7 @@ func (s *store) releaseBootstrapCooldown() {
 var errBootstrapCoolingDown = errors.New("support assistant: bootstrap is cooling down after a failure")
 
 func (s *store) projectByName(ctx context.Context, name string) (int64, error) {
-	var projectID int64
+	var projectID objectids.ProjectID
 	// `create_success` is the provisioner's own "every step finished" marker
 	// (see createProjectModel / markCreated). Adopting a HALF-PROVISIONED row —
 	// one whose tenant schema or RBAC never landed — would point the assistant
@@ -240,7 +241,7 @@ func (s *store) projectByName(ctx context.Context, name string) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("support assistant: lookup project by name: %w", err)
 	}
-	return projectID, nil
+	return projectID.Int64(), nil
 }
 
 // ensureSystemUser resolves the platform system identity, creating it when the
@@ -268,7 +269,7 @@ LIMIT 1`, SystemUserEmail, "System").Scan(&userID)
 // recordProjectID writes the bootstrapped id into the same row the Features page
 // edits, with the same statement that page uses, so the value the operator sees
 // and the value this package reads are one row.
-func (s *store) recordProjectID(ctx context.Context, projectID int64) error {
+func (s *store) recordProjectID(ctx context.Context, projectID objectids.ProjectID) error {
 	encoded, err := json.Marshal(projectID)
 	if err != nil {
 		return err
@@ -301,7 +302,7 @@ DO UPDATE SET value = EXCLUDED.value, updated_at = (now() AT TIME ZONE 'UTC'), u
 // sufficient and the least this feature can ask for. Enrolling everybody as
 // editor would hand every user on the platform the ability to edit whatever else
 // ever lands in that project.
-func (s *store) ensureEnrolled(ctx context.Context, projectID, userID int64) error {
+func (s *store) ensureEnrolled(ctx context.Context, projectID objectids.ProjectID, userID int64) error {
 	var exists bool
 	err := s.pool.QueryRow(ctx, `
 SELECT EXISTS (
@@ -352,13 +353,13 @@ type Conversation struct {
 // applies to identifiers rather than with %q, which quotes with Go rules
 // (issue #543). A value that is not a project id gives a schema that cannot
 // exist, so the statement fails closed instead of reading another tenant.
-func tenantSchema(projectID int64) string {
-	return tenantschema.QuoteIntOrInvalid(projectID)
+func tenantSchema(projectID objectids.ProjectID) string {
+	return tenantschema.QuoteIntOrInvalid(projectID.Int64())
 }
 
 // listConversations returns the CALLER'S support conversations, newest first.
 func (s *store) listConversations(
-	ctx context.Context, projectID, userID int64, limit, offset int, query string,
+	ctx context.Context, projectID objectids.ProjectID, userID int64, limit, offset int, query string,
 ) ([]Conversation, int, error) {
 	schema := tenantSchema(projectID)
 
@@ -431,7 +432,7 @@ func scanConversation(row scanner) (Conversation, error) {
 // `is_hidden: false` could publish its own support transcript into the shared
 // project's ordinary chat listing.
 func (s *store) createConversation(
-	ctx context.Context, projectID, userID int64, name string,
+	ctx context.Context, projectID objectids.ProjectID, userID int64, name string,
 ) (Conversation, error) {
 	schema := tenantSchema(projectID)
 	meta, err := json.Marshal(map[string]any{
@@ -462,14 +463,14 @@ RETURNING id, uuid::text, name, is_private, author_id, source, meta,
 // 404 — a distinct 403 for somebody else's conversation would confirm that the
 // UUID names a real support conversation belonging to a real other user.
 func (s *store) conversationOwnedByCaller(
-	ctx context.Context, projectID, userID int64, conversationUUID string,
+	ctx context.Context, projectID objectids.ProjectID, userID int64, conversationUUID string,
 ) (int64, error) {
 	schema := tenantSchema(projectID)
 	statement := fmt.Sprintf(`
 SELECT c.id FROM %s.chat_conversations c
 WHERE c.uuid = $1::uuid AND c.author_id = $2 AND c.source = $3`, schema)
 
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	err := s.pool.QueryRow(ctx, statement, conversationUUID, userID, supportSource).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, errConversationNotFound
@@ -477,7 +478,7 @@ WHERE c.uuid = $1::uuid AND c.author_id = $2 AND c.source = $3`, schema)
 	if err != nil {
 		return 0, fmt.Errorf("support assistant: resolve conversation: %w", err)
 	}
-	return conversationID, nil
+	return conversationID.Int64(), nil
 }
 
 var errConversationNotFound = errors.New("conversation not found")
@@ -487,7 +488,7 @@ var errConversationNotFound = errors.New("conversation not found")
 // single job — decide whether this caller may address this row — and a lookup
 // that also returns a payload invites a caller to be added later that uses the
 // payload and skips the decision.
-func (s *store) conversationByID(ctx context.Context, projectID, conversationID int64) (Conversation, error) {
+func (s *store) conversationByID(ctx context.Context, projectID objectids.ProjectID, conversationID objectids.ConversationID) (Conversation, error) {
 	schema := tenantSchema(projectID)
 	statement := fmt.Sprintf(`
 SELECT c.id, c.uuid::text, c.name, c.is_private, c.author_id, c.source, c.meta,
@@ -563,7 +564,7 @@ var errAgentVersionNotFound = errors.New("support assistant: the configured agen
 // an operator who publishes a new version must have the next support message
 // use it, and a version id frozen into a mapping row at first use would pin the
 // assistant to whatever version existed on the day somebody first asked.
-func (s *store) agentVersionOf(ctx context.Context, projectID, agentID int64) (agentVersion, error) {
+func (s *store) agentVersionOf(ctx context.Context, projectID objectids.ProjectID, agentID objectids.ApplicationID) (agentVersion, error) {
 	if s.pool == nil {
 		return agentVersion{}, errAgentVersionNotFound
 	}

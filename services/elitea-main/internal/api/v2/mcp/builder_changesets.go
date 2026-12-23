@@ -15,6 +15,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -41,37 +43,37 @@ var (
 
 // BuilderChangeset mirrors `<tenant>.builder_changesets` (migration 0257).
 type BuilderChangeset struct {
-	ID              string          `json:"id"`
-	ProjectID       int64           `json:"project_id"`
-	UserID          int64           `json:"user_id"`
-	Fingerprint     string          `json:"fingerprint"`
-	EntityType      string          `json:"entity_type"`
-	Op              string          `json:"op"`
-	EntityID        *int64          `json:"entity_id,omitempty"`
-	VersionID       *int64          `json:"version_id,omitempty"`
-	BeforeJSON      json.RawMessage `json:"before_json,omitempty"`
-	AfterJSON       json.RawMessage `json:"after_json,omitempty"`
-	RawSHA          string          `json:"raw_sha,omitempty"`
-	Destructive     bool            `json:"destructive"`
-	ConfirmedBy     *int64          `json:"confirmed_by,omitempty"`
-	ApplyingAt      *time.Time      `json:"applying_at,omitempty"`
-	ApplyingLeaseID string          `json:"applying_lease_id,omitempty"`
-	Applied         bool            `json:"applied"`
-	AppliedAt       *time.Time      `json:"applied_at,omitempty"`
-	CreatedAt       time.Time       `json:"created_at"`
-	ExpiresAt       time.Time       `json:"expires_at"`
+	ID              string                          `json:"id"`
+	ProjectID       objectids.ProjectID             `json:"project_id"`
+	UserID          int64                           `json:"user_id"`
+	Fingerprint     string                          `json:"fingerprint"`
+	EntityType      string                          `json:"entity_type"`
+	Op              string                          `json:"op"`
+	EntityID        *int64                          `json:"entity_id,omitempty"`
+	VersionID       *objectids.ApplicationVersionID `json:"version_id,omitempty"`
+	BeforeJSON      json.RawMessage                 `json:"before_json,omitempty"`
+	AfterJSON       json.RawMessage                 `json:"after_json,omitempty"`
+	RawSHA          string                          `json:"raw_sha,omitempty"`
+	Destructive     bool                            `json:"destructive"`
+	ConfirmedBy     *int64                          `json:"confirmed_by,omitempty"`
+	ApplyingAt      *time.Time                      `json:"applying_at,omitempty"`
+	ApplyingLeaseID string                          `json:"applying_lease_id,omitempty"`
+	Applied         bool                            `json:"applied"`
+	AppliedAt       *time.Time                      `json:"applied_at,omitempty"`
+	CreatedAt       time.Time                       `json:"created_at"`
+	ExpiresAt       time.Time                       `json:"expires_at"`
 }
 
 // BuilderChangesetStore persists and atomically leases/completes proposed builder changesets.
 type BuilderChangesetStore interface {
-	FindPendingByFingerprint(ctx context.Context, projectID, userID int64, fingerprint string, now time.Time) (*BuilderChangeset, error)
+	FindPendingByFingerprint(ctx context.Context, projectID objectids.ProjectID, userID int64, fingerprint string, now time.Time) (*BuilderChangeset, error)
 	Put(ctx context.Context, cs BuilderChangeset) (BuilderChangeset, error)
-	Get(ctx context.Context, projectID int64, id string) (*BuilderChangeset, error)
-	Confirm(ctx context.Context, projectID, userID int64, id string, now time.Time) (bool, error)
-	ClaimApply(ctx context.Context, projectID, userID int64, id string, now time.Time) (*BuilderChangeset, error)
-	CompleteApply(ctx context.Context, projectID, userID int64, id, leaseID string, now time.Time) error
-	ReleaseClaim(ctx context.Context, projectID, userID int64, id, leaseID string) error
-	SweepExpired(ctx context.Context, projectID int64, now time.Time, limit int) (int64, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, id string) (*BuilderChangeset, error)
+	Confirm(ctx context.Context, projectID objectids.ProjectID, userID int64, id string, now time.Time) (bool, error)
+	ClaimApply(ctx context.Context, projectID objectids.ProjectID, userID int64, id string, now time.Time) (*BuilderChangeset, error)
+	CompleteApply(ctx context.Context, projectID objectids.ProjectID, userID int64, id, leaseID string, now time.Time) error
+	ReleaseClaim(ctx context.Context, projectID objectids.ProjectID, userID int64, id, leaseID string) error
+	SweepExpired(ctx context.Context, projectID objectids.ProjectID, now time.Time, limit int) (int64, error)
 }
 
 func newChangesetID() (string, error) {
@@ -101,7 +103,7 @@ func canonicalRevisionSHA256(value any) (string, error) {
 }
 
 // computeBuilderFingerprint computes the deterministic SHA-256 fingerprint for deduplication.
-func computeBuilderFingerprint(entityType, op string, entityID, versionID *int64, beforeJSON, afterJSON json.RawMessage) (string, error) {
+func computeBuilderFingerprint(entityType, op string, entityID *int64, versionID *objectids.ApplicationVersionID, beforeJSON, afterJSON json.RawMessage) (string, error) {
 	var beforeVal, afterVal any
 	if len(beforeJSON) > 0 {
 		_ = json.Unmarshal(beforeJSON, &beforeVal)
@@ -163,7 +165,7 @@ func NewMemoryBuilderChangesetStore() *MemoryBuilderChangesetStore {
 	return &MemoryBuilderChangesetStore{rows: make(map[string]BuilderChangeset)}
 }
 
-func (m *MemoryBuilderChangesetStore) FindPendingByFingerprint(_ context.Context, projectID, userID int64, fingerprint string, now time.Time) (*BuilderChangeset, error) {
+func (m *MemoryBuilderChangesetStore) FindPendingByFingerprint(_ context.Context, projectID objectids.ProjectID, userID int64, fingerprint string, now time.Time) (*BuilderChangeset, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, row := range m.rows {
@@ -190,7 +192,7 @@ func (m *MemoryBuilderChangesetStore) Put(_ context.Context, cs BuilderChangeset
 	return copyChangeset(cs), nil
 }
 
-func (m *MemoryBuilderChangesetStore) Get(_ context.Context, projectID int64, id string) (*BuilderChangeset, error) {
+func (m *MemoryBuilderChangesetStore) Get(_ context.Context, projectID objectids.ProjectID, id string) (*BuilderChangeset, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	row, ok := m.rows[id]
@@ -201,7 +203,7 @@ func (m *MemoryBuilderChangesetStore) Get(_ context.Context, projectID int64, id
 	return &cp, nil
 }
 
-func (m *MemoryBuilderChangesetStore) Confirm(_ context.Context, projectID, userID int64, id string, now time.Time) (bool, error) {
+func (m *MemoryBuilderChangesetStore) Confirm(_ context.Context, projectID objectids.ProjectID, userID int64, id string, now time.Time) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	row, ok := m.rows[id]
@@ -214,7 +216,7 @@ func (m *MemoryBuilderChangesetStore) Confirm(_ context.Context, projectID, user
 	return true, nil
 }
 
-func (m *MemoryBuilderChangesetStore) ClaimApply(_ context.Context, projectID, userID int64, id string, now time.Time) (*BuilderChangeset, error) {
+func (m *MemoryBuilderChangesetStore) ClaimApply(_ context.Context, projectID objectids.ProjectID, userID int64, id string, now time.Time) (*BuilderChangeset, error) {
 	leaseID, err := newChangesetID()
 	if err != nil {
 		return nil, err
@@ -243,7 +245,7 @@ func (m *MemoryBuilderChangesetStore) ClaimApply(_ context.Context, projectID, u
 	return &cp, nil
 }
 
-func (m *MemoryBuilderChangesetStore) CompleteApply(_ context.Context, projectID, userID int64, id, leaseID string, now time.Time) error {
+func (m *MemoryBuilderChangesetStore) CompleteApply(_ context.Context, projectID objectids.ProjectID, userID int64, id, leaseID string, now time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	row, ok := m.rows[id]
@@ -265,7 +267,7 @@ func (m *MemoryBuilderChangesetStore) CompleteApply(_ context.Context, projectID
 	return nil
 }
 
-func (m *MemoryBuilderChangesetStore) ReleaseClaim(_ context.Context, projectID, userID int64, id, leaseID string) error {
+func (m *MemoryBuilderChangesetStore) ReleaseClaim(_ context.Context, projectID objectids.ProjectID, userID int64, id, leaseID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	row, ok := m.rows[id]
@@ -280,7 +282,7 @@ func (m *MemoryBuilderChangesetStore) ReleaseClaim(_ context.Context, projectID,
 	return nil
 }
 
-func (m *MemoryBuilderChangesetStore) SweepExpired(_ context.Context, projectID int64, now time.Time, limit int) (int64, error) {
+func (m *MemoryBuilderChangesetStore) SweepExpired(_ context.Context, projectID objectids.ProjectID, now time.Time, limit int) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if limit <= 0 {
@@ -339,8 +341,8 @@ func NewPostgresBuilderChangesetStore(pool *pgxpool.Pool) *PostgresBuilderChange
 	return &PostgresBuilderChangesetStore{pool: pool}
 }
 
-func (s *PostgresBuilderChangesetStore) FindPendingByFingerprint(ctx context.Context, projectID, userID int64, fingerprint string, now time.Time) (*BuilderChangeset, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+func (s *PostgresBuilderChangesetStore) FindPendingByFingerprint(ctx context.Context, projectID objectids.ProjectID, userID int64, fingerprint string, now time.Time) (*BuilderChangeset, error) {
+	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
@@ -369,7 +371,7 @@ LIMIT 1`, schema)
 }
 
 func (s *PostgresBuilderChangesetStore) Put(ctx context.Context, cs BuilderChangeset) (BuilderChangeset, error) {
-	schema, ok := projectSchema(strconv.FormatInt(cs.ProjectID, 10))
+	schema, ok := projectSchema(strconv.FormatInt(cs.ProjectID.Int64(), 10))
 	if !ok {
 		return BuilderChangeset{}, errors.New("invalid project id")
 	}
@@ -438,8 +440,8 @@ RETURNING id, project_id, user_id, fingerprint, entity_type, op,
 	return inserted, nil
 }
 
-func (s *PostgresBuilderChangesetStore) Get(ctx context.Context, projectID int64, id string) (*BuilderChangeset, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+func (s *PostgresBuilderChangesetStore) Get(ctx context.Context, projectID objectids.ProjectID, id string) (*BuilderChangeset, error) {
+	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
@@ -460,8 +462,8 @@ WHERE id = $1 AND project_id = $2`, schema)
 	return &cs, nil
 }
 
-func (s *PostgresBuilderChangesetStore) Confirm(ctx context.Context, projectID, userID int64, id string, now time.Time) (bool, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+func (s *PostgresBuilderChangesetStore) Confirm(ctx context.Context, projectID objectids.ProjectID, userID int64, id string, now time.Time) (bool, error) {
+	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if !ok {
 		return false, errors.New("invalid project id")
 	}
@@ -479,8 +481,8 @@ WHERE id = $1 AND project_id = $2 AND user_id = $3 AND NOT applied AND expires_a
 // ClaimApply atomically acquires an applying lease on a pending, unexpired, confirmed changeset
 // so concurrent duplicate builder_apply calls cannot race, while pre-mutation failures can release
 // the lease and stale crashed leases (> builderApplyLeaseTTL) can be reclaimed.
-func (s *PostgresBuilderChangesetStore) ClaimApply(ctx context.Context, projectID, userID int64, id string, now time.Time) (*BuilderChangeset, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+func (s *PostgresBuilderChangesetStore) ClaimApply(ctx context.Context, projectID objectids.ProjectID, userID int64, id string, now time.Time) (*BuilderChangeset, error) {
+	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
@@ -529,8 +531,8 @@ RETURNING id, project_id, user_id, fingerprint, entity_type, op,
 }
 
 // CompleteApply marks the changeset applied and records applied_at under the matching lease.
-func (s *PostgresBuilderChangesetStore) CompleteApply(ctx context.Context, projectID, userID int64, id, leaseID string, now time.Time) error {
-	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+func (s *PostgresBuilderChangesetStore) CompleteApply(ctx context.Context, projectID objectids.ProjectID, userID int64, id, leaseID string, now time.Time) error {
+	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if !ok {
 		return errors.New("invalid project id")
 	}
@@ -560,8 +562,8 @@ WHERE id = $1
 }
 
 // ReleaseClaim clears a pre-mutation applying lease so retryable failures remain pending.
-func (s *PostgresBuilderChangesetStore) ReleaseClaim(ctx context.Context, projectID, userID int64, id, leaseID string) error {
-	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+func (s *PostgresBuilderChangesetStore) ReleaseClaim(ctx context.Context, projectID objectids.ProjectID, userID int64, id, leaseID string) error {
+	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if !ok {
 		return errors.New("invalid project id")
 	}
@@ -579,8 +581,8 @@ WHERE id = $1
 }
 
 // SweepExpired deletes at most `limit` expired changesets to keep table growth bounded.
-func (s *PostgresBuilderChangesetStore) SweepExpired(ctx context.Context, projectID int64, now time.Time, limit int) (int64, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+func (s *PostgresBuilderChangesetStore) SweepExpired(ctx context.Context, projectID objectids.ProjectID, now time.Time, limit int) (int64, error) {
+	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if !ok {
 		return 0, errors.New("invalid project id")
 	}

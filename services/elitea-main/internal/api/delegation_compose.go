@@ -148,7 +148,7 @@ type permissionChecker struct {
 	resolver platformauth.PermissionResolver
 }
 
-func (c permissionChecker) HasProjectPermission(ctx context.Context, userID, projectID int64, permission string) (bool, error) {
+func (c permissionChecker) HasProjectPermission(ctx context.Context, userID int64, projectID int64, permission string) (bool, error) {
 	id := strconv.FormatInt(userID, 10)
 	resolution, err := c.resolver.ResolvePermissions(ctx,
 		platformauth.User{ID: id, UserID: id}, platformauth.PermissionModeDefault, strconv.FormatInt(projectID, 10))

@@ -6,6 +6,7 @@ package eliteacore
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strconv"
 	"time"
@@ -32,7 +33,7 @@ type provisionalMember struct {
 // provisionalMembers answers the provisional members of the project, by
 // person; a read failure answers none (the listing degrades as its own reads
 // do).
-func (h *Handler) provisionalMembers(ctx context.Context, projectID int) []provisionalMember {
+func (h *Handler) provisionalMembers(ctx context.Context, projectID objectids.ProjectID) []provisionalMember {
 	out := []provisionalMember{}
 	grants, err := adminaccess.ProvisionalProjectMembers(ctx, h.pool, int64(projectID), time.Now())
 	if err != nil || len(grants) == 0 {
@@ -72,7 +73,7 @@ func (h *Handler) provisionalMembers(ctx context.Context, projectID int) []provi
 // replaceMemberRoles makes roleIDs the user's roles in the project, the
 // standing write of the update: the rows go and come straight back in the
 // transaction, so the user never stops being a member.
-func replaceMemberRoles(ctx context.Context, tx pgx.Tx, projectID, userID int, roleIDs []int) error {
+func replaceMemberRoles(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userID int, roleIDs []int) error {
 	if _, err := tx.Exec(ctx,
 		`DELETE FROM auth_core__project_user_role WHERE project_id = $1 AND user_id = $2`,
 		projectID, userID); err != nil {
@@ -96,9 +97,9 @@ func replaceMemberRoles(ctx context.Context, tx pgx.Tx, projectID, userID int, r
 // held and asked for is left as it is. It answers the roles given
 // provisionally, none when the person held them all.
 func replaceMemberRolesProvisionally(
-	ctx context.Context, tx pgx.Tx, caller adminaccess.Caller, projectID, userID int, roleIDs []int,
+	ctx context.Context, tx pgx.Tx, caller adminaccess.Caller, projectID objectids.ProjectID, userID int, roleIDs []int,
 ) ([]int, error) {
-	held, err := adminaccess.MembersProjectRoleIDs(ctx, tx, projectID, []int{userID})
+	held, err := adminaccess.MembersProjectRoleIDs(ctx, tx, int(projectID.Int64()), []int{userID})
 	if err != nil {
 		return nil, err
 	}

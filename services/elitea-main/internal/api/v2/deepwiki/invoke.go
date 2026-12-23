@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"time"
@@ -142,9 +143,9 @@ func NewInvokeRewriter(
 // Rewrite is the `Wikis` family's rewrite, and the fallback For returns for
 // a toolkit name this facade does not know.
 func (rw *InvokeRewriter) Rewrite(
-	ctx context.Context, body io.Reader, projectID, userID int64,
+	ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64,
 ) ([]byte, CallbackGrant, error) {
-	return rw.main.Rewrite(ctx, body, projectID, userID)
+	return rw.main.Rewrite(ctx, body, projectID.Int64(), userID)
 }
 
 // expandCodeToolkit is the `Wikis` toolkit's expansion: the id the CLIENT
@@ -154,7 +155,7 @@ func (rw *InvokeRewriter) expandCodeToolkit(
 	ctx context.Context, project, reference int32,
 	_ map[string]any, parameters map[string]json.RawMessage,
 ) (any, error) {
-	resolved, err := rw.credentials.Resolve(ctx, project, reference,
+	resolved, err := rw.credentials.Resolve(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(reference)),
 		material.String(parameters, "repository"),
 		material.FirstString(parameters, "active_branch", "branch", "base_branch"))
 	if err != nil {

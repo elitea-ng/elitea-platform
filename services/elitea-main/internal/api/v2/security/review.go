@@ -33,6 +33,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"math"
@@ -115,10 +116,10 @@ type ReviewedSignal struct {
 	ID      int64
 	EventID string
 	// ProjectID is the partition; 0 is the platform.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// AgentID is the agent the signal names (the ledger's agent_id or
 	// actor_agent_id); 0 when none.
-	AgentID int64
+	AgentID objectids.ApplicationID
 	// NamesPerson is true when the signal's actor or target is a person.
 	NamesPerson bool
 }
@@ -342,7 +343,7 @@ func (h *ReviewHandler) suspend(w http.ResponseWriter, r *http.Request, signal R
 	}
 	reason := suspensionReason(signal)
 	created, err := h.suspender.Create(r.Context(), safetyapp.Actor{UserID: reviewer, PlatformAdmin: true}, safetyapp.CreateRequest{
-		Target: safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: signal.ProjectID, ApplicationID: signal.AgentID},
+		Target: safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: signal.ProjectID.Int64(), ApplicationID: signal.AgentID.Int64()},
 		Reason: reason,
 	})
 	var already *safetyapp.AlreadySuspendedError
@@ -478,7 +479,7 @@ func annotateReview(ctx context.Context, action string, signal ReviewedSignal, s
 		annotation.ReasonCode = *stored.ReasonCode
 	}
 	if signal.ProjectID > 0 {
-		project := signal.ProjectID
+		project := signal.ProjectID.Int64()
 		annotation.ProjectID = &project
 	}
 	audit.Annotate(ctx, annotation)

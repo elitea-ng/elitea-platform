@@ -21,6 +21,7 @@ package agentworkforce
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -105,7 +106,7 @@ func (h *Handler) ready(w http.ResponseWriter) bool {
 
 // actor is the signed-in person and whether they are an agent manager in
 // the project.
-func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID int64) (repos.WorkforceActor, bool) {
+func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) (repos.WorkforceActor, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
 	if !ok || id <= 0 {
@@ -114,7 +115,7 @@ func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID int64)
 	}
 	actor := repos.WorkforceActor{UserID: id}
 	if h.holds != nil {
-		held, err := h.holds(r, strconv.FormatInt(projectID, 10), ManagePermission)
+		held, err := h.holds(r, strconv.FormatInt(projectID.Int64(), 10), ManagePermission)
 		if err != nil {
 			writeError(w, r, err)
 			return repos.WorkforceActor{}, false
@@ -133,7 +134,7 @@ var forbidden = agentworkforce.Refuse(agentworkforce.ForbiddenCode,
 
 // mayReadAgent: the caller is an agent manager or the agent's owner. It
 // answers false (and writes the refusal) otherwise.
-func (h *Handler) mayReadAgent(w http.ResponseWriter, r *http.Request, projectID, applicationID int64) bool {
+func (h *Handler) mayReadAgent(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID) bool {
 	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return false
@@ -141,7 +142,7 @@ func (h *Handler) mayReadAgent(w http.ResponseWriter, r *http.Request, projectID
 	if actor.Manager {
 		return true
 	}
-	agent, err := h.store.Agent(r.Context(), projectID, applicationID)
+	agent, err := h.store.Agent(r.Context(), projectID.Int64(), applicationID.Int64())
 	if err != nil {
 		writeError(w, r, err)
 		return false
@@ -172,7 +173,7 @@ func (h *Handler) GetAgent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
@@ -218,7 +219,7 @@ func (h *Handler) ListScorecards(w http.ResponseWriter, r *http.Request) {
 		}
 		days = value
 	}
-	if !h.mayReadAgent(w, r, projectID, applicationID) {
+	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)) {
 		return
 	}
 	cards, err := h.store.Scorecards(r.Context(), projectID, applicationID, days)
@@ -238,7 +239,7 @@ func (h *Handler) GetImpact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !h.mayReadAgent(w, r, projectID, applicationID) {
+	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)) {
 		return
 	}
 	impact, err := h.store.Impact(r.Context(), projectID, applicationID)
@@ -293,7 +294,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	// The project-wide inbox is the agent manager's; the owner reads the
 	// proposals of their own agent (application_id).
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
@@ -308,7 +309,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			writeError(w, r, forbidden)
 			return
 		}
-		if !h.mayReadAgent(w, r, projectID, filter.ApplicationID) {
+		if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(filter.ApplicationID)) {
 			return
 		}
 	}
@@ -336,7 +337,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	if agentworkforce.IsMarketplaceKind(proposal.Kind) {
 		// A hire or a report proposal is the agent manager's to read.
-		actor, ok := h.actor(w, r, projectID)
+		actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 		if !ok {
 			return
 		}
@@ -347,14 +348,14 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, proposal)
 		return
 	}
-	if !h.mayReadAgent(w, r, projectID, proposal.ApplicationID) {
+	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(proposal.ApplicationID)) {
 		return
 	}
 	writeJSON(w, http.StatusOK, proposal)
 }
 
 type proposeBody struct {
-	ApplicationID int64                    `json:"application_id"`
+	ApplicationID objectids.ApplicationID  `json:"application_id"`
 	Stage         string                   `json:"stage"`
 	Rationale     string                   `json:"rationale"`
 	Narrowing     agentworkforce.Narrowing `json:"narrowing"`
@@ -377,12 +378,12 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("application_id is required"))
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
 	proposal, err := h.store.ProposeByPerson(r.Context(), repos.NewWorkforceProposal{
-		ProjectID: projectID, ApplicationID: body.ApplicationID, Actor: actor,
+		ProjectID: projectID, ApplicationID: body.ApplicationID.Int64(), Actor: actor,
 		Input: agentworkforce.ProposalInput{Stage: agentworkforce.Stage(body.Stage), Rationale: body.Rationale, Narrowing: body.Narrowing},
 	})
 	if err != nil {
@@ -407,7 +408,7 @@ func (h *Handler) decision(w http.ResponseWriter, r *http.Request) (repos.Decisi
 	if !decodeOptional(w, r, &body) {
 		return repos.Decision{}, false
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return repos.Decision{}, false
 	}
@@ -463,19 +464,19 @@ type textBody struct {
 
 // Comment records the owner's comment on a proposal routed to them.
 func (h *Handler) Comment(w http.ResponseWriter, r *http.Request) {
-	h.ownerText(w, r, func(ctx context.Context, projectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
-		return h.store.OwnerComment(ctx, projectID, proposalID, userID, text)
+	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
+		return h.store.OwnerComment(ctx, projectID.Int64(), proposalID, userID, text)
 	})
 }
 
 // Appeal is the owner's appeal of an approved decision.
 func (h *Handler) Appeal(w http.ResponseWriter, r *http.Request) {
-	h.ownerText(w, r, func(ctx context.Context, projectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
-		return h.store.Appeal(ctx, projectID, proposalID, userID, text)
+	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
+		return h.store.Appeal(ctx, projectID.Int64(), proposalID, userID, text)
 	})
 }
 
-func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(context.Context, int64, int64, int64, string) (repos.WorkforceProposal, error)) {
+func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(context.Context, objectids.ProjectID, int64, int64, string) (repos.WorkforceProposal, error)) {
 	if !h.ready(w) {
 		return
 	}
@@ -487,11 +488,11 @@ func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(cont
 	if !decode(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
-	proposal, err := do(r.Context(), projectID, proposalID, actor.UserID, body.Text)
+	proposal, err := do(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID, actor.UserID, body.Text)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -517,7 +518,7 @@ func (h *Handler) DecideAppeal(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
@@ -544,7 +545,7 @@ func (h *Handler) Reinstate(w http.ResponseWriter, r *http.Request) {
 	if !decodeOptional(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}

@@ -27,6 +27,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -266,11 +267,11 @@ func (h *Handler) copyForkAttachments(ctx context.Context, projectIDText string,
 	if h.store == nil || h.attachments == nil || len(copies) == 0 {
 		return nil
 	}
-	projectID, err := strconv.ParseInt(projectIDText, 10, 64)
+	projectID, err := objectids.ParseProjectID(projectIDText)
 	if err != nil || projectID <= 0 {
 		return apierr.BadRequest("invalid project id")
 	}
-	_, _, policyRetention, err := h.attachments.AttachmentPolicy(ctx, projectID)
+	_, _, policyRetention, err := h.attachments.AttachmentPolicy(ctx, projectID.Int64())
 	if err != nil {
 		return apierr.Internal("get project storage policy")
 	}
@@ -281,7 +282,7 @@ func (h *Handler) copyForkAttachments(ctx context.Context, projectIDText string,
 	expiresAt := time.Now().AddDate(0, 0, int(retentionDays))
 	buckets := map[string]int64{}
 	for _, item := range copies {
-		info, err := h.attachments.AttachmentObject(ctx, projectID, item.Bucket, item.From)
+		info, err := h.attachments.AttachmentObject(ctx, projectID.Int64(), item.Bucket, item.From)
 		if errors.Is(err, storage.ErrNotFound) {
 			continue
 		}
@@ -298,7 +299,7 @@ func (h *Handler) copyForkAttachments(ctx context.Context, projectIDText string,
 		}
 		bucketID, known := buckets[item.Bucket]
 		if !known {
-			bucketID, err = h.attachments.LookupAttachmentBucket(ctx, projectID, item.Bucket)
+			bucketID, err = h.attachments.LookupAttachmentBucket(ctx, projectID.Int64(), item.Bucket)
 			if errors.Is(err, storage.ErrNotFound) {
 				continue
 			}

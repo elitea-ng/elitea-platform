@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -56,9 +57,9 @@ func listApplicationToolReferences(ctx context.Context, q relationQuerier, schem
 // {application_id, application_version_id}, as NUMBERS).
 func insertApplicationToolReference(
 	ctx context.Context, q relationQuerier, schema string,
-	parentVersionID int64, name string,
-	childAppID, childVersionID int64,
-	ownerProjectID, authorID int64,
+	parentVersionID objectids.ApplicationVersionID, name string,
+	childAppID int64, childVersionID objectids.ApplicationVersionID,
+	ownerProjectID objectids.ProjectID, authorID int64,
 ) error {
 	settingsJSON, err := json.Marshal(map[string]any{
 		"application_id":         childAppID,
@@ -67,7 +68,7 @@ func insertApplicationToolReference(
 	if err != nil {
 		return fmt.Errorf("encode sub-agent settings: %w", err)
 	}
-	var toolID int64
+	var toolID objectids.ToolkitID
 	err = q.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
 		VALUES ($1, 'application', '', $2, '{}'::jsonb, $3, $4, now() AT TIME ZONE 'UTC')
@@ -248,7 +249,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 	// (every attach mints a fresh tool_id, so no unique constraint can
 	// catch the race after the fact).
 	var parentStatus, parentAgentType string
-	var parentApplicationID int64
+	var parentApplicationID objectids.ApplicationID
 	err = transaction.QueryRow(ctx, fmt.Sprintf(
 		`SELECT COALESCE(status, ''), application_id, COALESCE(agent_type, '') FROM %s.application_versions WHERE id = $1 FOR UPDATE`, s),
 		parentVersionID).Scan(&parentStatus, &parentApplicationID, &parentAgentType)
@@ -263,7 +264,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 	}
 	// The body names the parent twice. A version of ANOTHER application must
 	// not be edited because a client sent a stale or wrong application_id.
-	if parentApplicationID != int64(*body.ApplicationID) {
+	if parentApplicationID.Int64() != int64(*body.ApplicationID) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "the parent version does not belong to application_id",
 		})
@@ -347,7 +348,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 		// node), naming the path, instead of letting every run fail later. The
 		// parent is walked as it would be stored, with the new attachment, before
 		// anything is written, under the parent row lock taken above.
-		if refused := h.refuseComposition(ctx, w, transaction, s, parentApplicationID, parentVersionID,
+		if refused := h.refuseComposition(ctx, w, transaction, s, parentApplicationID, objectids.ApplicationVersionIDFromInt64(parentVersionID),
 			applicationcomposition.Attachment{
 				Alias:    childName,
 				Identity: applicationcomposition.Identity{ApplicationID: childAppNumber, VersionID: childVersionNumber},
@@ -356,9 +357,9 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 		}
 
 		if err := insertApplicationToolReference(
-			ctx, transaction, s, parentVersionID, childName,
-			childAppNumber, childVersionNumber,
-			int64(ownerProjectID), int64(childAuthorID),
+			ctx, transaction, s, objectids.ApplicationVersionIDFromInt64(parentVersionID), childName,
+			childAppNumber, objectids.ApplicationVersionIDFromInt64(childVersionNumber),
+			objectids.ProjectIDFromInt64(int64(ownerProjectID)), int64(childAuthorID),
 		); err != nil {
 			slog.ErrorContext(ctx, "application relation: attach failed", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "relation write failed"})
@@ -366,7 +367,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 		}
 		// The attach creates the pending delegation grant of the edge in the
 		// same transaction (ADR-0044 amendment 1, A1.2 rule 2).
-		if err := h.delegationHook(ctx, transaction, true, projectID, parentApplicationID, parentAgentType, childAppNumber, childVersionNumber); err != nil {
+		if err := h.delegationHook(ctx, transaction, true, projectID, parentApplicationID, parentAgentType, objectids.ApplicationIDFromInt64(childAppNumber), objectids.ApplicationVersionIDFromInt64(childVersionNumber)); err != nil {
 			slog.ErrorContext(ctx, "application relation: delegation grant failed", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "relation write failed"})
 			return
@@ -386,7 +387,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		childAppNumber, _ := strconv.ParseInt(childAppID, 10, 64)
-		if err := h.delegationHook(ctx, transaction, false, projectID, parentApplicationID, parentAgentType, childAppNumber, 0); err != nil {
+		if err := h.delegationHook(ctx, transaction, false, projectID, parentApplicationID, parentAgentType, objectids.ApplicationIDFromInt64(childAppNumber), 0); err != nil {
 			slog.ErrorContext(ctx, "application relation: delegation grant revoke failed", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "relation delete failed"})
 			return
@@ -409,8 +410,8 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 // the edge from the parent to the child, in the relation's transaction. The
 // edge is a pipeline child when the parent is a pipeline and an agent tool
 // otherwise. Without a composed hook, or a signed-in user, it does nothing.
-func (h *Handler) delegationHook(ctx context.Context, tx pgx.Tx, attach bool, projectID string, parentApplicationID int64,
-	parentAgentType string, childApplicationID, childVersionID int64) error {
+func (h *Handler) delegationHook(ctx context.Context, tx pgx.Tx, attach bool, projectID string, parentApplicationID objectids.ApplicationID,
+	parentAgentType string, childApplicationID objectids.ApplicationID, childVersionID objectids.ApplicationVersionID) error {
 	if h.delegation == nil || childApplicationID <= 0 {
 		return nil
 	}
@@ -421,7 +422,7 @@ func (h *Handler) delegationHook(ctx context.Context, tx pgx.Tx, attach bool, pr
 	principal, _ := auth.UserFromContext(ctx)
 	actor, _ := principal.OwningUserID()
 	event := repos.DelegationAttach{
-		ProjectID: project, CallerID: parentApplicationID, CalleeID: childApplicationID, CalleeVersionID: childVersionID,
+		ProjectID: project, CallerID: parentApplicationID.Int64(), CalleeID: childApplicationID.Int64(), CalleeVersionID: childVersionID.Int64(),
 		Pipeline: parentAgentType == "pipeline", Actor: actor,
 	}
 	// A savepoint: a grant that cannot be recorded (a read of the callee, an
@@ -445,10 +446,10 @@ func (h *Handler) delegationHook(ctx context.Context, tx pgx.Tx, attach bool, pr
 // refuseComposition writes the composition refusal (or a lookup failure) and
 // answers true when the parent version with attachment added breaks a bound.
 func (h *Handler) refuseComposition(ctx context.Context, w http.ResponseWriter, q relationQuerier, schema string,
-	parentApplicationID, parentVersionID int64, attachment applicationcomposition.Attachment,
+	parentApplicationID objectids.ApplicationID, parentVersionID objectids.ApplicationVersionID, attachment applicationcomposition.Attachment,
 ) bool {
 	source := repos.NewCompositionSource(q, schema)
-	root := applicationcomposition.Identity{ApplicationID: parentApplicationID, VersionID: parentVersionID}
+	root := applicationcomposition.Identity{ApplicationID: parentApplicationID.Int64(), VersionID: parentVersionID.Int64()}
 	parent, ok, err := source.Version(ctx, root)
 	if err == nil && ok {
 		parent.Attachments = append(parent.Attachments, attachment)

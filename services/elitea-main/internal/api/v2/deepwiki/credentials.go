@@ -25,6 +25,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
@@ -118,8 +119,8 @@ type ResolvedToolkit struct {
 // three calls below.
 func (r *CredentialResolver) Resolve(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 	repository string,
 	branch string,
 ) (ResolvedToolkit, error) {
@@ -140,7 +141,7 @@ func (r *CredentialResolver) Resolve(
 		return ResolvedToolkit{}, err
 	}
 
-	expanded, err := r.unsecreter.Unsecret(ctx, projectID, configuration.Data)
+	expanded, err := r.unsecreter.Unsecret(ctx, int32(projectID.Int64()), configuration.Data)
 	if err != nil {
 		return ResolvedToolkit{}, fmt.Errorf("%w: %s", ErrCredentialsUnavailable, err)
 	}
@@ -157,7 +158,7 @@ func (r *CredentialResolver) Resolve(
 // host's RepoConfigFor). The row is still read, and must still be a
 // repository toolkit of this project.
 func (r *CredentialResolver) Describe(
-	ctx context.Context, projectID, toolkitID int32, repository, branch string,
+	ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, repository, branch string,
 ) (map[string]any, error) {
 	_, kind, err := r.repositoryRow(ctx, projectID, toolkitID)
 	if err != nil {
@@ -170,7 +171,7 @@ func (r *CredentialResolver) Describe(
 // and its repository kind; a row that is absent or not a repository toolkit
 // is ErrToolkitNotResolvable.
 func (r *CredentialResolver) repositoryRow(
-	ctx context.Context, projectID, toolkitID int32,
+	ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID,
 ) (configurationapp.CurrentConfiguration, material.RepositoryKind, error) {
 	if r == nil {
 		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, ErrCredentialsUnavailable
@@ -179,7 +180,7 @@ func (r *CredentialResolver) repositoryRow(
 		return configurationapp.CurrentConfiguration{}, material.RepositoryKind{}, fmt.Errorf(
 			"%w: project %d toolkit %d", ErrToolkitNotResolvable, projectID, toolkitID)
 	}
-	configuration, err := r.configurations.Get(ctx, projectID, toolkitID)
+	configuration, err := r.configurations.Get(ctx, int32(projectID.Int64()), int32(toolkitID.Int64()))
 	if err != nil {
 		if errors.Is(err, configurationapp.ErrCurrentConfigurationNotFound) ||
 			errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {

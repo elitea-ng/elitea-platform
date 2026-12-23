@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -58,7 +59,7 @@ type CurrentModelCatalogRoute struct {
 
 func NewCurrentModelCatalogRoute(
 	reader CurrentModelCatalogReader,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 	authConfig apimw.AuthConfig,
 	permissions auth.PermissionResolver,
 	options ...CurrentModelCatalogOption,
@@ -101,7 +102,7 @@ func (route *CurrentModelCatalogRoute) ServeHTTP(w http.ResponseWriter, r *http.
 
 type currentModelCatalogHandler struct {
 	reader          CurrentModelCatalogReader
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 	prices          ModelPriceReader
 }
 
@@ -128,7 +129,7 @@ func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request)
 	response, err := h.reader.Get(r.Context(), configurationapp.CurrentModelCatalogQuery{
 		Section:         modelSection,
 		ProjectID:       projectID,
-		PublicProjectID: h.publicProjectID,
+		PublicProjectID: int32(h.publicProjectID.Int64()),
 		IncludeShared:   strings.EqualFold(r.URL.Query().Get("include_shared"), "true"),
 	})
 	if err != nil {
@@ -146,7 +147,7 @@ func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if modelSection == configurationapp.CurrentModelSectionLLM {
-		h.applyPrices(r, projectID, response.Items)
+		h.applyPrices(r, objectids.ProjectIDFromInt64(int64(projectID)), response.Items)
 	}
 	writeJSON(w, http.StatusOK, response)
 }
@@ -156,7 +157,7 @@ func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request)
 // read (#293), and a price is an annotation on it, so a failed price or
 // visibility read is logged and the items are served unpriced.
 func (h *currentModelCatalogHandler) applyPrices(
-	r *http.Request, projectID int32, items []configurationapp.CurrentModelCatalogItem,
+	r *http.Request, projectID objectids.ProjectID, items []configurationapp.CurrentModelCatalogItem,
 ) {
 	if h.prices == nil || len(items) == 0 {
 		return

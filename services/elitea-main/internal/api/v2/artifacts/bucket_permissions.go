@@ -65,6 +65,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
@@ -134,13 +135,13 @@ func callerUserID(ctx context.Context) (int64, bool) {
 // project's workspace bucket (answered 404 before any access answer, as for
 // a missing bucket), allowed is the access list's verdict.
 func (h *Handler) gateBucket(
-	ctx context.Context, projectID int64, bucket, need string,
+	ctx context.Context, projectID objectids.ProjectID, bucket, need string,
 ) (hidden, allowed bool, err error) {
 	userID, caller := callerUserID(ctx)
 	if !caller {
 		userID = 0
 	}
-	gate, err := h.repo.BucketGate(ctx, projectID, userID, bucket)
+	gate, err := h.repo.BucketGate(ctx, projectID.Int64(), userID, bucket)
 	if err != nil {
 		return false, false, err
 	}
@@ -150,27 +151,27 @@ func (h *Handler) gateBucket(
 	if !caller || accessPermitted(gate.Permissions, gate.Found, need) {
 		return false, true, nil
 	}
-	admin, err := h.repo.IsProjectAdmin(ctx, projectID, userID)
+	admin, err := h.repo.IsProjectAdmin(ctx, projectID.Int64(), userID)
 	return false, admin, err
 }
 
 // visibleBuckets applies the listing filter — legacy's blacklist, see this
 // file's header. A project admin sees every bucket.
 func (h *Handler) visibleBuckets(
-	ctx context.Context, projectID int64, rows []repos.BucketRow,
+	ctx context.Context, projectID objectids.ProjectID, rows []repos.BucketRow,
 ) ([]repos.BucketRow, error) {
 	userID, ok := callerUserID(ctx)
 	if !ok {
 		return rows, nil
 	}
-	exceptions, err := h.repo.ListUserBucketPermissions(ctx, projectID, userID)
+	exceptions, err := h.repo.ListUserBucketPermissions(ctx, projectID.Int64(), userID)
 	if err != nil {
 		return nil, err
 	}
 	if len(exceptions) == 0 {
 		return rows, nil
 	}
-	isAdmin, err := h.repo.IsProjectAdmin(ctx, projectID, userID)
+	isAdmin, err := h.repo.IsProjectAdmin(ctx, projectID.Int64(), userID)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +224,7 @@ func (h *Handler) ListBucketPermissions(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "InvalidArgument", "invalid project id")
 		return
 	}
-	rows, err := h.repo.ListBucketPermissions(r.Context(), projectID)
+	rows, err := h.repo.ListBucketPermissions(r.Context(), projectID.Int64())
 	if err != nil {
 		h.writeInternal(w, r, "list bucket permissions", err)
 		return
@@ -239,7 +240,7 @@ func (h *Handler) ListBucketPermissions(w http.ResponseWriter, r *http.Request) 
 		for bucket, verbs := range row.BucketPermissions {
 			// The hidden workspace bucket is never named on the wire
 			// (ADR-0034 decision 3).
-			hidden, err := h.repo.IsWorkspaceBucket(r.Context(), projectID, bucket)
+			hidden, err := h.repo.IsWorkspaceBucket(r.Context(), projectID.Int64(), bucket)
 			if err != nil {
 				h.writeInternal(w, r, "list bucket permissions", err)
 				return
@@ -262,7 +263,7 @@ func (h *Handler) ListBucketPermissions(w http.ResponseWriter, r *http.Request) 
 // caller may see every row. A principal with no owning user sees no row: an
 // exception names a person, and there is no person to match.
 func (h *Handler) visibleACLRows(
-	ctx context.Context, projectID int64, rows []repos.BucketPermissionRow,
+	ctx context.Context, projectID objectids.ProjectID, rows []repos.BucketPermissionRow,
 ) ([]repos.BucketPermissionRow, error) {
 	if hasFullACLView(ctx) {
 		return rows, nil
@@ -271,7 +272,7 @@ func (h *Handler) visibleACLRows(
 	if !ok {
 		return []repos.BucketPermissionRow{}, nil
 	}
-	isAdmin, err := h.repo.IsProjectAdmin(ctx, projectID, userID)
+	isAdmin, err := h.repo.IsProjectAdmin(ctx, projectID.Int64(), userID)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +338,7 @@ func (h *Handler) SetBucketPermissions(w http.ResponseWriter, r *http.Request) {
 	// The hidden workspace bucket has no access list (ADR-0034 decision 3):
 	// naming it is an invalid bucket name, as for any name the caller may not use.
 	for bucket := range body.BucketPermissions {
-		hidden, err := h.repo.IsWorkspaceBucket(r.Context(), projectID, bucket)
+		hidden, err := h.repo.IsWorkspaceBucket(r.Context(), projectID.Int64(), bucket)
 		if err != nil {
 			h.writeInternal(w, r, "set bucket permissions", err)
 			return
@@ -348,7 +349,7 @@ func (h *Handler) SetBucketPermissions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := h.repo.ReplaceUserBucketPermissions(
-		r.Context(), projectID, *body.UserID, body.BucketPermissions,
+		r.Context(), projectID.Int64(), *body.UserID, body.BucketPermissions,
 	); err != nil {
 		h.writeInternal(w, r, "set bucket permissions", err)
 		return
@@ -386,14 +387,14 @@ func (h *Handler) DeleteBucketPermission(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	// The hidden workspace bucket has no access list (ADR-0034 decision 3).
-	if hidden, err := h.repo.IsWorkspaceBucket(r.Context(), projectID, *body.Bucket); err != nil {
+	if hidden, err := h.repo.IsWorkspaceBucket(r.Context(), projectID.Int64(), *body.Bucket); err != nil {
 		h.writeInternal(w, r, "delete bucket permission", err)
 		return
 	} else if hidden {
 		writeError(w, http.StatusNotFound, "NotFound", "no exception for this member and bucket")
 		return
 	}
-	removed, err := h.repo.DeleteUserBucketPermission(r.Context(), projectID, *body.UserID, *body.Bucket)
+	removed, err := h.repo.DeleteUserBucketPermission(r.Context(), projectID.Int64(), *body.UserID, *body.Bucket)
 	if err != nil {
 		h.writeInternal(w, r, "delete bucket permission", err)
 		return

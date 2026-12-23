@@ -51,10 +51,10 @@ func (h *EnhanceHandler) Enhance(w http.ResponseWriter, r *http.Request) {
 
 	// The PINNED definition: the frozen agent a gate run holds, else the
 	// version row the run names. Never the agent's current default.
-	version := AgentVersion{ID: *run.ApplicationVersionID}
+	version := AgentVersion{ID: int((*run.ApplicationVersionID).Int64())}
 	if frozen := run.Snapshot.Agent; frozen != nil {
 		version.Instructions, version.ModelName = frozen.Instructions, frozen.ModelName
-	} else if version, err = h.runs.AgentVersion(r.Context(), projectID, *run.ApplicationVersionID); err != nil {
+	} else if version, err = h.runs.AgentVersion(r.Context(), projectID, int((*run.ApplicationVersionID).Int64())); err != nil {
 		apierr.Write(w, err)
 		return
 	}

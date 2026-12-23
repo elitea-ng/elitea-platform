@@ -19,6 +19,7 @@ package credentialreview
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"math"
@@ -342,10 +343,10 @@ func normalizeReport(report repos.TrimmingReport) repos.TrimmingReport {
 type RemoveBody struct {
 	// ProjectID is required on the admin route (0 with a platform egress
 	// entry) and ignored on the project route (the path names it).
-	ProjectID     int64  `json:"project_id"`
-	ApplicationID int64  `json:"application_id"`
-	Kind          string `json:"kind"`
-	Key           string `json:"key"`
+	ProjectID     objectids.ProjectID     `json:"project_id"`
+	ApplicationID objectids.ApplicationID `json:"application_id"`
+	Kind          string                  `json:"kind"`
+	Key           string                  `json:"key"`
 }
 
 func validRemove(body RemoveBody) bool {
@@ -388,7 +389,7 @@ func (h *Handler) AdminRemove(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, "invalid_request", "project_id, kind and key are required.")
 		return
 	}
-	h.remove(w, r, repos.RemoveRequest{ProjectID: body.ProjectID, ApplicationID: body.ApplicationID,
+	h.remove(w, r, repos.RemoveRequest{ProjectID: body.ProjectID.Int64(), ApplicationID: body.ApplicationID.Int64(),
 		Kind: body.Kind, Key: body.Key, ActorID: actorID(r), Platform: platform})
 }
 
@@ -406,7 +407,7 @@ func (h *Handler) ProjectRemove(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	body.ProjectID = project
+	body.ProjectID = objectids.ProjectIDFromInt64(project)
 	if !validRemove(body) || strings.HasPrefix(body.Key, "platform:") {
 		refuse(w, http.StatusBadRequest, "invalid_request", "kind and key are required; a platform entry is removed by an administrator.")
 		return
@@ -427,6 +428,6 @@ func (h *Handler) ProjectRemove(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	h.remove(w, r, repos.RemoveRequest{ProjectID: project, ApplicationID: body.ApplicationID,
+	h.remove(w, r, repos.RemoveRequest{ProjectID: project, ApplicationID: body.ApplicationID.Int64(),
 		Kind: body.Kind, Key: body.Key, ActorID: actorID(r)})
 }

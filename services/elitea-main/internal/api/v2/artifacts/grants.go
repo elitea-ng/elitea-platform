@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -242,7 +243,7 @@ func (h *Handler) CreateTransferGrant(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := h.repo.CreateTransferGrant(r.Context(), repos.NewTransferGrantInput{
 		ID:          grantID,
-		ProjectID:   projectID,
+		ProjectID:   projectID.Int64(),
 		BucketID:    bucketRow.ID,
 		Key:         grantKey,
 		Method:      req.Method,
@@ -423,7 +424,7 @@ func (h *Handler) CommitTransferGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	grant, err := h.repo.GetTransferGrant(r.Context(), grantID, projectID)
+	grant, err := h.repo.GetTransferGrant(r.Context(), grantID, projectID.Int64())
 	if errors.Is(err, storage.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "NotFound", "grant not found")
 		return
@@ -450,7 +451,7 @@ func (h *Handler) CommitTransferGrant(w http.ResponseWriter, r *http.Request) {
 		h.writeInternal(w, r, "get grant bucket", err)
 		return
 	}
-	projectIDStr := strconv.FormatInt(projectID, 10)
+	projectIDStr := strconv.FormatInt(projectID.Int64(), 10)
 	if !repos.IsGrantStagingKey(grant.ID, grant.Key) {
 		// The facade fallback: the object already sits at its final key.
 		ref, err := storage.NewObjectRef(projectIDStr, bucketRow.Name, grant.Key)
@@ -577,7 +578,7 @@ func (h *Handler) copyGrantUpload(ctx context.Context, staging, final storage.Ob
 // ref is the object's FINAL key, which the metadata row and the response
 // name. It reports whether the commit succeeded; it has written the response
 // either way.
-func (h *Handler) finalizeGrantCommit(ctx context.Context, w http.ResponseWriter, projectID int64, grant repos.TransferGrantRow, bucketRow repos.BucketRow, ref storage.ObjectRef, claimed bool) bool {
+func (h *Handler) finalizeGrantCommit(ctx context.Context, w http.ResponseWriter, projectID objectids.ProjectID, grant repos.TransferGrantRow, bucketRow repos.BucketRow, ref storage.ObjectRef, claimed bool) bool {
 	body, info, err := h.store.Get(ctx, ref, nil)
 	if err != nil {
 		h.writeStorageError(ctx, w, "get uploaded object", err)
@@ -647,13 +648,13 @@ func (h *Handler) finalizeGrantCommit(ctx context.Context, w http.ResponseWriter
 	// roll-back-on-violation shape (objects.go): the object's exact byte
 	// length isn't known until the upload is read, so the check can only
 	// run after UpsertObject, not before it.
-	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)
+	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID.Int64())
 	if err != nil {
 		h.writeInternalCtx(ctx, w, "get project storage policy", err)
 		return false
 	}
 	if policy.MaxTotalBytes != nil {
-		total, err := h.repo.SumProjectBytes(ctx, projectID)
+		total, err := h.repo.SumProjectBytes(ctx, projectID.Int64())
 		if err != nil {
 			h.writeInternalCtx(ctx, w, "sum project bytes", err)
 			return false

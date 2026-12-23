@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -58,7 +59,7 @@ const maxImportBody = 64 << 20
 type importedAgentRef struct {
 	index     int
 	appID     int
-	versionID int
+	versionID objectids.ApplicationVersionID
 	name      string
 }
 

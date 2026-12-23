@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -80,11 +81,12 @@ func (e monitoringEvaluations) Source(ctx context.Context, projectID, applicatio
 		return "", agentmonitoring.ErrNoLiveSource
 	}
 	project := strconv.FormatInt(projectID, 10)
-	app, err := rowID("agent", applicationID)
+	appRow, err := rowID("agent", applicationID)
 	if err != nil {
 		return "", err
 	}
-	datasets, err := e.datasets.ListDatasets(ctx, project, v2evaluation.DatasetListFilter{ApplicationID: &app})
+	app := appRow
+	datasets, err := e.datasets.ListDatasets(ctx, project, v2evaluation.DatasetListFilter{ApplicationID: new(objectids.ApplicationIDFromInt64(int64(app)))})
 	if err != nil {
 		return "", err
 	}
@@ -97,7 +99,7 @@ func (e monitoringEvaluations) Source(ctx context.Context, projectID, applicatio
 	}
 	if id == "" {
 		created, err := e.datasets.CreateDataset(ctx, project, v2evaluation.DatasetWriteInput{
-			Name: agentmonitoring.HealthDatasetName, ApplicationID: &app,
+			Name: agentmonitoring.HealthDatasetName, ApplicationID: new(objectids.ApplicationIDFromInt64(int64(app))),
 			Description: "The agent's own copy of the platform health check: the platform probes and the agent's conversation starters. Kept in step by the monitoring routine.",
 		})
 		if err != nil {
@@ -158,18 +160,20 @@ func (e monitoringEvaluations) Start(ctx context.Context, start agentmonitoring.
 	if !ok || version.ID != start.VersionID {
 		return "", errors.New("agent monitoring: the default version changed before the run started")
 	}
-	app, appErr := rowID("agent", start.ApplicationID)
-	ver, verErr := rowID("version", start.VersionID)
+	appRow, appErr := rowID("agent", start.ApplicationID)
+	verRow, verErr := rowID("version", start.VersionID)
 	actor, actorErr := rowID("user", start.Actor)
 	if err := errors.Join(appErr, verErr, actorErr); err != nil {
 		return "", err
 	}
+	app := appRow
+	ver := verRow
 	ids := start.DimensionIDs
 	if len(ids) > v2evaluation.MaxDimensionsPerRun {
 		ids = ids[:v2evaluation.MaxDimensionsPerRun]
 	}
 	input := v2evaluation.RunStartInput{
-		DatasetID: start.DatasetID, ApplicationID: &app, ApplicationVersionID: &ver, DimensionIDs: ids,
+		DatasetID: start.DatasetID, ApplicationID: new(objectids.ApplicationIDFromInt64(int64(app))), ApplicationVersionID: new(objectids.ApplicationVersionIDFromInt64(int64(ver))), DimensionIDs: ids,
 		TriggerType: v2evaluation.RunTriggerOfflineBatch, ExecutionMode: v2evaluation.ExecutionModePredictBlocking,
 		UUID: start.UUID,
 	}

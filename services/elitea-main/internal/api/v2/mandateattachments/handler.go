@@ -25,6 +25,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
@@ -74,9 +75,9 @@ type attachBody struct {
 
 // attachmentView is the answer to an attach or a detach.
 type attachmentView struct {
-	Origin     string `json:"origin"`
-	ProjectID  int64  `json:"project_id"`
-	ResourceID string `json:"resource_id"`
+	Origin     string              `json:"origin"`
+	ProjectID  objectids.ProjectID `json:"project_id"`
+	ResourceID string              `json:"resource_id"`
 	// MandateID is absent after a detach.
 	MandateID string `json:"mandate_id,omitempty"`
 }
@@ -130,7 +131,7 @@ func (h *Handler) attach(w http.ResponseWriter, r *http.Request, origin runmanda
 		return
 	}
 	writeJSON(w, http.StatusOK, attachmentView{
-		Origin: string(origin), ProjectID: attachment.ProjectID,
+		Origin: string(origin), ProjectID: objectids.ProjectIDFromInt64(attachment.ProjectID),
 		ResourceID: target.ResourceID, MandateID: attachment.MandateID,
 	})
 }
@@ -149,7 +150,7 @@ func (h *Handler) detach(w http.ResponseWriter, r *http.Request, origin runmanda
 		return
 	}
 	writeJSON(w, http.StatusOK, attachmentView{
-		Origin: string(origin), ProjectID: attachment.ProjectID, ResourceID: target.ResourceID,
+		Origin: string(origin), ProjectID: objectids.ProjectIDFromInt64(attachment.ProjectID), ResourceID: target.ResourceID,
 	})
 }
 
@@ -166,24 +167,29 @@ func (h *Handler) target(w http.ResponseWriter, r *http.Request, a repos.Mandate
 // authenticated context; nothing in the body selects either.
 func routeAttachment(w http.ResponseWriter, r *http.Request, origin runmandate.Origin) (repos.MandateAttachment, bool) {
 	a := repos.MandateAttachment{Origin: origin}
-	var err error
-	if a.ProjectID, err = strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64); err != nil || a.ProjectID <= 0 {
+	project, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
+	if err != nil || !project.Valid() {
 		writeError(w, http.StatusBadRequest, "invalid project id", "")
 		return a, false
 	}
+	a.ProjectID = project.Int64()
 	if origin == runmandate.OriginIndexSchedule {
-		if a.ToolkitID, err = strconv.ParseInt(chi.URLParam(r, "toolkitID"), 10, 64); err != nil || a.ToolkitID <= 0 {
+		toolkit, err := objectids.ParseToolkitID(chi.URLParam(r, "toolkitID"))
+		if err != nil || !toolkit.Valid() {
 			writeError(w, http.StatusBadRequest, "invalid toolkit id", "")
 			return a, false
 		}
+		a.ToolkitID = toolkit.Int64()
 		a.IndexName = chi.URLParam(r, "indexName")
 		if a.IndexName == "" || len(a.IndexName) > maxIndexNameSize || strings.ContainsAny(a.IndexName, "\x00\r\n") {
 			writeError(w, http.StatusBadRequest, "invalid index name", "")
 			return a, false
 		}
-	} else if a.VersionID, err = strconv.ParseInt(chi.URLParam(r, "versionID"), 10, 64); err != nil || a.VersionID <= 0 {
+	} else if version, err := objectids.ParseApplicationVersionID(chi.URLParam(r, "versionID")); err != nil || !version.Valid() {
 		writeError(w, http.StatusBadRequest, "invalid version id", "")
 		return a, false
+	} else {
+		a.VersionID = version.Int64()
 	}
 	user, ok := auth.UserFromContext(r.Context())
 	raw := user.UserID

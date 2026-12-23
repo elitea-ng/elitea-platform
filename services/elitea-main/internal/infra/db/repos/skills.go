@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
@@ -337,8 +338,8 @@ func (r *SkillsRepo) AttachSkill(
 	}
 
 	return skills.SkillAttachment{
-		SkillID:        atoiOrZero(skillID),
-		SkillVersionID: atoiOrZero(relation.SkillVersionID),
+		SkillID:        objectids.SkillIDFromInt64(int64(atoiOrZero(skillID))),
+		SkillVersionID: objectids.SkillVersionIDFromInt64(int64(atoiOrZero(relation.SkillVersionID))),
 		SkillName:      skillName,
 		VersionName:    versionName,
 	}, nil

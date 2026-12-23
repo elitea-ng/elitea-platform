@@ -33,6 +33,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -131,7 +132,7 @@ func (h *Handler) startEntra(w http.ResponseWriter, r *http.Request, body startB
 		writeError(w, http.StatusBadRequest, "the authorization reference is not valid for this request")
 		return
 	}
-	requirement, err := e.custody.RequirementFor(r.Context(), body.AuthorizationReference, body.ProjectID, userID)
+	requirement, err := e.custody.RequirementFor(r.Context(), body.AuthorizationReference, body.ProjectID.Int64(), userID)
 	switch {
 	case errors.Is(err, delegationstore.ErrRequirementNotFound):
 		// Another user's or another project's reference reads as unknown.
@@ -154,7 +155,7 @@ func (h *Handler) startEntra(w http.ResponseWriter, r *http.Request, body startB
 	expires := e.now().Add(entraConsentTTL)
 	http.SetCookie(w, &http.Cookie{
 		Name:  entraConsentCookie,
-		Value: state + "|" + strconv.FormatInt(body.ProjectID, 10) + "|" + requirement.Reference,
+		Value: state + "|" + strconv.FormatInt(body.ProjectID.Int64(), 10) + "|" + requirement.Reference,
 		Path:  entraConsentPath, HttpOnly: true, Secure: e.secureCookies, SameSite: http.SameSiteLaxMode,
 		MaxAge: int(entraConsentTTL / time.Second),
 	})
@@ -172,7 +173,7 @@ func (h *Handler) startEntra(w http.ResponseWriter, r *http.Request, body startB
 // entraCookie is the parsed start cookie.
 type entraCookie struct {
 	state     string
-	projectID int64
+	projectID objectids.ProjectID
 	reference string
 }
 
@@ -189,7 +190,7 @@ func readEntraCookie(r *http.Request) (entraCookie, bool) {
 	if err != nil || project <= 0 {
 		return entraCookie{}, false
 	}
-	return entraCookie{state: parts[0], projectID: project, reference: parts[2]}, true
+	return entraCookie{state: parts[0], projectID: objectids.ProjectIDFromInt64(project), reference: parts[2]}, true
 }
 
 func (e *entraConsent) clearCookie(w http.ResponseWriter) {
@@ -221,7 +222,7 @@ func (h *Handler) callbackEntra(w http.ResponseWriter, r *http.Request, user aut
 	// The state is single use.
 	e.clearCookie(w)
 	ctx := r.Context()
-	requirement, err := e.custody.RequirementFor(ctx, saved.reference, saved.projectID, userID)
+	requirement, err := e.custody.RequirementFor(ctx, saved.reference, saved.projectID.Int64(), userID)
 	switch {
 	case errors.Is(err, delegationstore.ErrRequirementNotFound):
 		h.refusal(ctx, user, EntraProvider, "consent.state_invalid")
@@ -243,7 +244,7 @@ func (h *Handler) callbackEntra(w http.ResponseWriter, r *http.Request, user aut
 		return
 	}
 	paused, err := e.custody.Delegation(ctx, requirement.DelegationID)
-	if err != nil || paused.TenantProjectID != saved.projectID || len(paused.Audiences) == 0 {
+	if err != nil || paused.TenantProjectID != saved.projectID.Int64() || len(paused.Audiences) == 0 {
 		h.refusal(ctx, user, EntraProvider, "consent.binding_not_usable")
 		writeError(w, http.StatusConflict, "the delegation of the paused run is gone; start the turn again")
 		return
@@ -259,7 +260,7 @@ func (h *Handler) callbackEntra(w http.ResponseWriter, r *http.Request, user aut
 		return
 	}
 	delegation, err := e.custody.Delegate(ctx, delegationstore.DelegateRequest{
-		SessionID: sessionID, UserID: userID, TenantProjectID: saved.projectID,
+		SessionID: sessionID, UserID: userID, TenantProjectID: saved.projectID.Int64(),
 		AgentBindingID: paused.AgentBindingID, Audience: paused.Audiences[0], Scopes: paused.Scopes,
 		SignedInAfter: requirement.CreatedAt,
 	})
@@ -279,7 +280,7 @@ func (h *Handler) callbackEntra(w http.ResponseWriter, r *http.Request, user aut
 		return
 	}
 	outcome, err := e.resumer.Resume(ctx, agentexecutionapp.CredentialAuthorizationResume{
-		AuthorizationReference: requirement.Reference, TenantProjectID: saved.projectID, ActorUserID: userID,
+		AuthorizationReference: requirement.Reference, TenantProjectID: saved.projectID.Int64(), ActorUserID: userID,
 		DelegationID: delegation.ID, TriggerOrigin: executiondomain.TriggerOriginManual,
 	})
 	if err != nil {
@@ -311,11 +312,11 @@ func (h *Handler) callbackEntra(w http.ResponseWriter, r *http.Request, user aut
 
 // permitted reports whether the caller holds the governed use permission
 // in the project.
-func permitted(ctx context.Context, resolver auth.PermissionResolver, user auth.User, mode string, projectID int64) bool {
+func permitted(ctx context.Context, resolver auth.PermissionResolver, user auth.User, mode string, projectID objectids.ProjectID) bool {
 	if resolver == nil {
 		return false
 	}
-	resolution, err := resolver.ResolvePermissions(ctx, user, mode, strconv.FormatInt(projectID, 10))
+	resolution, err := resolver.ResolvePermissions(ctx, user, mode, strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return false
 	}

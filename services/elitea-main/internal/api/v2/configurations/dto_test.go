@@ -259,19 +259,8 @@ func TestNoConfigurationsStructDeclaresAStringProjectID(t *testing.T) {
 					return true
 				}
 				checked++
-				identifier, isIdentifier := field.Type.(*ast.Ident)
-				if !isIdentifier {
-					t.Errorf("%s: project_id has the composite type %T, want an integer type",
-						fileSet.Position(field.Pos()), field.Type)
-					return true
-				}
-				switch identifier.Name {
-				case "int", "int8", "int16", "int32", "int64":
-				default:
-					t.Errorf("%s: project_id is declared %s, want an integer type. "+
-						"Both configurations read routes and the OpenAPI contract emit a JSON "+
-						"number, and a client that compares the two with === breaks on a string.",
-						fileSet.Position(field.Pos()), identifier.Name)
+				if problem := projectIDTypeProblem(field.Type); problem != "" {
+					t.Errorf("%s: %s", fileSet.Position(field.Pos()), problem)
 				}
 				return true
 			})
@@ -282,4 +271,51 @@ func TestNoConfigurationsStructDeclaresAStringProjectID(t *testing.T) {
 		t.Fatal(`found no json:"project_id" struct field, so this test measured nothing`)
 	}
 	t.Logf(`checked %d json:"project_id" struct fields`, checked)
+}
+
+// projectIDTypeProblem says why a json:"project_id" field type is refused, or
+// returns "" for an integer type or for objectids.ProjectID. That one is a
+// defined int64 and writes the same JSON number; no other qualified type is
+// accepted.
+func projectIDTypeProblem(fieldType ast.Expr) string {
+	switch typed := fieldType.(type) {
+	case *ast.Ident:
+		switch typed.Name {
+		case "int", "int8", "int16", "int32", "int64":
+			return ""
+		}
+		return "project_id is declared " + typed.Name + ", want an integer type. " +
+			"Both configurations read routes and the OpenAPI contract emit a JSON " +
+			"number, and a client that compares the two with === breaks on a string."
+	case *ast.SelectorExpr:
+		if pkg, ok := typed.X.(*ast.Ident); ok && pkg.Name == "objectids" && typed.Sel.Name == "ProjectID" {
+			return ""
+		}
+	}
+	return "project_id has the type " + reflect.TypeOf(fieldType).String() + ", want an integer type or objectids.ProjectID"
+}
+
+func TestProjectIDTypeGuardNamesTheTypeAndRefusesTheRest(t *testing.T) {
+	t.Parallel()
+
+	accepted := []string{"int", "int32", "int64", "objectids.ProjectID"}
+	refused := []string{"string", "objectids.ConversationID", "other.ProjectID", "*int", "[]int", "uint"}
+	for _, text := range accepted {
+		expression, err := parser.ParseExpr(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if problem := projectIDTypeProblem(expression); problem != "" {
+			t.Errorf("%s was refused: %s", text, problem)
+		}
+	}
+	for _, text := range refused {
+		expression, err := parser.ParseExpr(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if projectIDTypeProblem(expression) == "" {
+			t.Errorf("%s was accepted", text)
+		}
+	}
 }

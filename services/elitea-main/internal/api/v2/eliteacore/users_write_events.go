@@ -11,6 +11,7 @@ package eliteacore
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -49,7 +50,7 @@ var errMembershipEvent = errors.New("eliteacore: the membership security audit e
 // carries none and appends nothing.
 type centralMembership struct {
 	central   bool
-	projectID int64
+	projectID objectids.ProjectID
 	bulk      bool
 	before    map[int64][]string
 	// given are the project roles each person was given provisionally under
@@ -76,15 +77,15 @@ func (m *centralMembership) gave(caller adminaccess.Caller, userID int, roleIDs 
 // before a write through mode. bulk is whether the request writes more than
 // one membership.
 func beginCentralMembership(
-	ctx context.Context, tx pgx.Tx, mode string, projectID int, userIDs []int, bulk bool,
+	ctx context.Context, tx pgx.Tx, mode string, projectID objectids.ProjectID, userIDs []int, bulk bool,
 ) (*centralMembership, error) {
-	m := &centralMembership{central: mode == userWriteModeAdministration, projectID: int64(projectID), bulk: bulk}
+	m := &centralMembership{central: mode == userWriteModeAdministration, projectID: projectID, bulk: bulk}
 	if !m.central {
 		return m, nil
 	}
 	m.before = make(map[int64][]string, len(userIDs))
 	for _, userID := range userIDs {
-		roles, err := accessevent.ProjectMemberRoles(ctx, tx, m.projectID, int64(userID))
+		roles, err := accessevent.ProjectMemberRoles(ctx, tx, m.projectID.Int64(), int64(userID))
 		if err != nil {
 			return nil, err
 		}
@@ -101,11 +102,11 @@ func (h *Handler) appendChanges(ctx context.Context, tx pgx.Tx, r *http.Request,
 	}
 	for _, userID := range userIDs {
 		if err := accessevent.AppendMembershipChange(ctx, tx, h.accessAppender(), r.Context(),
-			m.projectID, int64(userID), m.before[int64(userID)], m.bulk); err != nil {
+			m.projectID.Int64(), int64(userID), m.before[int64(userID)], m.bulk); err != nil {
 			return errors.Join(errMembershipEvent, err)
 		}
 		if err := accessevent.AppendProvisionalMembership(ctx, tx, h.accessAppender(), r.Context(),
-			m.caller, m.projectID, int64(userID), m.given[int64(userID)], m.bulk); err != nil {
+			m.caller, m.projectID.Int64(), int64(userID), m.given[int64(userID)], m.bulk); err != nil {
 			return errors.Join(errMembershipEvent, err)
 		}
 	}

@@ -44,6 +44,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -57,7 +58,7 @@ import (
 
 // bindingPair is the (project, role) a project binding gives its members.
 type bindingPair struct {
-	projectID int
+	projectID objectids.ProjectID
 	roleName  string
 }
 
@@ -139,7 +140,7 @@ func (h *Handler) bindingWriteCheck(
 					return errBindingModeRequired
 				}
 			} else {
-				pairs = append(pairs, bindingPair{projectID: current.ProjectID, roleName: current.RoleName})
+				pairs = append(pairs, bindingPair{projectID: objectids.ProjectIDFromInt64(int64(current.ProjectID)), roleName: current.RoleName})
 			}
 		}
 		if refusal := checkBindingPairs(ctx, tx, reloaded, pairs); refusal != nil {
@@ -171,11 +172,11 @@ func checkBindingPairs(
 		case err != nil:
 			return unreadable
 		}
-		required, err := adminaccess.ProjectRolesPermissions(ctx, q, pair.projectID, []int{roleID})
+		required, err := adminaccess.ProjectRolesPermissions(ctx, q, int(pair.projectID.Int64()), []int{roleID})
 		if err != nil {
 			return unreadable
 		}
-		held, err := caller.ProjectSet(ctx, pair.projectID)
+		held, err := caller.ProjectSet(ctx, int(pair.projectID.Int64()))
 		if err != nil {
 			return adminaccess.Unresolved("your own permissions could not be read, so the change was refused")
 		}
@@ -240,10 +241,10 @@ const (
 // null or 0, and `role_name` is a built-in administration role other than
 // super_admin and admin.
 type scimGroupBindingBody struct {
-	DisplayName string `json:"display_name"`
-	Mode        string `json:"mode"`
-	ProjectID   int    `json:"project_id"`
-	RoleName    string `json:"role_name"`
+	DisplayName string              `json:"display_name"`
+	Mode        string              `json:"mode"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	RoleName    string              `json:"role_name"`
 	// modeSent: the body named the mode. A body without it is a project
 	// binding, except as a change of an administration binding, which is
 	// refused (errBindingModeRequired).
@@ -256,7 +257,7 @@ func (b scimGroupBindingBody) administration() bool {
 
 func (b scimGroupBindingBody) spec(actor int64) scimdirectory.BindingSpec {
 	return scimdirectory.BindingSpec{
-		DisplayName: b.DisplayName, Mode: b.Mode, ProjectID: b.ProjectID,
+		DisplayName: b.DisplayName, Mode: b.Mode, ProjectID: int(b.ProjectID.Int64()),
 		RoleName: b.RoleName, ActorUserID: actor,
 	}
 }
@@ -274,10 +275,10 @@ type scimGroupBindingView struct {
 	ExternalID  string `json:"external_id,omitempty"`
 	// Mode is `project` or `administration`. An administration binding has
 	// project_id 0 and no project_name.
-	Mode        string `json:"mode"`
-	ProjectID   int    `json:"project_id"`
-	ProjectName string `json:"project_name,omitempty"`
-	RoleName    string `json:"role_name"`
+	Mode        string              `json:"mode"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	ProjectName string              `json:"project_name,omitempty"`
+	RoleName    string              `json:"role_name"`
 	Members     []struct {
 		UserID      int    `json:"user_id"`
 		UserName    string `json:"user_name"`
@@ -293,7 +294,7 @@ func scimGroupBindingToView(group scimdirectory.Group) scimGroupBindingView {
 		DisplayName: group.DisplayName,
 		ExternalID:  group.ExternalID,
 		Mode:        group.Mode,
-		ProjectID:   group.ProjectID,
+		ProjectID:   objectids.ProjectIDFromInt64(int64(group.ProjectID)),
 		ProjectName: group.ProjectName,
 		RoleName:    group.RoleName,
 	}

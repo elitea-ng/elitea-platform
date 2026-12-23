@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"math"
@@ -229,15 +230,15 @@ type remoteToolkitConfirmation struct {
 }
 
 type remoteToolkitBody struct {
-	ExecutionID               string                     `json:"execution_id"`
-	ApplicationID             int64                      `json:"application_id"`
-	VersionID                 int64                      `json:"version_id"`
-	ToolkitRef                string                     `json:"toolkit_ref"`
-	ToolName                  string                     `json:"tool_name"`
-	Arguments                 json.RawMessage            `json:"arguments"`
-	RequestID                 string                     `json:"request_id"`
-	MCPAuthorizationReference string                     `json:"mcp_authorization_reference"`
-	Confirmation              *remoteToolkitConfirmation `json:"confirmation"`
+	ExecutionID               string                         `json:"execution_id"`
+	ApplicationID             objectids.ApplicationID        `json:"application_id"`
+	VersionID                 objectids.ApplicationVersionID `json:"version_id"`
+	ToolkitRef                string                         `json:"toolkit_ref"`
+	ToolName                  string                         `json:"tool_name"`
+	Arguments                 json.RawMessage                `json:"arguments"`
+	RequestID                 string                         `json:"request_id"`
+	MCPAuthorizationReference string                         `json:"mcp_authorization_reference"`
+	Confirmation              *remoteToolkitConfirmation     `json:"confirmation"`
 	// No llm_model or llm_settings: a toolkit that calls a model uses the
 	// running version's (RemoteToolGrant), never a caller's choice. Unknown
 	// fields are refused (decodeRemoteToolkitBody), so a client that still
@@ -346,7 +347,7 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 		bounds.ToolkitID = math.MaxInt32
 	}
 	if err := bounds.Validate(); err != nil || (platform && body.MCPAuthorizationReference != "") || !localturn.ValidExecutionID(body.ExecutionID) ||
-		!positiveInt32(body.ApplicationID) || !positiveInt32(body.VersionID) ||
+		!positiveInt32(body.ApplicationID.Int64()) || !positiveInt32(body.VersionID.Int64()) ||
 		!validToolkitRef(body.ToolkitRef) || !confirmationOK {
 		call.outcome = "invalid"
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_remote_toolkit_call",
@@ -374,7 +375,7 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 	grant, err := h.authorizer.AuthorizeRemoteTool(request.Context(), storage.RemoteToolAuthorization{
 		ProjectID: projectID, ActorID: actor,
 		TurnApplicationID: turn.ApplicationID, TurnVersionID: turn.VersionID,
-		ApplicationID: body.ApplicationID, VersionID: body.VersionID,
+		ApplicationID: body.ApplicationID.Int64(), VersionID: body.VersionID.Int64(),
 		ToolkitID: toolkitID, ToolkitRef: body.ToolkitRef, ToolName: call.toolName,
 	})
 	if err != nil {
@@ -412,7 +413,7 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 		}
 		confirmationCall := localturn.ConfirmationCall{
 			ExecutionID: body.ExecutionID, ToolkitID: toolkitID,
-			ApplicationID: body.ApplicationID, VersionID: body.VersionID,
+			ApplicationID: body.ApplicationID.Int64(), VersionID: body.VersionID.Int64(),
 			ToolName: confirmationTool, ArgumentsSHA256: call.argumentsSHA256,
 		}.Digest()
 		ledgerCall := localturn.ConfirmationLedgerCall{
@@ -456,7 +457,7 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 				}
 			}
 			call.outcome = "confirmation_required"
-			writeConfirmationRequired(writer, toolkitID, call.toolName, next, grant)
+			writeConfirmationRequired(writer, objectids.ToolkitIDFromInt64(toolkitID), call.toolName, next, grant)
 			return
 		}
 		call.confirmedAt = confirmedAt
@@ -500,11 +501,11 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 	}
 	if err != nil {
 		call.outcome = "run_error"
-		h.writeRunError(request.Context(), writer, toolkitID, err)
+		h.writeRunError(request.Context(), writer, objectids.ToolkitIDFromInt64(toolkitID), err)
 		return
 	}
 	call.outcome = string(outcome.Status)
-	h.writeOutcome(writer, toolkitID, outcome)
+	h.writeOutcome(writer, objectids.ToolkitIDFromInt64(toolkitID), outcome)
 }
 
 // validConfirmation answers the normalized approved_at of a confirmation and
@@ -556,7 +557,7 @@ func argumentsDigest(arguments json.RawMessage) string {
 // question to the user through its ApprovalChannel and repeat the call with
 // `confirmation` echoing interruptID. The arguments are not echoed: the
 // desktop holds them, and they are caller content.
-func writeConfirmationRequired(writer http.ResponseWriter, toolkitID int64, toolName, interruptID string, grant storage.RemoteToolGrant) {
+func writeConfirmationRequired(writer http.ResponseWriter, toolkitID objectids.ToolkitID, toolName, interruptID string, grant storage.RemoteToolGrant) {
 	interrupt := map[string]any{
 		"interrupt_id":      interruptID,
 		"tool_call_id":      nil,
@@ -721,7 +722,7 @@ func decodeRemoteToolkitBody(writer http.ResponseWriter, request *http.Request) 
 	return body, true
 }
 
-func (h *remoteToolkitHandler) writeOutcome(writer http.ResponseWriter, toolkitID int64, outcome toolkitcalltoolapp.RunOutcome) {
+func (h *remoteToolkitHandler) writeOutcome(writer http.ResponseWriter, toolkitID objectids.ToolkitID, outcome toolkitcalltoolapp.RunOutcome) {
 	body := map[string]any{
 		"ok":         outcome.Status == toolkitcalltoolapp.RunStatusOK,
 		"task_id":    outcome.ExecutionID,
@@ -815,7 +816,7 @@ func clientAuthorizationRequest(outcome toolkitcalltoolapp.RunOutcome) map[strin
 	return request
 }
 
-func (h *remoteToolkitHandler) writeRunError(ctx context.Context, writer http.ResponseWriter, toolkitID int64, err error) {
+func (h *remoteToolkitHandler) writeRunError(ctx context.Context, writer http.ResponseWriter, toolkitID objectids.ToolkitID, err error) {
 	if writeSafetyRefusal(writer, err) {
 		return
 	}

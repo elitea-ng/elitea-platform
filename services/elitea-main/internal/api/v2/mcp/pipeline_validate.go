@@ -13,6 +13,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -720,8 +721,8 @@ func isTopLevelPythonReturn(tail string) bool {
 func ValidatePipelineYAML(
 	ctx context.Context,
 	pool *pgxpool.Pool,
-	projectID int64,
-	appID, verID *int64,
+	projectID objectids.ProjectID,
+	appID *objectids.ApplicationID, verID *objectids.ApplicationVersionID,
 	draftName string,
 	triggerType string,
 	rawYAML string,
@@ -926,15 +927,15 @@ func ValidatePipelineYAML(
 
 	// 6. Composition & project DB/HTTP rule checks when pool is wired.
 	if pool != nil && projectID > 0 {
-		if err := repos.CheckHTTPActionOperations(ctx, pool, projectID, rawYAML); err != nil {
+		if err := repos.CheckHTTPActionOperations(ctx, pool, projectID.Int64(), rawYAML); err != nil {
 			report.addError("R_HTTP_RULE", "", "operation", err.Error(), "Select an existing enabled HTTP action rule.")
 		}
-		if err := repos.CheckDBActionOperations(ctx, pool, projectID, rawYAML); err != nil {
+		if err := repos.CheckDBActionOperations(ctx, pool, projectID.Int64(), rawYAML); err != nil {
 			report.addError("R_DB_RULE", "", "operation", err.Error(), "Select an existing enabled DB action rule and valid SQL.")
 		}
 		if appID != nil && verID != nil && *appID > 0 && *verID > 0 {
-			if schema, ok := projectSchema(strconv.FormatInt(projectID, 10)); ok {
-				if err := repos.CheckVersionComposition(ctx, pool, schema, *appID, *verID, "pipeline", rawYAML, true); err != nil {
+			if schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10)); ok {
+				if err := repos.CheckVersionComposition(ctx, pool, schema, appID.Int64(), verID.Int64(), "pipeline", rawYAML, true); err != nil {
 					report.addError(applicationcomposition.Code, "", "nodes", err.Error(), "Break cycles or reduce nested depth <= 6.")
 				}
 			}
@@ -952,7 +953,7 @@ func validateSingleNodeSemantics(
 	knownVars map[string]string,
 	stateReducers map[string]string,
 	draftName string,
-	appID *int64,
+	appID *objectids.ApplicationID,
 	allowDeferredEdges bool,
 	report *PipelineValidationReport,
 ) {
@@ -962,7 +963,7 @@ func validateSingleNodeSemantics(
 		toolAlias, _ := node["tool"].(string)
 		if strings.TrimSpace(toolAlias) == "" {
 			report.addError("R_AGENT_TOOL", nodeID, "tool", fmt.Sprintf("agent node %q requires 'tool' alias", nodeID), "Set tool to an attached agent or pipeline name.")
-		} else if (draftName != "" && toolAlias == draftName) || (appID != nil && toolAlias == strconv.FormatInt(*appID, 10)) {
+		} else if (draftName != "" && toolAlias == draftName) || (appID != nil && toolAlias == appID.String()) {
 			report.addError(applicationcomposition.Code, nodeID, "tool", fmt.Sprintf("agent node %q creates a recursive self-cycle on %q", nodeID, toolAlias), "Remove the self-reference.")
 		}
 		validateNodeInputMapping(nodeID, node["input_mapping"], true, knownVars, report)

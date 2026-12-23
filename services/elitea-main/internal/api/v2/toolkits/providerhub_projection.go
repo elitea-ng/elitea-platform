@@ -38,6 +38,7 @@ package toolkits
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"regexp"
 	"slices"
@@ -74,7 +75,7 @@ type providerHubProjection struct {
 // reduced to the one member that this service actually writes.
 type poolManifestSource struct {
 	pool      *pgxpool.Pool
-	projectID int64
+	projectID objectids.ProjectID
 }
 
 func (s poolManifestSource) AdmittedManifests(ctx context.Context) ([]providerhub.AdmittedManifest, error) {
@@ -89,7 +90,7 @@ func (s poolManifestSource) AdmittedManifests(ctx context.Context) ([]providerhu
 	if !providerhub.Present(ctx, s.pool) {
 		return nil, nil
 	}
-	return providerhub.AdmittedManifests(ctx, s.pool, s.projectID)
+	return providerhub.AdmittedManifests(ctx, s.pool, s.projectID.Int64())
 }
 
 // newProviderHubProjection builds the projection over a pool.
@@ -102,7 +103,7 @@ func newProviderHubProjection(pool *pgxpool.Pool) *providerHubProjection {
 		posture = facade.AdmissionEnforce
 	}
 	return &providerHubProjection{
-		manifests: poolManifestSource{pool: pool, projectID: int64(publicproject.ID())},
+		manifests: poolManifestSource{pool: pool, projectID: objectids.ProjectIDFromInt64(int64(publicproject.ID()))},
 		posture:   posture,
 	}
 }

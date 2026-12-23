@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -68,28 +69,28 @@ type Item struct {
 
 // Grant is one delegation grant.
 type Grant struct {
-	ID                  int64      `json:"id"`
-	CallerApplicationID int64      `json:"caller_application_id"`
-	CalleeApplicationID int64      `json:"callee_application_id"`
-	EdgeKind            string     `json:"edge_kind"`
-	CalleeVersionID     int64      `json:"callee_version_id"`
-	State               string     `json:"state"`
-	Legacy              bool       `json:"legacy"`
-	Governed            bool       `json:"governed"`
-	Origin              string     `json:"origin"`
-	Digest              string     `json:"digest"`
-	RequestedDigest     string     `json:"requested_digest"`
-	Items               []Item     `json:"items"`
-	RequestedItems      []Item     `json:"requested_items"`
-	Omitted             []Item     `json:"omitted"`
-	ProposedBy          *int64     `json:"proposed_by,omitempty"`
-	ApprovedBy          *int64     `json:"approved_by,omitempty"`
-	ApprovedAt          *time.Time `json:"approved_at,omitempty"`
-	RevokedBy           *int64     `json:"revoked_by,omitempty"`
-	RevokedAt           *time.Time `json:"revoked_at,omitempty"`
-	SupersededBy        *int64     `json:"superseded_by,omitempty"`
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           time.Time  `json:"updated_at"`
+	ID                  int64                          `json:"id"`
+	CallerApplicationID objectids.ApplicationID        `json:"caller_application_id"`
+	CalleeApplicationID objectids.ApplicationID        `json:"callee_application_id"`
+	EdgeKind            string                         `json:"edge_kind"`
+	CalleeVersionID     objectids.ApplicationVersionID `json:"callee_version_id"`
+	State               string                         `json:"state"`
+	Legacy              bool                           `json:"legacy"`
+	Governed            bool                           `json:"governed"`
+	Origin              string                         `json:"origin"`
+	Digest              string                         `json:"digest"`
+	RequestedDigest     string                         `json:"requested_digest"`
+	Items               []Item                         `json:"items"`
+	RequestedItems      []Item                         `json:"requested_items"`
+	Omitted             []Item                         `json:"omitted"`
+	ProposedBy          *int64                         `json:"proposed_by,omitempty"`
+	ApprovedBy          *int64                         `json:"approved_by,omitempty"`
+	ApprovedAt          *time.Time                     `json:"approved_at,omitempty"`
+	RevokedBy           *int64                         `json:"revoked_by,omitempty"`
+	RevokedAt           *time.Time                     `json:"revoked_at,omitempty"`
+	SupersededBy        *int64                         `json:"superseded_by,omitempty"`
+	CreatedAt           time.Time                      `json:"created_at"`
+	UpdatedAt           time.Time                      `json:"updated_at"`
 	// ChangeRequestID is the change request that approves a governed grant.
 	ChangeRequestID *int64  `json:"change_request_id,omitempty"`
 	ChangeState     *string `json:"change_state,omitempty"`
@@ -104,9 +105,9 @@ type Grant struct {
 
 // Drift is what a stale grant's callee holds beyond the grant (A1.2 rule 3).
 type Drift struct {
-	CalleeVersionID int64  `json:"callee_version_id"`
-	Digest          string `json:"digest"`
-	Added           []Item `json:"added"`
+	CalleeVersionID objectids.ApplicationVersionID `json:"callee_version_id"`
+	Digest          string                         `json:"digest"`
+	Added           []Item                         `json:"added"`
 }
 
 // GrantList is the grants of one caller agent.
@@ -116,24 +117,24 @@ type GrantList struct {
 
 // ClosureNode is one agent reached through approved grants.
 type ClosureNode struct {
-	ApplicationID int64  `json:"application_id"`
-	Name          string `json:"name"`
-	Depth         int    `json:"depth"`
-	Items         []Item `json:"items"`
+	ApplicationID objectids.ApplicationID `json:"application_id"`
+	Name          string                  `json:"name"`
+	Depth         int                     `json:"depth"`
+	Items         []Item                  `json:"items"`
 }
 
 // Preview is what an attach would let the callee use.
 type Preview struct {
-	CalleeApplicationID int64         `json:"callee_application_id"`
-	CalleeVersionID     int64         `json:"callee_version_id"`
-	CalleeName          string        `json:"callee_name"`
-	Digest              string        `json:"digest"`
-	Items               []Item        `json:"items"`
-	Approvable          []Item        `json:"approvable"`
-	Withheld            []Item        `json:"withheld"`
-	Closure             []ClosureNode `json:"closure"`
-	Existing            *Grant        `json:"existing,omitempty"`
-	Governed            bool          `json:"governed"`
+	CalleeApplicationID objectids.ApplicationID        `json:"callee_application_id"`
+	CalleeVersionID     objectids.ApplicationVersionID `json:"callee_version_id"`
+	CalleeName          string                         `json:"callee_name"`
+	Digest              string                         `json:"digest"`
+	Items               []Item                         `json:"items"`
+	Approvable          []Item                         `json:"approvable"`
+	Withheld            []Item                         `json:"withheld"`
+	Closure             []ClosureNode                  `json:"closure"`
+	Existing            *Grant                         `json:"existing,omitempty"`
+	Governed            bool                           `json:"governed"`
 }
 
 func items(in []dg.Item) []Item {
@@ -148,15 +149,15 @@ func items(in []dg.Item) []Item {
 func grant(v appgrants.View, viewer int64) Grant {
 	g := v.Grant
 	out := Grant{
-		ID: g.ID, CallerApplicationID: g.Edge.CallerEntityID, CalleeApplicationID: g.Edge.CalleeEntityID,
-		EdgeKind: string(g.Edge.Kind), CalleeVersionID: g.CalleeVersionID, State: string(g.State),
+		ID: g.ID, CallerApplicationID: objectids.ApplicationIDFromInt64(g.Edge.CallerEntityID), CalleeApplicationID: objectids.ApplicationIDFromInt64(g.Edge.CalleeEntityID),
+		EdgeKind: string(g.Edge.Kind), CalleeVersionID: objectids.ApplicationVersionIDFromInt64(g.CalleeVersionID), State: string(g.State),
 		Legacy: g.Legacy, Governed: g.Governed, Origin: string(g.Origin), Digest: g.Digest, RequestedDigest: g.RequestedDigest,
 		Items: items(v.Items), RequestedItems: items(v.RequestedItems), Omitted: items(g.Omitted),
 		ProposedBy: g.ProposedBy, ApprovedBy: g.ApprovedBy, ApprovedAt: g.ApprovedAt, RevokedBy: g.RevokedBy,
 		RevokedAt: g.RevokedAt, SupersededBy: g.SupersededBy, CreatedAt: g.CreatedAt.UTC(), UpdatedAt: g.UpdatedAt.UTC(),
 	}
 	if g.Drift != nil && g.State == dg.StateStale {
-		out.Drift = &Drift{CalleeVersionID: g.Drift.CalleeVersionID, Digest: g.Drift.Digest, Added: items(g.Drift.Added)}
+		out.Drift = &Drift{CalleeVersionID: objectids.ApplicationVersionIDFromInt64(g.Drift.CalleeVersionID), Digest: g.Drift.Digest, Added: items(g.Drift.Added)}
 	}
 	if v.ChangeRequestID > 0 {
 		id, state := v.ChangeRequestID, string(v.ChangeState)
@@ -170,12 +171,12 @@ func grant(v appgrants.View, viewer int64) Grant {
 	return out
 }
 
-func ids(r *http.Request) (projectID, applicationID int64, err error) {
-	projectID, err = strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
+func ids(r *http.Request) (projectID objectids.ProjectID, applicationID objectids.ApplicationID, err error) {
+	projectID, err = objectids.ParseProjectID(chi.URLParam(r, "projectID"))
 	if err != nil || projectID <= 0 {
 		return 0, 0, apierr.BadRequest("project id must be a positive integer")
 	}
-	applicationID, err = strconv.ParseInt(chi.URLParam(r, "applicationID"), 10, 64)
+	applicationID, err = objectids.ParseApplicationID(chi.URLParam(r, "applicationID"))
 	if err != nil || applicationID <= 0 || applicationID > 1<<31-1 {
 		return 0, 0, apierr.BadRequest("application id must be a positive integer")
 	}
@@ -214,7 +215,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	views, err := h.service.List(r.Context(), projectID, applicationID, r.URL.Query().Get("history") == "true")
+	views, err := h.service.List(r.Context(), projectID.Int64(), applicationID.Int64(), r.URL.Query().Get("history") == "true")
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -238,7 +239,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	v, err := h.service.Get(r.Context(), projectID, applicationID, id)
+	v, err := h.service.Get(r.Context(), projectID.Int64(), applicationID.Int64(), id)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -247,9 +248,9 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 type proposeBody struct {
-	CalleeApplicationID int64  `json:"callee_application_id"`
-	CalleeVersionID     int64  `json:"callee_version_id"`
-	EdgeKind            string `json:"edge_kind"`
+	CalleeApplicationID objectids.ApplicationID        `json:"callee_application_id"`
+	CalleeVersionID     objectids.ApplicationVersionID `json:"callee_version_id"`
+	EdgeKind            string                         `json:"edge_kind"`
 }
 
 // Propose serves POST: the pending grant of an edge, from what the callee
@@ -277,16 +278,16 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.service.Propose(r.Context(), appgrants.ProposeRequest{
-		ProjectID: projectID, CallerID: applicationID, CalleeID: body.CalleeApplicationID,
-		CalleeVersionID: body.CalleeVersionID, EdgeKind: dg.EdgeKind(body.EdgeKind), Origin: dg.OriginAttach, Actor: user,
+		ProjectID: projectID.Int64(), CallerID: applicationID.Int64(), CalleeID: body.CalleeApplicationID.Int64(),
+		CalleeVersionID: body.CalleeVersionID.Int64(), EdgeKind: dg.EdgeKind(body.EdgeKind), Origin: dg.OriginAttach, Actor: user,
 	})
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		Action:     "Proposed a delegation grant to agent " + strconv.FormatInt(body.CalleeApplicationID, 10),
-		EntityType: "delegation_grant", EntityID: audit.ID(v.Grant.ID), ProjectID: audit.ID(projectID),
+		Action:     "Proposed a delegation grant to agent " + strconv.FormatInt(body.CalleeApplicationID.Int64(), 10),
+		EntityType: "delegation_grant", EntityID: audit.ID(v.Grant.ID), ProjectID: audit.ID(projectID.Int64()),
 	})
 	writeJSON(w, http.StatusCreated, grant(v, viewerOf(r)))
 }
@@ -329,7 +330,7 @@ func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
 			choose = append(choose, dg.Item{Kind: item.Kind, Name: item.Name, Toolkit: item.Toolkit})
 		}
 	}
-	v, err := h.service.Approve(r.Context(), projectID, applicationID, id, user, choose)
+	v, err := h.service.Approve(r.Context(), projectID.Int64(), applicationID.Int64(), id, user, choose)
 	if err != nil {
 		if errors.Is(err, dg.ErrGoverned) {
 			h.writeGoverned(w, r, projectID, applicationID, id)
@@ -340,18 +341,18 @@ func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     "Approved a delegation grant to agent " + strconv.FormatInt(v.Grant.Edge.CalleeEntityID, 10),
-		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: audit.ID(projectID),
+		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: audit.ID(projectID.Int64()),
 	})
 	writeJSON(w, http.StatusOK, grant(v, viewerOf(r)))
 }
 
 // writeGoverned answers 409 with the change request that approves the grant.
-func (h *Handler) writeGoverned(w http.ResponseWriter, r *http.Request, projectID, applicationID, id int64) {
+func (h *Handler) writeGoverned(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, id int64) {
 	body := map[string]any{
 		"error": "this delegation is governed: approve it through its change request",
 		"code":  GovernedCode,
 	}
-	if v, err := h.service.Get(r.Context(), projectID, applicationID, id); err == nil && v.ChangeRequestID > 0 {
+	if v, err := h.service.Get(r.Context(), projectID.Int64(), applicationID.Int64(), id); err == nil && v.ChangeRequestID > 0 {
 		body["change_request_id"] = v.ChangeRequestID
 	}
 	writeJSON(w, http.StatusConflict, body)
@@ -375,14 +376,14 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	v, err := h.service.Revoke(r.Context(), projectID, applicationID, id, user)
+	v, err := h.service.Revoke(r.Context(), projectID.Int64(), applicationID.Int64(), id, user)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     "Revoked a delegation grant to agent " + strconv.FormatInt(v.Grant.Edge.CalleeEntityID, 10),
-		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: audit.ID(projectID),
+		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: audit.ID(projectID.Int64()),
 	})
 	writeJSON(w, http.StatusOK, grant(v, viewerOf(r)))
 }
@@ -408,7 +409,7 @@ func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := h.service.Preview(r.Context(), appgrants.PreviewRequest{
-		ProjectID: projectID, CallerID: applicationID, CalleeID: callee, CalleeVersionID: version,
+		ProjectID: projectID.Int64(), CallerID: applicationID.Int64(), CalleeID: callee, CalleeVersionID: version,
 		EdgeKind: dg.EdgeKind(query.Get("edge_kind")), Actor: user,
 	})
 	if err != nil {
@@ -416,12 +417,12 @@ func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := Preview{
-		CalleeApplicationID: p.Callee.ApplicationID, CalleeVersionID: p.Callee.VersionID, CalleeName: p.Callee.Name,
+		CalleeApplicationID: objectids.ApplicationIDFromInt64(p.Callee.ApplicationID), CalleeVersionID: objectids.ApplicationVersionIDFromInt64(p.Callee.VersionID), CalleeName: p.Callee.Name,
 		Digest: p.Callee.Set.Digest(), Items: items(p.Items), Approvable: items(p.Approvable), Withheld: items(p.Withheld),
 		Closure: make([]ClosureNode, 0, len(p.Closure)), Governed: p.Governed,
 	}
 	for _, node := range p.Closure {
-		out.Closure = append(out.Closure, ClosureNode{ApplicationID: node.ApplicationID, Name: node.Name, Depth: node.Depth, Items: items(node.Items)})
+		out.Closure = append(out.Closure, ClosureNode{ApplicationID: objectids.ApplicationIDFromInt64(node.ApplicationID), Name: node.Name, Depth: node.Depth, Items: items(node.Items)})
 	}
 	if p.Existing != nil {
 		existing := grant(*p.Existing, viewerOf(r))

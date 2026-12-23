@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 )
@@ -28,7 +29,7 @@ type ClientPlatformTool struct {
 // internal builder toolkitType names) in projectID. It answers nil, nil when
 // it cannot tell (no MCP server is composed); an error is a fault.
 type ClientPlatformToolCatalog interface {
-	PlatformTools(ctx context.Context, projectID int64, toolkitType string) ([]ClientPlatformTool, error)
+	PlatformTools(ctx context.Context, projectID objectids.ProjectID, toolkitType string) ([]ClientPlatformTool, error)
 }
 
 // WithPlatformTools gives the service the catalogue that names each platform
@@ -81,7 +82,7 @@ func (service *ClientApplicationVersionService) clientPlatformProjectionFor(
 	if service.platformTools != nil {
 		projection.tools = make(map[string][]ClientPlatformTool, len(types))
 		for _, toolType := range types {
-			listed, err := service.platformTools.PlatformTools(ctx, projectID, toolType)
+			listed, err := service.platformTools.PlatformTools(ctx, objectids.ProjectIDFromInt64(projectID), toolType)
 			if err != nil {
 				return clientPlatformProjection{}, err
 			}

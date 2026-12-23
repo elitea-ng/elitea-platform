@@ -5,9 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftapps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftlogin"
@@ -55,7 +55,7 @@ func (h *Handler) resolveDefaultApp(w http.ResponseWriter, r *http.Request, proj
 		})
 		return microsoftapps.Resolved{}, false
 	}
-	project, err := strconv.ParseInt(strings.TrimSpace(projectID), 10, 64)
+	project, err := objectids.ParseProjectID(strings.TrimSpace(projectID))
 	if err != nil || project <= 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"success": false, "reason": ToolkitCheckReasonAuthFailed, "message": "The project is not valid.",
@@ -64,7 +64,7 @@ func (h *Handler) resolveDefaultApp(w http.ResponseWriter, r *http.Request, proj
 	}
 	tenant, _ := data[microsoftauth.FieldTenantID].(string)
 	resolved, err := h.microsoftApps.Describe(r.Context(), microsoftapps.Request{
-		AppID: appID, CredentialType: configType, ProjectID: project, TenantID: tenant,
+		AppID: appID, CredentialType: configType, ProjectID: project.Int64(), TenantID: tenant,
 	})
 	if err == nil {
 		return resolved, true

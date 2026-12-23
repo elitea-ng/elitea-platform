@@ -38,6 +38,7 @@ package admin
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -84,15 +85,15 @@ func WithEvalRunCancel(canceller EvalRunCanceller) Option {
 
 // backgroundJobJSON is one row on the wire.
 type backgroundJobJSON struct {
-	TaskID      string     `json:"task_id"`
-	Kind        string     `json:"kind"`
-	Name        string     `json:"name"`
-	Status      string     `json:"status"`
-	StartedAt   *time.Time `json:"started_at"`
-	FinishedAt  *time.Time `json:"finished_at"`
-	ProjectID   *int64     `json:"project_id"`
-	User        string     `json:"user"`
-	Cancellable bool       `json:"cancellable"`
+	TaskID      string               `json:"task_id"`
+	Kind        string               `json:"kind"`
+	Name        string               `json:"name"`
+	Status      string               `json:"status"`
+	StartedAt   *time.Time           `json:"started_at"`
+	FinishedAt  *time.Time           `json:"finished_at"`
+	ProjectID   *objectids.ProjectID `json:"project_id"`
+	User        string               `json:"user"`
+	Cancellable bool                 `json:"cancellable"`
 }
 
 // The kinds whose cancel this route can perform, by the store that performs it.
@@ -157,7 +158,7 @@ func (h *Handler) BackgroundJobs(w http.ResponseWriter, r *http.Request) {
 			Status:      row.Status,
 			StartedAt:   row.StartedAt,
 			FinishedAt:  row.FinishedAt,
-			ProjectID:   row.ProjectID,
+			ProjectID:   typedProject(row.ProjectID),
 			User:        row.Principal,
 			Cancellable: row.Cancellable,
 		})
@@ -264,4 +265,12 @@ func (h *Handler) cancelEvalBackgroundJob(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func typedProject(id *int64) *objectids.ProjectID {
+	if id == nil {
+		return nil
+	}
+	value := objectids.ProjectIDFromInt64(*id)
+	return &value
 }

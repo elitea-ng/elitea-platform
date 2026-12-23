@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 )
 
@@ -110,8 +111,8 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 		RunID:         request.RunID,
 		CaseID:        request.CaseID + ", dimension " + request.DimensionID,
 		ActorUserID:   request.ActorUserID,
-		ApplicationID: applicationID,
-		VersionID:     versionID,
+		ApplicationID: objectids.ApplicationIDFromInt64(applicationID),
+		VersionID:     objectids.ApplicationVersionIDFromInt64(versionID),
 		Input:         data,
 		TimeLimit:     request.TimeLimit,
 	})

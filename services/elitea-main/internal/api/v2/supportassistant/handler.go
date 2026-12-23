@@ -76,6 +76,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -286,7 +287,7 @@ func (h *Handler) resolve(next http.Handler) http.Handler {
 			return
 		}
 
-		if err := h.store.ensureEnrolled(r.Context(), settings.ProjectID, userID); err != nil {
+		if err := h.store.ensureEnrolled(r.Context(), objectids.ProjectIDFromInt64(settings.ProjectID), userID); err != nil {
 			// Enrolment failure is LOGGED AND SURVIVED, matching
 			// `module.ensure_user_enrolled`, which returns True on exception.
 			// A caller who already holds a role — every returning user — is

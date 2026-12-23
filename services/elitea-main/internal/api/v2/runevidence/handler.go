@@ -27,6 +27,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"net/http"
@@ -126,17 +127,17 @@ func NewHandler(store Store, content runevidence.ContentStore, opts ...Option) *
 
 // Run is a run's head in a response.
 type Run struct {
-	RunID            string     `json:"run_id"`
-	ProjectID        int64      `json:"project_id"`
-	ApplicationID    *int64     `json:"application_id"`
-	ConversationUUID *string    `json:"conversation_uuid"`
-	MessageID        *string    `json:"message_id"`
-	Steps            int64      `json:"steps"`
-	HeadHash         string     `json:"head_hash"`
-	AnchoredSeq      int64      `json:"anchored_seq"`
-	AnchoredAt       *time.Time `json:"anchored_at"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	RunID            string                   `json:"run_id"`
+	ProjectID        objectids.ProjectID      `json:"project_id"`
+	ApplicationID    *objectids.ApplicationID `json:"application_id"`
+	ConversationUUID *string                  `json:"conversation_uuid"`
+	MessageID        *string                  `json:"message_id"`
+	Steps            int64                    `json:"steps"`
+	HeadHash         string                   `json:"head_hash"`
+	AnchoredSeq      int64                    `json:"anchored_seq"`
+	AnchoredAt       *time.Time               `json:"anchored_at"`
+	CreatedAt        time.Time                `json:"created_at"`
+	UpdatedAt        time.Time                `json:"updated_at"`
 }
 
 // ContentInfo is one content side of a step in a list: its digest and
@@ -422,7 +423,7 @@ func (h *Handler) ListConversationRuns(w http.ResponseWriter, r *http.Request) {
 
 func run(h repos.RunHead) Run {
 	return Run{
-		RunID: h.RunID, ProjectID: h.ProjectID, ApplicationID: h.ApplicationID,
+		RunID: h.RunID, ProjectID: objectids.ProjectIDFromInt64(h.ProjectID), ApplicationID: typedApplicationID(h.ApplicationID),
 		ConversationUUID: stringOrNil(h.ConversationUUID), MessageID: stringOrNil(h.MessageID),
 		Steps: h.LastSeq, HeadHash: hex.EncodeToString(h.LastHash), AnchoredSeq: h.AnchoredSeq, AnchoredAt: h.AnchoredAt,
 		CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt,
@@ -544,4 +545,14 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// typedApplicationID types the application of a run head, which stays absent
+// when the run names none.
+func typedApplicationID(id *int64) *objectids.ApplicationID {
+	if id == nil {
+		return nil
+	}
+	value := objectids.ApplicationIDFromInt64(*id)
+	return &value
 }

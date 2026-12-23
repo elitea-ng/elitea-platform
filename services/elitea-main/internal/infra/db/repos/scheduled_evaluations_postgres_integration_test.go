@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
@@ -115,7 +116,7 @@ func (f *scheduledEvaluationFixture) pass(t *testing.T, step time.Duration) sche
 // scheduledRuns answers the runs of an agent, oldest first.
 func (f *scheduledEvaluationFixture) scheduledRuns(t *testing.T, application int) []evaluation.Run {
 	t.Helper()
-	runs, err := f.runs.ListRuns(t.Context(), "1", evaluation.RunListFilter{ApplicationID: &application, Limit: 50})
+	runs, err := f.runs.ListRuns(t.Context(), "1", evaluation.RunListFilter{ApplicationID: new(objectids.ApplicationIDFromInt64(int64(application))), Limit: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +158,7 @@ func TestScheduledEvaluationScoresNewChangedAndStalePostgres(t *testing.T) {
 	}
 	runs := f.scheduledRuns(t, 4)
 	if len(runs) != 1 || runs[0].TriggerType != evaluation.RunTriggerOfflineBatch ||
-		*runs[0].ApplicationVersionID != int(f.newAgent) || runs[0].CreatedBy == nil || *runs[0].CreatedBy != 11 ||
+		(*runs[0].ApplicationVersionID).Int64() != int64(f.newAgent) || runs[0].CreatedBy == nil || *runs[0].CreatedBy != 11 ||
 		runs[0].Snapshot.Agent == nil || runs[0].Snapshot.Agent.Instructions != "never published" {
 		t.Fatalf("runs = %+v", runs)
 	}
@@ -191,7 +192,7 @@ func TestScheduledEvaluationScoresNewChangedAndStalePostgres(t *testing.T) {
 	}
 	runs = f.scheduledRuns(t, 4)
 	if _, reason, _ := f.state(t, 4); reason != string(faults.EvaluationScheduleChanged) || len(runs) != 2 ||
-		*runs[1].ApplicationVersionID != int(next) {
+		(*runs[1].ApplicationVersionID).Int64() != int64(next) {
 		t.Fatalf("reason = %q, runs = %+v", reason, runs)
 	}
 	f.finishRun(t, runs[1].ID)
@@ -279,7 +280,7 @@ func TestScheduledEvaluationIsNoReleaseEvidencePostgres(t *testing.T) {
 	}
 	runs := f.scheduledRuns(t, 3)
 	last := runs[len(runs)-1]
-	if *last.ApplicationVersionID != int(f.draft) || last.TriggerType != evaluation.RunTriggerOfflineBatch {
+	if (*last.ApplicationVersionID).Int64() != int64(f.draft) || last.TriggerType != evaluation.RunTriggerOfflineBatch {
 		t.Fatalf("scheduled run = %+v", last)
 	}
 	id, _ := strconv.ParseInt(last.ID, 10, 64)

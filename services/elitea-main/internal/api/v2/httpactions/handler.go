@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -135,7 +136,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, _, actorID, ok := h.admit(w, r, projectID)
+	rule, _, actorID, ok := h.admit(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
@@ -157,7 +158,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, revision, actorID, ok := h.admit(w, r, projectID)
+	rule, revision, actorID, ok := h.admit(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
@@ -194,7 +195,7 @@ type writeRequest struct {
 
 // admit decodes, validates and egress-checks one write body, and names the
 // acting user. It writes the refusal itself.
-func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID int64) (httpaction.Rule, *int64, int64, bool) {
+func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) (httpaction.Rule, *int64, int64, bool) {
 	user, _ := auth.UserFromContext(r.Context())
 	actorID, ok := user.OwningUserID()
 	if !ok {
@@ -236,7 +237,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID int64)
 			apierr.Write(w, apierr.Forbidden("insufficient permissions"))
 			return httpaction.Rule{}, nil, 0, false
 		}
-		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, strconv.FormatInt(projectID, 10))
+		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
 		if err != nil || !slices.Contains(resolution.Permissions, permissionConfigurationDetails) {
 			apierr.Write(w, apierr.Forbidden("an HTTP action rule referencing a configuration requires configuration access"))
 			return httpaction.Rule{}, nil, 0, false

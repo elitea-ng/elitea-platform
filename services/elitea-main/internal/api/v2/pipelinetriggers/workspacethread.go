@@ -47,6 +47,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/unattendedwire"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/handoffcontinue"
@@ -354,7 +355,7 @@ const codeThreadNotGovernable = "thread_not_governable"
 // row's version. It answers the target to store; false means the response
 // is written.
 func (h *Handler) checkThreadTarget(
-	w http.ResponseWriter, r *http.Request, projectID, versionID int64, requested requestedTarget,
+	w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, requested requestedTarget,
 ) (threadTarget, bool) {
 	if h.threads == nil {
 		writeError(w, http.StatusServiceUnavailable, ErrThreadRunsUnavailable.Error())
@@ -375,7 +376,7 @@ func (h *Handler) checkThreadTarget(
 	}
 	conversation := target.conversation()
 	err = repos.NewConversationsRepo(h.pool).AuthorizeChatWrite(r.Context(),
-		strconv.FormatInt(projectID, 10), "conversation", conversation)
+		projectID.String(), "conversation", conversation)
 	var refused *apierr.APIError
 	switch {
 	case errors.As(err, &refused) && (refused.Status == http.StatusNotFound || refused.Status == http.StatusForbidden):
@@ -390,7 +391,7 @@ func (h *Handler) checkThreadTarget(
 		writeError(w, http.StatusInternalServerError, "the conversation could not be checked")
 		return threadTarget{}, false
 	}
-	thread, handedOff, err := h.threads.HandedOffThread(r.Context(), projectID, conversation)
+	thread, handedOff, err := h.threads.HandedOffThread(r.Context(), projectID.Int64(), conversation)
 	if err != nil {
 		h.log().Error("pipelinetriggers: read the thread's handoff", "err", err)
 		writeError(w, http.StatusInternalServerError, "the conversation could not be checked")
@@ -406,7 +407,7 @@ func (h *Handler) checkThreadTarget(
 	// GOVERNED: a mandate binds the version, so only an agent thread at that
 	// version can run under it. The occurrence checks again
 	// (skipped_mandate_scope), for a thread whose participant changes later.
-	if h.governed != nil && (!thread.Agent || thread.VersionID != versionID) {
+	if h.governed != nil && (!thread.Agent || thread.VersionID != versionID.Int64()) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"error": "credential governance is on: a governed run is bound to this version, and this thread's " +
 				"next turn does not address an agent at this version",
@@ -501,14 +502,14 @@ func (h *Handler) admitThread(
 		return runOutcome{}, err
 	}
 	turn := handoffcontinue.ThreadTurn{
-		ProjectID: request.ProjectID, ConversationUUID: target.conversation(), ActorUserID: request.ActorUserID,
+		ProjectID: request.ProjectID.Int64(), ConversationUUID: target.conversation(), ActorUserID: request.ActorUserID,
 		QuestionID: questionID, Prompt: text, Grant: storedGrant(target.Grant).request(),
 		TriggerOrigin: executionTriggerOrigin(request.Origin), Run: run,
 	}
 	if request.Authority != nil {
 		// A governed run: the mandate binds the version, so the thread's
 		// agent must be that version.
-		turn.VersionID = request.VersionID
+		turn.VersionID = request.VersionID.Int64()
 	}
 	started, err := h.threads.StartThreadTurn(ctx, turn)
 	if err != nil {
@@ -542,7 +543,7 @@ func (h *Handler) threadRun(ctx context.Context, request runRequest) (*agentexec
 		return nil, fmt.Errorf("pipelinetriggers: read the run's approval action: %w", err)
 	}
 	run.Policy = &agentexecutionapp.RunPolicy{
-		VersionID: request.VersionID, OwnerUserID: request.ActorUserID, OnApprovalRequired: action,
+		VersionID: request.VersionID.Int64(), OwnerUserID: request.ActorUserID, OnApprovalRequired: action,
 	}
 	return run, nil
 }
@@ -551,11 +552,11 @@ func (h *Handler) threadRun(ctx context.Context, request runRequest) (*agentexec
 // participant of the conversation) for the run identity at fire time. A
 // conversation the identity may not write is ErrThreadNotWritable; one that
 // is gone is workspacehandoff.ErrNotFound, the existing missing result.
-func (h *Handler) threadWritable(ctx context.Context, schema string, projectID, userID int64, conversationUUID string) error {
+func (h *Handler) threadWritable(ctx context.Context, schema string, projectID objectids.ProjectID, userID int64, conversationUUID string) error {
 	id := strconv.FormatInt(userID, 10)
 	err := repos.NewConversationsRepo(h.pool).AuthorizeChatWrite(
 		auth.ContextWithUser(ctx, auth.User{ID: id, UserID: id}),
-		strconv.FormatInt(projectID, 10), "conversation", conversationUUID)
+		projectID.String(), "conversation", conversationUUID)
 	var refused *apierr.APIError
 	switch {
 	case errors.As(err, &refused) && (refused.Status == http.StatusNotFound || refused.Status == http.StatusForbidden):
@@ -606,11 +607,11 @@ SELECT
 
 // threadRunsActive is the schedule's overlap check for a thread target: the
 // run its last occurrence started still goes (its execution, or its chain).
-func (h *Handler) threadRunActive(ctx context.Context, projectID int64, schedule scheduleRow) (bool, error) {
+func (h *Handler) threadRunActive(ctx context.Context, projectID objectids.ProjectID, schedule scheduleRow) (bool, error) {
 	if h.threads == nil || schedule.LastExecutionID == nil {
 		return false, nil
 	}
-	return h.threads.RunActive(ctx, projectID, *schedule.LastExecutionID)
+	return h.threads.RunActive(ctx, projectID.Int64(), *schedule.LastExecutionID)
 }
 
 var scheduleOccurrenceNamespace = uuid.MustParse("6b1f0f9e-2c4d-4e7a-9f31-5d8a0c7e2b44")
@@ -618,8 +619,8 @@ var scheduleOccurrenceNamespace = uuid.MustParse("6b1f0f9e-2c4d-4e7a-9f31-5d8a0c
 // scheduleQuestionID is the question of one occurrence: derived from the
 // schedule and the tick, so a repeated fire of the same occurrence is the
 // same start.
-func scheduleQuestionID(projectID, scheduleID int64, now time.Time) string {
-	return uuid.NewSHA1(scheduleOccurrenceNamespace, []byte(strconv.FormatInt(projectID, 10)+"\x00"+
+func scheduleQuestionID(projectID objectids.ProjectID, scheduleID int64, now time.Time) string {
+	return uuid.NewSHA1(scheduleOccurrenceNamespace, []byte(projectID.String()+"\x00"+
 		strconv.FormatInt(scheduleID, 10)+"\x00"+strconv.FormatInt(now.UTC().Unix(), 10))).String()
 }
 

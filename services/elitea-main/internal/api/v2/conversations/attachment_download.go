@@ -42,6 +42,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -65,7 +66,7 @@ func (h *Handler) DownloadAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectIDText := chi.URLParam(r, "projectID")
-	projectID, err := strconv.ParseInt(projectIDText, 10, 64)
+	projectID, err := objectids.ParseProjectID(projectIDText)
 	if err != nil || projectID <= 0 {
 		apierr.Write(w, apierr.BadRequest("invalid project id"))
 		return
@@ -81,7 +82,7 @@ func (h *Handler) DownloadAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	bucketName, _, _, err := h.attachments.AttachmentPolicy(r.Context(), projectID)
+	bucketName, _, _, err := h.attachments.AttachmentPolicy(r.Context(), projectID.Int64())
 	if err != nil {
 		apierr.Write(w, apierr.Internal("get project storage policy: "+err.Error()))
 		return
@@ -90,7 +91,7 @@ func (h *Handler) DownloadAttachment(w http.ResponseWriter, r *http.Request) {
 		bucketName = storage.DefaultAttachmentBucket
 	}
 	key := conversationID + "/" + name
-	info, err := h.attachments.AttachmentObject(r.Context(), projectID, bucketName, key)
+	info, err := h.attachments.AttachmentObject(r.Context(), projectID.Int64(), bucketName, key)
 	if errors.Is(err, storage.ErrNotFound) {
 		apierr.Write(w, apierr.NotFound("attachment not found"))
 		return

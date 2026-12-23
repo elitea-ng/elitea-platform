@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"sort"
 	"strings"
@@ -58,7 +59,7 @@ func (h *Handler) exportedToolkits(ctx context.Context, schema, applicationID st
 	toolkitMap := map[int]string{}
 	toolkits := make([]map[string]any, 0)
 	for rows.Next() {
-		var toolID int
+		var toolID objectids.ToolkitID
 		var name, toolType, settingsText string
 		if err := rows.Scan(&toolID, &name, &toolType, &settingsText); err != nil {
 			return nil, nil, fmt.Errorf("scan a toolkit of application %q in %q: %w", applicationID, schema, err)
@@ -71,7 +72,7 @@ func (h *Handler) exportedToolkits(ctx context.Context, schema, applicationID st
 			stored = map[string]any{}
 		}
 		importUUID := fmt.Sprintf("tool-%d", toolID)
-		toolkitMap[toolID] = importUUID
+		toolkitMap[int(toolID.Int64())] = importUUID
 		toolkits = append(toolkits, map[string]any{
 			"id": toolID, "name": name, "type": toolType,
 			"import_uuid": importUUID, "settings": stored,
@@ -106,7 +107,7 @@ func (h *Handler) exportedToolkits(ctx context.Context, schema, applicationID st
 // of one. Collecting first costs one slice and removes that dependency.
 type exportedVersionRow struct {
 	id            int
-	applicationID int
+	applicationID objectids.ApplicationID
 	authorID      int
 	name          string
 	status        string
@@ -171,19 +172,19 @@ func (h *Handler) exportedVersions(
 			}
 		}
 
-		tools, err := h.exportedVersionTools(ctx, schema, row.id, toolkitMap)
+		tools, err := h.exportedVersionTools(ctx, schema, objectids.ApplicationVersionIDFromInt64(int64(row.id)), toolkitMap)
 		if err != nil {
 			return nil, err
 		}
-		variables, err := h.exportedVersionVariables(ctx, schema, row.id)
+		variables, err := h.exportedVersionVariables(ctx, schema, objectids.ApplicationVersionIDFromInt64(int64(row.id)))
 		if err != nil {
 			return nil, err
 		}
-		tags, err := h.exportedVersionTags(ctx, schema, row.id)
+		tags, err := h.exportedVersionTags(ctx, schema, objectids.ApplicationVersionIDFromInt64(int64(row.id)))
 		if err != nil {
 			return nil, err
 		}
-		skills, err := h.exportedVersionSkills(ctx, schema, row.id)
+		skills, err := h.exportedVersionSkills(ctx, schema, objectids.ApplicationVersionIDFromInt64(int64(row.id)))
 		if err != nil {
 			return nil, err
 		}
@@ -276,7 +277,7 @@ func (h *Handler) exportedVersionRows(ctx context.Context, schema, applicationID
 // column that exported as `{}` put a value in the file that no reader of the
 // file can use.
 func (h *Handler) exportedVersionTools(
-	ctx context.Context, schema string, versionID int, toolkitMap map[int]string,
+	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, toolkitMap map[int]string,
 ) ([]map[string]any, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT tool_id, COALESCE(selected_tools::text, '[]')
@@ -288,7 +289,7 @@ func (h *Handler) exportedVersionTools(
 
 	tools := make([]map[string]any, 0)
 	for rows.Next() {
-		var toolID int
+		var toolID objectids.ToolkitID
 		var selectedText string
 		if err := rows.Scan(&toolID, &selectedText); err != nil {
 			return nil, fmt.Errorf("scan a toolkit reference of version %d in %q: %w", versionID, schema, err)
@@ -298,7 +299,7 @@ func (h *Handler) exportedVersionTools(
 			return nil, fmt.Errorf("decode selected_tools of version %d in %q: %w", versionID, schema, err)
 		}
 		tools = append(tools, map[string]any{
-			"import_uuid":    toolkitMap[toolID],
+			"import_uuid":    toolkitMap[int(toolID.Int64())],
 			"selected_tools": selected,
 		})
 	}
@@ -308,7 +309,7 @@ func (h *Handler) exportedVersionTools(
 	return tools, nil
 }
 
-func (h *Handler) exportedVersionVariables(ctx context.Context, schema string, versionID int) ([]map[string]any, error) {
+func (h *Handler) exportedVersionVariables(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) ([]map[string]any, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT name, COALESCE(value, '') FROM %s.application_variables
 		WHERE application_version_id = $1 ORDER BY id`, schema), versionID)
@@ -331,7 +332,7 @@ func (h *Handler) exportedVersionVariables(ctx context.Context, schema string, v
 	return variables, nil
 }
 
-func (h *Handler) exportedVersionTags(ctx context.Context, schema string, versionID int) ([]map[string]any, error) {
+func (h *Handler) exportedVersionTags(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) ([]map[string]any, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT t.name, COALESCE(t.data::text, '{}')
 		FROM %s.application_version_tag_association vta
@@ -396,7 +397,7 @@ func (h *Handler) exportedVersionTags(ctx context.Context, schema string, versio
 const exportedSkillReference = "skill_id"
 
 // exportedVersionSkills reads one version's skill attachments.
-func (h *Handler) exportedVersionSkills(ctx context.Context, schema string, versionID int) ([]map[string]any, error) {
+func (h *Handler) exportedVersionSkills(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) ([]map[string]any, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT mapping.skill_id, mapping.entity_type, COALESCE(version.name, '')
 		FROM %s.entity_skill_mapping AS mapping
@@ -410,13 +411,13 @@ func (h *Handler) exportedVersionSkills(ctx context.Context, schema string, vers
 
 	references := make([]map[string]any, 0)
 	for rows.Next() {
-		var skillID int
+		var skillID objectids.SkillID
 		var entityType, versionName string
 		if err := rows.Scan(&skillID, &entityType, &versionName); err != nil {
 			return nil, fmt.Errorf("scan a skill attachment of version %d in %q: %w", versionID, schema, err)
 		}
 		reference := map[string]any{
-			exportedSkillReference: skillID,
+			exportedSkillReference: int(skillID.Int64()),
 			"entity_type":          entityType,
 		}
 		// `skill_version_id` is nullable, so an attachment can name no version
@@ -447,11 +448,11 @@ func (h *Handler) exportedSkills(ctx context.Context, schema string, versions []
 		return nil, nil
 	}
 
-	skillIDs := make([]int, 0, len(references))
+	skillIDs := make([]objectids.SkillID, 0, len(references))
 	for skillID := range references {
-		skillIDs = append(skillIDs, skillID)
+		skillIDs = append(skillIDs, objectids.SkillIDFromInt64(int64(skillID)))
 	}
-	sort.Ints(skillIDs)
+	sort.Slice(skillIDs, func(i, j int) bool { return skillIDs[i] < skillIDs[j] })
 
 	documents, uuidByID, err := h.exportedSkillDocuments(ctx, schema, skillIDs, selectedVersions)
 	if err != nil {
@@ -515,7 +516,7 @@ func collectedSkillReferences(versions []map[string]any) (map[int][]map[string]a
 // references need. Every fault is reported, for the reason `exportedToolkits`
 // states: a skill this read loses is a skill the imported agent does not have.
 func (h *Handler) exportedSkillDocuments(
-	ctx context.Context, schema string, skillIDs []int, selectedVersions map[int]map[string]bool,
+	ctx context.Context, schema string, skillIDs []objectids.SkillID, selectedVersions map[int]map[string]bool,
 ) ([]map[string]any, map[int]string, error) {
 	versionsBySkill, versionIDs, err := h.exportedSkillVersions(ctx, schema, skillIDs, selectedVersions)
 	if err != nil {
@@ -548,7 +549,10 @@ func (h *Handler) exportedSkillDocuments(
 	documents := make([]map[string]any, 0, len(skillIDs))
 	uuidByID := map[int]string{}
 	for rows.Next() {
-		var skillID, ownerID int
+		var (
+			skillID objectids.SkillID
+			ownerID int
+		)
 		var name, description, skillUUID, metaText string
 		if err := rows.Scan(&skillID, &name, &description, &skillUUID, &metaText, &ownerID); err != nil {
 			return nil, nil, fmt.Errorf("scan an attached skill of %q: %w", schema, err)
@@ -568,7 +572,7 @@ func (h *Handler) exportedSkillDocuments(
 		if importUUID == "" {
 			importUUID = fmt.Sprintf("skill-%d", skillID)
 		}
-		uuidByID[skillID] = importUUID
+		uuidByID[int(skillID.Int64())] = importUUID
 		documents = append(documents, map[string]any{
 			// `entity` is what the import wizard sets on every entry it sends
 			// (apps/elitea-ui .../importWizardParser.helpers.js,
@@ -582,7 +586,7 @@ func (h *Handler) exportedSkillDocuments(
 			"description": description,
 			"owner_id":    fmt.Sprintf("%d", ownerID),
 			"meta":        meta,
-			"versions":    versionsBySkill[skillID],
+			"versions":    versionsBySkill[int(skillID.Int64())],
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -594,8 +598,8 @@ func (h *Handler) exportedSkillDocuments(
 // exportedSkillVersions reads the versions of the named skills, keeping only
 // the versions the attachments name.
 func (h *Handler) exportedSkillVersions(
-	ctx context.Context, schema string, skillIDs []int, selectedVersions map[int]map[string]bool,
-) (map[int][]map[string]any, []int, error) {
+	ctx context.Context, schema string, skillIDs []objectids.SkillID, selectedVersions map[int]map[string]bool,
+) (map[int][]map[string]any, []objectids.SkillVersionID, error) {
 	// `status` is deliberately not selected. It says whether this project holds
 	// a twin of the version in the public project, which is true of the project
 	// the file came FROM and can never be true of the project it is imported
@@ -619,7 +623,11 @@ func (h *Handler) exportedSkillVersions(
 
 	all := map[int][]map[string]any{}
 	for rows.Next() {
-		var versionID, skillID, authorID int
+		var (
+			versionID objectids.SkillVersionID
+			skillID   objectids.SkillID
+			authorID  int
+		)
 		var name, instructions, metaText string
 		var frozen bool
 		if err := rows.Scan(&versionID, &skillID, &name, &instructions, &metaText, &authorID, &frozen); err != nil {
@@ -632,11 +640,11 @@ func (h *Handler) exportedSkillVersions(
 		if meta == nil {
 			meta = map[string]any{}
 		}
-		if frozen && !selectedVersions[skillID][name] {
+		if frozen && !selectedVersions[int(skillID.Int64())][name] {
 			continue
 		}
 		entry := map[string]any{
-			"id": versionID, "name": name, "instructions": instructions,
+			"id": int(versionID.Int64()), "name": name, "instructions": instructions,
 			"author_id": authorID, "meta": meta,
 		}
 		if frozen {
@@ -644,17 +652,17 @@ func (h *Handler) exportedSkillVersions(
 			// a version of its own (importSkill, liveSkillVersions).
 			entry[frozenSkillVersionKey] = true
 		}
-		all[skillID] = append(all[skillID], entry)
+		all[int(skillID.Int64())] = append(all[int(skillID.Int64())], entry)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("read the versions of the attached skills of %q: %w", schema, err)
 	}
 
 	kept := map[int][]map[string]any{}
-	versionIDs := make([]int, 0)
+	versionIDs := make([]objectids.SkillVersionID, 0)
 	for _, skillID := range skillIDs {
-		entries := all[skillID]
-		selected := selectedVersions[skillID]
+		entries := all[int(skillID.Int64())]
+		selected := selectedVersions[int(skillID.Int64())]
 		chosen := make([]map[string]any, 0, len(entries))
 		for _, entry := range entries {
 			name, _ := entry["name"].(string)
@@ -681,10 +689,10 @@ func (h *Handler) exportedSkillVersions(
 		if chosen == nil {
 			chosen = make([]map[string]any, 0)
 		}
-		kept[skillID] = chosen
+		kept[int(skillID.Int64())] = chosen
 		for _, entry := range chosen {
 			if versionID, ok := entry["id"].(int); ok {
-				versionIDs = append(versionIDs, versionID)
+				versionIDs = append(versionIDs, objectids.SkillVersionIDFromInt64(int64(versionID)))
 			}
 		}
 	}
@@ -693,7 +701,7 @@ func (h *Handler) exportedSkillVersions(
 
 // exportedSkillVersionTags reads the tags of the exported skill versions.
 func (h *Handler) exportedSkillVersionTags(
-	ctx context.Context, schema string, versionIDs []int,
+	ctx context.Context, schema string, versionIDs []objectids.SkillVersionID,
 ) (map[int][]map[string]any, error) {
 	byVersion := map[int][]map[string]any{}
 	if len(versionIDs) == 0 {
@@ -711,7 +719,7 @@ func (h *Handler) exportedSkillVersionTags(
 	defer rows.Close()
 
 	for rows.Next() {
-		var versionID int
+		var versionID objectids.SkillVersionID
 		var name, dataText string
 		if err := rows.Scan(&versionID, &name, &dataText); err != nil {
 			return nil, fmt.Errorf("scan a tag of an attached skill of %q: %w", schema, err)
@@ -723,7 +731,7 @@ func (h *Handler) exportedSkillVersionTags(
 		if data == nil {
 			data = map[string]any{}
 		}
-		byVersion[versionID] = append(byVersion[versionID], map[string]any{"name": name, "data": data})
+		byVersion[int(versionID.Int64())] = append(byVersion[int(versionID.Int64())], map[string]any{"name": name, "data": data})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read the tags of the attached skills of %q: %w", schema, err)
@@ -834,7 +842,7 @@ func importChannels[T any](agents, toolkits, skills []T) map[string]any {
 // and its stored `data`, not the file's — so the caller's echo can report what
 // was persisted rather than what was asked for.
 func (h *Handler) importVersionTags(
-	ctx context.Context, q relationQuerier, schema, versionName string, versionID int, source map[string]any,
+	ctx context.Context, q relationQuerier, schema, versionName string, versionID objectids.ApplicationVersionID, source map[string]any,
 ) ([]map[string]any, []string) {
 	written := make([]map[string]any, 0)
 	messages := make([]string, 0)

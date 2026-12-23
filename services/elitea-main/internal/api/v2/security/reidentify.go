@@ -42,6 +42,7 @@ package security
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"net/http"
@@ -119,7 +120,7 @@ type SignalSubjects struct {
 	// ID is the ledger row id; ProjectID its partition (0 the platform).
 	ID        int64
 	EventID   string
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Actor     string
 	Target    string
 	Author    string
@@ -347,7 +348,7 @@ func annotateReidentify(ctx context.Context, signal SignalSubjects, body Reident
 		annotation.EntityID = &id
 	}
 	if signal.ProjectID > 0 {
-		project := signal.ProjectID
+		project := signal.ProjectID.Int64()
 		annotation.ProjectID = &project
 	}
 	audit.Annotate(ctx, annotation)

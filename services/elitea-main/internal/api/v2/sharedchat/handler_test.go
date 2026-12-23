@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"net/http"
 	"net/http/httptest"
@@ -51,7 +52,7 @@ func (f *fakeStore) Create(_ context.Context, in sharedchat.CreateInput) (shared
 	f.created = append(f.created, in)
 	id := int64(len(f.created))
 	f.links[f.key(in.TokenHash)] = &storedLink{
-		id: id, projectID: in.ProjectID, conversation: in.ConversationID,
+		id: id, projectID: in.ProjectID, conversation: in.ConversationID.Int64(),
 		scope: in.Scope, groupIDs: in.MessageGroupIDs,
 		passwordHash: in.PasswordHash, passwordSalt: in.PasswordSalt,
 		expiresAt: in.ExpiresAt,
@@ -87,7 +88,7 @@ func (f *fakeStore) ResolveByTokenHash(_ context.Context, hash []byte) (sharedch
 		return sharedchat.Resolved{}, sharedchat.ErrNoLink
 	}
 	return sharedchat.Resolved{
-		ID: l.id, ProjectID: l.projectID, ConversationID: l.conversation,
+		ID: l.id, ProjectID: l.projectID, ConversationID: objectids.ConversationIDFromInt64(l.conversation),
 		Scope: l.scope, MessageGroupIDs: l.groupIDs,
 		PasswordHash: l.passwordHash, PasswordSalt: l.passwordSalt,
 		ExpiresAt: l.expiresAt,

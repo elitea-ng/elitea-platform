@@ -9,6 +9,7 @@ package admin
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -175,19 +176,19 @@ func sortedSet(names []string) []string {
 }
 
 // projectMemberRoles is the person's roles in the project, by name.
-func projectMemberRoles(ctx context.Context, q adminaccess.Querier, projectID, userID int64) ([]string, error) {
-	return accessevent.ProjectMemberRoles(ctx, q, projectID, userID)
+func projectMemberRoles(ctx context.Context, q adminaccess.Querier, projectID objectids.ProjectID, userID int64) ([]string, error) {
+	return accessevent.ProjectMemberRoles(ctx, q, projectID.Int64(), userID)
 }
 
 // appendMembershipChange appends the project_membership event of a
 // membership written through a central route (accessevent.AppendMembershipChange).
 func (h *Handler) appendMembershipChange(
-	ctx context.Context, tx pgx.Tx, r *http.Request, projectID, userID int64, before []string, bulk bool,
+	ctx context.Context, tx pgx.Tx, r *http.Request, projectID objectids.ProjectID, userID int64, before []string, bulk bool,
 ) error {
 	if h.accessAudit == nil {
 		return errNoAccessAppender
 	}
-	return accessevent.AppendMembershipChange(ctx, tx, h.accessAudit, r.Context(), projectID, userID, before, bulk)
+	return accessevent.AppendMembershipChange(ctx, tx, h.accessAudit, r.Context(), projectID.Int64(), userID, before, bulk)
 }
 
 // appendProvisionalRoles appends the role_assignment event of the
@@ -211,11 +212,11 @@ func (h *Handler) appendProvisionalRoles(
 // R2.12b, accessevent.AppendProvisionalMembership).
 func (h *Handler) appendProvisionalMembership(
 	ctx context.Context, tx pgx.Tx, r *http.Request, caller adminaccess.Caller,
-	projectID, userID int64, roleIDs []int, bulk bool,
+	projectID objectids.ProjectID, userID int64, roleIDs []int, bulk bool,
 ) error {
 	if h.accessAudit == nil {
 		return errNoAccessAppender
 	}
 	return accessevent.AppendProvisionalMembership(ctx, tx, h.accessAudit, r.Context(), caller,
-		projectID, userID, roleIDs, bulk)
+		projectID.Int64(), userID, roleIDs, bulk)
 }

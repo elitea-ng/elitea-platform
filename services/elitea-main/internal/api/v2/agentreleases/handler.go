@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -119,18 +120,18 @@ func NewHandler(store Store, options ...Option) *Handler {
 
 // ReleaseSummary is one release in a response.
 type ReleaseSummary struct {
-	ID                   int64      `json:"id"`
-	ApplicationID        int64      `json:"application_id"`
-	ApplicationVersionID int64      `json:"application_version_id"`
-	SourceVersionID      *int64     `json:"source_version_id"`
-	Name                 string     `json:"name"`
-	DefinitionDigest     string     `json:"definition_digest"`
-	State                string     `json:"state"`
-	IsPublishedRelease   bool       `json:"is_published_release"`
-	PublishedBy          *int64     `json:"published_by"`
-	CreatedAt            time.Time  `json:"created_at"`
-	WithdrawnAt          *time.Time `json:"withdrawn_at"`
-	WithdrawnBy          *int64     `json:"withdrawn_by"`
+	ID                   int64                           `json:"id"`
+	ApplicationID        objectids.ApplicationID         `json:"application_id"`
+	ApplicationVersionID objectids.ApplicationVersionID  `json:"application_version_id"`
+	SourceVersionID      *objectids.ApplicationVersionID `json:"source_version_id"`
+	Name                 string                          `json:"name"`
+	DefinitionDigest     string                          `json:"definition_digest"`
+	State                string                          `json:"state"`
+	IsPublishedRelease   bool                            `json:"is_published_release"`
+	PublishedBy          *int64                          `json:"published_by"`
+	CreatedAt            time.Time                       `json:"created_at"`
+	WithdrawnAt          *time.Time                      `json:"withdrawn_at"`
+	WithdrawnBy          *int64                          `json:"withdrawn_by"`
 }
 
 // ReleaseDetail is one release with its definition, pins and diff.
@@ -153,6 +154,14 @@ type Revision struct {
 	Diff      json.RawMessage `json:"diff"`
 }
 
+func positiveVersion(value int64) *objectids.ApplicationVersionID {
+	if value <= 0 {
+		return nil
+	}
+	id := objectids.ApplicationVersionIDFromInt64(value)
+	return &id
+}
+
 func positive(value int64) *int64 {
 	if value <= 0 {
 		return nil
@@ -162,8 +171,8 @@ func positive(value int64) *int64 {
 
 func summary(release agentrelease.Release) ReleaseSummary {
 	return ReleaseSummary{
-		ID: release.ID, ApplicationID: release.ApplicationID, ApplicationVersionID: release.ApplicationVersionID,
-		SourceVersionID: positive(release.SourceVersionID), Name: release.Name,
+		ID: release.ID, ApplicationID: objectids.ApplicationIDFromInt64(release.ApplicationID), ApplicationVersionID: objectids.ApplicationVersionIDFromInt64(release.ApplicationVersionID),
+		SourceVersionID: positiveVersion(release.SourceVersionID), Name: release.Name,
 		DefinitionDigest: release.DigestHex(), State: release.State, IsPublishedRelease: release.IsHead,
 		PublishedBy: positive(release.PublishedBy), CreatedAt: release.CreatedAt,
 		WithdrawnAt: release.WithdrawnAt, WithdrawnBy: positive(release.WithdrawnBy),
@@ -254,7 +263,7 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "the reason is longer than 200 characters")
 		return
 	}
-	if !h.rollbackAllowed(w, r, projectID, applicationID) {
+	if !h.rollbackAllowed(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)) {
 		return
 	}
 	outcome, err := h.store.Rollback(r.Context(), projectID, applicationID, releaseID, actorID, body.Reason)
@@ -268,7 +277,7 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 		Action:     AuditActionRolledBack,
 		EntityType: "application_release",
 		EntityID:   &id,
-		EntityName: rollbackEntityName(applicationID, outcome.From.ID, body.Reason),
+		EntityName: rollbackEntityName(objectids.ApplicationIDFromInt64(applicationID), outcome.From.ID, body.Reason),
 		ProjectID:  &project,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -281,11 +290,11 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 // rollbackAllowed refuses a rollback of an agent whose tier needs an
 // approved change request unless the caller holds the governance role: 409
 // change_request_required, as a direct publish of that agent answers.
-func (h *Handler) rollbackAllowed(w http.ResponseWriter, r *http.Request, projectID, applicationID int64) bool {
+func (h *Handler) rollbackAllowed(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID) bool {
 	if h.governor == nil {
 		return true
 	}
-	err := h.governor.CheckDirectPublish(r.Context(), projectID, applicationID)
+	err := h.governor.CheckDirectPublish(r.Context(), projectID.Int64(), applicationID.Int64())
 	if err == nil {
 		return true
 	}
@@ -402,8 +411,8 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 // release it moved away from and the operator's reason. The release pointer
 // keeps only its latest move, so the event is where a rollback's reason
 // survives; the audit store clamps the name to 256 characters.
-func rollbackEntityName(applicationID, fromReleaseID int64, reason string) string {
-	name := "application:" + strconv.FormatInt(applicationID, 10) + " from release:" + strconv.FormatInt(fromReleaseID, 10)
+func rollbackEntityName(applicationID objectids.ApplicationID, fromReleaseID int64, reason string) string {
+	name := "application:" + strconv.FormatInt(applicationID.Int64(), 10) + " from release:" + strconv.FormatInt(fromReleaseID, 10)
 	if reason != "" {
 		name += " reason: " + reason
 	}

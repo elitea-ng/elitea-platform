@@ -17,6 +17,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -113,23 +114,23 @@ func pathID(r *http.Request, verb string) string {
 }
 
 type grantView struct {
-	ID                    string   `json:"id"`
-	TenantProjectID       int64    `json:"tenant_project_id"`
-	AgentBindingID        string   `json:"agent_binding_id"`
-	ToolkitID             int64    `json:"toolkit_id"`
-	CredentialReferenceID string   `json:"credential_reference_id"`
-	TargetBindingID       string   `json:"target_binding_id"`
-	Capabilities          []string `json:"capabilities"`
-	OperationScopes       []string `json:"operation_scopes"`
-	ResourceScopes        []string `json:"resource_scopes"`
-	Obligations           []string `json:"obligations"`
-	State                 string   `json:"state"`
-	Epoch                 int64    `json:"epoch"`
-	ExpiresAt             *string  `json:"expires_at"`
-	ProposedBy            string   `json:"proposed_by"`
-	ApprovedBy            *string  `json:"approved_by"`
-	CreatedAt             string   `json:"created_at"`
-	UpdatedAt             string   `json:"updated_at"`
+	ID                    string              `json:"id"`
+	TenantProjectID       objectids.ProjectID `json:"tenant_project_id"`
+	AgentBindingID        string              `json:"agent_binding_id"`
+	ToolkitID             objectids.ToolkitID `json:"toolkit_id"`
+	CredentialReferenceID string              `json:"credential_reference_id"`
+	TargetBindingID       string              `json:"target_binding_id"`
+	Capabilities          []string            `json:"capabilities"`
+	OperationScopes       []string            `json:"operation_scopes"`
+	ResourceScopes        []string            `json:"resource_scopes"`
+	Obligations           []string            `json:"obligations"`
+	State                 string              `json:"state"`
+	Epoch                 int64               `json:"epoch"`
+	ExpiresAt             *string             `json:"expires_at"`
+	ProposedBy            string              `json:"proposed_by"`
+	ApprovedBy            *string             `json:"approved_by"`
+	CreatedAt             string              `json:"created_at"`
+	UpdatedAt             string              `json:"updated_at"`
 }
 
 func orEmpty(values []string) []string {
@@ -145,7 +146,7 @@ func viewGrant(g credentialgrant.CredentialUseGrant) grantView {
 		capabilities[i] = string(c)
 	}
 	view := grantView{
-		ID: g.ID, TenantProjectID: g.TenantProjectID, AgentBindingID: g.AgentBindingID, ToolkitID: g.ToolkitID,
+		ID: g.ID, TenantProjectID: objectids.ProjectIDFromInt64(g.TenantProjectID), AgentBindingID: g.AgentBindingID, ToolkitID: objectids.ToolkitIDFromInt64(g.ToolkitID),
 		CredentialReferenceID: g.CredentialReferenceID, TargetBindingID: g.TargetBindingID,
 		Capabilities: capabilities, OperationScopes: orEmpty(g.OperationScopes),
 		ResourceScopes: orEmpty(g.ResourceScopes), Obligations: orEmpty(g.Obligations),
@@ -203,15 +204,15 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type grantCreate struct {
-	AgentBindingID        string     `json:"agent_binding_id"`
-	ToolkitID             int64      `json:"toolkit_id"`
-	CredentialReferenceID string     `json:"credential_reference_id"`
-	TargetBindingID       string     `json:"target_binding_id"`
-	Capabilities          []string   `json:"capabilities"`
-	OperationScopes       []string   `json:"operation_scopes"`
-	ResourceScopes        []string   `json:"resource_scopes"`
-	Obligations           []string   `json:"obligations"`
-	ExpiresAt             *time.Time `json:"expires_at"`
+	AgentBindingID        string              `json:"agent_binding_id"`
+	ToolkitID             objectids.ToolkitID `json:"toolkit_id"`
+	CredentialReferenceID string              `json:"credential_reference_id"`
+	TargetBindingID       string              `json:"target_binding_id"`
+	Capabilities          []string            `json:"capabilities"`
+	OperationScopes       []string            `json:"operation_scopes"`
+	ResourceScopes        []string            `json:"resource_scopes"`
+	Obligations           []string            `json:"obligations"`
+	ExpiresAt             *time.Time          `json:"expires_at"`
 }
 
 // Propose serves POST /projects/{projectID}/credential_grants.
@@ -236,7 +237,7 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 		capabilities[i] = credentialgrant.Capability(c)
 	}
 	created, err := h.service.ProposeGrant(r.Context(), credentialgrant.Proposal{
-		TenantProjectID: tenant, AgentBindingID: body.AgentBindingID, ToolkitID: body.ToolkitID,
+		TenantProjectID: tenant, AgentBindingID: body.AgentBindingID, ToolkitID: body.ToolkitID.Int64(),
 		CredentialReferenceID: body.CredentialReferenceID, TargetBindingID: body.TargetBindingID,
 		Capabilities: capabilities, OperationScopes: body.OperationScopes,
 		ResourceScopes: body.ResourceScopes, Obligations: body.Obligations, ExpiresAt: body.ExpiresAt,

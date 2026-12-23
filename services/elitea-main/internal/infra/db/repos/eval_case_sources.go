@@ -163,7 +163,7 @@ func (r *EvalDatasetsRepo) ListCaseTurns(
 	if err != nil {
 		return evaluation.CaseTurnPage{}, err
 	}
-	args := []any{projectID, strconv.Itoa(filter.ApplicationID), evalRunSources, evalNoCaseSources, filter.Limit + 1, filter.Offset}
+	args := []any{projectID, strconv.Itoa(int(filter.ApplicationID.Int64())), evalRunSources, evalNoCaseSources, filter.Limit + 1, filter.Offset}
 	visible, visibleArgs := access.Predicate(schema, "c", len(args)+1, chatauthority.Detail)
 	args = append(args, visibleArgs...)
 	where := []string{

@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	applicationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	eliteacoreapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -34,7 +35,7 @@ type internalApplicationExecution struct {
 type internalApplicationExecutor interface {
 	Execute(
 		context.Context,
-		int64,
+		objectids.ProjectID,
 		int64,
 		internalApplicationOperation,
 		map[string]any,
@@ -67,7 +68,7 @@ func newPostgresInternalApplicationExecutor(pool *pgxpool.Pool, recorder ...audi
 
 func (executor *postgresInternalApplicationExecutor) Execute(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	operation internalApplicationOperation,
 	arguments map[string]any,
@@ -82,7 +83,7 @@ func (executor *postgresInternalApplicationExecutor) Execute(
 		return internalApplicationExecution{}, err
 	}
 
-	project := strconv.FormatInt(projectID, 10)
+	project := strconv.FormatInt(projectID.Int64(), 10)
 	switch operation {
 	case internalListApplications:
 		actor := strconv.FormatInt(actorID, 10)

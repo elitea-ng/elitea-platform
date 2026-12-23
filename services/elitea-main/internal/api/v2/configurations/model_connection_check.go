@@ -48,6 +48,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -306,7 +307,7 @@ func (h *Handler) checkLLMModelConnection(w http.ResponseWriter, r *http.Request
 		writeModelCheckFailure(w, storedConnectionCheckUnavailableMessage, nil)
 		return
 	}
-	owner, err := strconv.ParseInt(projectID, 10, 64)
+	owner, err := objectids.ParseProjectID(projectID)
 	if err != nil || owner <= 0 || owner > math.MaxInt32 {
 		writeModelCheckFailure(w, "invalid project", nil)
 		return
@@ -329,7 +330,7 @@ func (h *Handler) checkLLMModelConnection(w http.ResponseWriter, r *http.Request
 		return
 	}
 	resolution := StoredConfigurationResolution{
-		ProjectID: int32(owner),
+		ProjectID: objectids.ProjectIDFromInt64(int64(int32(owner))),
 		AuthorID:  authorID,
 		Data:      map[string]any{"ai_credentials": input.credential},
 	}
@@ -355,7 +356,7 @@ func (h *Handler) checkLLMModelConnection(w http.ResponseWriter, r *http.Request
 		return
 	}
 	credentialProject, _ := int64Value(credential["configuration_project_id"])
-	if message := h.refusePlatformCredentialProbe(ctx, owner, credentialProject, input); message != "" {
+	if message := h.refusePlatformCredentialProbe(ctx, owner.Int64(), credentialProject, input); message != "" {
 		writeModelCheckFailure(w, message, nil)
 		return
 	}
@@ -417,7 +418,7 @@ func (h *Handler) modelProbeSigningProject(projectID string, credentialProject i
 		mode != configurationapp.CredentialAuthModeWorkloadIdentity {
 		return projectID
 	}
-	return strconv.Itoa(h.publicProjectID)
+	return strconv.Itoa(int(h.publicProjectID.Int64()))
 }
 
 // acquireModelProbe takes one test from the project and user's bound.

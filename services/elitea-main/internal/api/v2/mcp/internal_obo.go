@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -90,20 +91,20 @@ func InternalOBOClaimsFromContext(ctx context.Context) (InternalOBOClaims, bool)
 
 // InternalOBOClaims are the cryptographically bound and verified claims inside an eio1. token.
 type InternalOBOClaims struct {
-	Version           int      `json:"v"`
-	Ctx               string   `json:"ctx"`
-	ActorUserID       int64    `json:"uid"`
-	ProjectID         int64    `json:"prj"`
-	TargetProjects    []int64  `json:"tgt,omitempty"`
-	AllowedOperations []string `json:"ops"`
-	Epoch             int64    `json:"ep"`
-	IssuedAt          int64    `json:"iat"`
-	ExpiresAt         int64    `json:"exp"`
+	Version           int                   `json:"v"`
+	Ctx               string                `json:"ctx"`
+	ActorUserID       int64                 `json:"uid"`
+	ProjectID         objectids.ProjectID   `json:"prj"`
+	TargetProjects    []objectids.ProjectID `json:"tgt,omitempty"`
+	AllowedOperations []string              `json:"ops"`
+	Epoch             int64                 `json:"ep"`
+	IssuedAt          int64                 `json:"iat"`
+	ExpiresAt         int64                 `json:"exp"`
 }
 
 // AllowsProject returns true if targetProjectID equals ProjectID or is explicitly
 // listed in TargetProjects (bounded to MaxInternalOBOTargetProjects).
-func (c InternalOBOClaims) AllowsProject(targetProjectID int64) bool {
+func (c InternalOBOClaims) AllowsProject(targetProjectID objectids.ProjectID) bool {
 	if targetProjectID <= 0 {
 		return false
 	}
@@ -131,7 +132,7 @@ func (c InternalOBOClaims) validShape() bool {
 	if len(c.TargetProjects) > MaxInternalOBOTargetProjects {
 		return false
 	}
-	seenTargets := make(map[int64]struct{}, len(c.TargetProjects))
+	seenTargets := make(map[objectids.ProjectID]struct{}, len(c.TargetProjects))
 	for _, p := range c.TargetProjects {
 		if p <= 0 || p == c.ProjectID {
 			return false
@@ -161,7 +162,7 @@ func HasInternalOBOTokenPrefix(token string) bool {
 type InternalOBOMintRequest struct {
 	Ctx               string
 	ActorUserID       int64
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	TargetProjects    []int64
 	AllowedOperations []string
 	Epoch             int64
@@ -254,7 +255,10 @@ func (s *InternalOBOSigner) Mint(req InternalOBOMintRequest) (string, error) {
 // mint claim-bound eio1. internal OBO tokens for worker turns.
 // Every token operation still intersects with live actor RBAC, endpoint
 // operation rules (endpointOperations), and Material:true secret-value blocks.
-func (s *InternalOBOSigner) MintForClaim(_ context.Context, actorUserID, projectID int64, executionID string, generation uint64, leaseExp time.Time) (string, error) {
+//
+// Its project is still a number in storage.InternalOBOIssuer (#4465).
+func (s *InternalOBOSigner) MintForClaim(_ context.Context, actorUserID int64, project int64, executionID string, generation uint64, leaseExp time.Time) (string, error) {
+	projectID := objectids.ProjectIDFromInt64(project)
 	return s.Mint(InternalOBOMintRequest{
 		Ctx:               executionID,
 		ActorUserID:       actorUserID,
@@ -317,21 +321,21 @@ func oboRejected(reason string) error {
 	return fmt.Errorf("%w: internal obo token %s", auth.ErrCredentialRejected, reason)
 }
 
-func normalizeOBOTargetProjects(raw []int64, primary int64) []int64 {
+func normalizeOBOTargetProjects(raw []int64, primary objectids.ProjectID) []objectids.ProjectID {
 	if len(raw) == 0 {
 		return nil
 	}
 	seen := make(map[int64]struct{}, len(raw))
-	out := make([]int64, 0, len(raw))
+	out := make([]objectids.ProjectID, 0, len(raw))
 	for _, p := range raw {
-		if p <= 0 || p == primary {
+		if p <= 0 || p == primary.Int64() {
 			continue
 		}
 		if _, ok := seen[p]; ok {
 			continue
 		}
 		seen[p] = struct{}{}
-		out = append(out, p)
+		out = append(out, objectids.ProjectIDFromInt64(p))
 	}
 	slices.Sort(out)
 	return out
@@ -405,7 +409,7 @@ func NewCachedContextChecker(next ContextChecker, verdictTTL time.Duration) *Cac
 func oboCacheKey(claims InternalOBOClaims) string {
 	return claims.Ctx + "\x00" +
 		strconv.FormatInt(claims.ActorUserID, 10) + "\x00" +
-		strconv.FormatInt(claims.ProjectID, 10) + "\x00" +
+		strconv.FormatInt(claims.ProjectID.Int64(), 10) + "\x00" +
 		strconv.FormatInt(claims.Epoch, 10)
 }
 
@@ -530,7 +534,7 @@ func NewInternalOBOVerifier(signer *InternalOBOSigner, checker ContextChecker) (
 
 // VerifyClaims verifies signature, project membership (including TargetProjects <= 16),
 // live context & epoch, and returns the bound InternalOBOClaims.
-func (v *InternalOBOVerifier) VerifyClaims(ctx context.Context, token string, targetProjectID int64) (InternalOBOClaims, error) {
+func (v *InternalOBOVerifier) VerifyClaims(ctx context.Context, token string, targetProjectID objectids.ProjectID) (InternalOBOClaims, error) {
 	if v == nil || v.signer == nil || v.checker == nil {
 		return InternalOBOClaims{}, oboRejected("verifier unavailable")
 	}
@@ -558,7 +562,11 @@ func (v *InternalOBOVerifier) VerifyClaims(ctx context.Context, token string, ta
 
 // ValidateOBO satisfies apimw.InternalOBOValidator so HTTP /app/{projectID}/mcp/*
 // middleware validates eio1. tokens cleanly without importing v2/mcp from middleware.
-func (v *InternalOBOVerifier) ValidateOBO(ctx context.Context, token string, targetProjectID int64) (auth.User, context.Context, error) {
+//
+// It implements middleware.InternalOBOValidator, whose project is still a
+// number (#4465); the first line gives it its type.
+func (v *InternalOBOVerifier) ValidateOBO(ctx context.Context, token string, target int64) (auth.User, context.Context, error) {
+	targetProjectID := objectids.ProjectIDFromInt64(target)
 	claims, err := v.VerifyClaims(ctx, token, targetProjectID)
 	if err != nil {
 		return auth.User{}, ctx, err
@@ -703,7 +711,7 @@ func ClassifyMCPTool(category string, target Tool) EndpointOperationPolicy {
 
 // ValidateGRPC verifies an eio1. internal OBO token arriving over mTLS InternalToolService
 // metadata against targetProjectID and the required coarse operation class (if non-empty).
-func (v *InternalOBOVerifier) ValidateGRPC(ctx context.Context, token string, targetProjectID int64, requiredOp string) (InternalOBOClaims, error) {
+func (v *InternalOBOVerifier) ValidateGRPC(ctx context.Context, token string, targetProjectID objectids.ProjectID, requiredOp string) (InternalOBOClaims, error) {
 	claims, err := v.VerifyClaims(ctx, token, targetProjectID)
 	if err != nil {
 		return InternalOBOClaims{}, err
@@ -715,9 +723,10 @@ func (v *InternalOBOVerifier) ValidateGRPC(ctx context.Context, token string, ta
 }
 
 // ValidateOBOGRPC satisfies internaltoolgrpc.OBOValidator without creating an
-// import dependency between internaltoolgrpc and v2/mcp.
-func (v *InternalOBOVerifier) ValidateOBOGRPC(ctx context.Context, token string, targetProjectID int64, requiredOp string) error {
-	_, err := v.ValidateGRPC(ctx, token, targetProjectID, requiredOp)
+// import dependency between internaltoolgrpc and v2/mcp. Its project is still a
+// number in that package (#4465).
+func (v *InternalOBOVerifier) ValidateOBOGRPC(ctx context.Context, token string, target int64, requiredOp string) error {
+	_, err := v.ValidateGRPC(ctx, token, objectids.ProjectIDFromInt64(target), requiredOp)
 	return err
 }
 
@@ -738,7 +747,7 @@ func oboRefusalResult(refusal *InternalOBORefusal) map[string]any {
 
 // AuthorizeOBOOperation enforces project binding, ENDPOINT_OPERATIONS allowlist,
 // and the material_in / material_out CREDENTIALS_VIA_FORM hard block for an eio1. call.
-func AuthorizeOBOOperation(claims InternalOBOClaims, targetProjectID int64, category string, target Tool) *InternalOBORefusal {
+func AuthorizeOBOOperation(claims InternalOBOClaims, targetProjectID objectids.ProjectID, category string, target Tool) *InternalOBORefusal {
 	if !claims.AllowsProject(targetProjectID) {
 		return &InternalOBORefusal{
 			Status:  http.StatusForbidden,

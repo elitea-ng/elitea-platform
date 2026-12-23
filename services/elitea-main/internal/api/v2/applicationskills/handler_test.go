@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applicationskills"
@@ -25,14 +26,10 @@ type currentApplicationSkillsReaderStub struct {
 	calls        int
 }
 
-func (stub *currentApplicationSkillsReaderStub) ListCurrentApplicationSkills(
-	_ context.Context,
-	projectID int32,
-	appVersionID int32,
-) ([]handler.CurrentApplicationSkill, error) {
+func (stub *currentApplicationSkillsReaderStub) ListCurrentApplicationSkills(_ context.Context, projectID objectids.ProjectID, appVersionID objectids.ApplicationVersionID) ([]handler.CurrentApplicationSkill, error) {
 	stub.calls++
-	stub.projectID = projectID
-	stub.appVersionID = appVersionID
+	stub.projectID = int32(projectID.Int64())
+	stub.appVersionID = int32(appVersionID.Int64())
 	return stub.skills, stub.err
 }
 
@@ -60,7 +57,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 				Name:           "deploy",
 				Description:    "Deploy safely",
 				SkillID:        17,
-				VersionID:      &versionID,
+				VersionID:      new(objectids.ApplicationVersionIDFromInt64(int64(versionID))),
 				VersionName:    "release",
 				VersionMissing: false,
 				IconMeta:       json.RawMessage(`{"url":"/icons/deploy.svg","type":"image/svg+xml"}`),
@@ -77,7 +74,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 				Name:           "review",
 				Description:    "Review changes",
 				SkillID:        18,
-				VersionID:      &missingVersionID,
+				VersionID:      new(objectids.ApplicationVersionIDFromInt64(int64(missingVersionID))),
 				VersionName:    "unknown",
 				VersionMissing: true,
 				IconMeta:       json.RawMessage(`null`),
@@ -633,7 +630,7 @@ func TestCurrentApplicationSkillsRouteAnswersThePublishedSkillsListContract(
 				Name:           "deploy",
 				Description:    "Deploy safely",
 				SkillID:        17,
-				VersionID:      &versionID,
+				VersionID:      new(objectids.ApplicationVersionIDFromInt64(int64(versionID))),
 				VersionName:    "release",
 				VersionMissing: false,
 				IconMeta:       json.RawMessage(`null`),

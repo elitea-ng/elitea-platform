@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -47,7 +48,7 @@ type completeMultipartRequest struct {
 // single-shot grant or a GET grant), and must not already be consumed.
 // Callers still need to apply their own expiry check afterward — see
 // AbortMultipartUpload for why that one deliberately does not.
-func (h *Handler) requireOwnedMultipartGrant(w http.ResponseWriter, r *http.Request, projectID int64, grantID string) (repos.TransferGrantRow, bool) {
+func (h *Handler) requireOwnedMultipartGrant(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, grantID string) (repos.TransferGrantRow, bool) {
 	if !looksLikeGrantID(grantID) {
 		writeError(w, http.StatusNotFound, "NotFound", "grant not found")
 		return repos.TransferGrantRow{}, false
@@ -62,7 +63,7 @@ func (h *Handler) requireOwnedMultipartGrant(w http.ResponseWriter, r *http.Requ
 		h.writeInternal(w, r, "get transfer grant", err)
 		return repos.TransferGrantRow{}, false
 	}
-	if grant.ProjectID != projectID {
+	if grant.ProjectID != projectID.Int64() {
 		writeError(w, http.StatusForbidden, "AccessDenied", "grant belongs to a different project")
 		return repos.TransferGrantRow{}, false
 	}
@@ -90,13 +91,13 @@ func (h *Handler) requireOwnedMultipartGrant(w http.ResponseWriter, r *http.Requ
 // multipartObjectRef resolves grant.BucketID to a bucket name and builds
 // the ObjectRef every multipart continuation call needs — shared by all
 // three handlers below.
-func (h *Handler) multipartObjectRef(w http.ResponseWriter, r *http.Request, projectID int64, grant repos.TransferGrantRow) (storage.ObjectRef, repos.BucketRow, bool) {
+func (h *Handler) multipartObjectRef(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, grant repos.TransferGrantRow) (storage.ObjectRef, repos.BucketRow, bool) {
 	bucketRow, err := h.repo.GetBucketByID(r.Context(), grant.BucketID)
 	if err != nil {
 		h.writeInternal(w, r, "get grant bucket", err)
 		return storage.ObjectRef{}, repos.BucketRow{}, false
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID, 10), bucketRow.Name, grant.Key)
+	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucketRow.Name, grant.Key)
 	if err != nil {
 		h.writeInternal(w, r, "build object ref", err)
 		return storage.ObjectRef{}, repos.BucketRow{}, false

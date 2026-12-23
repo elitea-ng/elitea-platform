@@ -29,6 +29,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -96,9 +97,9 @@ func New(flow Flow, logger *slog.Logger, opts ...Option) (*Handler, error) {
 }
 
 type startBody struct {
-	ProjectID       int64  `json:"project_id"`
-	AgentBindingID  string `json:"agent_binding_id"`
-	TargetBindingID string `json:"target_binding_id"`
+	ProjectID       objectids.ProjectID `json:"project_id"`
+	AgentBindingID  string              `json:"agent_binding_id"`
+	TargetBindingID string              `json:"target_binding_id"`
 	// AuthorizationReference replaces the two binding ids (#1123).
 	AuthorizationReference string `json:"authorization_reference"`
 }
@@ -133,7 +134,7 @@ func StartProject(r *http.Request) (string, bool) {
 	if !ok || body.ProjectID <= 0 {
 		return "", false
 	}
-	return strconv.FormatInt(body.ProjectID, 10), true
+	return strconv.FormatInt(body.ProjectID.Int64(), 10), true
 }
 
 func provider(r *http.Request, suffix string) string {
@@ -172,7 +173,7 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	start := provideroauth.StartRequest{
-		UserID: userID, Provider: provider(r, ":start"), TenantProjectID: body.ProjectID,
+		UserID: userID, Provider: provider(r, ":start"), TenantProjectID: body.ProjectID.Int64(),
 		AgentBindingID: body.AgentBindingID, TargetBindingID: body.TargetBindingID,
 	}
 	if body.AuthorizationReference != "" {
@@ -215,8 +216,8 @@ func (h *Handler) resolveReference(body startBody, start *provideroauth.StartReq
 	if h.references == nil || body.AgentBindingID != "" || body.TargetBindingID != "" {
 		return false
 	}
-	requirement, err := h.references.Open(body.AuthorizationReference, body.ProjectID, start.UserID)
-	if err != nil || requirement.Key.Provider != start.Provider || requirement.Key.TenantProjectID != body.ProjectID ||
+	requirement, err := h.references.Open(body.AuthorizationReference, body.ProjectID.Int64(), start.UserID)
+	if err != nil || requirement.Key.Provider != start.Provider || requirement.Key.TenantProjectID != body.ProjectID.Int64() ||
 		requirement.Key.SubjectUserID != start.UserID {
 		return false
 	}
@@ -225,11 +226,11 @@ func (h *Handler) resolveReference(body startBody, start *provideroauth.StartReq
 }
 
 type callbackView struct {
-	Status          string `json:"status"`
-	Provider        string `json:"provider"`
-	ProjectID       int64  `json:"project_id"`
-	AgentBindingID  string `json:"agent_binding_id"`
-	TargetBindingID string `json:"target_binding_id,omitempty"`
+	Status          string              `json:"status"`
+	Provider        string              `json:"provider"`
+	ProjectID       objectids.ProjectID `json:"project_id"`
+	AgentBindingID  string              `json:"agent_binding_id"`
+	TargetBindingID string              `json:"target_binding_id,omitempty"`
 	// ConversationUUID and ExecutionID name the run an Entra re-consent
 	// resumed (#1477).
 	ConversationUUID string `json:"conversation_uuid,omitempty"`
@@ -258,11 +259,11 @@ func (h *Handler) Callback(resolver auth.PermissionResolver, mode string) http.H
 			return
 		}
 		query := r.URL.Query()
-		authorize := func(ctx context.Context, tenantProjectID int64) (int64, error) {
+		authorize := func(ctx context.Context, tenantProject int64) (int64, error) {
 			if resolver == nil {
 				return 0, errNotPermitted
 			}
-			resolution, err := resolver.ResolvePermissions(ctx, user, mode, strconv.FormatInt(tenantProjectID, 10))
+			resolution, err := resolver.ResolvePermissions(ctx, user, mode, strconv.FormatInt(tenantProject, 10))
 			if errors.Is(err, auth.ErrPermissionDenied) {
 				return 0, errNotPermitted
 			}
@@ -331,7 +332,7 @@ func (h *Handler) Callback(resolver auth.PermissionResolver, mode string) http.H
 			return
 		}
 		writeJSON(w, http.StatusOK, callbackView{
-			Status: "connected", Provider: result.Provider, ProjectID: result.TenantProjectID,
+			Status: "connected", Provider: result.Provider, ProjectID: objectids.ProjectIDFromInt64(result.TenantProjectID),
 			AgentBindingID: result.AgentBindingID, TargetBindingID: result.TargetBindingID,
 		})
 	}

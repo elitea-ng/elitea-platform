@@ -2,6 +2,7 @@ package evaluation
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -186,12 +187,12 @@ type RunSnapshot struct {
 
 // Run is one stored run row.
 type Run struct {
-	ID                   string `json:"id"`
-	UUID                 string `json:"uuid,omitempty"`
-	DatasetID            string `json:"dataset_id"`
-	ApplicationID        *int   `json:"application_id"`
-	ApplicationVersionID *int   `json:"application_version_id"`
-	TriggerType          string `json:"trigger_type"`
+	ID                   string                          `json:"id"`
+	UUID                 string                          `json:"uuid,omitempty"`
+	DatasetID            string                          `json:"dataset_id"`
+	ApplicationID        *objectids.ApplicationID        `json:"application_id"`
+	ApplicationVersionID *objectids.ApplicationVersionID `json:"application_version_id"`
+	TriggerType          string                          `json:"trigger_type"`
 	// CreatedBy is the person who started the run. It is on the wire because
 	// the scorecard names them, and it is on the ROW because the run's model
 	// calls happen long after the HTTP request is over — the orchestrator has
@@ -252,11 +253,11 @@ type RunResult struct {
 // field arrives beside `dimension_ids` rather than replacing it — an ad-hoc run
 // over a chosen set is a thing the reference's own bootstrap flow does too.
 type RunStartInput struct {
-	DatasetID            string   `json:"dataset_id"`
-	ApplicationID        *int     `json:"application_id"`
-	ApplicationVersionID *int     `json:"application_version_id"`
-	DimensionIDs         []string `json:"dimension_ids"`
-	TriggerType          string   `json:"trigger_type"`
+	DatasetID            string                          `json:"dataset_id"`
+	ApplicationID        *objectids.ApplicationID        `json:"application_id"`
+	ApplicationVersionID *objectids.ApplicationVersionID `json:"application_version_id"`
+	DimensionIDs         []string                        `json:"dimension_ids"`
+	TriggerType          string                          `json:"trigger_type"`
 	// SuiteID, when set, starts the run with that suite's limits.
 	SuiteID *string `json:"suite_id"`
 	// ExecutionMode, when set, overrides the suite's execution mode for this
@@ -324,7 +325,7 @@ func (input RunStartInput) Validate() error {
 
 // RunListFilter narrows the run listing.
 type RunListFilter struct {
-	ApplicationID *int
+	ApplicationID *objectids.ApplicationID
 	DatasetID     *string
 	Limit         int
 	// BeforeID keeps only runs with a smaller id than this one (runs started

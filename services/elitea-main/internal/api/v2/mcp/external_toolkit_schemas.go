@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -27,7 +28,7 @@ func dynamicToolkitSchema(toolkitType string) bool {
 	return toolkitType == "openapi" || toolkitType == "mcp" || toolkitType == "mcp_config" || strings.HasPrefix(toolkitType, "mcp_")
 }
 
-func (p postgresToolSource) toolkitInstanceSchemas(ctx context.Context, schema string, actorID, toolkitID int64, toolkitType string) (map[string]map[string]any, map[string]bool, bool, error) {
+func (p postgresToolSource) toolkitInstanceSchemas(ctx context.Context, schema string, actorID int64, toolkitID objectids.ToolkitID, toolkitType string) (map[string]map[string]any, map[string]bool, bool, error) {
 	if p.handler == nil || p.handler.toolkitDiscovery == nil || !dynamicToolkitSchema(toolkitType) {
 		schemas, _, err := p.toolkitSchemas(toolkitType)
 		return schemas, nil, false, err
@@ -37,7 +38,7 @@ func (p postgresToolSource) toolkitInstanceSchemas(ctx context.Context, schema s
 	if !valid || tenantschema.QuoteIntOrInvalid(projectID) != schema || actorID <= 0 || toolkitID <= 0 {
 		return nil, nil, true, errExternalCatalogIdentity
 	}
-	result, err := p.handler.toolkitDiscovery.AvailableTools(ctx, discovery.Request{ProjectID: projectID, ActorUserID: actorID, ToolkitID: toolkitID})
+	result, err := p.handler.toolkitDiscovery.AvailableTools(ctx, discovery.Request{ProjectID: projectID, ActorUserID: actorID, ToolkitID: toolkitID.Int64()})
 	if err != nil {
 		return nil, nil, true, err
 	}

@@ -24,6 +24,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -195,7 +196,7 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 			Criteria: body.Criteria, ReevaluateEveryDays: body.ReevaluateEveryDays, UpdatedBy: callerID(r),
 		}
 	}
-	if !h.editAllowed(w, r, projectID, applicationID, datasetID, next) {
+	if !h.editAllowed(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), datasetID, next) {
 		return
 	}
 
@@ -206,7 +207,7 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if removed {
-			annotateSuite(r, projectID, applicationID, datasetID, "unmarked")
+			annotateSuite(r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), datasetID, "unmarked")
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"application_id": applicationID, "dataset_id": datasetID, "release_gate": false,
@@ -222,7 +223,7 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 	if stored.Regression {
 		kind = "marked regression"
 	}
-	annotateSuite(r, projectID, applicationID, datasetID, kind)
+	annotateSuite(r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), datasetID, kind)
 	writeJSON(w, http.StatusOK, suiteResponse(stored))
 }
 
@@ -230,11 +231,11 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 // Loosens) of an agent whose tier needs an approved change request, unless
 // the caller holds the governance role: 403 governance_role_required.
 // Adding a suite or tightening one stays open to the author.
-func (h *Handler) editAllowed(w http.ResponseWriter, r *http.Request, projectID, applicationID, datasetID int64, next *releasegate.SuiteConfig) bool {
+func (h *Handler) editAllowed(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64, next *releasegate.SuiteConfig) bool {
 	if h.governor == nil {
 		return true
 	}
-	suites, err := h.gates.ListSuites(r.Context(), projectID, applicationID)
+	suites, err := h.gates.ListSuites(r.Context(), projectID.Int64(), applicationID.Int64())
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return false
@@ -248,7 +249,7 @@ func (h *Handler) editAllowed(w http.ResponseWriter, r *http.Request, projectID,
 	if !releasegate.Loosens(current, next) {
 		return true
 	}
-	err = h.governor.CheckDirectPublish(r.Context(), projectID, applicationID)
+	err = h.governor.CheckDirectPublish(r.Context(), projectID.Int64(), applicationID.Int64())
 	if err == nil {
 		return true
 	}
@@ -284,11 +285,11 @@ const AuditActionSuiteUpdated = "agent.gate_suite.updated"
 
 // annotateSuite names the suite edit in the request's audit event (the
 // /release_gate_suites/ audited surface).
-func annotateSuite(r *http.Request, projectID, applicationID, datasetID int64, change string) {
-	project, dataset := projectID, datasetID
+func annotateSuite(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64, change string) {
+	project, dataset := projectID.Int64(), datasetID
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action: AuditActionSuiteUpdated, EntityType: "release_gate_suite", EntityID: &dataset,
-		EntityName: "application:" + strconv.FormatInt(applicationID, 10) + " dataset:" +
+		EntityName: "application:" + applicationID.String() + " dataset:" +
 			strconv.FormatInt(datasetID, 10) + " " + change,
 		ProjectID: &project,
 	})

@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 )
 
@@ -25,12 +26,12 @@ type fakeHeaderSecrets struct {
 	asked   []int64
 }
 
-func (f *fakeHeaderSecrets) ReadMCPHeaderSecret(_ context.Context, projectID int64, name string) (string, bool, error) {
-	f.asked = append(f.asked, projectID)
+func (f *fakeHeaderSecrets) ReadMCPHeaderSecret(_ context.Context, projectID objectids.ProjectID, name string) (string, bool, error) {
+	f.asked = append(f.asked, projectID.Int64())
 	if f.err != nil {
 		return "", false, f.err
 	}
-	if projectID != f.project {
+	if projectID.Int64() != f.project {
 		return "", false, nil
 	}
 	value, found := f.secrets[name]

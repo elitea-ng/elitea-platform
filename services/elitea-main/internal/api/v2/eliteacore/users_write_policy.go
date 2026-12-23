@@ -32,6 +32,7 @@ package eliteacore
 // marks its audit record central_override (ADR-0059 R0.6a).
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strings"
@@ -41,7 +42,7 @@ import (
 
 // membershipChange is one write's effect on project roles.
 type membershipChange struct {
-	projectID int
+	projectID objectids.ProjectID
 	// asMember is true for the `{mode}` routes (default-mode gate).
 	asMember bool
 	// assigned are the project role ids the write gives.
@@ -123,7 +124,7 @@ func (h *Handler) membershipRefusal(
 	roleIDs := append([]int{}, change.assigned...)
 	if change.asMember {
 		if len(change.targets) > 0 {
-			current, err := adminaccess.MembersProjectRoleIDs(ctx, q, change.projectID, change.targets)
+			current, err := adminaccess.MembersProjectRoleIDs(ctx, q, int(change.projectID.Int64()), change.targets)
 			if err != nil {
 				return unreadable
 			}
@@ -139,11 +140,11 @@ func (h *Handler) membershipRefusal(
 		}
 	}
 
-	required, err := adminaccess.ProjectRolesPermissions(ctx, q, change.projectID, roleIDs)
+	required, err := adminaccess.ProjectRolesPermissions(ctx, q, int(change.projectID.Int64()), roleIDs)
 	if err != nil {
 		return unreadable
 	}
-	held, err := caller.ProjectSet(ctx, change.projectID)
+	held, err := caller.ProjectSet(ctx, int(change.projectID.Int64()))
 	if err != nil {
 		return adminaccess.Unresolved("your own permissions could not be read, so the role change was refused")
 	}

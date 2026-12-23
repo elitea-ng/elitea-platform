@@ -19,6 +19,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -146,14 +147,14 @@ func mimeFromExtension(key string) string {
 // which is legacy's order — its decorator runs ahead of the handler
 // (utils/utils.py:177-238) — and it keeps a refused caller from learning
 // whether a bucket they may not touch exists.
-func (h *Handler) requireBucket(w http.ResponseWriter, r *http.Request, projectID int64, bucket, need string) (repos.BucketRow, bool) {
+func (h *Handler) requireBucket(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, bucket, need string) (repos.BucketRow, bool) {
 	return h.requireBucketChecked(w, r, projectID, bucket, need, scopePathKey)
 }
 
 // requireBucketChecked is requireBucket judging the system-bucket rule on
 // what `scope` says the route addresses; scopeCallerKeys leaves it to the
 // caller (an upload's part, a batch's body keys).
-func (h *Handler) requireBucketChecked(w http.ResponseWriter, r *http.Request, projectID int64, bucket, need string, scope bucketScope) (repos.BucketRow, bool) {
+func (h *Handler) requireBucketChecked(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, bucket, need string, scope bucketScope) (repos.BucketRow, bool) {
 	// The hidden workspace bucket (ADR-0034 decision 3) is absent here, and
 	// the refusal comes BEFORE the access list and the system-bucket rule,
 	// so no answer differs from the one a missing bucket gets.
@@ -170,7 +171,7 @@ func (h *Handler) requireBucketChecked(w http.ResponseWriter, r *http.Request, p
 		writeError(w, http.StatusForbidden, "Forbidden", denyMessage(need))
 		return repos.BucketRow{}, false
 	}
-	row, err := h.repo.GetBucket(r.Context(), projectID, bucket)
+	row, err := h.repo.GetBucket(r.Context(), projectID.Int64(), bucket)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "NotFound", "bucket not found")
@@ -197,7 +198,7 @@ func (h *Handler) requireBucketChecked(w http.ResponseWriter, r *http.Request, p
 
 // requireBucketNoBody is requireBucket for HEAD responses, which must not
 // carry a body.
-func (h *Handler) requireBucketNoBody(w http.ResponseWriter, r *http.Request, projectID int64, bucket, need string) (repos.BucketRow, bool) {
+func (h *Handler) requireBucketNoBody(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, bucket, need string) (repos.BucketRow, bool) {
 	hidden, allowed, err := h.gateBucket(r.Context(), projectID, bucket, need)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -211,7 +212,7 @@ func (h *Handler) requireBucketNoBody(w http.ResponseWriter, r *http.Request, pr
 		w.WriteHeader(http.StatusForbidden)
 		return repos.BucketRow{}, false
 	}
-	row, err := h.repo.GetBucket(r.Context(), projectID, bucket)
+	row, err := h.repo.GetBucket(r.Context(), projectID.Int64(), bucket)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			w.WriteHeader(http.StatusNotFound)
@@ -407,8 +408,8 @@ func (h *Handler) ListObjects(w http.ResponseWriter, r *http.Request) {
 // (UploadObject) and the S3-shaped raw-body one (UploadObjectS3, s3.go) — so
 // the S3 verb cannot become a way to write past a limit the native route
 // enforces.
-func (h *Handler) resolveObjectSizeLimit(ctx context.Context, projectID int64) (repos.ProjectStoragePolicy, int64, error) {
-	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)
+func (h *Handler) resolveObjectSizeLimit(ctx context.Context, projectID objectids.ProjectID) (repos.ProjectStoragePolicy, int64, error) {
+	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID.Int64())
 	if err != nil {
 		return repos.ProjectStoragePolicy{}, 0, err
 	}
@@ -426,7 +427,7 @@ func (h *Handler) resolveObjectSizeLimit(ctx context.Context, projectID int64) (
 // carried on the wire differs between them (a multipart "file" part with a
 // Content-Disposition filename versus a raw body with the key in the path).
 type storeObjectInput struct {
-	projectID   int64
+	projectID   objectids.ProjectID
 	bucketRow   repos.BucketRow
 	ref         storage.ObjectRef
 	body        io.Reader
@@ -463,7 +464,7 @@ func (h *Handler) storeObject(ctx context.Context, in storeObjectInput) (storage
 	var capR *quotaCapReader
 	existed := false
 	if in.policy.MaxTotalBytes != nil {
-		total, err := h.repo.SumProjectBytes(ctx, in.projectID)
+		total, err := h.repo.SumProjectBytes(ctx, in.projectID.Int64())
 		if err != nil {
 			h.logInternal(ctx, "sum project bytes", err)
 			return storage.ObjectInfo{}, repos.ObjectRow{}, "Internal", "sum project bytes"
@@ -523,7 +524,7 @@ func (h *Handler) storeObject(ctx context.Context, in storeObjectInput) (storage
 	// the version the caller still believes is there. Rollback failures are
 	// logged, not swallowed.
 	if in.policy.MaxTotalBytes != nil {
-		total, err := h.repo.SumProjectBytes(ctx, in.projectID)
+		total, err := h.repo.SumProjectBytes(ctx, in.projectID.Int64())
 		if err != nil {
 			h.logInternal(ctx, "sum project bytes", err)
 			return storage.ObjectInfo{}, repos.ObjectRow{}, "Internal", "sum project bytes"

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -262,12 +263,9 @@ type currentChatReaderStub struct {
 	calls     int
 }
 
-func (reader *currentChatReaderStub) GetCurrentChatConfig(
-	_ context.Context,
-	projectID int64,
-) (CurrentChatConfig, error) {
+func (reader *currentChatReaderStub) GetCurrentChatConfig(_ context.Context, projectID objectids.ProjectID) (CurrentChatConfig, error) {
 	reader.calls++
-	reader.projectID = projectID
+	reader.projectID = projectID.Int64()
 	return reader.result, reader.err
 }
 
@@ -278,12 +276,9 @@ type currentProjectContextReaderStub struct {
 	calls     int
 }
 
-func (reader *currentProjectContextReaderStub) GetCurrentProjectContext(
-	_ context.Context,
-	projectID int64,
-) (CurrentProjectContext, error) {
+func (reader *currentProjectContextReaderStub) GetCurrentProjectContext(_ context.Context, projectID objectids.ProjectID) (CurrentProjectContext, error) {
 	reader.calls++
-	reader.projectID = projectID
+	reader.projectID = projectID.Int64()
 	return reader.result, reader.err
 }
 

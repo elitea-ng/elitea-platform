@@ -26,6 +26,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -171,9 +172,9 @@ type TrendPoint struct {
 
 // Agent is one watched agent in the list.
 type Agent struct {
-	ApplicationID int64  `json:"application_id"`
-	Name          string `json:"name"`
-	Mode          string `json:"mode"`
+	ApplicationID objectids.ApplicationID `json:"application_id"`
+	Name          string                  `json:"name"`
+	Mode          string                  `json:"mode"`
 	// Status is passed, warning, failed or not_evaluated.
 	Status string `json:"status"`
 	// Reason is a code of the closed list for not_evaluated, or the reason a
@@ -355,7 +356,7 @@ func consentView(c agentmonitoring.Consent) Consent {
 
 func agentView(row agentmonitoring.Row) Agent {
 	out := Agent{
-		ApplicationID: row.ApplicationID, Name: row.Name, Mode: row.Mode, Status: row.Status,
+		ApplicationID: objectids.ApplicationIDFromInt64(row.ApplicationID), Name: row.Name, Mode: row.Mode, Status: row.Status,
 		Reason: row.Reason, Fallback: row.Fallback, Score: row.Score, UpdatedAt: row.UpdatedAt,
 		Trend: make([]TrendPoint, 0, len(row.Trend)),
 	}

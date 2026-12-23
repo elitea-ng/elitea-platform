@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilltrust"
@@ -76,22 +77,22 @@ func (r *ConversationSkillsRepo) scanPins(ctx context.Context, projectID int64, 
 		}
 		pin.PinnedAt = pinnedAt.UTC()
 		if skillID != nil {
-			id := int64(*skillID)
+			id := objectids.SkillIDFromInt64(int64(*skillID))
 			pin.Kind, pin.SkillID = conversationskills.KindProject, &id
 			pin.Trust = conversationskills.Trust{State: "trusted"}
 			// Readable by THIS caller? The turn skips a pin they cannot read.
-			_, readErr := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, projectID, []int64{id})
+			_, readErr := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, projectID, []int64{id.Int64()})
 			pin.Available = readErr == nil
 			if publisher, foreign := skilltrust.Foreign(parent, projectID); foreign {
 				if publisher > 0 {
-					pin.Trust.PublisherProjectID = &publisher
+					pin.Trust.PublisherProjectID = typedRef[objectids.ProjectID](publisher)
 				}
 				if !skilltrust.Trusted(instructions, trusted) && !skilltrust.PublisherTrusted(publisher, publishers) {
 					pin.Trust.State = "untrusted"
 				}
 			}
 		} else {
-			pin.Kind, pin.ListingID, pin.ListingVersionID = conversationskills.KindListing, listingID, listingVer
+			pin.Kind, pin.ListingID, pin.ListingVersionID = conversationskills.KindListing, listingID, typedPtr[objectids.ApplicationVersionID](listingVer)
 			// A listing is always untrusted: trusting needs a project skill.
 			pin.Trust = conversationskills.Trust{State: "untrusted"}
 		}

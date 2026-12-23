@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 
@@ -187,7 +188,7 @@ WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY id LIMIT 1`, s
 	if err := marketplace.DetachTools(ctx, tx, schema, baseVersion, prevNode, marketplace.BindingMap(held.Bindings)); err != nil {
 		return err
 	}
-	if err := removeNested(ctx, tx, schema, baseVersion, prevNode); err != nil {
+	if err := removeNested(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(baseVersion), prevNode); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
@@ -206,7 +207,7 @@ UPDATE %s.applications SET description = $2, updated_at = now() AT TIME ZONE 'UT
 		apply.ApplicationID, entitylimits.Truncate(node.Description, entitylimits.MaxDescriptionLength)); err != nil {
 		return fmt.Errorf("marketplace apply: write the description: %w", err)
 	}
-	if err := writeTags(ctx, tx, schema, baseVersion, node.Tags); err != nil {
+	if err := writeTags(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(baseVersion), node.Tags); err != nil {
 		return err
 	}
 	owner, err := tenantOwnerID(strconv.FormatInt(apply.ProjectID, 10))
@@ -217,7 +218,7 @@ UPDATE %s.applications SET description = $2, updated_at = now() AT TIME ZONE 'UT
 	if author <= 0 {
 		author = 1
 	}
-	if err := installNested(ctx, tx, schema, owner.Int64(), author, baseVersion, node); err != nil {
+	if err := installNested(ctx, tx, schema, owner.Int64(), author, objectids.ApplicationVersionIDFromInt64(baseVersion), node); err != nil {
 		return fmt.Errorf("marketplace apply: write the nested agents: %w", err)
 	}
 	if err := marketplace.AttachTools(ctx, tx, schema, apply.ApplicationID, baseVersion, node, marketplace.BindingMap(payload.Bindings)); err != nil {
@@ -284,7 +285,7 @@ func revalidateBindings(ctx context.Context, q relationQuerier, schema string, r
 }
 
 // writeTags replaces the tags of a version.
-func writeTags(ctx context.Context, q relationQuerier, schema string, versionID int64, tags []string) error {
+func writeTags(ctx context.Context, q relationQuerier, schema string, versionID objectids.ApplicationVersionID, tags []string) error {
 	if _, err := q.Exec(ctx, fmt.Sprintf(
 		`DELETE FROM %s.application_version_tag_association WHERE version_id = $1`, schema), versionID); err != nil {
 		return fmt.Errorf("marketplace apply: clear the tags: %w", err)
@@ -309,7 +310,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 // reference from the parent version, then the embedded application and its
 // versions, deepest first. An agent that is not found is skipped, since the
 // goal is that none is left.
-func removeNested(ctx context.Context, q relationQuerier, schema string, parentVersionID int64, node marketplace.DefinitionNode) error {
+func removeNested(ctx context.Context, q relationQuerier, schema string, parentVersionID objectids.ApplicationVersionID, node marketplace.DefinitionNode) error {
 	for _, nested := range node.NestedAgents {
 		var appText, versionText string
 		err := q.QueryRow(ctx, fmt.Sprintf(`
@@ -326,11 +327,11 @@ ORDER BY m.id DESC LIMIT 1`, schema), parentVersionID, nested.ToolName).Scan(&ap
 		childVersion, versionErr := strconv.ParseInt(versionText, 10, 64)
 		childApp, appErr := strconv.ParseInt(appText, 10, 64)
 		if versionErr == nil {
-			if err := removeNested(ctx, q, schema, childVersion, nested.Node); err != nil {
+			if err := removeNested(ctx, q, schema, objectids.ApplicationVersionIDFromInt64(childVersion), nested.Node); err != nil {
 				return err
 			}
 		}
-		if _, err := deleteApplicationToolReferences(ctx, q, schema, strconv.FormatInt(parentVersionID, 10), appText, versionText); err != nil {
+		if _, err := deleteApplicationToolReferences(ctx, q, schema, strconv.FormatInt(parentVersionID.Int64(), 10), appText, versionText); err != nil {
 			return fmt.Errorf("marketplace apply: detach the nested agent %q: %w", nested.ToolName, err)
 		}
 		if appErr != nil {

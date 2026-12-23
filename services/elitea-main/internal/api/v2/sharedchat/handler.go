@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -316,7 +317,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 	link, err := h.store.Create(r.Context(), CreateInput{
 		ProjectID:       projectID,
-		ConversationID:  conversationID,
+		ConversationID:  objectids.ConversationIDFromInt64(conversationID),
 		Scope:           scope,
 		MessageGroupIDs: groupIDs,
 		TokenHash:       tokenHash,
@@ -481,7 +482,7 @@ func (h *Handler) View(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Internal("failed to load shared conversation"))
 		return
 	}
-	name, messages, err := h.transcript.SharedTranscript(r.Context(), link.ProjectID, link.ConversationID, link.MessageGroupIDs)
+	name, messages, err := h.transcript.SharedTranscript(r.Context(), link.ProjectID, link.ConversationID.Int64(), link.MessageGroupIDs)
 	if err != nil {
 		apierr.Write(w, apierr.Internal("failed to load shared conversation"))
 		return

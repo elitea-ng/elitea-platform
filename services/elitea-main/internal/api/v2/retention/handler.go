@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strconv"
@@ -92,21 +93,21 @@ var enforcedBy = map[retention.DataClass]string{
 }
 
 type policyView struct {
-	DataClass            string `json:"data_class"`
-	ProjectID            *int64 `json:"project_id"`
-	MinAgeDays           int    `json:"min_age_days"`
-	MaxAgeDays           *int   `json:"max_age_days"`
-	AllowProjectOverride bool   `json:"allow_project_override"`
-	OverridesSupported   bool   `json:"overrides_supported"`
-	FloorDays            int    `json:"floor_days"`
-	EnforcedBy           string `json:"enforced_by"`
-	UpdatedBy            *int64 `json:"updated_by"`
-	UpdatedAt            string `json:"updated_at"`
+	DataClass            string               `json:"data_class"`
+	ProjectID            *objectids.ProjectID `json:"project_id"`
+	MinAgeDays           int                  `json:"min_age_days"`
+	MaxAgeDays           *int                 `json:"max_age_days"`
+	AllowProjectOverride bool                 `json:"allow_project_override"`
+	OverridesSupported   bool                 `json:"overrides_supported"`
+	FloorDays            int                  `json:"floor_days"`
+	EnforcedBy           string               `json:"enforced_by"`
+	UpdatedBy            *int64               `json:"updated_by"`
+	UpdatedAt            string               `json:"updated_at"`
 }
 
 func viewPolicy(p retention.Policy) policyView {
 	return policyView{
-		DataClass: string(p.Class), ProjectID: p.ProjectID, MinAgeDays: p.MinAgeDays, MaxAgeDays: p.MaxAgeDays,
+		DataClass: string(p.Class), ProjectID: typedPtr[objectids.ProjectID](p.ProjectID), MinAgeDays: p.MinAgeDays, MaxAgeDays: p.MaxAgeDays,
 		AllowProjectOverride: p.AllowProjectOverride, OverridesSupported: retention.Overridable(p.Class),
 		FloorDays: retention.FloorDays(p.Class), EnforcedBy: enforcedBy[p.Class],
 		UpdatedBy: p.UpdatedBy, UpdatedAt: p.UpdatedAt.UTC().Format(time.RFC3339),
@@ -114,23 +115,23 @@ func viewPolicy(p retention.Policy) policyView {
 }
 
 type holdView struct {
-	ID            int64   `json:"id"`
-	Scope         string  `json:"scope"`
-	ProjectID     *int64  `json:"project_id"`
-	AgentID       *int64  `json:"agent_id"`
-	UserID        *int64  `json:"user_id"`
-	Reason        string  `json:"reason"`
-	Active        bool    `json:"active"`
-	CreatedBy     int64   `json:"created_by"`
-	CreatedAt     string  `json:"created_at"`
-	ReleasedBy    *int64  `json:"released_by"`
-	ReleasedAt    *string `json:"released_at"`
-	ReleaseReason *string `json:"release_reason"`
+	ID            int64                    `json:"id"`
+	Scope         string                   `json:"scope"`
+	ProjectID     *objectids.ProjectID     `json:"project_id"`
+	AgentID       *objectids.ApplicationID `json:"agent_id"`
+	UserID        *int64                   `json:"user_id"`
+	Reason        string                   `json:"reason"`
+	Active        bool                     `json:"active"`
+	CreatedBy     int64                    `json:"created_by"`
+	CreatedAt     string                   `json:"created_at"`
+	ReleasedBy    *int64                   `json:"released_by"`
+	ReleasedAt    *string                  `json:"released_at"`
+	ReleaseReason *string                  `json:"release_reason"`
 }
 
 func viewHold(h retention.Hold) holdView {
 	v := holdView{
-		ID: h.ID, Scope: string(h.Scope), ProjectID: h.ProjectID, AgentID: h.AgentID, UserID: h.UserID,
+		ID: h.ID, Scope: string(h.Scope), ProjectID: typedPtr[objectids.ProjectID](h.ProjectID), AgentID: typedPtr[objectids.ApplicationID](h.AgentID), UserID: h.UserID,
 		Reason: h.Reason, Active: h.Active(), CreatedBy: h.CreatedBy, CreatedAt: h.CreatedAt.UTC().Format(time.RFC3339),
 		ReleasedBy: h.ReleasedBy, ReleaseReason: h.ReleaseReason,
 	}
@@ -407,11 +408,11 @@ func (h *Handler) ListHolds(w http.ResponseWriter, r *http.Request) {
 }
 
 type holdCreate struct {
-	Scope     string `json:"scope"`
-	ProjectID *int64 `json:"project_id"`
-	AgentID   *int64 `json:"agent_id"`
-	UserID    *int64 `json:"user_id"`
-	Reason    string `json:"reason"`
+	Scope     string                   `json:"scope"`
+	ProjectID *objectids.ProjectID     `json:"project_id"`
+	AgentID   *objectids.ApplicationID `json:"agent_id"`
+	UserID    *int64                   `json:"user_id"`
+	Reason    string                   `json:"reason"`
 }
 
 // CreateHold places a legal hold.
@@ -428,7 +429,7 @@ func (h *Handler) CreateHold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hold := retention.Hold{
-		Scope: retention.HoldScope(body.Scope), ProjectID: body.ProjectID, AgentID: body.AgentID, UserID: body.UserID,
+		Scope: retention.HoldScope(body.Scope), ProjectID: rawPtr(body.ProjectID), AgentID: rawPtr(body.AgentID), UserID: body.UserID,
 		Reason: strings.TrimSpace(body.Reason), CreatedBy: userID,
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
@@ -552,4 +553,22 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// typedPtr turns an optional stored number into an optional typed id.
+func typedPtr[T ~int64](n *int64) *T {
+	if n == nil {
+		return nil
+	}
+	id := T(*n)
+	return &id
+}
+
+// rawPtr turns an optional typed id into an optional stored number.
+func rawPtr[T ~int64](id *T) *int64 {
+	if id == nil {
+		return nil
+	}
+	n := int64(*id)
+	return &n
 }

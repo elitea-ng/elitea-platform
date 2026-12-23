@@ -13,6 +13,7 @@ package agentidentity
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"time"
@@ -73,28 +74,28 @@ func NewExternal(service ExternalService, drift ...DriftReader) (*ExternalHandle
 }
 
 type externalView struct {
-	ID                string  `json:"id"`
-	TenantProjectID   int64   `json:"tenant_project_id"`
-	ApplicationID     int64   `json:"application_id"`
-	Mode              string  `json:"mode"`
-	Provider          string  `json:"provider"`
-	ProviderTenant    string  `json:"provider_tenant"`
-	Kind              *string `json:"kind"`
-	ExternalID        *string `json:"external_id"`
-	Generation        int64   `json:"generation"`
-	ProviderConfigKey string  `json:"provider_config_key"`
-	AgentUserRef      *string `json:"agent_user_ref"`
-	OwnerRef          string  `json:"owner_ref"`
-	State             string  `json:"state"`
-	RevocationEpoch   int64   `json:"revocation_epoch"`
-	CreatedBy         string  `json:"created_by"`
-	CreatedAt         string  `json:"created_at"`
-	UpdatedAt         string  `json:"updated_at"`
+	ID                string                  `json:"id"`
+	TenantProjectID   objectids.ProjectID     `json:"tenant_project_id"`
+	ApplicationID     objectids.ApplicationID `json:"application_id"`
+	Mode              string                  `json:"mode"`
+	Provider          string                  `json:"provider"`
+	ProviderTenant    string                  `json:"provider_tenant"`
+	Kind              *string                 `json:"kind"`
+	ExternalID        *string                 `json:"external_id"`
+	Generation        int64                   `json:"generation"`
+	ProviderConfigKey string                  `json:"provider_config_key"`
+	AgentUserRef      *string                 `json:"agent_user_ref"`
+	OwnerRef          string                  `json:"owner_ref"`
+	State             string                  `json:"state"`
+	RevocationEpoch   int64                   `json:"revocation_epoch"`
+	CreatedBy         string                  `json:"created_by"`
+	CreatedAt         string                  `json:"created_at"`
+	UpdatedAt         string                  `json:"updated_at"`
 }
 
 func viewExternal(e domain.ExternalAgentIdentity) externalView {
 	return externalView{
-		ID: e.ID, TenantProjectID: e.TenantProjectID, ApplicationID: e.ApplicationID, Mode: string(e.Mode),
+		ID: e.ID, TenantProjectID: objectids.ProjectIDFromInt64(e.TenantProjectID), ApplicationID: objectids.ApplicationIDFromInt64(e.ApplicationID), Mode: string(e.Mode),
 		Provider: e.Ref.Provider, ProviderTenant: e.Ref.ProviderTenant, Kind: optional(e.Ref.Kind),
 		ExternalID: optional(e.Ref.ID), Generation: e.Ref.Generation, ProviderConfigKey: e.ProviderConfigKey,
 		AgentUserRef: optional(e.AgentUserRef), OwnerRef: e.OwnerRef, State: string(e.State),
@@ -142,7 +143,7 @@ func (h *ExternalHandler) ListExternalIdentities(w http.ResponseWriter, r *http.
 		return
 	}
 	rows, err := h.service.List(r.Context(), domain.ExternalListFilter{
-		TenantProjectID: window.tenantProjectID, ApplicationID: application, State: state,
+		TenantProjectID: window.tenantProjectID.Int64(), ApplicationID: application, State: state,
 		Limit: window.limit, Offset: window.offset,
 	})
 	if err != nil {
@@ -157,13 +158,13 @@ func (h *ExternalHandler) ListExternalIdentities(w http.ResponseWriter, r *http.
 }
 
 type externalCreate struct {
-	TenantProjectID   int64  `json:"tenant_project_id"`
-	ApplicationID     int64  `json:"application_id"`
-	Mode              string `json:"mode"`
-	Provider          string `json:"provider"`
-	ProviderTenant    string `json:"provider_tenant"`
-	ProviderConfigKey string `json:"provider_config_key"`
-	OwnerRef          string `json:"owner_ref"`
+	TenantProjectID   objectids.ProjectID     `json:"tenant_project_id"`
+	ApplicationID     objectids.ApplicationID `json:"application_id"`
+	Mode              string                  `json:"mode"`
+	Provider          string                  `json:"provider"`
+	ProviderTenant    string                  `json:"provider_tenant"`
+	ProviderConfigKey string                  `json:"provider_config_key"`
+	OwnerRef          string                  `json:"owner_ref"`
 }
 
 // CreateExternalIdentity serves POST /admin/external_agent_identities.
@@ -177,7 +178,7 @@ func (h *ExternalHandler) CreateExternalIdentity(w http.ResponseWriter, r *http.
 		return
 	}
 	created, err := h.service.Create(r.Context(), domain.ExternalIdentityRequest{
-		TenantProjectID: body.TenantProjectID, ApplicationID: body.ApplicationID, Mode: domain.IdentityMode(body.Mode),
+		TenantProjectID: body.TenantProjectID.Int64(), ApplicationID: body.ApplicationID.Int64(), Mode: domain.IdentityMode(body.Mode),
 		Provider: body.Provider, ProviderTenant: body.ProviderTenant, ProviderConfigKey: body.ProviderConfigKey,
 		OwnerRef: body.OwnerRef,
 	}, who)
@@ -229,17 +230,17 @@ func (h *ExternalHandler) RetireExternalIdentity(w http.ResponseWriter, r *http.
 }
 
 type driftFindingView struct {
-	ID                      string  `json:"id"`
-	Kind                    string  `json:"kind"`
-	Provider                string  `json:"provider"`
-	ProviderTenant          string  `json:"provider_tenant"`
-	ExternalID              string  `json:"external_id"`
-	ExternalAgentIdentityID *string `json:"external_agent_identity_id"`
-	TenantProjectID         *int64  `json:"tenant_project_id"`
-	ApplicationID           *int64  `json:"application_id"`
-	RevocationEpoch         int64   `json:"revocation_epoch"`
-	DetectedAt              string  `json:"detected_at"`
-	LastSeenAt              string  `json:"last_seen_at"`
+	ID                      string                   `json:"id"`
+	Kind                    string                   `json:"kind"`
+	Provider                string                   `json:"provider"`
+	ProviderTenant          string                   `json:"provider_tenant"`
+	ExternalID              string                   `json:"external_id"`
+	ExternalAgentIdentityID *string                  `json:"external_agent_identity_id"`
+	TenantProjectID         *objectids.ProjectID     `json:"tenant_project_id"`
+	ApplicationID           *objectids.ApplicationID `json:"application_id"`
+	RevocationEpoch         int64                    `json:"revocation_epoch"`
+	DetectedAt              string                   `json:"detected_at"`
+	LastSeenAt              string                   `json:"last_seen_at"`
 }
 
 type providerHealthView struct {
@@ -258,11 +259,12 @@ func optionalTime(t time.Time) *string {
 	return &formatted
 }
 
-func optionalID(v int64) *int64 {
+func optionalID[T ~int64](v int64) *T {
 	if v == 0 {
 		return nil
 	}
-	return &v
+	id := T(v)
+	return &id
 }
 
 // ListDriftFindings serves GET /admin/external_agent_identities/drift: the
@@ -287,7 +289,7 @@ func (h *ExternalHandler) ListDriftFindings(w http.ResponseWriter, r *http.Reque
 			findings = append(findings, driftFindingView{
 				ID: f.ID, Kind: string(f.Kind), Provider: f.Provider, ProviderTenant: f.ProviderTenant,
 				ExternalID: f.ExternalID, ExternalAgentIdentityID: optional(f.ExternalAgentIdentityID),
-				TenantProjectID: optionalID(f.TenantProjectID), ApplicationID: optionalID(f.ApplicationID),
+				TenantProjectID: optionalID[objectids.ProjectID](f.TenantProjectID), ApplicationID: optionalID[objectids.ApplicationID](f.ApplicationID),
 				RevocationEpoch: f.RevocationEpoch,
 				DetectedAt:      f.DetectedAt.UTC().Format(time.RFC3339Nano), LastSeenAt: f.LastSeenAt.UTC().Format(time.RFC3339Nano),
 			})

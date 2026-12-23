@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -90,10 +91,11 @@ func NewHandler(store Store, holds PermissionCheck) *Handler {
 
 // caller is who asks, and what they may do with this agent's memory.
 type caller struct {
-	projectID, applicationID int64
-	userID                   int64
-	owner                    bool
-	update, del, approve     bool
+	projectID            objectids.ProjectID
+	applicationID        objectids.ApplicationID
+	userID               int64
+	owner                bool
+	update, del, approve bool
 }
 
 func (c caller) viewer() repos.AgentMemoryViewer {
@@ -119,7 +121,7 @@ func (h *Handler) caller(w http.ResponseWriter, r *http.Request) (caller, bool) 
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
 		return caller{}, false
 	}
-	c := caller{projectID: projectID, applicationID: applicationID, userID: userID}
+	c := caller{projectID: objectids.ProjectIDFromInt64(projectID), applicationID: objectids.ApplicationIDFromInt64(applicationID), userID: userID}
 	var err error
 	if c.owner, err = h.store.IsAgentOwner(r.Context(), projectID, applicationID, userID); err != nil {
 		return caller{}, unavailable(w, r, err)
@@ -181,12 +183,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	entries, total, err := h.store.ListMemory(r.Context(), c.projectID, c.applicationID, c.viewer(), filter)
+	entries, total, err := h.store.ListMemory(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), c.viewer(), filter)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	optedOut, err := h.store.SubjectOptedOut(r.Context(), c.projectID, c.applicationID, c.userID)
+	optedOut, err := h.store.SubjectOptedOut(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), c.userID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -213,7 +215,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	entry, err := h.store.GetMemory(r.Context(), c.projectID, c.applicationID, entryID, c.viewer())
+	entry, err := h.store.GetMemory(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), entryID, c.viewer())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -244,7 +246,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("nothing to change"))
 		return
 	}
-	entry, err := h.store.UpdateMemory(r.Context(), c.projectID, c.applicationID, entryID, c.viewer(), c.owner || c.approve,
+	entry, err := h.store.UpdateMemory(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), entryID, c.viewer(), c.owner || c.approve,
 		repos.AgentMemoryUpdate{Content: body.Content, Kind: body.Kind, Pinned: body.Pinned, Status: body.Status})
 	if err != nil {
 		writeError(w, r, err)
@@ -264,7 +266,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	viewer := repos.AgentMemoryViewer{UserID: c.userID, Manager: c.owner || c.del}
-	if err := h.store.DeleteMemory(r.Context(), c.projectID, c.applicationID, entryID, viewer); err != nil {
+	if err := h.store.DeleteMemory(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), entryID, viewer); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -281,7 +283,7 @@ func (h *Handler) Clear(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, repos.ErrAgentMemoryForbidden)
 		return
 	}
-	cleared, err := h.store.ClearMemory(r.Context(), c.projectID, c.applicationID, c.userID)
+	cleared, err := h.store.ClearMemory(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), c.userID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -305,7 +307,7 @@ func (h *Handler) SetOptOut(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("opted_out is required"))
 		return
 	}
-	if err := h.store.SetSubjectOptOut(r.Context(), c.projectID, c.applicationID, c.userID, *body.OptedOut); err != nil {
+	if err := h.store.SetSubjectOptOut(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), c.userID, *body.OptedOut); err != nil {
 		writeError(w, r, err)
 		return
 	}

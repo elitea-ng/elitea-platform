@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -97,8 +98,8 @@ type resolvedVersionHandler struct {
 // only a handler reached without that gate asks the resolver itself. An
 // unreadable answer is "no": the context is withheld rather than served on a
 // guess.
-func (h *resolvedVersionHandler) mayViewProjectContext(request *http.Request, user auth.User, projectID int64) bool {
-	project := strconv.FormatInt(projectID, 10)
+func (h *resolvedVersionHandler) mayViewProjectContext(request *http.Request, user auth.User, projectID objectids.ProjectID) bool {
+	project := strconv.FormatInt(projectID.Int64(), 10)
 	permissions, resolved := apimw.ResolvedProjectPermissions(request.Context(), mode, project)
 	if !resolved {
 		if h.permissions == nil {
@@ -167,7 +168,7 @@ func (h *resolvedVersionHandler) serve(writer http.ResponseWriter, request *http
 	if resolved.WithheldSecrets == nil {
 		resolved.WithheldSecrets = []string{}
 	}
-	if !h.mayViewProjectContext(request, user, projectID) {
+	if !h.mayViewProjectContext(request, user, objectids.ProjectIDFromInt64(projectID)) {
 		resolved, err = resolved.WithoutProjectContext()
 		if err != nil {
 			desktopwire.WriteError(writer, http.StatusInternalServerError, "resolved_version_failed", "The version could not be encoded.")

@@ -40,6 +40,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -81,12 +82,12 @@ var errAgentProjectNotSupportProject = errors.New(
 func (h *Handler) ensureTurnParticipants(
 	ctx context.Context,
 	settings platformconfig.SupportAssistant,
-	conversationID, userID int64,
+	conversationID objectids.ConversationID, userID int64,
 ) (int64, error) {
 	projectKey := strconv.FormatInt(settings.ProjectID, 10)
-	conversationKey := strconv.FormatInt(conversationID, 10)
+	conversationKey := strconv.FormatInt(conversationID.Int64(), 10)
 
-	if err := h.ensureUserParticipant(ctx, projectKey, conversationKey, settings.ProjectID, userID); err != nil {
+	if err := h.ensureUserParticipant(ctx, projectKey, conversationKey, objectids.ProjectIDFromInt64(settings.ProjectID), userID); err != nil {
 		return 0, err
 	}
 	version, err := h.resolveAnsweringVersion(ctx, settings)
@@ -107,7 +108,7 @@ func (h *Handler) resolveAnsweringVersion(
 	if settings.AgentProject() != settings.ProjectID {
 		return agentVersion{}, errAgentProjectNotSupportProject
 	}
-	return h.store.agentVersionOf(ctx, settings.ProjectID, settings.AgentID)
+	return h.store.agentVersionOf(ctx, objectids.ProjectIDFromInt64(settings.ProjectID), objectids.ApplicationIDFromInt64(settings.AgentID))
 }
 
 // ensureUserParticipant attaches the caller to the conversation as its author.
@@ -119,7 +120,7 @@ func (h *Handler) resolveAnsweringVersion(
 // (conversations/handler.go's defaultEntityProjectID). One shape means one
 // participant row per user, whichever surface created it.
 func (h *Handler) ensureUserParticipant(
-	ctx context.Context, projectKey, conversationKey string, projectID, userID int64,
+	ctx context.Context, projectKey, conversationKey string, projectID objectids.ProjectID, userID int64,
 ) error {
 	if h.chat == nil {
 		return errChatStoreUnavailable
@@ -165,7 +166,7 @@ func (h *Handler) attachAgentParticipant(
 	wanted := agentEntitySettings(version)
 
 	participantID, current, found, err := h.findAgentParticipant(
-		ctx, projectKey, conversationKey, settings.AgentID, settings.ProjectID)
+		ctx, projectKey, conversationKey, objectids.ApplicationIDFromInt64(settings.AgentID), objectids.ProjectIDFromInt64(settings.ProjectID))
 	if err != nil {
 		return 0, err
 	}
@@ -181,7 +182,7 @@ func (h *Handler) attachAgentParticipant(
 			return 0, err
 		}
 		participantID, current, found, err = h.findAgentParticipant(
-			ctx, projectKey, conversationKey, settings.AgentID, settings.ProjectID)
+			ctx, projectKey, conversationKey, objectids.ApplicationIDFromInt64(settings.AgentID), objectids.ProjectIDFromInt64(settings.ProjectID))
 		if err != nil {
 			return 0, err
 		}
@@ -293,7 +294,7 @@ func sameJSONValue(stored, wanted any) bool {
 // agent. The comparison goes through `json.Number`-tolerant reads because
 // `entity_meta` is a JSON document whose numbers arrive as float64.
 func (h *Handler) findAgentParticipant(
-	ctx context.Context, projectKey, conversationKey string, agentID, agentProjectID int64,
+	ctx context.Context, projectKey, conversationKey string, agentID objectids.ApplicationID, agentProjectID objectids.ProjectID,
 ) (int64, map[string]any, bool, error) {
 	participants, err := h.chat.ListParticipants(ctx, projectKey, conversationKey)
 	if err != nil {
@@ -303,13 +304,13 @@ func (h *Handler) findAgentParticipant(
 		if participant.EntityName != applicationEntityName {
 			continue
 		}
-		if metaInt(participant.EntityMeta, "id") != agentID {
+		if objectids.ApplicationIDFromInt64(metaInt(participant.EntityMeta, "id")) != agentID {
 			continue
 		}
 		// A participant written before an operator set `agent_project_id`
 		// carries no project. It still identifies the same agent in the same
 		// project, so an ABSENT project matches; a DIFFERENT one does not.
-		if project, present := metaIntPresent(participant.EntityMeta, "project_id"); present && project != agentProjectID {
+		if project, present := metaIntPresent(participant.EntityMeta, "project_id"); present && objectids.ProjectIDFromInt64(project) != agentProjectID {
 			continue
 		}
 		return int64(participant.ID), participant.EntitySettings, true, nil

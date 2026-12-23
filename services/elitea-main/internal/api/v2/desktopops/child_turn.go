@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"math"
@@ -173,10 +174,10 @@ type childTurnHandler struct {
 }
 
 type childTurnBody struct {
-	ApplicationID  int64  `json:"application_id"`
-	VersionID      int64  `json:"version_id"`
-	Input          string `json:"input"`
-	IdempotencyKey string `json:"idempotency_key"`
+	ApplicationID  objectids.ApplicationID        `json:"application_id"`
+	VersionID      objectids.ApplicationVersionID `json:"version_id"`
+	Input          string                         `json:"input"`
+	IdempotencyKey string                         `json:"idempotency_key"`
 }
 
 // childStart is what one start's audit event records.
@@ -231,7 +232,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 	if !ok {
 		return
 	}
-	if !positiveInt32(body.ApplicationID) || !positiveInt32(body.VersionID) ||
+	if !positiveInt32(body.ApplicationID.Int64()) || !positiveInt32(body.VersionID.Int64()) ||
 		!toolkitcalltoolapp.ValidRequestKey(body.IdempotencyKey) ||
 		strings.TrimSpace(body.Input) == "" || len(body.Input) > maxChildInput ||
 		!utf8.ValidString(body.Input) || strings.ContainsRune(body.Input, '\x00') {
@@ -241,7 +242,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 	call := &childStart{
-		actor: actor, project: projectID, application: body.ApplicationID, version: body.VersionID,
+		actor: actor, project: projectID, application: body.ApplicationID.Int64(), version: body.VersionID.Int64(),
 		parentExecutionID: parentExecutionID,
 	}
 	recorder := &statusRecorder{ResponseWriter: writer, status: http.StatusOK}
@@ -258,7 +259,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 	grant, err := h.authorizer.AuthorizeChildAgent(request.Context(), storage.ChildAgentAuthorization{
 		ProjectID: projectID, ActorID: actor,
 		TurnApplicationID: turn.ApplicationID, TurnVersionID: turn.VersionID,
-		ApplicationID: body.ApplicationID, VersionID: body.VersionID,
+		ApplicationID: body.ApplicationID.Int64(), VersionID: body.VersionID.Int64(),
 		// A cloud agent of a desktop thread (ADR-0050 decision 7f): the
 		// turn's own pinned agent, relayed; never another one.
 		TurnIsCloudAgent: turn.Cloud,
@@ -272,7 +273,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 	conversation, err := h.store.PrepareChildConversation(request.Context(), localturn.ChildConversationRequest{
 		ProjectID: projectID, ActorUserID: actor, ParentExecutionID: parentExecutionID,
 		IdempotencyKey: body.IdempotencyKey, InputSHA256: digest,
-		ApplicationID: body.ApplicationID, VersionID: body.VersionID, Name: grant.Name,
+		ApplicationID: body.ApplicationID.Int64(), VersionID: body.VersionID.Int64(), Name: grant.Name,
 	})
 	if err != nil {
 		call.outcome = "store_error"
@@ -316,7 +317,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 		NarrowVersion: h.delegation.Hook(delegationedge.Edge{
 			ProjectID:           projectID,
 			CallerApplicationID: turn.ApplicationID, CallerVersionID: turn.VersionID,
-			CalleeApplicationID: body.ApplicationID, CalleeVersionID: body.VersionID,
+			CalleeApplicationID: body.ApplicationID.Int64(), CalleeVersionID: body.VersionID.Int64(),
 			NoticeID: body.IdempotencyKey,
 		}, &narrowed),
 		// The child is called by the desktop's agent: Project Context
@@ -326,7 +327,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 		ActorUserID:         actor,
 		ConversationUUID:    conversation.ConversationUUID,
 		TargetParticipantID: conversation.ParticipantID,
-		QuestionID:          childQuestionID(projectID, parentExecutionID, body.IdempotencyKey),
+		QuestionID:          childQuestionID(objectids.ProjectIDFromInt64(projectID), parentExecutionID, body.IdempotencyKey),
 		UserInput:           body.Input,
 		// The person is at the desktop running the parent turn: their own
 		// action, counted as such (shared 0140).
@@ -341,7 +342,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 		var refused *delegationedge.RefusedError
 		if errors.As(err, &refused) {
 			call.outcome = "delegation_refused"
-			h.writeDelegationRefused(request.Context(), writer, projectID, actor, refused.Notice)
+			h.writeDelegationRefused(request.Context(), writer, objectids.ProjectIDFromInt64(projectID), actor, refused.Notice)
 			return
 		}
 		writeChildStartError(request.Context(), writer, err)
@@ -364,14 +365,14 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 	call.outcome, call.childExecutionID = "started", outcome.ExecutionID
 	var notice map[string]any
 	if narrowed.Notice != nil && outcome.Created {
-		notice = h.stamped(request.Context(), projectID, actor, *narrowed.Notice)
+		notice = h.stamped(request.Context(), objectids.ProjectIDFromInt64(projectID), actor, *narrowed.Notice)
 	}
 	writeChildStarted(writer, outcome.ExecutionID, outcome.ResponseMessageID, conversation.ConversationUUID, outcome.Created, notice)
 }
 
 // writeDelegationRefused answers a child the edge's delegation rule refused:
 // 403 `delegation_refused` with the notice the desktop shows.
-func (h *childTurnHandler) writeDelegationRefused(ctx context.Context, writer http.ResponseWriter, projectID, actor int64, notice delegationnotice.Notice) {
+func (h *childTurnHandler) writeDelegationRefused(ctx context.Context, writer http.ResponseWriter, projectID objectids.ProjectID, actor int64, notice delegationnotice.Notice) {
 	body := map[string]any{
 		"error": "delegation_refused",
 		"message": "The nested agent needs something its caller does not hold, and this delegation has no approved grant. " +
@@ -385,7 +386,7 @@ func (h *childTurnHandler) writeDelegationRefused(ctx context.Context, writer ht
 
 // stamped is the notice as the caller is served it: what they may do about it
 // (`can_review`, and the people to ask), derived now and never stored.
-func (h *childTurnHandler) stamped(ctx context.Context, projectID, actor int64, notice delegationnotice.Notice) map[string]any {
+func (h *childTurnHandler) stamped(ctx context.Context, projectID objectids.ProjectID, actor int64, notice delegationnotice.Notice) map[string]any {
 	encoded, err := json.Marshal(notice)
 	if err != nil {
 		return nil
@@ -395,7 +396,7 @@ func (h *childTurnHandler) stamped(ctx context.Context, projectID, actor int64, 
 		return nil
 	}
 	if h.reviewer != nil {
-		if review, err := h.reviewer.DelegationReview(ctx, projectID, actor, notice.Edge.CallerID); err == nil {
+		if review, err := h.reviewer.DelegationReview(ctx, projectID.Int64(), actor, notice.Edge.CallerID); err == nil {
 			delegationnotice.Stamp(value, review)
 		}
 	}
@@ -408,10 +409,10 @@ type permissionChecker struct {
 	resolver auth.PermissionResolver
 }
 
-func (c permissionChecker) HasProjectPermission(ctx context.Context, userID, projectID int64, permission string) (bool, error) {
+func (c permissionChecker) HasProjectPermission(ctx context.Context, userID int64, project int64, permission string) (bool, error) {
 	id := strconv.FormatInt(userID, 10)
 	resolution, err := c.resolver.ResolvePermissions(ctx,
-		auth.User{ID: id, UserID: id}, auth.PermissionModeDefault, strconv.FormatInt(projectID, 10))
+		auth.User{ID: id, UserID: id}, auth.PermissionModeDefault, strconv.FormatInt(project, 10))
 	if err != nil {
 		if errors.Is(err, auth.ErrPermissionDenied) {
 			return false, nil
@@ -437,14 +438,14 @@ func writeChildStarted(writer http.ResponseWriter, executionID, responseMessageI
 // childQuestionID is the start's question id: a name-based UUID of the
 // project, the parent turn and the key, so every attempt of one call admits
 // (or replays) the same turn.
-func childQuestionID(projectID int64, parentExecutionID, key string) string {
+func childQuestionID(projectID objectids.ProjectID, parentExecutionID, key string) string {
 	return uuid.NewSHA1(uuid.NameSpaceURL,
-		[]byte("elitea:local_child_turn:"+strconv.FormatInt(projectID, 10)+":"+parentExecutionID+":"+key)).String()
+		[]byte("elitea:local_child_turn:"+strconv.FormatInt(projectID.Int64(), 10)+":"+parentExecutionID+":"+key)).String()
 }
 
 func childInputDigest(body childTurnBody) string {
-	digest := sha256.Sum256([]byte(strconv.FormatInt(body.ApplicationID, 10) + "\x00" +
-		strconv.FormatInt(body.VersionID, 10) + "\x00" + body.Input))
+	digest := sha256.Sum256([]byte(strconv.FormatInt(body.ApplicationID.Int64(), 10) + "\x00" +
+		strconv.FormatInt(body.VersionID.Int64(), 10) + "\x00" + body.Input))
 	return hex.EncodeToString(digest[:])
 }
 

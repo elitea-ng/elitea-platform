@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -47,7 +48,7 @@ func (h *DatasetHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	filter := DatasetListFilter{}
 	if raw := r.URL.Query().Get("agent_id"); raw != "" {
-		parsed, err := strconv.Atoi(raw)
+		parsed, err := objectids.ParseApplicationID(raw)
 		if err != nil {
 			apierr.Write(w, apierr.BadRequest("agent_id must be an integer"))
 			return

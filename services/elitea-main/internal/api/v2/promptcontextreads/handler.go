@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"
 	"net/http"
@@ -69,7 +70,7 @@ type CurrentChatConfig struct {
 }
 
 type CurrentChatConfigReader interface {
-	GetCurrentChatConfig(context.Context, int64) (CurrentChatConfig, error)
+	GetCurrentChatConfig(context.Context, objectids.ProjectID) (CurrentChatConfig, error)
 }
 
 type pythonIntegerVault interface {
@@ -108,7 +109,7 @@ func loadChatConfigVault(load func() (storage.SecretVault, error)) (storage.Secr
 
 func (reader *CurrentChatConfigVaultReader) GetCurrentChatConfig(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (CurrentChatConfig, error) {
 	if reader == nil || reader.vaults == nil || ctx == nil || projectID <= 0 {
 		return CurrentChatConfig{}, ErrInvalidCurrentChatConfigRequest
@@ -129,7 +130,7 @@ func (reader *CurrentChatConfigVaultReader) GetCurrentChatConfig(
 		return CurrentChatConfig{}, ErrCurrentChatConfigUnavailable
 	}
 	projectSnapshot, err := loadChatConfigVault(func() (storage.SecretVault, error) {
-		return reader.vaults.LoadProjectVault(ctx, projectID)
+		return reader.vaults.LoadProjectVault(ctx, projectID.Int64())
 	})
 	if err != nil {
 		return CurrentChatConfig{}, ErrCurrentChatConfigUnavailable
@@ -192,7 +193,7 @@ type CurrentProjectContext struct {
 }
 
 type CurrentProjectContextReader interface {
-	GetCurrentProjectContext(context.Context, int64) (CurrentProjectContext, error)
+	GetCurrentProjectContext(context.Context, objectids.ProjectID) (CurrentProjectContext, error)
 }
 
 type CurrentProjectContextRepository struct {
@@ -210,7 +211,7 @@ func NewCurrentProjectContextRepository(
 
 func (repository *CurrentProjectContextRepository) GetCurrentProjectContext(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (CurrentProjectContext, error) {
 	if repository == nil || repository.tenants == nil || ctx == nil || projectID <= 0 {
 		return CurrentProjectContext{}, ErrInvalidCurrentProjectContextRequest
@@ -224,7 +225,7 @@ func (repository *CurrentProjectContextRepository) GetCurrentProjectContext(
 	defer cancel()
 	err := repository.tenants.WithinTx(
 		queryContext,
-		tenant.Project{ID: projectID},
+		tenant.Project{ID: projectID.Int64()},
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(ctx context.Context, tx pgx.Tx) error {
 			var (
@@ -445,7 +446,7 @@ func (handler *currentHandler) getChatConfig(writer http.ResponseWriter, request
 		writeCurrentFailure(writer)
 		return
 	}
-	result, err := handler.chat.GetCurrentChatConfig(request.Context(), projectID)
+	result, err := handler.chat.GetCurrentChatConfig(request.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		writeCurrentFailure(writer)
 		return
@@ -459,7 +460,7 @@ func (handler *currentHandler) getProjectContext(writer http.ResponseWriter, req
 		writeCurrentFailure(writer)
 		return
 	}
-	result, err := handler.projectContext.GetCurrentProjectContext(request.Context(), projectID)
+	result, err := handler.projectContext.GetCurrentProjectContext(request.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		writeCurrentFailure(writer)
 		return

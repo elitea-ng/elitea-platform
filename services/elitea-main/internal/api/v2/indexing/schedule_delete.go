@@ -38,10 +38,10 @@ func NewCurrentIndexScheduleDeleteRoute(
 		permissions,
 		SourceOnlyIndexScheduleDeleteMode,
 		func(request *http.Request) (string, bool) {
-			projectID, valid := positiveCurrentIndexMetaID(
+			projectID, valid := positiveCurrentIndexMetaProject(
 				chi.URLParam(request, "projectID"),
 			)
-			return strconv.FormatInt(projectID, 10), valid
+			return projectID.String(), valid
 		},
 		SourceOnlyIndexScheduleDeletePermission,
 	)(endpoint)
@@ -75,10 +75,10 @@ func (handler *currentIndexScheduleDeleteHandler) delete(
 	writer http.ResponseWriter,
 	request *http.Request,
 ) {
-	projectID, projectOK := positiveCurrentIndexMetaID(
+	projectID, projectOK := positiveCurrentIndexMetaProject(
 		chi.URLParam(request, "projectID"),
 	)
-	toolkitID, toolkitOK := positiveCurrentIndexMetaID(
+	toolkitID, toolkitOK := positiveCurrentIndexMetaToolkit(
 		chi.URLParam(request, "toolkitID"),
 	)
 	indexMetaID := chi.URLParam(request, "indexMetaID")
@@ -116,9 +116,9 @@ func (handler *currentIndexScheduleDeleteHandler) delete(
 	)
 	defer cancel()
 	result, err := handler.deleter.Delete(ctx, indexscheduleapp.DeleteRequest{
-		ProjectID:    projectID,
+		ProjectID:    projectID.Int64(),
 		ActorUserID:  actorUserID,
-		ToolkitID:    toolkitID,
+		ToolkitID:    toolkitID.Int64(),
 		IndexMetaID:  indexMetaID,
 		TargetUserID: targetUserID,
 	})

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/citations"
@@ -31,7 +32,7 @@ import (
 
 type internalVersionState struct {
 	id                   int64
-	applicationID        int64
+	applicationID        objectids.ApplicationID
 	name                 string
 	status               string
 	authorID             int64
@@ -52,7 +53,7 @@ type internalVersionBackup struct {
 
 func (executor *postgresInternalApplicationExecutor) updateVersion(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
@@ -71,7 +72,7 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	state, err := lockInternalVersion(ctx, tx, schema, applicationID, versionID)
+	state, err := lockInternalVersion(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return internalApplicationNotFound()
 	}
@@ -106,20 +107,20 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 			if err := pipelinelimits.Check(state.instructions); err != nil {
 				return internalApplicationBadRequest(err.Error())
 			}
-			if err := repos.CheckHTTPActionOperations(ctx, tx, projectID, state.instructions); err != nil {
+			if err := repos.CheckHTTPActionOperations(ctx, tx, projectID.Int64(), state.instructions); err != nil {
 				if refusal := pipelinelimits.Refusal(err); refusal != nil {
 					return internalApplicationBadRequest(refusal.Message)
 				}
 				return internalApplicationExecution{}, fmt.Errorf("check http action operations: %w", err)
 			}
-			if err := repos.CheckDBActionOperations(ctx, tx, projectID, state.instructions); err != nil {
+			if err := repos.CheckDBActionOperations(ctx, tx, projectID.Int64(), state.instructions); err != nil {
 				if refusal := pipelinelimits.Refusal(err); refusal != nil {
 					return internalApplicationBadRequest(refusal.Message)
 				}
 				return internalApplicationExecution{}, fmt.Errorf("check db action operations: %w", err)
 			}
 		}
-		if refused, err := refuseInternalComposition(ctx, tx, schema, applicationID, versionID, agentType, state.instructions, false); refused != nil || err != nil {
+		if refused, err := refuseInternalComposition(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID), agentType, state.instructions, false); refused != nil || err != nil {
 			return *refused, err
 		}
 	}
@@ -136,7 +137,7 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 		}
 		return internalApplicationExecution{}, fmt.Errorf("update internal application version: %w", err)
 	}
-	updated, err := readInternalVersion(ctx, tx, schema, applicationID, versionID, false)
+	updated, err := readInternalVersion(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID), false)
 	if err != nil {
 		return internalApplicationExecution{}, fmt.Errorf("read updated internal application version: %w", err)
 	}
@@ -152,7 +153,7 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 
 func (executor *postgresInternalApplicationExecutor) patchInstructions(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
@@ -184,7 +185,7 @@ func (executor *postgresInternalApplicationExecutor) patchInstructions(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	state, err := lockInternalVersion(ctx, tx, schema, applicationID, versionID)
+	state, err := lockInternalVersion(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return internalApplicationNotFound()
 	}
@@ -227,20 +228,20 @@ func (executor *postgresInternalApplicationExecutor) patchInstructions(
 		if err := pipelinelimits.Check(updatedInstructions); err != nil {
 			return internalApplicationBadRequest(err.Error())
 		}
-		if err := repos.CheckHTTPActionOperations(ctx, tx, projectID, updatedInstructions); err != nil {
+		if err := repos.CheckHTTPActionOperations(ctx, tx, projectID.Int64(), updatedInstructions); err != nil {
 			if refusal := pipelinelimits.Refusal(err); refusal != nil {
 				return internalApplicationBadRequest(refusal.Message)
 			}
 			return internalApplicationExecution{}, fmt.Errorf("check http action operations: %w", err)
 		}
-		if err := repos.CheckDBActionOperations(ctx, tx, projectID, updatedInstructions); err != nil {
+		if err := repos.CheckDBActionOperations(ctx, tx, projectID.Int64(), updatedInstructions); err != nil {
 			if refusal := pipelinelimits.Refusal(err); refusal != nil {
 				return internalApplicationBadRequest(refusal.Message)
 			}
 			return internalApplicationExecution{}, fmt.Errorf("check db action operations: %w", err)
 		}
 		// FU-244: and the same composition check as the REST write.
-		if refused, err := refuseInternalComposition(ctx, tx, schema, applicationID, versionID, "", updatedInstructions, true); refused != nil || err != nil {
+		if refused, err := refuseInternalComposition(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID), "", updatedInstructions, true); refused != nil || err != nil {
 			return *refused, err
 		}
 	}
@@ -256,7 +257,7 @@ func (executor *postgresInternalApplicationExecutor) patchInstructions(
 		updatedInstructions, actorID, applicationID, versionID); err != nil {
 		return internalApplicationExecution{}, fmt.Errorf("patch internal application instructions: %w", err)
 	}
-	updated, err := readInternalVersion(ctx, tx, schema, applicationID, versionID, false)
+	updated, err := readInternalVersion(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID), false)
 	if err != nil {
 		return internalApplicationExecution{}, fmt.Errorf("read patched internal application version: %w", err)
 	}
@@ -284,7 +285,7 @@ type internalVersionUpdate struct {
 // project to link to the version. selected is the JSON list of tool names the
 // version may use, or nil to leave an existing selection alone.
 type internalToolLink struct {
-	toolkitID int64
+	toolkitID objectids.ToolkitID
 	selected  []byte
 }
 
@@ -523,12 +524,12 @@ func applyInternalVersionUpdate(
 		return err
 	}
 	if update.hasVars {
-		if err := replaceInternalVariables(ctx, tx, schema, state.id, update.variables); err != nil {
+		if err := replaceInternalVariables(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(state.id), update.variables); err != nil {
 			return err
 		}
 	}
 	if update.hasTags {
-		if err := replaceInternalTags(ctx, tx, schema, state.id, update.tags); err != nil {
+		if err := replaceInternalTags(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(state.id), update.tags); err != nil {
 			return err
 		}
 	}
@@ -568,7 +569,7 @@ func parseInternalToolLinks(raw any) ([]internalToolLink, *internalApplicationEx
 			return invalid("tools entry: " + err.Error())
 		}
 		toolkitID, _ := strconv.ParseInt(id, 10, 64)
-		link := internalToolLink{toolkitID: toolkitID}
+		link := internalToolLink{toolkitID: objectids.ToolkitIDFromInt64(toolkitID)}
 		if rawSelected, present := item["selected_tools"]; present && rawSelected != nil {
 			names, ok := rawSelected.([]any)
 			if !ok {
@@ -603,7 +604,7 @@ func refuseUnknownToolkits(ctx context.Context, tx pgx.Tx, schema string, links 
 	}
 	ids := make([]int64, 0, len(links))
 	for _, link := range links {
-		ids = append(ids, link.toolkitID)
+		ids = append(ids, link.toolkitID.Int64())
 	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM %s.elitea_tools WHERE id = ANY($1) FOR SHARE`, schema), ids)
 	if err != nil {
@@ -640,8 +641,8 @@ func lockInternalVersion(
 	ctx context.Context,
 	tx pgx.Tx,
 	schema string,
-	applicationID int64,
-	versionID int64,
+	applicationID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
 ) (internalVersionState, error) {
 	return readInternalVersion(ctx, tx, schema, applicationID, versionID, true)
 }
@@ -650,8 +651,8 @@ func readInternalVersion(
 	ctx context.Context,
 	tx pgx.Tx,
 	schema string,
-	applicationID int64,
-	versionID int64,
+	applicationID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
 	lock bool,
 ) (internalVersionState, error) {
 	query := fmt.Sprintf(`
@@ -695,12 +696,12 @@ func cloneInternalVersion(
 	ctx context.Context,
 	tx pgx.Tx,
 	schema string,
-	projectID int64,
+	projectID objectids.ProjectID,
 	source internalVersionState,
 	actorID int64,
 	now time.Time,
 ) (internalVersionBackup, error) {
-	backup := internalVersionBackup{name: internalBackupName(source.id, now)}
+	backup := internalVersionBackup{name: internalBackupName(objectids.ApplicationVersionIDFromInt64(source.id), now)}
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.application_versions
 			(application_id, name, status, author_id, llm_settings, instructions,
@@ -777,7 +778,7 @@ func replaceInternalVariables(
 	ctx context.Context,
 	tx pgx.Tx,
 	schema string,
-	versionID int64,
+	versionID objectids.ApplicationVersionID,
 	variables []any,
 ) error {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(
@@ -801,7 +802,7 @@ func replaceInternalTags(
 	ctx context.Context,
 	tx pgx.Tx,
 	schema string,
-	versionID int64,
+	versionID objectids.ApplicationVersionID,
 	tags []any,
 ) error {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(
@@ -930,10 +931,10 @@ func validInternalAgentType(value string) bool {
 
 // refuseInternalComposition answers the 400 a write whose result breaks a
 // composition bound gets (FU-244), the same body as the REST relation route.
-func refuseInternalComposition(ctx context.Context, tx pgx.Tx, schema string, applicationID, versionID int64,
+func refuseInternalComposition(ctx context.Context, tx pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	agentType, instructions string, instructionsWritten bool,
 ) (*internalApplicationExecution, error) {
-	err := repos.CheckVersionComposition(ctx, tx, schema, applicationID, versionID, agentType, instructions, instructionsWritten)
+	err := repos.CheckVersionComposition(ctx, tx, schema, applicationID.Int64(), versionID.Int64(), agentType, instructions, instructionsWritten)
 	var refusal *apierr.APIError
 	if errors.As(err, &refusal) && refusal.Code == applicationcomposition.Code {
 		refused, encodeErr := jsonExecution(http.StatusBadRequest, map[string]any{"error": refusal.Message, "code": refusal.Code})
@@ -962,7 +963,7 @@ func instructionsSHA256(instructions string) string {
 	return fmt.Sprintf("%x", digest[:])
 }
 
-func internalBackupName(versionID int64, now time.Time) string {
+func internalBackupName(versionID objectids.ApplicationVersionID, now time.Time) string {
 	now = now.UTC()
 	timestamp := now.Format("20060102T150405") + fmt.Sprintf("%06d", now.Nanosecond()/1000) + "Z"
 	return fmt.Sprintf("mcp-backup-%d-%s", versionID, timestamp)

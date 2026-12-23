@@ -25,6 +25,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -51,7 +52,7 @@ func newMarketplaceHarness(t *testing.T) *marketplaceHarness {
 	}
 	handler := eliteacore.NewHandler(pool, eliteacore.WithPublishGovernor(lifecycle),
 		eliteacore.WithWorkforceManagerCheck(managesAgents))
-	lifecycle.ComposePublisher(handler)
+	lifecycle.ComposePublisher(numberedPublisher{handler})
 	lifecycle.ComposeMarketplaceApplier(handler)
 	h := &marketplaceHarness{t: t, pool: pool, handler: handler, lifecycle: lifecycle}
 	h.router = h.newRouter(marketplacePublisher)
@@ -918,4 +919,12 @@ func TestSkillListingsCarryLikesAndSortByThem(t *testing.T) {
 	if len(all) != 3 || all[0]["name"] != "Loved Skill" {
 		t.Fatalf("sort=likes = %v, want Loved Skill first", all)
 	}
+}
+
+// numberedPublisher gives the lifecycle store the handler's publish event with
+// the project named by its number, as the router does.
+type numberedPublisher struct{ *eliteacore.Handler }
+
+func (p numberedPublisher) AnnouncePublished(ctx context.Context, projectID int64, published agentlifecycle.PublishedCandidate) {
+	p.Handler.AnnouncePublished(ctx, objectids.ProjectIDFromInt64(projectID), published)
 }

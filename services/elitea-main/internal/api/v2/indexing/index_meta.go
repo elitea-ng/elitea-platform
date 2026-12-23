@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	indexmetaapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexmeta"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -48,8 +48,8 @@ func NewCurrentIndexMetaRoute(
 		permissions,
 		CurrentIndexMetaListMode,
 		func(request *http.Request) (string, bool) {
-			projectID, valid := positiveCurrentIndexMetaID(chi.URLParam(request, "projectID"))
-			return strconv.FormatInt(projectID, 10), valid
+			projectID, valid := positiveCurrentIndexMetaProject(chi.URLParam(request, "projectID"))
+			return projectID.String(), valid
 		},
 		CurrentIndexMetaListPermission,
 	)(endpoint)
@@ -73,8 +73,8 @@ type currentIndexMetaHandler struct {
 }
 
 func (handler *currentIndexMetaHandler) list(writer http.ResponseWriter, request *http.Request) {
-	projectID, projectOK := positiveCurrentIndexMetaID(chi.URLParam(request, "projectID"))
-	toolkitID, toolkitOK := positiveCurrentIndexMetaID(chi.URLParam(request, "toolkitID"))
+	projectID, projectOK := positiveCurrentIndexMetaProject(chi.URLParam(request, "projectID"))
+	toolkitID, toolkitOK := positiveCurrentIndexMetaToolkit(chi.URLParam(request, "toolkitID"))
 	if !projectOK || !toolkitOK {
 		writeError(writer, http.StatusBadRequest, "Invalid index metadata request")
 		return
@@ -92,9 +92,9 @@ func (handler *currentIndexMetaHandler) list(writer http.ResponseWriter, request
 	}
 
 	items, err := handler.reader.List(request.Context(), indexmetaapp.Request{
-		ProjectID:   projectID,
+		ProjectID:   projectID.Int64(),
 		ActorUserID: actorUserID,
-		ToolkitID:   toolkitID,
+		ToolkitID:   toolkitID.Int64(),
 	})
 	if err != nil {
 		writeCurrentIndexMetaError(writer, err, toolkitID)
@@ -106,29 +106,46 @@ func (handler *currentIndexMetaHandler) list(writer http.ResponseWriter, request
 // Flask's integer path converter accepts decimal values with leading zeroes.
 // Preserve that current behavior while passing a canonical ID to RBAC and the
 // application service.
-func positiveCurrentIndexMetaID(value string) (int64, bool) {
-	if value == "" {
+func positiveCurrentIndexMetaProject(value string) (objectids.ProjectID, bool) {
+	if !decimalDigits(value) {
 		return 0, false
+	}
+	parsed, err := objectids.ParseProjectID(value)
+	return parsed, err == nil && parsed.Valid()
+}
+
+// positiveCurrentIndexMetaToolkit is positiveCurrentIndexMetaProject for the
+// toolkit of the route.
+func positiveCurrentIndexMetaToolkit(value string) (objectids.ToolkitID, bool) {
+	if !decimalDigits(value) {
+		return 0, false
+	}
+	parsed, err := objectids.ParseToolkitID(value)
+	return parsed, err == nil && parsed.Valid()
+}
+
+func decimalDigits(value string) bool {
+	if value == "" {
+		return false
 	}
 	for _, character := range value {
 		if character < '0' || character > '9' {
-			return 0, false
+			return false
 		}
 	}
-	parsed, err := strconv.ParseInt(value, 10, 64)
-	return parsed, err == nil && parsed > 0
+	return true
 }
 
-func writeCurrentIndexMetaError(writer http.ResponseWriter, err error, toolkitID int64) {
+func writeCurrentIndexMetaError(writer http.ResponseWriter, err error, toolkitID objectids.ToolkitID) {
 	switch {
 	case errors.Is(err, indexmetaapp.ErrInvalidCurrentIndexMetaRequest):
 		writeError(writer, http.StatusBadRequest, "Invalid index metadata request")
 	case errors.Is(err, indexmetaapp.ErrCurrentIndexMetaToolkitMissing):
 		// The current Python path turns a missing row into a toolkit-id
 		// validation error rather than exposing tenant lookup details.
-		writeError(writer, http.StatusBadRequest, "Toolkit id is missing for toolkit "+strconv.FormatInt(toolkitID, 10))
+		writeError(writer, http.StatusBadRequest, "Toolkit id is missing for toolkit "+toolkitID.String())
 	case errors.Is(err, indexmetaapp.ErrCurrentIndexMetaTargetMissing):
-		writeError(writer, http.StatusBadRequest, "Index storage is not available for toolkit "+strconv.FormatInt(toolkitID, 10))
+		writeError(writer, http.StatusBadRequest, "Index storage is not available for toolkit "+toolkitID.String())
 	case errors.Is(err, indexmetaapp.ErrCurrentIndexMetaLimitExceeded):
 		writeError(writer, http.StatusRequestEntityTooLarge, "Index metadata exceeds the approved response limit")
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):

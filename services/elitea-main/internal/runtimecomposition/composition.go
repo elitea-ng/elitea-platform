@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"log/slog"
 	"os"
@@ -2172,7 +2173,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		// puts it on every call it makes back to this service, so the
 		// version-details route can refuse a project that has no value instead
 		// of accepting a value printed in the legacy source.
-		projectSecretsHeader := secretsapi.NewHandler(dependencies.ContentPool)
+		projectSecretsHeader := secretsHeaderByNumber{vault: secretsapi.NewHandler(dependencies.ContentPool)}
 		if projectSystemTokens != nil {
 			runtimeToken, err = storage.NewEliteaClientTokenServiceWithSchedules(
 				contentRepository,
@@ -3117,4 +3118,12 @@ func contentGRPCPolicy() runtimegrpc.GRPCServerPolicy {
 	policy.MaxConnections = 64
 	policy.MaxConcurrentStreams = uint32(maxContentRequests)
 	return policy
+}
+
+// secretsHeaderByNumber reads a project's X-SECRET value for the token service,
+// which still names the project by its number.
+type secretsHeaderByNumber struct{ vault *secretsapi.Handler }
+
+func (s secretsHeaderByNumber) ResolveProjectSecretsHeaderValue(ctx context.Context, projectID int64) (string, error) {
+	return s.vault.ResolveProjectSecretsHeaderValue(ctx, objectids.ProjectIDFromInt64(projectID))
 }

@@ -44,6 +44,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
@@ -111,7 +112,7 @@ func (h *Handler) RunDueSchedules(ctx context.Context, now time.Time) (TickResul
 
 // scheduleTenant is one tenant schema the tick visits.
 type scheduleTenant struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Schema    string
 }
 
@@ -155,7 +156,7 @@ SELECT namespace.nspname
 		if err != nil {
 			continue
 		}
-		tenants = append(tenants, scheduleTenant{ProjectID: projectID, Schema: schema})
+		tenants = append(tenants, scheduleTenant{ProjectID: objectids.ProjectIDFromInt64(projectID), Schema: schema})
 	}
 	return tenants, rows.Err()
 }
@@ -414,7 +415,7 @@ SELECT value FROM centry.platform_config
 // 03:00 as user 42" is the row that answers who a run belonged to, and a trail
 // that holds only the failures cannot answer it.
 func (h *Handler) recordScheduleAudit(
-	ctx context.Context, projectID int64, schedule scheduleRow, outcome, detail string, elapsed time.Duration,
+	ctx context.Context, projectID objectids.ProjectID, schedule scheduleRow, outcome, detail string, elapsed time.Duration,
 ) {
 	if h == nil || h.recorder == nil {
 		return
@@ -439,13 +440,13 @@ func (h *Handler) recordScheduleAudit(
 		Timestamp:  time.Now().UTC(),
 		EventType:  audit.EventTypeSchedule,
 		Action:     action,
-		ProjectID:  audit.ID(projectID),
+		ProjectID:  audit.ID(projectID.Int64()),
 		UserID:     audit.ID(schedule.AuthorID),
 		StatusCode: &status,
 		DurationMS: &duration,
 		IsError:    outcome == resultFailed,
 		EntityType: "pipeline",
-		EntityID:   audit.ID(schedule.VersionID),
+		EntityID:   audit.ID(schedule.VersionID.Int64()),
 	})
 }
 

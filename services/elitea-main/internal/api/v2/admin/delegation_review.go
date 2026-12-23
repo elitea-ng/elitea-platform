@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 
@@ -39,15 +40,15 @@ func WithDelegationReview(source DelegationReviewSource) Option {
 
 // DelegationReviewCaller is a calling agent with grants to review.
 type DelegationReviewCaller struct {
-	ApplicationID int64  `json:"application_id"`
-	Name          string `json:"name"`
-	Pending       int    `json:"pending"`
-	Stale         int    `json:"stale"`
+	ApplicationID objectids.ApplicationID `json:"application_id"`
+	Name          string                  `json:"name"`
+	Pending       int                     `json:"pending"`
+	Stale         int                     `json:"stale"`
 }
 
 // DelegationReviewProject is one project's share of the queue.
 type DelegationReviewProject struct {
-	ProjectID   int64                    `json:"project_id"`
+	ProjectID   objectids.ProjectID      `json:"project_id"`
 	ProjectName string                   `json:"project_name"`
 	Pending     int                      `json:"pending"`
 	Legacy      int                      `json:"legacy"`
@@ -120,12 +121,12 @@ func (h *Handler) readDelegationReview(ctx context.Context) (DelegationReview, e
 	}
 	for _, project := range queue {
 		out := DelegationReviewProject{
-			ProjectID: project.ProjectID, ProjectName: project.ProjectName,
+			ProjectID: objectids.ProjectIDFromInt64(project.ProjectID), ProjectName: project.ProjectName,
 			Pending: project.Pending, Legacy: project.Legacy, Stale: project.Stale, Callers: []DelegationReviewCaller{},
 		}
 		for _, caller := range project.Callers {
 			out.Callers = append(out.Callers, DelegationReviewCaller{
-				ApplicationID: caller.ApplicationID, Name: caller.Name, Pending: caller.Pending, Stale: caller.Stale,
+				ApplicationID: objectids.ApplicationIDFromInt64(caller.ApplicationID), Name: caller.Name, Pending: caller.Pending, Stale: caller.Stale,
 			})
 		}
 		review.Pending += project.Pending

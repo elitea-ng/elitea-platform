@@ -136,7 +136,7 @@ func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 	}
 	return securityaudit.SecurityEvent{
 		Type:            securityaudit.TypeSubjectReidentified,
-		TenantProjectID: max(rec.Signal.ProjectID, 0),
+		TenantProjectID: (max(rec.Signal.ProjectID, 0)).Int64(),
 		Action:          ActionReidentifyResolve,
 		Effect:          effect,
 		Reasons:         reasons,

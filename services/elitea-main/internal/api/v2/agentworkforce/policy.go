@@ -11,6 +11,7 @@ package agentworkforce
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 
@@ -76,7 +77,7 @@ func (h *Handler) GetPolicy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
@@ -106,7 +107,7 @@ func (h *Handler) SetPolicy(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
@@ -129,7 +130,7 @@ func (h *Handler) ListActions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
@@ -173,26 +174,26 @@ func (h *Handler) ListActions(w http.ResponseWriter, r *http.Request) {
 
 // UndoAction undoes an automatic hire within its 14 days.
 func (h *Handler) UndoAction(w http.ResponseWriter, r *http.Request) {
-	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
-		return store.UndoAutoHire(ctx, projectID, actionID, actor, body.Note, body.ConfirmNested)
+	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
+		return store.UndoAutoHire(ctx, projectID.Int64(), actionID, actor, body.Note, body.ConfirmNested)
 	})
 }
 
 // KeepAction ends an automatic hire's probation.
 func (h *Handler) KeepAction(w http.ResponseWriter, r *http.Request) {
-	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
-		return store.KeepAutoHire(ctx, projectID, actionID, actor, body.Note)
+	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
+		return store.KeepAutoHire(ctx, projectID.Int64(), actionID, actor, body.Note)
 	})
 }
 
 // ObjectAction objects to a retire notice in its grace period.
 func (h *Handler) ObjectAction(w http.ResponseWriter, r *http.Request) {
-	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
-		return store.ObjectToAction(ctx, projectID, actionID, actor, body.Note)
+	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
+		return store.ObjectToAction(ctx, projectID.Int64(), actionID, actor, body.Note)
 	})
 }
 
-func (h *Handler) actOn(w http.ResponseWriter, r *http.Request, do func(context.Context, PolicyStore, int64, int64, repos.WorkforceActor, decisionBody) (repos.AutomaticAction, error)) {
+func (h *Handler) actOn(w http.ResponseWriter, r *http.Request, do func(context.Context, PolicyStore, objectids.ProjectID, int64, repos.WorkforceActor, decisionBody) (repos.AutomaticAction, error)) {
 	store, ok := h.policyStore(w)
 	if !ok {
 		return
@@ -209,11 +210,11 @@ func (h *Handler) actOn(w http.ResponseWriter, r *http.Request, do func(context.
 	if !decodeOptional(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
-	action, err := do(r.Context(), store, projectID, actionID, actor, body)
+	action, err := do(r.Context(), store, objectids.ProjectIDFromInt64(projectID), actionID, actor, body)
 	if err != nil {
 		writeError(w, r, err)
 		return

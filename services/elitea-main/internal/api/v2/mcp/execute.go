@@ -82,6 +82,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -146,9 +147,9 @@ const ToolkitExecutionUnavailableReason = "this MCP server can list this project
 	"them on this deployment because the durable direct-tool runtime is disabled. Agent tools in this project " +
 	"may still be available. Nothing was executed and nothing was changed."
 
-type toolkitResultObserver func(context.Context, int64, int64, Tool, toolkitexecutionapp.ReadToolResultReference, ToolkitResumeUseCase) map[string]any
+type toolkitResultObserver func(context.Context, objectids.ProjectID, int64, Tool, toolkitexecutionapp.ReadToolResultReference, ToolkitResumeUseCase) map[string]any
 
-func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID, actorUserID int64, tool Tool, arguments map[string]any, observer toolkitResultObserver) map[string]any {
+func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, tool Tool, arguments map[string]any, observer toolkitResultObserver) map[string]any {
 	if projectID <= 0 || projectID > math.MaxInt32 || actorUserID <= 0 || actorUserID > math.MaxInt32 ||
 		tool.toolkitID <= 0 || tool.toolkitID > math.MaxInt32 || !tool.runnableToolkitTool() {
 		return errorResult("the toolkit invocation identity is invalid, so nothing was executed")
@@ -159,7 +160,7 @@ func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID,
 
 	deadline, cancel := context.WithTimeout(ctx, mcpRunDeadline)
 	defer cancel()
-	project := strconv.FormatInt(projectID, 10)
+	project := strconv.FormatInt(projectID.Int64(), 10)
 	actor := strconv.FormatInt(actorUserID, 10)
 	request := toolkitexecutionapp.ExecuteCurrentReadToolRequest{
 		Identity: executionapp.AdmissionIdentity{
@@ -268,9 +269,9 @@ func toolkitResult(toolName string, result json.RawMessage) map[string]any {
 	}
 }
 
-type agentResultObserver func(context.Context, string, int64, int64, agentexecutionapp.CurrentApplicationStartOutcome, Tool) map[string]any
+type agentResultObserver func(context.Context, string, objectids.ProjectID, int64, agentexecutionapp.CurrentApplicationStartOutcome, Tool) map[string]any
 
-func (h *Handler) runAgentToolWithObserver(ctx context.Context, schema string, projectID, actorUserID int64, tool Tool, task string, observer agentResultObserver) map[string]any {
+func (h *Handler) runAgentToolWithObserver(ctx context.Context, schema string, projectID objectids.ProjectID, actorUserID int64, tool Tool, task string, observer agentResultObserver) map[string]any {
 	// The inbound remote agent policy (ADR-0044 decision 4): refuse a bare
 	// PAT in the governed profile, bound the run by a verified assertion,
 	// frame an unverified OAuth client's task as untrusted.
@@ -292,7 +293,7 @@ func (h *Handler) runAgentToolWithObserver(ctx context.Context, schema string, p
 
 	questionID := uuid.NewString()
 	outcome, err := h.start.StartCurrentApplication(ctx, agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID:           projectID,
+		ProjectID:           projectID.Int64(),
 		ActorUserID:         actorUserID,
 		ConversationUUID:    conversationUUID,
 		TargetParticipantID: participantID,
@@ -592,7 +593,7 @@ WHERE response.uuid = $1::uuid`, schema)
 func (h *Handler) prepareRunConversation(
 	ctx context.Context,
 	schema string,
-	projectID, actorUserID int64,
+	projectID objectids.ProjectID, actorUserID int64,
 	tool Tool,
 ) (string, int64, error) {
 	if h.pool == nil {
@@ -615,7 +616,7 @@ func (h *Handler) prepareRunConversation(
 		return "", 0, err
 	}
 
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
@@ -639,8 +640,8 @@ RETURNING id, uuid::text`, schema),
 	}
 
 	agentMeta, err := json.Marshal(map[string]any{
-		"id":         tool.applicationID,
-		"project_id": projectID,
+		"id":         tool.applicationID.Int64(),
+		"project_id": projectID.Int64(),
 	})
 	if err != nil {
 		return "", 0, err
@@ -653,7 +654,7 @@ RETURNING id, uuid::text`, schema),
 	// shared across conversations (the identity lookup below finds it again),
 	// while the version this run is pinned to belongs to this conversation.
 	// ResolveCurrentApplicationTurn reads it from exactly here.
-	agentSettings, err := json.Marshal(map[string]any{"version_id": tool.applicationVersionID})
+	agentSettings, err := json.Marshal(map[string]any{"version_id": tool.applicationVersionID.Int64()})
 	if err != nil {
 		return "", 0, err
 	}
@@ -725,7 +726,7 @@ RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil
 // on a ledgered tenant database than it does in the bootstrap schema, and
 // naming it there answered 500 on every real deployment.
 func mapParticipant(
-	ctx context.Context, transaction pgx.Tx, schema string, conversationID, participantID int64, settings []byte,
+	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings []byte,
 ) error {
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

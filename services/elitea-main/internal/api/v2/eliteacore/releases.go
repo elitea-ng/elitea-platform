@@ -3,6 +3,7 @@ package eliteacore
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"reflect"
 	"strconv"
@@ -55,7 +56,7 @@ func releaseActorID(r *http.Request) int64 {
 // recordPublishedRelease records the release of the version a publish
 // created, in the publish transaction. It answers 0 when the deployment
 // records no releases.
-func (h *Handler) recordPublishedRelease(ctx context.Context, tx pgx.Tx, actorID int64, projectID string, applicationID, versionID int, sourceVersionID, name string) (int64, error) {
+func (h *Handler) recordPublishedRelease(ctx context.Context, tx pgx.Tx, actorID int64, projectID string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, sourceVersionID, name string) (int64, error) {
 	if h.releases == nil {
 		return 0, nil
 	}
@@ -69,7 +70,7 @@ func (h *Handler) recordPublishedRelease(ctx context.Context, tx pgx.Tx, actorID
 
 // withdrawReleases withdraws the releases of the versions an unpublish
 // reverted, in the unpublish transaction.
-func (h *Handler) withdrawReleases(ctx context.Context, tx pgx.Tx, r *http.Request, projectID string, versionIDs []int) error {
+func (h *Handler) withdrawReleases(ctx context.Context, tx pgx.Tx, r *http.Request, projectID string, versionIDs []objectids.ApplicationVersionID) error {
 	if h.releases == nil || len(versionIDs) == 0 {
 		return nil
 	}

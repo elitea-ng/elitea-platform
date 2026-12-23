@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
@@ -31,7 +32,7 @@ func (h *Handler) HireListingTx(ctx context.Context, tx pgx.Tx, request repos.Li
 		})
 	}
 	result, failure := h.performHire(ctx, tx, hireInput{
-		ProjectIDText: strconv.FormatInt(request.ProjectID, 10), ListingID: request.ListingID, VersionID: request.VersionID,
+		ProjectIDText: strconv.FormatInt(request.ProjectID, 10), ListingID: request.ListingID, VersionID: objectids.ApplicationVersionIDFromInt64(request.VersionID),
 		Mode: request.Mode, Bindings: bindings, ActorID: request.ActorUserID, Automatic: true,
 	})
 	if failure != nil {

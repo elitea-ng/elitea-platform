@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	identity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -116,7 +117,7 @@ var unresolvedCallers = []mintCaller{
 type mintOutcome struct {
 	status    int
 	code      string
-	projectID *int64
+	projectID *objectids.ProjectID
 	created   *tokenCreateInput
 	annotated audit.Annotation
 	audited   bool
@@ -309,7 +310,7 @@ func TestTokenMintFromABoundCredentialStaysInItsProject(t *testing.T) {
 // the project it is confined to (nil: every project of its owner).
 type effectiveSet struct {
 	admin   map[string]bool
-	project *int64
+	project *objectids.ProjectID
 }
 
 func (inner effectiveSet) within(outer effectiveSet) bool {
@@ -356,7 +357,7 @@ func TestTokenMintIsNeverWiderThanTheCaller(t *testing.T) {
 					continue
 				}
 				minted++
-				callerSet := effectiveSet{admin: map[string]bool{}, project: caller.user.TokenProjectID}
+				callerSet := effectiveSet{admin: map[string]bool{}, project: objectIDPtr(caller.user.TokenProjectID)}
 				if caller.user.NativeClientID == "" {
 					for _, name := range ownerAdmin {
 						callerSet.admin[name] = true

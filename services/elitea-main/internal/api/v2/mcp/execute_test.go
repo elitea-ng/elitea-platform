@@ -24,6 +24,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -42,8 +43,8 @@ func agentTool(name string, applicationID, versionID int64) Tool {
 		Name:                 name,
 		Description:          "seeded",
 		InputSchema:          agentTaskSchema(),
-		applicationID:        applicationID,
-		applicationVersionID: versionID,
+		applicationID:        objectids.ApplicationIDFromInt64(applicationID),
+		applicationVersionID: objectids.ApplicationVersionIDFromInt64(versionID),
 	}
 }
 

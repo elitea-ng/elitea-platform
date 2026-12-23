@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -51,7 +52,7 @@ func body(extra string) string { return strings.Replace(createBodyFor, "%s", ext
 func TestCreateRefusesProjectsAndPlatformBeyondTheRequesterScope(t *testing.T) {
 	store := &createStore{}
 	handler := NewHandler(store, nil).WithRequestScope(RequestScope{
-		InProject:    func(_ *http.Request, projectID int64) (bool, error) { return projectID == 2, nil },
+		InProject:    func(_ *http.Request, projectID objectids.ProjectID) (bool, error) { return projectID == 2, nil },
 		PlatformWide: func(*http.Request) (bool, error) { return false, nil },
 	})
 

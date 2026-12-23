@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -39,35 +40,35 @@ type Handler struct {
 func NewHandler(store Store) *Handler { return &Handler{store: store, now: time.Now} }
 
 type reachedView struct {
-	ProjectID   int64  `json:"project_id"`
-	AgentID     *int64 `json:"agent_id"`
-	Host        string `json:"host"`
-	Port        int    `json:"port"`
-	Connections int64  `json:"connections"`
-	Executions  int64  `json:"executions"`
-	LastSeen    string `json:"last_seen"`
+	ProjectID   objectids.ProjectID      `json:"project_id"`
+	AgentID     *objectids.ApplicationID `json:"agent_id"`
+	Host        string                   `json:"host"`
+	Port        int                      `json:"port"`
+	Connections int64                    `json:"connections"`
+	Executions  int64                    `json:"executions"`
+	LastSeen    string                   `json:"last_seen"`
 }
 
 type refusedView struct {
-	ProjectID  int64  `json:"project_id"`
-	AgentID    *int64 `json:"agent_id"`
-	Host       string `json:"host"`
-	Port       int    `json:"port"`
-	Reason     string `json:"reason"`
-	Count      int64  `json:"count"`
-	Executions int64  `json:"executions"`
-	LastSeen   string `json:"last_seen"`
+	ProjectID  objectids.ProjectID      `json:"project_id"`
+	AgentID    *objectids.ApplicationID `json:"agent_id"`
+	Host       string                   `json:"host"`
+	Port       int                      `json:"port"`
+	Reason     string                   `json:"reason"`
+	Count      int64                    `json:"count"`
+	Executions int64                    `json:"executions"`
+	LastSeen   string                   `json:"last_seen"`
 }
 
 type hostsView struct {
-	Days             int           `json:"days"`
-	Since            string        `json:"since"`
-	Source           string        `json:"source"`
-	ProjectID        *int64        `json:"project_id"`
-	Reached          []reachedView `json:"reached"`
-	Refused          []refusedView `json:"refused"`
-	ReachedTruncated bool          `json:"reached_truncated"`
-	RefusedTruncated bool          `json:"refused_truncated"`
+	Days             int                  `json:"days"`
+	Since            string               `json:"since"`
+	Source           string               `json:"source"`
+	ProjectID        *objectids.ProjectID `json:"project_id"`
+	Reached          []reachedView        `json:"reached"`
+	Refused          []refusedView        `json:"refused"`
+	ReachedTruncated bool                 `json:"reached_truncated"`
+	RefusedTruncated bool                 `json:"refused_truncated"`
 }
 
 // Hosts answers the hosts reached and refused in the last `days` days
@@ -98,10 +99,10 @@ func (h *Handler) Hosts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var projectID *int64
+	var projectID *objectids.ProjectID
 	if raw := query.Get("project_id"); raw != "" {
-		parsed, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || parsed <= 0 {
+		parsed, err := objectids.ParseProjectID(raw)
+		if err != nil || !parsed.Valid() {
 			apierr.Write(w, apierr.BadRequest("project_id must be a positive integer"))
 			return
 		}
@@ -114,7 +115,7 @@ func (h *Handler) Hosts(w http.ResponseWriter, r *http.Request) {
 	since := now().UTC().Add(-time.Duration(days) * 24 * time.Hour)
 	request := app.HostsQuery{Since: since, Source: source, Limit: app.MaxHostsRows}
 	if projectID != nil {
-		request.ProjectID = *projectID
+		request.ProjectID = projectID.Int64()
 	}
 	report, err := h.store.Hosts(r.Context(), request)
 	if err != nil {
@@ -128,17 +129,26 @@ func (h *Handler) Hosts(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, host := range report.Reached {
 		view.Reached = append(view.Reached, reachedView{
-			ProjectID: host.ProjectID, AgentID: host.AgentID, Host: host.Host, Port: host.Port,
+			ProjectID: objectids.ProjectIDFromInt64(host.ProjectID), AgentID: agentOf(host.AgentID), Host: host.Host, Port: host.Port,
 			Connections: host.Connections, Executions: host.Executions, LastSeen: host.LastSeen.UTC().Format(time.RFC3339),
 		})
 	}
 	for _, host := range report.Refused {
 		view.Refused = append(view.Refused, refusedView{
-			ProjectID: host.ProjectID, AgentID: host.AgentID, Host: host.Host, Port: host.Port, Reason: host.Reason,
+			ProjectID: objectids.ProjectIDFromInt64(host.ProjectID), AgentID: agentOf(host.AgentID), Host: host.Host, Port: host.Port, Reason: host.Reason,
 			Count: host.Count, Executions: host.Executions, LastSeen: host.LastSeen.UTC().Format(time.RFC3339),
 		})
 	}
 	writeJSON(w, http.StatusOK, view)
+}
+
+// agentOf is the agent of a row, or nil for a row of no agent.
+func agentOf(id *int64) *objectids.ApplicationID {
+	if id == nil {
+		return nil
+	}
+	agent := objectids.ApplicationIDFromInt64(*id)
+	return &agent
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

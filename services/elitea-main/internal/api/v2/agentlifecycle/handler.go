@@ -26,6 +26,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -106,23 +107,23 @@ func NewHandler(store Store, governance GovernanceCheck) *Handler {
 
 // RegistryRecord is one registry record in a response.
 type RegistryRecord struct {
-	ProjectID          int64      `json:"project_id"`
-	ApplicationID      int64      `json:"application_id"`
-	ApplicationName    string     `json:"application_name"`
-	BusinessOwnerID    *int64     `json:"business_owner_id"`
-	TechnicalOwnerID   *int64     `json:"technical_owner_id"`
-	RiskTier           string     `json:"risk_tier"`
-	IntendedUse        string     `json:"intended_use"`
-	OutOfScopeUse      string     `json:"out_of_scope_use"`
-	DataClasses        []string   `json:"data_classes"`
-	CertificationState string     `json:"certification_state"`
-	CertifiedReleaseID *int64     `json:"certified_release_id"`
-	CertifiedAt        *time.Time `json:"certified_at"`
-	RecertifyBy        *time.Time `json:"recertify_by"`
-	StateReason        string     `json:"state_reason"`
-	StateChangedAt     time.Time  `json:"state_changed_at"`
-	SuspensionID       *int64     `json:"suspension_id"`
-	UpdatedAt          time.Time  `json:"updated_at"`
+	ProjectID          objectids.ProjectID     `json:"project_id"`
+	ApplicationID      objectids.ApplicationID `json:"application_id"`
+	ApplicationName    string                  `json:"application_name"`
+	BusinessOwnerID    *int64                  `json:"business_owner_id"`
+	TechnicalOwnerID   *int64                  `json:"technical_owner_id"`
+	RiskTier           string                  `json:"risk_tier"`
+	IntendedUse        string                  `json:"intended_use"`
+	OutOfScopeUse      string                  `json:"out_of_scope_use"`
+	DataClasses        []string                `json:"data_classes"`
+	CertificationState string                  `json:"certification_state"`
+	CertifiedReleaseID *int64                  `json:"certified_release_id"`
+	CertifiedAt        *time.Time              `json:"certified_at"`
+	RecertifyBy        *time.Time              `json:"recertify_by"`
+	StateReason        string                  `json:"state_reason"`
+	StateChangedAt     time.Time               `json:"state_changed_at"`
+	SuspensionID       *int64                  `json:"suspension_id"`
+	UpdatedAt          time.Time               `json:"updated_at"`
 	// CircuitBreaker is the agent's circuit breaker override (ADR-0041
 	// decision 2); {} for none.
 	CircuitBreaker json.RawMessage `json:"circuit_breaker"`
@@ -146,34 +147,34 @@ type Gate struct {
 
 // ChangeRequest is one change request in a response.
 type ChangeRequest struct {
-	ID                          int64      `json:"id"`
-	ApplicationID               int64      `json:"application_id"`
-	Kind                        string     `json:"kind"`
-	State                       string     `json:"state"`
-	RiskTier                    string     `json:"risk_tier"`
-	CandidateVersionID          *int64     `json:"candidate_version_id"`
-	CandidateRevisionID         *int64     `json:"candidate_revision_id"`
-	VersionName                 string     `json:"version_name"`
-	Category                    string     `json:"category"`
-	Summary                     string     `json:"summary"`
-	ProposedBy                  *int64     `json:"proposed_by"`
-	SelfApproved                bool       `json:"self_approved"`
-	RequiredApprovals           int        `json:"required_approvals"`
-	RequiredGovernanceApprovals int        `json:"required_governance_approvals"`
-	GateID                      *int64     `json:"gate_id"`
-	Gate                        *Gate      `json:"gate,omitempty"`
-	OverrideReason              string     `json:"override_reason"`
-	OverriddenBy                *int64     `json:"overridden_by"`
-	OverriddenAt                *time.Time `json:"overridden_at"`
-	CurrentReleaseID            *int64     `json:"current_release_id"`
-	ReleaseID                   *int64     `json:"release_id"`
-	DecidedBy                   *int64     `json:"decided_by"`
-	DecidedAt                   *time.Time `json:"decided_at"`
-	DecisionReason              string     `json:"decision_reason"`
-	CreatedAt                   time.Time  `json:"created_at"`
-	SubmittedAt                 *time.Time `json:"submitted_at"`
-	PublishedAt                 *time.Time `json:"published_at"`
-	Approvals                   []Approval `json:"approvals"`
+	ID                          int64                           `json:"id"`
+	ApplicationID               objectids.ApplicationID         `json:"application_id"`
+	Kind                        string                          `json:"kind"`
+	State                       string                          `json:"state"`
+	RiskTier                    string                          `json:"risk_tier"`
+	CandidateVersionID          *objectids.ApplicationVersionID `json:"candidate_version_id"`
+	CandidateRevisionID         *int64                          `json:"candidate_revision_id"`
+	VersionName                 string                          `json:"version_name"`
+	Category                    string                          `json:"category"`
+	Summary                     string                          `json:"summary"`
+	ProposedBy                  *int64                          `json:"proposed_by"`
+	SelfApproved                bool                            `json:"self_approved"`
+	RequiredApprovals           int                             `json:"required_approvals"`
+	RequiredGovernanceApprovals int                             `json:"required_governance_approvals"`
+	GateID                      *int64                          `json:"gate_id"`
+	Gate                        *Gate                           `json:"gate,omitempty"`
+	OverrideReason              string                          `json:"override_reason"`
+	OverriddenBy                *int64                          `json:"overridden_by"`
+	OverriddenAt                *time.Time                      `json:"overridden_at"`
+	CurrentReleaseID            *int64                          `json:"current_release_id"`
+	ReleaseID                   *int64                          `json:"release_id"`
+	DecidedBy                   *int64                          `json:"decided_by"`
+	DecidedAt                   *time.Time                      `json:"decided_at"`
+	DecisionReason              string                          `json:"decision_reason"`
+	CreatedAt                   time.Time                       `json:"created_at"`
+	SubmittedAt                 *time.Time                      `json:"submitted_at"`
+	PublishedAt                 *time.Time                      `json:"published_at"`
+	Approvals                   []Approval                      `json:"approvals"`
 }
 
 // Attestation is one attestation in a response.
@@ -196,6 +197,14 @@ type Attestation struct {
 	Valid          bool       `json:"valid"`
 }
 
+func positiveVersion(value int64) *objectids.ApplicationVersionID {
+	if value <= 0 {
+		return nil
+	}
+	id := objectids.ApplicationVersionIDFromInt64(value)
+	return &id
+}
+
 func positive(value int64) *int64 {
 	if value <= 0 {
 		return nil
@@ -209,7 +218,7 @@ func registryRecord(r agentlifecycle.Registry) RegistryRecord {
 		classes = []string{}
 	}
 	return RegistryRecord{
-		ProjectID: r.ProjectID, ApplicationID: r.ApplicationID, ApplicationName: r.ApplicationName,
+		ProjectID: objectids.ProjectIDFromInt64(r.ProjectID), ApplicationID: objectids.ApplicationIDFromInt64(r.ApplicationID), ApplicationName: r.ApplicationName,
 		BusinessOwnerID: positive(r.BusinessOwnerID), TechnicalOwnerID: positive(r.TechnicalOwnerID),
 		RiskTier: string(r.Tier), IntendedUse: r.IntendedUse, OutOfScopeUse: r.OutOfScopeUse, DataClasses: classes,
 		CertificationState: string(r.State), CertifiedReleaseID: positive(r.CertifiedReleaseID),
@@ -233,8 +242,8 @@ func changeRequest(c agentlifecycle.ChangeRequest) ChangeRequest {
 		approvals = append(approvals, Approval{ApproverID: a.ApproverID, HoldsGovernanceRole: a.Governance, Note: a.Note, CreatedAt: a.CreatedAt})
 	}
 	return ChangeRequest{
-		ID: c.ID, ApplicationID: c.ApplicationID, Kind: string(c.Kind), State: string(c.State), RiskTier: string(c.Tier),
-		CandidateVersionID: positive(c.CandidateVersionID), CandidateRevisionID: positive(c.CandidateRevisionID),
+		ID: c.ID, ApplicationID: objectids.ApplicationIDFromInt64(c.ApplicationID), Kind: string(c.Kind), State: string(c.State), RiskTier: string(c.Tier),
+		CandidateVersionID: positiveVersion(c.CandidateVersionID), CandidateRevisionID: positive(c.CandidateRevisionID),
 		VersionName: c.VersionName, Category: c.Category, Summary: c.Summary, ProposedBy: positive(c.ProposedBy),
 		SelfApproved: c.SelfApproved, RequiredApprovals: c.RequiredApprovals,
 		RequiredGovernanceApprovals: c.RequiredGovernanceApprovals, GateID: positive(c.GateID),
@@ -522,11 +531,11 @@ func (h *Handler) CreateChangeRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Kind        string `json:"kind"`
-		VersionID   int64  `json:"version_id"`
-		VersionName string `json:"version_name"`
-		Category    string `json:"category"`
-		Summary     string `json:"summary"`
+		Kind        string                         `json:"kind"`
+		VersionID   objectids.ApplicationVersionID `json:"version_id"`
+		VersionName string                         `json:"version_name"`
+		Category    string                         `json:"category"`
+		Summary     string                         `json:"summary"`
 	}
 	if !decode(w, r, &body, false) {
 		return
@@ -536,7 +545,7 @@ func (h *Handler) CreateChangeRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	change, err := h.store.CreateChangeRequest(r.Context(), agentlifecycle.NewChangeRequest{
 		ProjectID: projectID, ApplicationID: applicationID, Kind: agentlifecycle.ChangeKind(body.Kind),
-		CandidateVersionID: body.VersionID, VersionName: body.VersionName, Category: body.Category,
+		CandidateVersionID: body.VersionID.Int64(), VersionName: body.VersionName, Category: body.Category,
 		Summary: body.Summary, ProposedBy: actorID,
 	})
 	if err != nil {

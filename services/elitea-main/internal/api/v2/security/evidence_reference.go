@@ -23,6 +23,7 @@ package security
 // ref; the detail is still answered.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -72,7 +73,7 @@ func (h *Handler) WithEvidenceReferences(refs EvidenceReferences) *Handler {
 // read of one step by its key and one signature. The console reads the
 // detail on opening the drawer and after a triage change (its queries stay
 // fresh for 30 s), so the reference is not minted per keystroke or poll.
-func (h *Handler) evidenceReference(r *http.Request, out *SignalDetail, rowID int64, projectID *int64) {
+func (h *Handler) evidenceReference(r *http.Request, out *SignalDetail, rowID int64, projectID *objectids.ProjectID) {
 	clearReference(&out.Signal)
 	if h.refs == nil || h.refs.Steps == nil {
 		return
@@ -85,7 +86,7 @@ func (h *Handler) evidenceReference(r *http.Request, out *SignalDetail, rowID in
 	if out.Signal.Locator != nil {
 		stepRef = out.Signal.Locator.StepRef
 	}
-	key, ok := securitysignal.StepReferenceKey(out.ProjectID, run, stepRef)
+	key, ok := securitysignal.StepReferenceKey(out.ProjectID.Int64(), run, stepRef)
 	if !ok || !h.mayFollow(r, projectID) {
 		return
 	}
@@ -112,14 +113,14 @@ func (h *Handler) evidenceReference(r *http.Request, out *SignalDetail, rowID in
 
 // mayFollow answers whether the caller holds runs.evidence.read on the
 // surface of the detail. A failed check is no: the detail goes without.
-func (h *Handler) mayFollow(r *http.Request, projectID *int64) bool {
+func (h *Handler) mayFollow(r *http.Request, projectID *objectids.ProjectID) bool {
 	var check func(*http.Request, string) (bool, error)
 	project := ""
 	switch {
 	case projectID == nil && h.refs.CentralRead != nil:
 		check = h.refs.CentralRead
 	case projectID != nil && h.refs.ProjectRead != nil:
-		check, project = h.refs.ProjectRead, strconv.FormatInt(*projectID, 10)
+		check, project = h.refs.ProjectRead, strconv.FormatInt((*projectID).Int64(), 10)
 	}
 	if check == nil {
 		return false

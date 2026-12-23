@@ -10,12 +10,12 @@ import (
 	"net/http"
 	"reflect"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -238,9 +238,9 @@ func (h *Handler) classifyStorageError(ctx context.Context, op string, err error
 	return code, err.Error()
 }
 
-func parseProjectID(r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
-	if err != nil || id <= 0 {
+func parseProjectID(r *http.Request) (objectids.ProjectID, bool) {
+	id, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
+	if err != nil || !id.Valid() {
 		return 0, false
 	}
 	return id, true
@@ -304,7 +304,7 @@ func (h *Handler) ListBuckets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := h.repo.ListBuckets(r.Context(), projectID)
+	rows, err := h.repo.ListBuckets(r.Context(), projectID.Int64())
 	if err != nil {
 		h.writeInternal(w, r, "list buckets", err)
 		return
@@ -366,11 +366,11 @@ func (h *Handler) GetBucket(w http.ResponseWriter, r *http.Request) {
 // resolveCreateRetention, which also applies RetentionDefaultDays. On PATCH
 // an explicit `"retention_days": null` means "clear the expiry", so the
 // default must not apply there.
-func (h *Handler) checkRetentionLimit(ctx context.Context, projectID int64, retentionDays *int32) (bool, error) {
+func (h *Handler) checkRetentionLimit(ctx context.Context, projectID objectids.ProjectID, retentionDays *int32) (bool, error) {
 	if retentionDays == nil {
 		return true, nil
 	}
-	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)
+	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID.Int64())
 	if err != nil {
 		return false, err
 	}
@@ -401,8 +401,8 @@ func (h *Handler) checkRetentionLimit(ctx context.Context, projectID int64, rete
 // The default is clamped to the ceiling. A default above the ceiling is an
 // operator configuration error, not a caller error, so it clamps instead
 // of rejecting the request.
-func (h *Handler) resolveCreateRetention(ctx context.Context, projectID int64, requested *int32) (*int32, bool, error) {
-	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)
+func (h *Handler) resolveCreateRetention(ctx context.Context, projectID objectids.ProjectID, requested *int32) (*int32, bool, error) {
+	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID.Int64())
 	if err != nil {
 		return nil, false, err
 	}
@@ -470,7 +470,7 @@ func (h *Handler) CreateBucket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	row, err := h.repo.CreateBucket(r.Context(), repos.NewBucketInput{
-		ProjectID:     projectID,
+		ProjectID:     projectID.Int64(),
 		Name:          req.Name,
 		DisplayName:   req.Name,
 		BucketType:    "local",
@@ -683,11 +683,11 @@ func (h *Handler) DeleteBucket(w http.ResponseWriter, r *http.Request) {
 // attachment bucket, and the index artifact bucket. A person-made bucket of
 // such a name would take the attachment path over (RequireAttachmentBucket
 // would land attachments in it) or shadow the platform's own results.
-func (h *Handler) reservedBucketName(ctx context.Context, projectID int64, name string) (bool, error) {
+func (h *Handler) reservedBucketName(ctx context.Context, projectID objectids.ProjectID, name string) (bool, error) {
 	if name == storage.DefaultAttachmentBucket || name == indexArtifactBucketName || name == agentMediaBucketName {
 		return true, nil
 	}
-	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)
+	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID.Int64())
 	if err != nil {
 		return false, err
 	}

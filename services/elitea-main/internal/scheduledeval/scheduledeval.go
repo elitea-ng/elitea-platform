@@ -33,6 +33,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -498,10 +499,10 @@ func (s *Scheduler) startRun(ctx context.Context, agent Agent, actorID int64, ve
 	if exhausted {
 		return 0, errBudget
 	}
-	application, versionID, actor := int(agent.ApplicationID), int(version.ID), int(actorID)
+	application, versionID, actor := agent.ApplicationID, version.ID, int(actorID)
 	input := evaluation.RunStartInput{
-		DatasetID: strconv.FormatInt(suite.DatasetID, 10), ApplicationID: &application,
-		ApplicationVersionID: &versionID, DimensionIDs: suite.DimensionIDs(),
+		DatasetID: strconv.FormatInt(suite.DatasetID, 10), ApplicationID: new(objectids.ApplicationIDFromInt64(int64(application))),
+		ApplicationVersionID: new(objectids.ApplicationVersionIDFromInt64(int64(versionID))), DimensionIDs: suite.DimensionIDs(),
 		TriggerType: evaluation.RunTriggerOfflineBatch, UUID: runUUID,
 	}
 	input.Normalize()

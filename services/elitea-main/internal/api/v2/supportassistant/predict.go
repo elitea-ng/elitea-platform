@@ -29,6 +29,7 @@ package supportassistant
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strconv"
@@ -140,17 +141,17 @@ func parseSupportAttachments(entries []PredictAttachment) ([]agentexecutionapp.C
 // AssistantContext is `models/pd/support.py`'s `SupportAssistantContext`,
 // field for field.
 type AssistantContext struct {
-	AssistantName     string         `json:"assistant_name,omitempty"`
-	AssistantVersion  string         `json:"assistant_version,omitempty"`
-	ProjectID         int64          `json:"project_id,omitempty"`
-	ProjectName       string         `json:"project_name,omitempty"`
-	CurrentPage       string         `json:"current_page,omitempty"`
-	CurrentEntityType string         `json:"current_entity_type,omitempty"`
-	CurrentEntityID   int64          `json:"current_entity_id,omitempty"`
-	CurrentEntityName string         `json:"current_entity_name,omitempty"`
-	SelectedProvider  string         `json:"selected_provider,omitempty"`
-	SelectedModel     string         `json:"selected_model,omitempty"`
-	Meta              map[string]any `json:"meta,omitempty"`
+	AssistantName     string              `json:"assistant_name,omitempty"`
+	AssistantVersion  string              `json:"assistant_version,omitempty"`
+	ProjectID         objectids.ProjectID `json:"project_id,omitempty"`
+	ProjectName       string              `json:"project_name,omitempty"`
+	CurrentPage       string              `json:"current_page,omitempty"`
+	CurrentEntityType string              `json:"current_entity_type,omitempty"`
+	CurrentEntityID   int64               `json:"current_entity_id,omitempty"`
+	CurrentEntityName string              `json:"current_entity_name,omitempty"`
+	SelectedProvider  string              `json:"selected_provider,omitempty"`
+	SelectedModel     string              `json:"selected_model,omitempty"`
+	Meta              map[string]any      `json:"meta,omitempty"`
 }
 
 // PredictResponse mirrors the agent-execution start route's body exactly,
@@ -233,7 +234,7 @@ func (h *Handler) Predict(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conversationUUID := chi.URLParam(r, "conversationUUID")
-	conversationID, err := h.store.conversationOwnedByCaller(r.Context(), projectID, userID, conversationUUID)
+	conversationID, err := h.store.conversationOwnedByCaller(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, conversationUUID)
 	if err != nil {
 		h.writeConversationError(w, err, "resolve conversation")
 		return
@@ -243,7 +244,7 @@ func (h *Handler) Predict(w http.ResponseWriter, r *http.Request) {
 	// what the resolver's author join needs, and the agent row's
 	// entity_settings.version_id is what its application_versions join needs.
 	// A conversation opened before either was written is repaired here.
-	participantID, err := h.ensureTurnParticipants(r.Context(), settings, conversationID, userID)
+	participantID, err := h.ensureTurnParticipants(r.Context(), settings, objectids.ConversationIDFromInt64(conversationID), userID)
 	if err != nil {
 		h.logger.Error("support assistant: prepare turn participants",
 			"agent_id", settings.AgentID,

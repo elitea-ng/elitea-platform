@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -30,7 +31,7 @@ const (
 // database outage decide where money is spent.
 type refusingMembership struct{ t *testing.T }
 
-func (m refusingMembership) IsProjectMember(_ context.Context, userID int64, projectID int) (bool, error) {
+func (m refusingMembership) IsProjectMember(_ context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
 	m.t.Helper()
 	m.t.Errorf("the edge ran a membership query for a bound token (user %d, project %d); "+
 		"a binding is checked at token creation and costs no query at request time", userID, projectID)

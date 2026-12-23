@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
@@ -1289,14 +1290,14 @@ func (h *Handler) stampDelegationNotices(ctx context.Context, projectID string, 
 	if !ok {
 		return
 	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
+	project, err := objectids.ParseProjectID(projectID)
 	if err != nil {
 		return
 	}
 	// One question per calling agent for the whole page.
 	reviewer := delegationnotice.Cached(h.delegationReviewer)
 	for i := range items {
-		items[i].Metadata = delegationnotice.StampMeta(ctx, items[i].Metadata, project, viewer, reviewer)
+		items[i].Metadata = delegationnotice.StampMeta(ctx, items[i].Metadata, project.Int64(), viewer, reviewer)
 	}
 }
 
@@ -1410,7 +1411,7 @@ func DeleteStoredAttachments(ctx context.Context, store storage.ObjectStore, att
 		// same degradation writeAttachmentBytes and DeleteAttachments apply.
 		return nil
 	}
-	projectID, err := strconv.ParseInt(projectIDStr, 10, 64)
+	projectID, err := objectids.ParseProjectID(projectIDStr)
 	if err != nil || projectID <= 0 {
 		return apierr.BadRequest("invalid project id")
 	}
@@ -1462,7 +1463,7 @@ func DeleteStoredAttachments(ctx context.Context, store storage.ObjectStore, att
 			return apierr.Internal(fmt.Sprintf("delete attachment bytes: %d of %d objects failed, first %q: %v",
 				len(result.Failed), len(bucketRefs), result.Failed[0].Key, result.Failed[0].Err))
 		}
-		bucketID, err := attachmentStore.LookupAttachmentBucket(ctx, projectID, bucket)
+		bucketID, err := attachmentStore.LookupAttachmentBucket(ctx, projectID.Int64(), bucket)
 		if errors.Is(err, storage.ErrNotFound) {
 			continue
 		}
@@ -2122,12 +2123,12 @@ func (h *Handler) deleteStoredAttachments(ctx context.Context, projectIDStr, con
 		return nil
 	}
 
-	projectID, err := strconv.ParseInt(projectIDStr, 10, 64)
+	projectID, err := objectids.ParseProjectID(projectIDStr)
 	if err != nil || projectID <= 0 {
 		return apierr.BadRequest("invalid project id")
 	}
 
-	bucketName, _, _, err := h.attachments.AttachmentPolicy(ctx, projectID)
+	bucketName, _, _, err := h.attachments.AttachmentPolicy(ctx, projectID.Int64())
 	if err != nil {
 		return apierr.Internal("get project storage policy: " + err.Error())
 	}
@@ -2140,7 +2141,7 @@ func (h *Handler) deleteStoredAttachments(ctx context.Context, projectIDStr, con
 	// bucket means nothing was ever stored for this project, which is a
 	// normal outcome here (meta-only attachments, or a conversation that
 	// never had an upload), not an error: skip cleanup, still strip the meta.
-	bucketID, err := h.attachments.LookupAttachmentBucket(ctx, projectID, bucketName)
+	bucketID, err := h.attachments.LookupAttachmentBucket(ctx, projectID.Int64(), bucketName)
 	if errors.Is(err, storage.ErrNotFound) {
 		return nil
 	}
@@ -2422,11 +2423,11 @@ func signalForeignConversation(r *http.Request, kind, id string, err error) {
 	if _, parseErr := uuid.Parse(id); parseErr != nil {
 		return
 	}
-	project, parseErr := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
+	project, parseErr := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
 	if parseErr != nil || project <= 0 {
 		return
 	}
-	apimw.SignalForeignEntity(r, project, accesssignal.EntityConversation, id)
+	apimw.SignalForeignEntity(r, project.Int64(), accesssignal.EntityConversation, id)
 }
 
 func applyCreatePersonalization(conv *Conversation, personalization map[string]any) {

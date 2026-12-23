@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
@@ -158,7 +159,7 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 	// scorer, attaching it as a tool, delegating to it, and the router's guard.
 	scorerInt := int(appID)
 	runs := NewEvalRunsRepo(repo.pool)
-	_, err = runs.CreateRun(ctx, testProjectID, evaluation.Run{DatasetID: "1", ApplicationID: &scorerInt})
+	_, err = runs.CreateRun(ctx, testProjectID, evaluation.Run{DatasetID: "1", ApplicationID: new(objectids.ApplicationIDFromInt64(int64(scorerInt)))})
 	require.Equal(t, 404, apiStatus(err), "an evaluation run of the scorer: %v", err)
 
 	source := NewCompositionSource(repo.pool, "p_1")

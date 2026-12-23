@@ -26,6 +26,8 @@ package configurations
 import (
 	"context"
 	"log/slog"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ToolkitCredentialVerdict is the answer for ONE credential reference of a
@@ -65,13 +67,17 @@ const toolkitReferenceKey = "credential"
 // A type this build has no toolkit probe for, and a deployment that does not
 // compose the resolver or the probe, answer the zero verdict: absence of a
 // check is not evidence about the credential.
+//
+// It implements eliteacore.ToolkitCredentialChecker, whose project is still a
+// number (#4465); the first line gives it its type.
 func (h *Handler) CheckToolkitCredentialReference(
 	ctx context.Context,
-	projectID int32,
+	project int32,
 	userID *int32,
 	credentialType string,
 	reference map[string]any,
 ) ToolkitCredentialVerdict {
+	projectID := project
 	if h == nil || h.storedResolver == nil || h.toolkitChecker == nil || projectID <= 0 || reference == nil {
 		return ToolkitCredentialVerdict{}
 	}
@@ -80,7 +86,7 @@ func (h *Handler) CheckToolkitCredentialReference(
 	}
 
 	resolved, err := h.storedResolver.ResolveStoredConfiguration(ctx, StoredConfigurationResolution{
-		ProjectID: projectID,
+		ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
 		AuthorID:  userID,
 		Data:      map[string]any{toolkitReferenceKey: cloneReference(reference)},
 	})

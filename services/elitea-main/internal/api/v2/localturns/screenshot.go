@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -77,10 +78,10 @@ func (route *Route) WithComputerUse(computer ComputerUse) *Route {
 
 // computerUseStarted is the start's `computer_use` object. An unreadable
 // setting answers off: the screenshots then stay on the device.
-func (h *handler) computerUseStarted(ctx context.Context, projectID int64) map[string]any {
+func (h *handler) computerUseStarted(ctx context.Context, projectID objectids.ProjectID) map[string]any {
 	upload := false
 	if h.computer != nil {
-		on, err := h.computer.UploadScreenshots(ctx, projectID)
+		on, err := h.computer.UploadScreenshots(ctx, projectID.Int64())
 		if err != nil {
 			slog.WarnContext(ctx, "local turn: computer use setting unreadable; screenshots stay on the device",
 				"project_id", projectID, "err", err)

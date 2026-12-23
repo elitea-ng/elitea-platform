@@ -116,7 +116,7 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 	}
 	byID := make(map[int32]handler.CurrentApplicationSkill, len(projectOneBody.Skills))
 	for _, skill := range projectOneBody.Skills {
-		byID[skill.SkillID] = skill
+		byID[int32(skill.SkillID.Int64())] = skill
 	}
 	present := byID[101]
 	if present.Name != "deploy" || present.Description != "Deploy safely" ||

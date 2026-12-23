@@ -6,8 +6,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	indexmetaapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexmeta"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -64,8 +64,8 @@ func NewCurrentIndexConfigurationRoute(
 		permissions,
 		CurrentIndexConfigurationMode,
 		func(request *http.Request) (string, bool) {
-			projectID, valid := positiveCurrentIndexMetaID(chi.URLParam(request, "projectID"))
-			return strconv.FormatInt(projectID, 10), valid
+			projectID, valid := positiveCurrentIndexMetaProject(chi.URLParam(request, "projectID"))
+			return projectID.String(), valid
 		},
 		CurrentIndexConfigurationPermission,
 	)(endpoint)
@@ -99,8 +99,8 @@ type currentIndexConfigurationBody struct {
 }
 
 func (handler *currentIndexConfigurationHandler) save(writer http.ResponseWriter, request *http.Request) {
-	projectID, projectOK := positiveCurrentIndexMetaID(chi.URLParam(request, "projectID"))
-	toolkitID, toolkitOK := positiveCurrentIndexMetaID(chi.URLParam(request, "toolkitID"))
+	projectID, projectOK := positiveCurrentIndexMetaProject(chi.URLParam(request, "projectID"))
+	toolkitID, toolkitOK := positiveCurrentIndexMetaToolkit(chi.URLParam(request, "toolkitID"))
 	principal, authenticated := auth.RuntimePrincipalFromContext(request.Context())
 	if !authenticated {
 		writeError(writer, http.StatusUnauthorized, "authentication required")
@@ -121,9 +121,9 @@ func (handler *currentIndexConfigurationHandler) save(writer http.ResponseWriter
 		return
 	}
 	save := indexmetaapp.ConfigurationRequest{
-		ProjectID:     projectID,
+		ProjectID:     projectID.Int64(),
 		ActorUserID:   actorUserID,
-		ToolkitID:     toolkitID,
+		ToolkitID:     toolkitID.Int64(),
 		IndexName:     chi.URLParam(request, "indexMetaID"),
 		Configuration: body.IndexConfiguration,
 	}
@@ -149,7 +149,7 @@ func decodeCurrentIndexConfigurationBody(request *http.Request) (currentIndexCon
 // writeCurrentIndexConfigurationError keeps every storage detail out of the
 // response. The envelope is the one every index write path already answers
 // with, so the client reads `ok` exactly as it does for delete and cancel.
-func writeCurrentIndexConfigurationError(writer http.ResponseWriter, err error, toolkitID int64) {
+func writeCurrentIndexConfigurationError(writer http.ResponseWriter, err error, toolkitID objectids.ToolkitID) {
 	switch {
 	case errors.Is(err, indexmetaapp.ErrCurrentIndexConfigurationInvalid):
 		writeJSON(writer, http.StatusBadRequest, map[string]any{
@@ -161,13 +161,13 @@ func writeCurrentIndexConfigurationError(writer http.ResponseWriter, err error, 
 		})
 	case errors.Is(err, indexmetaapp.ErrCurrentIndexMetaToolkitMissing):
 		writeJSON(writer, http.StatusBadRequest, map[string]any{
-			"ok": false, "error": "Toolkit id is missing for toolkit " + strconv.FormatInt(toolkitID, 10),
+			"ok": false, "error": "Toolkit id is missing for toolkit " + toolkitID.String(),
 		})
 	case errors.Is(err, indexmetaapp.ErrCurrentIndexMetaTargetMissing):
 		writeJSON(writer, http.StatusBadRequest, map[string]any{
 			"ok": false,
 			"error": "Index storage is not available for toolkit " +
-				strconv.FormatInt(toolkitID, 10),
+				toolkitID.String(),
 		})
 	case errors.Is(err, indexmetaapp.ErrCurrentIndexMetaNotFound):
 		writeJSON(writer, http.StatusNotFound, map[string]any{

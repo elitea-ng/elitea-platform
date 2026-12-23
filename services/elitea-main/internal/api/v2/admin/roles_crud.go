@@ -82,6 +82,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"regexp"
@@ -227,7 +228,7 @@ type roleTarget struct {
 	// mode is the central role mode. Empty for a project scope.
 	mode string
 	// projectID is 0 for the central scope.
-	projectID int
+	projectID objectids.ProjectID
 }
 
 func (t roleTarget) central() bool { return t.scope == scopeAdministration }
@@ -263,10 +264,10 @@ func (h *Handler) resolveRoleTarget(ctx context.Context, scope, mode string, use
 	if err != nil {
 		return roleTarget{}, err
 	}
-	if err := h.requireProject(ctx, projectID, scope); err != nil {
+	if err := h.requireProject(ctx, objectids.ProjectIDFromInt64(int64(projectID)), scope); err != nil {
 		return roleTarget{}, err
 	}
-	return roleTarget{scope: scope, projectID: projectID}, nil
+	return roleTarget{scope: scope, projectID: objectids.ProjectIDFromInt64(int64(projectID))}, nil
 }
 
 // validateRoleName is the one place a name is checked, so create and rename
@@ -499,7 +500,7 @@ func roleLifecycleChange(
 	}
 	if !target.central() {
 		change.SubjectType = "project_role"
-		change.SubjectID = strconv.Itoa(target.projectID) + ":" + name
+		change.SubjectID = strconv.Itoa(int(target.projectID.Int64())) + ":" + name
 		change.TenantProjectID = int64(target.projectID)
 		change.Change.Mode = ""
 	}

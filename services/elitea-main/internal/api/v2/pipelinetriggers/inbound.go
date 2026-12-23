@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +30,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/unattendedwire"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/handoffcontinue"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
@@ -150,7 +150,7 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	// The audit row's entity type is the trigger's KIND once the row is
 	// read, so an agent's webhook calls are not listed as pipeline calls.
 	entityType := TargetKindPipeline
-	record := func(status int, projectID, userID, versionID int64, reason string) {
+	record := func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string) {
 		h.recordInbound(r, started, status, entityType, projectID, userID, versionID, reason)
 	}
 
@@ -166,8 +166,8 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	}
-	projectID, err := strconv.ParseInt(projectIDText, 10, 64)
-	if err != nil || projectID <= 0 {
+	projectID, err := objectids.ParseProjectID(projectIDText)
+	if err != nil || !projectID.Valid() {
 		record(http.StatusUnauthorized, 0, 0, 0, "malformed project id")
 		signalRefusalPresented(r, SignalReasonProjectIDMalformed)
 		writeError(w, http.StatusUnauthorized, refusal)
@@ -587,7 +587,7 @@ func admittedNote(inputSource, variablesNote string) string {
 
 // writeAccepted is the 202 body, for an admitted run and for a repeated
 // delivery answered with the run its first copy admitted.
-func writeAccepted(w http.ResponseWriter, projectID int64, outcome runOutcome) {
+func writeAccepted(w http.ResponseWriter, projectID objectids.ProjectID, outcome runOutcome) {
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"execution_id":    outcome.ExecutionID,
 		"conversation_id": outcome.ConversationUUID,
@@ -601,7 +601,7 @@ func writeAccepted(w http.ResponseWriter, projectID int64, outcome runOutcome) {
 // browser subscribes to (`runtimeEventsPath` in internal/api/router.go). It is
 // built here rather than being hardcoded in the spec description so that the
 // two cannot drift.
-func EventsURL(projectID int64, executionID string) string {
+func EventsURL(projectID objectids.ProjectID, executionID string) string {
 	return fmt.Sprintf("/api/v2/executions/%d/%s/events", projectID, executionID)
 }
 
@@ -775,7 +775,7 @@ func bodyVariables(body inboundBody) map[string]json.RawMessage {
 // outlive every rotation.
 func (h *Handler) recordInbound(
 	r *http.Request, started time.Time, status int, entityType string,
-	projectID, userID, versionID int64, reason string,
+	projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string,
 ) {
 	if h == nil || h.recorder == nil {
 		return
@@ -798,13 +798,13 @@ func (h *Handler) recordInbound(
 		EntityType: entityType,
 	}
 	if projectID > 0 {
-		event.ProjectID = audit.ID(projectID)
+		event.ProjectID = audit.ID(projectID.Int64())
 	}
 	if userID > 0 {
 		event.UserID = audit.ID(userID)
 	}
 	if versionID > 0 {
-		event.EntityID = audit.ID(versionID)
+		event.EntityID = audit.ID(versionID.Int64())
 	}
 	h.recorder.Record(r.Context(), event)
 }

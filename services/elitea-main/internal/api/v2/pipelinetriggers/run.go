@@ -34,6 +34,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/pipelineruns"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
@@ -102,8 +103,8 @@ var (
 // runTarget is the stored description of what a run starts. Every field comes
 // from the DATABASE. Nothing here is read from a request.
 type runTarget struct {
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	Name          string
 	// IsPipeline is `agent_type = 'pipeline'`. Every other version is an
 	// ordinary AGENT (legacy issue 6656), which only the inbound trigger may
@@ -144,7 +145,7 @@ const (
 // version, with the sender's payload as the prompt and no credential ever
 // issued for an agent.
 func (h *Handler) resolveRunTarget(
-	ctx context.Context, schema string, versionID int64, kinds targetKinds,
+	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, kinds targetKinds,
 ) (runTarget, error) {
 	var target runTarget
 	var variables string
@@ -200,7 +201,7 @@ SELECT version.application_id, version.id, COALESCE(application.name, version.na
 //
 // FAIL CLOSED. No resolver means no decision, and no decision must not mean
 // "allowed" for the one capability here that spends money and drives tools.
-func (h *Handler) authorizeRunIdentity(ctx context.Context, projectID, userID int64) error {
+func (h *Handler) authorizeRunIdentity(ctx context.Context, projectID objectids.ProjectID, userID int64) error {
 	allowed, err := HoldsRunPermission(ctx, h.permissions, projectID, userID)
 	if err != nil || !allowed {
 		return ErrRunForbidden
@@ -218,13 +219,13 @@ var ErrNoRunPermissionResolver = errors.New("pipeline triggers: no permission re
 // cannot drift apart. No resolver is no decision, as a resolver error is:
 // both are returned as errors, and each caller decides what no decision
 // means (a trigger refuses, a heartbeat act fails).
-func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver, projectID, userID int64) (bool, error) {
+func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID, userID int64) (bool, error) {
 	if permissions == nil {
 		return false, ErrNoRunPermissionResolver
 	}
 	id := strconv.FormatInt(userID, 10)
 	resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
-		RunPermissionMode, strconv.FormatInt(projectID, 10))
+		RunPermissionMode, projectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -264,8 +265,8 @@ type runOutcome struct {
 	ExecutionID       string
 	ConversationUUID  string
 	ResponseMessageID string
-	ApplicationID     int64
-	VersionID         int64
+	ApplicationID     objectids.ApplicationID
+	VersionID         objectids.ApplicationVersionID
 	// InputSource is `input` or `payload` for an agent run, and empty for a
 	// pipeline run. The inbound audit row records it.
 	InputSource string
@@ -273,11 +274,11 @@ type runOutcome struct {
 
 // runRequest is one unattended start.
 type runRequest struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// ActorUserID is the identity the run executes as: the trigger's creator,
 	// or the schedule's author. Never a value from the request.
 	ActorUserID int64
-	VersionID   int64
+	VersionID   objectids.ApplicationVersionID
 	// Input is the text placed in front of the pipeline. It may be empty; a
 	// pipeline started with no input runs its graph from its own entry node,
 	// which is what a webhook with no body means.
@@ -398,7 +399,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 	}
 
 	outcome, err := h.start.StartCurrentApplication(ctx, agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID:           request.ProjectID,
+		ProjectID:           request.ProjectID.Int64(),
 		ActorUserID:         request.ActorUserID,
 		ConversationUUID:    conversationUUID,
 		TargetParticipantID: participantID,
@@ -445,7 +446,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 	// catalogue; an agent run reported as "pipeline.run.started" would be a
 	// false statement to every subscriber.
 	if h.events != nil && target.IsPipeline {
-		projectID := strconv.FormatInt(request.ProjectID, 10)
+		projectID := request.ProjectID.String()
 		h.events.Emit(ctx, projectID, "pipeline.run.started", map[string]any{
 			"execution_id":      outcome.ExecutionID,
 			"conversation_uuid": conversationUUID,
@@ -475,9 +476,9 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 	if h.runTracker != nil && target.IsPipeline {
 		if err := h.runTracker.RecordRunStart(ctx, pipelineruns.Run{
 			ExecutionID:      outcome.ExecutionID,
-			ProjectID:        strconv.FormatInt(request.ProjectID, 10),
-			ApplicationID:    target.ApplicationID,
-			VersionID:        target.VersionID,
+			ProjectID:        request.ProjectID.String(),
+			ApplicationID:    target.ApplicationID.Int64(),
+			VersionID:        target.VersionID.Int64(),
 			ConversationUUID: conversationUUID,
 			// request.Origin is already OriginWebhook or OriginSchedule
 			// (triggers.go) — the same value the conversation name and meta
@@ -542,7 +543,7 @@ func (h *Handler) prepareRunConversation(
 		return "", 0, err
 	}
 
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
@@ -714,7 +715,7 @@ RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil
 // mapParticipant attaches a participant to the conversation. ON CONFLICT names
 // the COLUMNS and not the constraint, for the reason in repos/conversations.go.
 func mapParticipant(
-	ctx context.Context, transaction pgx.Tx, schema string, conversationID, participantID int64, settings []byte,
+	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings []byte,
 ) error {
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

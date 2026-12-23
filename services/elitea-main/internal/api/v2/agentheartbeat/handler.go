@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -134,17 +135,19 @@ type Governance struct {
 
 // ReleaseView is the published release's block, as the heartbeat reads it.
 type ReleaseView struct {
-	ReleaseID  int64  `json:"release_id"`
-	VersionID  int64  `json:"version_id"`
-	Mode       string `json:"mode"`
-	Interval   string `json:"interval"`
-	QuietHours string `json:"quiet_hours,omitempty"`
-	ActTarget  string `json:"act_target"`
-	GoalCount  int    `json:"goal_count"`
+	ReleaseID  int64                          `json:"release_id"`
+	VersionID  objectids.ApplicationVersionID `json:"version_id"`
+	Mode       string                         `json:"mode"`
+	Interval   string                         `json:"interval"`
+	QuietHours string                         `json:"quiet_hours,omitempty"`
+	ActTarget  string                         `json:"act_target"`
+	GoalCount  int                            `json:"goal_count"`
 }
 
 type request struct {
-	projectID, applicationID, userID int64
+	projectID     objectids.ProjectID
+	applicationID objectids.ApplicationID
+	userID        int64
 }
 
 func (h *Handler) request(w http.ResponseWriter, r *http.Request, withApplication bool) (request, bool) {
@@ -153,14 +156,17 @@ func (h *Handler) request(w http.ResponseWriter, r *http.Request, withApplicatio
 		return request{}, false
 	}
 	var req request
-	var ok bool
-	if req.projectID, ok = pathID(w, r, "projectID"); !ok {
+	projectID, ok := pathID(w, r, "projectID")
+	if !ok {
 		return request{}, false
 	}
+	req.projectID = objectids.ProjectIDFromInt64(projectID)
 	if withApplication {
-		if req.applicationID, ok = pathID(w, r, "applicationID"); !ok {
+		applicationID, ok := pathID(w, r, "applicationID")
+		if !ok {
 			return request{}, false
 		}
+		req.applicationID = objectids.ApplicationIDFromInt64(applicationID)
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	if req.userID, ok = principal.OwningUserID(); !ok || req.userID <= 0 {
@@ -188,10 +194,10 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 // view reads the row, the governance and the release.
 func (h *Handler) view(ctx context.Context, req request) (Settings, heartbeat.Release, bool, error) {
 	var answer Settings
-	row, err := h.store.GetHeartbeatSettings(ctx, req.projectID, req.applicationID)
+	row, err := h.store.GetHeartbeatSettings(ctx, req.projectID.Int64(), req.applicationID.Int64())
 	switch {
 	case errors.Is(err, repos.ErrHeartbeatNotFound):
-		answer.HeartbeatSettings = repos.HeartbeatSettings{ApplicationID: req.applicationID}
+		answer.HeartbeatSettings = repos.HeartbeatSettings{ApplicationID: req.applicationID.Int64()}
 	case err != nil:
 		return Settings{}, heartbeat.Release{}, false, err
 	default:
@@ -201,16 +207,16 @@ func (h *Handler) view(ctx context.Context, req request) (Settings, heartbeat.Re
 	if err != nil {
 		return Settings{}, heartbeat.Release{}, false, err
 	}
-	projectOn, err := h.store.ProjectEnabled(ctx, req.projectID)
+	projectOn, err := h.store.ProjectEnabled(ctx, req.projectID.Int64())
 	if err != nil {
 		return Settings{}, heartbeat.Release{}, false, err
 	}
-	governance, err := h.store.HeartbeatGovernanceOf(ctx, req.projectID, req.applicationID, req.userID)
+	governance, err := h.store.HeartbeatGovernanceOf(ctx, req.projectID.Int64(), req.applicationID.Int64(), req.userID)
 	if err != nil {
 		return Settings{}, heartbeat.Release{}, false, err
 	}
 	release, found, err := h.store.CurrentRelease(ctx, heartbeat.Agent{
-		ProjectID: req.projectID, ApplicationID: req.applicationID, OwnerUserID: req.userID,
+		ProjectID: req.projectID.Int64(), ApplicationID: req.applicationID.Int64(), OwnerUserID: req.userID,
 	})
 	if err != nil {
 		return Settings{}, heartbeat.Release{}, false, err
@@ -224,7 +230,7 @@ func (h *Handler) view(ctx context.Context, req request) (Settings, heartbeat.Re
 	if found {
 		block = proactivity.FromMeta(release.Meta)
 		view := &ReleaseView{
-			ReleaseID: release.ReleaseID, VersionID: release.VersionID, Mode: block.Mode,
+			ReleaseID: release.ReleaseID, VersionID: objectids.ApplicationVersionIDFromInt64(release.VersionID), Mode: block.Mode,
 			Interval: block.Interval.String(), ActTarget: block.ActTarget, GoalCount: len(release.Goals),
 		}
 		if block.QuietHours != nil {
@@ -333,8 +339,8 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		target := runmandate.Target{
-			Origin: heartbeat.OriginAgentHeartbeat, TenantProjectID: req.projectID,
-			ResourceID: strconv.FormatInt(req.applicationID, 10),
+			Origin: heartbeat.OriginAgentHeartbeat, TenantProjectID: req.projectID.Int64(),
+			ResourceID: strconv.FormatInt(req.applicationID.Int64(), 10),
 		}
 		if !found {
 			// The mandate binds the released version: with no release
@@ -365,7 +371,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := h.store.SaveHeartbeatSettings(r.Context(), req.projectID, req.applicationID, update); err != nil {
+	if _, err := h.store.SaveHeartbeatSettings(r.Context(), req.projectID.Int64(), req.applicationID.Int64(), update); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -413,7 +419,7 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("limit must be from 1 to 200"))
 		return
 	}
-	entries, total, err := h.store.ListHeartbeats(r.Context(), req.projectID, req.applicationID, limit, offset)
+	entries, total, err := h.store.ListHeartbeats(r.Context(), req.projectID.Int64(), req.applicationID.Int64(), limit, offset)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -427,7 +433,7 @@ func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	enabled, err := h.store.ProjectEnabled(r.Context(), req.projectID)
+	enabled, err := h.store.ProjectEnabled(r.Context(), req.projectID.Int64())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -452,7 +458,7 @@ func (h *Handler) PutProject(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("proactive_agents_enabled is required"))
 		return
 	}
-	if err := h.store.SetProjectEnabled(r.Context(), req.projectID, req.userID, *body.Enabled); err != nil {
+	if err := h.store.SetProjectEnabled(r.Context(), req.projectID.Int64(), req.userID, *body.Enabled); err != nil {
 		writeError(w, r, err)
 		return
 	}

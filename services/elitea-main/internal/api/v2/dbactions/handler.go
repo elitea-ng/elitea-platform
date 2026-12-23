@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -136,7 +137,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, _, actorID, target, ok := h.admit(w, r, projectID, 0)
+	rule, _, actorID, target, ok := h.admit(w, r, objectids.ProjectIDFromInt64(projectID), 0)
 	if !ok {
 		return
 	}
@@ -158,7 +159,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, revision, actorID, target, ok := h.admit(w, r, projectID, ruleID)
+	rule, revision, actorID, target, ok := h.admit(w, r, objectids.ProjectIDFromInt64(projectID), ruleID)
 	if !ok {
 		return
 	}
@@ -189,7 +190,7 @@ type writeRequest struct {
 // rule existence for updates, and egress-checks the referenced SQL configuration's
 // host/port. Returns the validated target so Create/Update can verify inside the
 // FOR SHARE lock that no drift occurred.
-func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID, updateRuleID int64) (dbaction.Rule, *int64, int64, repos.DBActionConfigurationTarget, bool) {
+func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, updateRuleID int64) (dbaction.Rule, *int64, int64, repos.DBActionConfigurationTarget, bool) {
 	var zeroTarget repos.DBActionConfigurationTarget
 	user, _ := auth.UserFromContext(r.Context())
 	actorID, ok := user.OwningUserID()
@@ -251,7 +252,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID, updat
 			apierr.Write(w, apierr.Forbidden("insufficient permissions"))
 			return dbaction.Rule{}, nil, 0, zeroTarget, false
 		}
-		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, strconv.FormatInt(projectID, 10))
+		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
 		if err != nil || !slices.Contains(resolution.Permissions, permissionConfigurationDetails) {
 			apierr.Write(w, apierr.Forbidden("a DB action rule referencing a configuration requires configuration access"))
 			return dbaction.Rule{}, nil, 0, zeroTarget, false
@@ -261,12 +262,12 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID, updat
 		// Verify rule existence in this project before touching configuration
 		// lookup or egress DNS so cross-project and nonexistent rule updates
 		// answer the same 404 without probing external destinations.
-		if _, err := h.repo.Get(r.Context(), projectID, updateRuleID); err != nil {
+		if _, err := h.repo.Get(r.Context(), projectID.Int64(), updateRuleID); err != nil {
 			h.fail(w, r, "update", err)
 			return dbaction.Rule{}, nil, 0, zeroTarget, false
 		}
 	}
-	target, err := h.repo.LookupConfigurationTarget(r.Context(), projectID, actorID, rule.ConfigurationID, rule.Dialect)
+	target, err := h.repo.LookupConfigurationTarget(r.Context(), projectID.Int64(), actorID, rule.ConfigurationID, rule.Dialect)
 	if err != nil {
 		h.fail(w, r, "lookup configuration", err)
 		return dbaction.Rule{}, nil, 0, zeroTarget, false

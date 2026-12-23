@@ -112,9 +112,9 @@ func (handler *steeringHandler) target(writer http.ResponseWriter, request *http
 		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return agentexecutionapp.SteeringTarget{}, false
 	}
-	projectID, validProject := positiveCanonicalID(chi.URLParam(request, "projectID"))
+	projectID, validProject := positiveProjectID(chi.URLParam(request, "projectID"))
 	target := agentexecutionapp.SteeringTarget{
-		ProjectID:   projectID,
+		ProjectID:   projectID.Int64(),
 		ActorUserID: actorUserID,
 		ResponseMessageID: agentexecutionapp.CanonicalCurrentAgentResponseMessageID(
 			chi.URLParam(request, "responseMessageID"),

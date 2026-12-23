@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -429,7 +430,8 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID, toolID int
+			var etmID int
+			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tConfig []byte
@@ -1244,9 +1246,9 @@ func (h *Handler) detachSubAgentReferences(ctx context.Context, schema, applicat
 			"schema", schema, "application_id", applicationID, "error", err)
 		return
 	}
-	toolIDs := []int64{}
+	toolIDs := []objectids.ToolkitID{}
 	for rows.Next() {
-		var toolID int64
+		var toolID objectids.ToolkitID
 		if err := rows.Scan(&toolID); err != nil {
 			rows.Close()
 			slog.ErrorContext(ctx, "delete agent: sub-agent detach read failed",
@@ -2388,7 +2390,8 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID, toolID int
+			var etmID int
+			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tConfig []byte
@@ -2584,7 +2587,7 @@ func (h *Handler) versionAttachedSkills(
 	defer rows.Close()
 
 	for rows.Next() {
-		var skillID int
+		var skillID objectids.SkillID
 		var skillName, skillDescription, instructions, iconMetaJSON string
 		if err := rows.Scan(&skillID, &skillName, &skillDescription, &instructions, &iconMetaJSON); err != nil {
 			return nil, apierr.Internal("could not read the attached skills")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
@@ -1889,7 +1890,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			currentConfigurationsRoot.Types(),
 			currentConfigurationsRoot.ModelCatalog(),
 			currentConfigurationsRoot.VaultWriter(),
-			currentConfigurationsConfig.PublicProjectID,
+			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 		)
 		currentConfigurationAvailable, err = configurationapi.NewCurrentAvailableRoute(
 			currentConfigurationsRoot.AvailableCatalog(),
@@ -1910,7 +1911,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentConfigurationRead, err = configurationapi.NewCurrentConfigurationReadRoute(
 			currentConfigurationsRoot.Reader(),
-			currentConfigurationsConfig.PublicProjectID,
+			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 			currentAuth,
 			currentPermissions,
 			currentConfigurationTracing,
@@ -1928,7 +1929,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentModelCatalog, err = configurationapi.NewCurrentModelCatalogRoute(
 			currentConfigurationsRoot.ModelCatalog(),
-			currentConfigurationsConfig.PublicProjectID,
+			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 			currentAuth,
 			currentPermissions,
 			// Gateway catalogue prices on llm items, behind the budget routes'
@@ -3366,7 +3367,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		predictCompleter = completer
 		if currentConfigurationsRoot != nil {
 			predictCompleter, err = predictapi.WithDefaultModel(
-				completer, currentConfigurationsRoot.ModelCatalog(), currentConfigurationsConfig.PublicProjectID,
+				completer, currentConfigurationsRoot.ModelCatalog(),
+				objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 			)
 			if err != nil {
 				return fmt.Errorf("compose predict default model resolver: %w", err)

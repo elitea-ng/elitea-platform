@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -315,10 +316,10 @@ type fakeSuspender struct {
 	calls []string
 }
 
-func (f *fakeSuspender) SuspendAgent(_ context.Context, actor, project, app int64, reason string) error {
+func (f *fakeSuspender) SuspendAgent(_ context.Context, actor int64, project objectids.ProjectID, app objectids.ApplicationID, reason string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, strconv.FormatInt(project, 10)+"/"+strconv.FormatInt(app, 10)+"/"+reason)
+	f.calls = append(f.calls, strconv.FormatInt(project.Int64(), 10)+"/"+strconv.FormatInt(app.Int64(), 10)+"/"+reason)
 	_ = actor
 	return nil
 }

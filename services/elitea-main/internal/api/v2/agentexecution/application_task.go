@@ -133,7 +133,7 @@ type currentApplicationTaskStatusResponse struct {
 }
 
 func (handler *currentApplicationTaskHandler) status(writer http.ResponseWriter, request *http.Request) {
-	projectID, validProject := positiveCanonicalID(chi.URLParam(request, "projectID"))
+	projectID, validProject := positiveProjectID(chi.URLParam(request, "projectID"))
 	user, authenticated := auth.UserFromContext(request.Context())
 	if !authenticated {
 		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
@@ -152,7 +152,7 @@ func (handler *currentApplicationTaskHandler) status(writer http.ResponseWriter,
 		return
 	}
 	requestModel := agentexecutionapp.CurrentAgentTaskStatusRequest{
-		ProjectID:         projectID,
+		ProjectID:         projectID.Int64(),
 		ActorUserID:       actorUserID,
 		ResponseMessageID: chi.URLParam(request, "responseMessageID"),
 	}

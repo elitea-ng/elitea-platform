@@ -187,7 +187,7 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	if baselineRun.Snapshot.Agent == nil || baselineRun.Snapshot.Agent.Instructions != "released instructions" ||
-		*baselineRun.ApplicationVersionID != int(fixture.released) {
+		(*baselineRun.ApplicationVersionID).Int64() != int64(fixture.released) {
 		t.Fatalf("baseline run = %+v", baselineRun)
 	}
 

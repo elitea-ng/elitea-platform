@@ -24,10 +24,10 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handoffapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -59,7 +59,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	state, err := h.projectSwitch.State(r.Context(), projectID)
+	state, err := h.projectSwitch.State(r.Context(), projectID.Int64())
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -96,7 +96,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "enabled must be true, false or null")
 		return
 	}
-	state, err := h.projectSwitch.Set(r.Context(), projectID, actorID, enabled)
+	state, err := h.projectSwitch.Set(r.Context(), projectID.Int64(), actorID, enabled)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -104,13 +104,13 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, state)
 }
 
-func (h *Handler) project(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func (h *Handler) project(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	if h.projectSwitch == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return 0, false
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || projectID <= 0 {
+	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
+	if err != nil || !projectID.Valid() {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
 		return 0, false
 	}

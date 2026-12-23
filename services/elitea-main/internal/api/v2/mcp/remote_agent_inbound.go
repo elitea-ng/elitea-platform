@@ -47,6 +47,7 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -78,7 +79,7 @@ type RemoteAgentRefusal struct {
 	// RefusalID is unique per refusal (the audit event id it was given).
 	RefusalID string
 	Time      time.Time
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// UserID is the authenticated person, 0 when the request has none.
 	UserID    int64
 	Code      string
@@ -205,7 +206,7 @@ func (i *RemoteAgentInbound) refuse(ctx context.Context, event securityaudit.Sec
 	}
 	event.ID = id.String()
 	refusal := RemoteAgentRefusal{
-		RefusalID: event.ID, Time: time.Now().UTC(), ProjectID: event.TenantProjectID,
+		RefusalID: event.ID, Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromInt64(event.TenantProjectID),
 		Code: firstReason(event.Reasons), Operation: operation,
 	}
 	if span := trace.SpanContextFromContext(ctx); span.HasTraceID() {
@@ -315,7 +316,7 @@ type agentInvocation struct {
 
 // admitAgentInvocation applies the inbound remote agent policy to one
 // agent run. A nil policy changes nothing.
-func (h *Handler) admitAgentInvocation(ctx context.Context, projectID int64, tool Tool, task string) agentInvocation {
+func (h *Handler) admitAgentInvocation(ctx context.Context, projectID objectids.ProjectID, tool Tool, task string) agentInvocation {
 	verified, asserted := remoteagent.VerifiedFromContext(ctx)
 	if asserted {
 		return agentInvocation{task: task, scope: &agentexecutionapp.AssertedScope{ToolkitTypes: verified.Scope.Toolkits}}
@@ -323,7 +324,7 @@ func (h *Handler) admitAgentInvocation(ctx context.Context, projectID int64, too
 	oauth := oauthCaller(ctx)
 	if h.remoteAgents != nil && h.remoteAgents.governed && !oauth {
 		i := h.remoteAgents
-		i.refuse(ctx, i.event(ctx, projectID, remoteagent.ActionInvocationRefused, securityaudit.EffectDeny,
+		i.refuse(ctx, i.event(ctx, projectID.Int64(), remoteagent.ActionInvocationRefused, securityaudit.EffectDeny,
 			remoteagent.CodeAgentCallerNeeded, remoteagent.Verified{}),
 			OperationToolsCall, "remote agent invocation refusal not audited")
 		return agentInvocation{refusal: errorResult(remoteagent.CodeAgentCallerNeeded + ": the agent behind '" + tool.Name +
@@ -344,7 +345,7 @@ const internalScopeToolkit = "elitea_internal"
 // verified assertion of the request (agents are bounded at admission, with
 // their sub-agents). nil when the request has no verified assertion or the
 // tool is in its scope.
-func (h *Handler) toolScopeRefusal(ctx context.Context, projectID int64, tool Tool) map[string]any {
+func (h *Handler) toolScopeRefusal(ctx context.Context, projectID objectids.ProjectID, tool Tool) map[string]any {
 	verified, asserted := remoteagent.VerifiedFromContext(ctx)
 	if !asserted || tool.runnableAgent() {
 		return nil
@@ -363,14 +364,14 @@ func (h *Handler) toolScopeRefusal(ctx context.Context, projectID int64, tool To
 }
 
 // scopeRefusal answers the refusal of a run outside the asserted scope.
-func (h *Handler) scopeRefusal(ctx context.Context, projectID int64, tool Tool, err error) (map[string]any, bool) {
+func (h *Handler) scopeRefusal(ctx context.Context, projectID objectids.ProjectID, tool Tool, err error) (map[string]any, bool) {
 	var exceeded *agentexecutionapp.AssertedScopeError
 	if !errors.As(err, &exceeded) {
 		return nil, false
 	}
 	if i := h.remoteAgents; i != nil {
 		verified, _ := remoteagent.VerifiedFromContext(ctx)
-		i.refuse(ctx, i.event(ctx, projectID, remoteagent.ActionInvocationRefused, securityaudit.EffectDeny,
+		i.refuse(ctx, i.event(ctx, projectID.Int64(), remoteagent.ActionInvocationRefused, securityaudit.EffectDeny,
 			remoteagent.CodeScopeExceeded, verified),
 			OperationToolsCall, "remote agent scope refusal not audited")
 	}
