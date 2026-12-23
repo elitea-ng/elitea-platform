@@ -309,7 +309,7 @@ func CheckCounters(ctx context.Context, pool *pgxpool.Pool, counters BudgetCount
 	if len(shown) > 5 {
 		shown = shown[:5]
 	}
-	return fmt.Errorf("%w: %d counters are above the ledger by more than %.4f USD (the write-behind has not written their spend yet); wait for the scheduler, or raise the tolerance if the difference is known and accepted; first: %s",
+	return fmt.Errorf("%w: %d counters are above the ledger by more than %.4f USD (the write-behind has not written their spend yet; a counter that has no ledger row, for example in a period that just began, counts as above it too); wait for the scheduler, or raise the tolerance if the difference is known and accepted; first: %s",
 		ErrCountersAhead, len(cmp.Ahead), float64(tolerance)/nanoPerUSD, strings.Join(shown, ", "))
 }
 

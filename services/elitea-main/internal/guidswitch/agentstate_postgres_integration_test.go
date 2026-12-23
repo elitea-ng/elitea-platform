@@ -87,3 +87,15 @@ VALUES ($1::text, $1::uuid, $1::uuid, 'agent.execute.application.v1', 'adk-sessi
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
 	require.Equal(t, types, agentColumnTypes(t, agent))
 }
+
+// A project column that is a bigint is not found by the conversion, which looks
+// for int4. The unit must fail on it and not pass.
+func TestAnAgentStateColumnOfAnotherNumberTypeFailsTheUnit(t *testing.T) {
+	pool, agent, _, _ := runtimeDatabases(t)
+	ctx := context.Background()
+	exec(t, agent, `ALTER TABLE elitea_runtime.sandbox_run_failure_details ALTER COLUMN project_id TYPE bigint`)
+
+	err := guidswitch.Run(ctx, pool, platformmigrations.IDColumns, runtimeOptions(pool, agent))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "sandbox_run_failure_details.project_id is bigint, not uuid")
+}

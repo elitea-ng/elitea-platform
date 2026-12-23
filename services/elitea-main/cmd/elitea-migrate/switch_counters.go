@@ -26,6 +26,8 @@ const (
 	incrHeader   = "Nats-Incr"
 
 	switchNATSOp = 5 * time.Second
+	// switchNATSList is the time for the paged read of all counter subjects.
+	switchNATSList = 5 * time.Minute
 )
 
 // errCountersUnchecked refuses a start that could lose budget counters: the
@@ -92,9 +94,13 @@ type natsBudgetCounters struct {
 }
 
 func (c natsBudgetCounters) List(ctx context.Context) ([]guidswitch.BudgetCounter, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*switchNATSOp)
-	defer cancel()
-	info, err := c.stream.Info(ctx, jetstream.WithSubjectFilter(guidswitch.BudgetCounterRoot+".>"))
+	// Info pages the subject list itself (nats.go 1.56, stream.go: it asks again
+	// with an offset until all subjects are read), so it gets its own, longer
+	// timeout. Each read of one counter has its own timeout in Total, so a stream
+	// with very many subjects does not run into one limit for the whole list.
+	infoCtx, cancel := context.WithTimeout(ctx, switchNATSList)
+	info, err := c.stream.Info(infoCtx, jetstream.WithSubjectFilter(guidswitch.BudgetCounterRoot+".>"))
+	cancel()
 	if err != nil {
 		return nil, err
 	}

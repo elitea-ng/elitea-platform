@@ -27,6 +27,12 @@ package guidswitch
 // after the type change, as the core does for the main database. A check that
 // says "the id is positive" comes back as "the id is not the empty GUID".
 //
+// The Go readers that still bind a project number to these columns (they fail
+// with a type error after the switch, and build tenant_id from the number) are
+// named in the report of the switch: repos/sandbox_run_state_retention.go
+// (PurgeSettledRuns) and repos/compiled_snapshots.go (Scope.ProjectID and
+// Scope.TenantID). They belong to #4468 and #4477, with the Rust readers.
+//
 // What the migrations of a fresh install must say is the same end state; that
 // migration belongs to the stories that change the Rust code which reads these
 // columns (#4468 and #4477), because it cannot be applied before that code
@@ -96,7 +102,9 @@ func convertAgentState(ctx context.Context, pool *pgxpool.Pool, ids map[int64]st
 		}
 		if len(numeric) == 0 {
 			detail["converted"] = 0
-			return nil
+			// No integer column is left; a column of another numeric type would
+			// still be wrong, so the claimed columns are checked here too.
+			return verifyClaimedColumns(ctx, tx, present)
 		}
 		qualified := make([]string, 0, len(present))
 		for _, table := range present {
@@ -339,6 +347,9 @@ func verifyAgentState(ctx context.Context, tx pgx.Tx, tables []string) error {
 	}
 	if len(left) > 0 {
 		return fmt.Errorf("guidswitch: project columns of the agent-state database are still integers: %v", left)
+	}
+	if err := verifyClaimedColumns(ctx, tx, tables); err != nil {
+		return err
 	}
 	for _, table := range tables {
 		if !slices.Contains(sandboxTables, table) {
