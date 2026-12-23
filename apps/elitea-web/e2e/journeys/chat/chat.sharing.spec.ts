@@ -222,9 +222,13 @@ async function openChat(page: Page, found: { readonly name: string; readonly id:
  * silence about a response.
  */
 async function exportAs(page: Page, conversationId: string, option: string, format: 'md' | 'json'): Promise<Response> {
-  await page.getByRole('menuitem', { name: 'Export' }).click();
   const entry = page.getByRole('menuitem', { name: option });
-  await expect(entry).toBeVisible({ timeout: 10_000 });
+  // Right after a page load the row menu can still get entries. They push Export away from under
+  // the pointer, and the submenu closes, as it does when a person's pointer leaves the row.
+  await expect(async () => {
+    await page.getByRole('menuitem', { name: 'Export' }).click();
+    await expect(entry).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   const [response] = await Promise.all([
     page.waitForResponse(
       (candidate) => {
