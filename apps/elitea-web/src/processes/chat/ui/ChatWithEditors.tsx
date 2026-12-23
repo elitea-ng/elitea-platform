@@ -25,6 +25,7 @@ import { useChatPipelineConfig } from './useChatPipelineConfig';
 import { useCreateChatReset } from './useCreateChatReset';
 import { FileCanvasDrawer } from './FileCanvasDrawer';
 import { useFileCanvas } from './useFileCanvas';
+import { useOpenBuilderEntity } from './useOpenBuilderEntity';
 
 /**
  * Who is signed in, read off the router root context's `auth` seam — the same
@@ -163,6 +164,9 @@ export function ChatWithEditors(): ReactNode {
    */
   const fileCanvas = useFileCanvas(projectId);
 
+  // A chip under a builder answer opens the agent or pipeline it made in the editor column (#4106).
+  const onOpenBuilderEntity = useOpenBuilderEntity({ projectId, onShowAgentEditor: handleShowAgentEditor, onShowPipelineEditor: handleShowPipelineEditor });
+
   /*
    * `strict: false` reads the ROOT's merged context from any component under
    * `<RouterProvider>`, the same call `useRouterAuth.ts` makes.
@@ -298,6 +302,7 @@ export function ChatWithEditors(): ReactNode {
               onCreateCanvasFromSelection: canvasCreation.onCreateCanvasFromSelection,
               /* A stored FILE, opened from a message attachment (issue #878). */
               onOpenFileInCanvas: fileCanvas.onOpenFileInCanvas,
+              onOpenBuilderEntity,
               /* A created agent or pipeline is attached and made active by the chat box (issues 3361, 3395). */
               createdParticipants,
             }}

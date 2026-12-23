@@ -10378,5 +10378,13 @@
   "entities.runHistory.table.status": "Status",
   "entities.runHistory.table.version": "Version",
   "features.agentLifecycle.menu.runHistory": "Run history",
-  "pages.pipelines.runHistory.title": "Run history"
+  "pages.pipelines.runHistory.title": "Run history",
+  "credentials.list.loadMoreFailed": "The next credentials could not be loaded. Select Load more to try again.",
+  "skills.form.exportNameDiffers": "Export name: {{exportName}}. The name you typed is kept with the export.",
+  "skills.form.exportNameSame": "Export name: {{exportName}}",
+  "features.chatMessages.stepCategory.skillApplied": "Skill applied:",
+  "skills.form.exportNameFallback": "Export name: skill. Add a Latin letter or a digit to the name and the export gets a name of its own.",
+  "marketplace.hire.bindings.skillsTruncated": "This project has more skills than this list can show, so some are missing from the skill choices.",
+  "skills.list.loadMore": "Load more",
+  "skills.list.loadMoreFailed": "The next skills could not be loaded. Select Load more to try again."
 }

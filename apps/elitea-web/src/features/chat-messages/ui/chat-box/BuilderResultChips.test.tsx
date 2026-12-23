@@ -1,5 +1,5 @@
-import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithQueryAndTheme } from '@/test/renderWithQueryAndTheme';
 
@@ -55,5 +55,27 @@ describe('BuilderResultChips', () => {
     );
     expect(screen.getAllByTestId('builder-result-chip-agent-102')).toHaveLength(1);
     expect(screen.getByTestId('builder-result-chip-agent-102')).toHaveTextContent('Agent updated');
+  });
+
+  // #4106, #3936: a plain click opens the editor beside the chat, not the page.
+  it('opens an agent in the editor beside the chat on a click, and keeps the link for a new-tab click', async () => {
+    const onOpenEntity = vi.fn().mockResolvedValue(true);
+    renderWithQueryAndTheme(
+      <BuilderResultChips onOpenEntity={onOpenEntity} toolActions={[apply({ entity_type: 'agent', entity_id: 102, name: 'Reviewer', op: 'create' })]} />,
+    );
+    const link = screen.getByTestId('builder-result-link');
+    expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+    expect(onOpenEntity).not.toHaveBeenCalled();
+    expect(fireEvent.click(link)).toBe(false);
+    await waitFor(() => expect(onOpenEntity).toHaveBeenCalledWith({ type: 'agent', id: 102, name: 'Reviewer', op: 'created' }));
+  });
+
+  it('leaves a skill chip a plain link, as it has no editor beside the chat', () => {
+    const onOpenEntity = vi.fn();
+    renderWithQueryAndTheme(
+      <BuilderResultChips onOpenEntity={onOpenEntity} toolActions={[{ id: 'c2', name: 'create_or_update_skill', status: 'complete', toolOutputs: 'Created Skill: [Changelog](/app/skills/all/41). Saved.' }]} />,
+    );
+    expect(fireEvent.click(screen.getByTestId('builder-result-link'))).toBe(true);
+    expect(onOpenEntity).not.toHaveBeenCalled();
   });
 });

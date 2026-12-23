@@ -5365,5 +5365,13 @@
   "entities.runHistory.table.status": "ステータス",
   "entities.runHistory.table.version": "バージョン",
   "features.agentLifecycle.menu.runHistory": "実行履歴",
-  "pages.pipelines.runHistory.title": "実行履歴"
+  "pages.pipelines.runHistory.title": "実行履歴",
+  "credentials.list.loadMoreFailed": "次の認証情報を読み込めませんでした。「さらに読み込む」を選択して再試行してください。",
+  "skills.form.exportNameSame": "エクスポート名: {{exportName}}",
+  "skills.form.exportNameDiffers": "エクスポート名: {{exportName}}。入力した名前はエクスポートにも保持されます。",
+  "features.chatMessages.stepCategory.skillApplied": "適用されたスキル:",
+  "skills.form.exportNameFallback": "エクスポート名: skill。名前にラテン文字か数字を加えると、エクスポートに固有の名前が付きます。",
+  "marketplace.hire.bindings.skillsTruncated": "このプロジェクトのスキルは、この一覧に表示できる数を超えているため、選択肢にないものがあります。",
+  "skills.list.loadMoreFailed": "次のスキルを読み込めませんでした。「さらに読み込む」を選択して再試行してください。",
+  "skills.list.loadMore": "さらに読み込む"
 }

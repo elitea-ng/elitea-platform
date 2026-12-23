@@ -37,7 +37,7 @@ import Box from '@mui/material/Box';
 import { conversationNavigation, useChatSessionStore } from '@/entities/conversation';
 import { useDeleteParticipantMutation, type Participant } from '@/entities/participant';
 import { useConversationActivity, useMarkConversationReadOnView } from '@/features/chat-conversation-list';
-import type { AnswerCanvasSelection, CanvasEditPayload, CodeBlockInfo } from '@/features/chat-messages';
+import type { AnswerCanvasSelection, BuilderEntityOpener, CanvasEditPayload, CodeBlockInfo } from '@/features/chat-messages';
 import {
   AddNewUserModal,
   useIsMcpVisible,
@@ -155,6 +155,8 @@ export interface ChatEditorCallbacks {
   readonly onCreateCanvasFromSelection?: (payload: AnswerCanvasSelection) => void;
   /** Opens a text-like message attachment in the canvas editor (issue #878). Forwarded to `ChatBox` untouched, like every other member of this bag. */
   readonly onOpenFileInCanvas?: (source: { readonly bucket: string; readonly name: string }) => void;
+  /** Opens an agent or pipeline the builder made in an answer in the editor beside the chat (#4106). Forwarded to `ChatBox` untouched. */
+  readonly onOpenBuilderEntity?: BuilderEntityOpener;
   /** Where an agent or pipeline created from this chat is delivered, to be attached and made active (issues 3361, 3395). */
   readonly createdParticipants?: CreatedParticipantChannel;
 }
