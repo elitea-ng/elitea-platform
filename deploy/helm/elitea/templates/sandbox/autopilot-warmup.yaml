@@ -48,7 +48,7 @@
 {{- if not $rc }}
 {{- $rc = "gvisor" }}
 {{- end }}
-{{- if not (regexMatch "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$" $rc) }}
+{{- if not (and (le (len $rc) 253) (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$" $rc)) }}
 {{- fail (printf "sandboxAutopilotWarmup.runtimeClassName %q must be a DNS subdomain" $rc) }}
 {{- end }}
 {{- $nodeSelector := $w.nodeSelector | default dict }}
@@ -149,7 +149,7 @@
 {{- $mergedPullSecrets := list }}
 {{- $seenPullSecrets := dict }}
 {{- range $secret := $pullSecrets }}
-{{- if or (not (kindIs "string" $secret)) (not (regexMatch "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$" $secret)) }}
+{{- if or (not (kindIs "string" $secret)) (not (and (le (len $secret) 253) (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$" $secret))) }}
 {{- fail (printf "sandboxAutopilotWarmup.imagePullSecrets entry %q must be a DNS subdomain (a Secret name)" (toString $secret)) }}
 {{- end }}
 {{- if not (hasKey $seenPullSecrets $secret) }}
@@ -201,7 +201,7 @@
 {{- if hasPrefix "system-" $pcName }}
 {{- fail (printf "sandboxAutopilotWarmup.priorityClass.name %q must not use the reserved system- prefix" $pcName) }}
 {{- end }}
-{{- if not (regexMatch "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$" $pcName) }}
+{{- if not (and (le (len $pcName) 253) (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$" $pcName)) }}
 {{- fail (printf "sandboxAutopilotWarmup.priorityClass.name %q must be a DNS subdomain" $pcName) }}
 {{- end }}
 {{- $pcValue := int64 -10 }}

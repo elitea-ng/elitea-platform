@@ -370,6 +370,9 @@ refuse "priorityClass.value fractional" "must be an integer between -1000000 and
 refuse "priorityClass.create=false empty name" "name is required when priorityClass.create is false" --set sandboxAutopilotWarmup.priorityClass.create=false --set-string sandboxAutopilotWarmup.priorityClass.name=
 refuse "priorityClass system-node-critical create=false" "reserved system- prefix" --set sandboxAutopilotWarmup.priorityClass.create=false --set-string sandboxAutopilotWarmup.priorityClass.name=system-node-critical
 refuse "priorityClass system-cluster-critical create=true" "reserved system- prefix" --set sandboxAutopilotWarmup.priorityClass.create=true --set-string sandboxAutopilotWarmup.priorityClass.name=system-cluster-critical
+refuse "pull secret empty dot part" "must be a DNS subdomain" --set-json 'sandboxAutopilotWarmup.imagePullSecrets=["a..b"]'
+refuse "pull secret dot-dash part" "must be a DNS subdomain" --set-json 'sandboxAutopilotWarmup.imagePullSecrets=["a.-b"]'
+refuse "priorityClass empty dot part" "must be a DNS subdomain" --set sandboxAutopilotWarmup.priorityClass.create=false --set-string sandboxAutopilotWarmup.priorityClass.name=a..b
 refuse "replicas: 0" "must be an integer between 1 and 16" --set sandboxAutopilotWarmup.replicas=0
 refuse "replicas: 17" "must be an integer between 1 and 16" --set sandboxAutopilotWarmup.replicas=17
 refuse "replicas fractional" "must be an integer between 1 and 16" --set sandboxAutopilotWarmup.replicas=1.5

@@ -9806,7 +9806,7 @@ sandboxAutopilotWarmup:
   # tolerationSeconds is an integer and needs effect: NoExecute.
   # operator: Exists requires a non-empty key and forbids value.
   tolerations: []
-  # Up to 8 Secret names (Secret names, e.g. ["reg-creds"]).
+  # Up to 8 Secret names, e.g. ["reg-creds"].
   # Merged and deduplicated with global image.pullSecrets; all referenced
   # Secrets must exist in the warmup namespace.
   imagePullSecrets: []
