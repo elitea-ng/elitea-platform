@@ -309,7 +309,7 @@ function WizardContent({
         </Alert>
       )}
       {proposal !== undefined && (
-        <Stepper activeStep={STEP_KEYS.indexOf(step)}>
+        <Stepper alternativeLabel activeStep={STEP_KEYS.indexOf(step)} sx={{ pt: 2 }}>
           {STEP_KEYS.map((key) => (
             <Step key={key}>
               <StepLabel>{stepLabel(key)}</StepLabel>

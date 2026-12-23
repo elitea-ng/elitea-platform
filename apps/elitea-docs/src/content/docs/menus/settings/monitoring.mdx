@@ -5,7 +5,25 @@ description: "Choose the agents a project watches, agree to evaluate them from c
 
 Monitoring is the list of agents a project watches. For each one it shows a status (Passed, Warning, Failed or Not evaluated), the latest score, the last scores, the mode and the number of turns judged. It is under Settings > Monitoring, and the agreement that lets it read chats is in Settings > General.
 
-Monitoring shows figures and codes. No text of a chat is on this page.
+The list shows figures and codes, never the text of a chat.
+
+## Read the page
+
+The tiles at the top count the watched agents by status. Each row shows:
+
+- The status, and under the name the reason when an agent is not **Passed**.
+- The latest score, a small line of the last scores, and the change against the previous run **of the same mode**. Runs of different modes are not compared.
+- The mode, the last run and the number of turns judged.
+
+The menu at the end of a row has **Open agent**, **Open run** and, for a project admin, **Stop watching**. **Open run** shows one run: its status, and each judged turn as a label such as "User 1" with its score. A label belongs to that run only, and no link to a person is kept. A project admin can also select **Read the judge's note** on a turn. Each opening is audited.
+
+## Choose the agents to watch
+
+1. Select **Manage agents**. Only a project admin has the button.
+2. Tick the agents to watch and untick the others. Use the search for a long list.
+3. Select **Save**. A new agent starts in Live mode.
+
+If you tick more agents than the limit, the dialog says how many to untick, and **Save** stays off.
 
 ## Who sees and who changes
 
@@ -45,6 +63,8 @@ Reading the real chats of a project is off by default, in two places:
 
 1. A platform administrator turns on the **Agent Monitoring** section under Administration > Configuration. The switch can only be changed from a signed-in browser session, and the same section holds the sampling limits.
 2. A project admin then turns on **Evaluate agents from chat history** under Settings > General. The agreement is recorded with who gave it and when, and it counts only if it was given after the platform switch was last turned on, so turning the platform switch off and on again does not bring an old agreement back.
+
+While both are on, the chat shows one line to everyone who can read the project's chats: this project may score agent answers from chat history. The web, desktop and mobile apps show it.
 
 Without both, nothing reads a chat turn: not a scheduled run, not a run started by hand, not a retry. Withdrawing the agreement stops the next read. The list says why agents are not evaluated: the project has not agreed, or the platform has the setting off. An agreement given again later is a new agreement: the text kept under the one that was withdrawn is erased and does not come back.
 

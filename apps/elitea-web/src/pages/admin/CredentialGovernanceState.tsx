@@ -36,7 +36,7 @@ function Fact({
   readonly testId: string;
 }): ReactNode {
   return (
-    <Stack spacing={0.25} data-testid={testId} sx={{ minWidth: '10rem' }}>
+    <Stack spacing={0.5} data-testid={testId} sx={{ minWidth: '10rem' }}>
       <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
         {label}
       </Typography>

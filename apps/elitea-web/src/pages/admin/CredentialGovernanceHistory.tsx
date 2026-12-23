@@ -73,11 +73,20 @@ function Table<Row extends { readonly id: string }>({
   );
 }
 
+/** A cell that shows all of its text: a plain string is cut to one line. */
+function wrapped(text: string): ReactNode {
+  return (
+    <Typography variant="bodyMedium" sx={{ overflowWrap: 'anywhere' }}>
+      {text}
+    </Typography>
+  );
+}
+
 const CHANGE_COLUMNS: readonly GridTableColumn<CredentialGovernanceChange>[] = [
   {
     field: 'when',
     label: t('pages.admin.credentialGovernance.history.when', 'Proposed'),
-    width: '11rem',
+    width: '14rem',
     render: (row) => governanceTime(row.proposed_at),
   },
   {
@@ -105,22 +114,20 @@ const CHANGE_COLUMNS: readonly GridTableColumn<CredentialGovernanceChange>[] = [
     label: t('pages.admin.credentialGovernance.history.people', 'People'),
     width: 'minmax(10rem, 1fr)',
     render: (row) =>
-      row.confirmed_by === undefined || row.confirmed_by === ''
-        ? t('pages.admin.credentialGovernance.history.proposer', 'Proposed by {{user}}', { user: row.proposed_by })
-        : t('pages.admin.credentialGovernance.history.both', 'Proposed by {{proposer}}, decided by {{decider}}', {
-            proposer: row.proposed_by,
-            decider: row.confirmed_by,
-          }),
+      wrapped(
+        row.confirmed_by === undefined || row.confirmed_by === ''
+          ? t('pages.admin.credentialGovernance.history.proposer', 'Proposed by {{user}}', { user: row.proposed_by })
+          : t('pages.admin.credentialGovernance.history.both', 'Proposed by {{proposer}}, decided by {{decider}}', {
+              proposer: row.proposed_by,
+              decider: row.confirmed_by,
+            }),
+      ),
   },
   {
     field: 'note',
     label: t('pages.admin.credentialGovernance.history.note', 'Note'),
     width: 'minmax(14rem, 2fr)',
-    render: (row) => (
-      <Typography variant="bodySmall" sx={{ overflowWrap: 'anywhere' }}>
-        {row.note}
-      </Typography>
-    ),
+    render: (row) => wrapped(row.note),
   },
 ];
 
@@ -145,19 +152,18 @@ const DENY_COLUMNS: readonly GridTableColumn<WouldDenyRow>[] = [
     field: 'reasons',
     label: t('pages.admin.credentialGovernance.wouldDeny.reasons', 'Why Enforce would refuse'),
     width: 'minmax(16rem, 2fr)',
-    render: (row) => row.reasons.map(reasonLabel).join('; '),
+    render: (row) => wrapped(row.reasons.map(reasonLabel).join('; ')),
   },
   {
     field: 'seen',
     label: t('pages.admin.credentialGovernance.wouldDeny.seen', 'Last seen'),
-    width: '11rem',
+    width: '14rem',
     render: (row) => governanceTime(row.lastSeen),
   },
   {
     field: 'count',
     label: t('pages.admin.credentialGovernance.wouldDeny.count', 'Times'),
     width: '6rem',
-    align: 'right',
     render: (row) => String(row.occurrences),
   },
 ];

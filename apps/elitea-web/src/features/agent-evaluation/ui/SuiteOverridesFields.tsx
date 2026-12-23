@@ -1,7 +1,6 @@
 /**
- * The two things a suite changes for its own runs (issues 4140 and 4148): the
- * weight and target of a dimension, and the cases it leaves out. Nothing here
- * edits the dimension in the library or a case in its dataset; a run started
+ * What a suite changes for its own runs (issue 4140): the weight and target of
+ * a dimension. Nothing here edits the dimension in the library; a run started
  * with the suite copies the values at start.
  */
 import type { ReactNode } from 'react';
@@ -16,13 +15,14 @@ import { t } from '@/shared/i18n';
 import { EMPTY_OVERRIDE, type DimensionOverrideForm, type OverridesForm } from '../lib/suiteOverrides';
 import { EVAL_ENGINE, EVAL_TARGET_OPERATORS, type EvalDimension } from '../model/types';
 
+/** The name on its own line: a dimension name is long, and the column beside the chat is narrow. */
+const overrideSx = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, pb: 1 } as const;
+
 interface SuiteOverridesFieldsProps {
   readonly dimensions: readonly EvalDimension[];
   readonly overrides: OverridesForm;
-  readonly excludedCases: string;
   readonly disabled: boolean;
   readonly onOverrides: (next: OverridesForm) => void;
-  readonly onExcluded: (next: string) => void;
 }
 
 /** The built-in expected-path dimension has a fixed target; the rest are the person's to override. */
@@ -31,7 +31,7 @@ function overridable(dimension: EvalDimension): boolean {
 }
 
 export function SuiteOverridesFields(props: SuiteOverridesFieldsProps): ReactNode {
-  const { dimensions, overrides, excludedCases, disabled, onOverrides, onExcluded } = props;
+  const { dimensions, overrides, disabled, onOverrides } = props;
   const patch = (id: string, change: Partial<DimensionOverrideForm>): void =>
     onOverrides({ ...overrides, [id]: { ...(overrides[id] ?? EMPTY_OVERRIDE), ...change } });
 
@@ -46,8 +46,8 @@ export function SuiteOverridesFields(props: SuiteOverridesFieldsProps): ReactNod
       {dimensions.filter(overridable).map((dimension) => {
         const override = overrides[dimension.id] ?? EMPTY_OVERRIDE;
         return (
-          <Box key={dimension.id} sx={{ display: 'flex', gap: 1, alignItems: 'center' }} data-testid={`suite-override-${dimension.id}`}>
-            <Typography variant="bodyMedium" sx={{ flex: 1, minWidth: 0 }}>
+          <Box key={dimension.id} sx={overrideSx} data-testid={`suite-override-${dimension.id}`}>
+            <Typography variant="bodyMedium" sx={{ gridColumn: '1 / -1', overflowWrap: 'anywhere' }}>
               {dimension.name}
             </Typography>
             <TextField
@@ -66,7 +66,6 @@ export function SuiteOverridesFields(props: SuiteOverridesFieldsProps): ReactNod
               value={override.operator}
               disabled={disabled}
               slotProps={{ htmlInput: { 'data-testid': `suite-override-operator-${dimension.id}` } }}
-              sx={{ minWidth: 96 }}
               onChange={(event) => patch(dimension.id, { operator: event.target.value })}
             >
               <MenuItem value="">{t('features.agentEvaluation.suites.libraryTarget', 'Library')}</MenuItem>
@@ -88,18 +87,6 @@ export function SuiteOverridesFields(props: SuiteOverridesFieldsProps): ReactNod
           </Box>
         );
       })}
-      <TextField
-        size="small"
-        label={t('features.agentEvaluation.suites.excludedLabel', 'Cases left out (case numbers)')}
-        value={excludedCases}
-        disabled={disabled}
-        helperText={t(
-          'features.agentEvaluation.suites.excludedHelp',
-          'For example 12, 14. A case left out here stays in its dataset and in every other run.',
-        )}
-        slotProps={{ htmlInput: { 'data-testid': 'suite-excluded-cases' } }}
-        onChange={(event) => onExcluded(event.target.value)}
-      />
     </Box>
   );
 }

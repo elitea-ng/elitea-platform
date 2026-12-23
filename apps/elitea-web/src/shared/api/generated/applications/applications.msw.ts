@@ -126,6 +126,7 @@ import type {
   MarkAgentProposalCreated200,
   MonitoringAgent,
   MonitoringConsentResult,
+  MonitoringNotice,
   MonitoringOverview,
   MonitoringRunFigures,
   MonitoringRunStarted,
@@ -293,6 +294,21 @@ export const getGetEvalDatasetResponseMock = (): EvalDatasetDetail => ({
               ]),
               undefined,
             ]),
+            match: faker.helpers.arrayElement([
+              faker.helpers.arrayElement([
+                "superset",
+                "in_order",
+                "exact",
+              ] as const),
+              undefined,
+            ]),
+            allowed_repeats: faker.helpers.arrayElement([
+              faker.helpers.arrayElement([
+                faker.number.int({ min: 0, max: 1000 }),
+                null,
+              ]),
+              undefined,
+            ]),
           },
           null,
         ]),
@@ -381,6 +397,21 @@ export const getAddEvalDatasetCaseResponseMock = (
           ]),
           undefined,
         ]),
+        match: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            "superset",
+            "in_order",
+            "exact",
+          ] as const),
+          undefined,
+        ]),
+        allowed_repeats: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.number.int({ min: 0, max: 1000 }),
+            null,
+          ]),
+          undefined,
+        ]),
       },
       null,
     ]),
@@ -441,6 +472,21 @@ export const getImportEvalDatasetCasesResponseMock = (
             undefined,
           ]),
           max_tool_calls: faker.helpers.arrayElement([
+            faker.helpers.arrayElement([
+              faker.number.int({ min: 0, max: 1000 }),
+              null,
+            ]),
+            undefined,
+          ]),
+          match: faker.helpers.arrayElement([
+            faker.helpers.arrayElement([
+              "superset",
+              "in_order",
+              "exact",
+            ] as const),
+            undefined,
+          ]),
+          allowed_repeats: faker.helpers.arrayElement([
             faker.helpers.arrayElement([
               faker.number.int({ min: 0, max: 1000 }),
               null,
@@ -529,6 +575,21 @@ export const getAddEvalDatasetCaseFromTurnResponseMock = (
           ]),
           undefined,
         ]),
+        match: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            "superset",
+            "in_order",
+            "exact",
+          ] as const),
+          undefined,
+        ]),
+        allowed_repeats: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.number.int({ min: 0, max: 1000 }),
+            null,
+          ]),
+          undefined,
+        ]),
       },
       null,
     ]),
@@ -584,6 +645,21 @@ export const getUpdateEvalDatasetCaseResponseMock = (
           undefined,
         ]),
         max_tool_calls: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            faker.number.int({ min: 0, max: 1000 }),
+            null,
+          ]),
+          undefined,
+        ]),
+        match: faker.helpers.arrayElement([
+          faker.helpers.arrayElement([
+            "superset",
+            "in_order",
+            "exact",
+          ] as const),
+          undefined,
+        ]),
+        allowed_repeats: faker.helpers.arrayElement([
           faker.helpers.arrayElement([
             faker.number.int({ min: 0, max: 1000 }),
             null,
@@ -686,6 +762,21 @@ export const getListEvalRunsResponseMock = (
                     undefined,
                   ]),
                   max_tool_calls: faker.helpers.arrayElement([
+                    faker.helpers.arrayElement([
+                      faker.number.int({ min: 0, max: 1000 }),
+                      null,
+                    ]),
+                    undefined,
+                  ]),
+                  match: faker.helpers.arrayElement([
+                    faker.helpers.arrayElement([
+                      "superset",
+                      "in_order",
+                      "exact",
+                    ] as const),
+                    undefined,
+                  ]),
+                  allowed_repeats: faker.helpers.arrayElement([
                     faker.helpers.arrayElement([
                       faker.number.int({ min: 0, max: 1000 }),
                       null,
@@ -990,6 +1081,21 @@ export const getStartEvalRunResponseMock = (
                   ]),
                   undefined,
                 ]),
+                match: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    "superset",
+                    "in_order",
+                    "exact",
+                  ] as const),
+                  undefined,
+                ]),
+                allowed_repeats: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    faker.number.int({ min: 0, max: 1000 }),
+                    null,
+                  ]),
+                  undefined,
+                ]),
               },
             },
             undefined,
@@ -1280,6 +1386,21 @@ export const getGetEvalRunResponseMock = (
                   undefined,
                 ]),
                 max_tool_calls: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    faker.number.int({ min: 0, max: 1000 }),
+                    null,
+                  ]),
+                  undefined,
+                ]),
+                match: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    "superset",
+                    "in_order",
+                    "exact",
+                  ] as const),
+                  undefined,
+                ]),
+                allowed_repeats: faker.helpers.arrayElement([
                   faker.helpers.arrayElement([
                     faker.number.int({ min: 0, max: 1000 }),
                     null,
@@ -1582,6 +1703,21 @@ export const getCancelEvalRunResponseMock = (
                   ]),
                   undefined,
                 ]),
+                match: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    "superset",
+                    "in_order",
+                    "exact",
+                  ] as const),
+                  undefined,
+                ]),
+                allowed_repeats: faker.helpers.arrayElement([
+                  faker.helpers.arrayElement([
+                    faker.number.int({ min: 0, max: 1000 }),
+                    null,
+                  ]),
+                  undefined,
+                ]),
               },
             },
             undefined,
@@ -1875,6 +2011,21 @@ export const getGetEvalScorecardResponseMock = (
                     undefined,
                   ]),
                   max_tool_calls: faker.helpers.arrayElement([
+                    faker.helpers.arrayElement([
+                      faker.number.int({ min: 0, max: 1000 }),
+                      null,
+                    ]),
+                    undefined,
+                  ]),
+                  match: faker.helpers.arrayElement([
+                    faker.helpers.arrayElement([
+                      "superset",
+                      "in_order",
+                      "exact",
+                    ] as const),
+                    undefined,
+                  ]),
+                  allowed_repeats: faker.helpers.arrayElement([
                     faker.helpers.arrayElement([
                       faker.number.int({ min: 0, max: 1000 }),
                       null,
@@ -17227,6 +17378,10 @@ export const getGetAgentMonitoringResponseMock = (): MonitoringOverview => ({
   agents: [],
 });
 
+export const getGetMonitoringNoticeResponseMock = (
+  overrideResponse: Partial<Extract<MonitoringNotice, object>> = {},
+): MonitoringNotice => ({ chat_history_scored: true, ...overrideResponse });
+
 export const getPutMonitoredAgentResponseMock = (): MonitoringAgent =>
   faker.helpers.arrayElement([
     {
@@ -21589,6 +21744,32 @@ export const getGetAgentMonitoringMockHandler = (
   );
 };
 
+export const getGetMonitoringNoticeMockHandler = (
+  overrideResponse?:
+    | MonitoringNotice
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<MonitoringNotice> | MonitoringNotice),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/agent_monitoring/notice",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetMonitoringNoticeResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getPutMonitoredAgentMockHandler = (
   overrideResponse?:
     | MonitoringAgent
@@ -22365,6 +22546,7 @@ export const getApplicationsMock = () => [
   getSetProjectQuotaMockHandler(),
   getGetProjectStatisticsMockHandler(),
   getGetAgentMonitoringMockHandler(),
+  getGetMonitoringNoticeMockHandler(),
   getPutMonitoredAgentMockHandler(),
   getDeleteMonitoredAgentMockHandler(),
   getRunMonitoredAgentNowMockHandler(),

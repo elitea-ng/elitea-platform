@@ -27,7 +27,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import type { EvalSuite } from '@/shared/api/generated/model';
+import type { EvalDataset, EvalSuite } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
@@ -43,6 +43,7 @@ import {
 } from '../lib/suiteForm';
 import { useEvalDimensions } from '../model/useEvalDimensions';
 import { useEvalSuiteMutations } from '../model/useEvalSuites';
+import { SuiteCaseChoice } from './SuiteCaseChoice';
 import { SuiteOverridesFields } from './SuiteOverridesFields';
 import { SuiteRuntimeControls } from './SuiteRuntimeControls';
 
@@ -62,6 +63,7 @@ const NEW_SUITE = '';
 interface RunSuitesPanelProps {
   readonly projectId: string | undefined;
   readonly suites: readonly EvalSuite[];
+  readonly datasets?: readonly EvalDataset[] | undefined;
   readonly canEdit: boolean;
 }
 
@@ -88,8 +90,17 @@ function LimitField(props: LimitFieldProps): ReactNode {
   );
 }
 
+function LimitHint({ text, testId }: { readonly text: string | undefined; readonly testId: string }): ReactNode {
+  if (text === undefined) return null;
+  return (
+    <Typography variant="bodySmall" color="role.text" data-testid={testId}>
+      {text}
+    </Typography>
+  );
+}
+
 export function RunSuitesPanel(props: RunSuitesPanelProps): ReactNode {
-  const { projectId, suites, canEdit } = props;
+  const { projectId, suites, datasets = [], canEdit } = props;
   const [selectedId, setSelectedId] = useState(NEW_SUITE);
   const [form, setForm] = useState<SuiteForm>(EMPTY_SUITE_FORM);
   const mutations = useEvalSuiteMutations(projectId);
@@ -157,9 +168,14 @@ export function RunSuitesPanel(props: RunSuitesPanelProps): ReactNode {
       <SuiteOverridesFields
         dimensions={dimensions.data ?? []}
         overrides={form.overrides}
-        excludedCases={form.excludedCases}
         disabled={!canEdit}
         onOverrides={(overrides) => set({ overrides })}
+      />
+      <SuiteCaseChoice
+        projectId={projectId}
+        datasets={datasets}
+        excludedCases={form.excludedCases}
+        disabled={!canEdit}
         onExcluded={(excludedCases) => set({ excludedCases })}
       />
       <LimitField
@@ -191,16 +207,8 @@ export function RunSuitesPanel(props: RunSuitesPanelProps): ReactNode {
         onChange={(value) => set({ costLimitPerRun: value })}
       />
 
-      {hints.perCase !== undefined && (
-        <Typography variant="bodySmall" color="role.text" data-testid="suite-hint-per-case">
-          {hints.perCase}
-        </Typography>
-      )}
-      {hints.costs !== undefined && (
-        <Typography variant="bodySmall" color="role.text" data-testid="suite-hint-costs">
-          {hints.costs}
-        </Typography>
-      )}
+      <LimitHint text={hints.perCase} testId="suite-hint-per-case" />
+      <LimitHint text={hints.costs} testId="suite-hint-costs" />
 
       <Typography variant="bodySmall" color="role.text">
         {t('features.agentEvaluation.suites.whenReached', 'When the run limit is reached')}

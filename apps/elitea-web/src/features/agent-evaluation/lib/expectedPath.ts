@@ -1,24 +1,45 @@
 /**
  * The expected tool path of a case (issue 4135) as the editor holds it.
  *
- * Three plain fields, converted once at save, like the suite form: required
+ * Plain fields, converted once at save, like the suite form: required
  * calls one per line (`tool` or `tool {"argument": value}`), forbidden tools
- * separated by commas or new lines, and the most tool calls. The platform
- * judges them with code on every step of the run; the editor only states them.
+ * separated by commas or new lines, how the required calls are matched, and the
+ * most repeated calls and tool calls. The platform judges them with code on every step of the run; the editor only states them.
  */
 import type { EvalExpectedPath } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
+type PathMatch = NonNullable<EvalExpectedPath['match']>;
+
+export const PATH_MATCHES: readonly PathMatch[] = ['superset', 'in_order', 'exact'];
+
 export interface ExpectedPathForm {
   required: string;
   forbidden: string;
+  match: PathMatch;
+  repeats: string;
   maxCalls: string;
 }
 
-export const EMPTY_PATH_FORM: ExpectedPathForm = { required: '', forbidden: '', maxCalls: '' };
+export const EMPTY_PATH_FORM: ExpectedPathForm = { required: '', forbidden: '', match: 'superset', repeats: '', maxCalls: '' };
+
+export function pathMatchLabel(match: PathMatch): string {
+  switch (match) {
+    case 'superset':
+      return t('features.agentEvaluation.path.matchSuperset', 'Any order, other calls allowed');
+    case 'in_order':
+      return t('features.agentEvaluation.path.matchInOrder', 'In this order, other calls allowed');
+    case 'exact':
+      return t('features.agentEvaluation.path.matchExact', 'Exactly these calls, in this order');
+  }
+}
 
 /** The server's bounds (evaluation.MaxToolCallsBudget and friends). */
 const MAX_CALLS = 1000;
+
+function numberText(value: number | null | undefined): string {
+  return value === null || value === undefined ? '' : String(value);
+}
 
 export function pathToForm(path: EvalExpectedPath | null | undefined): ExpectedPathForm {
   if (path === null || path === undefined) return EMPTY_PATH_FORM;
@@ -31,7 +52,9 @@ export function pathToForm(path: EvalExpectedPath | null | undefined): ExpectedP
       )
       .join('\n'),
     forbidden: (path.forbidden_tools ?? []).join(', '),
-    maxCalls: path.max_tool_calls === null || path.max_tool_calls === undefined ? '' : String(path.max_tool_calls),
+    match: path.match ?? 'superset',
+    repeats: numberText(path.allowed_repeats),
+    maxCalls: numberText(path.max_tool_calls),
   };
 }
 
@@ -87,6 +110,16 @@ export function pathFormError(form: ExpectedPathForm): string | undefined {
       max: MAX_CALLS,
     });
   }
+  if (parseMax(form.repeats) === 'invalid') {
+    return t('features.agentEvaluation.path.badRepeats', 'The allowed repeats is a whole number from 0 to {{max}}, or empty.', {
+      max: MAX_CALLS,
+    });
+  }
+  if (form.match !== 'superset' && required.length === 0) {
+    return t('features.agentEvaluation.path.matchNeedsCalls', 'List at least one required call, or choose "{{any}}".', {
+      any: pathMatchLabel('superset'),
+    });
+  }
   const forbidden = new Set(parseForbidden(form.forbidden));
   const both = required.find((call) => forbidden.has(call.tool));
   if (both !== undefined) {
@@ -101,9 +134,12 @@ export function pathFormError(form: ExpectedPathForm): string | undefined {
 export function formToPath(form: ExpectedPathForm): EvalExpectedPath | null {
   const required = parseRequired(form.required);
   const max = parseMax(form.maxCalls);
+  const repeats = parseMax(form.repeats);
   const path: EvalExpectedPath = {
     ...(required !== 'invalid' && required.length > 0 ? { required_calls: required } : {}),
     ...(parseForbidden(form.forbidden).length > 0 ? { forbidden_tools: parseForbidden(form.forbidden) } : {}),
+    ...(form.match === 'superset' ? {} : { match: form.match }),
+    ...(repeats !== 'invalid' && repeats !== null ? { allowed_repeats: repeats } : {}),
     ...(max !== 'invalid' && max !== null ? { max_tool_calls: max } : {}),
   };
   return Object.keys(path).length === 0 ? null : path;

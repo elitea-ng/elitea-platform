@@ -4,4 +4,5 @@
  * consent for evaluating them from chat history.
  */
 export { MonitoringPanel } from './ui/MonitoringPanel';
+export { MonitoringChatNotice } from './ui/MonitoringChatNotice';
 export { MonitoringConsentCard } from './ui/MonitoringConsentCard';

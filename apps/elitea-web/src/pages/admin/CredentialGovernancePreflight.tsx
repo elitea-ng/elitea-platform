@@ -41,7 +41,7 @@ export function acknowledgedCount(preflight: Preflight | undefined, typed: strin
 
 function Checks({ preflight }: { readonly preflight: Preflight }): ReactNode {
   return (
-    <Stack component="ul" spacing={0.75} sx={{ listStyle: 'none', m: 0, p: 0 }} data-testid={`${STEM}-checks`}>
+    <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }} data-testid={`${STEM}-checks`}>
       {preflight.checks.map((check) => (
         <Box
           component="li"
@@ -89,7 +89,7 @@ function WouldRefuse({ count }: { readonly count: number }): ReactNode {
           { count },
         )}
       </Typography>
-      <Stack component="ul" spacing={0.25} sx={{ m: 0, pl: 2.5 }}>
+      <Stack component="ul" spacing={0.5} sx={{ m: 0, pl: 3 }}>
         {reasons.map(([reason, groups]) => (
           <Typography key={reason} component="li" variant="bodySmall" data-testid={`${STEM}-reason-${reason}`}>
             {reasonLabel(reason)}: {groups}

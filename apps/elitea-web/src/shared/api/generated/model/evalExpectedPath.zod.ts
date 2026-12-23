@@ -52,6 +52,9 @@ export const evalExpectedPathForbiddenToolsMax = 50;
 export const evalExpectedPathMaxToolCallsMin = 0;
 export const evalExpectedPathMaxToolCallsMax = 1000;
 
+export const evalExpectedPathAllowedRepeatsMin = 0;
+export const evalExpectedPathAllowedRepeatsMax = 1000;
+
 export const EvalExpectedPath = zod
   .object({
     required_calls: zod
@@ -73,6 +76,20 @@ export const EvalExpectedPath = zod
       .nullish()
       .describe(
         "The most tool calls (tools, retrievals and delegations) the case may make.",
+      ),
+    match: zod
+      .enum(["superset", "in_order", "exact"])
+      .optional()
+      .describe(
+        "How `required_calls` is compared with the calls made. `superset` (the default when absent): every one was made, in any order, among any others. `in_order`: they were made in the order listed, with others allowed between. `exact`: the calls made are these, in this order, and no other. The last two need a required call.\n",
+      ),
+    allowed_repeats: zod
+      .int()
+      .min(evalExpectedPathAllowedRepeatsMin)
+      .max(evalExpectedPathAllowedRepeatsMax)
+      .nullish()
+      .describe(
+        "How many times the case may repeat a call it already made (the same tool with the same arguments, retries included).\n",
       ),
   })
   .describe(

@@ -269,7 +269,8 @@ func (m *MonitoringWatch) SaveAgent(ctx context.Context, tenantProjectID, applic
 		return agentmonitoring.Watched{}, false, err
 	}
 	var name string
-	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT name FROM %s.applications WHERE id = $1`, schema), applicationID).Scan(&name); err != nil {
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT a.name FROM %s.applications AS a WHERE a.id = $1 AND %s`,
+		schema, NotSystemApplicationSQL("a")), applicationID).Scan(&name); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
 			return agentmonitoring.Watched{}, false, agentmonitoring.ErrAgentNotFound
 		}

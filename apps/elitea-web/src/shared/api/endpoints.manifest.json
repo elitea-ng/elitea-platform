@@ -5144,6 +5144,42 @@
       "usedBy": [
         "features/agent-monitoring"
       ]
+    },
+    {
+      "id": "agentMonitoring.run",
+      "method": "GET",
+      "path": "/projects/{project_id}/agent_monitoring/agents/{application_id}/runs/{run_id}",
+      "operationId": "getMonitoringRun",
+      "source": "generated",
+      "responseSchema": "MonitoringRunFigures",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-monitoring"
+      ]
+    },
+    {
+      "id": "agentMonitoring.turn",
+      "method": "GET",
+      "path": "/projects/{project_id}/agent_monitoring/agents/{application_id}/runs/{run_id}/turns/{turn_id}",
+      "operationId": "getMonitoringTurn",
+      "source": "generated",
+      "responseSchema": "MonitoringTurnReading",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-monitoring"
+      ]
+    },
+    {
+      "id": "agentMonitoring.notice",
+      "method": "GET",
+      "path": "/projects/{project_id}/agent_monitoring/notice",
+      "operationId": "getMonitoringNotice",
+      "source": "generated",
+      "responseSchema": "MonitoringNotice",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-monitoring"
+      ]
     }
   ]
 }

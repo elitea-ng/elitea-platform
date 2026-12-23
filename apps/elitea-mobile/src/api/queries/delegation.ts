@@ -43,6 +43,8 @@ export interface DelegationGrantView {
   omitted: DelegationItem[];
   /** On a stale grant: what its callee holds now that the grant does not cover (contract 1.62). */
   drift: DelegationItem[];
+  /** Why this person may not approve it, although the role allows it (contract 1.149). Null when they may. */
+  approveBlockedReason: string | null;
 }
 
 export type DelegationFailure = 'offline' | 'not_available' | 'refused' | 'failed';
@@ -85,6 +87,7 @@ const Grant = z.looseObject({
   items: z.array(z.unknown()).nullish(),
   omitted: z.array(z.unknown()).nullish(),
   drift: z.looseObject({ added: z.array(z.unknown()).nullish() }).nullish().catch(null),
+  approve_blocked_reason: z.string().max(64).nullish().catch(null),
 });
 const Envelope = z.looseObject({ grants: z.array(z.unknown()).nullish() });
 
@@ -112,6 +115,7 @@ export function grantOf(raw: unknown): DelegationGrantView | null {
     items: itemsOf(grant.data.items),
     omitted: itemsOf(grant.data.omitted),
     drift: itemsOf(grant.data.drift?.added),
+    approveBlockedReason: grant.data.approve_blocked_reason || null,
   };
 }
 

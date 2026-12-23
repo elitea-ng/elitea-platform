@@ -3,8 +3,9 @@
 --
 -- eval_dataset_cases.expected_path holds the rules of one case as one JSON
 -- object, or NULL for a case with none (every case before this): required tool
--- calls (a tool, optionally with arguments it must carry), forbidden tools and
--- the most tool calls the case may make. The platform judges them with code, on
+-- calls (a tool, optionally with arguments it must carry) and how they are
+-- matched, forbidden tools, and the most repeated calls and tool calls the case
+-- may make. The platform judges them with code, on
 -- every step of the case's agent run; no model is asked. A run copies the
 -- rules into its snapshot when it starts, so editing a case changes no run.
 --
@@ -31,7 +32,7 @@ BEGIN
             CHECK (expected_path IS NULL OR jsonb_typeof(expected_path) = 'object');
 
         COMMENT ON COLUMN eval_dataset_cases.expected_path IS
-            'The case''s expected tool path as one JSON object: required_calls [{tool, arguments?}], forbidden_tools [name], max_tool_calls n. NULL means no rules (issue 4135).';
+            'The case''s expected tool path as one JSON object: required_calls [{tool, arguments?}], forbidden_tools [name], max_tool_calls n, match, allowed_repeats n. NULL means no rules (issue 4135).';
     END IF;
 
     IF to_regclass('eval_dimensions') IS NOT NULL THEN

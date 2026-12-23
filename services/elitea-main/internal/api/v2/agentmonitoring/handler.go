@@ -4,6 +4,9 @@
 //	GET    /projects/{projectID}/agent_monitoring
 //	    the Monitoring tab: the watched agents with status, score, trend, reason,
 //	    mode and last run, the consent and the caps (monitoring.read)
+//	GET    /projects/{projectID}/agent_monitoring/notice
+//	    whether the chat must tell people that answers may be scored: one
+//	    boolean, for everyone who can read chats of the project
 //	PUT    /projects/{projectID}/agent_monitoring/agents/{applicationID}
 //	    watch an agent, or change its mode (monitoring.manage); the 26th is
 //	    refused with 409 monitoring.cap_reached
@@ -43,12 +46,17 @@ const (
 	PermissionManage  = "models.applications.evaluation.monitoring.manage"
 	PermissionConsent = "models.applications.evaluation.monitoring.consent"
 	PermissionAnalyze = "models.applications.evaluation.monitoring.analyze"
+	// PermissionNotice is the chat's own list permission: the notice is for the
+	// people whose chats may be scored, a viewer included, not for the
+	// monitoring roles.
+	PermissionNotice = "models.chat.conversations.list"
 )
 
 // The route patterns, relative to /api/v2.
 const (
 	OverviewPath = "/projects/{projectID}/agent_monitoring"
 	AgentPath    = "/projects/{projectID}/agent_monitoring/agents/{applicationID}"
+	NoticePath   = "/projects/{projectID}/agent_monitoring/notice"
 	ConsentPath  = "/projects/{projectID}/agent_monitoring/consent"
 	RunsPath     = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/runs"
 	RunPath      = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/runs/{runID}"
@@ -116,6 +124,7 @@ func New(store Store, gate Gate, holds Holds) *Handler {
 // Mount registers the routes. gate wraps a route in the permission check.
 func (h *Handler) Mount(r chi.Router, gate func(permission string) func(http.Handler) http.Handler) {
 	r.With(gate(PermissionRead)).Get(OverviewPath, h.Overview)
+	r.With(gate(PermissionNotice)).Get(NoticePath, h.Notice)
 	r.With(gate(PermissionManage)).Put(AgentPath, h.PutAgent)
 	r.With(gate(PermissionManage)).Delete(AgentPath, h.DeleteAgent)
 	r.With(gate(PermissionConsent)).Put(ConsentPath, h.PutConsent)
@@ -274,6 +283,33 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 		body.Agents = append(body.Agents, agentView(agentmonitoring.Derive(row, runs[row.ApplicationID])))
 	}
 	writeJSON(w, http.StatusOK, body)
+}
+
+// Notice is the answer the chat reads to show its one-line notice.
+type Notice struct {
+	// ChatHistoryScored is true while a read of the project's chats would be
+	// allowed: the same check the turn reader makes.
+	ChatHistoryScored bool `json:"chat_history_scored"`
+}
+
+// Notice serves GET notice (ADR-0040 Amendment 1, O1). It answers one boolean
+// and nothing about agents, runs or who decided. An unreadable consent is an
+// error, not "false": the chat must not say that nothing is scored when the
+// platform does not know.
+func (h *Handler) Notice(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w) {
+		return
+	}
+	projectID, ok := projectOf(w, r)
+	if !ok {
+		return
+	}
+	consent, _, err := h.gate.Open(r.Context(), projectID)
+	if err != nil {
+		h.internal(r.Context(), w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, Notice{ChatHistoryScored: consent.Allows() == nil})
 }
 
 func (h *Handler) holdsPermission(r *http.Request, permission string) (bool, error) {

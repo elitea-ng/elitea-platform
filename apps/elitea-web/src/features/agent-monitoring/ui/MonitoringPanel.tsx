@@ -14,18 +14,25 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
+import type { SxProps, Theme } from '@mui/material/styles';
 
-import type { Application, MonitoringAgent } from '@/shared/api/generated/model';
+import type { MonitoringAgent, MonitoringOverview } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import { monitoringError, reasonLabel, runStartedMessage, type MonitoringMode } from '../lib/monitoring';
 import { useMonitoringActions, useMonitoringOverview } from '../model/useAgentMonitoring';
-import { MonitoringAgentPicker } from './MonitoringAgentPicker';
 import { MonitoringAgentRow } from './MonitoringAgentRow';
+import { MonitoringManageDialog, type WatchListChange } from './MonitoringManageDialog';
+import { MonitoringRunDetailDialog } from './MonitoringRunDetailDialog';
 import { MonitoringRunDialog } from './MonitoringRunDialog';
+import { MonitoringTiles } from './MonitoringTiles';
 
 export interface MonitoringPanelProps {
   readonly projectId: string;
+  /** May open the masked reading of a judged turn (the analyze permission). */
+  readonly canReadTurns?: boolean;
+  readonly onOpenAgent?: ((applicationId: number) => void) | undefined;
 }
 
 const DEFAULT_MODE: MonitoringMode = 'live';
@@ -71,13 +78,119 @@ function MonitoringNotices({ inactiveReason, refusal, started }: MonitoringNotic
   );
 }
 
-export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode {
-  const [following, setFollowing] = useFollowing();
-  const overview = useMonitoringOverview(projectId, true, following);
+/** The dialog that is open over the list; one at a time. */
+type OpenDialog =
+  | { readonly kind: 'manage' }
+  | { readonly kind: 'confirm'; readonly agent: MonitoringAgent }
+  | { readonly kind: 'run'; readonly agent: MonitoringAgent; readonly runId: number };
+
+/** The writes of the list, with the one refusal or notice they leave on the page. */
+function useWatchList(projectId: string, onRunStarted: () => void) {
   const { watch, unwatch, run } = useMonitoringActions(projectId);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [started, setStarted] = useState<string | undefined>(undefined);
-  const [confirming, setConfirming] = useState<MonitoringAgent | undefined>(undefined);
+  const settle = (error: unknown): void => setRefusal(monitoringError(error));
+  const setMode = (applicationId: number, mode: MonitoringMode): void => {
+    setRefusal(undefined);
+    watch.mutate({ applicationId, body: { mode } }, { onError: settle });
+  };
+  const remove = (applicationId: number): void => {
+    setRefusal(undefined);
+    unwatch.mutate(applicationId, { onError: settle });
+  };
+  /** Removes first, so that a full list has room for what is added. Stops at the first refusal. */
+  const save = async (change: WatchListChange): Promise<void> => {
+    setRefusal(undefined);
+    try {
+      for (const id of change.removed) await unwatch.mutateAsync(id);
+      for (const id of change.added) await watch.mutateAsync({ applicationId: id, body: { mode: DEFAULT_MODE } });
+    } catch (error) {
+      settle(error);
+    }
+  };
+  const runNow = (agent: MonitoringAgent): void => {
+    setRefusal(undefined);
+    setStarted(undefined);
+    run.mutate(agent.application_id, {
+      onSuccess: () => {
+        setStarted(runStartedMessage(agent.name));
+        onRunStarted();
+      },
+      onError: settle,
+    });
+  };
+  return { busy: watch.isPending || unwatch.isPending || run.isPending, refusal, started, setMode, remove, save, runNow };
+}
+
+function ListHeader({ data, busy, onManage }: { readonly data: MonitoringOverview; readonly busy: boolean; readonly onManage: () => void }): ReactNode {
+  return (
+    <Box sx={headerSx}>
+      <Typography variant="bodySmall" color="role.textMuted" data-testid="agent-monitoring-count">
+        {t('features.agentMonitoring.count', '{{count}} of {{max}} agents watched', { count: data.agents.length, max: data.watched_limit })}
+      </Typography>
+      {data.can_manage ? (
+        <BaseBtn variant="contained" disabled={busy} onClick={onManage} data-testid="agent-monitoring-manage">
+          {t('features.agentMonitoring.manage.title', 'Manage agents')}
+        </BaseBtn>
+      ) : (
+        <Typography variant="bodySmall" color="role.textMuted" data-testid="agent-monitoring-readonly">
+          {t('features.agentMonitoring.readOnly', 'Only a project admin changes this list.')}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+interface ListDialogsProps {
+  readonly projectId: string;
+  readonly data: MonitoringOverview;
+  readonly dialog: OpenDialog | undefined;
+  readonly list: ReturnType<typeof useWatchList>;
+  readonly canReadTurns: boolean;
+  readonly onClose: () => void;
+}
+
+function ListDialogs({ projectId, data, dialog, list, canReadTurns, onClose }: ListDialogsProps): ReactNode {
+  return (
+    <>
+      <MonitoringRunDialog
+        agentName={dialog?.kind === 'confirm' ? dialog.agent.name : undefined}
+        onCancel={onClose}
+        onConfirm={() => {
+          onClose();
+          if (dialog?.kind === 'confirm') list.runNow(dialog.agent);
+        }}
+      />
+      {dialog?.kind === 'manage' ? (
+        <MonitoringManageDialog
+          projectId={projectId}
+          watched={data.agents}
+          limit={data.watched_limit}
+          saving={list.busy}
+          onSave={(change) => void list.save(change).then(onClose)}
+          onClose={onClose}
+        />
+      ) : null}
+      {dialog?.kind === 'run' ? (
+        <MonitoringRunDetailDialog
+          projectId={projectId}
+          applicationId={dialog.agent.application_id}
+          agentName={dialog.agent.name}
+          runId={dialog.runId}
+          canReadTurns={canReadTurns}
+          onClose={onClose}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function MonitoringPanel({ projectId, canReadTurns = false, onOpenAgent }: MonitoringPanelProps): ReactNode {
+  const [following, setFollowing] = useFollowing();
+  const overview = useMonitoringOverview(projectId, true, following);
+  const list = useWatchList(projectId, () => setFollowing(true));
+  const [dialog, setDialog] = useState<OpenDialog | undefined>(undefined);
+  const close = (): void => setDialog(undefined);
 
   if (overview.isPending) return <LinearProgress data-testid="agent-monitoring-loading" />;
   if (overview.isError) {
@@ -88,51 +201,15 @@ export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode 
     );
   }
   const data = overview.data;
-  const busy = watch.isPending || unwatch.isPending || run.isPending;
-  const full = data.agents.length >= data.watched_limit;
-  const settle = (error: unknown): void => setRefusal(monitoringError(error));
-  const add = (agent: Application): void => {
-    setRefusal(undefined);
-    watch.mutate({ applicationId: Number(agent.id), body: { mode: DEFAULT_MODE } }, { onError: settle });
-  };
-  const change = (applicationId: number, mode: MonitoringMode): void => {
-    setRefusal(undefined);
-    watch.mutate({ applicationId, body: { mode } }, { onError: settle });
-  };
-  const runNow = (agent: MonitoringAgent): void => {
-    setRefusal(undefined);
-    setStarted(undefined);
-    run.mutate(agent.application_id, {
-      onSuccess: () => {
-        setStarted(runStartedMessage(agent.name));
-        setFollowing(true);
-      },
-      onError: settle,
-    });
-  };
-  const remove = (applicationId: number): void => {
-    setRefusal(undefined);
-    unwatch.mutate(applicationId, { onError: settle });
+  const openRun = (agent: MonitoringAgent): void => {
+    if (agent.last_run_id !== null) setDialog({ kind: 'run', agent, runId: agent.last_run_id });
   };
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid="agent-monitoring-panel">
-      <MonitoringNotices inactiveReason={data.consent.active ? undefined : (data.consent.inactive_reason ?? "")} refusal={refusal} started={started} />
-      {data.can_manage ? (
-        <MonitoringAgentPicker
-          projectId={projectId}
-          watchedIds={new Set(data.agents.map((agent) => agent.application_id))}
-          disabled={busy || full}
-          onPick={add}
-        />
-      ) : (
-        <Typography variant="bodySmall" color="role.textMuted" data-testid="agent-monitoring-readonly">
-          {t('features.agentMonitoring.readOnly', 'Only a project admin changes this list.')}
-        </Typography>
-      )}
-      <Typography variant="bodySmall" color="role.textMuted" data-testid="agent-monitoring-count">
-        {t('features.agentMonitoring.count', '{{count}} of {{max}} agents watched', { count: data.agents.length, max: data.watched_limit })}
-      </Typography>
+      <MonitoringNotices inactiveReason={data.consent.active ? undefined : (data.consent.inactive_reason ?? '')} refusal={list.refusal} started={list.started} />
+      <MonitoringTiles agents={data.agents} />
+      <ListHeader data={data} busy={list.busy} onManage={() => setDialog({ kind: 'manage' })} />
       {data.agents.some((agent) => agent.mode !== 'history') ? (
         <Typography variant="bodySmall" color="role.textMuted" data-testid="agent-monitoring-live-note">
           {t(
@@ -152,23 +229,19 @@ export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode 
               key={agent.application_id}
               agent={agent}
               canManage={data.can_manage}
-              busy={busy}
-              onMode={(mode) => change(agent.application_id, mode)}
-              onRemove={() => remove(agent.application_id)}
-              onRun={() => setConfirming(agent)}
+              busy={list.busy}
+              onMode={(mode) => list.setMode(agent.application_id, mode)}
+              onRemove={() => list.remove(agent.application_id)}
+              onRun={() => setDialog({ kind: 'confirm', agent })}
+              onOpenAgent={onOpenAgent === undefined ? undefined : () => onOpenAgent(agent.application_id)}
+              onOpenRun={() => openRun(agent)}
             />
           ))}
         </Box>
       )}
-      <MonitoringRunDialog
-        agentName={confirming?.name}
-        onCancel={() => setConfirming(undefined)}
-        onConfirm={() => {
-          const agent = confirming;
-          setConfirming(undefined);
-          if (agent !== undefined) runNow(agent);
-        }}
-      />
+      <ListDialogs projectId={projectId} data={data} dialog={dialog} list={list} canReadTurns={canReadTurns} onClose={close} />
     </Box>
   );
 }
+
+const headerSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1 };

@@ -231,7 +231,7 @@ export function CredentialGrantDialog({
       }}
       actions={{ confirmText: t('pages.admin.agentGovernance.propose', 'Send for approval'), confirming: busy, confirmDisabled: body === undefined }}
       content={
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={{ pt: 2 }}>
           <Typography variant="bodyMedium" data-testid="credential-grant-project">
             {t('pages.admin.agentGovernance.project', 'Project {{project}}', { project: projectId })}
           </Typography>

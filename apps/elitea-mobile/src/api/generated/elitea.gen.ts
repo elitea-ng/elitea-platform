@@ -5,7 +5,7 @@
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
  * client contract:    1.149
- * operations sha256:  761eda6c8726c8db0bf513d796168902a207af77c75763e760e1fda078ce689f
+ * operations sha256:  8cc3f43433de1919b1cebe24bbe5a95e108cd4ca1eb1c768e2a1fc84fbe1f9b1
  */
 export interface paths {
     "/.well-known/elitea-client": {
@@ -2580,6 +2580,29 @@ export interface paths {
          * @description Deletes the listed notifications of the CALLER; an id that is not the caller's is skipped, and `deleted` counts what was removed. Each deletion reaches the caller's other devices as a `deleted` tombstone in the `changes_since` delta of listNotifications (shared migration 0144's AFTER DELETE trigger), so a dismissed item does not come back on another device.
          */
         delete: operations["deleteNotifications"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/agent_monitoring/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Whether the chat must say that answers may be scored
+         * @description One boolean for the chat screen (ADR-0040 Amendment 1): true while the project's consent to score agents from chat history is in force, so the chat shows a one-line notice. The answer says nothing about agents, runs or the person who decided. Requires `models.chat.conversations.list`, the permission to read chats of the project, so a viewer is told too. When the consent cannot be read, the answer is an error, never `false`.
+         */
+        get: operations["getMonitoringNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5504,6 +5527,13 @@ export interface components {
             thinking?: string | null;
             tool_inputs?: unknown;
             tool_output?: string | null;
+        };
+        MonitoringNotice: {
+            /**
+             * @description True while answers in the project's chats may be scored.
+             * @example true
+             */
+            chat_history_scored: boolean;
         };
         /** @description Endpoints of the native authorization server (ADR-0025 decision 3). Every URL is absolute. NOTE(W2): internal/api/v2/discovery/document.go:54 (`NativeAuth`). */
         NativeAuthEndpoints: {
@@ -11715,6 +11745,40 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationErrorResponse"];
                 };
             };
+        };
+    };
+    getMonitoringNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether chat history of the project may be scored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoringNotice"];
+                };
+            };
+            /** @description A bad project id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
         };
     };
     listProjects: {

@@ -78,7 +78,7 @@ export const MonitoringAgent = zod
     last_run_status: zod
       .enum(["running", "finished", "errored", "cancelled"])
       .optional(),
-    last_run_mode: zod.enum(["history", "hybrid"]).optional(),
+    last_run_mode: zod.enum(["live", "history", "hybrid"]).optional(),
     last_run_at: zod.iso.datetime({ offset: true }).nullable(),
     judged_turns: zod
       .int()

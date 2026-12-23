@@ -57,6 +57,7 @@ import { handoffExtensions } from './handoffExtensions';
 import { NOBODY_INVITED } from './invitedPeople';
 import { useAutoConversationName } from './useAutoConversationName';
 import { useChatPageData } from './useChatPageData';
+import { MonitoringChatNotice } from '@/features/agent-monitoring';
 import { useChatModelSettings } from './useChatModelSettings';
 import { useAddParticipants } from './useAddParticipants';
 
@@ -345,6 +346,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
           }}
         />
         </Box>
+        <MonitoringChatNotice projectId={projectId} />
         <ForkErrorSnackbar fork={fork} />
         <ParticipantRemoveErrorSnackbar state={removeError} />
         <ErrorToast message={llm.error} onClose={llm.clearError} testId="chat-model-settings-error-toast" />

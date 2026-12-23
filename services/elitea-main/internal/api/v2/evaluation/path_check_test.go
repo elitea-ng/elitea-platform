@@ -275,3 +275,101 @@ func TestPathRequiredMaskTokenNeverMatchesAMaskedValue(t *testing.T) {
 		t.Errorf("a plain value must still match: %+v", check)
 	}
 }
+
+// Issue 4135: the match of the required calls and the repeats, as in v1.
+func TestPathMatchJudgesTheOrderOfTheRequiredCalls(t *testing.T) {
+	t.Parallel()
+
+	user, post := toolStep(1, "getUser", `{"id":1}`), toolStep(2, "getPost", `{"id":1}`)
+	other := toolStep(3, "scan", "")
+	path := func(match string, tools ...string) *ExpectedPath {
+		out := &ExpectedPath{Match: match}
+		for _, tool := range tools {
+			out.RequiredCalls = append(out.RequiredCalls, ExpectedCall{Tool: tool})
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		path  *ExpectedPath
+		steps []AgentStep
+		rule  string // the broken rule, empty when all held
+	}{
+		"superset takes any order":            {path(PathMatchSuperset, "getUser", "getPost"), []AgentStep{post, other, user}, ""},
+		"in order holds with others between":  {path(PathMatchInOrder, "getUser", "getPost"), []AgentStep{user, other, post}, ""},
+		"in order breaks when swapped":        {path(PathMatchInOrder, "getUser", "getPost"), []AgentStep{post, user}, PathRuleOrder},
+		"in order counts a tool listed twice": {path(PathMatchInOrder, "getUser", "getUser"), []AgentStep{user}, PathRuleOrder},
+		"a missing call is named once":        {path(PathMatchInOrder, "getUser", "getPost"), []AgentStep{user}, PathRuleRequiredCall},
+		"exact holds":                         {path(PathMatchExact, "getUser", "getPost"), []AgentStep{user, post}, ""},
+		"exact breaks on one more call":       {path(PathMatchExact, "getUser", "getPost"), []AgentStep{user, post, other}, PathRuleExact},
+		"exact breaks when swapped":           {path(PathMatchExact, "getUser", "getPost"), []AgentStep{post, user}, PathRuleExact},
+	} {
+		check := CheckPath(tc.path, tc.steps)
+		if tc.rule == "" {
+			if !check.Passed() {
+				t.Errorf("%s: %+v", name, check)
+			}
+			continue
+		}
+		if len(check.Broken) != 1 || check.Broken[0].Rule != tc.rule {
+			t.Errorf("%s: broken = %+v, want %s", name, check.Broken, tc.rule)
+		}
+	}
+
+	// The arguments place a call in the order, and one that was not kept is not guessed.
+	ordered := &ExpectedPath{Match: PathMatchInOrder, RequiredCalls: []ExpectedCall{
+		{Tool: "getUser", Arguments: map[string]any{"id": 1}}, {Tool: "getUser", Arguments: map[string]any{"id": 2}},
+	}}
+	one, two := toolStep(1, "getUser", `{"id":1}`), toolStep(2, "getUser", `{"id":2}`)
+	if check := CheckPath(ordered, []AgentStep{one, two}); !check.Passed() {
+		t.Errorf("the arguments follow the order: %+v", check)
+	}
+	if check := CheckPath(ordered, []AgentStep{two, one}); len(check.Broken) != 1 || check.Broken[0].Rule != PathRuleOrder {
+		t.Errorf("the arguments are in the wrong order: %+v", check)
+	}
+	if check := CheckPath(ordered, []AgentStep{two, one, toolStep(3, "getUser", "")}); check.Skipped == "" {
+		t.Errorf("an order that depends on arguments that were not kept is skipped, never broken or held: %+v", check)
+	}
+}
+
+func TestPathAllowedRepeatsAgreesWithTheTrajectoryFigures(t *testing.T) {
+	t.Parallel()
+
+	call := func(name, digest, failed string) AgentStep {
+		step := toolStep(0, name, "")
+		step.InputsDigest, step.Error = digest, failed
+		return step
+	}
+	// One retry of a failed call, one redundant call, one call with other arguments.
+	steps := []AgentStep{call("getUser", "a", "404"), call("getUser", "a", ""), call("getUser", "a", ""), call("getUser", "b", "")}
+	figures := BuildTrajectory(steps, true)
+	if total := figures["retries"].(int) + figures["redundant_calls"].(int); total != 2 || repeatedCalls(steps) != total {
+		t.Fatalf("the rule counts %d repeats, the figures %d", repeatedCalls(steps), total)
+	}
+	if check := CheckPath(&ExpectedPath{AllowedRepeats: wholePtr(2)}, steps); !check.Passed() {
+		t.Errorf("as many repeats as allowed is within the rule: %+v", check)
+	}
+	check := CheckPath(&ExpectedPath{AllowedRepeats: wholePtr(1)}, steps)
+	if len(check.Broken) != 1 || check.Broken[0].Detail != "repeated calls 2 / allowed 1" {
+		t.Errorf("one repeat too many is named: %+v", check)
+	}
+}
+
+func TestExpectedPathMatchValidation(t *testing.T) {
+	t.Parallel()
+
+	for name, bad := range map[string]ExpectedPath{
+		"unknown match":      {Match: "subset", RequiredCalls: []ExpectedCall{{Tool: "a"}}},
+		"order of nothing":   {Match: PathMatchInOrder},
+		"exact with no call": {Match: PathMatchExact, MaxToolCalls: wholePtr(1)},
+		"negative repeats":   {AllowedRepeats: wholePtr(-1)},
+	} {
+		if err := bad.Validate(); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	plain := ExpectedPath{Match: PathMatchSuperset}
+	plain.Normalize()
+	if !plain.IsEmpty() {
+		t.Errorf("the default match alone is no rule: %+v", plain)
+	}
+}

@@ -203,7 +203,7 @@ export function AgentIdentityCreateDialog({ projectId, busy, error, onClose, onC
       }}
       actions={{ confirmText: t('pages.admin.agentGovernance.propose', 'Send for approval'), confirming: busy, confirmDisabled: body === undefined }}
       content={
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={{ pt: 2 }}>
           <Field numeric value={form.project} testId="agent-identity-project" label={t('pages.admin.agentGovernance.filter.project', 'Project id')} onChange={(project) => set({ project, external: '' })} />
           <Field numeric value={form.agent} testId="agent-identity-agent" label={t('pages.admin.agentIdentities.field.agent', 'Agent id')} onChange={(agent) => set({ agent, external: '' })} />
           <Field numeric value={form.version} testId="agent-identity-version" label={t('pages.admin.agentIdentities.field.version', 'Agent version id')} onChange={(version) => set({ version })} />

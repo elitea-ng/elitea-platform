@@ -1,6 +1,6 @@
 /**
  * Settings › Monitoring (issue 4129): an editor reads and is offered nothing
- * to change, a project admin adds, changes and removes, the page says why
+ * to change, a project admin manages the list, opens a run, the page says why
  * nothing is evaluated, a server refusal is shown, and the list shows figures
  * and codes only.
  */
@@ -14,6 +14,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 import { renderWithQueryAndTheme } from '@/test/renderWithQueryAndTheme';
 
+import { MonitoringChatNotice } from './MonitoringChatNotice';
 import { MonitoringConsentCard } from './MonitoringConsentCard';
 import { MonitoringPanel } from './MonitoringPanel';
 
@@ -93,31 +94,95 @@ describe('MonitoringPanel', () => {
     renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
     expect(await screen.findByTestId('agent-monitoring-row-41')).toBeInTheDocument();
     expect(screen.getByTestId('agent-monitoring-readonly')).toBeInTheDocument();
-    expect(screen.queryByTestId('agent-monitoring-add')).toBeNull();
-    expect(screen.queryByTestId('agent-monitoring-remove-41')).toBeNull();
+    expect(screen.queryByTestId('agent-monitoring-manage')).toBeNull();
     expect(screen.queryByTestId('agent-monitoring-mode-41')).toBeNull();
     expect(screen.getByTestId('agent-monitoring-score-41')).toHaveTextContent('84');
-    expect(screen.getByTestId('agent-monitoring-trend-41')).toHaveTextContent('80 · 84');
+    expect(screen.getByTestId('agent-monitoring-trend-41')).toHaveTextContent('80, 84');
+    expect(screen.getByTestId('agent-monitoring-change-41')).toHaveTextContent('+4 vs previous History run');
+    expect(screen.getByTestId('agent-monitoring-last-41')).toHaveTextContent('History · 12 turns');
+    await userEvent.click(screen.getByTestId('agent-monitoring-menu-41'));
+    expect(await screen.findByTestId('agent-monitoring-open-run-41')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-monitoring-remove-41')).toBeNull();
   });
 
   it('lets an admin change the mode and remove, and sends exactly that', async () => {
     const record = mock(overview());
     renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
     await screen.findByTestId('agent-monitoring-row-41');
-    await userEvent.click(screen.getByTestId('agent-monitoring-remove-41'));
+    await userEvent.click(screen.getByTestId('agent-monitoring-menu-41'));
+    await userEvent.click(await screen.findByTestId('agent-monitoring-remove-41'));
     await waitFor(() => expect(record.removed).toEqual(['41']));
     await userEvent.click(within41Mode());
     await userEvent.click(await screen.findByRole('option', { name: 'Hybrid' }));
     await waitFor(() => expect(record.watched).toEqual([{ id: '41', mode: 'hybrid' }]));
   });
 
-  it('adds an agent picked from the project search in Live mode', async () => {
-    const record = mock(overview({ agents: [] }));
+  it('saves the ticked agents: adds in Live mode, removes the unticked', async () => {
+    const record = mock(overview());
     renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
-    expect(await screen.findByTestId('agent-monitoring-empty')).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('agent-monitoring-add'));
-    await userEvent.click(await screen.findByTestId('agent-monitoring-add-52'));
+    await userEvent.click(await screen.findByTestId('agent-monitoring-manage'));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Writer' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Triage' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(record.watched).toEqual([{ id: '52', mode: 'live' }]));
+    expect(record.removed).toEqual(['41']);
+    await waitFor(() => expect(screen.queryByTestId('agent-monitoring-manage-dialog')).toBeNull());
+  });
+
+  it('counts the agents by status and gives the reason of a failed and a warning one', async () => {
+    mock(
+      overview({
+        agents: [agent(), agent({ application_id: 42, status: 'failed' }), agent({ application_id: 43, status: 'warning', fallback: 'live', reason: 'history_too_thin' })],
+      }),
+    );
+    renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
+    expect(await screen.findByTestId('agent-monitoring-tile-monitored')).toHaveTextContent('Monitored3');
+    expect(screen.getByTestId('agent-monitoring-tile-failed')).toHaveTextContent('Failed1');
+    expect(screen.getByTestId('agent-monitoring-tile-not_evaluated')).toHaveTextContent('Not evaluated0');
+    expect(screen.getByTestId('agent-monitoring-reason-42')).toHaveTextContent('misses its target');
+    expect(screen.getByTestId('agent-monitoring-reason-43')).toHaveTextContent('fell by 10 points');
+    expect(screen.getByTestId('agent-monitoring-fallback-43')).toHaveTextContent('Live health check: Not enough chat turns');
+    expect(screen.queryByTestId('agent-monitoring-reason-41')).toBeNull();
+  });
+
+  it('opens the last run as figures, and a turn only for a person who may read it', async () => {
+    let reads = 0;
+    mock(overview());
+    server.use(
+      http.get(`${ROOT}/agents/:applicationId/runs/:runId`, () =>
+        HttpResponse.json({
+          id: 2, mode: 'history', trigger: 'scheduled', status: 'finished', outcome: 'passed', headline: 84.4, judged_turns: 2, sampled_turns: 2,
+          finished_at: '2026-12-02T10:00:00Z', created_at: '2026-12-02T09:59:00Z',
+          turns: [
+            { id: 31, label: 'User 1', status: 'ok', score: 84.4, dimension_scores: {}, has_text: true },
+            { id: 32, label: 'User 2', status: 'error', score: null, dimension_scores: {}, has_text: false },
+          ],
+        }),
+      ),
+      http.get(`${ROOT}/agents/:applicationId/runs/:runId/turns/:turnId`, () => {
+        reads += 1;
+        return HttpResponse.json({ id: 31, run_id: 2, rationale: 'On topic.' });
+      }),
+    );
+    const open = async (): Promise<void> => {
+      await userEvent.click(await screen.findByTestId('agent-monitoring-menu-41'));
+      await userEvent.click(await screen.findByTestId('agent-monitoring-open-run-41'));
+      expect(await screen.findByTestId('agent-monitoring-turn-31')).toHaveTextContent('84 of 100');
+    };
+    const editor = renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
+    await open();
+    expect(screen.queryByTestId('agent-monitoring-read-turn-31')).toBeNull();
+    editor.unmount();
+
+    renderWithQueryAndTheme(<MonitoringPanel projectId="7" canReadTurns />);
+    await open();
+    expect(screen.queryByTestId('agent-monitoring-read-turn-32')).toBeNull();
+    // Each opening is audited, so nothing is read before the button.
+    expect(reads).toBe(0);
+    await userEvent.click(screen.getByTestId('agent-monitoring-read-turn-31'));
+    expect(await screen.findByTestId('agent-monitoring-reading')).toHaveTextContent('On topic.');
+    expect(reads).toBe(1);
   });
 
   it('says why nothing is evaluated when the consent is not active', async () => {
@@ -133,12 +198,14 @@ describe('MonitoringPanel', () => {
     expect(screen.getByTestId('agent-monitoring-score-41')).toHaveTextContent('–');
   });
 
-  it('stops offering the picker at the limit', async () => {
+  it('refuses more agents than the limit and says how many to untick', async () => {
     mock(overview({ watched_limit: 1 }));
     renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
-    await screen.findByTestId('agent-monitoring-row-41');
-    expect(screen.getByTestId('agent-monitoring-add')).toBeDisabled();
-    expect(screen.getByTestId('agent-monitoring-count')).toHaveTextContent('1 of 1');
+    expect(await screen.findByTestId('agent-monitoring-count')).toHaveTextContent('1 of 1');
+    await userEvent.click(screen.getByTestId('agent-monitoring-manage'));
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Writer' }));
+    expect(screen.getByTestId('agent-monitoring-manage-over')).toHaveTextContent('at most 1 agents. Untick 1 to save.');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   it('shows the server refusal when a start is refused for the cap (another start got there first)', async () => {
@@ -149,8 +216,9 @@ describe('MonitoringPanel', () => {
       ),
     );
     renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
-    await userEvent.click(await screen.findByTestId('agent-monitoring-add'));
-    await userEvent.click(await screen.findByTestId('agent-monitoring-add-52'));
+    await userEvent.click(await screen.findByTestId('agent-monitoring-manage'));
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Writer' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByTestId('agent-monitoring-refusal')).toHaveTextContent('most agents it can');
   });
 
@@ -247,5 +315,31 @@ describe('MonitoringConsentCard', () => {
     const input = (await screen.findByTestId('agent-monitoring-consent-switch')).querySelector('input') as HTMLInputElement;
     expect(input).toBeDisabled();
     expect(screen.getByTestId('agent-monitoring-consent-platform-off')).toBeInTheDocument();
+  });
+});
+
+describe('the chat notice', () => {
+  const line = /may score agent answers from chat history/;
+
+  it('tells the people in the chat while the agreement is in force', async () => {
+    server.use(http.get(`${ROOT}/notice`, () => HttpResponse.json({ chat_history_scored: true })));
+    renderWithQueryAndTheme(<MonitoringChatNotice projectId="7" />);
+    expect(await screen.findByText(line)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['nothing is scored', () => HttpResponse.json({ chat_history_scored: false })],
+    ['the read is refused', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })],
+  ])('shows nothing when %s', async (_name, answer) => {
+    let asked = 0;
+    server.use(
+      http.get(`${ROOT}/notice`, () => {
+        asked += 1;
+        return answer();
+      }),
+    );
+    renderWithQueryAndTheme(<MonitoringChatNotice projectId="7" />);
+    await waitFor(() => expect(asked).toBe(1));
+    expect(screen.queryByTestId('chat-monitoring-notice')).toBeNull();
   });
 });

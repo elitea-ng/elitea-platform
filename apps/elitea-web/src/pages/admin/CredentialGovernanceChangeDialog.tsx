@@ -107,7 +107,7 @@ export function CredentialGovernanceChangeDialog({
         confirmDisabled: !ready,
       }}
       content={
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={{ pt: 2 }}>
           <TextField
             select
             size="small"

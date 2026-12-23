@@ -110,6 +110,7 @@ function DatasetCaseRow(props: DatasetCaseRowProps): ReactNode {
       />
       <Box sx={caseTextSx} data-excluded={isExcluded ? 'true' : undefined}>
         <Typography
+          component="p"
           variant="bodyMedium"
           sx={isExcluded ? excludedInputSx : undefined}
           data-testid={`dataset-case-input-text-${datasetCase.id}`}
@@ -123,6 +124,7 @@ function DatasetCaseRow(props: DatasetCaseRowProps): ReactNode {
           mean different things to the judge.
         */}
         <Typography
+          component="p"
           variant="bodySmall"
           color={isExcluded ? undefined : 'text.secondary'}
           sx={isExcluded ? excludedExpectedSx : undefined}

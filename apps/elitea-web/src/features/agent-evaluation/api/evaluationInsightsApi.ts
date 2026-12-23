@@ -107,8 +107,9 @@ export interface AppliedFix {
   readonly id: string;
   readonly label: string;
   readonly error?: unknown;
-  /** The draft version an instruction patch created. */
+  /** The version an instruction patch created, or rewrote when `inPlace` is set. */
   readonly version?: ApplicationVersionDetail;
+  readonly inPlace?: boolean;
 }
 
 async function attempt(
@@ -172,7 +173,8 @@ export async function applyEnhancement(
 ): Promise<AppliedFix[]> {
   const applied: AppliedFix[] = [];
   if (accepted.instructions && proposal.instruction_patch !== null && proposal.instruction_patch !== undefined) {
-    applied.push(await attempt('instructions', 'instructions', 'instructions', () => applyInstructionPatch(projectId, proposal, accepted.version)));
+    const fix = await attempt('instructions', 'instructions', 'instructions', () => applyInstructionPatch(projectId, proposal, accepted.version));
+    applied.push({ ...fix, inPlace: accepted.version.mode === 'in_place' });
   }
   for (const change of proposal.dimension_changes) {
     if (!accepted.dimensionIds.has(change.dimension_id)) continue;

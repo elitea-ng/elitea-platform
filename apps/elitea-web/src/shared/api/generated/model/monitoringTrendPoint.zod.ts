@@ -48,7 +48,7 @@ export const monitoringTrendPointScoreMax = 100;
 export const MonitoringTrendPoint = zod
   .object({
     run_id: zod.int(),
-    mode: zod.enum(["history", "hybrid"]),
+    mode: zod.enum(["live", "history", "hybrid"]),
     score: zod
       .number()
       .min(monitoringTrendPointScoreMin)

@@ -6,6 +6,9 @@
 import {
   deleteMonitoredAgent,
   getAgentMonitoring,
+  getMonitoringNotice,
+  getMonitoringRun,
+  getMonitoringTurn,
   putMonitoredAgent,
   putMonitoringConsent,
   runMonitoredAgentNow,
@@ -14,8 +17,11 @@ import type {
   MonitoringAgent,
   MonitoringAgentRequest,
   MonitoringConsentResult,
+  MonitoringNotice,
   MonitoringOverview,
+  MonitoringRunFigures,
   MonitoringRunStarted,
+  MonitoringTurnReading,
 } from '@/shared/api/generated/model';
 
 function bodyOf<T>(envelope: unknown): T {
@@ -25,6 +31,11 @@ function bodyOf<T>(envelope: unknown): T {
 /* manifest: agentMonitoring.overview */
 export async function fetchOverview(projectId: string): Promise<MonitoringOverview> {
   return bodyOf<MonitoringOverview>(await getAgentMonitoring(projectId));
+}
+
+/* manifest: agentMonitoring.notice */
+export async function fetchNotice(projectId: string): Promise<MonitoringNotice> {
+  return bodyOf<MonitoringNotice>(await getMonitoringNotice(projectId));
 }
 
 /* manifest: agentMonitoring.watch */
@@ -45,4 +56,14 @@ export async function decideConsent(projectId: string, granted: boolean): Promis
 /* manifest: agentMonitoring.runNow */
 export async function runNow(projectId: string, applicationId: number): Promise<MonitoringRunStarted> {
   return bodyOf<MonitoringRunStarted>(await runMonitoredAgentNow(projectId, applicationId));
+}
+
+/* manifest: agentMonitoring.run */
+export async function fetchRun(projectId: string, applicationId: number, runId: number): Promise<MonitoringRunFigures> {
+  return bodyOf<MonitoringRunFigures>(await getMonitoringRun(projectId, applicationId, runId));
+}
+
+/* manifest: agentMonitoring.turn */
+export async function fetchTurn(projectId: string, applicationId: number, runId: number, turnId: number): Promise<MonitoringTurnReading> {
+  return bodyOf<MonitoringTurnReading>(await getMonitoringTurn(projectId, applicationId, runId, turnId));
 }

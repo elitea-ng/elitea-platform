@@ -10,13 +10,19 @@ import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { useNavigate } from '@tanstack/react-router';
+
 import { MonitoringPanel } from '@/features/agent-monitoring';
 import { t } from '@/shared/i18n';
+import { PERMISSIONS } from '@/shared/lib/permissions';
 import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
+import { usePermissionSet } from '@/widgets/sidebar';
 
 export const MonitoringContent = memo(function MonitoringContent() {
   const projectId = String(useSelectedProjectStore((s) => s.project?.id ?? ''));
+  const navigate = useNavigate();
+  const permissions = usePermissionSet(projectId);
   return (
     <Paper elevation={0} sx={styles.root}>
       <DrawerPageHeader title={t('pages.settings.monitoring.title', 'Monitoring')} />
@@ -27,7 +33,13 @@ export const MonitoringContent = memo(function MonitoringContent() {
             'Choose the agents this project watches and see how each one stands. Scoring from real chats needs the project\'s agreement in Settings > General and is off until a project admin gives it.',
           )}
         </Typography>
-        {projectId === '' ? null : <MonitoringPanel projectId={projectId} />}
+        {projectId === '' ? null : (
+          <MonitoringPanel
+            projectId={projectId}
+            canReadTurns={permissions.has(PERMISSIONS.monitoring.analyze)}
+            onOpenAgent={(id) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: 'all', agentId: String(id) } })}
+          />
+        )}
       </Box>
     </Paper>
   );
@@ -47,7 +59,7 @@ const styles: Record<string, SxProps<Theme>> = {
     gap: 2,
     flex: 1,
     minHeight: 0,
-    px: 3, pb: 3,
+    px: 3, py: 3,
     overflow: 'auto',
   },
 };

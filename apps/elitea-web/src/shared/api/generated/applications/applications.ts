@@ -217,6 +217,7 @@ import type {
   MonitoringAgentRequest,
   MonitoringConsentRequest,
   MonitoringConsentResult,
+  MonitoringNotice,
   MonitoringOverview,
   MonitoringRefusal,
   MonitoringRunFigures,
@@ -41901,6 +41902,216 @@ export function useGetAgentMonitoring<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getGetAgentMonitoringQueryOptions(projectId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getMonitoringNoticeResponse200 = {
+  data: MonitoringNotice;
+  status: 200;
+};
+
+export type getMonitoringNoticeResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getMonitoringNoticeResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getMonitoringNoticeResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getMonitoringNoticeResponseSuccess =
+  getMonitoringNoticeResponse200 & {
+    headers: Headers;
+  };
+export type getMonitoringNoticeResponseError = (
+  | getMonitoringNoticeResponse400
+  | getMonitoringNoticeResponse401
+  | getMonitoringNoticeResponse403
+) & {
+  headers: Headers;
+};
+
+export type getMonitoringNoticeResponse =
+  getMonitoringNoticeResponseSuccess | getMonitoringNoticeResponseError;
+
+export const getGetMonitoringNoticeUrl = (projectId: string) => {
+  return `/projects/${projectId}/agent_monitoring/notice`;
+};
+
+/**
+ * One boolean for the chat screen (ADR-0040 Amendment 1): true while the project's consent to score agents from chat history is in force, so the chat shows a one-line notice. The answer says nothing about agents, runs or the person who decided. Requires `models.chat.conversations.list`, the permission to read chats of the project, so a viewer is told too. When the consent cannot be read, the answer is an error, never `false`.
+ * @summary Whether the chat must say that answers may be scored
+ */
+export const getMonitoringNotice = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getMonitoringNoticeResponse> => {
+  return eliteaFetch<getMonitoringNoticeResponse>(
+    getGetMonitoringNoticeUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetMonitoringNoticeQueryKey = (projectId: string) => {
+  return [`/projects/${projectId}/agent_monitoring/notice`] as const;
+};
+
+export const getGetMonitoringNoticeQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMonitoringNotice>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getMonitoringNotice>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetMonitoringNoticeQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMonitoringNotice>>
+  > = ({ signal }) =>
+    getMonitoringNotice(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMonitoringNotice>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetMonitoringNoticeQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMonitoringNotice>>
+>;
+export type GetMonitoringNoticeQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useGetMonitoringNotice<
+  TData = Awaited<ReturnType<typeof getMonitoringNotice>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getMonitoringNotice>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMonitoringNotice>>,
+          TError,
+          Awaited<ReturnType<typeof getMonitoringNotice>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetMonitoringNotice<
+  TData = Awaited<ReturnType<typeof getMonitoringNotice>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getMonitoringNotice>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMonitoringNotice>>,
+          TError,
+          Awaited<ReturnType<typeof getMonitoringNotice>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetMonitoringNotice<
+  TData = Awaited<ReturnType<typeof getMonitoringNotice>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getMonitoringNotice>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Whether the chat must say that answers may be scored
+ */
+
+export function useGetMonitoringNotice<
+  TData = Awaited<ReturnType<typeof getMonitoringNotice>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getMonitoringNotice>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetMonitoringNoticeQueryOptions(projectId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

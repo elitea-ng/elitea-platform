@@ -89,6 +89,7 @@
     "approveDelegationGrant",
     "revokeDelegationGrant",
     "previewDelegationGrant",
+    "getMonitoringNotice",
     "getSecuritySignal",
     "getProjectSecuritySignal",
     "reportClientError",

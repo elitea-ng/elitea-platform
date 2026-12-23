@@ -275,7 +275,7 @@ describe('EnhanceWizard', () => {
 
     await screen.findByTestId('enhance-summary');
     await user.click(screen.getByTestId('enhance-next'));
-    await user.click(await screen.findByRole('checkbox', { name: /Create a draft version/ }));
+    await user.click(await screen.findByRole('checkbox', { name: /Use these instructions/ }));
     await user.click(screen.getByTestId('enhance-next'));
     await user.click(screen.getByTestId('enhance-next'));
     await user.click(screen.getByTestId('enhance-next'));
@@ -472,6 +472,8 @@ describe('EnhanceWizard', () => {
     await waitFor(() => expect(recorded.updates).toHaveLength(1));
 
     expect(recorded.updates[0]).toMatchObject({ name: 'base', instructions: 'be helpful\nand concrete' });
+    // The result says what happened: nothing was created.
+    expect(await screen.findByTestId('enhance-draft-created')).toHaveTextContent('updated in place');
     expect(recorded.versions).toEqual([]);
     expect(recorded.publishCalls).toEqual([]);
   });

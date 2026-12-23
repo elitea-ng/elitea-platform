@@ -35,7 +35,7 @@ const itemSx: SxProps<Theme> = {
 
 function Nothing({ text }: { readonly text: string }): ReactNode {
   return (
-    <Typography component="output" variant="bodyMedium" color="text.secondary" data-testid="enhance-nothing">
+    <Typography component="output" variant="bodyMedium" color="role.text" data-testid="enhance-nothing">
       {text}
     </Typography>
   );
@@ -102,7 +102,7 @@ function VersionChoice(props: Omit<InstructionStepProps, 'proposal' | 'accepted'
           />
         }
       />
-      <Typography variant="bodySmall" color="text.secondary" data-testid="enhance-in-place-note">
+      <Typography variant="bodySmall" color="role.text" data-testid="enhance-in-place-note">
         {blocked ??
           t(
             'features.agentEvaluation.enhance.inPlaceNote',
@@ -140,15 +140,15 @@ export function InstructionStep(props: InstructionStepProps): ReactNode {
       ) : (
         <DiffView parts={lineDiff(current, patch.instructions)} data-testid="enhance-instruction-diff" />
       )}
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" color="role.text">
         {t(
-          'features.agentEvaluation.enhance.instructionsNote',
-          'Accepting creates a new draft version of the agent. Publishing it follows the agent’s normal release path, including a change request for agents above low risk.',
+          'features.agentEvaluation.enhance.publishNote',
+          'Nothing is published here. Publishing follows the agent’s normal release path, including a change request for agents above low risk.',
         )}
       </Typography>
       <Accept
         checked={accepted}
-        label={t('features.agentEvaluation.enhance.acceptInstructions', 'Create a draft version with these instructions')}
+        label={t('features.agentEvaluation.enhance.useInstructions', 'Use these instructions')}
         onChange={onChange}
       />
       {accepted && <VersionChoice {...props} />}
@@ -203,7 +203,7 @@ export function DimensionStep({ changes, analysis, accepted, onToggle }: Dimensi
           <Typography variant="labelMedium">{change.dimension_name}</Typography>
           <Typography variant="bodyMedium">{describeDimension(change)}</Typography>
           {change.default_target !== undefined && change.run_target !== undefined && (
-            <Typography variant="bodySmall" color="text.secondary" data-testid={`enhance-run-target-${change.dimension_id}`}>
+            <Typography variant="bodySmall" color="role.text" data-testid={`enhance-run-target-${change.dimension_id}`}>
               {t(
                 'features.agentEvaluation.enhance.runTarget',
                 'This run was judged against {{operator}} {{target}}. Accepting changes the dimension’s default target, which new runs use.',
@@ -211,7 +211,7 @@ export function DimensionStep({ changes, analysis, accepted, onToggle }: Dimensi
               )}
             </Typography>
           )}
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall" color="role.text">
             {change.rationale}
           </Typography>
           <MissedCases dimensionId={change.dimension_id} cases={casesMissing(analysis, change.dimension_id)} />
@@ -222,7 +222,7 @@ export function DimensionStep({ changes, analysis, accepted, onToggle }: Dimensi
           />
         </Box>
       ))}
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" color="role.text">
         {t('features.agentEvaluation.enhance.dimensionNote', 'A changed dimension applies to new runs. This run keeps the rubric it was scored with.')}
       </Typography>
     </>
@@ -246,11 +246,11 @@ export function CaseStep({ changes, accepted, onToggle }: CaseStepProps): ReactN
           <Typography variant="labelMedium">
             {t('features.agentEvaluation.scorecard.caseLabel', 'Case {{id}}', { id: change.case_id })}
           </Typography>
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall" color="role.text">
             {change.input}
           </Typography>
           <DiffView parts={lineDiff(change.current_expected_output ?? '', change.expected_output)} />
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall" color="role.text">
             {change.rationale}
           </Typography>
           <Accept

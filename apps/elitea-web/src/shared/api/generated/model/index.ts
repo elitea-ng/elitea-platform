@@ -1069,6 +1069,7 @@ export * from "./monitoringCaps.zod";
 export * from "./monitoringConsent.zod";
 export * from "./monitoringConsentRequest.zod";
 export * from "./monitoringConsentResult.zod";
+export * from "./monitoringNotice.zod";
 export * from "./monitoringOverview.zod";
 export * from "./monitoringRefusal.zod";
 export * from "./monitoringRunFigures.zod";

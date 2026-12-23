@@ -55,11 +55,43 @@ type ExpectedPath struct {
 	RequiredCalls  []ExpectedCall `json:"required_calls,omitempty"`
 	ForbiddenTools []string       `json:"forbidden_tools,omitempty"`
 	MaxToolCalls   *int           `json:"max_tool_calls,omitempty"`
+	// Match is how the required calls are compared with the calls made: one of
+	// the PathMatch values. Empty is PathMatchSuperset.
+	Match string `json:"match,omitempty"`
+	// AllowedRepeats is how many times the case may repeat a call it already
+	// made (the same tool with the same arguments, retries included).
+	AllowedRepeats *int `json:"allowed_repeats,omitempty"`
+}
+
+// How the required calls are compared with the calls the agent made.
+const (
+	// PathMatchSuperset: every required call was made, in any order, and other
+	// calls are allowed.
+	PathMatchSuperset = "superset"
+	// PathMatchInOrder: the required calls were made in the order listed. Other
+	// calls may come between them.
+	PathMatchInOrder = "in_order"
+	// PathMatchExact: the calls made are the required calls, in the order
+	// listed, and no other.
+	PathMatchExact = "exact"
+)
+
+// The rule names of the match and the repeats.
+const (
+	PathRuleOrder          = "order"
+	PathRuleExact          = "exact"
+	PathRuleAllowedRepeats = "allowed_repeats"
+)
+
+// comparesOrder reports whether the order of the required calls is a rule.
+func (p *ExpectedPath) comparesOrder() bool {
+	return p.Match == PathMatchInOrder || p.Match == PathMatchExact
 }
 
 // IsEmpty reports whether the case has no rule at all.
 func (p *ExpectedPath) IsEmpty() bool {
-	return p == nil || (len(p.RequiredCalls) == 0 && len(p.ForbiddenTools) == 0 && p.MaxToolCalls == nil)
+	return p == nil || (len(p.RequiredCalls) == 0 && len(p.ForbiddenTools) == 0 && p.MaxToolCalls == nil &&
+		p.AllowedRepeats == nil && !p.comparesOrder())
 }
 
 // Normalize trims tool names and drops empty entries and repeats.
@@ -78,6 +110,9 @@ func (p *ExpectedPath) Normalize() {
 		forbidden = append(forbidden, name)
 	}
 	p.ForbiddenTools = forbidden
+	if p.Match == PathMatchSuperset {
+		p.Match = "" // the default is not stored
+	}
 	for index := range p.RequiredCalls {
 		p.RequiredCalls[index].Tool = strings.TrimSpace(p.RequiredCalls[index].Tool)
 		if len(p.RequiredCalls[index].Arguments) == 0 {
@@ -118,6 +153,18 @@ func (p *ExpectedPath) Validate() error {
 	}
 	if p.MaxToolCalls != nil && (*p.MaxToolCalls < 0 || *p.MaxToolCalls > MaxToolCallsBudget) {
 		return apierr.BadRequest(fmt.Sprintf("expected_path.max_tool_calls is a whole number from 0 to %d", MaxToolCallsBudget))
+	}
+	if p.AllowedRepeats != nil && (*p.AllowedRepeats < 0 || *p.AllowedRepeats > MaxToolCallsBudget) {
+		return apierr.BadRequest(fmt.Sprintf("expected_path.allowed_repeats is a whole number from 0 to %d", MaxToolCallsBudget))
+	}
+	switch p.Match {
+	case "", PathMatchSuperset:
+	case PathMatchInOrder, PathMatchExact:
+		if len(p.RequiredCalls) == 0 {
+			return apierr.BadRequest(fmt.Sprintf("expected_path.match %q needs at least one required call", p.Match))
+		}
+	default:
+		return apierr.BadRequest("expected_path.match is superset, in_order or exact")
 	}
 	required := map[string]bool{}
 	for _, call := range p.RequiredCalls {
@@ -165,7 +212,7 @@ type PathCheck struct {
 	// ToolCalls is the case's tool calls, over every step.
 	ToolCalls int
 	// Rules is how many rules the case has (each required call, each forbidden
-	// tool and the call budget).
+	// tool, the match, the allowed repeats and the call budget).
 	Rules int
 }
 
@@ -218,12 +265,20 @@ func CheckPath(path *ExpectedPath, steps []AgentStep) PathCheck {
 	if path.MaxToolCalls != nil {
 		check.Rules++
 	}
+	if path.AllowedRepeats != nil {
+		check.Rules++
+	}
+	if path.comparesOrder() {
+		check.Rules++
+	}
+	var made []AgentStep
 	calls := map[string][]AgentStep{}
 	for _, step := range steps {
 		if !step.IsToolStep() {
 			continue
 		}
 		check.ToolCalls++
+		made = append(made, step)
 		calls[step.Name] = append(calls[step.Name], step)
 	}
 	unreadable := ""
@@ -263,6 +318,17 @@ func CheckPath(path *ExpectedPath, steps []AgentStep) PathCheck {
 					required.Tool, strings.Join(argumentNames(required.Arguments), ", "))})
 		}
 	}
+	// The order is judged only when every required call is known to be there: a
+	// call that is missing is named above, and once is enough.
+	if len(check.Broken) == 0 && path.comparesOrder() {
+		broken, unread := judgeOrder(path, made)
+		if broken != nil {
+			check.Broken = append(check.Broken, *broken)
+		} else if unread && unreadable == "" {
+			unreadable = "the arguments of a required call were not kept, so the order of the calls cannot be judged; " +
+				"the suite must keep tool outputs and the run's author needs runs.evidence.read"
+		}
+	}
 	for _, name := range path.ForbiddenTools {
 		if called := len(calls[name]); called > 0 {
 			check.Broken = append(check.Broken, PathBreak{
@@ -273,10 +339,85 @@ func CheckPath(path *ExpectedPath, steps []AgentStep) PathCheck {
 		check.Broken = append(check.Broken, PathBreak{
 			Rule: PathRuleMaxToolCalls, Detail: fmt.Sprintf("tool calls %d / budget %d", check.ToolCalls, *path.MaxToolCalls)})
 	}
+	if repeats := repeatedCalls(made); path.AllowedRepeats != nil && repeats > *path.AllowedRepeats {
+		check.Broken = append(check.Broken, PathBreak{
+			Rule: PathRuleAllowedRepeats, Detail: fmt.Sprintf("repeated calls %d / allowed %d", repeats, *path.AllowedRepeats)})
+	}
 	if len(check.Broken) == 0 && unreadable != "" {
 		return PathCheck{Skipped: unreadable, Rules: check.Rules, ToolCalls: check.ToolCalls}
 	}
 	return check
+}
+
+// judgeOrder judges the in_order and exact matches. It returns the broken rule,
+// or unread when only arguments that were not kept stand in the way: the order
+// holds if they match and does not if they do not.
+func judgeOrder(path *ExpectedPath, made []AgentStep) (*PathBreak, bool) {
+	if orderHolds(path, made, false) {
+		return nil, false
+	}
+	if orderHolds(path, made, true) {
+		return nil, true
+	}
+	names := make([]string, 0, len(path.RequiredCalls))
+	for _, call := range path.RequiredCalls {
+		names = append(names, call.Tool)
+	}
+	listed := strings.Join(names, ", ")
+	if path.Match == PathMatchExact {
+		return &PathBreak{Rule: PathRuleExact, Detail: fmt.Sprintf("exact path: the calls were not %s and nothing else", listed)}, false
+	}
+	return &PathBreak{Rule: PathRuleOrder, Detail: fmt.Sprintf("required order: %s was not followed", listed)}, false
+}
+
+// orderHolds reports whether the calls made follow the required calls. A call
+// whose arguments were not kept matches only when lenient.
+func orderHolds(path *ExpectedPath, made []AgentStep, lenient bool) bool {
+	if path.Match == PathMatchExact && len(made) != len(path.RequiredCalls) {
+		return false
+	}
+	next := 0
+	for _, step := range made {
+		if next == len(path.RequiredCalls) {
+			break
+		}
+		if callMatches(path.RequiredCalls[next], step, lenient) {
+			next++
+		} else if path.Match == PathMatchExact {
+			return false
+		}
+	}
+	return next == len(path.RequiredCalls)
+}
+
+func callMatches(required ExpectedCall, step AgentStep, lenient bool) bool {
+	if step.Name != required.Tool {
+		return false
+	}
+	if len(required.Arguments) == 0 {
+		return true
+	}
+	if step.Input == "" {
+		return lenient
+	}
+	return argumentsContain(step.Input, required.Arguments)
+}
+
+// repeatedCalls counts the calls that repeat an earlier one: the retries and
+// the redundant calls of BuildTrajectory together, so the rule and the figures
+// of the scorecard agree. A call with no recorded arguments digest repeats an
+// earlier one only when that one failed.
+func repeatedCalls(made []AgentStep) int {
+	repeats := 0
+	lastFailed := map[string]bool{}
+	for _, step := range made {
+		call := step.Kind + "\x00" + step.ToolkitID + "\x00" + step.Name + "\x00" + step.InputsDigest
+		if failedBefore, seen := lastFailed[call]; seen && (failedBefore || step.InputsDigest != "") {
+			repeats++
+		}
+		lastFailed[call] = step.Error != ""
+	}
+	return repeats
 }
 
 func argumentNames(arguments map[string]any) []string {

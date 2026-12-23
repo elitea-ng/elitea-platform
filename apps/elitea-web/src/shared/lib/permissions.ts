@@ -186,6 +186,7 @@ export const PERMISSIONS = {
     read: 'models.applications.evaluation.monitoring.read',
     manage: 'models.applications.evaluation.monitoring.manage',
     consent: 'models.applications.evaluation.monitoring.consent',
+    analyze: 'models.applications.evaluation.monitoring.analyze',
   },
   /** The analytics reads: usage and cost, by user too. The server gates every analytics route on it. */
   analytics: {

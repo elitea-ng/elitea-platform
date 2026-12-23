@@ -1,5 +1,5 @@
 /**
- * Issues 4140 and 4148 with the Code engine (issue 4128): a suite can re-weight
+ * Issue 4140 with the Code engine (issue 4128): a suite can re-weight
  * and retarget a Code dimension like any other, and only the built-in
  * expected-path dimension keeps its fixed target.
  */
@@ -41,10 +41,8 @@ describe('suite overrides by engine', () => {
           dimension('3', 'Expected path', [EVAL_ENGINE.path]),
         ]}
         overrides={{}}
-        excludedCases=""
         disabled={false}
         onOverrides={vi.fn()}
-        onExcluded={vi.fn()}
       />,
     );
     expect(screen.getByTestId('suite-override-1')).toBeInTheDocument();

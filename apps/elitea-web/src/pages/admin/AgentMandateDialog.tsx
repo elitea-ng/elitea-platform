@@ -258,7 +258,7 @@ export function AgentMandateDialog({ projectId, busy, error, onClose, onCreate }
       }}
       actions={{ confirmText: t('pages.admin.agentGovernance.propose', 'Send for approval'), confirming: busy, confirmDisabled: body === undefined }}
       content={
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={{ pt: 2 }}>
           <IdentityFields form={form} onChange={set} />
           <AuthorityFields form={form} onChange={set} />
           <ScopeFields form={form} onChange={set} />

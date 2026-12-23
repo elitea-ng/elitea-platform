@@ -34,7 +34,7 @@ func (r roleResolver) ResolvePermissions(_ context.Context, user auth.User, _ st
 var roles = roleResolver{
 	"admin":  {PermissionRead, PermissionManage, PermissionConsent, PermissionAnalyze},
 	"editor": {PermissionRead},
-	"viewer": {"models.applications.evaluation.run.read"},
+	"viewer": {"models.applications.evaluation.run.read", PermissionNotice},
 }
 
 type fakeStore struct {
@@ -302,5 +302,35 @@ func TestOverviewAndRemoveNameTheCallerToTheStore(t *testing.T) {
 	}
 	if len(store.viewers) != 1 || store.viewers[0] != 7 {
 		t.Fatalf("the list was read for %v, want the caller 7", store.viewers)
+	}
+}
+
+// The people whose chats may be scored are told so: a viewer reads the notice,
+// a non-member does not, and an unreadable consent is never answered as "no".
+func TestNoticeTellsEveryChatReader(t *testing.T) {
+	since := time.Now().Add(-time.Hour)
+	open := fakeGate{consent: agentmonitoring.Consent{ID: 1, Granted: true, GrantedAt: time.Now(), PlatformEnabled: true, PlatformEnabledSince: since}}
+	const path = "/projects/3/agent_monitoring/notice"
+	for name, tc := range map[string]struct {
+		gate fakeGate
+		role string
+		code int
+		body string
+	}{
+		"consent on":         {open, "viewer", http.StatusOK, `{"chat_history_scored":true}`},
+		"never decided":      {fakeGate{}, "viewer", http.StatusOK, `{"chat_history_scored":false}`},
+		"not a member":       {open, "stranger", http.StatusForbidden, ""},
+		"no chat permission": {open, "editor", http.StatusForbidden, ""},
+		"unreadable":         {fakeGate{err: agentmonitoring.ErrUnavailable}, "viewer", http.StatusInternalServerError, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := call(serve(t, &fakeStore{}, tc.gate), http.MethodGet, path, tc.role, auth.AuthenticationSourceSession, "")
+			if rec.Code != tc.code {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.code, rec.Body)
+			}
+			if tc.body != "" && strings.TrimSpace(rec.Body.String()) != tc.body {
+				t.Fatalf("body = %s, want %s", rec.Body, tc.body)
+			}
+		})
 	}
 }

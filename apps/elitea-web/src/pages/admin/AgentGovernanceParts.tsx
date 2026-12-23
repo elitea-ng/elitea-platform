@@ -291,7 +291,7 @@ export function GovernanceConfirm({ stem, action, title, body, target, busy, err
       onConfirm={onConfirm}
       actions={{ confirmText: governanceActionLabel(action), alarm: action === 'revoke' || action === 'suspend', confirming: busy }}
       content={
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={{ pt: 2 }}>
           <Typography variant="bodyMedium">{body}</Typography>
           <GovernanceLines lines={target} />
           {error === null ? null : (
