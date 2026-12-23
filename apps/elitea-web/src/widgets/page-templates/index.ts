@@ -7,6 +7,7 @@
  * template in stage 5.
  */
 export { AdminPageTemplate } from './ui/AdminPageTemplate';
+export { EditorPageTemplate } from './ui/EditorPageTemplate';
 export { ListPageTemplate } from './ui/ListPageTemplate';
 export { ServicePageTemplate } from './ui/ServicePageTemplate';
 export { SettingsLayoutTemplate } from './ui/SettingsLayoutTemplate';
@@ -14,6 +15,8 @@ export { SettingsPageTemplate } from './ui/SettingsPageTemplate';
 export { WorkPageTemplate } from './ui/WorkPageTemplate';
 /** @public */
 export type { AdminPageTemplateProps } from './ui/AdminPageTemplate';
+/** @public */
+export type { EditorPageTemplateProps } from './ui/EditorPageTemplate';
 /** @public */
 export type { ListPageTemplateProps } from './ui/ListPageTemplate';
 /** @public */
