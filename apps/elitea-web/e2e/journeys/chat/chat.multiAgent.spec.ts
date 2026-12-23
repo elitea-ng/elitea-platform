@@ -36,6 +36,7 @@ import {
   readConversationDetails,
 } from '../../fixtures/api';
 import { openParticipants } from '../../fixtures/sidePanel';
+import { chatIds, chatPath } from '../../fixtures/chatAddress';
 
 const SUFFIX = '-multi';
 const SYSTEM_LINE = 'The agents reached their turn limit for this message.';
@@ -109,13 +110,14 @@ function transcript(conversationId: string, [mira, doctor, scribe]: Fixture['age
 async function serve(page: Page, fixture: Fixture, answerStart: (route: Route) => Promise<void>): Promise<Record<string, unknown>[]> {
   const starts: Record<string, unknown>[] = [];
   const messages = new RegExp(`/elitea_core/messages/prompt_lib/${DEFAULT_PROJECT_ID}/[^/?#]+(?:[?#]|$)`);
+  const ownMessages = chatPath(await chatIds(page.request, fixture.conversationId), 'messages');
   await page.route(messages, async (route) => {
     const request = route.request();
     if (request.method() === 'POST' && request.url().includes('execution_contract=')) {
       starts.push(request.postDataJSON() as Record<string, unknown>);
       return answerStart(route);
     }
-    if (request.method() === 'GET' && request.url().includes(`/${fixture.conversationId}`)) {
+    if (request.method() === 'GET' && ownMessages.test(request.url())) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(transcript(fixture.conversationId, fixture.agents)) });
     }
     return route.fallback();
@@ -187,8 +189,8 @@ test('three-agent chat: address two agents, side talk folds, system line, lead',
     await openParticipants(page);
     const scribeLead = page.locator(`[data-testid="participant-lead"][data-participant-id="${scribe.participantId}"]`);
     await expect(scribeLead).toBeVisible({ timeout: 20_000 });
-    const saved = page.waitForResponse((response) =>
-      response.request().method() === 'PUT' && response.url().includes(`/elitea_core/conversation/prompt_lib/${DEFAULT_PROJECT_ID}/${fixture?.conversationId ?? ''}`));
+    const savePath = chatPath(await chatIds(page.request, fixture.conversationId), 'conversation');
+    const saved = page.waitForResponse((response) => response.request().method() === 'PUT' && savePath.test(response.url()));
     // Hover first: the row's hover actions take room and move the menu, so a click aimed before the hover lands on
     // the row (which picks the agent) instead of the menu.
     await scribeLead.hover();

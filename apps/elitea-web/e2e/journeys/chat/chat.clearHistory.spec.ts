@@ -61,6 +61,7 @@ import type { Page } from '@playwright/test';
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, deleteConversation, fillComposer } from '../../fixtures/api';
+import { expectChatAddress } from '../../fixtures/chatAddress';
 
 /** Every entity this file creates carries this suffix (concurrent-agent hygiene). */
 const SUFFIX = '-clear';
@@ -141,7 +142,7 @@ test('the chat surface clears its whole transcript, and only after the confirmat
   // wiped: the send control never appears, because the composer it belonged
   // to is gone. `toHaveURL`, not `waitForURL`: this is a client-side history
   // change, which fires no navigation lifecycle event.
-  await expect(page).toHaveURL(new RegExp(`/app/chat/${conversationId}(\\?|$)`), { timeout: 20_000 });
+  await expectChatAddress(page, conversationId, { timeout: 20_000 });
   await expect(page.getByTestId('chat-message-input')).toHaveValue('', { timeout: 20_000 });
 
   await sendMessage(page, uniqueMessage('c2'), 2);

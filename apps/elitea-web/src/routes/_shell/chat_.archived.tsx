@@ -1,9 +1,9 @@
 /**
  * `/chat/archived` -> `ArchivedChatsPage`: the conversations the caller
  * archived (client contract 1.10). New in this app (the baseline has no
- * archive). `chat_` keeps the route OUT of `chat.tsx`'s layout, which renders
+ * archive). `chat_` keeps the route OUT of `_chat.tsx`'s layout, which renders
  * the whole chat surface around its `<Outlet/>`; the static segment wins over
- * `chat.$conversationId.tsx`'s param. Gated like `/chat` itself.
+ * `_chat.chat.$conversationId.tsx`'s param. Gated like `/chat` itself.
  */
 import { createFileRoute } from '@tanstack/react-router';
 

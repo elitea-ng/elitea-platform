@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -94,12 +95,35 @@ VALUES (91, 51, 31, 41, 'agent', '["list_products"]'::jsonb);`); err != nil {
 	}
 }
 
-func TestPostgresCurrentApplicationTurnRefusesAMissingToolkitParticipant(t *testing.T) {
+// #4081: a toolkit deleted after it joined the chat refused every agent turn
+// there. The turn runs without it; the conversation read names it to the person
+// (enrichToolkitParticipantDeletion).
+func TestPostgresCurrentApplicationTurnSkipsADeletedToolkitParticipant(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	seedCurrentAgentContinuationSchema(t, pool)
+	if _, err := pool.Exec(t.Context(), `DELETE FROM p_1.elitea_tools WHERE id = 51`); err != nil {
+		t.Fatal(err)
+	}
+
+	target, err := toolkitTurnResolver(t, pool).ResolveCurrentApplication(t.Context(), toolkitTurnRequest())
+	if err != nil {
+		t.Fatalf("a deleted toolkit stopped the agent turn: %v", err)
+	}
+	if ids := versionToolIDs(t, target.VersionDetails); len(ids) != 0 {
+		t.Fatalf("the turn's tools = %v, want none", ids)
+	}
+}
+
+func TestPostgresCurrentApplicationTurnRefusesAnInvalidToolkitParticipant(t *testing.T) {
 	cases := []struct {
 		name   string
 		mutate string
 	}{
-		{name: "toolkit deleted", mutate: `DELETE FROM p_1.elitea_tools WHERE id = 51`},
+		{name: "toolkit without an id", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"project_id":1}'::jsonb WHERE id = 24`},
+		// The two conditions together: a deleted toolkit of another project is
+		// still a toolkit of another project.
+		{name: "deleted toolkit of another project", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"id":999,"project_id":7}'::jsonb WHERE id = 24`},
+		{name: "toolkit without a project", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"id":999}'::jsonb WHERE id = 24`},
 		{name: "toolkit of another project", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":7}'::jsonb WHERE id = 24`},
 	}
 	for _, tc := range cases {
@@ -117,7 +141,7 @@ func TestPostgresCurrentApplicationTurnRefusesAMissingToolkitParticipant(t *test
 				t.Fatalf("err = %v, want a refusal, not a silent drop", err)
 			}
 			reasons := agentexecutionapp.UnsupportedReasons(err)
-			if len(reasons) != 1 || !strings.Contains(reasons[0], "a toolkit participant in this conversation is missing") {
+			if len(reasons) != 1 || !strings.Contains(reasons[0], "a toolkit participant in this conversation is not a toolkit of this project") {
 				t.Fatalf("reasons = %q, want toolkit_invalid", reasons)
 			}
 			// #4081: the sender is told which toolkit to remove.
@@ -125,5 +149,36 @@ func TestPostgresCurrentApplicationTurnRefusesAMissingToolkitParticipant(t *test
 				t.Fatalf("reasons = %q, want the toolkit's name and what to do", reasons)
 			}
 		})
+	}
+}
+
+// The model of the chat answers without a deleted toolkit too, and still
+// refuses a toolkit of another project.
+func TestPostgresCurrentAdhocTurnSkipsOnlyADeletedToolkitParticipant(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	seedCurrentAgentContinuationSchema(t, pool)
+	request := agentexecutionapp.CurrentAdhocStartRequest{
+		ProjectID:           1,
+		ActorUserID:         11,
+		ConversationUUID:    toolkitTurnConversation,
+		TargetParticipantID: 23,
+		QuestionID:          "50000000-0000-4000-8000-000000000352",
+		UserInput:           "In one sentence, what does a lighthouse do?",
+		LLMSettings:         []byte(`{}`),
+		TriggerOrigin:       executiondomain.TriggerOriginManual,
+	}
+	if _, err := pool.Exec(t.Context(), `DELETE FROM p_1.elitea_tools WHERE id = 51`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := toolkitTurnResolver(t, pool).ResolveCurrentAdhoc(t.Context(), request); err != nil {
+		t.Fatalf("a deleted toolkit stopped the model turn: %v", err)
+	}
+
+	if _, err := pool.Exec(t.Context(), `UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":7}'::jsonb WHERE id = 24`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := toolkitTurnResolver(t, pool).ResolveCurrentAdhoc(t.Context(), request)
+	if !errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
+		t.Fatalf("err = %v, want a refusal of the other project's toolkit", err)
 	}
 }

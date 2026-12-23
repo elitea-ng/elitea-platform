@@ -1,3 +1,6 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderHook } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 
@@ -9,6 +12,7 @@ import {
   deleteParticipantFromConversation,
   updateParticipantLlmSettings,
   updateParticipantSettings,
+  useDeleteParticipantMutation,
 } from './participantApi';
 
 const BASE = '/api/v2';
@@ -166,5 +170,30 @@ describe('updateParticipantLlmSettings', () => {
     expect(capturedBody).toEqual([
       { participant_id: 'p-1', version_id: 'v2', variables: [{ name: 'x' }], icon_meta: { url: 'i.png' }, llm_settings: { temperature: 0.9 } },
     ]);
+  });
+});
+
+describe('the chat read again after a participant changes (issue 4458)', () => {
+  const GUID = '3f2a0000-0000-4000-8000-000000000001';
+
+  it.each([
+    { by: 'number', conversationId: '7' },
+    { by: 'GUID', conversationId: GUID },
+  ])('reads it whether the page holds it by number or GUID, and the mutation names it by $by', async ({ conversationId }) => {
+    server.use(http.delete(`${BASE}/elitea_core/participant/prompt_lib/3/:conversation/9`, () => new HttpResponse(null, { status: 204 })));
+    const client = new QueryClient();
+    const details = (projectId: string, id: string) => ['conversation', 'details', projectId, id];
+    client.setQueryData(details('3', '7'), { id: 7, uuid: GUID });
+    client.setQueryData(details('3', GUID), { id: 7, uuid: GUID });
+    client.setQueryData(details('3', '8'), { id: 8, uuid: '3f2a0000-0000-4000-8000-000000000008' });
+    // Another project's chat with the same number.
+    client.setQueryData(details('4', '7'), { id: 7, uuid: '3f2a0000-0000-4000-8000-000000000047' });
+
+    const wrapper = ({ children }: { readonly children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+    const { result } = renderHook(() => useDeleteParticipantMutation(), { wrapper });
+    await result.current.mutateAsync({ projectId: '3', conversationId, id: '9' });
+
+    const isStale = (projectId: string, id: string) => client.getQueryState(details(projectId, id))?.isInvalidated;
+    expect([isStale('3', '7'), isStale('3', GUID), isStale('3', '8'), isStale('4', '7')]).toEqual([true, true, false, false]);
   });
 });

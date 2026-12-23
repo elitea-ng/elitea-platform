@@ -13,8 +13,8 @@ import { Route as ShellRouteRouteImport } from './routes/_shell/route'
 import { Route as AuthCallbackRouteImport } from './routes/auth-callback'
 import { Route as ProjectIdSplatRouteImport } from './routes/$projectId.$'
 import { Route as ShellIndexRouteImport } from './routes/_shell/index'
+import { Route as ShellChatRouteImport } from './routes/_shell/_chat'
 import { Route as ShellAgentsHubRouteImport } from './routes/_shell/agents-hub'
-import { Route as ShellChatRouteImport } from './routes/_shell/chat'
 import { Route as ShellEliteaCatalogRouteImport } from './routes/_shell/elitea-catalog'
 import { Route as ShellHelpCenterRouteImport } from './routes/_shell/help-center'
 import { Route as ShellMcpAuthCallbackRouteImport } from './routes/_shell/mcp-auth-callback'
@@ -29,7 +29,6 @@ import { Route as ShellAppsTabRouteImport } from './routes/_shell/apps/$tab'
 import { Route as ShellAppsCreateRouteImport } from './routes/_shell/apps/create'
 import { Route as ShellArtifactsIndexRouteImport } from './routes/_shell/artifacts/index'
 import { Route as ShellArtifactsCreateBucketRouteImport } from './routes/_shell/artifacts/create-bucket'
-import { Route as ShellChatConversationIdRouteImport } from './routes/_shell/chat.$conversationId'
 import { Route as ShellChatArchivedRouteImport } from './routes/_shell/chat_.archived'
 import { Route as ShellCredentialsIndexRouteImport } from './routes/_shell/credentials/index'
 import { Route as ShellCredentialsTabRouteImport } from './routes/_shell/credentials/$tab'
@@ -83,6 +82,8 @@ import { Route as ShellUserPublicTabRouteImport } from './routes/_shell/user-pub
 import { Route as ShellWorkspacesIndexRouteImport } from './routes/_shell/workspaces.index'
 import { Route as ShellWorkspacesWorkspaceIdRouteImport } from './routes/_shell/workspaces.$workspaceId'
 import { Route as SharedChatTokenRouteImport } from './routes/shared.chat.$token'
+import { Route as ShellChatChatIndexRouteImport } from './routes/_shell/_chat.chat.index'
+import { Route as ShellChatChatConversationIdRouteImport } from './routes/_shell/_chat.chat.$conversationId'
 import { Route as ShellAgentsTabAgentIdRouteImport } from './routes/_shell/agents/$tab.$agentId'
 import { Route as ShellAppsTabAppIdRouteImport } from './routes/_shell/apps/$tab.$appId'
 import { Route as ShellAppsCreateAppTypeRouteImport } from './routes/_shell/apps/create.$appType'
@@ -103,6 +104,7 @@ import { Route as ShellUserPublicAppsAppIdRouteImport } from './routes/_shell/us
 import { Route as ShellUserPublicMcpsMcpIdRouteImport } from './routes/_shell/user-public/mcps.$mcpId'
 import { Route as ShellUserPublicPipelinesAgentIdRouteImport } from './routes/_shell/user-public/pipelines.$agentId'
 import { Route as ShellUserPublicToolkitsToolkitIdRouteImport } from './routes/_shell/user-public/toolkits.$toolkitId'
+import { Route as ShellChatProjectIdChatConversationIdRouteImport } from './routes/_shell/_chat.$projectId.chat.$conversationId'
 import { Route as ShellAgentsTabAgentIdVersionRouteImport } from './routes/_shell/agents/$tab.$agentId.$version'
 import { Route as ShellPipelinesTabAgentIdVersionRouteImport } from './routes/_shell/pipelines/$tab.$agentId.$version'
 import { Route as ShellPipelinesTabAgentIdHistoryRouteImport } from './routes/_shell/pipelines/$tab.$agentId.history'
@@ -130,14 +132,13 @@ const ShellIndexRoute = ShellIndexRouteImport.update({
   path: '/',
   getParentRoute: () => ShellRouteRoute,
 } as any)
+const ShellChatRoute = ShellChatRouteImport.update({
+  id: '/_chat',
+  getParentRoute: () => ShellRouteRoute,
+} as any)
 const ShellAgentsHubRoute = ShellAgentsHubRouteImport.update({
   id: '/agents-hub',
   path: '/agents-hub',
-  getParentRoute: () => ShellRouteRoute,
-} as any)
-const ShellChatRoute = ShellChatRouteImport.update({
-  id: '/chat',
-  path: '/chat',
   getParentRoute: () => ShellRouteRoute,
 } as any)
 const ShellEliteaCatalogRoute = ShellEliteaCatalogRouteImport.update({
@@ -211,11 +212,6 @@ const ShellArtifactsCreateBucketRoute =
     path: '/artifacts/create-bucket',
     getParentRoute: () => ShellRouteRoute,
   } as any)
-const ShellChatConversationIdRoute = ShellChatConversationIdRouteImport.update({
-  id: '/$conversationId',
-  path: '/$conversationId',
-  getParentRoute: () => ShellChatRoute,
-} as any)
 const ShellChatArchivedRoute = ShellChatArchivedRouteImport.update({
   id: '/chat_/archived',
   path: '/chat/archived',
@@ -495,6 +491,17 @@ const SharedChatTokenRoute = SharedChatTokenRouteImport.update({
   path: '/shared/chat/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShellChatChatIndexRoute = ShellChatChatIndexRouteImport.update({
+  id: '/chat/',
+  path: '/chat/',
+  getParentRoute: () => ShellChatRoute,
+} as any)
+const ShellChatChatConversationIdRoute =
+  ShellChatChatConversationIdRouteImport.update({
+    id: '/chat/$conversationId',
+    path: '/chat/$conversationId',
+    getParentRoute: () => ShellChatRoute,
+  } as any)
 const ShellAgentsTabAgentIdRoute = ShellAgentsTabAgentIdRouteImport.update({
   id: '/$agentId',
   path: '/$agentId',
@@ -609,6 +616,12 @@ const ShellUserPublicToolkitsToolkitIdRoute =
     path: '/user-public/toolkits/$toolkitId',
     getParentRoute: () => ShellRouteRoute,
   } as any)
+const ShellChatProjectIdChatConversationIdRoute =
+  ShellChatProjectIdChatConversationIdRouteImport.update({
+    id: '/$projectId/chat/$conversationId',
+    path: '/$projectId/chat/$conversationId',
+    getParentRoute: () => ShellChatRoute,
+  } as any)
 const ShellAgentsTabAgentIdVersionRoute =
   ShellAgentsTabAgentIdVersionRouteImport.update({
     id: '/$version',
@@ -658,7 +671,6 @@ export interface FileRoutesByFullPath {
   '/settings': typeof ShellSettingsRouteRouteWithChildren
   '/$projectId/$': typeof ProjectIdSplatRoute
   '/agents-hub': typeof ShellAgentsHubRoute
-  '/chat': typeof ShellChatRouteWithChildren
   '/elitea-catalog': typeof ShellEliteaCatalogRoute
   '/help-center': typeof ShellHelpCenterRoute
   '/mcp-auth-callback': typeof ShellMcpAuthCallbackRoute
@@ -669,7 +681,6 @@ export interface FileRoutesByFullPath {
   '/apps/$tab': typeof ShellAppsTabRouteWithChildren
   '/apps/create': typeof ShellAppsCreateRouteWithChildren
   '/artifacts/create-bucket': typeof ShellArtifactsCreateBucketRoute
-  '/chat/$conversationId': typeof ShellChatConversationIdRoute
   '/chat/archived': typeof ShellChatArchivedRoute
   '/credentials/$tab': typeof ShellCredentialsTabRouteWithChildren
   '/credentials/create-credential': typeof ShellCredentialsCreateCredentialRouteWithChildren
@@ -726,6 +737,7 @@ export interface FileRoutesByFullPath {
   '/skills/': typeof ShellSkillsIndexRoute
   '/toolkits/': typeof ShellToolkitsIndexRoute
   '/workspaces/': typeof ShellWorkspacesIndexRoute
+  '/chat/$conversationId': typeof ShellChatChatConversationIdRoute
   '/agents/$tab/$agentId': typeof ShellAgentsTabAgentIdRouteWithChildren
   '/apps/$tab/$appId': typeof ShellAppsTabAppIdRoute
   '/apps/create/$appType': typeof ShellAppsCreateAppTypeRoute
@@ -746,6 +758,8 @@ export interface FileRoutesByFullPath {
   '/user-public/mcps/$mcpId': typeof ShellUserPublicMcpsMcpIdRoute
   '/user-public/pipelines/$agentId': typeof ShellUserPublicPipelinesAgentIdRouteWithChildren
   '/user-public/toolkits/$toolkitId': typeof ShellUserPublicToolkitsToolkitIdRoute
+  '/chat/': typeof ShellChatChatIndexRoute
+  '/$projectId/chat/$conversationId': typeof ShellChatProjectIdChatConversationIdRoute
   '/agents/$tab/$agentId/$version': typeof ShellAgentsTabAgentIdVersionRoute
   '/pipelines/$tab/$agentId/$version': typeof ShellPipelinesTabAgentIdVersionRoute
   '/pipelines/$tab/$agentId/history': typeof ShellPipelinesTabAgentIdHistoryRoute
@@ -757,20 +771,18 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/auth-callback': typeof AuthCallbackRoute
   '/$projectId/$': typeof ProjectIdSplatRoute
+  '/': typeof ShellIndexRoute
   '/agents-hub': typeof ShellAgentsHubRoute
-  '/chat': typeof ShellChatRouteWithChildren
   '/elitea-catalog': typeof ShellEliteaCatalogRoute
   '/help-center': typeof ShellHelpCenterRoute
   '/mcp-auth-callback': typeof ShellMcpAuthCallbackRoute
   '/mode-switch': typeof ShellModeSwitchRoute
   '/onboarding': typeof ShellOnboardingRoute
-  '/': typeof ShellIndexRoute
   '/agents/$tab': typeof ShellAgentsTabRouteWithChildren
   '/agents/create': typeof ShellAgentsCreateRoute
   '/apps/$tab': typeof ShellAppsTabRouteWithChildren
   '/apps/create': typeof ShellAppsCreateRouteWithChildren
   '/artifacts/create-bucket': typeof ShellArtifactsCreateBucketRoute
-  '/chat/$conversationId': typeof ShellChatConversationIdRoute
   '/chat/archived': typeof ShellChatArchivedRoute
   '/credentials/$tab': typeof ShellCredentialsTabRouteWithChildren
   '/credentials/create-credential': typeof ShellCredentialsCreateCredentialRouteWithChildren
@@ -827,6 +839,7 @@ export interface FileRoutesByTo {
   '/skills': typeof ShellSkillsIndexRoute
   '/toolkits': typeof ShellToolkitsIndexRoute
   '/workspaces': typeof ShellWorkspacesIndexRoute
+  '/chat/$conversationId': typeof ShellChatChatConversationIdRoute
   '/agents/$tab/$agentId': typeof ShellAgentsTabAgentIdRouteWithChildren
   '/apps/$tab/$appId': typeof ShellAppsTabAppIdRoute
   '/apps/create/$appType': typeof ShellAppsCreateAppTypeRoute
@@ -847,6 +860,8 @@ export interface FileRoutesByTo {
   '/user-public/mcps/$mcpId': typeof ShellUserPublicMcpsMcpIdRoute
   '/user-public/pipelines/$agentId': typeof ShellUserPublicPipelinesAgentIdRouteWithChildren
   '/user-public/toolkits/$toolkitId': typeof ShellUserPublicToolkitsToolkitIdRoute
+  '/chat': typeof ShellChatChatIndexRoute
+  '/$projectId/chat/$conversationId': typeof ShellChatProjectIdChatConversationIdRoute
   '/agents/$tab/$agentId/$version': typeof ShellAgentsTabAgentIdVersionRoute
   '/pipelines/$tab/$agentId/$version': typeof ShellPipelinesTabAgentIdVersionRoute
   '/pipelines/$tab/$agentId/history': typeof ShellPipelinesTabAgentIdHistoryRoute
@@ -861,8 +876,8 @@ export interface FileRoutesById {
   '/auth-callback': typeof AuthCallbackRoute
   '/_shell/settings': typeof ShellSettingsRouteRouteWithChildren
   '/$projectId/$': typeof ProjectIdSplatRoute
+  '/_shell/_chat': typeof ShellChatRouteWithChildren
   '/_shell/agents-hub': typeof ShellAgentsHubRoute
-  '/_shell/chat': typeof ShellChatRouteWithChildren
   '/_shell/elitea-catalog': typeof ShellEliteaCatalogRoute
   '/_shell/help-center': typeof ShellHelpCenterRoute
   '/_shell/mcp-auth-callback': typeof ShellMcpAuthCallbackRoute
@@ -874,7 +889,6 @@ export interface FileRoutesById {
   '/_shell/apps/$tab': typeof ShellAppsTabRouteWithChildren
   '/_shell/apps/create': typeof ShellAppsCreateRouteWithChildren
   '/_shell/artifacts/create-bucket': typeof ShellArtifactsCreateBucketRoute
-  '/_shell/chat/$conversationId': typeof ShellChatConversationIdRoute
   '/_shell/chat_/archived': typeof ShellChatArchivedRoute
   '/_shell/credentials/$tab': typeof ShellCredentialsTabRouteWithChildren
   '/_shell/credentials/create-credential': typeof ShellCredentialsCreateCredentialRouteWithChildren
@@ -931,6 +945,7 @@ export interface FileRoutesById {
   '/_shell/skills/': typeof ShellSkillsIndexRoute
   '/_shell/toolkits/': typeof ShellToolkitsIndexRoute
   '/_shell/workspaces/': typeof ShellWorkspacesIndexRoute
+  '/_shell/_chat/chat/$conversationId': typeof ShellChatChatConversationIdRoute
   '/_shell/agents/$tab/$agentId': typeof ShellAgentsTabAgentIdRouteWithChildren
   '/_shell/apps/$tab/$appId': typeof ShellAppsTabAppIdRoute
   '/_shell/apps/create/$appType': typeof ShellAppsCreateAppTypeRoute
@@ -951,6 +966,8 @@ export interface FileRoutesById {
   '/_shell/user-public/mcps/$mcpId': typeof ShellUserPublicMcpsMcpIdRoute
   '/_shell/user-public/pipelines/$agentId': typeof ShellUserPublicPipelinesAgentIdRouteWithChildren
   '/_shell/user-public/toolkits/$toolkitId': typeof ShellUserPublicToolkitsToolkitIdRoute
+  '/_shell/_chat/chat/': typeof ShellChatChatIndexRoute
+  '/_shell/_chat/$projectId/chat/$conversationId': typeof ShellChatProjectIdChatConversationIdRoute
   '/_shell/agents/$tab/$agentId/$version': typeof ShellAgentsTabAgentIdVersionRoute
   '/_shell/pipelines/$tab/$agentId/$version': typeof ShellPipelinesTabAgentIdVersionRoute
   '/_shell/pipelines/$tab/$agentId/history': typeof ShellPipelinesTabAgentIdHistoryRoute
@@ -967,7 +984,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/$projectId/$'
     | '/agents-hub'
-    | '/chat'
     | '/elitea-catalog'
     | '/help-center'
     | '/mcp-auth-callback'
@@ -978,7 +994,6 @@ export interface FileRouteTypes {
     | '/apps/$tab'
     | '/apps/create'
     | '/artifacts/create-bucket'
-    | '/chat/$conversationId'
     | '/chat/archived'
     | '/credentials/$tab'
     | '/credentials/create-credential'
@@ -1035,6 +1050,7 @@ export interface FileRouteTypes {
     | '/skills/'
     | '/toolkits/'
     | '/workspaces/'
+    | '/chat/$conversationId'
     | '/agents/$tab/$agentId'
     | '/apps/$tab/$appId'
     | '/apps/create/$appType'
@@ -1055,6 +1071,8 @@ export interface FileRouteTypes {
     | '/user-public/mcps/$mcpId'
     | '/user-public/pipelines/$agentId'
     | '/user-public/toolkits/$toolkitId'
+    | '/chat/'
+    | '/$projectId/chat/$conversationId'
     | '/agents/$tab/$agentId/$version'
     | '/pipelines/$tab/$agentId/$version'
     | '/pipelines/$tab/$agentId/history'
@@ -1066,20 +1084,18 @@ export interface FileRouteTypes {
   to:
     | '/auth-callback'
     | '/$projectId/$'
+    | '/'
     | '/agents-hub'
-    | '/chat'
     | '/elitea-catalog'
     | '/help-center'
     | '/mcp-auth-callback'
     | '/mode-switch'
     | '/onboarding'
-    | '/'
     | '/agents/$tab'
     | '/agents/create'
     | '/apps/$tab'
     | '/apps/create'
     | '/artifacts/create-bucket'
-    | '/chat/$conversationId'
     | '/chat/archived'
     | '/credentials/$tab'
     | '/credentials/create-credential'
@@ -1136,6 +1152,7 @@ export interface FileRouteTypes {
     | '/skills'
     | '/toolkits'
     | '/workspaces'
+    | '/chat/$conversationId'
     | '/agents/$tab/$agentId'
     | '/apps/$tab/$appId'
     | '/apps/create/$appType'
@@ -1156,6 +1173,8 @@ export interface FileRouteTypes {
     | '/user-public/mcps/$mcpId'
     | '/user-public/pipelines/$agentId'
     | '/user-public/toolkits/$toolkitId'
+    | '/chat'
+    | '/$projectId/chat/$conversationId'
     | '/agents/$tab/$agentId/$version'
     | '/pipelines/$tab/$agentId/$version'
     | '/pipelines/$tab/$agentId/history'
@@ -1169,8 +1188,8 @@ export interface FileRouteTypes {
     | '/auth-callback'
     | '/_shell/settings'
     | '/$projectId/$'
+    | '/_shell/_chat'
     | '/_shell/agents-hub'
-    | '/_shell/chat'
     | '/_shell/elitea-catalog'
     | '/_shell/help-center'
     | '/_shell/mcp-auth-callback'
@@ -1182,7 +1201,6 @@ export interface FileRouteTypes {
     | '/_shell/apps/$tab'
     | '/_shell/apps/create'
     | '/_shell/artifacts/create-bucket'
-    | '/_shell/chat/$conversationId'
     | '/_shell/chat_/archived'
     | '/_shell/credentials/$tab'
     | '/_shell/credentials/create-credential'
@@ -1239,6 +1257,7 @@ export interface FileRouteTypes {
     | '/_shell/skills/'
     | '/_shell/toolkits/'
     | '/_shell/workspaces/'
+    | '/_shell/_chat/chat/$conversationId'
     | '/_shell/agents/$tab/$agentId'
     | '/_shell/apps/$tab/$appId'
     | '/_shell/apps/create/$appType'
@@ -1259,6 +1278,8 @@ export interface FileRouteTypes {
     | '/_shell/user-public/mcps/$mcpId'
     | '/_shell/user-public/pipelines/$agentId'
     | '/_shell/user-public/toolkits/$toolkitId'
+    | '/_shell/_chat/chat/'
+    | '/_shell/_chat/$projectId/chat/$conversationId'
     | '/_shell/agents/$tab/$agentId/$version'
     | '/_shell/pipelines/$tab/$agentId/$version'
     | '/_shell/pipelines/$tab/$agentId/history'
@@ -1305,18 +1326,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellIndexRouteImport
       parentRoute: typeof ShellRouteRoute
     }
+    '/_shell/_chat': {
+      id: '/_shell/_chat'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof ShellChatRouteImport
+      parentRoute: typeof ShellRouteRoute
+    }
     '/_shell/agents-hub': {
       id: '/_shell/agents-hub'
       path: '/agents-hub'
       fullPath: '/agents-hub'
       preLoaderRoute: typeof ShellAgentsHubRouteImport
-      parentRoute: typeof ShellRouteRoute
-    }
-    '/_shell/chat': {
-      id: '/_shell/chat'
-      path: '/chat'
-      fullPath: '/chat'
-      preLoaderRoute: typeof ShellChatRouteImport
       parentRoute: typeof ShellRouteRoute
     }
     '/_shell/elitea-catalog': {
@@ -1416,13 +1437,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/artifacts/create-bucket'
       preLoaderRoute: typeof ShellArtifactsCreateBucketRouteImport
       parentRoute: typeof ShellRouteRoute
-    }
-    '/_shell/chat/$conversationId': {
-      id: '/_shell/chat/$conversationId'
-      path: '/$conversationId'
-      fullPath: '/chat/$conversationId'
-      preLoaderRoute: typeof ShellChatConversationIdRouteImport
-      parentRoute: typeof ShellChatRoute
     }
     '/_shell/chat_/archived': {
       id: '/_shell/chat_/archived'
@@ -1795,6 +1809,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SharedChatTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_shell/_chat/chat/': {
+      id: '/_shell/_chat/chat/'
+      path: '/chat'
+      fullPath: '/chat/'
+      preLoaderRoute: typeof ShellChatChatIndexRouteImport
+      parentRoute: typeof ShellChatRoute
+    }
+    '/_shell/_chat/chat/$conversationId': {
+      id: '/_shell/_chat/chat/$conversationId'
+      path: '/chat/$conversationId'
+      fullPath: '/chat/$conversationId'
+      preLoaderRoute: typeof ShellChatChatConversationIdRouteImport
+      parentRoute: typeof ShellChatRoute
+    }
     '/_shell/agents/$tab/$agentId': {
       id: '/_shell/agents/$tab/$agentId'
       path: '/$agentId'
@@ -1935,6 +1963,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellUserPublicToolkitsToolkitIdRouteImport
       parentRoute: typeof ShellRouteRoute
     }
+    '/_shell/_chat/$projectId/chat/$conversationId': {
+      id: '/_shell/_chat/$projectId/chat/$conversationId'
+      path: '/$projectId/chat/$conversationId'
+      fullPath: '/$projectId/chat/$conversationId'
+      preLoaderRoute: typeof ShellChatProjectIdChatConversationIdRouteImport
+      parentRoute: typeof ShellChatRoute
+    }
     '/_shell/agents/$tab/$agentId/$version': {
       id: '/_shell/agents/$tab/$agentId/$version'
       path: '/$version'
@@ -2072,11 +2107,16 @@ const ShellSettingsRouteRouteWithChildren =
   ShellSettingsRouteRoute._addFileChildren(ShellSettingsRouteRouteChildren)
 
 interface ShellChatRouteChildren {
-  ShellChatConversationIdRoute: typeof ShellChatConversationIdRoute
+  ShellChatChatConversationIdRoute: typeof ShellChatChatConversationIdRoute
+  ShellChatChatIndexRoute: typeof ShellChatChatIndexRoute
+  ShellChatProjectIdChatConversationIdRoute: typeof ShellChatProjectIdChatConversationIdRoute
 }
 
 const ShellChatRouteChildren: ShellChatRouteChildren = {
-  ShellChatConversationIdRoute: ShellChatConversationIdRoute,
+  ShellChatChatConversationIdRoute: ShellChatChatConversationIdRoute,
+  ShellChatChatIndexRoute: ShellChatChatIndexRoute,
+  ShellChatProjectIdChatConversationIdRoute:
+    ShellChatProjectIdChatConversationIdRoute,
 }
 
 const ShellChatRouteWithChildren = ShellChatRoute._addFileChildren(
@@ -2292,8 +2332,8 @@ const ShellUserPublicPipelinesAgentIdRouteWithChildren =
 
 interface ShellRouteRouteChildren {
   ShellSettingsRouteRoute: typeof ShellSettingsRouteRouteWithChildren
-  ShellAgentsHubRoute: typeof ShellAgentsHubRoute
   ShellChatRoute: typeof ShellChatRouteWithChildren
+  ShellAgentsHubRoute: typeof ShellAgentsHubRoute
   ShellEliteaCatalogRoute: typeof ShellEliteaCatalogRoute
   ShellHelpCenterRoute: typeof ShellHelpCenterRoute
   ShellMcpAuthCallbackRoute: typeof ShellMcpAuthCallbackRoute
@@ -2343,8 +2383,8 @@ interface ShellRouteRouteChildren {
 
 const ShellRouteRouteChildren: ShellRouteRouteChildren = {
   ShellSettingsRouteRoute: ShellSettingsRouteRouteWithChildren,
-  ShellAgentsHubRoute: ShellAgentsHubRoute,
   ShellChatRoute: ShellChatRouteWithChildren,
+  ShellAgentsHubRoute: ShellAgentsHubRoute,
   ShellEliteaCatalogRoute: ShellEliteaCatalogRoute,
   ShellHelpCenterRoute: ShellHelpCenterRoute,
   ShellMcpAuthCallbackRoute: ShellMcpAuthCallbackRoute,

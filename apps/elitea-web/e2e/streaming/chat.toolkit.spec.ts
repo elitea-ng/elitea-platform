@@ -87,6 +87,7 @@ import {
   setToolkitGuardrails,
   fillComposer,
 } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
@@ -225,7 +226,7 @@ test('an openapi toolkit authored in the form is offered to the model and its ca
   const conversation = (await (await conversationCreated).json()) as { id?: string | number };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 45_000 });
+  await expectChatAddress(page, conversationId, { timeout: 45_000 });
 
   const send = await fillComposer(page, callToolPrompt(MOCK_TOOL_READ_OPERATION, `read the status ${suffix}`));
   const started = page.waitForResponse(

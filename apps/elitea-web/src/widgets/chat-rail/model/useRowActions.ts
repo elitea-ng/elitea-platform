@@ -13,10 +13,11 @@ import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { useIsPublicProject } from '@/shared/lib/hooks/usePublicProjectId';
 import { personalProjectIdOf } from '@/shared/lib/personalProject';
+import { chatRoute, type AddressedChat } from '@/shared/lib/chatAddress';
 
 import { conversationShareLink, copyText } from '../lib/conversationLink';
 import type { ConversationRowActions } from '../lib/conversationMenu';
-import type { ChatRail } from './chatRail';
+import { isOpenConversation, type ChatRail } from './chatRail';
 
 export interface RowRights {
   readonly canArchive: boolean;
@@ -37,9 +38,9 @@ export function useRowActions(rail: ChatRail, openId: string, projectId: string 
   const fork = useForkConversation({ projectId, toastError: onError });
   const canChangeVisibility = useCanChangeVisibility(projectId);
   const { canCreate: canSaveAsTeam } = useTeamAbilities(projectId);
-  const openChat = (conversationId: string): void => void navigate({ to: '/chat/$conversationId', params: { conversationId } });
+  const openChat = (chat: AddressedChat): void => void navigate(chatRoute(projectId, chat));
   return {
-    open: (conversation) => openChat(conversation.id),
+    open: (conversation) => openChat(conversation),
     pin: rail.pin,
     rename: rail.rename,
     canModify: rail.canModify,
@@ -51,18 +52,18 @@ export function useRowActions(rail: ChatRail, openId: string, projectId: string 
     archive: rail.archive,
     fork: (conversation) =>
       void fork(conversation.id).then((made) => {
-        if (made !== undefined) openChat(made.id);
+        if (made !== undefined) openChat(made);
       }),
     duplicate: (conversation) =>
       void rail.duplicate(conversation).then((id) => {
         if (id !== undefined) openChat(id);
       }),
     exportAs: rail.exportAs,
-    playback: (conversation) => void navigate({ to: '/chat/$conversationId', params: { conversationId: conversation.id }, search: { playback: '1' } as never }),
+    playback: (conversation) => void navigate({ ...chatRoute(projectId, conversation), search: { playback: '1' } as never }),
     setPrivate: rail.setPrivate,
     remove: (conversation) =>
       void rail.remove(conversation).then((removed) => {
-        if (removed && conversation.id === openId) void navigate({ to: '/chat' });
+        if (removed && isOpenConversation(conversation, openId)) void navigate({ to: '/chat' });
       }),
     folders: rail.folders.map((folder) => ({ id: folder.id, name: folder.name })),
     folderOf: (conversation) => rail.folders.find((folder) => folder.conversations.some((item) => item.id === conversation.id))?.id ?? null,

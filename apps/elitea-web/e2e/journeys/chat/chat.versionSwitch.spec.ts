@@ -59,6 +59,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL } from '../../../playwright.config';
+import { chatIds, chatPath } from '../../fixtures/chatAddress';
 import { closeSidePanel, openParticipants } from '../../fixtures/sidePanel';
 import {
   API_BASE,
@@ -201,8 +202,9 @@ test('ELITEA-0387: switching a not-published agent\'s version has no spurious er
     await expect(menu.getByRole('menuitem', { name: 'base' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'v2' })).toBeVisible();
 
+    const settingsPath = chatPath(await chatIds(page.request, conversationId), 'entity_settings', `/${participantId}`);
     const persisted = page.waitForResponse(
-      (r) => r.url().includes(`/entity_settings/prompt_lib/${DEFAULT_PROJECT_ID}/${conversationId}/${participantId}`) && r.request().method() === 'PUT',
+      (r) => settingsPath.test(r.url()) && r.request().method() === 'PUT',
       { timeout: 20_000 },
     );
     await menu.getByRole('menuitem', { name: 'v2' }).click();
@@ -287,8 +289,9 @@ test('ELITEA-0386: editing a not-published agent participant\'s LLM settings fro
     await expect(dialog).toBeVisible({ timeout: 10_000 });
     await checkA11y(page);
 
+    const settingsPath = chatPath(await chatIds(page.request, conversationId), 'entity_settings');
     const patched = page.waitForResponse(
-      (r) => r.url().includes(`/entity_settings/prompt_lib/${DEFAULT_PROJECT_ID}/${conversationId}`) && r.request().method() === 'PATCH',
+      (r) => settingsPath.test(r.url()) && r.request().method() === 'PATCH',
       { timeout: 20_000 },
     );
     // Apply with no field edits — this proves the WIRE SHAPE/participant

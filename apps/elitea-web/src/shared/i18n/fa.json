@@ -5459,5 +5459,20 @@
   "shared.ui.publishingTerms.title": "شرایط انتشار",
   "shared.ui.publishingTerms.unpublish": "می‌توانید خودتان انتشار آن را لغو کنید.",
   "shared.ui.publishingTerms.usage": "ممکن است داده‌های استفاده جمع‌آوری شود.",
-  "skills.publish.continueNeeds": "پس از وارد کردن نام ویرایش، انتخاب دسته و موافقت با شرایط انتشار، «ادامه» در دسترس می‌شود."
+  "skills.publish.continueNeeds": "پس از وارد کردن نام ویرایش، انتخاب دسته و موافقت با شرایط انتشار، «ادامه» در دسترس می‌شود.",
+  "chat-participants.modal.more": "افراد بیشتری در این پروژه هستند. برای یافتن آن‌ها با نام یا نشانی ایمیل جست‌وجو کنید.",
+  "chat-participants.modal.wholeTeamAll": "کل تیم",
+  "chat-participants.modal.wholeTeamFailed": "کل تیم: فهرست خوانده نشد. برای تلاش دوباره انتخاب کنید.",
+  "chat-participants.modal.wholeTeamReading": "کل تیم: در حال خواندن فهرست…",
+  "chat.address.failed.retry": "تلاش دوباره",
+  "chat.address.failed.text": "اتصال خود را بررسی کنید و دوباره تلاش کنید.",
+  "chat.address.failed.title": "چت باز نشد",
+  "chat.address.newChat": "چت جدید",
+  "chat.address.noChat.text": "حذف شده است، در پروژهٔ دیگری است یا به آن دسترسی ندارید.",
+  "chat.address.noChat.title": "این چت در دسترس نیست",
+  "chat.address.noProject.text": "این چت در پروژه‌ای است که عضو آن نیستید یا معلق شده است. از کسی که پیوند را فرستاده بخواهید شما را به پروژه اضافه کند.",
+  "chat.address.noProject.title": "به این پروژه دسترسی ندارید",
+  "chat.address.opening": "در حال باز کردن چت…",
+  "widgets.chatBox.toolkitDeleted": "از پروژه حذف شده: {{names}}. عامل‌ها بدون جعبه‌ابزارهای حذف‌شده پاسخ می‌دهند. می‌توانید آن‌ها را در «شرکت‌کنندگان» بردارید.",
+  "widgets.chatBox.toolkitDeleted.unnamed": "یک جعبه‌ابزار بدون نام"
 }

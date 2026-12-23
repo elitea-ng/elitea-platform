@@ -5459,5 +5459,20 @@
   "shared.ui.publishingTerms.title": "اشاعت کی شرائط",
   "shared.ui.publishingTerms.unpublish": "آپ خود اس کی اشاعت منسوخ کر سکتے ہیں۔",
   "shared.ui.publishingTerms.usage": "استعمال کا ڈیٹا جمع کیا جا سکتا ہے۔",
-  "skills.publish.continueNeeds": "ورژن کا نام درج کرنے، زمرہ منتخب کرنے اور اشاعت کی شرائط سے اتفاق کے بعد «جاری رکھیں» دستیاب ہوتا ہے۔"
+  "skills.publish.continueNeeds": "ورژن کا نام درج کرنے، زمرہ منتخب کرنے اور اشاعت کی شرائط سے اتفاق کے بعد «جاری رکھیں» دستیاب ہوتا ہے۔",
+  "chat-participants.modal.more": "اس پروجیکٹ میں مزید لوگ ہیں۔ انہیں تلاش کرنے کے لیے نام یا ای میل پتے سے تلاش کریں۔",
+  "chat-participants.modal.wholeTeamAll": "پوری ٹیم",
+  "chat-participants.modal.wholeTeamFailed": "پوری ٹیم: فہرست نہیں پڑھی جا سکی۔ دوبارہ کوشش کے لیے منتخب کریں۔",
+  "chat-participants.modal.wholeTeamReading": "پوری ٹیم: فہرست پڑھی جا رہی ہے…",
+  "chat.address.failed.retry": "دوبارہ کوشش کریں",
+  "chat.address.failed.text": "اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+  "chat.address.failed.title": "چیٹ نہیں کھل سکی",
+  "chat.address.newChat": "نئی چیٹ",
+  "chat.address.noChat.text": "اسے حذف کر دیا گیا ہے، یہ کسی اور پروجیکٹ میں ہے، یا آپ کو اس تک رسائی نہیں ہے۔",
+  "chat.address.noChat.title": "یہ چیٹ دستیاب نہیں ہے",
+  "chat.address.noProject.text": "یہ چیٹ ایسے پروجیکٹ میں ہے جس کے آپ رکن نہیں یا جو معطل ہے۔ جس نے آپ کو لنک بھیجا اس سے کہیں کہ آپ کو پروجیکٹ میں شامل کرے۔",
+  "chat.address.noProject.title": "آپ کو اس پروجیکٹ تک رسائی نہیں ہے",
+  "chat.address.opening": "چیٹ کھل رہی ہے…",
+  "widgets.chatBox.toolkitDeleted": "پروجیکٹ سے حذف شدہ: {{names}}۔ ایجنٹ حذف شدہ ٹول کٹس کے بغیر جواب دیتے ہیں۔ آپ انہیں «شرکا» میں ہٹا سکتے ہیں۔",
+  "widgets.chatBox.toolkitDeleted.unnamed": "بغیر نام کی ٹول کٹ"
 }

@@ -28,6 +28,7 @@ import { readThreads, threadNames, threadsQueryKey } from '@/features/workspace'
 import type { Workspace } from '@/shared/desktop/workspaceIpc';
 import { t } from '@/shared/i18n';
 import { MenuDivider, MenuHeader, MenuRow, MenuRowText, pressToOpen } from '@/shared/ui/native-menu';
+import { chatRoute } from '@/shared/lib/chatAddress';
 import { ActivityIsland, conversationLink, copyText as copy, selectInspectorShown, ShowSidebarButton, TitleBarSpacer, useAppIpc, useDesktopLayout } from '@/widgets/desktop-shell';
 
 import { PanelToggle } from './sessionParts';
@@ -168,10 +169,10 @@ function ThreadTitle(props: ThreadToolbarProps & RenameProps): React.JSX.Element
 }
 
 /** Trailing ⋯: what the thread offers that has no toolbar button of its own. */
-function Overflow({ conversationId, onIndexSettings, onFork, onCreateAgent, onRename, busy }: Pick<ThreadToolbarProps, 'conversationId' | 'onIndexSettings' | 'onFork' | 'onCreateAgent' | 'busy'> & { onRename: () => void }): React.JSX.Element {
+function Overflow({ conversationId, projectId, onIndexSettings, onFork, onCreateAgent, onRename, busy }: Pick<ThreadToolbarProps, 'conversationId' | 'projectId' | 'onIndexSettings' | 'onFork' | 'onCreateAgent' | 'busy'> & { onRename: () => void }): React.JSX.Element {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const navigate = useNavigate();
-  const link = conversationLink(conversationId);
+  const link = conversationLink(conversationId, projectId);
   const close = (): void => setAnchor(null);
   return (
     <>
@@ -186,7 +187,7 @@ function Overflow({ conversationId, onIndexSettings, onFork, onCreateAgent, onRe
           disabled={conversationId === ''}
           onClick={() => {
             close();
-            void navigate({ to: '/chat/$conversationId', params: { conversationId } });
+            void navigate(chatRoute(projectId, conversationId));
           }}
         >
           <MenuRowText>{t('workspace.openInChat', 'Open in chat')}</MenuRowText>
@@ -259,7 +260,7 @@ export function ThreadToolbar(props: ThreadToolbarProps): React.JSX.Element {
         trailing={
           <>
             {!inspectorShown && <PanelToggle count={props.attention} />}
-            <Overflow conversationId={props.conversationId} onIndexSettings={props.onIndexSettings} onFork={props.onFork} onCreateAgent={props.onCreateAgent} onRename={() => setRenaming(true)} busy={props.busy} />
+            <Overflow conversationId={props.conversationId} projectId={props.projectId} onIndexSettings={props.onIndexSettings} onFork={props.onFork} onCreateAgent={props.onCreateAgent} onRename={() => setRenaming(true)} busy={props.busy} />
           </>
         }
       >

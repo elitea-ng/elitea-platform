@@ -23,7 +23,7 @@ const FOLDER_LIST_KEY = ['folder', 'list'] as const;
 
 /** The new conversation, as the caller needs it to open it. */
 interface ForkedConversation {
-  /** The numeric id, as a string: the id the `/chat/$conversationId` route takes. */
+  /** The numeric id, as a string. The chat's address takes the `uuid`. */
   readonly id: string;
   readonly uuid: string | undefined;
   readonly name: string;

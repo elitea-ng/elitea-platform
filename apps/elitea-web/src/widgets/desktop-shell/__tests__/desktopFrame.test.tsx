@@ -262,7 +262,7 @@ describe('DesktopFrame context menus', () => {
     fireEvent.contextMenu(thread);
     await waitFor(() => expect(appIpc.calls.contextMenus).toHaveLength(1));
     expect((appIpc.calls.contextMenus[0] ?? []).map((item) => ('label' in item ? item.label : '-'))).toEqual(['Open', 'Open in chat', 'Copy Link', 'Rename…', '-', 'Archive', '-', 'Delete…']);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/77'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/77'));
   });
 
   it('keeps the rename field open and says so when the server refuses the rename', async () => {
