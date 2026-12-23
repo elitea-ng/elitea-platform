@@ -34,8 +34,8 @@ function lineClamp(lines: number) {
 const headerSx = {
   display: 'flex',
   alignItems: 'center',
-  gap: '1rem',
-  marginBottom: '0.75rem',
+  gap: 2,
+  marginBottom: 1.5,
 };
 
 const iconWrapperSx = {
@@ -60,13 +60,13 @@ const contentSx = {
 const descriptionContainerSx = {
   display: 'flex',
   flexDirection: 'column' as const,
-  gap: '0.5rem',
-  marginBottom: '1rem',
+  gap: 1,
+  marginBottom: 2,
 };
 
 function descriptionTextSx(theme: Theme) {
   return {
-    color: theme.vars.palette.text.secondary,
+    color: theme.vars.palette.role.text,
     ...lineClamp(3),
   };
 }
@@ -76,7 +76,7 @@ const actionsSx = {
   justifyContent: 'space-between',
   flexWrap: 'wrap' as const,
   alignItems: 'center',
-  gap: '0.5rem',
+  gap: 1,
   minHeight: '2rem',
 };
 
@@ -84,7 +84,7 @@ const primaryActionsSx = {
   display: 'flex',
   alignItems: 'center',
   flexWrap: 'wrap' as const,
-  gap: '0.5rem',
+  gap: 1,
   minHeight: '1.75rem',
 };
 
@@ -105,7 +105,7 @@ function pendingStatusSx(theme: Theme) {
   return {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.25rem',
+    gap: 0.5,
     color: theme.vars.palette.status.onModeration,
   };
 }
@@ -114,11 +114,11 @@ function documentationLinkSx(theme: Theme) {
   return {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.25rem',
+    gap: 0.5,
     textDecoration: 'none',
     color: theme.vars.palette.text.default,
     transition: 'color 0.2s',
-    '&:hover': { color: theme.vars.palette.text.secondary },
+    '&:hover': { color: theme.vars.palette.role.text },
     '& svg': { width: '0.875rem', height: '0.875rem' },
   };
 }
