@@ -1,6 +1,10 @@
 # Outlined buttons and buttons in alerts read the brand roles (#3094, ADR-0062)
 
-**What changed.** Three button looks have new colour ids.
+**What changed.** The outlined button and the text button with
+`color="inherit"` take their colours from the brand roles. Before, their labels
+had a contrast of 1.9:1 to 4.0:1 on the dark theme.
+
+**Which ids read what.**
 
 | Button | Part | Previous id | New id |
 |---|---|---|---|
@@ -21,7 +25,15 @@ no longer shows the brand hue in its label. If a deployment tunes
 buttons above. This applies to a brand pack file (`BRAND_PACK_PATH`) and to
 `scheme_tokens`.
 
-**What to do.** Nothing, when you state only `brand.hue`. To give these buttons
-your own colours, state `role.text`, `role.borderStrong`, `role.danger` or
-`role.hover` in `scheme_tokens`. Each role repaints every screen that reads it.
-Keep the tuned ids: other screens still read them.
+**What to do.** Do nothing when you state only `brand.hue`.
+
+- If you tune `primary.main` and want its colour on outlined buttons, state
+  `role.text` (label) and `role.borderStrong` (edge) in the same scheme.
+- If you tune `error.main` and want its colour on outlined red buttons, state
+  `role.danger` in the same scheme.
+- If you tune `text.default`, `text.primary` or
+  `background.button.secondary.*`, a button in an alert now follows the text of
+  the alert. State `role.hover` to change its hover and pressed fill.
+
+Each role repaints every screen that reads it. Keep the tuned ids: other screens
+still read them.
