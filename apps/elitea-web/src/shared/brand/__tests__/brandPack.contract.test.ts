@@ -4,6 +4,7 @@ import { createTheme } from '@mui/material/styles';
 import { describe, expect, it } from 'vitest';
 
 import { CSS_VAR_PREFIX } from '../constants';
+import { contrastRatio } from '../preview';
 import { buildEliteaTheme } from '../buildTheme';
 import { BrandPack } from '../schema';
 import { DEFAULT_BRAND_PACK } from '../tokens';
@@ -234,6 +235,28 @@ describe('§4.6 check 7 — brand-pack round trip', () => {
     // components reference actually resolve (jsdom does not resolve var()).
     const themeColors = colorsInTheme(hostileTheme);
     expect([...themeColors].filter((color) => defaultPackColors.has(color))).toEqual([]);
+  });
+
+  it('(e) gives a hostile pack a readable brand text colour and readable roles', () => {
+    // The hostile pack states nothing, so each of these is derived and floored: the brand hue
+    // is not the default's, and its text colour, links and status colours still read.
+    const defaults = buildEliteaTheme(DEFAULT_BRAND_PACK);
+    const hostile = buildEliteaTheme(hostilePack);
+    for (const scheme of SCHEMES) {
+      const roles = (theme: ThemeLike): Record<string, string> => {
+        const colorScheme = theme.colorSchemes[scheme];
+        if (colorScheme === undefined) throw new Error(`theme carries no ${scheme} colour scheme`);
+        return (colorScheme.palette as unknown as Record<string, Record<string, string>>)['role'] as Record<string, string>;
+      };
+      const ours = roles(hostile);
+      expect(ours['primaryText'], scheme).not.toBe(roles(defaults)['primaryText']);
+      for (const surface of ['bg', 'surface', 'elevated']) {
+        expect(contrastRatio(ours['primaryText'] as string, ours[surface] as string), `${scheme} primaryText on ${surface}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(ours['signal'] as string, ours[surface] as string), `${scheme} signal on ${surface}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(ours['danger'] as string, ours[surface] as string), `${scheme} danger on ${surface}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(ours['borderStrong'] as string, ours[surface] as string), `${scheme} borderStrong on ${surface}`).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
 
   it('(d) resolves palette.error and palette.success to pack values, not MUI defaults', () => {

@@ -31,7 +31,7 @@ submodule. Since brand guide v3 the values come from client-core's
 
 ## Roles
 
-The 27 roles of `tokens.json` (`schemes.dark` / `schemes.light`) are ids
+The 28 roles of `tokens.json` (`schemes.dark` / `schemes.light`) are ids
 `role.<name>` in both scheme records, with the `tokens.json` values verbatim
 (ADR-0062 decision 1). A shared component reads roles
 (`theme.vars.palette.role.textMuted`, `--el-palette-role-textMuted`) or its own
@@ -53,6 +53,23 @@ another hue is tuned too. `brand.onBrand` gives its colour to each label role
 `primary.main`, when the pack does not tune the label or its legacy id. With the
 default colours this is `role.onPrimary`, and in light `role.onSignal`. It
 always gives its colour to `primary.contrastText`.
+
+**The readable floor** (ADR-0062 Amendment 3). `role.primary` is a fill: as
+text, an icon or a thin edge it fails on the dark surfaces (2.97:1 on
+`surface`). `role.primaryText` is the brand colour for those jobs, with no
+legacy id. `resolveScheme` derives it from the RESOLVED `role.primary`
+(a pack that tunes only `primary.main` gets a text colour of that brand) with
+`floorContrast` (`color.ts`): 4.5:1 on `bg`, `surface` and `elevated`, each
+also under the outlined button's hover fill
+(`background.button.secondary.default`). The same function holds `signal`,
+`aiText`, `danger`, `success`, `warning` and `borderStrong` to exactly their
+contract pairs of `tokens.json`, and a floored role on the map gives its
+legacy id the same colour. Only a DERIVED value moves: a role or legacy id that
+the pack tunes keeps its colour, readable or not (ADR-0024: the editor's
+contrast warnings are advisory). A colour that already passes is returned as
+the same string, so the default pack resolves byte for byte as it is stated.
+The dark default of `role.primaryText` is what the floor gives
+`role.primary`; `__tests__/readableFloor.test.ts` fails when they differ.
 
 New code reads `role.textMuted` for muted text, not `text.default`. Code
 reads `focus.ring` for focus rings, as every ring reads it today, so a tuned

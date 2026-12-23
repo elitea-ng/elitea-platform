@@ -336,6 +336,40 @@ func TestExportImport_PackageFromBeforeTheRoleIds(t *testing.T) {
 	}
 }
 
+func TestExportImport_PackageFromBeforeRolePrimaryText(t *testing.T) {
+	// A package downloaded from the release with 27 roles (435 ids) lacks only
+	// role.primaryText (ADR-0062 Amendment 3). It is still an untouched export:
+	// nothing pinned, and no rgba value sent to the section.
+	ctx := context.Background()
+	svc, _ := newService(t)
+	old := v2branding.ProductDefault()
+	for _, record := range []map[string]string{old.Schemes.Light, old.Schemes.Dark} {
+		if _, ok := record["role.primaryText"]; !ok {
+			t.Fatal("the product default does not state role.primaryText")
+		}
+		delete(record, "role.primaryText")
+		if len(record) != 435 {
+			t.Fatalf("the release of 27 roles states %d ids, want 435", len(record))
+		}
+	}
+	old.Product.Name = "Acme AI"
+	data, _, err := svc.Export(ctx, old)
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	imported, problems := svc.Parse(data)
+	if len(problems) != 0 {
+		t.Fatalf("problems: %+v", problems)
+	}
+	values, err := svc.Apply(ctx, imported)
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if tokens, _ := values[platformconfig.KeyBrandingSchemeTokens].(map[string]any); len(tokens) != 0 {
+		t.Fatalf("a package of the release of 27 roles pinned %d schemes of tokens", len(tokens))
+	}
+}
+
 func TestValuesFromPack_TunedRecordOfTheEarlierDefault(t *testing.T) {
 	// One id changed in a package of the earlier default is still a tuning.
 	old := preRolesDefault(t)

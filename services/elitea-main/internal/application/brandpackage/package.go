@@ -709,7 +709,7 @@ func assetValue(v string) string {
 
 // addedDefaultIDs names the scheme ids that the product default gained after
 // it stated 408 ids per scheme: a full group ("role.", the 27 ids of ADR-0062
-// decision 1) or one id. A package downloaded before an id was added does not
+// decision 1 and role.primaryText of Amendment 3, 28 in all) or one id. A package downloaded before an id was added does not
 // state it, and it is still an untouched export. Add each new default id here,
 // in the PR that adds it to the product default:
 // TestAddedDefaultIDs_CoverTheProductDefault fails until then. A removed
@@ -731,7 +731,7 @@ func AddedDefaultID(id string) bool {
 // a product default with nothing changed: every id it states has base's value
 // (hex case aside, for a hand-edited package), and every base id it lacks is
 // on addedDefaultIDs. A package downloaded before ADR-0062 decision 1 states
-// the 408 earlier ids and lacks only the 27 role.* ids (408 -> 435). A length
+// the 408 earlier ids and lacks only the role.* ids (408 -> 436; 27 of them, 435, before Amendment 3). A length
 // check called every such package hand-tuned and carried all its ids, rgba
 // ones included, into scheme_tokens, which then refused the import and the
 // restore (the section takes six-digit hex only). A record that lacks any

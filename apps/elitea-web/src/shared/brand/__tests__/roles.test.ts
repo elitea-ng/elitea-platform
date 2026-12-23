@@ -12,7 +12,7 @@ import { DEFAULT_BRAND_PACK, LEGACY_ROLES, ROLE_GROUP } from '../tokens';
 import { resolveScheme } from '../toMuiPalette';
 
 /**
- * ADR-0062 decision 1 and Verification → Roles: the 27 brand-guide roles are
+ * ADR-0062 decision 1 and Verification → Roles: the 28 brand-guide roles are
  * ids `role.<name>` of the pack, equal to `tokens.json` in both schemes in the
  * default pack; a hand-tuned pack keeps its colours in the roles through
  * `tokens/legacy-roles.json` with a fixed precedence (decision 1.4); a role
@@ -33,10 +33,10 @@ const brandRoles = (scheme: (typeof SCHEMES)[number]) => BRAND_TOKENS.schemes[sc
 const MAPPED = Object.entries(LEGACY_ROLES).flatMap(([role, ids]) => ids.map((id) => [role, id] as const));
 
 describe('role ids in the default pack', () => {
-  it('states the 27 roles of tokens.json, with its values, in both schemes', () => {
+  it('states the 28 roles of tokens.json, with its values, in both schemes', () => {
     for (const scheme of SCHEMES) {
       const roles = brandRoles(scheme);
-      expect(Object.keys(roles)).toHaveLength(27);
+      expect(Object.keys(roles)).toHaveLength(28);
       const record = DEFAULT_BRAND_PACK.schemes[scheme];
       const packRoles = Object.keys(record).filter((id) => id.startsWith(`${ROLE_GROUP}.`));
       expect(packRoles.sort()).toEqual(Object.keys(roles).map(roleId).sort());
@@ -361,7 +361,16 @@ describe('brand.onBrand reaches the labels of brand-coloured roles', () => {
   });
 
   it('gives role.onSignal the onBrand value only where Signal resolves to the anchor colour (light)', () => {
-    expect(resolveScheme({}, LIGHT_HUE, 'light')['role.onSignal']).toBe(ON_BRAND);
+    // At hue 242 the brand colour is readable as it is, so the floor leaves Signal on the anchor.
+    const INDIGO_HUE: BrandInput = { hue: formatHex(hslaToRgba({ h: 242, s: 1, l: 0.5, a: 1 })), onBrand: ON_BRAND };
+    const indigo = resolveScheme({}, INDIGO_HUE, 'light');
+    expect(indigo['role.signal']).toBe(indigo['primary.main']);
+    expect(indigo['role.onSignal']).toBe(ON_BRAND);
+    // At hue 50 the floor moves Signal off the anchor (ADR-0062 Amendment 3), so its label is derived.
+    const yellow = resolveScheme({}, LIGHT_HUE, 'light');
+    expect(yellow['role.signal']).not.toBe(yellow['primary.main']);
+    expect(yellow['role.onSignal']).not.toBe(ON_BRAND);
+    expect(yellow['role.onSignal']).toBe(resolveScheme({}, { hue: LIGHT_HUE.hue }, 'light')['role.onSignal']);
     expect(resolveScheme({ 'role.onSignal': TUNED }, LIGHT_HUE, 'light')['role.onSignal']).toBe(TUNED);
     const darkHueOnly = resolveScheme({}, { hue: LIGHT_HUE.hue }, 'dark')['role.onSignal'];
     expect(resolveScheme({}, LIGHT_HUE, 'dark')['role.onSignal']).toBe(darkHueOnly);

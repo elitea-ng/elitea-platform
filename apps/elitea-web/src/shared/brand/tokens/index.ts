@@ -31,7 +31,7 @@ export const DEFAULT_BRAND_PACK = BrandPack.parse(packJson);
  */
 export const BRAND_ANCHOR_TOKEN = 'primary.main';
 
-/** The group the 27 brand-guide roles live under in the pack: `role.<name>` (ADR-0062 decision 1). */
+/** The group the 28 brand-guide roles live under in the pack: `role.<name>` (ADR-0062 decision 1). */
 export const ROLE_GROUP = 'role';
 
 /**
