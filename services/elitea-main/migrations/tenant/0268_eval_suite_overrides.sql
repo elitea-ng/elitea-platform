@@ -1,4 +1,4 @@
--- 0267_eval_suite_overrides.sql — what one evaluation suite changes for itself
+-- 0268_eval_suite_overrides.sql — what one evaluation suite changes for itself
 -- (issues 4140 and 4148).
 --
 -- A suite is the saved settings of starting a run (0244, 0246). It now also

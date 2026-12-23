@@ -68,7 +68,7 @@ const BatchSize = 5
 // the same mode, that makes a run a Warning (A1.6).
 const WarningDrop = 10.0
 
-// Outcome values of a finished run (tenant/0269).
+// Outcome values of a finished run (tenant/0270).
 const (
 	OutcomePassed  = "passed"
 	OutcomeWarning = "warning"

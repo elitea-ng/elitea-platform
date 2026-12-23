@@ -179,7 +179,7 @@ export const PERMISSIONS = {
   },
   /**
    * Project monitoring of agents (ADR-0040 Amendment 1, issue 4129), granted
-   * by `migrations/shared/0408_agent_monitoring.sql`: the list to project
+   * by `migrations/shared/0410_agent_monitoring.sql`: the list to project
    * admin and editor, the rest to project admin only.
    */
   monitoring: {

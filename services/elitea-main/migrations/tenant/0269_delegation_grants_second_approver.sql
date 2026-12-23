@@ -1,4 +1,4 @@
--- 0268_delegation_grants_second_approver.sql — a delegation grant can require a
+-- 0269_delegation_grants_second_approver.sql — a delegation grant can require a
 -- second approver outside the governed profile (ADR-0039 Amendment 2, A2.9;
 -- issue 4134).
 --

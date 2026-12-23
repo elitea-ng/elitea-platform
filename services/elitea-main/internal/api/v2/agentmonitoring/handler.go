@@ -40,7 +40,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-// The permissions of A1.10, seeded by shared/0408.
+// The permissions of A1.10, seeded by shared/0410.
 const (
 	PermissionRead    = "models.applications.evaluation.monitoring.read"
 	PermissionManage  = "models.applications.evaluation.monitoring.manage"

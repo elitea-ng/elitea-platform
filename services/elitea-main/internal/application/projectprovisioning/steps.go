@@ -632,7 +632,7 @@ WHERE l.project_id = $1
 		},
 		{
 			// The project's consent to score agents from chat history (shared
-			// 0408, ADR-0040 Amendment 1, issue 4129). The table is
+			// 0410, ADR-0040 Amendment 1, issue 4129). The table is
 			// append-only; its trigger admits a delete only when the
 			// transaction names this project, as the approval ledger does. A row
 			// left behind would be the "granted" newest row of any project
@@ -644,12 +644,12 @@ WHERE l.project_id = $1
 		},
 		{
 			// The audit events of withdrawals that are still to be written
-			// (shared 0409, issue 4131): ids only.
+			// (shared 0411, issue 4131): ids only.
 			table:     "elitea_lifecycle.monitoring_audit_retries",
 			statement: `DELETE FROM elitea_lifecycle.monitoring_audit_retries WHERE tenant_project_id = $1`,
 		},
 		{
-			// The watch list of the project (shared 0408). Its application ids
+			// The watch list of the project (shared 0410). Its application ids
 			// belong to the tenant schema that is dropped; a row left behind
 			// would name another agent if the id came back.
 			table:     "elitea_lifecycle.monitored_agents",

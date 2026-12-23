@@ -20,7 +20,7 @@ import (
 )
 
 // roleResolver resolves a fixed permission set per role name, as the project's
-// default-mode roles do after shared/0408.
+// default-mode roles do after shared/0410.
 type roleResolver map[string][]string
 
 func (r roleResolver) ResolvePermissions(_ context.Context, user auth.User, _ string, _ string) (auth.PermissionResolution, error) {

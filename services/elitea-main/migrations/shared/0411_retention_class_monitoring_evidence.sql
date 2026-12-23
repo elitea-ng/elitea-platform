@@ -1,4 +1,4 @@
--- 0409_retention_class_monitoring_evidence.sql — the retention class
+-- 0411_retention_class_monitoring_evidence.sql — the retention class
 -- monitoring_evidence (ADR-0040 Amendment 1, A1.7; issue 4131).
 --
 -- The class covers the masked rationale and the references of the monitoring
@@ -14,7 +14,7 @@
 DO $$
 BEGIN
     IF to_regclass('elitea_runtime.retention_policy') IS NULL THEN
-        RAISE NOTICE '0409: retention_policy absent, no monitoring_evidence class';
+        RAISE NOTICE '0411: retention_policy absent, no monitoring_evidence class';
         RETURN;
     END IF;
     ALTER TABLE elitea_runtime.retention_policy

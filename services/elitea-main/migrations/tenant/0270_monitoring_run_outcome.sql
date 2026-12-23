@@ -1,4 +1,4 @@
--- 0269_monitoring_run_outcome.sql — the outcome of a monitoring run
+-- 0270_monitoring_run_outcome.sql — the outcome of a monitoring run
 -- (ADR-0040 Amendment 1, A1.6 "Status"; issue 4129).
 --
 -- monitoring_runs.outcome is the status the list of watched agents shows for a

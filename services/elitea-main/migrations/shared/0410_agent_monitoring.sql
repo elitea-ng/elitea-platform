@@ -1,4 +1,4 @@
--- 0408_agent_monitoring.sql — the consent record, the watch list and the four
+-- 0410_agent_monitoring.sql — the consent record, the watch list and the four
 -- permissions of project monitoring (ADR-0040 Amendment 1, story 1; issue 4129).
 --
 --   elitea_lifecycle.monitoring_consents
@@ -84,7 +84,7 @@ BEGIN
 
 IF to_regclass('public.auth_core__role') IS NULL
    OR to_regclass('public.auth_core__role_permission') IS NULL THEN
-    RAISE NOTICE '0408: auth_core tables absent, nothing to grant';
+    RAISE NOTICE '0410: auth_core tables absent, nothing to grant';
     RETURN;
 END IF;
 
@@ -110,7 +110,7 @@ ON CONFLICT (role_id, permission) DO NOTHING;
 
 IF to_regclass('public.auth_core__project_role') IS NULL
    OR to_regclass('public.auth_core__project_role_permission') IS NULL THEN
-    RAISE NOTICE '0408: no per-project permission tables, central grants are the whole story here';
+    RAISE NOTICE '0410: no per-project permission tables, central grants are the whole story here';
     RETURN;
 END IF;
 

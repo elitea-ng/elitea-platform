@@ -1,4 +1,4 @@
--- 0407_credential_would_deny_event_time.sql — when the last audit event of a
+-- 0409_credential_would_deny_event_time.sql — when the last audit event of a
 -- would-deny group was written (ADR-0039 Amendment 2, A2.2; issue 4224).
 --
 -- The Audit only evaluation records one security audit decision event per

@@ -194,7 +194,7 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		`INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
 		 VALUES ($1::bigint, 'exec-al-' || ($1::bigint)::text, 'i-1', 'root', 'decision', 'approved', 'user', 1, gen_random_uuid())`,
 		// The consent to score agents from chat history and the watch list
-		// (shared 0408, issue 4129): the consent table is append-only, and a
+		// (shared 0410, issue 4129): the consent table is append-only, and a
 		// project delete must still remove its rows, so that a project created
 		// later with the same id does not start with a grant.
 		`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ($1, 'granted', 1)`,
@@ -249,7 +249,7 @@ func TestDeprovisionRemovesTheProjectOwnedRowsThatHaveNoForeignKey(t *testing.T)
 	seedProjectOwnedRows(ctx, t, pool, bystander)
 	store.seed("user-bucket", "a.txt")
 	// The monitoring runs, their turn results (with the text of a rationale) and
-	// the evidence of the project live in its tenant schema (tenant 0265, 0270,
+	// the evidence of the project live in its tenant schema (tenant 0265, 0271,
 	// issue 4131): they must go with it, not stay under the id.
 	schema := fmt.Sprintf("p_%d", projectID)
 	for _, statement := range []string{

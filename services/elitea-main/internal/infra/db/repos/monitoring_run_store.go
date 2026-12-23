@@ -121,7 +121,7 @@ const usedSQL = `COALESCE(sum(CASE WHEN status = 'running' THEN reserved_count E
 // StartRun records a running run and reserves its turns from the day's cap in
 // one transaction under the project lock. Two starts at the same time (one
 // server or two) take the lock one after the other: the second sees the first's
-// reservation. The unique index of tenant 0270 is the backstop for one running
+// reservation. The unique index of tenant 0271 is the backstop for one running
 // run per agent.
 func (m *MonitoringRunStore) StartRun(ctx context.Context, run agentmonitoring.NewRun) (agentmonitoring.StartedRun, error) {
 	schema, err := tenantschema.QuoteInt(run.ProjectID)

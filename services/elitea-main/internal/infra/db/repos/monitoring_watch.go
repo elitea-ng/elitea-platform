@@ -21,7 +21,7 @@ import (
 )
 
 // MonitoringWatch is the consent record and the watch list of project
-// monitoring (shared/0408, ADR-0040 Amendment 1). It holds no chat content:
+// monitoring (shared/0410, ADR-0040 Amendment 1). It holds no chat content:
 // the consent rows carry a state and an optional short note, the watch rows an
 // agent id and a mode.
 type MonitoringWatch struct {

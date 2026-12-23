@@ -1,4 +1,4 @@
--- 0266_eval_expected_path.sql — the expected tool path of an evaluation case
+-- 0267_eval_expected_path.sql — the expected tool path of an evaluation case
 -- and the built-in dimension that scores it (issue 4135).
 --
 -- eval_dataset_cases.expected_path holds the rules of one case as one JSON

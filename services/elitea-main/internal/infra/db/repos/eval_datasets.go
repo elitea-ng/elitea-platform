@@ -635,7 +635,7 @@ func wrapEvalWrite(op string, err error) error {
 
 // ensurePathDimension makes the built-in platform dimension "Expected path"
 // exist in the tenant schema (issue 4135), the first time a case gets rules.
-// The unique index of tenant 0266 makes a concurrent first save harmless.
+// The unique index of tenant 0267 makes a concurrent first save harmless.
 type evalExec interface {
 	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
 }

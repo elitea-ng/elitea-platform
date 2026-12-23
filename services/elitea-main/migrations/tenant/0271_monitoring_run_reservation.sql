@@ -1,4 +1,4 @@
--- 0270_monitoring_run_reservation.sql — a monitoring run reserves the turns it
+-- 0271_monitoring_run_reservation.sql — a monitoring run reserves the turns it
 -- may judge, and an agent has at most one running run (ADR-0040 Amendment 1,
 -- A1.5 and A1.8; issue 4131).
 --
@@ -18,7 +18,7 @@
 DO $$
 BEGIN
     IF to_regclass('monitoring_runs') IS NULL THEN
-        RAISE NOTICE '0270: monitoring_runs absent, nothing to alter';
+        RAISE NOTICE '0271: monitoring_runs absent, nothing to alter';
         RETURN;
     END IF;
     ALTER TABLE monitoring_runs
