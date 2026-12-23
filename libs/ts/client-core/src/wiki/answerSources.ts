@@ -10,13 +10,14 @@
  * only when the answer named exactly one wiki. Without them the client shows
  * a label, never a guessed link.
  */
+import type { ToolkitId } from '../ids';
 import { parseCitations, type WikiCitation } from './wikiCitations';
 import { buildSourceLink } from './sourceLink';
 
 /** What the surface knows about where the cited wiki or repository lives. */
 export interface AnswerSourceContext {
   /** The DeepWiki toolkit the answer came from; wiki sources name it. */
-  readonly toolkitId?: string | number | null | undefined;
+  readonly toolkitId?: ToolkitId | null | undefined;
   readonly repository?: string | null | undefined;
   readonly providerType?: string | null | undefined;
   readonly commitHash?: string | null | undefined;

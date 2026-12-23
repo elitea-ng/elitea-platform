@@ -28,6 +28,12 @@ function wrapperAt(pathname: string) {
 }
 
 describe('deriveAssistantPageContext', () => {
+  it('reads a GUID segment as the entity id, as it reads a number', () => {
+    const guid = '3f2c9e0a-1b2c-4d3e-8f4a-5b6c7d8e9f01';
+    expect(deriveAssistantPageContext(`/agents/configuration/${guid}`).current_entity_id).toBe(guid);
+    expect(deriveAssistantPageContext('/agents/configuration/42').current_entity_id).toBe(42);
+  });
+
   it('reports the entity from the LAST numeric segment, not the one after the kind', () => {
     expect(deriveAssistantPageContext('/agents/configuration/42')).toEqual({
       current_page: '/agents/configuration/42',
