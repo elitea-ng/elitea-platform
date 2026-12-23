@@ -20,6 +20,9 @@ use tokio::sync::Mutex;
 
 use super::config::GitLabToolkitConfig;
 use crate::toolkits::families::connector_client::IntoAdk;
+use crate::toolkits::families::gitlab_changes::{
+    ChangeOptions, ChangeSet, LISTING_BUDGET_BYTES, note, path_line, select,
+};
 use crate::toolkits::families::gitlab_org::client::{
     GitLabOrgClientError, GitLabOrgClientErrorCode, GitLabOrgHttpResponse, GitLabOrgTransport,
     map_http_status, reqwest_transport, validate_effect_status, wildcard_matches,
@@ -310,6 +313,7 @@ pub(in crate::toolkits) enum GitLabOperation<'a> {
     },
     GetPrChanges {
         pr_number: u64,
+        options: ChangeOptions,
     },
     CreatePrChangeComment {
         pr_number: u64,
@@ -498,6 +502,29 @@ impl GitLabClient {
             .filter(|url| url.starts_with("https://") && url.len() <= 2_048)
             .ok_or_else(unknown_outcome)?;
         Ok((iid, url.to_owned()))
+    }
+
+    /// The changed files of a merge request: the `changes` answer, and when
+    /// GitLab says it left something out (`overflow`) the files read page by
+    /// page from `diffs` (#4542).
+    async fn change_set(&self, pr_id: &str) -> Result<ChangeSet, GitLabClientError> {
+        let changes = self
+            .get_object(&["merge_requests", pr_id, "changes"], &[])
+            .await?;
+        let mut set = ChangeSet::from_changes(&changes).ok_or_else(invalid_response)?;
+        if set.overflow {
+            match self
+                .get_all_cut(&["merge_requests", pr_id, "diffs"], &[])
+                .await
+            {
+                Ok((files, cut)) if !files.is_empty() => {
+                    set.files = files;
+                    set.cut = cut;
+                }
+                _ => set.paging_failed = true,
+            }
+        }
+        Ok(set)
     }
 
     async fn get_object(
@@ -1373,13 +1400,11 @@ impl GitLabApi for GitLabClient {
                 }
                 bounded_output(result)
             }
-            GitLabOperation::GetPrChanges { pr_number } => {
+            GitLabOperation::GetPrChanges { pr_number, options } => {
                 let pr_id = positive_id(pr_number)?;
                 let mr = self.get_object(&["merge_requests", &pr_id], &[]).await?;
-                let changes = self
-                    .get_object(&["merge_requests", &pr_id, "changes"], &[])
-                    .await?;
-                Ok(Value::String(format_changes(&mr, &changes)?))
+                let set = self.change_set(&pr_id).await?;
+                Ok(Value::String(format_changes(&mr, &set, &options)?))
             }
             GitLabOperation::CreatePrChangeComment {
                 pr_number,
@@ -1517,34 +1542,53 @@ impl GitLabClient {
     }
 }
 
-/// `get_pr_changes`: `title: …\ndescription: …\n\n` then each change's raw
-/// unified diff behind a `diff --git` header.
-fn format_changes(merge_request: &Value, changes: &Value) -> Result<String, GitLabClientError> {
+/// `get_pr_changes`: `title: …\ndescription: …\n\n`, a note when the answer
+/// is not the whole merge request, then each change's raw unified diff behind
+/// a `diff --git` header (or, with `paths_only`, one line per file).
+fn format_changes(
+    merge_request: &Value,
+    set: &ChangeSet,
+    options: &ChangeOptions,
+) -> Result<String, GitLabClientError> {
     let title = required_string(merge_request, "title")?;
     let description = match merge_request.get("description") {
         None | Some(Value::Null) => "None",
         Some(Value::String(value)) => value,
         Some(_) => return Err(invalid_response()),
     };
-    let changes = changes
-        .get("changes")
-        .and_then(Value::as_array)
-        .ok_or_else(invalid_response)?;
-    let mut output = format!("title: {title}\ndescription: {description}\n\n");
-    for change in changes {
+    let selection = select(set, options);
+    let mut body = String::new();
+    let mut shown: Vec<&Value> = Vec::new();
+    for &change in &selection.matching[selection.start..selection.end] {
         let old_path = required_string(change, "old_path")?;
         let new_path = required_string(change, "new_path")?;
-        let diff = required_string(change, "diff")?;
-        output.push_str("diff --git a/");
-        output.push_str(old_path);
-        output.push_str(" b/");
-        output.push_str(new_path);
-        output.push('\n');
-        output.push_str(diff);
-        output.push('\n');
-        if output.len() > MAX_DIFF_OUTPUT_BYTES {
-            return Err(resource_exhausted());
+        let mut entry = String::new();
+        if options.paths_only {
+            entry.push_str(&path_line(change));
+            entry.push('\n');
+        } else {
+            let diff = required_string(change, "diff")?;
+            entry.push_str("diff --git a/");
+            entry.push_str(old_path);
+            entry.push_str(" b/");
+            entry.push_str(new_path);
+            entry.push('\n');
+            entry.push_str(diff);
+            entry.push('\n');
         }
+        if !shown.is_empty() && body.len() + entry.len() > LISTING_BUDGET_BYTES {
+            break;
+        }
+        body.push_str(&entry);
+        shown.push(change);
+    }
+    let mut output = format!("title: {title}\ndescription: {description}\n\n");
+    if let Some(note) = note(set, options, &selection, &shown) {
+        output.push_str(&note);
+    }
+    output.push_str(&body);
+    if output.len() > MAX_DIFF_OUTPUT_BYTES {
+        return Err(resource_exhausted());
     }
     Ok(output)
 }

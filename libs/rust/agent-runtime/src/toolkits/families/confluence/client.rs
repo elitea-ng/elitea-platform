@@ -230,6 +230,7 @@ pub(in crate::toolkits) enum ConfluenceOperation<'a> {
     DeletePage {
         page_id: Option<&'a str>,
         page_title: Option<&'a str>,
+        space: Option<&'a str>,
     },
     UpdatePageById {
         page_id: &'a str,
@@ -244,6 +245,7 @@ pub(in crate::toolkits) enum ConfluenceOperation<'a> {
         new_title: Option<&'a str>,
         new_body: Option<&'a str>,
         new_labels: Option<Vec<String>>,
+        space: Option<&'a str>,
     },
     UpdatePages {
         page_ids: Option<Vec<String>>,
@@ -259,9 +261,11 @@ pub(in crate::toolkits) enum ConfluenceOperation<'a> {
     },
     GetPagesWithLabel {
         label: &'a str,
+        space: Option<&'a str>,
     },
     ListPagesWithLabel {
         label: &'a str,
+        space: Option<&'a str>,
     },
     ReadPageById {
         page_id: &'a str,
@@ -271,13 +275,16 @@ pub(in crate::toolkits) enum ConfluenceOperation<'a> {
     SearchPages {
         query: &'a str,
         skip_images: bool,
+        space: Option<&'a str>,
     },
     SearchByTitle {
         query: &'a str,
         skip_images: bool,
+        space: Option<&'a str>,
     },
     SiteSearch {
         query: &'a str,
+        space: Option<&'a str>,
     },
     ExecuteGenericConfluence {
         method: &'a str,
@@ -287,6 +294,7 @@ pub(in crate::toolkits) enum ConfluenceOperation<'a> {
     GetPageIdByTitle {
         title: &'a str,
         page_type: Option<&'a str>,
+        space: Option<&'a str>,
     },
     GetPageWithImageDescriptions {
         page_id: &'a str,
@@ -997,6 +1005,7 @@ impl ConfluenceClient {
         &self,
         page_id: Option<&str>,
         page_title: Option<&str>,
+        space: Option<&str>,
     ) -> Result<String, ConfluenceClientError> {
         let resolved = match (page_id, page_title) {
             (None, None) => {
@@ -1006,10 +1015,11 @@ impl ConfluenceClient {
             }
             (Some(page_id), _) => Some(page_id.to_owned()),
             (None, Some(title)) => {
-                match self
-                    .page_by_title(self.config.space(), title, "page")
-                    .await?
-                {
+                let space = match self.resolve_space(space, true) {
+                    Ok(space) => space,
+                    Err(message) => return Ok(message),
+                };
+                match self.page_by_title(space.as_deref(), title, "page").await? {
                     Ok(page) => page.and_then(|page| id_text(page.get("id"))),
                     Err(message) => return Ok(api_error(&message)),
                 }
@@ -1231,9 +1241,14 @@ impl ConfluenceClient {
         new_title: Option<&str>,
         new_body: Option<&str>,
         new_labels: Option<&[String]>,
+        space: Option<&str>,
     ) -> Result<String, ConfluenceClientError> {
+        let space = match self.resolve_space(space, true) {
+            Ok(space) => space,
+            Err(message) => return Ok(message),
+        };
         let page = match self
-            .page_by_title(self.config.space(), page_title, "page")
+            .page_by_title(space.as_deref(), page_title, "page")
             .await?
         {
             Ok(page) => page,
@@ -1539,42 +1554,56 @@ impl ConfluenceClient {
         })
     }
 
-    /// `__sanitize_confluence_space`: unquote '...' or `...`, then wrap in
-    /// double quotes.
-    fn space_clause(&self) -> Option<String> {
-        let space = self.config.space()?;
-        let unquoted = [('\'', '\''), ('`', '`')]
-            .iter()
-            .find_map(|(open, close)| {
-                space
-                    .strip_prefix(*open)
-                    .and_then(|rest| rest.strip_suffix(*close))
-            })
-            .unwrap_or(space);
-        Some(
-            if unquoted.starts_with('"') && unquoted.ends_with('"') && unquoted.len() > 1 {
-                unquoted.to_owned()
-            } else {
-                format!("\"{unquoted}\"")
-            },
-        )
+    /// `_resolve_space`: the space an operation is scoped to. The toolkit's
+    /// space always wins and a call's space may only repeat it; without a
+    /// toolkit space the call's space is used as given, and none means every
+    /// space the credential can read. `required` is for the operations that
+    /// look a page up by title. The error is the sentence the tool answers.
+    fn resolve_space(
+        &self,
+        requested: Option<&str>,
+        required: bool,
+    ) -> Result<Option<String>, String> {
+        let requested = requested.and_then(normalize_space);
+        if let Some(toolkit) = self.config.space().and_then(normalize_space) {
+            if let Some(requested) = &requested
+                && requested.to_lowercase() != toolkit.to_lowercase()
+            {
+                return Err(format!(
+                    "This toolkit is restricted to Confluence space '{toolkit}'; space '{requested}' is outside its scope."
+                ));
+            }
+            return Ok(Some(toolkit));
+        }
+        if required && requested.is_none() {
+            return Err("A Confluence space key is required for this operation because the toolkit has no space configured. Provide the 'space' parameter.".to_owned());
+        }
+        Ok(requested)
     }
 
-    fn page_cql(&self, condition: &str) -> String {
-        match self.space_clause() {
+    /// The CQL of a page search in the call's space (see `resolve_space`).
+    fn page_cql(&self, space: Option<&str>, condition: &str) -> Result<String, String> {
+        Ok(match self.resolve_space(space, false)? {
             None => format!("(type=page) and ({condition})"),
-            Some(space) => format!("(type=page and space={space}) and ({condition})"),
-        }
+            Some(space) => format!(
+                "(type=page and space=\"{}\") and ({condition})",
+                escape_cql(&space)
+            ),
+        })
     }
 
     async fn labeled_page_ids(
         &self,
         label: &str,
+        space: Option<&str>,
     ) -> Result<Result<Vec<(String, Value)>, String>, ConfluenceClientError> {
         let limit = self.config.limit();
         let max_pages = self.config.max_pages();
         let max_iterations = max_pages.div_ceil(limit) + 1;
-        let cql = format!("type=page AND label=\"{}\"", escape_cql(label));
+        let mut cql = format!("type=page AND label=\"{}\"", escape_cql(label));
+        if let Some(space) = space {
+            let _ = write!(cql, " AND space=\"{}\"", escape_cql(space));
+        }
         let mut seen = HashSet::new();
         let mut pages = Vec::new();
         let mut start = 0_usize;
@@ -1621,8 +1650,16 @@ impl ConfluenceClient {
         Ok(Ok(pages))
     }
 
-    async fn get_pages_with_label(&self, label: &str) -> Result<String, ConfluenceClientError> {
-        let ids = match self.labeled_page_ids(label).await? {
+    async fn get_pages_with_label(
+        &self,
+        label: &str,
+        space: Option<&str>,
+    ) -> Result<String, ConfluenceClientError> {
+        let space = match self.resolve_space(space, false) {
+            Ok(space) => space,
+            Err(message) => return Ok(message),
+        };
+        let ids = match self.labeled_page_ids(label, space.as_deref()).await? {
             Ok(ids) => ids,
             Err(message) => return Ok(api_error(&message)),
         };
@@ -1642,20 +1679,37 @@ impl ConfluenceClient {
 
     /// The SDK read every page body just to keep its title; the search
     /// result already carries it.
-    async fn list_pages_with_label(&self, label: &str) -> Result<String, ConfluenceClientError> {
-        Ok(match self.labeled_page_ids(label).await? {
-            Ok(ids) => render(&Value::Array(
-                ids.into_iter()
-                    .map(|(id, title)| json!({"id": id, "title": title}))
-                    .collect(),
-            )),
-            Err(message) => api_error(&message),
-        })
+    async fn list_pages_with_label(
+        &self,
+        label: &str,
+        space: Option<&str>,
+    ) -> Result<String, ConfluenceClientError> {
+        let space = match self.resolve_space(space, false) {
+            Ok(space) => space,
+            Err(message) => return Ok(message),
+        };
+        Ok(
+            match self.labeled_page_ids(label, space.as_deref()).await? {
+                Ok(ids) => render(&Value::Array(
+                    ids.into_iter()
+                        .map(|(id, title)| json!({"id": id, "title": title}))
+                        .collect(),
+                )),
+                Err(message) => api_error(&message),
+            },
+        )
     }
 
-    async fn site_search(&self, query: &str) -> Result<String, ConfluenceClientError> {
+    async fn site_search(
+        &self,
+        query: &str,
+        space: Option<&str>,
+    ) -> Result<String, ConfluenceClientError> {
         let escaped = escape_cql(query);
-        let cql = self.page_cql(&format!("siteSearch~\"{escaped}\""));
+        let cql = match self.page_cql(space, &format!("siteSearch~\"{escaped}\"")) {
+            Ok(cql) => cql,
+            Err(message) => return Ok(message),
+        };
         let results = match self.cql(&cql, 0, 10).await? {
             Ok(results) => results,
             Err(message) => return Ok(api_error(&message)),
@@ -1682,10 +1736,15 @@ impl ConfluenceClient {
         &self,
         title: &str,
         page_type: Option<&str>,
+        space: Option<&str>,
     ) -> Result<String, ConfluenceClientError> {
+        let space = match self.resolve_space(space, false) {
+            Ok(space) => space,
+            Err(message) => return Ok(message),
+        };
         Ok(
             match self
-                .page_by_title(self.config.space(), title, page_type.unwrap_or("page"))
+                .page_by_title(space.as_deref(), title, page_type.unwrap_or("page"))
                 .await?
             {
                 Ok(page) => page
@@ -1869,7 +1928,8 @@ impl ConfluenceClient {
             ConfluenceOperation::DeletePage {
                 page_id,
                 page_title,
-            } => (self.delete_page(page_id, page_title).await?, true),
+                space,
+            } => (self.delete_page(page_id, page_title, space).await?, true),
             ConfluenceOperation::UpdatePageById {
                 page_id,
                 representation,
@@ -1893,6 +1953,7 @@ impl ConfluenceClient {
                 new_title,
                 new_body,
                 new_labels,
+                space,
             } => (
                 self.update_page_by_title(
                     page_title,
@@ -1900,6 +1961,7 @@ impl ConfluenceClient {
                     new_title,
                     new_body,
                     new_labels.as_deref(),
+                    space,
                 )
                 .await?,
                 true,
@@ -1928,11 +1990,11 @@ impl ConfluenceClient {
             ConfluenceOperation::GetPageTree { page_id } => {
                 (self.get_page_tree(page_id).await?, false)
             }
-            ConfluenceOperation::GetPagesWithLabel { label } => {
-                (self.get_pages_with_label(label).await?, false)
+            ConfluenceOperation::GetPagesWithLabel { label, space } => {
+                (self.get_pages_with_label(label, space).await?, false)
             }
-            ConfluenceOperation::ListPagesWithLabel { label } => {
-                (self.list_pages_with_label(label).await?, false)
+            ConfluenceOperation::ListPagesWithLabel { label, space } => {
+                (self.list_pages_with_label(label, space).await?, false)
             }
             ConfluenceOperation::ReadPageById {
                 page_id,
@@ -1943,7 +2005,11 @@ impl ConfluenceClient {
                     .await?,
                 false,
             ),
-            ConfluenceOperation::SearchPages { query, skip_images } => {
+            ConfluenceOperation::SearchPages {
+                query,
+                skip_images,
+                space,
+            } => {
                 if query.is_empty() {
                     (
                         "Search query text is empty. Query parameter is required for Confluence search."
@@ -1952,23 +2018,38 @@ impl ConfluenceClient {
                     )
                 } else {
                     let escaped = escape_cql(query);
-                    let cql = self.page_cql(&format!("title~\"{escaped}\" or text~\"{escaped}\""));
-                    (self.process_search(&cql, skip_images).await?, false)
+                    match self
+                        .page_cql(space, &format!("title~\"{escaped}\" or text~\"{escaped}\""))
+                    {
+                        Ok(cql) => (self.process_search(&cql, skip_images).await?, false),
+                        Err(message) => (message, false),
+                    }
                 }
             }
-            ConfluenceOperation::SearchByTitle { query, skip_images } => {
-                let cql = self.page_cql(&format!("title~\"{}\"", escape_cql(query)));
-                (self.process_search(&cql, skip_images).await?, false)
+            ConfluenceOperation::SearchByTitle {
+                query,
+                skip_images,
+                space,
+            } => match self.page_cql(space, &format!("title~\"{}\"", escape_cql(query))) {
+                Ok(cql) => (self.process_search(&cql, skip_images).await?, false),
+                Err(message) => (message, false),
+            },
+            ConfluenceOperation::SiteSearch { query, space } => {
+                (self.site_search(query, space).await?, false)
             }
-            ConfluenceOperation::SiteSearch { query } => (self.site_search(query).await?, false),
             ConfluenceOperation::ExecuteGenericConfluence {
                 method,
                 relative_url,
                 params,
             } => self.execute_generic(method, relative_url, params).await?,
-            ConfluenceOperation::GetPageIdByTitle { title, page_type } => {
-                (self.get_page_id_by_title(title, page_type).await?, false)
-            }
+            ConfluenceOperation::GetPageIdByTitle {
+                title,
+                page_type,
+                space,
+            } => (
+                self.get_page_id_by_title(title, page_type, space).await?,
+                false,
+            ),
             ConfluenceOperation::GetPageWithImageDescriptions {
                 page_id,
                 prompt,
@@ -2199,6 +2280,30 @@ fn provider_message(response: &ConfluenceHttpResponse) -> String {
         format!("{status}: {joined}")
     };
     sanitize(&message, MAX_PROVIDER_MESSAGE_BYTES)
+}
+
+/// `_EMPTY_SPACE_PLACEHOLDERS`: spellings of "no value" a model fills in.
+const EMPTY_SPACE_PLACEHOLDERS: [&str; 5] = ["null", "none", "nil", "undefined", "n/a"];
+
+/// `_normalize_space`: no value, whitespace, a placeholder and a quoted key
+/// are read alike (none, or the key without its quotes).
+fn normalize_space(space: &str) -> Option<String> {
+    let mut space = space.trim();
+    if space.len() >= 2 {
+        for quote in ['\'', '`', '"'] {
+            if let Some(inner) = space
+                .strip_prefix(quote)
+                .and_then(|rest| rest.strip_suffix(quote))
+            {
+                space = inner.trim();
+                break;
+            }
+        }
+    }
+    if space.is_empty() || EMPTY_SPACE_PLACEHOLDERS.contains(&space.to_lowercase().as_str()) {
+        return None;
+    }
+    Some(space.to_owned())
 }
 
 fn api_error(message: &str) -> String {

@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
 use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_toolset};
+use crate::toolkits::mcp_error::family_visible_from;
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::client::{SqlApi, SqlClient, SqlClientError};
@@ -255,11 +256,24 @@ impl Tool for SqlTool {
         Some(self.kind.schema())
     }
 
+    /// A failure stays an error with its own sentence (the statement rule
+    /// that was broken, the database's message for a statement it refused):
+    /// the runtime reduces a raised tool error to its category, which would
+    /// hide what to change. The sentence is bounded and the password and
+    /// host are redacted.
     async fn execute(
         &self,
         _context: Arc<dyn ToolContext>,
         arguments: Value,
     ) -> adk_core::Result<Value> {
+        self.run(&arguments)
+            .await
+            .map_err(|error| family_visible_from(error, &self.client.redaction()))
+    }
+}
+
+impl SqlTool {
+    async fn run(&self, arguments: &Value) -> adk_core::Result<Value> {
         let arguments = arguments.as_object().ok_or_else(invalid_arguments)?;
         match self.kind {
             SqlToolKind::ExecuteSql => {
@@ -300,6 +314,14 @@ fn reject_unknown_keys(arguments: &Map<String, Value>, allowed: &[&str]) -> Resu
 }
 
 fn map_lex_error(error: SqlLexError) -> AdkError {
+    let refused = |message: &'static str| {
+        AdkError::new(
+            ErrorComponent::Tool,
+            ErrorCategory::InvalidInput,
+            "sql.statement.refused",
+            message,
+        )
+    };
     match error {
         SqlLexError::ResourceExhausted => AdkError::new(
             ErrorComponent::Tool,
@@ -307,12 +329,22 @@ fn map_lex_error(error: SqlLexError) -> AdkError {
             "sql.statement.resource_exhausted",
             "the SQL statement exceeds the approved limit",
         ),
-        SqlLexError::Invalid
-        | SqlLexError::MultipleStatements
-        | SqlLexError::TransactionControl
-        | SqlLexError::PlaceholderMismatch
-        | SqlLexError::ReadOnlyViolation
-        | SqlLexError::DisallowedStatement => invalid_arguments(),
+        SqlLexError::Invalid => {
+            refused("the SQL statement could not be read as one complete statement")
+        }
+        SqlLexError::MultipleStatements => {
+            refused("the SQL statement holds more than one statement; send exactly one")
+        }
+        SqlLexError::TransactionControl => refused(
+            "transaction and session control statements are not allowed; send one plain statement",
+        ),
+        SqlLexError::PlaceholderMismatch => {
+            refused("the SQL statement's placeholders do not match its parameters")
+        }
+        SqlLexError::ReadOnlyViolation => {
+            refused("the SQL statement is not allowed in read-only mode")
+        }
+        SqlLexError::DisallowedStatement => refused("this kind of SQL statement is not allowed"),
     }
 }
 

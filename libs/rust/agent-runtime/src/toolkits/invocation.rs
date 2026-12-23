@@ -441,9 +441,9 @@ fn sanitize_tool_error(error: &AdkError) -> AdkError {
             error.message.clone(),
         )
         .with_retry(RetryHint {
-            should_retry: false,
-            retry_after_ms: None,
-            max_attempts: Some(1),
+            should_retry: error.retry.should_retry,
+            retry_after_ms: error.retry.retry_after_ms,
+            max_attempts: error.retry.max_attempts,
         });
     }
     let (code, message) = match error.category {

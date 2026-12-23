@@ -16,6 +16,7 @@ use crate::toolkits::families::analysis_core::csv;
 use crate::toolkits::families::analysis_core::metrics::{
     Aggregate, Metric, Request, calculate as calculate_metric,
 };
+use crate::toolkits::families::analysis_core::sprint;
 use crate::toolkits::families::analysis_core::table::Table;
 use crate::toolkits::families::analysis_core::writer;
 use crate::toolkits::families::attachment_host::AttachmentHost;
@@ -99,7 +100,7 @@ impl Kind {
             }
             Self::Statuses => "List every status of the Jira instance with its status category.",
             Self::Metrics => {
-                "Calculate a flow metric over the datasets get_jira_issues wrote: lead_time, cycle_time, life_time (days), throughput (items closed per day of the month), flow_efficiency, flow_load, or the bundles closed_items, open_items, queue and flow. Groups by project, issue type, team (and month where the metric is monthly) unless group_by says otherwise. Writes the result as a CSV and shows its first rows."
+                "Calculate a flow metric over the datasets get_jira_issues wrote: lead_time, cycle_time, life_time (days), throughput (items closed per day of the month), flow_efficiency, flow_load, or the bundles closed_items, open_items, queue and flow; or sprint, the issues and story points committed, added, removed and completed per sprint (it also needs the sprints file get_jira_sprints wrote and the sprint-changes file get_jira_issues wrote). Groups by project, issue type, team (and month where the metric is monthly) unless group_by says otherwise. Writes the result as a CSV and shows its first rows."
             }
         }
     }
@@ -377,6 +378,11 @@ impl Runner {
             writer::prepare(&built.work_items, self.max_bytes).map_err(Failure::Told)?;
         let statuses_file =
             writer::prepare(&built.statuses, self.max_bytes).map_err(Failure::Told)?;
+        let changes_file = if built.sprint_changes.is_empty() {
+            None
+        } else {
+            Some(writer::prepare(&built.sprint_changes, self.max_bytes).map_err(Failure::Told)?)
+        };
         let items = writer::store(
             store,
             &self.settings.bucket,
@@ -398,6 +404,24 @@ impl Runner {
                 items.path()
             ))
         })?;
+        let changes = match changes_file {
+            Some(file) => Some(
+                writer::store(
+                    store,
+                    &self.settings.bucket,
+                    &format!("data_sprint_changes_{label}"),
+                    file,
+                )
+                .await
+                .map_err(|sentence| {
+                    told(format!(
+                        "{sentence} The work-items file {} was written; use it, or delete it and run again.",
+                        items.path()
+                    ))
+                })?,
+            ),
+            None => None,
+        };
         let mut text = format!(
             "Data has been extracted successfully.\nWork items: {} ({} rows from {} issues: {} closed, {} open, {} also as defects, {} waiting for release)\nStatuses: {} ({} statuses)",
             items.path(),
@@ -410,6 +434,14 @@ impl Runner {
             statuses.path(),
             built.statuses.rows.len(),
         );
+        if let Some(changes) = &changes {
+            let _ = write!(
+                text,
+                "\nSprint changes: {} ({} changes of the Sprint and Story Points fields, for the sprint metric)",
+                changes.path(),
+                built.sprint_changes.rows.len()
+            );
+        }
         if built.before_window > 0 {
             let _ = write!(
                 text,
@@ -522,10 +554,14 @@ impl Runner {
 
     async fn metrics(&self, arguments: &Map<String, Value>) -> Outcome<Value> {
         let name = required_text(arguments, "metric")?;
+        if name == sprint::SPRINT {
+            return self.sprint_metric(arguments).await;
+        }
         let metric = Metric::parse(name).ok_or_else(|| {
             told(format!(
-                "metric must be one of: {}.",
-                Metric::ALL.map(Metric::name).join(", ")
+                "metric must be one of: {}, {}.",
+                Metric::ALL.map(Metric::name).join(", "),
+                sprint::SPRINT
             ))
         })?;
         let request = Request {
@@ -547,11 +583,66 @@ impl Runner {
                 metric.name()
             )));
         }
+        self.publish_metric(store, metric.name(), "groups", &table)
+            .await
+    }
+
+    /// The sprint metric: commitment per sprint over the work-items file, the
+    /// sprints file `get_jira_sprints` wrote and the sprint-changes file
+    /// `get_jira_issues` wrote.
+    async fn sprint_metric(&self, arguments: &Map<String, Value>) -> Outcome<Value> {
+        let buffer = match arguments.get("sprint_buffer_hours") {
+            None | Some(Value::Null) => sprint::DEFAULT_BUFFER_HOURS,
+            Some(value) => integer_like(value)
+                .filter(|hours| (0..=sprint::MAX_BUFFER_HOURS).contains(hours))
+                .ok_or_else(|| {
+                    told(format!(
+                        "sprint_buffer_hours must be a whole number of hours from 0 to {}.",
+                        sprint::MAX_BUFFER_HOURS
+                    ))
+                })?,
+        };
+        let store = self.store()?;
+        let sprints_file = optional_text(arguments, "sprints_file")?
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+            .ok_or_else(|| {
+                told("The sprint metric needs sprints_file, the file get_jira_sprints wrote.")
+            })?;
+        let changes_file = optional_text(arguments, "sprint_changes_file")?
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+            .ok_or_else(|| {
+                told("The sprint metric needs sprint_changes_file, the data_sprint_changes_*.csv file get_jira_issues wrote.")
+            })?;
+        let items = read_dataset(store, required_text(arguments, "work_items_file")?).await?;
+        let sprints = read_dataset(store, sprints_file).await?;
+        let changes = read_dataset(store, changes_file).await?;
+        let table = sprint::calculate(&items, &sprints, &changes, buffer)
+            .map_err(|error| told(error.sentence()))?;
+        if table.is_empty() {
+            return Ok(Value::String(format!(
+                "{}: the sprints file has no sprint with a start and an end, so there is no result.",
+                sprint::SPRINT
+            )));
+        }
+        self.publish_metric(store, sprint::SPRINT, "sprints", &table)
+            .await
+    }
+
+    /// Write a metric's table and show its first rows.
+    async fn publish_metric(
+        &self,
+        store: &AttachmentHost,
+        name: &str,
+        unit: &str,
+        table: &Table,
+    ) -> Outcome<Value> {
         let stored = writer::write_dataset(
             store,
             &self.settings.bucket,
-            &format!("jira_metrics_{}", metric.name()),
-            &table,
+            &format!("jira_metrics_{name}"),
+            table,
             self.max_bytes,
         )
         .await
@@ -561,9 +652,8 @@ impl Runner {
         let shown = csv::write(&preview, usize::MAX).unwrap_or_default();
         let more = table.rows.len().saturating_sub(PREVIEW_ROWS);
         Ok(Value::String(format!(
-            "{}: {} groups, written to {}\n{}{}",
-            metric.name(),
-            frame.len(),
+            "{name}: {} {unit}, written to {}\n{}{}",
+            table.rows.len(),
             stored.path(),
             String::from_utf8_lossy(&shown),
             if more > 0 {

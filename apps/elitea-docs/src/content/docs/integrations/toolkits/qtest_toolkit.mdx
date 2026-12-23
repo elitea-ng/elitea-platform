@@ -68,6 +68,12 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+## Using another project
+
+Every QTest tool takes an optional **project id**. Leave it empty to use the project set in the toolkit. Give a number to run that one call in another project of the same QTest. The field definitions and modules the tools read are kept per project, so a call in another project never reads those of the toolkit's project.
+
+**Update test run status** takes a **testcase version id**: a numeric version id, or a decimal version name such as `2.0`. A name is looked up among the versions of the test run's test case. If it is not there, the answer lists the versions QTest knows.
+
 ## Common issues
 
 <Note>

@@ -12,6 +12,7 @@ use elitea_connectors::transport::{Body, Method, Request, StatusCode};
 use reqwest::header::{CONTENT_TYPE, HeaderName, HeaderValue};
 use serde_json::{Map, Value, json};
 
+use super::families::gitlab_changes::ChangeOptions;
 use super::families::gitlab_org::client::{
     GitLabOrgApi, GitLabOrgClient, GitLabOrgClientError, GitLabOrgClientErrorCode,
     GitLabOrgHttpResponse, GitLabOrgOperation, GitLabOrgTransport, test_map_http_status,
@@ -867,14 +868,16 @@ fn old_new_parser_and_diff_positions_are_deterministic_and_bounded() {
         DiffErrorCode::ResourceExhausted
     );
     let dense_diff = format!("@@ -1,1 +1,1 @@\n {}", "x".repeat(512 * 1_024));
-    assert_eq!(
-        test_format_changes(
-            &json!({"title":"x","description":"y"}),
-            &json!({"changes":[{"old_path":"a","new_path":"b","diff":dense_diff}]})
-        )
-        .expect_err("dense near-bound diff is bounded"),
-        DiffErrorCode::ResourceExhausted
-    );
+    // A file over the bound no longer fails the whole answer: it is named as
+    // left out and the answer stays small.
+    let answer = test_format_changes(
+        &json!({"title":"x","description":"y"}),
+        &json!({"changes":[{"old_path":"a","new_path":"b","diff":dense_diff}]}),
+    )
+    .expect("an over-bound diff is left out, not an error");
+    assert!(answer.contains("diff --git a/a b/b\nINCOMPLETE: the diff of this file is"));
+    assert!(answer.contains("Use paths_only or max_files"));
+    assert!(answer.len() < 1_024, "{}", answer.len());
 }
 
 #[test]
@@ -1179,4 +1182,166 @@ async fn every_tool_keeps_the_sdk_contract() {
     let readonly: Arc<dyn ReadonlyContext> = context();
     let tools = toolset.tools(readonly).await.expect("gitlab_org tools");
     super::sdk_conformance::assert_sdk_conformance("gitlab_org", &tools);
+}
+
+fn org_file(path: &str, diff: &str) -> Value {
+    json!({"old_path": path, "new_path": path, "diff": diff,
+        "new_file": false, "renamed_file": false, "deleted_file": false})
+}
+
+async fn org_changes(
+    responses: impl IntoIterator<Item = GitLabOrgHttpResponse>,
+    options: ChangeOptions,
+) -> (String, Vec<String>) {
+    let (client, transport) = client_with(Some("team/allowed"), responses);
+    let answer = client
+        .execute(GitLabOrgOperation::GetPrChanges {
+            pr_number: 7,
+            repository: None,
+            options,
+        })
+        .await
+        .expect("changes");
+    let urls = transport
+        .requests()
+        .iter()
+        .map(|request| request.url.clone())
+        .collect();
+    (answer.as_str().expect("a text result").to_owned(), urls)
+}
+
+fn org_mr() -> Value {
+    json!({"title":"Big","description":"d",
+        "diff_refs":{"base_sha":"b","head_sha":"h","start_sha":"s"}})
+}
+
+fn org_ok(body: Value) -> GitLabOrgHttpResponse {
+    GitLabOrgHttpResponse::fixture(StatusCode::OK, Some(body), None)
+}
+
+#[tokio::test]
+async fn an_overflowing_merge_request_is_read_page_by_page_with_row_indexes() {
+    let first = json!({"changes":[org_file("a.rs","@@ -1 +1 @@\n-a\n+b\n")],"overflow":true});
+    let page_one = json!([
+        org_file("a.rs", "@@ -1 +1 @@\n-a\n+b\n"),
+        org_file("b.rs", "@@ -1 +1 @@\n-c\n+d\n")
+    ]);
+    let page_two = json!([org_file("c.rs", "@@ -1 +1 @@\n-e\n+f\n")]);
+    let (answer, urls) = org_changes(
+        [
+            org_ok(org_mr()),
+            org_ok(first),
+            GitLabOrgHttpResponse::fixture(StatusCode::OK, Some(page_one), Some("2")),
+            org_ok(page_two),
+        ],
+        ChangeOptions::default(),
+    )
+    .await;
+    assert!(answer.starts_with(
+        "title: Big\ndescription: d\n\nnote: files: 3 changed, 3 match; returned 3 from offset 0\n"
+    ));
+    assert!(answer.contains("page by page"));
+    for path in ["a.rs", "b.rs", "c.rs"] {
+        assert!(answer.contains(&format!("diff --git a/{path} b/{path}\n0:@@ -1 +1 @@\n")));
+    }
+    let base = "https://gitlab.example.test/api/v4/projects/team%2Fallowed/merge_requests/7";
+    assert_eq!(
+        urls,
+        [
+            base.to_owned(),
+            format!("{base}/changes"),
+            format!("{base}/diffs?per_page=100&page=1"),
+            format!("{base}/diffs?per_page=100&page=2"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_overflow_whose_pages_cannot_be_read_is_reported_incomplete() {
+    let first = json!({"changes":[org_file("a.rs","@@ -1 +1 @@\n-a\n+b\n")],"overflow":true});
+    let (answer, _) = org_changes(
+        [
+            org_ok(org_mr()),
+            org_ok(first),
+            GitLabOrgHttpResponse::fixture(StatusCode::NOT_FOUND, None, None),
+        ],
+        ChangeOptions::default(),
+    )
+    .await;
+    assert!(answer.contains("INCOMPLETE: GitLab left files out of its answer (overflow)"));
+    assert!(answer.contains("diff --git a/a.rs b/a.rs\n"));
+}
+
+#[tokio::test]
+async fn more_than_a_hundred_files_are_windowed_not_refused() {
+    let files: Vec<Value> = (0..150)
+        .map(|i| org_file(&format!("f{i}.rs"), "@@ -1 +1 @@\n-a\n+b\n"))
+        .collect();
+    let (answer, _) = org_changes(
+        [org_ok(org_mr()), org_ok(json!({"changes": files}))],
+        ChangeOptions::default(),
+    )
+    .await;
+    assert!(answer.contains("files: 150 changed, 150 match; returned 100 from offset 0"));
+    assert!(
+        answer
+            .contains("Showing files 1-100 of 150. Call again with offset=100 for the next part.")
+    );
+    assert!(answer.contains("diff --git a/f99.rs b/f99.rs"));
+    assert!(!answer.contains("f100.rs"));
+}
+
+#[tokio::test]
+async fn options_list_paths_of_a_filtered_window_and_name_missing_diffs() {
+    let mut huge = org_file("src/huge.rs", "");
+    huge["collapsed"] = json!(true);
+    let changes = json!({"changes":[org_file("src/a.rs","@@ -1 +1 @@\n-a\n+b\n"), huge, org_file("docs/c.md","@@ -1 +1 @@\n-a\n+b\n")]});
+    let (paths, _) = org_changes(
+        [org_ok(org_mr()), org_ok(changes.clone())],
+        ChangeOptions {
+            explicit: true,
+            paths_only: true,
+            name_filter: Some("src/".to_owned()),
+            offset: 1,
+            ..ChangeOptions::default()
+        },
+    )
+    .await;
+    assert!(paths.contains("files: 3 changed, 2 match; returned 1 from offset 1\n"));
+    assert!(paths.ends_with("src/huge.rs (edit)\n"));
+    let (whole, _) = org_changes(
+        [org_ok(org_mr()), org_ok(changes)],
+        ChangeOptions::default(),
+    )
+    .await;
+    assert!(whole.contains("sent no diff text for 1 of the files below because it is too large or collapsed: src/huge.rs."));
+}
+
+#[test]
+fn get_pr_changes_options_are_parsed_and_malformed_ones_refused() {
+    use super::families::gitlab_changes::parse_options;
+    let parsed = parse_options(
+        json!({"pr_number":"7","paths_only":true,"max_files":5,"offset":null,"change_types":["add"," "]})
+            .as_object()
+            .expect("object"),
+    )
+    .expect("valid");
+    assert!(parsed.explicit && parsed.paths_only);
+    assert_eq!(parsed.max_files, Some(5));
+    assert_eq!(parsed.offset, 0);
+    assert_eq!(parsed.change_types, ["add"]);
+    let none = parse_options(json!({"pr_number":"7"}).as_object().expect("object")).expect("none");
+    assert!(!none.explicit);
+    for bad in [
+        json!({"max_files":0}),
+        json!({"offset":-1}),
+        json!({"paths_only":"yes"}),
+        json!({"change_types":"add"}),
+        json!({"name_filter":3}),
+    ] {
+        assert!(
+            parse_options(bad.as_object().expect("object")).is_none(),
+            "{bad}"
+        );
+    }
 }
