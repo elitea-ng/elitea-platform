@@ -1067,6 +1067,13 @@ func (s *Store) RevokeByToken(ctx context.Context, token, clientID string) (*Rev
 // nothing. It returns how many families were revoked. The kind of an existing
 // row never changes (ErrClientKindFixed).
 func (s *Store) UpsertClient(ctx context.Context, client Client, actor int64) (int64, error) {
+	if client.AllowLocalhostRedirect {
+		// The database layer stores no such flag: saving it would validate a
+		// `localhost` URI that the stored row could never use.
+		return 0, &ClientValidationError{Reasons: map[string]string{
+			"allow_localhost_redirect": "only an entry of the client registry file can allow localhost redirects",
+		}}
+	}
 	if err := ValidateClient(client); err != nil {
 		return 0, err
 	}

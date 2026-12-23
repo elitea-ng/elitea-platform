@@ -69,8 +69,8 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) {
 		h.errorPage(w, r, http.StatusBadRequest, "The sign-in request names no return address for the app.")
 		return
 	}
-	if _, ok := domain.MatchingRedirect(client.RedirectURIs, redirectURI); !ok {
-		h.errorPage(w, r, http.StatusBadRequest, "The app's return address is not registered with this server.")
+	if _, ok := domain.MatchingRedirect(client.RedirectURIs, redirectURI, client.AllowLocalhostRedirect); !ok {
+		h.refuseRedirect(w, r, client, redirectURI)
 		return
 	}
 	if !h.describedRedirect(w, r, client, clientID, redirectURI) {
@@ -234,6 +234,25 @@ func (h *Handler) loadBound(w http.ResponseWriter, r *http.Request, handle strin
 
 // refuseMCPSignIn answers the browser of an MCP client's sign-in on a server
 // that composes no consent for its resource.
+// refuseRedirect answers a return address that no registered URI matches. A
+// `localhost` address that this client may not use gets its own code; every
+// other refusal is "not registered".
+func (h *Handler) refuseRedirect(w http.ResponseWriter, r *http.Request, client domain.Client, redirectURI string) {
+	code := faults.NativeAuthRedirectNotRegistered
+	if !client.AllowLocalhostRedirect && localhostRedirect(redirectURI) {
+		code = faults.NativeAuthRedirectHostRefused
+	}
+	slog.WarnContext(r.Context(), "native authorization refused: return address", "client_id", client.ClientID, "code", string(code))
+	h.faultPage(w, r, http.StatusBadRequest, code)
+}
+
+// localhostRedirect reports whether the address names the host `localhost`
+// over http, whatever its port or path.
+func localhostRedirect(redirectURI string) bool {
+	parsed, err := url.Parse(redirectURI)
+	return err == nil && parsed.Scheme == "http" && parsed.Hostname() == "localhost"
+}
+
 func (h *Handler) refuseMCPSignIn(w http.ResponseWriter, r *http.Request) {
 	code := faults.NativeAuthMcpSignInUnavailable
 	slog.WarnContext(r.Context(), "native authorization refused: no consent is composed for an MCP client", "code", string(code))
