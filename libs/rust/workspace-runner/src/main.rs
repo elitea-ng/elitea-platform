@@ -1,4 +1,7 @@
-//! `elitea-workspace-runner unpack|serve|pack` (see the library docs).
+//! `elitea-workspace-runner unpack|serve|pack|env` (see the library docs).
+//! `env` writes the environment a workspace command runs with, as
+//! NUL-separated `NAME=value` entries (the image's smoke test runs its builds
+//! with exactly it).
 //!
 //! Flags: `--root <dir>` (default `/workspace`), `--data-dir <dir>` (default
 //! `/tmp/elitea-runner`), `--policy <json>` (serve: `RunnerPolicy`),
@@ -14,8 +17,8 @@ use std::process::ExitCode;
 
 use elitea_agent_runtime::workspace_archive::ArchiveLimits;
 use elitea_workspace_runner::{
-    RunnerConfig, RunnerPolicy, ServeError, WorkspaceCap, open_session, pack_capped,
-    parse_env_line, serve_lazy, unpack,
+    RunnerConfig, RunnerPolicy, ServeError, WorkspaceCap, command_environment, open_session,
+    pack_capped, parse_env_line, serve_lazy, unpack,
 };
 
 struct Args {
@@ -73,7 +76,7 @@ fn fail(code: &str) -> ExitCode {
 async fn main() -> ExitCode {
     let Some(args) = parse() else {
         eprintln!(
-            "usage: elitea-workspace-runner unpack|serve|pack [--root <dir>] [--data-dir <dir>] [--policy <json>] [--max-files <n>] [--max-file-bytes <n>] [--max-total-bytes <n>]"
+            "usage: elitea-workspace-runner unpack|serve|pack|env [--root <dir>] [--data-dir <dir>] [--policy <json>] [--max-files <n>] [--max-file-bytes <n>] [--max-total-bytes <n>]"
         );
         return ExitCode::from(2);
     };
@@ -95,6 +98,28 @@ async fn main() -> ExitCode {
             Ok(_) => ExitCode::SUCCESS,
             Err(code) => fail(&code),
         },
+        "env" => {
+            use std::io::Write as _;
+            let config = RunnerConfig {
+                root: args.root,
+                data_dir: args.data_dir,
+                policy: args.policy,
+                env: Vec::new(),
+            };
+            match command_environment(&config) {
+                Ok(vars) => {
+                    let mut out = std::io::stdout().lock();
+                    let written = vars.iter().try_for_each(|(name, value)| {
+                        out.write_all(format!("{name}={value}\0").as_bytes())
+                    });
+                    match written.and_then(|()| out.flush()) {
+                        Ok(()) => ExitCode::SUCCESS,
+                        Err(_) => fail("runner.stream_failed"),
+                    }
+                }
+                Err(code) => fail(&code),
+            }
+        }
         "serve" => {
             use tokio::io::AsyncBufReadExt as _;
             let mut input = tokio::io::BufReader::new(tokio::io::stdin());

@@ -260,6 +260,28 @@ target "elitea-workspace-runner" {
   platforms  = ["linux/amd64", "linux/arm64"]
 }
 
+# The workspace runner WITH build tools (#3879): the elitea-workspace-runner
+# image plus Go, Rust, Node and pnpm at the repository's own pins, so an
+# agent can build and test this repository in the sandbox. Opt-in: the chart
+# default stays elitea-workspace-runner (sandboxKubernetes.workspaceRuns.
+# profile.image). Same Debian 13 userland and the same scan finding set as
+# the plain runner; see .github/workflows/publish.yml for the scan entry.
+#
+# Not in `group "default"`: it compiles from source.
+target "elitea-workspace-runner-factory" {
+  context    = "."
+  dockerfile = "libs/rust/workspace-runner/Containerfile.factory"
+  tags       = ["${REGISTRY}/elitea-workspace-runner-factory:${TAG}"]
+  cache-from = [
+    "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-workspace-runner-factory:release-linux-amd64",
+    "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-workspace-runner-factory:linux-amd64",
+  ]
+  args = {
+    DEBIAN_SECURITY_STAMP = DEBIAN_SECURITY_STAMP
+  }
+  platforms  = ["linux/amd64", "linux/arm64"]
+}
+
 # The cloud browser's session image (ADR-0049 decisions 2 and 4): one pod per
 # browser session runs `elitea-browser-session`, which drives a pinned,
 # checksum-verified chrome-headless-shell over CDP on a pipe. Debian 13

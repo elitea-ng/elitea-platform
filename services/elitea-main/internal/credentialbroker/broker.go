@@ -359,7 +359,7 @@ func (b *Broker) Redeem(ctx context.Context, req RedeemRequest) (result Result, 
 		RedemptionID: envelope.RedemptionID, InvocationID: req.Invocation.InvocationID,
 		DecisionID: decision.DecisionID, Kind: envelope.Kind, NotAfter: envelope.NotAfter,
 	}
-	if err := b.cfg.Store.RecordRedemption(ctx, req.Run, redemption, b.redemptionEvent(req, facts, redemption)); err != nil {
+	if err := b.cfg.Store.RecordRedemption(ctx, req.Run, redemption, b.redemptionEvent(req, facts, redemption, decision.EvaluatedRefs["grant"])); err != nil {
 		envelope.Destroy()
 		if errors.Is(err, ErrAuditFailed) {
 			return deny(CodeDenied, "audit_failed", decision.DecisionID), nil
@@ -482,11 +482,16 @@ func (b *Broker) decisionEvent(req RedeemRequest, facts requestFacts, decision a
 	}
 	event.Arrangement = securityaudit.Arrangement(decision.Arrangement)
 	event.AuthorizationEpoch = decision.EvaluatedEpochs["agent_binding"]
+	// The use grant the decision judged (ADR-0039): without it the row names
+	// the agent identity and the credential reference but not the grant that
+	// allowed or refused the use. Empty when no grant matched.
+	event.GrantRef = decision.EvaluatedRefs["grant"]
 	return event
 }
 
-func (b *Broker) redemptionEvent(req RedeemRequest, facts requestFacts, redemption Redemption) securityaudit.SecurityEvent {
+func (b *Broker) redemptionEvent(req RedeemRequest, facts requestFacts, redemption Redemption, grantRef string) securityaudit.SecurityEvent {
 	event := b.baseEvent(securityaudit.TypeCredentialRedeem, "credential.redeem", req, facts)
+	event.GrantRef = grantRef
 	event.DecisionID = redemption.DecisionID
 	event.Effect = securityaudit.EffectAllow
 	event.Reasons = []string{"kind." + string(redemption.Kind)}
