@@ -59,6 +59,10 @@ reason on every write of it.
 | `POST /api/v2/admin/auth_users/{mode}` | `delete` | dangerous |
 | `POST /api/v2/admin/auth_users/{mode}` | `set_admin_role` | critical |
 | `DELETE /api/v2/admin/branding/administration` | whole route | dangerous |
+| `POST /api/v2/admin/credential_governance/changes/{id}:cancel` | whole route | dangerous |
+| `POST /api/v2/admin/credential_governance/changes/{id}:confirm` | whole route | critical |
+| `POST /api/v2/admin/credential_governance/changes/{id}:decline` | whole route | dangerous |
+| `POST /api/v2/admin/credential_governance/changes` | whole route | dangerous |
 | `POST /api/v2/admin/credential_inventory/revoke` | whole route | dangerous |
 | `POST /api/v2/admin/execution_suspensions` | `platform` | dangerous |
 | `POST /api/v2/admin/gateway/governance` | `guardrail` | critical |
