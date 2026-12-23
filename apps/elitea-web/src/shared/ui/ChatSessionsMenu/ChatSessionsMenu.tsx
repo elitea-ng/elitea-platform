@@ -21,13 +21,15 @@
  * focused row asks to delete it (`aria-keyshortcuts`). For the pointer the
  * trash icon stays in the row, as a hidden-from-assistive-technology click
  * target of that same action, so the look is unchanged. The keyboard path and
- * the pointer path end in the same confirmation.
+ * the pointer path end in the same confirmation. Known limit: a screen reader
+ * on a touch device with no keyboard has no delete route. The row's
+ * description names the action, but only the key runs it.
  *
  * DELETE IS CONFIRMED with `DeleteEntityModal`, the app's standing
  * delete-confirmation surface — a transcript is exactly the kind of thing
  * "click and it's gone" should not apply to.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import HistoryIcon from '@mui/icons-material/History';
@@ -102,6 +104,7 @@ export function ChatSessionsMenu<T extends ChatSessionSummary>({
 }: ChatSessionsMenuProps<T>): React.JSX.Element | null {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [pendingDelete, setPendingDelete] = useState<T | null>(null);
+  const removeHintId = useId();
 
   const openMenu = useCallback((event: { currentTarget: HTMLElement }) => {
     setAnchor(event.currentTarget);
@@ -139,6 +142,11 @@ export function ChatSessionsMenu<T extends ChatSessionSummary>({
         </span>
       </Tooltip>
 
+      {/* One hidden hint every row points at, so a screen reader announces the delete action with the row. Outside the menu list so it is not a list child. */}
+      <span id={removeHintId} hidden>
+        {labels.remove}
+      </span>
+
       {/* disabledItemsFocusable: arrow keys must stop on a row that cannot continue, so it can be deleted. */}
       <Menu open={anchor !== null} anchorEl={anchor} onClose={closeMenu} slotProps={{ list: { disabledItemsFocusable: true } }}>
         {conversations.map((conversation) => (
@@ -147,6 +155,7 @@ export function ChatSessionsMenu<T extends ChatSessionSummary>({
             selected={conversation.id === currentConversationId}
             aria-disabled={conversation.resumable ? undefined : true}
             aria-keyshortcuts="Delete"
+            aria-describedby={removeHintId}
             onClick={() => {
               if (!conversation.resumable) return;
               closeMenu();

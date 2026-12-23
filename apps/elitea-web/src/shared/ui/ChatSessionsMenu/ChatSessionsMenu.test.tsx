@@ -42,6 +42,14 @@ describe('ChatSessionsMenu delete (issue 4603)', () => {
     }
   });
 
+  it('describes every row with the delete action, so a screen reader announces it', async () => {
+    const { user } = renderMenu();
+    for (const row of await openMenu(user)) {
+      expect(row).toHaveAccessibleDescription('Delete the chat');
+      expect(row).toHaveAttribute('aria-keyshortcuts', 'Delete');
+    }
+  });
+
   it('deletes a chat by keyboard, with the same confirmation, and does not open it', async () => {
     const { user, onResume, onDelete } = renderMenu();
     await openMenu(user);
