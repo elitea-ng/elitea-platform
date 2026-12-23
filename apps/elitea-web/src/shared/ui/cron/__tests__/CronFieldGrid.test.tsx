@@ -53,7 +53,7 @@ describe('CronFieldGrid', () => {
     if (!grid) throw new Error('the grid is not rendered');
     // jsdom may report the rem inside a track list as px: the pattern takes either form.
     expect(getComputedStyle(grid).gridTemplateColumns).toMatch(
-      /^repeat\(auto-fit, minmax\(min\(100%, (16\.5rem|264px)\), 1fr\)\)$/,
+      /^repeat\(auto-fit, minmax\(min\(100%, (16rem|256px)\), 1fr\)\)$/,
     );
   });
 });

@@ -38,9 +38,10 @@ export function CronFieldGrid(props: CronFieldGridProps): JSX.Element {
     <Box
       sx={{
         display: 'grid',
-        // Columns by the width of the container (a 600px dialog, a page panel), not of the window. 16.5rem holds the
-        // four kind buttons in every language (Russian is the widest) and still gives the dialog two columns.
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 16.5rem), 1fr))',
+        // Columns by the width of the container (a 600px dialog, a page panel), not of the window. 16rem gives the
+        // dialog two columns, also beside a 17px scrollbar, and a column there holds the four kind buttons in every
+        // language (Russian is the widest, 258px with `Every N` on two lines).
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 16rem), 1fr))',
         gap: 2,
       }}
     >

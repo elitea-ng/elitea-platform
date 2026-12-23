@@ -20,10 +20,11 @@ describe('IndexScheduleModal', () => {
 
   it('lets the content be narrower than 25rem when the dialog is', () => {
     renderWithTheme(<IndexScheduleModal open onClose={vi.fn()} onSubmit={vi.fn()} cron="0 0 * * 6" />);
+    // The nearest element around the radios that sets a minimum width is the content, not the dialog's own paper.
     const minWidths: string[] = [];
     let element: HTMLElement | null = screen.getByRole('radiogroup', { name: 'Schedule type' });
     for (; element; element = element.parentElement) minWidths.push(getComputedStyle(element).minWidth);
-    expect(minWidths).toContainEqual(expect.stringMatching(/^min\(100%, (25rem|400px)\)$/));
+    expect(minWidths.find((width) => /[1-9]/.test(width))).toMatch(/^min\(100%, (25rem|400px)\)$/);
   });
 
   it('seeds the field from the cron prop when opened and previews it', () => {
