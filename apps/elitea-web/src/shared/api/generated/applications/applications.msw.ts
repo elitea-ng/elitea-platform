@@ -17225,11 +17225,8 @@ export const getPutMonitoredAgentResponseMock = (): MonitoringAgent =>
     },
   ]);
 
-export const getRunMonitoredAgentNowResponseMock = (): MonitoringRunStarted =>
-  faker.helpers.arrayElement([
-    { run_id: 12, status: "finished", outcome: "passed", judged_turns: 8 },
-    { run_id: 12, status: "finished", outcome: "passed", judged_turns: 8 },
-  ]);
+export const getRunMonitoredAgentNowResponseMock =
+  (): MonitoringRunStarted => ({ status: "accepted" });
 
 export const getGetMonitoringRunResponseMock = (): MonitoringRunFigures => ({
   id: 9,
@@ -21611,7 +21608,7 @@ export const getRunMonitoredAgentNowMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getRunMonitoredAgentNowResponseMock(),
-        { status: 200 },
+        { status: 202 },
       );
     },
     options,

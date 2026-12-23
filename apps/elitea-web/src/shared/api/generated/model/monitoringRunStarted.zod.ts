@@ -44,22 +44,7 @@ import * as zod from "zod";
 
 export const MonitoringRunStarted = zod
   .object({
-    run_id: zod.int().describe("0 when no run was made."),
-    status: zod
-      .string()
-      .describe(
-        "finished, errored, cancelled, running (a Live run was started) or not_evaluated.",
-      ),
-    outcome: zod.enum(["passed", "warning", "failed"]).optional(),
-    not_evaluated: zod
-      .string()
-      .optional()
-      .describe(
-        "A code of the closed list (consent_missing, platform_disabled, history_too_thin, daily_cap, no_live_source, actor_lost_access).",
-      ),
-    fallback: zod.enum(["live"]).optional(),
-    fallback_reason: zod.string().optional(),
-    judged_turns: zod.int(),
+    status: zod.enum(["accepted"]),
   })
   .describe("NOTE(W2): internal/api/v2/agentmonitoring/runs.go, RunStarted.\n");
 

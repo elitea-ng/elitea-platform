@@ -42447,11 +42447,6 @@ export function useDeleteMonitoredAgent<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export type runMonitoredAgentNowResponse200 = {
-  data: MonitoringRunStarted;
-  status: 200;
-};
-
 export type runMonitoredAgentNowResponse202 = {
   data: MonitoringRunStarted;
   status: 202;
@@ -42482,22 +42477,27 @@ export type runMonitoredAgentNowResponse409 = {
   status: 409;
 };
 
+export type runMonitoredAgentNowResponse429 = {
+  data: MonitoringRefusal;
+  status: 429;
+};
+
 export type runMonitoredAgentNowResponse503 = {
   data: void;
   status: 503;
 };
 
-export type runMonitoredAgentNowResponseSuccess = (
-  runMonitoredAgentNowResponse200 | runMonitoredAgentNowResponse202
-) & {
-  headers: Headers;
-};
+export type runMonitoredAgentNowResponseSuccess =
+  runMonitoredAgentNowResponse202 & {
+    headers: Headers;
+  };
 export type runMonitoredAgentNowResponseError = (
   | runMonitoredAgentNowResponse400
   | runMonitoredAgentNowResponse401
   | runMonitoredAgentNowResponse403
   | runMonitoredAgentNowResponse404
   | runMonitoredAgentNowResponse409
+  | runMonitoredAgentNowResponse429
   | runMonitoredAgentNowResponse503
 ) & {
   headers: Headers;
@@ -42514,7 +42514,7 @@ export const getRunMonitoredAgentNowUrl = (
 };
 
 /**
- * Starts one monitoring run of a watched agent for the person who calls, who is the run's actor and is charged for the judge calls. It goes through the same scheduler as the routine: a History or Hybrid agent reads no chat unless the platform setting is on and the project's consent was granted after it, a Hybrid agent that cannot read history falls to the Live run, and the caps apply. An agent that has a run in progress answers 409 `monitoring.run_in_progress`. A start that judged nothing answers 202 with `not_evaluated` set to a code of the closed list. Requires `models.applications.evaluation.monitoring.manage` (project admin only).
+ * Accepts one monitoring run of a watched agent for the person who calls, who is the run's actor and is charged for the judge calls. The answer is 202 at once and the run goes on in the background; the list shows it (status, last run, reason). It goes through the same scheduler as the routine: a History or Hybrid agent reads no chat unless the platform setting is on and the project's consent was granted after it, a Hybrid agent that cannot read history falls to the Live run, and the caps apply. An agent that has a run in progress answers 409 `monitoring.run_in_progress`; a Run now within five minutes of any run of the agent, whatever its mode or trigger, answers 429 `monitoring.run_too_soon`, the interval the database keeps for every server. Requires `models.applications.evaluation.monitoring.manage` (project admin only).
  * @summary Run the monitoring of a watched agent now
  */
 export const runMonitoredAgentNow = async (

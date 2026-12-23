@@ -12061,7 +12061,7 @@ components:
         code:
           type: string
           enum: [monitoring.cap_reached, monitoring.agent_not_found, monitoring.disabled_by_platform, monitoring.session_required,
-            monitoring.run_in_progress, monitoring.consent_missing, monitoring.platform_disabled]
+            monitoring.run_in_progress, monitoring.run_too_soon, monitoring.consent_missing, monitoring.platform_disabled]
         message: { type: string }
       description: >
         NOTE(W2): internal/api/v2/agentmonitoring/handler.go, writeCode.
@@ -12072,24 +12072,13 @@ components:
 
     MonitoringRunStarted:
       type: object
-      required: [run_id, status, judged_turns]
+      required: [status]
       properties:
-        run_id: { type: integer, format: int64, description: '0 when no run was made.' }
-        status: { type: string, description: 'finished, errored, cancelled, running (a Live run was started) or not_evaluated.' }
-        outcome: { type: string, enum: [passed, warning, failed] }
-        not_evaluated:
-          type: string
-          description: A code of the closed list (consent_missing, platform_disabled, history_too_thin, daily_cap, no_live_source, actor_lost_access).
-        fallback: { type: string, enum: [live] }
-        fallback_reason: { type: string }
-        judged_turns: { type: integer }
+        status: { type: string, enum: [accepted] }
       description: >
         NOTE(W2): internal/api/v2/agentmonitoring/runs.go, RunStarted.
       example:
-        run_id: 12
-        status: finished
-        outcome: passed
-        judged_turns: 8
+        status: accepted
 
     MonitoringTurnFigure:
       type: object
@@ -59507,25 +59496,23 @@ paths:
       operationId: runMonitoredAgentNow
       summary: Run the monitoring of a watched agent now
       description: >
-        Starts one monitoring run of a watched agent for the person who calls,
-        who is the run's actor and is charged for the judge calls. It goes
-        through the same scheduler as the routine: a History or Hybrid agent
-        reads no chat unless the platform setting is on and the project's
-        consent was granted after it, a Hybrid agent that cannot read history
-        falls to the Live run, and the caps apply. An agent that has a run in
-        progress answers 409 `monitoring.run_in_progress`. A start that judged
-        nothing answers 202 with `not_evaluated` set to a code of the closed
-        list. Requires `models.applications.evaluation.monitoring.manage`
+        Accepts one monitoring run of a watched agent for the person who calls,
+        who is the run's actor and is charged for the judge calls. The answer is
+        202 at once and the run goes on in the background; the list shows it
+        (status, last run, reason). It goes through the same scheduler as the
+        routine: a History or Hybrid agent reads no chat unless the platform
+        setting is on and the project's consent was granted after it, a Hybrid
+        agent that cannot read history falls to the Live run, and the caps
+        apply. An agent that has a run in progress answers 409
+        `monitoring.run_in_progress`; a Run now within five minutes of any run
+        of the agent, whatever its mode or trigger, answers 429
+        `monitoring.run_too_soon`, the interval the database keeps for every
+        server. Requires `models.applications.evaluation.monitoring.manage`
         (project admin only).
       tags: [applications]
       responses:
-        '200':
-          description: The day's cap was spent, so nothing was judged
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MonitoringRunStarted' }
         '202':
-          description: The run was made, or a Live run was started
+          description: The run was accepted
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MonitoringRunStarted' }
@@ -59543,6 +59530,11 @@ paths:
               schema: { $ref: '#/components/schemas/MonitoringRefusal' }
         '409':
           description: (code monitoring.run_in_progress) The agent already has a run in progress
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '429':
+          description: (code monitoring.run_too_soon) The agent was run less than five minutes ago
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MonitoringRefusal' }

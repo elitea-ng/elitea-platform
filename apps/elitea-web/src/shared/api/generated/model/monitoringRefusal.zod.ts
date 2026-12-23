@@ -53,6 +53,7 @@ export const MonitoringRefusal = zod
       "monitoring.disabled_by_platform",
       "monitoring.session_required",
       "monitoring.run_in_progress",
+      "monitoring.run_too_soon",
       "monitoring.consent_missing",
       "monitoring.platform_disabled",
     ]),
