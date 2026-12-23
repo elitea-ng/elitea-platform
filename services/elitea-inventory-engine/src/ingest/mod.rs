@@ -753,7 +753,7 @@ pub async fn run_in(
     // Every store access of a run goes through the `GraphStore` trait.
     // The lease is also the deletion fence: a toolkit deleted meanwhile is
     // refused here (`code: toolkit_deleted`), before anything is written.
-    let Some(_lease) = graphs.lease(key).await.map_err(|e| store_error(&e))? else {
+    let Some(lease) = graphs.lease(key).await.map_err(|e| store_error(&e))? else {
         return Err(EngineError::new(
             ErrorType::Runtime,
             "another ingestion of this Inventory toolkit is running; wait for it to finish",
@@ -792,6 +792,12 @@ pub async fn run_in(
         if let Err(store) = graphs.fail(key, &status.toolkit_id, &error.message).await {
             tracing::warn!(%store, "the failed ingestion's status was not recorded");
         }
+    }
+    // Released before the run is reported as ended: a dropped lease is free
+    // only once the server notices the closed connection, and a run started
+    // right after this one would be refused as busy.
+    if let Err(store) = lease.release().await {
+        tracing::warn!(%store, "the ingestion lease was not unlocked; its connection is closed");
     }
     outcome
 }

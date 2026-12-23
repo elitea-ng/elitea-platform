@@ -142,3 +142,16 @@ describe('sendQuestion that still has an answerer', () => {
     expect(t.setStreamingInfo).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('sendQuestion refused for its skills (#4090)', () => {
+  it('tells the caller to give the message back, and keeps the question and the reason on screen', async () => {
+    const refused = (editMessage?: true): StreamStartOutcome => ({ started: false, reason: 'rejected', message: 'names 6 skills', ...(editMessage ? { editMessage } : {}) });
+    const t = setup({ startStreamedExecution: () => Promise.resolve(refused(true)) });
+    expect(await t.handlers.sendQuestion({ question: '~a hello' })).toMatchObject({ success: false, editMessage: true });
+    expect(t.history().map((message) => message.content)[0]).toBe('~a hello');
+    expect(t.history()[1]?.exception).toBe('names 6 skills');
+
+    const other = setup({ startStreamedExecution: () => Promise.resolve(refused()) });
+    expect(await other.handlers.sendQuestion({ question: 'hello' })).not.toHaveProperty('editMessage');
+  });
+});
