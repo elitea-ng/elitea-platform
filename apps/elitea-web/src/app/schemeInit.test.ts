@@ -71,7 +71,7 @@ describe('first-paint colour-scheme script', () => {
     // The admin entry loads channel C too (it rendered the default brand without it).
     expect(ADMIN_HTML).toContain('<script src="/api/v2/branding/bootstrap.js" vite-ignore></script>');
     // The admin CSP admits ONE inline script (the config marker the Go handler fills).
-    expect(ADMIN_HTML.match(/<script>/g)).toBeNull();
+    expect(new DOMParser().parseFromString(ADMIN_HTML, 'text/html').querySelector('script:not([src])')).toBeNull();
   });
 
   it('speaks the same three literals as the runtime theme', () => {
