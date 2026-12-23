@@ -1,0 +1,113 @@
+---
+title: "GUID switch runbook"
+description: "How an operator converts a database from numeric ids to GUIDs with elitea-migrate switch: check, rehearsal on a copy, the run, continue after a stop, check the finished database, and the file of old numbers."
+---
+
+This runbook is for the operator who moves an existing database from numeric ids to GUIDs. A fresh install needs none of it. The switch gives every project, chat, agent, agent version, toolkit, skill, skill version, agent team and Marketplace listing version a GUID, and moves every column that held a number onto it.
+
+The command is `elitea-migrate switch`. Run it from the migration image, with `DATABASE_URL` set to the database. It makes no change unless you pass `-confirm-switch`.
+
+## Before you start
+
+- The switch needs **downtime**. Stop every Elitea server (elitea-main, the scheduler, the workers and the gateway) before the run, and start them again only on the release that knows the GUIDs.
+- Take a **snapshot or backup** of the database. The run is restartable, but a snapshot is the undo.
+- The command refuses to start while a command waits in a command stream. It reads the streams through `ELITEA_RUNTIME_NATS_URL`. If no stream is in use, pass `-streams-empty`.
+- The Marketplace keeps the twin of an agent or skill listing in the **public project**. The command takes the number from `-public-project`, or from `ELITEA_AI_PROJECT_ID` (or its older names), or from the data. If two projects fit equally well, the run stops and asks you to name it with `-public-project`.
+
+## Step 1: check
+
+```bash
+DATABASE_URL=... elitea-migrate switch -check
+```
+
+The check reads the database and changes nothing. It prints what would stop the switch, for example an object that two projects share, a constraint it cannot recreate, or a column that no rule covers. It ends with exit code `0` when nothing stops it, and `3` when something does. Fix what it names, and run it again.
+
+The check also lists the columns that other steps of the switch convert (secrets, digests, counters of the audit trail). That list is not a failure.
+
+## Step 2: rehearse on a copy
+
+Restore the snapshot to a second database and run the switch there first. It takes the same time as the real run, and it shows what the real run will do.
+
+```bash
+DATABASE_URL=<the copy> elitea-migrate switch -confirm-switch \
+  -mapping-file /var/lib/elitea/guid-mapping.csv \
+  -compare-url <a database freshly migrated by this release> \
+  -streams-empty
+```
+
+`-compare-url` points to an empty database that the same release has migrated. After the run, the command compares the converted database with it, and prints every difference. Exit code `4` means the two differ. A converted database must equal a fresh install, with two allowed differences: the column `version_number` of the Marketplace listing versions, and the type of one parameter of a chat function. The command knows both.
+
+Try the application on the copy before you go on.
+
+## Step 3: run
+
+```bash
+DATABASE_URL=... elitea-migrate switch -confirm-switch \
+  -mapping-file /var/lib/elitea/guid-mapping.csv
+```
+
+`-mapping-file` is required. Without it the command refuses to start, so no run can end without a file of the old numbers.
+
+The command works in steps: it maps every old number to a GUID, drops what must go, converts the columns, restores them, verifies, renames the project schemas, replaces the functions that expected digits, and writes the mapping file. Each step is made of small units, and each unit is one transaction. `-parallel` sets how many run at once (8 by default).
+
+### The Marketplace
+
+The version of a team listing gets a GUID of its own. The old counter stays in the new column `version_number`, so people keep seeing the same version number. The version of an agent or skill listing keeps the GUID of its twin in the public project. A listing whose source was deleted stays, and so do its installs.
+
+### When the command says the switch is not finished
+
+At the end the command prints one of two things:
+
+- `The switch is finished.` The helper tables are dropped. Only the record of the run stays, in the schema `elitea_switch`.
+- `THE SWITCH IS NOT FINISHED.` The helper tables were **kept**, because some columns are still numbers. The tables hold the only map from the old numbers to the GUIDs, so they stay until a step has converted every one of those columns. The command lists the columns and the reason, and ends with exit code `5`. Do not start the servers. Use the release's own steps for those columns, and run the command again.
+
+## Continue after a stop
+
+A run can stop: the connection drops, the pod is killed, or one unit fails. Every finished unit is recorded in `elitea_switch.progress`. Run the same command again. The units that are done are skipped, and the run goes on with the first one that is not. Do not start the servers in between.
+
+If a unit fails, the message names the unit and the cause. Fix the cause, then run again. A second command at the same time waits for `-lock-wait` (15 seconds) and then stops, so two runs never work on one database.
+
+## Check the finished database
+
+```bash
+DATABASE_URL=... elitea-migrate switch -check
+```
+
+On a database where the switch has finished, the check reads the catalog and the data, and does not only report that it is done. It looks at the type of every converted column in the shared tables and in every project schema, at project schemas still named by a number, at functions that still expect digits, and at numbers that are left in converted text and JSON columns. Each finding is a problem, and the exit code is `3`.
+
+## The mapping file
+
+The file written by `-mapping-file` is a CSV of the old numbers and the GUIDs of all objects: the kind of the object, the number of its project (for a listing version, the number of its listing), its old number and its GUID. A `.sha256` file stands beside it.
+
+- It is written **before** the helper tables go. After the run the numbers exist nowhere else.
+- Keep it as long as an outside system may still hold an old number: a bookmark, a log, a ticket, a webhook. Treat it like a backup: it lists every object of every project.
+- Check the file with its `.sha256` before you rely on it.
+
+`-no-mapping-file` finishes without it. Use it for a rehearsal only.
+
+## Flags
+
+| Flag | Meaning |
+| --- | --- |
+| `-check` | Read the database and print what would stop the switch. Changes nothing. |
+| `-confirm-switch` | Convert the database. |
+| `-mapping-file` | Where the old numbers and the GUIDs go. Required with `-confirm-switch`. |
+| `-no-mapping-file` | Finish without the file. Rehearsal only. |
+| `-public-project` | The number of the public project (the twins of the Marketplace listings). |
+| `-compare-url` | A freshly migrated database to compare the result with. |
+| `-parallel` | Units that run at once. |
+| `-streams-empty` | Say that no command stream is in use. |
+| `-allow-deferred` | Go on although other steps convert some columns (rehearsal of the core only). |
+| `-rules`, `-replacements` | JSON files that settle a column or a definition the list leaves open. |
+| `-lock-wait` | How long to wait while another switch command runs. |
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Done, or nothing stops the switch. |
+| `1` | The run failed. Run it again after you fix the cause. |
+| `2` | The command was used wrongly (a flag is missing or not valid). |
+| `3` | The check found something that stops the switch. |
+| `4` | The converted database differs from a fresh install. |
+| `5` | The run ended, and the helper tables were kept. |
