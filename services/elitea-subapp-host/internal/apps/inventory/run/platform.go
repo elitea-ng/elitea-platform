@@ -218,8 +218,8 @@ func (r *Runner) DeleteProject(ctx context.Context, projectID objectids.ProjectI
 	deletion := &spi.ProjectDeletion{
 		ProjectID:     projectID,
 		Graphs:        graphRemoved(document),
-		GraphToolkits: spi.JSONIDs(document["toolkits"]),
-		BusyToolkits:  spi.JSONIDs(document["busy_toolkits"]),
+		GraphToolkits: spi.JSONToolkitIDs(document["toolkits"]),
+		BusyToolkits:  spi.JSONToolkitIDs(document["busy_toolkits"]),
 	}
 	perToolkit, _ := document["by_toolkit"].([]any)
 	for _, entry := range perToolkit {

@@ -92,7 +92,7 @@ type ProjectDeletion struct {
 	// GraphToolkits are the toolkits whose Inventory graph was deleted, and
 	// Graphs what that removed in all. Empty for an application with no
 	// graphs. ToolkitGraphs is the same per toolkit, in deletion order.
-	GraphToolkits []int64
+	GraphToolkits []objectids.ToolkitID
 	Graphs        GraphDeletion
 	ToolkitGraphs []ToolkitGraphDeletion
 	// Incomplete is true when something of the project was left alone: an
@@ -104,7 +104,7 @@ type ProjectDeletion struct {
 	Incomplete bool
 	// BusyToolkits are the Inventory toolkits whose graph was not deleted
 	// because an ingest (or another write) holds it.
-	BusyToolkits []int64
+	BusyToolkits []objectids.ToolkitID
 }
 
 // ToolkitGraphDeletion is what one toolkit's graph held, within a project
@@ -384,9 +384,9 @@ func (p *platformService) DeleteProject(ctx context.Context, request *subappv1.D
 		LiveBuilds:         result.LiveBuilds,
 		StaleBuildsRemoved: result.StaleBuildsRemoved,
 		Errors:             result.Errors,
-		GraphToolkitIds:    result.GraphToolkits,
+		GraphToolkitIds:    toolkitInt64s(result.GraphToolkits),
 		Incomplete:         result.Incomplete,
-		BusyToolkitIds:     result.BusyToolkits,
+		BusyToolkitIds:     toolkitInt64s(result.BusyToolkits),
 	}
 	if len(result.GraphToolkits) > 0 {
 		response.Graphs = graphDeletionOf(result.Graphs)
@@ -456,4 +456,16 @@ func platformStatus(err error) error {
 		return status.Error(codes.InvalidArgument, err.Error())
 	}
 	return status.Error(codes.Internal, err.Error())
+}
+
+// toolkitInt64s converts toolkit ids to the numbers the proto fields carry.
+func toolkitInt64s(ids []objectids.ToolkitID) []int64 {
+	if ids == nil {
+		return nil
+	}
+	out := make([]int64, len(ids))
+	for i, id := range ids {
+		out[i] = id.Int64()
+	}
+	return out
 }
