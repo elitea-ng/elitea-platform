@@ -1,5 +1,6 @@
 import type { PipelineTriggerScope } from '../lib/flow-editor/flowEditorContext';
 import type { ChatPipelineVersionDetails } from '../lib/hooks/pipelineChat.types';
+import { wireId } from '@elitea/client-core/ids';
 
 /**
  * Pure helpers lifted out of `ConfigurationTab.tsx` — that file sits one line
@@ -23,7 +24,7 @@ export function extractExistingToolkitIds(tools: readonly unknown[] | undefined)
 export function triggerScope(projectId: string | undefined, versionDetails: ChatPipelineVersionDetails | undefined): PipelineTriggerScope {
   return {
     projectId,
-    versionId: versionDetails?.id === undefined ? undefined : Number(versionDetails.id),
+    versionId: versionDetails?.id === undefined ? undefined : wireId(versionDetails.id),
     versionInstructions: versionDetails?.instructions,
   };
 }

@@ -1,4 +1,5 @@
 import type { VersionSummary } from './types';
+import { wireId, wireIdOrNone } from '@elitea/client-core/ids';
 
 /**
  * apps/elitea-ui/src/[fsd]/entities/version/lib/constants/version.constants.js:1
@@ -45,13 +46,13 @@ export function defaultRunVersionId(
   defaultVersionId: unknown,
 ): number | undefined {
   const usable = versions.flatMap((version) => {
-    const id = Number(version.id);
-    return Number.isSafeInteger(id) && id > 0 ? [{ id: String(id), name: typeof version.name === 'string' ? version.name : '' }] : [];
+    const id = wireIdOrNone(version.id);
+    return id !== undefined ? [{ id: String(id), name: typeof version.name === 'string' ? version.name : '' }] : [];
   });
-  const wanted = Number(defaultVersionId);
+  const wanted = wireIdOrNone(defaultVersionId);
   const picked =
-    selectDefaultVersion(usable, Number.isSafeInteger(wanted) && wanted > 0 ? String(wanted) : undefined) ?? usable[0];
-  return picked === undefined ? undefined : Number(picked.id);
+    selectDefaultVersion(usable, wanted === undefined ? undefined : String(wanted)) ?? usable[0];
+  return picked === undefined ? undefined : wireId(picked.id);
 }
 
 /**

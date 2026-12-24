@@ -3,6 +3,7 @@ import type { Participant } from '@/entities/participant';
 import type { ApplicationChatSwitchVersionInput } from '../../model/useApplicationChatSwitchVersion';
 
 import type { ChatApplicationVersionDetails, ChatConversation, ChatHistoryMessage } from './applicationChat.types';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * Pure helpers extracted out of `useApplicationChat.hooks.ts` (both to keep
@@ -74,7 +75,7 @@ export function getInitialChatHistory(
  *     style immediately below).
  */
 export function buildApplicationParticipant(
-  applicationId: string | number | undefined,
+  applicationId: AgentId | undefined,
   applicationName: string | undefined,
   applicationVersionDetails: ChatApplicationVersionDetails | undefined,
   projectId: string | undefined,
@@ -114,7 +115,7 @@ export function buildLlmSettingsFallback(
 
 /** The `activeParticipantDetails` return-value ternary, extracted so `useApplicationChat`'s own return statement stays a flat object literal. */
 export function buildActiveParticipantDetails(
-  applicationId: string | number | undefined,
+  applicationId: AgentId | undefined,
   applicationName: string | undefined,
   applicationVersionDetails: ChatApplicationVersionDetails | undefined,
   projectId: string | undefined,

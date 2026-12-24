@@ -46,6 +46,7 @@ import { IndexesToolsEnum } from '../constants/indexDetails.constants';
  */
 export type { IndexChatMessage } from './indexChatMessage.types';
 import type { IndexChatMessage } from './indexChatMessage.types';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface MockToolkitIndexConversation {
   id: string;
@@ -121,11 +122,11 @@ export function generateWelcomeMessage(
 
 interface SelectedModelLike {
   name?: string;
-  project_id?: string | number;
+  project_id?: ProjectId;
 }
 
 export interface GenerateIndexDataPayloadParams {
-  projectId: string | number | undefined;
+  projectId: ProjectId | undefined;
   values: {
     type?: string;
     toolkit_name?: string;

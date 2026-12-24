@@ -22,6 +22,7 @@ import { useListConfigurationModels } from '@/shared/api/generated/configuration
 import { unwrapBody } from '@/shared/api/unwrap';
 import { modelOverrideAllowed, toReasoningEffort, type ReasoningEffort } from '@/shared/desktop/turnModel';
 import { t } from '@/shared/i18n';
+import { hasId, wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 /** One chat model the chip offers. */
 type ModelOption = ComponentProps<typeof composer.ModelChip>['models'][number];
@@ -97,9 +98,9 @@ export interface AgentModelOptions {
 }
 
 /** What one agent's chip offers; `applicationId` 0: none (a cloud agent, or no agent yet). */
-export function useAgentModelOptions(workspaceId: string, projectId: number, applicationId: number, versionId: number): AgentModelOptions {
-  const enabled = applicationId > 0;
-  const version = useGetApplicationVersionDetail(String(projectId), applicationId, versionId, { query: { enabled: enabled && versionId > 0, staleTime: 30_000 } });
+export function useAgentModelOptions(workspaceId: string, projectId: ProjectId, applicationId: AgentId, versionId: VersionId): AgentModelOptions {
+  const enabled = hasId(applicationId);
+  const version = useGetApplicationVersionDetail(String(projectId), wireId(applicationId), wireId(versionId), { query: { enabled: enabled && hasId(versionId), staleTime: 30_000 } });
   const allowed = useQuery({ queryKey: ['workspace', 'model-override', workspaceId], queryFn: () => modelOverrideAllowed(workspaceId), staleTime: 30_000, enabled });
   const own = useMemo(() => agentModel(version.data), [version.data]);
   // A pinned version offers no choice: with a version to read, nothing is offered until it was read.

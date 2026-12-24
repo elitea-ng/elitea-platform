@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 
@@ -22,38 +22,18 @@ import { BlueprintGalleryButton } from '@/widgets/blueprint-gallery';
 import { usePermissionSet } from '@/widgets/sidebar';
 
 import { toApplicationRow } from './lib/applicationRows';
+import { AGENTS_MODE, TEAMS_MODE, useLegacyTabRedirect } from './lib/useLegacyTabRedirect';
 import { useProbationUndo } from './lib/useProbationUndo';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { useStartAgentChat } from './lib/useStartAgentChat';
 import { AgentChatError } from './ui/AgentChatError';
 import { ApplicationListPanel, type RichCardOptions } from './ui/ApplicationListPanel';
-
-/** The two modes of the page: the project's agents, and its saved teams (ADR-0050 decision 8). */
-const AGENTS_MODE = 'all';
-const TEAMS_MODE = 'teams';
-
-/** Old status tabs (`/agents/drafts`) land on the list with their status filter on. */
-const LEGACY_STATUS_TABS: Readonly<Record<string, string>> = { drafts: 'draft', published: 'published' };
+import { wireId } from '@elitea/client-core/ids';
 
 type Permissions = ReturnType<typeof usePermissionSet>;
 
 /** An agent's id as the folders know it (a number on the wire, a string in the list rows). */
-const entityIdOf = (application: Application): number => Number(application.id);
-
-/** An old status tab or an unknown one lands on the list; a status tab keeps its filter. */
-function useLegacyTabRedirect(tab: string | undefined): void {
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (tab === undefined || tab === AGENTS_MODE || tab === TEAMS_MODE) return;
-    const legacy = LEGACY_STATUS_TABS[tab];
-    void navigate({
-      to: '/agents/$tab',
-      params: { tab: AGENTS_MODE },
-      replace: true,
-      search: (prev: Record<string, unknown>) => ({ ...prev, ...(legacy === undefined ? {} : { statuses: [legacy] }) }),
-    });
-  }, [tab, navigate]);
-}
+const entityIdOf = (application: Application): number => wireId(application.id);
 
 /**
  * The sidebar's agent-list actions: the proposals inbox (ADR-0050 decision 5a, for a person who may create agents) and Import.

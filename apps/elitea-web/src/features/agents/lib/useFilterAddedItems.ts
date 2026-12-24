@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { AgentId, ToolkitId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/hooks/application/useFilterAddedItems.js`
@@ -26,14 +27,14 @@ export interface FilterableToolRef {
   /** The attachment row's own id (`entity_tool_mapping.id`) — NOT the toolkit's. */
   readonly id?: string | number | undefined;
   /** The toolkit instance id (`elitea_tools.id`), the one the menu's rows are keyed by (#3776). */
-  readonly tool_id?: string | number | undefined;
+  readonly tool_id?: ToolkitId | undefined;
   readonly type?: string | undefined;
-  readonly settings?: { readonly application_id?: string | number | undefined } | undefined;
+  readonly settings?: { readonly application_id?: AgentId | undefined } | undefined;
 }
 
 /** A menu entry addressable by a plain `toolkitId` field (the baseline's `filterToolkits` input shape). */
 export interface FilterableToolkitMenuItem {
-  readonly toolkitId?: string | number | undefined;
+  readonly toolkitId?: ToolkitId | undefined;
 }
 
 /** A menu entry addressable by a nested `data.id` field (the baseline's `filterAgents`/`filterPipelines` input shape). */
@@ -82,8 +83,8 @@ export interface UseFilterAddedItemsResult {
   readonly filterToolkits: <T extends FilterableToolkitMenuItem>(toolkits: readonly T[] | undefined) => readonly T[];
   readonly filterAgents: <T extends FilterableEntityMenuItem>(agents: readonly T[] | undefined) => readonly T[];
   readonly filterPipelines: <T extends FilterableEntityMenuItem>(pipelines: readonly T[] | undefined) => readonly T[];
-  readonly addedToolkitIds: ReadonlySet<string | number>;
-  readonly addedAgentIds: ReadonlySet<string | number>;
+  readonly addedToolkitIds: ReadonlySet<ToolkitId>;
+  readonly addedAgentIds: ReadonlySet<AgentId>;
   readonly addedPipelineIds: ReadonlySet<string | number>;
 }
 

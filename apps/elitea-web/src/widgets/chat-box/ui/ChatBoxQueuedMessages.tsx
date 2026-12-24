@@ -53,6 +53,7 @@ import {
   useQueuedMessagesStore,
   type QueuedChatMessage,
 } from '../model/queuedMessages.store';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /** What one delivery reports back — `useChatBoxHandlers`' own `SendResult`, narrowed to the fields this model reads. */
 export interface QueuedSendOutcome {
@@ -61,7 +62,7 @@ export interface QueuedSendOutcome {
 }
 
 /** The queue's key for a conversation: its uuid, else its numeric id, else the draft sentinel (a chat with no row yet). */
-export function chatBoxQueueKey(conversationUuid: string | undefined, conversationId: string | number | undefined): string {
+export function chatBoxQueueKey(conversationUuid: string | undefined, conversationId: ChatId | undefined): string {
   return conversationUuid ?? (conversationId === undefined ? DRAFT_CONVERSATION_KEY : String(conversationId));
 }
 

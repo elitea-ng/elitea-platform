@@ -239,7 +239,7 @@ const FOREIGN_CLIENT_CACHE_SIZE: usize = 32;
 const EMPTY_TARGET_PLACEHOLDERS: [&str; 5] = ["null", "none", "nil", "undefined", "n/a"];
 
 /// `_normalize_target`.
-fn normalize_target(value: Option<&str>) -> Option<String> {
+pub(in crate::toolkits) fn normalize_target(value: Option<&str>) -> Option<String> {
     let value = value?.trim().trim_matches(|c| c == '\'' || c == '"').trim();
     if value.is_empty()
         || EMPTY_TARGET_PLACEHOLDERS

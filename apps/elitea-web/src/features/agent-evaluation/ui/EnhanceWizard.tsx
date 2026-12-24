@@ -36,6 +36,7 @@ import { useAcceptance } from '../model/useEnhanceAcceptance';
 import { EnhanceAnalysis } from './EnhanceAnalysis';
 import { EnhanceReview, type EnhanceReviewProps } from './EnhanceReview';
 import { CaseStep, DimensionStep, InstructionStep } from './EnhanceSteps';
+import type { VersionId } from '@elitea/client-core/ids';
 
 const STEP_KEYS = ['analysis', 'instructions', 'dimensions', 'cases', 'review'] as const;
 type StepKey = (typeof STEP_KEYS)[number];
@@ -139,7 +140,7 @@ function EnhanceWizardBody(props: EnhanceWizardBodyProps): ReactNode {
   const [step, setStep] = useState<StepKey>('analysis');
   // Every fix's latest outcome, by key. A retry replaces a failure with its new outcome.
   const [outcomes, setOutcomes] = useState<ReadonlyMap<string, AppliedFix>>(new Map());
-  const [publishVersionId, setPublishVersionId] = useState<number | undefined>(undefined);
+  const [publishVersionId, setPublishVersionId] = useState<VersionId | undefined>(undefined);
 
   const proposal = enhance.data;
   const accepted = useAcceptance(proposal);

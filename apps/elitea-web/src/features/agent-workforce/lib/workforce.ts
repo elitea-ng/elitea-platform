@@ -6,6 +6,7 @@
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import type { AgentWorkforceAgent, AgentWorkforceNarrowing, AgentWorkforceProposal } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { parseObjectId, wireId } from '@elitea/client-core/ids';
 
 /** The ladder stages, in order. A person may also propose delete. */
 export const STAGES = ['watch', 'demote', 'suspend', 'retire', 'delete'] as const;
@@ -135,13 +136,13 @@ export function narrowingOf(form: DemotionForm): AgentWorkforceNarrowing | undef
     .split(',')
     .map((part) => part.trim())
     .filter((part) => part !== '');
-  if (ids.some((id) => !/^[1-9]\d*$/.test(id))) return undefined;
+  if (ids.some((id) => parseObjectId(id) === null)) return undefined;
   const capabilities = [
     ...(form.removeProposeAgents ? ['can_propose_agents'] : []),
     ...(form.removeReviewAgents ? ['can_review_agents'] : []),
   ];
   const narrowing: AgentWorkforceNarrowing = {
-    ...(ids.length > 0 ? { remove_toolkit_ids: ids.map(Number) } : {}),
+    ...(ids.length > 0 ? { remove_toolkit_ids: ids.map((id) => wireId(id)) } : {}),
     ...(form.memoryReview ? { memory_review: true } : {}),
     ...(form.proactivityOff ? { proactivity_off: true } : {}),
     ...(form.removeLead ? { remove_lead: true } : {}),

@@ -37,6 +37,7 @@ import {
   onActivityEvent,
   useConversationActivityOverlay,
 } from '@/shared/lib/conversationActivity';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const FOLDER_LIST_KEY = ['folder', 'list'] as const;
 
@@ -52,7 +53,7 @@ export function resetConversationActivityStreamGaps(): void {
   streamGaps.clear();
 }
 
-function useProjectStreamUrl(projectId: string | number | null | undefined): string | null {
+function useProjectStreamUrl(projectId: ProjectId | null | undefined): string | null {
   const config = getConfig();
   const serverUrl = config.status === 'ok' ? config.config.vite_server_url : null;
   const project = projectId === null || projectId === undefined || projectId === '' ? null : String(projectId);
@@ -60,7 +61,7 @@ function useProjectStreamUrl(projectId: string | number | null | undefined): str
 }
 
 /** Follow one project's activity frames while `projectId` is set. */
-export function useConversationActivityLiveEvents(projectId: string | number | null | undefined): void {
+export function useConversationActivityLiveEvents(projectId: ProjectId | null | undefined): void {
   const queryClient = useQueryClient();
   const streamUrl = useProjectStreamUrl(projectId);
   useSharedEventSource(

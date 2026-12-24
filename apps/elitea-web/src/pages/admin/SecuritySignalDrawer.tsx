@@ -33,12 +33,13 @@ import { SecuritySignalReidentify } from './SecuritySignalReidentify';
 import { SecuritySignalTriage } from './SecuritySignalTriage';
 import { envelopeFields, provenanceFields, signalFields, whereFields, type SignalField } from './securitySignalFields';
 import { actorText, auditTrailHref, signalAboutLabels, triageLabel } from './securitySignalLabels';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface SecuritySignalDrawerProps {
   /** The signal to show, or null when the drawer is closed. */
   readonly signalId: string | null;
   /** Set for the project view: the project routes are read, never the central ones. */
-  readonly projectId?: number | undefined;
+  readonly projectId?: ProjectId | undefined;
   readonly onOpen: (signalId: string) => void;
   readonly onClose: () => void;
 }

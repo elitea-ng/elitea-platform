@@ -8,6 +8,7 @@ import type { UseAgentAttachmentsResult } from '../useAgentAttachments';
 import { buildApplicationParticipant, getInitialChatHistory, getWelcomeMessage } from './applicationChat.helpers';
 import type { ChatApplicationVersionDetails, ChatConversation, ChatHistoryMessage, ChatSource } from './applicationChat.types';
 import { NAME_MAX_LENGTH, clipToLimit } from '@/shared/lib/textLimits';
+import type { AgentId, ChatId } from '@elitea/client-core/ids';
 
 /**
  * Conversation-lifecycle slice of `useApplicationChat` — restore-by-id,
@@ -19,12 +20,12 @@ import { NAME_MAX_LENGTH, clipToLimit } from '@/shared/lib/textLimits';
  * this split changes no behaviour).
  */
 export interface UseApplicationChatConversationParams {
-  readonly applicationId: string | number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly applicationName: string | undefined;
   readonly applicationVersionDetails: ChatApplicationVersionDetails | undefined;
   readonly projectId: string | undefined;
   readonly source: ChatSource;
-  readonly restoredConversationID: string | number | null;
+  readonly restoredConversationID: ChatId | null;
   readonly restoredConversationData: ChatConversation | undefined;
   readonly isLoadingRestoredConversation: boolean;
   readonly isErrorRestoredConversation: boolean;
@@ -99,7 +100,7 @@ function useInitializeConversationEffect(
   activeConversation: ChatConversation | null,
   applicationName: string | undefined,
   source: ChatSource,
-  restoredConversationID: string | number | null,
+  restoredConversationID: ChatId | null,
   setActiveConversation: (c: ChatConversation) => void,
   setActiveParticipant: (p: Participant) => void,
   setHasRestoredConversation: (v: boolean) => void,
@@ -148,7 +149,7 @@ function useSyncParticipantEffect(
 /** Keeps `chat_history[0]` in sync with the version's `welcome_message` (adding/removing/replacing it), skipped once a restored conversation has taken over. */
 function useWelcomeMessageEffect(
   welcomeMessage: string | undefined,
-  restoredConversationID: string | number | null,
+  restoredConversationID: ChatId | null,
   activeParticipantId: string | number | undefined,
   hasRestoredConversation: boolean,
   setChatHistory: (update: (prev: ChatHistoryMessage[]) => ChatHistoryMessage[]) => void,

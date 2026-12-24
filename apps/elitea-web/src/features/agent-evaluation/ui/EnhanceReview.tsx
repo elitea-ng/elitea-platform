@@ -18,6 +18,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { AppliedFix } from '../api/evaluationInsightsApi';
 import { evaluationErrorSentence } from '../lib/evaluationError';
+import { type VersionId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface EnhanceReviewProps {
   readonly counts: { readonly instructions: number; readonly dimensions: number; readonly cases: number };
@@ -26,7 +27,7 @@ export interface EnhanceReviewProps {
   /** A failure of the apply call itself, not of one fix. */
   readonly error: unknown;
   /** Absent when the page supplied no change-request dialog: no publish step is offered. */
-  readonly onRequestPublish: ((versionId: number) => void) | undefined;
+  readonly onRequestPublish: ((versionId: VersionId) => void) | undefined;
 }
 
 function kindLabel(fix: AppliedFix): string {
@@ -45,7 +46,7 @@ function AppliedRow({
   onRequestPublish,
 }: {
   readonly fix: AppliedFix;
-  readonly onRequestPublish: ((versionId: number) => void) | undefined;
+  readonly onRequestPublish: ((versionId: VersionId) => void) | undefined;
 }): ReactNode {
   const failed = fix.error !== undefined;
   return (
@@ -69,7 +70,10 @@ function AppliedRow({
             <BaseBtn
               variant="text"
               data-testid="enhance-request-publish"
-              onClick={() => onRequestPublish(Number(fix.version?.id))}
+              onClick={() => {
+                const versionId = parseObjectId(fix.version?.id);
+                if (versionId !== null) onRequestPublish(versionId);
+              }}
             >
               {t('features.agentEvaluation.enhance.requestPublish', 'Request publish')}
             </BaseBtn>

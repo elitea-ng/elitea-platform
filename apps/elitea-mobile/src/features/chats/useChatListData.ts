@@ -10,6 +10,7 @@ import { log } from '@/lib/log';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
 import { conversationOpsDrainer } from '@/sync/appConversationOps';
 import { subscribeSyncChanges } from '@/sync/appSync';
+import type { ObjectId } from '@/api/ids';
 
 /** Rename and pin need client contract 1.4 (the rename route and `is_pinned` in rows and deltas). */
 export function useListActionsAvailable(): boolean {
@@ -28,13 +29,13 @@ export function useArchivedListAvailable(): boolean {
  * (`models.chat.conversation.edit`; a project viewer does not hold it). Hidden while the
  * permission is unknown (not read yet, or offline before the first read this session).
  */
-export function useArchiveAvailable(projectId: number | null): boolean {
+export function useArchiveAvailable(projectId: ObjectId | null): boolean {
   const listed = useArchivedListAvailable();
   return useHasProjectPermission(projectId, CHAT_ARCHIVE_PERMISSION, listed) && listed;
 }
 
 /** Re-runs `read` when the store opens or closes, a sync changed the project, or the action queue moved. */
-function useStoreRead<T>(projectId: number | null, initial: T, read: (projectId: number) => Promise<T> | null, deps: readonly unknown[]): T {
+function useStoreRead<T>(projectId: ObjectId | null, initial: T, read: (projectId: ObjectId) => Promise<T> | null, deps: readonly unknown[]): T {
   const [value, setValue] = useState<T>(initial);
   useEffect(() => {
     let cancelled = false;
@@ -73,7 +74,7 @@ function useStoreRead<T>(projectId: number | null, initial: T, read: (projectId:
 const NO_ROWS: ConversationSummary[] = [];
 
 /** The saved copy's pinned conversations (the Pinned section is complete even when the pages are not). */
-export function useSavedPinnedRows(projectId: number | null, enabled: boolean): ConversationSummary[] {
+export function useSavedPinnedRows(projectId: ObjectId | null, enabled: boolean): ConversationSummary[] {
   return useStoreRead(
     enabled ? projectId : null,
     NO_ROWS,
@@ -93,7 +94,7 @@ export const SEARCH_SETTLE_MS = 150;
  * ask (the store is closed: offline storage off, or locked), so the screen falls back to the
  * title filter. Also null for a blank query.
  */
-export function useConversationSearch(projectId: number | null, query: string, kind: ListKind = 'chat'): SearchHit[] | null {
+export function useConversationSearch(projectId: ObjectId | null, query: string, kind: ListKind = 'chat'): SearchHit[] | null {
   const [settled, setSettled] = useState(query);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(query), SEARCH_SETTLE_MS);

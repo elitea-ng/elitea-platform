@@ -3,6 +3,7 @@ import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import type { ConversationAction } from '@/api/queries/conversationActions';
 import type { ConversationPage } from '@/api/queries/conversations';
 import { queryKeys } from '@/api/queries/keys';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * A change to a conversation's row in the loaded list pages: a Chats-list action taken, or the
@@ -11,7 +12,7 @@ import { queryKeys } from '@/api/queries/keys';
 export type ConversationPagePatch = ConversationAction | { kind: 'unread'; unread: boolean };
 
 /** Patches the loaded list pages so a taken action (or a read) shows before the refetch lands. */
-export function patchConversationPages(client: QueryClient, projectId: number, conversationId: number, change: ConversationPagePatch): void {
+export function patchConversationPages(client: QueryClient, projectId: ObjectId, conversationId: ObjectId, change: ConversationPagePatch): void {
   const drop = (page: ConversationPage): ConversationPage => ({ ...page, rows: page.rows.filter((row) => row.id !== conversationId) });
   const patch = (key: readonly unknown[], edit: (page: ConversationPage) => ConversationPage) =>
     client.setQueryData<InfiniteData<ConversationPage, number>>(key, (data) => (data ? { ...data, pages: data.pages.map(edit) } : data));

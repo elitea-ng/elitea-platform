@@ -2,6 +2,7 @@ import { isApiError } from '@/api/errors';
 import type { Db, SqlExecutor } from '@/db/sql';
 import { log } from '@/lib/log';
 import { DeltaShapeError, type DeltaPage, type Tombstone } from '@/sync/deltaApi';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * One list's incremental sync (ADR-0025 WP6) against its stored cursor.
@@ -27,7 +28,7 @@ import { DeltaShapeError, type DeltaPage, type Tombstone } from '@/sync/deltaApi
 
 export interface ScopeSpec<Row> {
   scope: string;
-  projectId: number;
+  projectId: ObjectId;
   fetch(cursor: string): Promise<DeltaPage<Row>>;
   /** Writes one page (tombstones, then rows) at generation `gen`. */
   apply(tx: SqlExecutor, page: DeltaPage<Row>, gen: number): Promise<void>;
@@ -61,7 +62,7 @@ interface StateRow {
 
 export const FULL_SYNC_CURSOR = '0';
 
-async function readState(db: Db, scope: string, projectId: number): Promise<StateRow> {
+async function readState(db: Db, scope: string, projectId: ObjectId): Promise<StateRow> {
   const row = await db.get<StateRow>('SELECT cursor, gen, full_gen FROM sync_state WHERE scope = ?', [scope]);
   if (row !== null) return row;
   await db.run('INSERT INTO sync_state (scope, project_id, cursor, gen, full_gen) VALUES (?, ?, NULL, 0, NULL)', [scope, projectId]);
@@ -151,6 +152,6 @@ export async function syncScope<Row>(
 }
 
 /** Tombstone ids, for `apply` implementations. */
-export function tombstoneIds(tombstones: readonly Tombstone[]): number[] {
+export function tombstoneIds(tombstones: readonly Tombstone[]): ObjectId[] {
   return tombstones.map((t) => t.id);
 }

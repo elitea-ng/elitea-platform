@@ -18,6 +18,7 @@ import type { AIAssistantModalProps, AiAssistantFieldBinding, AiAssistantFString
 import { ALIGNED_LABEL_ROW_SHIFT, alignedFieldProps, visiblePlaceholderProps } from './settings/valuePlaceholder';
 import { detectContentType } from '../lib/aiAssistantLanguage';
 import type { AiAssistantLlmSettings } from '../api/aiAssistantPredict';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/[fsd]/features/pipelines/ai-assistant/
@@ -65,7 +66,7 @@ export interface AIAssistantInputProps {
   readonly fieldName?: string;
   readonly language?: string;
   readonly disabled?: boolean;
-  readonly projectId?: string | number;
+  readonly projectId?: ProjectId;
   readonly modelConfig?: AiAssistantLlmSettings | null;
   readonly fieldBinding?: AiAssistantFieldBinding;
   readonly fStringAutocomplete?: AiAssistantFStringAutocomplete;
@@ -156,7 +157,7 @@ function buildAiAssistantModalProps(
   required: Pick<AIAssistantModalProps, 'value' | 'title' | 'fieldName' | 'open' | 'onClose' | 'specifiedLanguage' | 'modelConfig'>,
   optional: {
     readonly disabled: boolean | undefined;
-    readonly projectId: string | number | undefined;
+    readonly projectId: ProjectId | undefined;
     readonly fieldBinding: AiAssistantFieldBinding | undefined;
     readonly fStringAutocomplete: AiAssistantFStringAutocomplete | undefined;
     readonly pipelineContext: AiAssistantPipelineContext | undefined;

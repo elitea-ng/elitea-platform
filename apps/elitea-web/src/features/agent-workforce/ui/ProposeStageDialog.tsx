@@ -19,11 +19,12 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 import { EMPTY_DEMOTION, STAGES, narrowingOf, stageLabel, workforceRefusal, type DemotionForm, type Stage } from '../lib/workforce';
 import { useImpact, useWorkforceActions } from '../model/useAgentWorkforce';
 import { ImpactPreview } from './ImpactPreview';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface ProposeStageDialogProps {
   readonly open: boolean;
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly onClose: () => void;
 }
 

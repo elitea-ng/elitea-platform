@@ -10,6 +10,7 @@ import { t } from '@/shared/i18n';
 import type { AgentPipelineVersionOption } from '../../lib/types';
 import { useApplicationsStore } from '../../model/applicationsStore';
 import { CompareVersionsModal } from './CompareVersionsModal';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * The compare-versions trigger, mounted on the agent editor's version bar
@@ -29,9 +30,9 @@ import { CompareVersionsModal } from './CompareVersionsModal';
  */
 export interface CompareVersionsButtonProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly versions: readonly AgentPipelineVersionOption[];
-  readonly activeVersionId: number | undefined;
+  readonly activeVersionId: VersionId | undefined;
 }
 
 export function CompareVersionsButton(props: CompareVersionsButtonProps): ReactNode {

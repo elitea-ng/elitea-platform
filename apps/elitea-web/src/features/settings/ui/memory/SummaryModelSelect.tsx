@@ -3,10 +3,11 @@ import { useFormikContext } from 'formik';
 import { t } from '@/shared/i18n';
 import { SingleSelect } from '@/shared/ui/SingleSelect';
 import type { SettingsProfileFormValues } from '../ai-personality/settingsProfileForm';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface SummaryModelOption {
   readonly name: string;
-  readonly project_id: string | number;
+  readonly project_id: ProjectId;
   readonly display_name?: string;
 }
 

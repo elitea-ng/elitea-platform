@@ -31,6 +31,7 @@ import { McpLogInButton } from './McpLogInButton';
 import { McpLogInLink } from './McpLogInLink';
 import { McpLogoutButton } from './McpLogoutButton';
 import { ErrorToast } from '@/shared/ui/ErrorToast';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 type LoginValues = NonNullable<UseGetRemoteMcpToolsOptions['values']>;
 
@@ -50,7 +51,7 @@ function toLoginValues(mcp: McpConnectionTarget): LoginValues {
 
 interface McpConnectionLoginProps {
   readonly values: LoginValues;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly variant: 'button' | 'link';
   readonly tokenOptions: McpTokenChangeOptions;
 }
@@ -59,7 +60,7 @@ interface McpConnectionLoginRunProps {
   /** Bumped on every click of Log in: each bump starts one tools load. */
   readonly attempt: number;
   readonly values: LoginValues;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly onRunningChange: (running: boolean) => void;
 }
 

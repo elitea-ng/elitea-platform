@@ -96,6 +96,14 @@ describe('the invocation envelope', () => {
   });
 });
 
+describe('a toolkit id that is not a whole number', () => {
+  it('never reaches the wire as text', async () => {
+    const sent = serveInvoke();
+    await startInventoryTool({ ...TARGET, toolkitId: 'abc' }, INVENTORY_FAMILY, 'get_stats', {});
+    expect(sent.bodies[0]).toEqual({ configuration: { parameters: { bucket: 'graphs', llm_model: 'gpt-5' } }, parameters: {} });
+  });
+});
+
 describe('startInventoryTool', () => {
   it('posts the envelope to the facade path and answers the invocation id', async () => {
     const sent = serveInvoke('inv-1');

@@ -33,6 +33,7 @@ import type { AgentSelection } from './useAgentSelection';
 import { takeRetry, type PendingConversation } from './sendRetry';
 import { modeFields } from './turnModeFields';
 import { threadAgentsOf, useEnsureConversation, type CompanionAgent, type ThreadAgent } from './useEnsureConversation';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 /** The images a message carries: the tokens the host holds them by, and what the transcript shows of them. */
 export interface SentImages {
@@ -137,12 +138,12 @@ type StartFloor = FloorFields | Pick<TurnStartRequest, 'addressed_to'>;
  * (#1926). Unreadable or versionless: the message keeps its address, so Main still routes it to the agents it names,
  * and starts on the composer's agent; the host refuses that start (`floor_routed_elsewhere`) and says why.
  */
-export async function withVersion(projectId: number, fields: FloorFields | Record<string, never>): Promise<StartFloor> {
+export async function withVersion(projectId: ProjectId, fields: FloorFields | Record<string, never>): Promise<StartFloor> {
   if (fields.version_id !== 0 || fields.application_id === undefined) return fields;
   const floor = fields as FloorFields;
   const addressOnly: StartFloor = floor.addressed_to === undefined ? {} : { addressed_to: floor.addressed_to };
   try {
-    const version = defaultVersionOf(unwrapBody(await getApplication(String(projectId), floor.application_id)));
+    const version = defaultVersionOf(unwrapBody(await getApplication(String(projectId), wireId(floor.application_id))));
     return version > 0 ? { ...floor, version_id: version } : addressOnly;
   } catch {
     return addressOnly;
@@ -180,7 +181,7 @@ export function routedRequest(request: TurnStartRequest): TurnStartRequest {
 function companionsOf(selection: AgentSelection, agentId: string): CompanionAgent[] {
   return (selection.companions ?? [])
     .filter((c) => c.agentId !== agentId)
-    .map((c) => ({ applicationId: Number(c.agentId), applicationName: c.name, versionId: c.versionId, agentType: c.agentType, cloud: c.cloud }));
+    .map((c) => ({ applicationId: wireId(c.agentId), applicationName: c.name, versionId: c.versionId, agentType: c.agentType, cloud: c.cloud }));
 }
 
 /** Shows the started thread; one this send created keeps the team and companions picked for it (`markCreated`). */
@@ -199,7 +200,7 @@ export function leadsTheTeam(selection: Pick<AgentSelection, 'team'>, agentId: s
 export const THREAD_FLOOR_STALE_MS = 30_000;
 
 /** The query of a thread's floor: one per thread, shared by every send and the composer's notice. */
-export function threadFloorQuery(projectId: number, conversationId: string): { queryKey: readonly unknown[]; queryFn: () => Promise<ThreadFloor>; staleTime: number } {
+export function threadFloorQuery(projectId: ProjectId, conversationId: string): { queryKey: readonly unknown[]; queryFn: () => Promise<ThreadFloor>; staleTime: number } {
   return {
     queryKey: ['workspace', 'threadFloor', projectId, conversationId] as const,
     queryFn: async () => {
@@ -214,7 +215,7 @@ export function threadFloorQuery(projectId: number, conversationId: string): { q
  * The thread's agents and meta, as kept (`fresh`: read again now, the kept copy is out of date); `undefined` when the
  * thread cannot be read.
  */
-async function readFloor(queryClient: QueryClient, projectId: number, conversationId: string, fresh: boolean): Promise<ThreadFloor | undefined> {
+async function readFloor(queryClient: QueryClient, projectId: ProjectId, conversationId: string, fresh: boolean): Promise<ThreadFloor | undefined> {
   const query = threadFloorQuery(projectId, conversationId);
   try {
     return await queryClient.query(fresh ? { ...query, staleTime: 0 } : query);
@@ -231,7 +232,7 @@ async function readFloor(queryClient: QueryClient, projectId: number, conversati
  * address, and the composer's agent answers otherwise (the host refuses a start Main routes elsewhere,
  * `floor_routed_elsewhere`).
  */
-async function threadFloor(queryClient: QueryClient, projectId: number, conversationId: string, existed: boolean, added: ThreadAgent[], written?: unknown): Promise<ThreadFloor> {
+async function threadFloor(queryClient: QueryClient, projectId: ProjectId, conversationId: string, existed: boolean, added: ThreadAgent[], written?: unknown): Promise<ThreadFloor> {
   // A team thread this send created has the lead it just wrote (#3053).
   if (!existed) return { agents: added, meta: written };
   const read = await readFloor(queryClient, projectId, conversationId, added.length > 0);
@@ -248,7 +249,7 @@ const ROUTED_ELSEWHERE = 'floor_routed_elsewhere';
  * when the thread cannot be read (the retry would only be refused again, #1931) or routes to the agent the refused
  * start was on.
  */
-export async function rerouted(queryClient: QueryClient, refused: TurnStartRequest, projectId: number, conversationId: string, base: TurnStartRequest): Promise<TurnStartRequest | undefined> {
+export async function rerouted(queryClient: QueryClient, refused: TurnStartRequest, projectId: ProjectId, conversationId: string, base: TurnStartRequest): Promise<TurnStartRequest | undefined> {
   const floor = await readFloor(queryClient, projectId, conversationId, true);
   if (floor === undefined) return undefined;
   const again = routedRequest({ ...base, ...(await withVersion(projectId, floorFields(base.prompt, floor.agents, floor.meta))) });
@@ -263,7 +264,7 @@ export async function rerouted(queryClient: QueryClient, refused: TurnStartReque
  * comes back here, #1931): on the agent Main routes it to, or without a grant the platform turned off. A grant
  * dropped once stays dropped for a later reroute.
  */
-function refusalChain(queryClient: QueryClient, projectId: number, conversationId: string, base: TurnStartRequest) {
+function refusalChain(queryClient: QueryClient, projectId: ProjectId, conversationId: string, base: TurnStartRequest) {
   let current = base;
   return async (refusal: { code: string; message: string }, refused: TurnStartRequest): Promise<TurnStartRequest | undefined> => {
     if (refusal.code === ROUTED_ELSEWHERE) return rerouted(queryClient, refused, projectId, conversationId, current);
@@ -284,7 +285,7 @@ function commandField(command: TurnCommand | undefined): { command?: TurnCommand
 /** `onStarted`: the host started a turn in `conversationId` (new or continued) — the page makes it the open thread. */
 export function useSendPrompt(
   workspace: Workspace,
-  projectId: number,
+  projectId: ProjectId,
   selection: AgentSelection,
   turn: WorkspaceTurn,
   onStarted?: (conversationId: string, prompt: string, images: SentImages['shown']) => void,
@@ -324,7 +325,7 @@ export function useSendPrompt(
           if (startsNew) pending.current = { key, id, ready: false };
         },
         prompt,
-        applicationId: Number(agent.id),
+        applicationId: wireId(agent.id),
         applicationName: agent.name,
         versionId: version.id,
         agentType: version.agentType,
@@ -341,7 +342,7 @@ export function useSendPrompt(
         workspace_id: workspace.id,
         project_id: projectId,
         conversation_id: conversationId,
-        application_id: Number(agent.id),
+        application_id: wireId(agent.id),
         version_id: version.id,
         prompt,
         ...modeFields(mode),
@@ -379,7 +380,7 @@ export function useSendPrompt(
     if (agent === undefined || version === undefined) return;
     turn.prewarm({
       project_id: projectId,
-      application_id: Number(agent.id),
+      application_id: wireId(agent.id),
       version_id: version.id,
       ...(selection.conversationId === '' ? {} : { conversation_id: selection.conversationId }),
     });

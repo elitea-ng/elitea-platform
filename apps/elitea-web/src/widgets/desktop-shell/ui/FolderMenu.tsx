@@ -20,6 +20,7 @@ import { t } from '@/shared/i18n';
 import { MenuDivider, MenuHeader, MenuRow, MenuRowIcon, MenuRowText, pressToOpen } from '@/shared/ui/native-menu';
 
 import type { ShellAction } from '../lib/shellActions';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 type Run = (action: ShellAction) => void;
 
@@ -33,7 +34,7 @@ export interface FolderMenuProps {
   workspace: Workspace;
   projects: readonly Project[];
   run: Run;
-  onBind: (projectId: number) => void;
+  onBind: (projectId: ProjectId) => void;
   onRemove: () => void;
   /** "Trust this folder…" or "Revoke trust"; absent outside the desktop host. */
   trust?: { label: string; run: () => void } | null | undefined;

@@ -36,7 +36,7 @@ import {
   governanceStateLabel,
   governanceStateTone,
   ownProposalReason,
-  positiveId,
+  objectIdText,
 } from './agentGovernanceModel';
 
 /* ── filters ───────────────────────────────────────────────────────────── */
@@ -53,7 +53,7 @@ export interface GovernanceFiltersProps {
 
 export function GovernanceFilters({ stem, filter, states, projectRequired = false, onChange }: GovernanceFiltersProps): ReactNode {
   const [project, setProject] = useState(filter.projectId === undefined ? '' : String(filter.projectId));
-  const projectId = positiveId(project);
+  const projectId = objectIdText(project);
   const invalid = project.trim() !== '' && projectId === undefined;
   const submit = (event: SubmitEvent): void => {
     event.preventDefault();

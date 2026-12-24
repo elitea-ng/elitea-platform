@@ -7,6 +7,7 @@ import { WikiPageView, type PageState } from '@/features/wiki/WikiViews';
 import { pageOf, wikiWebUrl } from '@/features/wiki/wikiRoutes';
 import { useWikiReader } from '@/features/wiki/useWikiReader';
 import { useSession } from '@/state/session';
+import { parseObjectId } from '@/api/ids';
 
 /**
  * One wiki page (#3994 L9), opened from the tree or from a chat answer's wiki
@@ -15,7 +16,7 @@ import { useSession } from '@/state/session';
  */
 export default function WikiPageScreen() {
   const params = useLocalSearchParams<{ toolkitId: string; page?: string; version?: string; slug?: string }>();
-  const toolkitId = /^\d{1,15}$/.test(params.toolkitId ?? '') ? Number(params.toolkitId) : null;
+  const toolkitId = parseObjectId(params.toolkitId);
   const projectId = useSession((s) => s.projectId);
   const origin = useSession((s) => s.serverOrigin);
   const reader = useWikiReader(projectId, toolkitId, params.version ?? null);

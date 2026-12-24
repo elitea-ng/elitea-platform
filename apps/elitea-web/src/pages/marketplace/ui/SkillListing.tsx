@@ -43,6 +43,7 @@ import { useTrySkill } from '../useTrySkill';
 import { ListingLike } from './ListingLike';
 import { ListingBlock, ListingShell } from './ListingShell';
 import { ListingVersions } from './ListingVersions';
+import { hasId, wireId, wireIdOrNone, type SkillId } from '@elitea/client-core/ids';
 
 interface SkillListingViewProps {
   readonly detail: MarketplaceListingDetail;
@@ -144,8 +145,8 @@ function SkillSections({ detail, projectId }: SkillListingViewProps): ReactNode 
 function useSkillAdd(detail: MarketplaceListingDetail, projectId: string | undefined) {
   const permissions = usePermissionSet(projectId);
   const { listing } = detail;
-  const skillId = Number(listing.entity_id);
-  const content = useGetPublicSkill(skillId, { query: { enabled: Number.isInteger(skillId) && skillId > 0 } });
+  const skillId = wireIdOrNone(listing.entity_id) ?? 0;
+  const content = useGetPublicSkill(skillId, { query: { enabled: hasId(skillId) } });
   const skill = content.data?.status === 200 ? (unwrapBody(content.data) as PublicSkillDetail) : undefined;
   const [picked, setPicked] = useState('');
   const versionId = picked === '' ? defaultVersionId(detail.versions) : picked;
@@ -163,16 +164,15 @@ function useSkillAdd(detail: MarketplaceListingDetail, projectId: string | undef
     instructions: skill?.version_details?.instructions ?? '',
     delisted: listing.state === 'delisted',
     canFork: permissions.has(PERMISSIONS.applications.fork),
-    attachable: versionId !== '' && Number.isInteger(Number(versionId)),
+    attachable: versionId !== '' && wireIdOrNone(versionId) !== undefined,
   };
 }
 
 /** The listing version the actions work on, as the ids a pin by reference carries; null while the page has no valid pair. */
 function listingPinOf(detail: MarketplaceListingDetail, versionId: string): PinConversationSkillRequest | null {
-  const listingId = Number(detail.listing.id);
-  const version = Number(versionId);
-  const valid = Number.isInteger(listingId) && listingId > 0 && Number.isInteger(version) && version > 0;
-  return valid ? { listing_id: listingId, listing_version_id: version } : null;
+  const listingId = wireIdOrNone(detail.listing.id);
+  const version = wireIdOrNone(versionId);
+  return listingId !== undefined && version !== undefined ? { listing_id: listingId, listing_version_id: version } : null;
 }
 
 type ChatAction = 'use' | 'add';
@@ -199,8 +199,8 @@ function ChatActions({
   const [action, setAction] = useState<ChatAction | undefined>();
   const pin = listingPinOf(detail, versionId);
   const off = pin === null || trySkill.start === undefined || trySkill.isStarting || listing.state === 'delisted';
-  const fork = async (): Promise<number> => (await forkPublicSkill(projectId ?? '', Number(listing.entity_id), Number(versionId))).skillId;
-  const forkAndPin = async (): Promise<PinConversationSkillRequest> => ({ skill_id: await fork() });
+  const fork = async (): Promise<SkillId> => (await forkPublicSkill(projectId ?? '', wireId(listing.entity_id), wireId(versionId))).skillId;
+  const forkAndPin = async (): Promise<PinConversationSkillRequest> => ({ skill_id: wireId(await fork()) });
   return (
     <>
       <Button
@@ -305,7 +305,7 @@ function SkillListingView({ detail, projectId }: SkillListingViewProps): ReactNo
         open={adding}
         projectId={projectId}
         skill={add.summary}
-        versionId={add.attachable ? Number(add.versionId) : undefined}
+        versionId={add.attachable ? wireId(add.versionId) : undefined}
         onClose={() => setAdding(false)}
       />
     </>

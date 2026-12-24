@@ -42,6 +42,7 @@ import type {
   SkillCategory,
   SkillValidationReport,
 } from '../model/publishTypes';
+import { wireId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 /** The `{data, status}` envelope every generated operation resolves with. */
 interface Envelope<T> {
@@ -101,11 +102,11 @@ export interface PublishSkillInput {
 
 export async function publishSkill(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: SkillId,
+  versionId: VersionId,
   input: PublishSkillInput,
 ): Promise<Record<string, unknown>> {
-  const response = await publishSkillRequest(projectId, skillId, versionId, {
+  const response = await publishSkillRequest(projectId, wireId(skillId), wireId(versionId), {
     version_name: input.versionName,
     ...(input.category ? { category: input.category } : {}),
     ...(input.validationToken ? { validation_token: input.validationToken } : {}),
@@ -114,8 +115,8 @@ export async function publishSkill(
   return unwrap<Record<string, unknown>>(response) ?? {};
 }
 
-export async function unpublishSkill(projectId: string, skillId: number, versionId: number): Promise<void> {
-  await unpublishSkillRequest(projectId, skillId, versionId, {});
+export async function unpublishSkill(projectId: string, skillId: SkillId, versionId: VersionId): Promise<void> {
+  await unpublishSkillRequest(projectId, wireId(skillId), wireId(versionId), {});
 }
 
 /**
@@ -128,12 +129,12 @@ export async function unpublishSkill(projectId: string, skillId: number, version
  */
 export async function validateSkillForPublish(
   projectId: string,
-  skillId: number,
-  versionId: number,
+  skillId: SkillId,
+  versionId: VersionId,
   input: { readonly versionName: string; readonly category?: string },
 ): Promise<SkillValidationReport> {
   try {
-    const response = await validateSkillForPublishRequest(projectId, skillId, versionId, {
+    const response = await validateSkillForPublishRequest(projectId, wireId(skillId), wireId(versionId), {
       version_name: input.versionName,
       ...(input.category ? { category: input.category } : {}),
     });
@@ -191,25 +192,25 @@ export async function fetchPublicSkills(request: PublicSkillQuery = {}): Promise
  */
 export async function fetchAgentsWithSkill(
   projectId: string,
-  publicSkillId: number | undefined,
+  publicSkillId: SkillId | undefined,
 ): Promise<readonly AgentWithSkill[]> {
   if (projectId === '' || publicSkillId === undefined) return [];
-  const response = await listAgentsWithSkillRequest(projectId, publicSkillId);
+  const response = await listAgentsWithSkillRequest(projectId, wireId(publicSkillId));
   return unwrap<{ readonly rows?: readonly AgentWithSkill[] }>(response)?.rows ?? [];
 }
 
 export async function attachPublicSkill(
   projectId: string,
   input: {
-    readonly publicSkillId: number;
-    readonly publicVersionId: number;
-    readonly agentVersionIds: readonly number[];
+    readonly publicSkillId: SkillId;
+    readonly publicVersionId: VersionId;
+    readonly agentVersionIds: readonly VersionId[];
   },
 ): Promise<readonly AttachOutcome[]> {
   const response = await attachPublicSkillRequest(projectId, {
-    public_skill_id: input.publicSkillId,
-    public_version_id: input.publicVersionId,
-    agent_version_ids: [...input.agentVersionIds],
+    public_skill_id: wireId(input.publicSkillId),
+    public_version_id: wireId(input.publicVersionId),
+    agent_version_ids: input.agentVersionIds.map((id) => wireId(id)),
     entity_type: 'agent',
   });
   return unwrap<{ readonly results?: readonly AttachOutcome[] }>(response)?.results ?? [];
@@ -217,8 +218,8 @@ export async function attachPublicSkill(
 
 /** The project's own copy of a published skill, as a fork-only attach answers it. */
 export interface ForkedSkill {
-  readonly skillId: number;
-  readonly versionId: number;
+  readonly skillId: SkillId;
+  readonly versionId: VersionId;
 }
 
 /**
@@ -226,13 +227,13 @@ export interface ForkedSkill {
  * that comes before the pin (ADR-0051 amendment 1, A1.4). A copy the project already holds is reused, so repeating it
  * forks nothing twice. Rejects when the published version is gone (404) or the caller may not fork.
  */
-export async function forkPublicSkill(projectId: string, publicSkillId: number, publicVersionId: number): Promise<ForkedSkill> {
+export async function forkPublicSkill(projectId: string, publicSkillId: SkillId, publicVersionId: VersionId): Promise<ForkedSkill> {
   const response = await attachPublicSkillRequest(projectId, {
-    public_skill_id: publicSkillId,
-    public_version_id: publicVersionId,
+    public_skill_id: wireId(publicSkillId),
+    public_version_id: wireId(publicVersionId),
     fork_only: true,
   });
-  const body = unwrap<{ readonly skill_id?: number; readonly skill_version_id?: number }>(response);
+  const body = unwrap<{ readonly skill_id?: SkillId; readonly skill_version_id?: VersionId }>(response);
   if (body?.skill_id === undefined || body.skill_version_id === undefined) throw new Error('The skill was not forked');
   return { skillId: body.skill_id, versionId: body.skill_version_id };
 }

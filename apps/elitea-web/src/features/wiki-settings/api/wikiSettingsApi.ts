@@ -17,12 +17,13 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import type { ToolkitSettings } from '@/entities/wiki';
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 
 const WIKI_BUCKET = 'wiki-artifacts';
 
 export interface SaveSettingsInput {
-  readonly projectId: string | number;
-  readonly toolkitId: string | number;
+  readonly projectId: ProjectId;
+  readonly toolkitId: ToolkitId;
   /** The toolkit as last read, so the PUT carries every field it already had. */
   readonly toolkit: Record<string, unknown>;
   readonly settings: ToolkitSettings;
@@ -58,7 +59,7 @@ export function useSaveWikiSettings(): UseMutationResult<unknown, Error, SaveSet
 }
 
 export interface DeleteWikiInput {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   /** Every object key belonging to the wiki, manifest included. */
   readonly keys: readonly string[];
   readonly bucket?: string;

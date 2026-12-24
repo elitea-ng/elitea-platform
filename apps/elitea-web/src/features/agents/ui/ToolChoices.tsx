@@ -3,10 +3,11 @@ import type { ReactNode } from 'react';
 import { EnhancedCardToolActions } from './EnhancedCardToolActions';
 import type { AgentToolAssociation } from '../lib/types';
 import { useToolOptions } from './useToolOptions';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface ToolChoicesProps {
   readonly tool: AgentToolAssociation;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly selectedTools: readonly string[] | undefined;
   readonly availableTools: readonly string[] | undefined;
   readonly disabled: boolean | undefined;

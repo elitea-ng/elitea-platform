@@ -10,6 +10,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import { ChatTurnsDialog } from './ChatTurnsDialog';
 import { ImportCasesButton } from './ImportCasesButton';
+import type { AgentId } from '@elitea/client-core/ids';
 
 const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 1 };
 
@@ -23,7 +24,7 @@ export function caseSourceLabel(source: EvalDatasetCase['source_type']): string 
 export interface DatasetCaseSourceControlsProps {
   readonly projectId: string | undefined;
   readonly datasetId: string;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /** The caller may read chats; the turn list needs that as well as the dataset update. */
   readonly canReadChats: boolean;
 }

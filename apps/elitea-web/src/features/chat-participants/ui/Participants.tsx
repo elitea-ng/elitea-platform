@@ -211,9 +211,8 @@ export const Participants = memo(
           return true;
         })
         .sort((a, b) => {
-          const aId = Number(a.entity_meta?.id ?? 0);
-          const bId = Number(b.entity_meta?.id ?? 0);
-          return aId - bId;
+          // Natural order: 2 before 10 while ids are numbers, and a fixed order for a GUID.
+          return String(a.entity_meta?.id ?? '').localeCompare(String(b.entity_meta?.id ?? ''), undefined, { numeric: true });
         });
     }, [groupedByType]);
 

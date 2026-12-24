@@ -37,6 +37,7 @@ import { useGetPlatformSettings } from '@/shared/api/generated/admin/admin';
 import { usePermissionList } from '@/shared/api/generated/auth/auth';
 import type { Permission } from '@/shared/api/generated/model';
 import { PERMISSIONS } from '@/shared/lib/permissions';
+import { sameId, type ProjectId } from '@elitea/client-core/ids';
 
 export interface LifecycleGrants {
   readonly publish: boolean;
@@ -83,11 +84,11 @@ export function useAgentPublishPolicy(projectId: string | undefined): AgentPubli
     const values = settings.data?.data as
       | {
           readonly is_publish_blocked?: boolean;
-          readonly publish_whitelist_project_ids?: readonly number[];
+          readonly publish_whitelist_project_ids?: readonly ProjectId[];
         }
       | undefined;
     if (values?.is_publish_blocked !== true) return 'open';
     const whitelist = values.publish_whitelist_project_ids ?? [];
-    return whitelist.includes(Number(projectId)) ? 'open' : 'blocked';
+    return whitelist.some((id) => sameId(id, projectId)) ? 'open' : 'blocked';
   }, [settings.data, settings.isPending, projectId]);
 }

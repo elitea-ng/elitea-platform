@@ -7,6 +7,7 @@ import {
 } from '@/shared/api/generated/applications/applications';
 import type { AgentAttestation, AgentAttestationCreate, AgentAttestationList } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * Attestations (ADR-0040 decision 5): a review done outside the platform,
@@ -17,7 +18,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 const KEY = ['agent-lifecycle', 'attestations'] as const;
 
-export function useAgentAttestations(projectId: string | undefined, applicationId: number | undefined) {
+export function useAgentAttestations(projectId: string | undefined, applicationId: AgentId | undefined) {
   return useQuery({
     queryKey: [...KEY, projectId, applicationId],
     enabled: projectId !== undefined && projectId !== '' && applicationId !== undefined,

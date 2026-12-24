@@ -18,6 +18,7 @@
 import { useCallback } from 'react';
 
 import { conversationApi } from '@/entities/conversation';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** Loose — matches `useChatCopyToClipboard.ts`'s `CopyableChatMessage` convention (no wire schema for raw client-held conversation state). */
 export interface InternalToolsConversation {
@@ -26,7 +27,7 @@ export interface InternalToolsConversation {
 }
 
 export interface UseInternalToolsConfigParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly activeConversation: InternalToolsConversation | undefined;
   readonly setActiveConversation: (updater: (prev: InternalToolsConversation) => InternalToolsConversation) => void;
   readonly onSuccess?: () => void;

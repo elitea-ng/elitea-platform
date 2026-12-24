@@ -1,3 +1,4 @@
+import type { ProjectId, VersionId } from '@elitea/client-core/ids';
 /**
  * Pure derivations extracted from `pages/NewChat/PipelineEditor.jsx`'s
  * top-level component body (baseline lines 48-51, 152-154, 211-213,
@@ -10,8 +11,8 @@
 
 export interface PipelineEditorPipelineLike {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: string | number };
-  readonly entity_settings?: { readonly version_id?: string | number };
+  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId };
+  readonly entity_settings?: { readonly version_id?: VersionId };
   readonly meta?: { readonly id?: string | number; readonly name?: string };
   readonly name?: string;
 }

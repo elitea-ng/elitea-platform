@@ -68,6 +68,7 @@ import {
   extractPredictText,
   getMermaidQuickFixModelInfo,
 } from '../lib/mermaidQuickFix';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** Which of the five gate conditions is not met. `null` when the capability is available. */
 export type MermaidQuickFixUnavailableReason =
@@ -88,7 +89,7 @@ export interface MermaidQuickFixCapability {
 }
 
 export interface UseMermaidQuickFixParams {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly readOnly?: boolean | undefined;
   /** Set false to skip the two reads entirely (e.g. the canvas is not a mermaid diagram). */
   readonly enabled?: boolean | undefined;

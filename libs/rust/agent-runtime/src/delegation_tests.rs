@@ -1244,3 +1244,182 @@ fn a_notice_names_at_most_sixteen_grants_and_counts_them_all() {
     );
     assert_eq!(notice.value["missing_total"], 20);
 }
+
+// --- Allowed targets in the grant (ADR-0044 Amendment 2) -------------------
+
+fn repo_kit(id: u64, settings: &Value) -> Value {
+    json!({"id": id, "type": "github", "toolkit_name": "GitHub", "settings": settings})
+}
+
+fn repo_digest(settings: &Value) -> String {
+    GrantSet::from_callee(&[repo_kit(7, settings)], &BTreeSet::new()).digest()
+}
+
+fn narrowed_targets(delegation: Delegation) -> Vec<(String, Option<String>)> {
+    delegation
+        .evidence
+        .grant
+        .expect("grant")
+        .narrowed
+        .into_iter()
+        .filter(|item| item.kind == GrantKind::Target)
+        .map(|item| (item.name, item.toolkit))
+        .collect()
+}
+
+#[test]
+fn the_target_list_changes_the_digest_and_an_empty_list_is_the_absence() {
+    let none = repo_digest(&json!({}));
+    assert_eq!(repo_digest(&json!({"allowed_targets": []})), none);
+    assert_eq!(repo_digest(&json!({"allowed_targets": null})), none);
+    let one = repo_digest(&json!({"allowed_targets": ["acme/widgets"]}));
+    assert_ne!(one, none);
+    assert_ne!(
+        one,
+        repo_digest(&json!({"allowed_targets": ["acme/widgets", "acme/tool"]}))
+    );
+    // Order and a repeat do not change it.
+    assert_eq!(
+        repo_digest(&json!({"allowed_targets": ["b/x", "a/y", "A/Y"]})),
+        repo_digest(&json!({"allowed_targets": ["a/y", "b/x"]}))
+    );
+    // A list the family cannot read is not "any target": the toolkit is left
+    // out of the set, as if it were not there.
+    let unreadable = repo_digest(&json!({"allowed_targets": "acme/widgets"}));
+    assert_ne!(unreadable, none);
+    assert_eq!(
+        unreadable,
+        GrantSet::from_callee(&[], &BTreeSet::new()).digest()
+    );
+}
+
+#[test]
+fn the_next_run_uses_only_the_approved_targets() {
+    let approved = [repo_kit(7, &json!({"allowed_targets": ["acme/widgets"]}))];
+    let parent = root_scope(
+        grant_policy(NarrowingMode::Enforce, &[(2, 1, &approved)]),
+        &[],
+    );
+    // The callee's list grew past the approval.
+    let mut callee = vec![repo_kit(
+        7,
+        &json!({"allowed_targets": ["acme/widgets", "other/tool"]}),
+    )];
+    let delegation = parent
+        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .expect("runs");
+    assert_eq!(
+        callee[0]["settings"]["allowed_targets"],
+        json!(["acme/widgets"])
+    );
+    assert_eq!(
+        narrowed_targets(delegation),
+        vec![("other/tool".to_owned(), Some("GitHub".to_owned()))]
+    );
+    // The callee's list was cleared: it is cut to the approved list.
+    let mut callee = vec![repo_kit(7, &json!({}))];
+    let delegation = parent
+        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .expect("runs");
+    assert_eq!(
+        callee[0]["settings"]["allowed_targets"],
+        json!(["acme/widgets"])
+    );
+    assert_eq!(
+        narrowed_targets(delegation),
+        vec![("*".to_owned(), Some("GitHub".to_owned()))]
+    );
+}
+
+#[test]
+fn a_toolkit_with_no_target_in_common_is_removed_and_never_widened() {
+    let approved = [repo_kit(7, &json!({"allowed_targets": ["acme/widgets"]}))];
+    let parent = root_scope(
+        grant_policy(NarrowingMode::Enforce, &[(2, 1, &approved)]),
+        &[],
+    );
+    let mut callee = vec![repo_kit(7, &json!({"allowed_targets": ["other/tool"]}))];
+    let delegation = parent
+        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .expect("runs");
+    assert!(callee.is_empty(), "{callee:?}");
+    assert!(
+        narrowed_targets(delegation)
+            .iter()
+            .any(|(name, _)| name == "*")
+    );
+}
+
+#[test]
+fn a_pattern_in_the_grant_covers_a_repository_of_the_callee() {
+    let approved = [repo_kit(7, &json!({"allowed_targets": ["acme/*"]}))];
+    let parent = root_scope(
+        grant_policy(NarrowingMode::Enforce, &[(2, 1, &approved)]),
+        &[],
+    );
+    let mut callee = vec![repo_kit(7, &json!({"allowed_targets": ["acme/widgets"]}))];
+    let delegation = parent
+        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .expect("runs");
+    assert_eq!(
+        callee[0]["settings"]["allowed_targets"],
+        json!(["acme/widgets"])
+    );
+    assert_eq!(narrowed_targets(delegation), Vec::new());
+}
+
+#[test]
+fn a_toolkit_with_no_list_and_a_grant_with_no_list_run_as_before() {
+    let approved = [repo_kit(7, &json!({}))];
+    let parent = root_scope(
+        grant_policy(NarrowingMode::Enforce, &[(2, 1, &approved)]),
+        &[],
+    );
+    let mut callee = vec![repo_kit(7, &json!({"repository": "acme/widgets"}))];
+    let delegation = parent
+        .delegate_edge(Some(1), &mut callee, &BTreeSet::new(), &PublicPolicy::Open)
+        .expect("runs");
+    assert!(callee[0]["settings"].get("allowed_targets").is_none());
+    assert_eq!(narrowed_targets(delegation), Vec::new());
+}
+
+#[test]
+fn a_callee_that_names_targets_its_caller_does_not_is_refused_without_a_grant() {
+    let caller = scope(
+        &[repo_kit(7, &json!({"allowed_targets": ["acme/widgets"]}))],
+        DelegationPolicy::default(),
+    );
+    let mut delegated = vec![repo_kit(
+        7,
+        &json!({"allowed_targets": ["acme/widgets", "x/y"]}),
+    )];
+    let refused = caller
+        .delegate(&mut delegated, &BTreeSet::new(), &PublicPolicy::Open)
+        .expect_err("refused");
+    assert_eq!(
+        refused.refusal,
+        DelegationRefusal::GrantMissing {
+            kind: GrantKind::Target,
+            name: "x/y".to_owned(),
+            toolkit: Some("GitHub".to_owned()),
+        }
+    );
+    assert!(
+        refused.refusal.message().contains("the target 'x/y'"),
+        "{}",
+        refused.refusal.message()
+    );
+    // A callee with no list holds every target: "*".
+    let mut delegated = vec![repo_kit(7, &json!({}))];
+    let refused = caller
+        .delegate(&mut delegated, &BTreeSet::new(), &PublicPolicy::Open)
+        .expect_err("refused");
+    assert!(
+        refused
+            .refusal
+            .message()
+            .contains("every target of the toolkit 'GitHub'"),
+        "{}",
+        refused.refusal.message()
+    );
+}

@@ -22,6 +22,7 @@ import {
 import { credentialButtonTitle } from '@/features/localWork/forgeCredential';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
 import { useOnline } from '@/lib/network';
+import type { ObjectId } from '@/api/ids';
 
 export interface LocalWorkState {
   /** Null for an ordinary chat. */
@@ -66,7 +67,7 @@ export function useLocalWork({
   notify,
   fail,
 }: {
-  projectId: number | null;
+  projectId: ObjectId | null;
   /** The route's conversation ref (the key of the conversation query). */
   conversationRef: string;
   detail: ConversationDetail | undefined;

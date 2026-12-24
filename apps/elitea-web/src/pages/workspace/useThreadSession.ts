@@ -37,13 +37,14 @@ import { useBindableProjects } from './useBindableProjects';
 import { useSendPrompt, type SendPrompt, type SentImages } from './useSendPrompt';
 import { useSessionCommands, type SessionCommands } from './useSessionCommands';
 import { useThreadHistory, type ThreadHistory } from './useThreadHistory';
+import { sameId, type ProjectId } from '@elitea/client-core/ids';
 
 const LIST_KEY = ['workspace', 'list'] as const;
 
 export interface ThreadSessionInput {
   ipc: WorkspaceIpc;
   workspace: Workspace;
-  projectId: number;
+  projectId: ProjectId;
   /** The thread the URL opened ('' = a new thread). */
   conversationId: string;
   /** The first send of a new thread created `id`: the page puts it in the URL without remounting. */
@@ -62,12 +63,12 @@ function threadAware(selection: AgentSelection, leaveThread: () => void): AgentS
 }
 
 /** The bound project becomes the app's selected one: the Elitea pages follow the folder. */
-function useFolderProject(projectId: number): ReturnType<typeof useBindableProjects> {
+function useFolderProject(projectId: ProjectId): ReturnType<typeof useBindableProjects> {
   const projects = useBindableProjects();
   const { project: selected, selectProject } = useSelectedProject();
   const selectedId = selected?.id;
   useEffect(() => {
-    const bound = projects.find((p) => p.id === projectId);
+    const bound = projects.find((p) => sameId(p.id, projectId));
     if (bound !== undefined && selectedId !== String(bound.id)) selectProject(String(bound.id), bound.name);
   }, [projects, projectId, selectedId, selectProject]);
   return projects;
@@ -273,7 +274,7 @@ export function useThreadSession({ ipc, workspace, projectId, conversationId, on
 
   const createAgent = (): void => {
     // The agent editor creates in the app's selected project: make it the bound one first.
-    const bound = projects.find((p) => p.id === projectId);
+    const bound = projects.find((p) => sameId(p.id, projectId));
     if (bound !== undefined) selectProject(String(bound.id), bound.name);
     void navigate({ to: '/agents/create' });
   };

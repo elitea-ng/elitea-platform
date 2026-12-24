@@ -19,9 +19,10 @@ import { t } from '@/shared/i18n';
 import { ThreadPullRequestCredential } from './ThreadPullRequestCredential';
 
 import type { ThreadHandoff } from './useThreadHandoff';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** Above the composer, while the thread is not running here; or while later cloud turns can still be taken back. */
-export function HandoffBanner({ handoff, projectId }: { handoff: ThreadHandoff; projectId: number }): React.JSX.Element | null {
+export function HandoffBanner({ handoff, projectId }: { handoff: ThreadHandoff; projectId: ProjectId }): React.JSX.Element | null {
   if (handoff.status === undefined) return null;
   // Renders nothing unless later cloud turns can still be taken back here.
   if (!handoff.offLaptop) return <RemainingTurnsBanner status={handoff.status} onTakeBack={() => handoff.open('takeBackRest')} />;
@@ -46,7 +47,7 @@ export function HandoffDialogs({
 }: {
   handoff: ThreadHandoff;
   workspaceId: string;
-  projectId: number;
+  projectId: ProjectId;
   /** The thread's title, for the host's notice when it is taken back by itself. */
   title?: string | undefined;
 }): React.JSX.Element | null {

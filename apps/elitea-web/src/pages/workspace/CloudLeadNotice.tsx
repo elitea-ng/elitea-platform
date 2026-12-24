@@ -14,6 +14,7 @@ import { t } from '@/shared/i18n';
 
 import type { ThreadAgent } from './useEnsureConversation';
 import { threadFloorQuery, type ThreadFloor } from './useSendPrompt';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The lead of `floor` when it is a cloud agent of a thread of several agents, and a local agent to address instead. */
 export function cloudLeadOf(floor: ThreadFloor | undefined): { lead: ThreadAgent; local: ThreadAgent | undefined } | undefined {
@@ -26,7 +27,7 @@ export function cloudLeadOf(floor: ThreadFloor | undefined): { lead: ThreadAgent
 }
 
 export interface CloudLeadNoticeProps {
-  projectId: number;
+  projectId: ProjectId;
   /** The thread; `''` before its first turn (a new thread has no lead). */
   conversationId: string;
   /** A local thread (not the cloud copy, not a pipeline): only there does the host run the message. */

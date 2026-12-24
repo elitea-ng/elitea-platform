@@ -31,10 +31,11 @@ import type { TestToolkitToolOutcome } from '../../api/toolkitTestRun';
 import type { TestToolRunSummary } from './TestToolResultPanel';
 import { readToolkitToolResult, startIndexTest, testToolkitTool } from '../../api/toolkitTestRun';
 import { forgetToolkitTest, recalledToolkitTest, rememberToolkitTest, rememberToolkitTestOutcome } from '../../api/toolkitTestRecovery';
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 
 export interface UseToolkitTestToolRunParams {
-  readonly projectId: string | number | undefined;
-  readonly toolkitId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly toolkitId: ToolkitId | undefined;
 }
 
 export interface UseToolkitTestToolRunResult {

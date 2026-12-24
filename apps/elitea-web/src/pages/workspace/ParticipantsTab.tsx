@@ -40,10 +40,11 @@ import { ProjectInstructionsSection, type ProjectInstructionsSectionProps } from
 import { participantsTabId, pendingAgents, ThreadAgentsPanel } from './ThreadAgentsPanel';
 import type { AgentSelection } from './useAgentSelection';
 import { useThreadTeam } from './useThreadTeam';
+import type { AgentId, ProjectId } from '@elitea/client-core/ids';
 
 export interface ParticipantsTabProps {
   readonly workspaceId: string;
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly conversationId: string;
   /** What the tab shows (the thread's title): its own window is named after it. */
   readonly subject: string;
@@ -75,9 +76,9 @@ function useLocalAgentStates(conversationId: string, agentState: WorkspaceTurn['
 }
 
 /** The rows' model actions (#3145): open the agent's choice in Thread settings, and the badge's model. */
-function modelActions(agents: readonly { participantId: number; applicationId: number }[], models: AgentModels | undefined): Pick<ParticipantRowActions, 'onModel' | 'modelOf'> {
+function modelActions(agents: readonly { participantId: number; applicationId: AgentId }[], models: AgentModels | undefined): Pick<ParticipantRowActions, 'onModel' | 'modelOf'> {
   if (models === undefined) return {};
-  const applicationOf = (id: number): number | undefined => agents.find((row) => row.participantId === id)?.applicationId;
+  const applicationOf = (id: number): AgentId | undefined => agents.find((row) => row.participantId === id)?.applicationId;
   return {
     onModel: (id) => {
       const applicationId = applicationOf(id);

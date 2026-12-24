@@ -5,6 +5,7 @@
  * without that form (mobile). Nothing new is saved: it is an ordinary
  * `agent` application with one version.
  */
+import type { ProjectId } from '../ids';
 import type { StreamedAgentDraft } from './draftStream';
 
 /** The first version's name, as every create path names it. */
@@ -14,7 +15,7 @@ export const GENERATED_AGENT_STEP_LIMIT = 25;
 
 export interface AgentCreateModel {
   readonly name: string;
-  readonly project_id?: number | undefined;
+  readonly project_id?: ProjectId | undefined;
 }
 
 export interface AgentCreateInput {

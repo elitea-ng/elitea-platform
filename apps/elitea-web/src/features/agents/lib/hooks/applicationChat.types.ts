@@ -1,5 +1,6 @@
 import type { Participant } from '@/entities/participant';
 import type { UseAgentAttachmentsResult } from '../useAgentAttachments';
+import type { AgentId, ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Shared types for `useApplicationChat` and its sub-hooks
@@ -51,7 +52,7 @@ export interface ChatApplicationVersionDetails {
   readonly meta?: { readonly icon_meta?: unknown; readonly internal_tools?: readonly string[] };
   readonly llm_settings?: {
     readonly model_name?: string;
-    readonly model_project_id?: string | number;
+    readonly model_project_id?: ProjectId;
     readonly max_tokens?: number;
     readonly temperature?: number;
     readonly reasoning_effort?: string;
@@ -90,12 +91,12 @@ export interface ChatConversationAdapter {
    * requested id.
    */
   readonly deleteMessage: (input: {
-    readonly conversationId: string | number | undefined;
+    readonly conversationId: ChatId | undefined;
     readonly projectId: string | undefined;
     readonly id: string | number;
   }) => Promise<{ readonly error?: unknown; readonly deleted?: readonly string[] }>;
   readonly deleteAllMessages: (input: {
-    readonly conversationId: string | number | undefined;
+    readonly conversationId: ChatId | undefined;
     readonly projectId: string | undefined;
   }) => Promise<{ readonly error?: unknown }>;
   readonly stopChatTask: (input: {
@@ -105,7 +106,7 @@ export interface ChatConversationAdapter {
 }
 
 export interface UseApplicationChatParams {
-  readonly applicationId: string | number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly applicationName: string | undefined;
   readonly applicationVersionDetails: ChatApplicationVersionDetails | undefined;
   readonly projectId: string | undefined;
@@ -113,7 +114,7 @@ export interface UseApplicationChatParams {
   /** `'agent'` (default) or `'pipeline'` — the baseline auto-detected this via the current route; see `useApplicationChat.hooks.ts`'s module doc comment, deviation 2. */
   readonly source?: ChatSource;
   /** Caller-fetched, not fetched by this hook — see module doc comment, deviation 1. */
-  readonly restoredConversationID?: string | number | null;
+  readonly restoredConversationID?: ChatId | null;
   readonly restoredConversationData?: ChatConversation | undefined;
   readonly isLoadingRestoredConversation?: boolean;
   readonly isErrorRestoredConversation?: boolean;

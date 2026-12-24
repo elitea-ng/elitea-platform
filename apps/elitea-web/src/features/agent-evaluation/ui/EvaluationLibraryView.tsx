@@ -25,6 +25,7 @@ import type { EvalDimension } from '../model/types';
 import { BuildDimensionsDialog } from './BuildDimensionsDialog';
 import { DimensionEditorDialog } from './DimensionEditorDialog';
 import { DimensionRow } from './DimensionRow';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 const rootSx: SxProps<Theme> = {
   display: 'flex',
@@ -46,9 +47,9 @@ const centeredSx: SxProps<Theme> = {
 export interface EvaluationLibraryViewProps {
   readonly projectId: string | undefined;
   /** The agent being edited. Its ad-hoc dimensions widen the listing, and it is what "This agent only" scopes to. */
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /** The saved version whose instructions Build with AI reads. */
-  readonly applicationVersionId?: number | undefined;
+  readonly applicationVersionId?: VersionId | undefined;
 }
 
 interface EditorState {

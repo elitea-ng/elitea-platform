@@ -9,7 +9,6 @@
  * into the caller's fallback decision. Everything downstream of an accepted
  * run — the stream, the frames, the ownership — stays with the transport,
  * which passes in `subscribeToRun` as its half of the handshake.
- *
  * FALLBACK IS PART OF THE CONTRACT, not defensiveness. `startAgentExecution`'s
  * own doc states it: the Go route REQUIRES a recognised `execution_contract`
  * and 400s without one, which is what makes any failure — or a 200 carrying no
@@ -40,6 +39,7 @@ import { unattendedRefusalText } from "@/features/unattended";
 import { EliteaApiError } from "@/shared/api/generated/mutator";
 
 import { codedStartRefusalText, startRefusalRemedy } from "../lib/runStartRefusal";
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Result of starting a run before the widget decides whether socket fallback is
@@ -236,13 +236,13 @@ export function nonEmptyString(value: unknown): string | undefined {
 export type SubscribeToChatRun = (
   accepted: AgentExecutionStart,
   conversationUuid: string,
-  projectId: string | number,
+  projectId: ProjectId,
   questionId?: string,
 ) => boolean;
 
 /** @public Arguments for regenerating one persisted answer. */
 export interface ChatStreamRegenerateParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly conversationUuid: string;
   readonly responseMessageId: string;
   readonly body: Readonly<Record<string, unknown>>;

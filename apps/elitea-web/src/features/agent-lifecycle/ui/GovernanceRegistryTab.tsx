@@ -17,6 +17,7 @@ import { t } from '@/shared/i18n';
 import { useUpdateAgentRegistry } from '../api/governanceApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
 import { RISK_TIERS, certificationStateLabel, formatUser, formatWhen, tierLabel } from './governanceLabels';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * The Registry tab: who owns the agent, its risk tier, what it is for and
@@ -29,7 +30,7 @@ import { RISK_TIERS, certificationStateLabel, formatUser, formatWhen, tierLabel 
  */
 export interface GovernanceRegistryTabProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly registry: UseQueryResult<AgentRegistryRecord>;
 }
 
@@ -104,7 +105,7 @@ function RegistryForm({
   record,
 }: {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly record: AgentRegistryRecord;
 }): ReactNode {
   const initial = initialState(record);

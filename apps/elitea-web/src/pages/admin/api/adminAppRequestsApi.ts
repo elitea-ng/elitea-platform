@@ -37,6 +37,7 @@ import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapListPage } from '@/shared/api/unwrap';
 
 import { keepWhilePaging } from './keepWhilePaging';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** Only `administration` has a handler, server-side as in the legacy API. */
 const ADMIN_MODE = 'administration';
@@ -62,7 +63,7 @@ export interface AppRequestRow {
   readonly user_id: number;
   /** `''` when the requester's account has since been deleted. */
   readonly user_email: string;
-  readonly project_id: number;
+  readonly project_id: ProjectId;
   /** The label the requesting client displayed for the catalogue entry. */
   readonly issue_type: string;
   /** The catalogue entry itself — an opaque key, not a foreign key. */
@@ -81,7 +82,7 @@ export interface AppRequestRow {
    * that is still pending or was rejected
    * (internal/api/v2/moderation/project_requests.go's `decideProjectRequest`).
    */
-  readonly created_project_id?: number;
+  readonly created_project_id?: ProjectId;
 }
 
 export interface AppRequestsPage {

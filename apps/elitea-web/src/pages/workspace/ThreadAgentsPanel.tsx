@@ -177,7 +177,7 @@ function AddButtons({ selection, joined, locked }: { readonly selection: AgentSe
           disabled={locked}
           options={teams}
           note={t('workspace.team.note', 'Starts a new thread with the team’s agents and lead. They all work on this computer with this folder.')}
-          onPick={(id) => selection.selectTeam?.(Number(id))}
+          onPick={(id) => selection.selectTeam?.(id)}
         />
       )}
     </Box>

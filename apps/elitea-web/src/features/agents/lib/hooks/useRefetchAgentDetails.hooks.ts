@@ -6,6 +6,7 @@ import { getGetApplicationQueryKey } from '@/shared/api/generated/applications/a
 import type { ApplicationDetail } from '@/shared/api/generated/model';
 
 import { useApplicationsStore } from '../../model/applicationsStore';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * Ported from
@@ -46,7 +47,7 @@ import { useApplicationsStore } from '../../model/applicationsStore';
  */
 export interface UseRefetchAgentDetailsParams {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /** The current (possibly locally-mutated) application values, wire-shaped — spliced into cache verbatim on unmount if a refetch was requested. */
   readonly values: Partial<ApplicationDetail> | undefined;
 }
@@ -59,7 +60,7 @@ export function useRefetchAgentDetails({ projectId, applicationId, values }: Use
   const updateData = useCallback(() => {
     if (shouldRefetchDetails && projectId !== undefined && applicationId !== undefined && values !== undefined) {
       queryClient.setQueryData(
-        getGetApplicationQueryKey(projectId, applicationId),
+        getGetApplicationQueryKey(projectId, wireId(applicationId)),
         (old: { readonly data: ApplicationDetail; readonly status: 200 } | undefined) =>
           old ? { ...old, data: { ...old.data, ...values } } : old,
       );

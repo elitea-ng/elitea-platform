@@ -64,6 +64,7 @@ use ring::digest;
 use serde_json::{Map, Value, json};
 
 use crate::egress::PublicPolicy;
+use crate::toolkits::target_scope;
 use crate::toolkits::{AdmittedToolSnapshot, FrozenToolKind};
 
 mod grants;
@@ -370,6 +371,9 @@ pub enum GrantKind {
     Credential,
     DataClass,
     EgressHost,
+    /// An entry of a toolkit's allowed-targets list (ADR-0044 amendment 2);
+    /// the name `*` is "every target the credential reaches".
+    Target,
 }
 
 impl GrantKind {
@@ -381,6 +385,7 @@ impl GrantKind {
             Self::Credential => "credential",
             Self::DataClass => "data_class",
             Self::EgressHost => "egress_host",
+            Self::Target => "target",
         }
     }
 }
@@ -518,6 +523,13 @@ fn grant_text(kind: GrantKind, name: &str, toolkit: Option<&str>) -> String {
             format!("the credential reference '{name}' of the toolkit '{toolkit}'")
         }
         (GrantKind::Credential, None) => format!("the credential reference '{name}'"),
+        (GrantKind::Target, Some(toolkit)) if name == "*" => {
+            format!("every target of the toolkit '{toolkit}'")
+        }
+        (GrantKind::Target, Some(toolkit)) => {
+            format!("the target '{name}' of the toolkit '{toolkit}'")
+        }
+        (GrantKind::Target, None) => format!("the target '{name}'"),
         (GrantKind::DataClass, _) => format!("the data class '{name}'"),
         (GrantKind::EgressHost, _) => {
             format!("egress to the host '{name}' (it is not on this run's allowlist)")
@@ -579,6 +591,11 @@ struct ToolkitGrant {
     label: String,
     selection: ToolSelection,
     credential: Option<String>,
+    /// The toolkit's allowed targets (ADR-0044 amendment 2). Empty is no
+    /// restriction: any target the credential reaches. It is written into the
+    /// canonical form only when it is not empty, so a toolkit with no list has
+    /// the digest it had before the list existed.
+    targets: BTreeSet<String>,
 }
 
 /// A caller's or callee's grants.
@@ -619,7 +636,9 @@ impl GrantSet {
                 .and_then(Value::as_str)
                 .unwrap_or(tool_type);
             let settings = object.get("settings").and_then(Value::as_object);
-            let (key, grant) = toolkit_grant(tool_id, tool_type, label, settings);
+            let Some((key, grant)) = toolkit_grant(tool_id, tool_type, label, settings) else {
+                continue;
+            };
             toolkits.insert(key, grant);
         }
         Self {
@@ -652,12 +671,14 @@ impl GrantSet {
             .iter()
             .filter(|reference| reference.kind() != FrozenToolKind::Application)
         {
-            let (key, grant) = toolkit_grant(
+            let Some((key, grant)) = toolkit_grant(
                 reference.tool_id(),
                 reference.tool_type(),
                 reference.toolkit_name(),
                 reference.settings(),
-            );
+            ) else {
+                continue;
+            };
             toolkits.insert(key, grant);
         }
         Self {
@@ -771,11 +792,15 @@ impl GrantSet {
             toolkits
                 .iter()
                 .map(|(key, grant)| {
-                    json!({
+                    let mut entry = json!({
                         "key": key,
                         "tools": grant.selection.canonical(),
                         "credential": grant.credential,
-                    })
+                    });
+                    if !grant.targets.is_empty() {
+                        entry["targets"] = json!(grant.targets);
+                    }
+                    entry
                 })
                 .collect::<Vec<_>>()
         });
@@ -1023,12 +1048,29 @@ fn canonical_toolkit(entry: &Value) -> Result<(String, ToolkitGrant), GrantSetEr
         Some(Value::String(reference)) if !reference.is_empty() => Some(reference.clone()),
         Some(_) => return Err(GrantSetError),
     };
+    let targets = match object.get("targets") {
+        Some(Value::Null) | None => BTreeSet::new(),
+        Some(Value::Array(items)) => {
+            let targets: BTreeSet<String> = string_list(items, target_scope::MAX_TARGETS)?
+                .into_iter()
+                .collect();
+            if targets
+                .iter()
+                .any(|target| target.is_empty() || target.len() > target_scope::MAX_TARGET_BYTES)
+            {
+                return Err(GrantSetError);
+            }
+            targets
+        }
+        Some(_) => return Err(GrantSetError),
+    };
     Ok((
         key.to_owned(),
         ToolkitGrant {
             label: key.to_owned(),
             selection,
             credential,
+            targets,
         },
     ))
 }
@@ -1038,7 +1080,7 @@ fn toolkit_grant(
     tool_type: &str,
     label: &str,
     settings: Option<&Map<String, Value>>,
-) -> (String, ToolkitGrant) {
+) -> Option<(String, ToolkitGrant)> {
     let key = tool_id.map_or_else(
         || format!("builtin:{tool_type}"),
         |id| format!("toolkit:{id}"),
@@ -1070,14 +1112,25 @@ fn toolkit_grant(
     let credential = settings
         .map(credential_reference_id)
         .filter(|reference| !reference.is_empty());
-    (
+    // A list the family cannot read leaves the toolkit out of the set: the
+    // worker builds no such toolkit, and an empty list would read as "any
+    // target". `delegationgrant.FromTools` in Main does the same.
+    let targets = match settings {
+        Some(settings) => target_scope::parse_list(tool_type, settings)
+            .ok()?
+            .into_iter()
+            .collect::<BTreeSet<String>>(),
+        None => BTreeSet::new(),
+    };
+    Some((
         key,
         ToolkitGrant {
             label: label.to_owned(),
             selection,
             credential,
+            targets,
         },
-    )
+    ))
 }
 
 /// The toolkit's credential reference, as the governed toolkit client reads
@@ -1523,6 +1576,20 @@ impl DelegationScope {
                     });
                 }
             }
+            for (key, grant) in wanted {
+                let Some(caller_grant) = held.get(key) else {
+                    continue;
+                };
+                if let Some(target) =
+                    grants::uncovered_target(&grant.targets, &caller_grant.targets)
+                {
+                    return Some(DelegationRefusal::GrantMissing {
+                        kind: GrantKind::Target,
+                        name: target,
+                        toolkit: Some(grant.label.clone()),
+                    });
+                }
+            }
         }
         if let Some(held) = &ceiling.data_classes
             && let Some(class) = callee_classes.iter().find(|class| !held.contains(*class))
@@ -1569,10 +1636,25 @@ impl DelegationScope {
                         if matches!(&selection, ToolSelection::Only(tools) if tools.is_empty()) {
                             return None;
                         }
+                        let targets = held.get(key).map_or_else(
+                            || grant.targets.clone(),
+                            |caller_grant| {
+                                grants::intersect_targets(&caller_grant.targets, &grant.targets)
+                            },
+                        );
+                        // No target in common: removed, never widened to any.
+                        if targets.is_empty()
+                            && held.get(key).is_some_and(|caller_grant| {
+                                !caller_grant.targets.is_empty() || !grant.targets.is_empty()
+                            })
+                        {
+                            return None;
+                        }
                         Some((
                             key.clone(),
                             ToolkitGrant {
                                 selection,
+                                targets,
                                 ..grant.clone()
                             },
                         ))
@@ -1656,6 +1738,10 @@ fn apply_selection(tools: &mut Vec<Value>, effective: &GrantSet) {
                 settings.insert("excluded_tools".to_owned(), json!(excluded));
             }
             ToolSelection::All { .. } => {}
+        }
+        // The run uses the effective list, never a wider one than approved.
+        if !grant.targets.is_empty() {
+            settings.insert(target_scope::SETTING_KEY.to_owned(), json!(grant.targets));
         }
         true
     });

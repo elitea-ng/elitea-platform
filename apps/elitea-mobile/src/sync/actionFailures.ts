@@ -1,5 +1,6 @@
 import type { ConversationAction } from '@/api/queries/conversationActions';
 import { log } from '@/lib/log';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Who tells the user that the workspace refused a queued Chats-list action: exactly one owner.
@@ -11,8 +12,8 @@ import { log } from '@/lib/log';
  */
 
 export interface FailedOp {
-  projectId: number;
-  conversationId: number;
+  projectId: ObjectId;
+  conversationId: ObjectId;
   action: ConversationAction;
 }
 

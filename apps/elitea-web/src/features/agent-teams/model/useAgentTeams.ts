@@ -22,6 +22,7 @@ import {
   saveConversationAsTeam,
   startTeamConversation,
 } from '../api/agentTeamsApi';
+import type { TeamId } from '@elitea/client-core/ids';
 
 export const TEAM_PERMISSIONS = {
   list: 'models.teams.list',
@@ -121,7 +122,7 @@ export function useAgentTeamWrites(projectId: string) {
     mutationFn: (team) => saveAgentTeam(projectId, team),
     onSuccess: () => void invalidate(),
   });
-  const update = useMutation<AgentTeam, unknown, { readonly teamId: number; readonly team: AgentTeamWrite }>({
+  const update = useMutation<AgentTeam, unknown, { readonly teamId: TeamId; readonly team: AgentTeamWrite }>({
     mutationFn: ({ teamId, team }) => replaceAgentTeam(projectId, teamId, team),
     onSuccess: () => void invalidate(),
   });

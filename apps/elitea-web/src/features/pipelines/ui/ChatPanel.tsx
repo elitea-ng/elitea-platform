@@ -29,6 +29,7 @@ import { useIsSmallWindow } from '../lib/hooks/useIsSmallWindow';
 import { useIsPipelineYamlCodeDirty } from '../lib/hooks/useIsPipelineYamlCodeDirty';
 import { useTestPanelWidth } from '../lib/hooks/useTestPanelWidth';
 import type { ChatConversation } from '../lib/hooks/pipelineChat.types';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `EliteaUI` `features/pipelines/test-panel/ui/TestPanel.jsx` and
@@ -76,7 +77,7 @@ export interface ChatPanelProps {
   readonly renderClearChatButton?: ((props: { disabled: boolean; onClear: () => void }) => ReactNode) | undefined;
   readonly renderContextBudget?:
     | ((props: {
-        conversationId: string | number;
+        conversationId: ChatId;
         contextStrategy: Readonly<Record<string, unknown>>;
         setActiveConversation: ChatPanelProps['setActiveConversation'];
         conversationInstructions: unknown;
@@ -98,7 +99,7 @@ function computeShouldDisableClear(activeConversation: ChatConversation | null |
 }
 
 interface ContextBudgetSlotProps {
-  readonly conversationId: string | number;
+  readonly conversationId: ChatId;
   readonly contextStrategy: Readonly<Record<string, unknown>>;
   readonly setActiveConversation: ChatPanelProps['setActiveConversation'];
   readonly conversationInstructions: unknown;

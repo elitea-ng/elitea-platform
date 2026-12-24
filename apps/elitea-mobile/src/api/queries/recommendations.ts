@@ -2,8 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
+import { sameId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@/api/ids';
 import type { Agent } from '@/api/queries/agents';
 import { queryKeys } from '@/api/queries/keys';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Suggested agents for the empty new-chat screen (client contract 1.3,
@@ -29,15 +32,15 @@ export function recommendationsOf(data: unknown): Agent[] {
   for (const raw of envelope.data.applications) {
     const row = Row.safeParse(raw);
     if (!row.success) continue;
-    const id = typeof row.data.id === 'number' ? row.data.id : /^\d{1,15}$/.test(row.data.id) ? Number(row.data.id) : NaN;
-    if (!Number.isSafeInteger(id) || id <= 0 || row.data.name.trim() === '' || out.some((a) => a.id === id)) continue;
+    const id = parseObjectId(row.data.id);
+    if (id === null || row.data.name.trim() === '' || out.some((a) => sameId(a.id, id))) continue;
     out.push({ id, name: row.data.name.trim(), description: row.data.description?.trim() ?? '' });
     if (out.length >= MAX_RECOMMENDATIONS) break;
   }
   return out;
 }
 
-export async function fetchRecommendations(projectId: number, client: ApiClient = sessionApiClient()): Promise<Agent[]> {
+export async function fetchRecommendations(projectId: ObjectId, client: ApiClient = sessionApiClient()): Promise<Agent[]> {
   const { data, response } = await client.GET('/elitea_core/recommendations/prompt_lib/{project_id}', {
     params: { path: { project_id: String(projectId) }, query: { limit: MAX_RECOMMENDATIONS } },
   });
@@ -45,7 +48,7 @@ export async function fetchRecommendations(projectId: number, client: ApiClient 
   return recommendationsOf(data);
 }
 
-export function useRecommendations(projectId: number | null, enabled: boolean) {
+export function useRecommendations(projectId: ObjectId | null, enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.recommendations(projectId ?? 0),
     queryFn: () => fetchRecommendations(projectId!),

@@ -30,6 +30,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 
 import { useArtifactBuckets } from '@/features/artifacts';
 import { t } from '@/shared/i18n';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** One folder: a bucket in this project, and a prefix that may be empty. */
 export interface WikiFolderSource {
@@ -40,7 +41,7 @@ export interface WikiFolderSource {
 type SourceKind = 'repository' | 'folder';
 
 interface WikiSourcePickerProps {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   /** The folder the draft names, as loaded. Null when it names a repository. */
   readonly source: WikiFolderSource | null;
   /** True while the draft does not parse: the picker cannot rewrite a document it cannot read. */

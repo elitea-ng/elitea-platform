@@ -33,6 +33,7 @@ import { useMemo } from 'react';
 import { useSectionPathname } from '@/shared/lib/chatAddress';
 
 import type { TSupportAssistantContext } from '../vendor/lib/types';
+import { parseObjectId, wireId, type EntityId } from '@elitea/client-core/ids';
 
 /** The project the shell has selected, passed in rather than read here — see below. */
 export interface AssistantContextProject {
@@ -67,20 +68,18 @@ const ENTITY_TYPE_BY_SEGMENT: Readonly<Record<string, string>> = {
  * every one of them. A path with no numeric segment names no entity — a listing,
  * a create form — and reports none.
  */
-export function deriveAssistantPageContext(pathname: string): {
-  current_page: string;
-  current_entity_type?: string;
-  current_entity_id?: number;
-} {
+export function deriveAssistantPageContext(
+  pathname: string,
+): Pick<TSupportAssistantContext, 'current_page' | 'current_entity_type' | 'current_entity_id'> {
   const segments = pathname.split('/').filter(Boolean);
   const [kind] = segments;
   const entityType = kind !== undefined ? ENTITY_TYPE_BY_SEGMENT[kind] : undefined;
 
-  let entityId: number | undefined;
+  let entityId: EntityId | undefined;
   for (let index = segments.length - 1; index >= 1; index -= 1) {
     const segment = segments[index];
-    if (segment !== undefined && /^\d+$/.test(segment)) {
-      entityId = Number(segment);
+    if (segment !== undefined && ENTITY_SEGMENT.test(segment)) {
+      entityId = segment;
       break;
     }
   }
@@ -91,9 +90,12 @@ export function deriveAssistantPageContext(pathname: string): {
     // holding `undefined`, so that `JSON.stringify` omits it and the agent sees
     // "not on an entity page" rather than `"current_entity_type": null`.
     ...(entityType !== undefined ? { current_entity_type: entityType } : {}),
-    ...(entityId !== undefined ? { current_entity_id: entityId } : {}),
+    ...(entityId !== undefined ? { current_entity_id: wireId(entityId) } : {}),
   };
 }
+
+/** A route segment that names an object: today's number, or a GUID. */
+const ENTITY_SEGMENT = /^(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /** Build the context payload for the current route and project. */
 export function useAssistantContext(project?: AssistantContextProject): TSupportAssistantContext {
@@ -102,12 +104,12 @@ export function useAssistantContext(project?: AssistantContextProject): TSupport
   const projectName = project?.name;
 
   return useMemo(() => {
-    const numericProjectId = projectId === undefined ? undefined : Number(projectId);
+    // Today's number stays a number on the wire; a GUID goes on as it is.
+    const parsedProjectId = parseObjectId(projectId);
+    const contextProjectId = parsedProjectId === null ? undefined : wireId(parsedProjectId);
     return {
       ...deriveAssistantPageContext(pathname),
-      ...(numericProjectId !== undefined && Number.isFinite(numericProjectId)
-        ? { project_id: numericProjectId }
-        : {}),
+      ...(contextProjectId !== undefined ? { project_id: contextProjectId } : {}),
       ...(projectName !== undefined && projectName !== '' ? { project_name: projectName } : {}),
     };
   }, [pathname, projectId, projectName]);

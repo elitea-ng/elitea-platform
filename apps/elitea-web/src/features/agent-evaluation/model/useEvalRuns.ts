@@ -43,6 +43,7 @@ import {
   setCasePath,
   startRun,
 } from '../api/evaluationRunsApi';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * A run is polled every three seconds while it is active. The interval is a
@@ -61,12 +62,12 @@ export function isRunTerminal(status: string | undefined): boolean {
 
 export const evalRunQueryKeys = {
   datasets: (projectId: string) => ['evalDatasets', projectId] as const,
-  datasetList: (projectId: string, agentId: number | undefined) =>
+  datasetList: (projectId: string, agentId: AgentId | undefined) =>
     ['evalDatasets', projectId, 'list', agentId ?? 'project'] as const,
   dataset: (projectId: string, datasetId: string) =>
     ['evalDatasets', projectId, 'detail', datasetId] as const,
   runs: (projectId: string) => ['evalRuns', projectId] as const,
-  runList: (projectId: string, agentId: number | undefined) =>
+  runList: (projectId: string, agentId: AgentId | undefined) =>
     ['evalRuns', projectId, 'list', agentId ?? 'project'] as const,
   run: (projectId: string, runId: string) => ['evalRuns', projectId, 'detail', runId] as const,
   scorecard: (projectId: string, runId: string) => ['evalRuns', projectId, 'scorecard', runId] as const,
@@ -78,7 +79,7 @@ function enabled(projectId: string | undefined): boolean {
 
 export function useEvalDatasets(
   projectId: string | undefined,
-  agentId: number | undefined,
+  agentId: AgentId | undefined,
 ): UseQueryResult<EvalDataset[]> {
   return useQuery<EvalDataset[]>({
     queryKey: evalRunQueryKeys.datasetList(projectId ?? '', agentId),
@@ -100,7 +101,7 @@ export function useEvalDataset(
 
 export function useEvalRuns(
   projectId: string | undefined,
-  agentId: number | undefined,
+  agentId: AgentId | undefined,
 ): UseQueryResult<EvalRun[]> {
   return useQuery<EvalRun[]>({
     queryKey: evalRunQueryKeys.runList(projectId ?? '', agentId),

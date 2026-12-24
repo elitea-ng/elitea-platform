@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError, unwrap } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The caller's own memories in a project (client contract 1.3:
@@ -97,7 +98,7 @@ export function memoriesOf(data: unknown): Memory[] {
 
 const LIST = '/elitea_core/memories/prompt_lib/{project_id}' as const;
 
-export async function fetchMemories(projectId: number, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<Memory[]> {
+export async function fetchMemories(projectId: ObjectId, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<Memory[]> {
   try {
     const data = await unwrap(client.GET(LIST, { params: { path: { project_id: String(projectId) } }, signal }));
     return memoriesOf(data);
@@ -107,7 +108,7 @@ export async function fetchMemories(projectId: number, client: ApiClient = sessi
 }
 
 /** Deletes one memory. Idempotent on the server: an id already gone is a 204 too. */
-export async function deleteMemory(projectId: number, memoryId: string, client: ApiClient = sessionApiClient()): Promise<void> {
+export async function deleteMemory(projectId: ObjectId, memoryId: string, client: ApiClient = sessionApiClient()): Promise<void> {
   if (!MEMORY_ID.test(memoryId)) throw new MemoryError('failed');
   try {
     await unwrap(
@@ -121,7 +122,7 @@ export async function deleteMemory(projectId: number, memoryId: string, client: 
 }
 
 /** Deletes every one of the caller's memories in the project; resolves to how many went. */
-export async function clearMemories(projectId: number, client: ApiClient = sessionApiClient()): Promise<number> {
+export async function clearMemories(projectId: ObjectId, client: ApiClient = sessionApiClient()): Promise<number> {
   try {
     const data = await unwrap(client.DELETE(LIST, { params: { path: { project_id: String(projectId) } } }));
     return typeof data?.removed === 'number' && data.removed >= 0 ? data.removed : 0;
@@ -130,7 +131,7 @@ export async function clearMemories(projectId: number, client: ApiClient = sessi
   }
 }
 
-export function useMemories(projectId: number | null, enabled: boolean) {
+export function useMemories(projectId: ObjectId | null, enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.memories(projectId ?? 0),
     queryFn: ({ signal }) => fetchMemories(projectId!, sessionApiClient(), signal),
@@ -146,7 +147,7 @@ export function useMemories(projectId: number | null, enabled: boolean) {
  * already in flight is cancelled first: answered before the delete and
  * landing after this edit, it would put the rows back.
  */
-export function useForgetMemories(projectId: number | null) {
+export function useForgetMemories(projectId: ObjectId | null) {
   const queryClient = useQueryClient();
   return async (ids: readonly string[] | 'all'): Promise<void> => {
     if (projectId === null) return;

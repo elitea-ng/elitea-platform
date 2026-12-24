@@ -13,6 +13,7 @@ import type {
   VersionRevisionList,
 } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Agent releases and draft revisions (ADR-0040 decision 2, #1492), as the
@@ -32,13 +33,13 @@ function rowsBody<T extends { rows: unknown[] }>(response: unknown, what: string
 }
 
 /** Every release of the agent, newest first. */
-export function useApplicationReleases(projectId: string | undefined, applicationId: number | undefined, enabled: boolean) {
+export function useApplicationReleases(projectId: string | undefined, applicationId: AgentId | undefined, enabled: boolean) {
   return useQuery({
     queryKey: [...KEY, projectId, applicationId],
     enabled: enabled && projectId !== undefined && applicationId !== undefined,
     queryFn: async () =>
       rowsBody<ApplicationReleaseList>(
-        await listApplicationReleases(projectId ?? '', applicationId ?? 0),
+        await listApplicationReleases(projectId ?? '', wireId(applicationId ?? 0)),
         'agent releases',
       ),
   });
@@ -47,7 +48,7 @@ export function useApplicationReleases(projectId: string | undefined, applicatio
 /** One release with its changes against the release before it. */
 export function useApplicationRelease(
   projectId: string | undefined,
-  applicationId: number | undefined,
+  applicationId: AgentId | undefined,
   releaseId: number | undefined,
 ) {
   return useQuery({
@@ -55,7 +56,7 @@ export function useApplicationRelease(
     enabled: projectId !== undefined && applicationId !== undefined && releaseId !== undefined,
     queryFn: async () =>
       unwrapBody(
-        await getApplicationRelease(projectId ?? '', applicationId ?? 0, releaseId ?? 0),
+        await getApplicationRelease(projectId ?? '', wireId(applicationId ?? 0), releaseId ?? 0),
       ) as ApplicationReleaseDetail,
   });
 }
@@ -63,8 +64,8 @@ export function useApplicationRelease(
 /** The draft revisions of one version, newest first. */
 export function useVersionRevisions(
   projectId: string | undefined,
-  applicationId: number | undefined,
-  versionId: number | undefined,
+  applicationId: AgentId | undefined,
+  versionId: VersionId | undefined,
   enabled: boolean,
 ) {
   return useQuery({
@@ -72,19 +73,19 @@ export function useVersionRevisions(
     enabled: enabled && projectId !== undefined && applicationId !== undefined && versionId !== undefined,
     queryFn: async () =>
       rowsBody<VersionRevisionList>(
-        await listVersionRevisions(projectId ?? '', applicationId ?? 0, versionId ?? 0),
+        await listVersionRevisions(projectId ?? '', wireId(applicationId ?? 0), wireId(versionId ?? 0)),
         'version revisions',
       ),
   });
 }
 
 /** Re-points the published release to `releaseId`. */
-export function useRollbackRelease(projectId: string | undefined, applicationId: number | undefined) {
+export function useRollbackRelease(projectId: string | undefined, applicationId: AgentId | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ releaseId, reason }: { releaseId: number; reason: string }) =>
       unwrapBody(
-        await rollbackApplicationRelease(projectId ?? '', applicationId ?? 0, releaseId, reason === '' ? {} : { reason }),
+        await rollbackApplicationRelease(projectId ?? '', wireId(applicationId ?? 0), releaseId, reason === '' ? {} : { reason }),
       ) as ApplicationReleaseRollback,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [...KEY, projectId, applicationId] });

@@ -14,6 +14,7 @@
  * credential, so an untouched secret field sends NOTHING.
  */
 import type { MicrosoftApp, MicrosoftAppRequest, MicrosoftAppTypePermissions } from '@/shared/api/generated/model';
+import { parseObjectId, wireId } from '@elitea/client-core/ids';
 
 /** The five credential types a registry app can serve, in display order. */
 export const MICROSOFT_APP_TYPES = ['outlook', 'teams', 'ms_graph', 'dataverse', 'sharepoint'] as const;
@@ -119,12 +120,13 @@ function splitWords(text: string): string[] {
     .filter((word) => word !== '');
 }
 
-/** The project ids typed, or `undefined` when one is not a positive integer. */
+/** The project ids typed, or `undefined` when one is not an id (digits or a GUID). */
 export function parseProjectIds(text: string): number[] | undefined {
   const ids: number[] = [];
   for (const word of splitWords(text)) {
-    if (!/^[1-9][0-9]*$/.test(word)) return undefined;
-    ids.push(Number(word));
+    const id = parseObjectId(word);
+    if (id === null) return undefined;
+    ids.push(wireId(id));
   }
   return ids;
 }

@@ -9,6 +9,7 @@ import {
 import type { OkResponse } from '@/shared/api/generated/model';
 
 import { applicationErrorMessage } from '../lib/errorMessage';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/[fsd]/entities/version/lib/hooks/
@@ -55,11 +56,11 @@ import { applicationErrorMessage } from '../lib/errorMessage';
  */
 export interface UseSetDefaultVersionInput {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
 }
 
 export interface UseSetDefaultVersionResult {
-  readonly doSetDefaultVersion: (versionId: number) => Promise<boolean>;
+  readonly doSetDefaultVersion: (versionId: VersionId) => Promise<boolean>;
   readonly isSettingDefaultVersion: boolean;
   readonly error: unknown;
   readonly errorMessage: string | undefined;
@@ -79,11 +80,11 @@ export function useSetDefaultVersion(input: UseSetDefaultVersionInput): UseSetDe
   const [error, setError] = useState<unknown>(undefined);
 
   const doSetDefaultVersion = useCallback(
-    async (versionId: number): Promise<boolean> => {
+    async (versionId: VersionId): Promise<boolean> => {
       setIsSettingDefaultVersion(true);
       setError(undefined);
       try {
-        const options = getSetApplicationDefaultVersionQueryOptions(input.projectId, input.applicationId, versionId);
+        const options = getSetApplicationDefaultVersionQueryOptions(input.projectId, wireId(input.applicationId), wireId(versionId));
         const response = await queryClient.query({ ...options, staleTime: 0 });
         const ok = (response as { data: OkResponse }).data.ok;
         // #1991: the application detail is cached (30 s) and embeds the
@@ -92,7 +93,7 @@ export function useSetDefaultVersion(input: UseSetDefaultVersionInput): UseSetDe
         // inside the window replayed the old default (usually `base`) and the
         // pinned version was neither selected nor listed first.
         // Fire-and-forget: the pin has already succeeded, so a failing refetch must not report it as failed.
-        if (ok) void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(input.projectId, input.applicationId) });
+        if (ok) void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(input.projectId, wireId(input.applicationId)) });
         return ok;
       } catch (caught) {
         setError(caught);

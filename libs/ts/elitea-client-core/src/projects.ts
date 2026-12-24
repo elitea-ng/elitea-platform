@@ -14,9 +14,10 @@ import { dirname, join } from "node:path";
 import { ApiClient, ApiError } from "./api.ts";
 import { OVERRIDE_CODE } from "./binding.ts";
 import { safeLine } from "./safe-text.ts";
+import { parseObjectId, type ObjectId } from "./ids.ts";
 
 export interface ProjectInfo {
-  id: number;
+  id: ObjectId;
   name: string;
   suspended: boolean;
 }
@@ -29,7 +30,7 @@ interface SelfAuthorProfile {
 interface ProjectState {
   origin: string;
   userId: string;
-  selectedProjectId: number | null;
+  selectedProjectId: ObjectId | null;
 }
 
 const MAX_PROVISIONING_TRIES = 5;
@@ -42,8 +43,8 @@ function isNonEmptyString(value: unknown): value is string {
 function parseProject(entry: unknown): ProjectInfo | null {
   if (typeof entry !== "object" || entry === null) return null;
   const record = entry as Record<string, unknown>;
-  const id = typeof record.id === "number" ? record.id : typeof record.id === "string" ? Number(record.id) : NaN;
-  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const id = parseObjectId(record.id);
+  if (id === null) return null;
   const name = typeof record.name === "string" && record.name.trim().length > 0
     ? safeLine(record.name, 120)
     : `Project ${id}`;
@@ -63,7 +64,7 @@ async function loadStateFile(stateDir: string): Promise<ProjectState | null> {
     return {
       origin: parsed.origin,
       userId: parsed.userId,
-      selectedProjectId: typeof parsed.selectedProjectId === "number" ? parsed.selectedProjectId : null,
+      selectedProjectId: parseObjectId(parsed.selectedProjectId),
     };
   } catch {
     return null;
@@ -91,7 +92,7 @@ export type ProjectSource = "session" | "flag" | "binding" | "selection" | "pers
 export interface Resolution {
   project: ProjectInfo | null;
   projects: ProjectInfo[];
-  personalProjectId: number | null;
+  personalProjectId: ObjectId | null;
   /** The person (or the repository they bound) chose the project; it is not a default. */
   selected: boolean;
   source: ProjectSource;
@@ -99,7 +100,7 @@ export interface Resolution {
 
 /** A project that the flag or the repository names. It is checked against the projects the person can use. */
 export interface ProjectOverride {
-  projectId: number;
+  projectId: ObjectId;
   source: "flag" | "binding";
   /** What names it, for a refusal. */
   label: string;
@@ -251,7 +252,7 @@ export class ProjectResolver {
     return this.resolve(signal);
   }
 
-  async switch(projectId: number, signal?: AbortSignal): Promise<ProjectInfo | null> {
+  async switch(projectId: ObjectId, signal?: AbortSignal): Promise<ProjectInfo | null> {
     const client = this.clientFor();
     const list = await this.listProjects(client, signal);
     const match = list.find((p) => p.id === projectId);
@@ -305,9 +306,8 @@ export class ProjectResolver {
   }
 }
 
-function personalIdOf(profile: SelfAuthorProfile | null): number | null {
+function personalIdOf(profile: SelfAuthorProfile | null): ObjectId | null {
   const value = profile?.personal_project_id;
   if (!isNonEmptyString(value)) return null;
-  const id = Number(value);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
+  return parseObjectId(value);
 }

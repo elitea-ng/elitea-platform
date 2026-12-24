@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { useTrySkill } from '@/pages/marketplace/useTrySkill';
+import { wireIdOrNone } from '@elitea/client-core/ids';
 
 export interface SkillTryButtonProps {
   readonly skillId: string | undefined;
@@ -19,8 +20,8 @@ export interface SkillTryButtonProps {
 
 export function SkillTryButton({ skillId, name, isDirty }: SkillTryButtonProps): ReactNode {
   const trySkill = useTrySkill();
-  const id = Number(skillId);
-  const known = Number.isInteger(id) && id > 0;
+  const id = wireIdOrNone(skillId);
+  const known = id !== undefined;
   return (
     <>
       <BaseBtn

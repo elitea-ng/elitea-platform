@@ -36,6 +36,7 @@ import { t } from '@/shared/i18n';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { useAdminProjects, type AdminProjectRow } from './api/adminProjectsApi';
+import { sameId, wireId, type ProjectId } from '@elitea/client-core/ids';
 
 /** The three-way filter this control adds on top of `useAdminProjects`'s own team/personal split. */
 export type ProjectListFilter = 'all' | 'team' | 'private' | 'public';
@@ -47,9 +48,9 @@ export function classifyProjectRow(row: AdminProjectRow, publicProjectId: string
 }
 
 /** A selected id the current page did not return — shown by id rather than silently dropped; same precedent `PlatformModelGrantFields.tsx`'s own `placeholderProject` sets. */
-function placeholderProjectRow(id: number): AdminProjectRow {
+function placeholderProjectRow(id: ProjectId): AdminProjectRow {
   return {
-    id,
+    id: wireId(id),
     name: t('pages.admin.configuration.projectListEditor.projectById', 'Project {{id}}', { id }),
     owner_id: 0,
     owner_name: '',
@@ -66,9 +67,9 @@ const PICKER_PAGE_SIZE = 50;
 export interface ProjectListEditorProps {
   readonly fieldKey: string;
   readonly label: string;
-  readonly value: readonly number[];
+  readonly value: readonly ProjectId[];
   readonly disabled?: boolean | undefined;
-  readonly onChange: (next: readonly number[]) => void;
+  readonly onChange: (next: readonly ProjectId[]) => void;
 }
 
 export function ProjectListEditor({ fieldKey, label, value, disabled = false, onChange }: ProjectListEditorProps): ReactNode {
@@ -90,7 +91,7 @@ export function ProjectListEditor({ fieldKey, label, value, disabled = false, on
   // shows its real name rather than a placeholder — the filter/search narrow
   // what can be ADDED, not what is already chosen.
   const selected = useMemo(
-    () => value.map((id) => allRows.find((row) => row.id === id) ?? placeholderProjectRow(id)),
+    () => value.map((id) => allRows.find((row) => sameId(row.id, id)) ?? placeholderProjectRow(id)),
     [value, allRows],
   );
 

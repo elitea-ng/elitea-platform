@@ -29,6 +29,7 @@
  * endpoints.
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -42,7 +43,7 @@ export interface ConfigurationWire {
   readonly data?: Readonly<Record<string, unknown>>;
   readonly elitea_title?: string;
   readonly label?: string;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
   readonly [key: string]: unknown;
 }
 
@@ -55,7 +56,7 @@ export interface CreateConfigurationBody {
 
 /** API-149 (`credentials.createConfiguration`). */
 export async function createConfiguration(
-  projectId: string | number,
+  projectId: ProjectId,
   body: CreateConfigurationBody,
 ): Promise<ConfigurationWire> {
   return fetchData<ConfigurationWire>(`/configurations/configurations/${projectId}`, {
@@ -75,7 +76,7 @@ export interface TestConnectionResult {
 
 /** API-154 (`credentials.testConfigurationConnection`). */
 export async function testConfigurationConnection(
-  projectId: string | number,
+  projectId: ProjectId,
   configType: string,
   body: Readonly<Record<string, unknown>>,
 ): Promise<TestConnectionResult> {
@@ -94,7 +95,7 @@ export interface ConfigurationPageWire {
 }
 
 export interface GetConfigurationsListParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly section?: string;
 }
 

@@ -12,13 +12,14 @@ import { t } from '@/shared/i18n';
 import { copyText } from '@/widgets/chat-rail';
 
 import type { ContextAction } from '../model/useContextMenu';
+import { sameId, type ProjectId } from '@elitea/client-core/ids';
 
 /** Projects listed in the submenu before "More projects…". */
 const SUBMENU_PROJECTS = 20;
 const LABEL_CHARS = 60;
 
 interface ProjectLike {
-  id: number;
+  id: ProjectId;
   name: string;
   suspended?: boolean;
 }
@@ -33,7 +34,7 @@ export interface FolderMenuInput {
   worktree?: () => void;
   /** "Trust this folder…" or "Revoke trust" (ADR-0061 decision 5i); absent outside the desktop host. */
   trust?: { label: string; run: () => void };
-  bind: (projectId: number) => void;
+  bind: (projectId: ProjectId) => void;
   remove: () => void;
   /** Open the picker sheet (every project). */
   choosePicker: () => void;
@@ -48,8 +49,8 @@ export function folderContextActions({ workspace, projects, appIpc, primary, wor
   const choices = bindable(projects);
   const shown = choices.slice(0, SUBMENU_PROJECTS).map((project) => ({
     id: `project:${String(project.id)}`,
-    label: `${workspace.project_id === project.id ? '✓ ' : ''}${clip(project.name)}`,
-    enabled: workspace.project_id !== project.id,
+    label: `${sameId(workspace.project_id, project.id) ? '✓ ' : ''}${clip(project.name)}`,
+    enabled: !sameId(workspace.project_id, project.id),
     run: () => bind(project.id),
   }));
   const more = choices.length > SUBMENU_PROJECTS ? [{ id: 'project:more', label: t('desktop.menu.moreProjects', 'More projects…'), run: choosePicker }] : [];

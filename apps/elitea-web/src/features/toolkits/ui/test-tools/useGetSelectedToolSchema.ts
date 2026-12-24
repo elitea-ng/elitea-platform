@@ -8,6 +8,7 @@ import { useSelectedProjectId } from '../../lib/hooks/useSelectedProjectId';
 import { useGetCurrentToolkitSchemas } from '../../lib/hooks/useGetCurrentToolkitSchemas.hooks';
 
 import type { JsonSchemaLike } from '../../indexes/lib/helpers/indexChat.helpers';
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 
 /** Resolve static, saved MCP, then instance-discovered argument schemas. */
 export interface McpToolOption {
@@ -17,8 +18,8 @@ export interface McpToolOption {
 
 export interface UseGetSelectedToolSchemaParams {
   readonly getAuthorizationReference?: (() => string | undefined) | undefined;
-  readonly projectId?: string | number | undefined;
-  readonly toolkitId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
+  readonly toolkitId?: ToolkitId | undefined;
   readonly toolkitType: string | undefined;
   readonly toolOptionType: string | null;
   readonly availableMcpTools: readonly McpToolOption[] | undefined;
@@ -86,7 +87,7 @@ export interface UseGetSelectedToolSchemaResult {
   readonly refetch: () => void;
 }
 
-function canDiscoverSchema(params: UseGetSelectedToolSchemaParams, typeSchema: unknown, localSchema: JsonSchemaLike | null, projectId: string | number | undefined, isError: boolean): boolean {
+function canDiscoverSchema(params: UseGetSelectedToolSchemaParams, typeSchema: unknown, localSchema: JsonSchemaLike | null, projectId: ProjectId | undefined, isError: boolean): boolean {
   return !!params.toolOptionType && typeSchema !== undefined && !localSchema && !!projectId && !!params.toolkitId && !isError;
 }
 

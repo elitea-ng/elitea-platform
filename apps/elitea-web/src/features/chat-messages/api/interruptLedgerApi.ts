@@ -18,6 +18,7 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { isInterruptKey } from '../lib/fanoutFrames';
 import { readInterruptList, type LedgerDecisionBody } from '../lib/interruptLedger';
 import type { NormalizedHitlInterrupt } from '../lib/hitlInterrupts';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const RESPONSE_MESSAGE_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/u;
 const PROJECT_ID = /^[1-9][0-9]{0,18}$/u;
@@ -34,7 +35,7 @@ export type LedgerDecisionOutcome =
   | { readonly kind: 'consumed' }
   | { readonly kind: 'refused'; readonly reason: LedgerRefusal };
 
-function pathIds(projectId: string | number | undefined, responseMessageId: string): { project: string; response: string } | undefined {
+function pathIds(projectId: ProjectId | undefined, responseMessageId: string): { project: string; response: string } | undefined {
   const project = String(projectId ?? '');
   return PROJECT_ID.test(project) && RESPONSE_MESSAGE_ID.test(responseMessageId) ? { project, response: responseMessageId } : undefined;
 }
@@ -60,7 +61,7 @@ function refusalOf(error: unknown): LedgerDecisionOutcome {
 
 /** Record one card's decision. One attempt; the caller reuses `request_id` for a retry of the same body. */
 export async function decideLedgerInterrupt(
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
   responseMessageId: string,
   interruptKey: string,
   body: LedgerDecisionBody,
@@ -77,7 +78,7 @@ export async function decideLedgerInterrupt(
 
 /** The open ledger cards of one response, or `undefined` when they could not be read. */
 export async function listLedgerInterrupts(
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
   responseMessageId: string,
 ): Promise<readonly NormalizedHitlInterrupt[] | undefined> {
   const ids = pathIds(projectId, responseMessageId);

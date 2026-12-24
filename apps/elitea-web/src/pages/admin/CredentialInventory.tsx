@@ -41,6 +41,7 @@ import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWriteControl } from './adminWriteAccess';
 import { CredentialRevokeDialog } from './CredentialRevokeDialog';
 import { useAdminListUrlState, useClampOffset } from './useAdminListUrlState';
+import type { AgentId, ProjectId } from '@elitea/client-core/ids';
 
 /** Rows per page when the address names no size. */
 const DEFAULT_PAGE_SIZE = 100;
@@ -78,7 +79,7 @@ function when(value: string | null | undefined): string {
 }
 
 /** The owning agent in the main app; the `/:projectId/` prefix switches to its project first (ROUTE-070). */
-function agentHref(projectId: number, applicationId: number): string {
+function agentHref(projectId: ProjectId, applicationId: AgentId): string {
   return `/${projectId}/agents/all/${applicationId}`;
 }
 

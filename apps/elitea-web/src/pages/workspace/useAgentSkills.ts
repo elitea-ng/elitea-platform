@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { composer } from '@/features/workspace';
 import { getListSkillsQueryKey, listSkills, useListApplicationSkills } from '@/shared/api/generated/skills/skills';
 import { unwrapList, unwrapListPage } from '@/shared/api/unwrap';
+import { hasId, wireId, type ProjectId } from '@elitea/client-core/ids';
 
 interface SkillRow {
   id?: unknown;
@@ -23,10 +24,9 @@ interface SkillRow {
 export type ComposerSkill = Parameters<typeof composer.matchingSkills>[0][number];
 
 /** `[]` until an agent version is picked, while it loads and when the read fails. */
-export function useAgentSkills(projectId: number, versionId: string): ComposerSkill[] {
-  const version = Number(versionId);
-  const enabled = versionId !== '' && Number.isInteger(version) && version > 0;
-  const query = useListApplicationSkills(String(projectId), enabled ? version : 0, { query: { enabled, staleTime: 30_000 } });
+export function useAgentSkills(projectId: ProjectId, versionId: string): ComposerSkill[] {
+  const enabled = hasId(versionId);
+  const query = useListApplicationSkills(String(projectId), enabled ? wireId(versionId) : 0, { query: { enabled, staleTime: 30_000 } });
   return useMemo(
     () =>
       unwrapList<SkillRow>(query.data, 'workspace.skills').flatMap((row) =>
@@ -48,7 +48,7 @@ const PROJECT_SKILLS_MAX = 1000;
  * paging), until a page comes back short, the server's `total` is reached or
  * {@link PROJECT_SKILLS_MAX} were read.
  */
-async function readProjectSkills(projectId: number): Promise<SkillRow[]> {
+async function readProjectSkills(projectId: ProjectId): Promise<SkillRow[]> {
   const rows: SkillRow[] = [];
   for (let page = 1; rows.length < PROJECT_SKILLS_MAX; page += 1) {
     const read = unwrapListPage<SkillRow>(await listSkills(String(projectId), { page, page_size: PROJECT_SKILLS_PAGE }), 'workspace.projectSkills');
@@ -67,8 +67,8 @@ async function readProjectSkills(projectId: number): Promise<SkillRow[]> {
  * itself, by id, so one listed here and gone by the send is refused there
  * (`skill_unknown`). `[]` while it loads and when the read fails.
  */
-export function useProjectSkills(projectId: number, enabled: boolean, attached: readonly ComposerSkill[]): ComposerSkill[] {
-  const on = enabled && Number.isInteger(projectId) && projectId > 0;
+export function useProjectSkills(projectId: ProjectId, enabled: boolean, attached: readonly ComposerSkill[]): ComposerSkill[] {
+  const on = enabled && hasId(projectId);
   const query = useQuery({
     queryKey: [...getListSkillsQueryKey(String(projectId)), 'workspace.all'] as const,
     queryFn: () => readProjectSkills(projectId),
