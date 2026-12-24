@@ -16,7 +16,6 @@ import (
 	"os"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -1284,7 +1283,7 @@ type supportProjectProvisioner struct {
 
 func (p supportProjectProvisioner) Provision(
 	ctx context.Context, request v2support.ProvisionRequest,
-) (int64, error) {
+) (objectids.ProjectID, error) {
 	result, err := p.provisioner.Provision(ctx, projectprovisioning.Request{
 		Name:    request.Name,
 		OwnerID: request.OwnerID,
@@ -1297,9 +1296,9 @@ func (p supportProjectProvisioner) Provision(
 		Limits:      projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
-	return result.ProjectID.Int64(), nil
+	return result.ProjectID, nil
 }
 
 // PlatformModelDefaults is what the router needs from the platform default
@@ -2543,7 +2542,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			v2configs.WithProviderAdmission(cfg.ConfigProviderAdmission),
 			v2configs.WithStoredConfigurationResolver(cfg.ConfigStoredResolver),
 			v2configs.WithSecretSealer(configurationSecretSealer(cfg.Pool)),
-			v2configs.WithPublicProjectID(objectids.ProjectIDFromInt64(int64(apimw.PublicProjectID()))),
+			v2configs.WithPublicProjectID(apimw.PublicProjectID()),
 			v2configs.WithOAuthDiscoveryGuard(mcpAuthorizationEgressGuard(cfg)),
 			v2configs.WithModelDefaults(cfg.PlatformModelDefaults),
 			v2configs.WithCredentialChanges(cfg.CredentialChanges),
@@ -4680,7 +4679,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// every committed write is announced to the gateway's
 				// credential cache (issue #3501).
 				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()),
-					gateway.WithGovernanceCredentialChanges(cfg.CredentialChanges, objectids.ProjectIDFromInt64(int64(apimw.PublicProjectID()))))
+					gateway.WithGovernanceCredentialChanges(cfg.CredentialChanges, apimw.PublicProjectID()))
 				// The LLM Proxy surface: the gateway's enforcement status and
 				// the model price catalogue, joined to the usage that makes the
 				// catalogue actionable. The status, usage and logs are usage
@@ -6078,7 +6077,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					approver := apimw.HoldsPermissionIn(permissionResolver, platformauth.PermissionModeAdministration, connectorapproval.ApprovePermission)
 					connectors := v2connectorrequests.NewHandler(connectorRequests, connectorGate).WithRequestScope(v2connectorrequests.RequestScope{
 						InProject: func(r *http.Request, projectID objectids.ProjectID) (bool, error) {
-							return inProject(r, strconv.FormatInt(projectID.Int64(), 10))
+							return inProject(r, projectID.String())
 						},
 						// Central modes ignore the project id.
 						PlatformWide: func(r *http.Request) (bool, error) { return approver(r, "") },
