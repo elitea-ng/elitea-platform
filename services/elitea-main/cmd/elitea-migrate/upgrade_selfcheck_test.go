@@ -39,7 +39,7 @@ func TestSelfCheckEnvironmentReachesOnlyTheCopy(t *testing.T) {
 		"ELITEA_EGRESS_AUDIT_CLIENTS=worker", "ELITEA_MODEL_SERVICE_CLIENTS=gw", "ELITEA_UPGRADE_ADMIN_DATABASE_URL=postgres://root:rootpw@db/postgres",
 		"PGURL=postgres://root:rootpw@db/postgres", "OTEL_EXPORTER_OTLP_ENDPOINT=http://otel:4318",
 		"ELITEA_ARTIFACTS_ENABLED=true", "ELITEA_VAULT_KEYRING_FILE=/keys/ring.json", "APPLICATION_SECRET_KEY=abc",
-		"STORAGE_BACKEND=s3",
+		"STORAGE_BACKEND=s3", "SMTP_HOST=mail", "SMTP_PASSWORD=pw", "ELITEA_WEB_PUSH_SUBJECT=mailto:a@b.c", "ELITEA_EMAIL_SUPPRESS=false",
 	}
 	env, err := selfCheckEnvironment(parent, selfCheckDatabases)
 	require.NoError(t, err)
@@ -54,12 +54,14 @@ func TestSelfCheckEnvironmentReachesOnlyTheCopy(t *testing.T) {
 		"ELITEA_RUNTIME_NATS_URL", "GATEWAY_NATS_URL", "ELITEA_EVENTS_NATS_URL", "ELITEA_VECTOR_GRPC_TARGET",
 		"ELITEA_AUDIT_EXPORT_SINKS", "ELITEA_EGRESS_AUDIT_CLIENTS", "ELITEA_MODEL_SERVICE_CLIENTS",
 		"ELITEA_UPGRADE_ADMIN_DATABASE_URL", "PGURL", "OTEL_EXPORTER_OTLP_ENDPOINT",
+		"SMTP_HOST", "SMTP_PASSWORD", "ELITEA_WEB_PUSH_SUBJECT",
 	} {
 		require.NotContains(t, got, gone, gone)
 	}
 	require.Equal(t, "false", got["ELITEA_RUNTIME_ENABLED"])
 	require.Equal(t, "false", got["ELITEA_ARTIFACTS_ENABLED"])
 	require.Equal(t, "true", got["OTEL_SDK_DISABLED"])
+	require.Equal(t, "true", got["ELITEA_EMAIL_SUPPRESS"], "no mail leaves the check")
 	require.Equal(t, "/keys/ring.json", got["ELITEA_VAULT_KEYRING_FILE"], "the keys stay: the server needs them to start")
 	require.Equal(t, "abc", got["APPLICATION_SECRET_KEY"])
 	// No value is set twice.

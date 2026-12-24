@@ -186,12 +186,15 @@ var (
 	selfCheckDropPrefixes = []string{
 		"ELITEA_RUNTIME_", "ELITEA_EVENTS_NATS_", "GATEWAY_NATS_", "ELITEA_VECTOR_",
 		"ELITEA_AUDIT_EXPORT_", "ELITEA_UPGRADE_", "OTEL_EXPORTER_", "ELITEA_ARTIFACT",
+		// The mail and web-push senders run in the background of the server.
+		"SMTP_", "ELITEA_WEB_PUSH",
 	}
 	selfCheckDropSuffixes = []string{"_SERVICE_CLIENTS", "_AUDIT_CLIENTS", "_INTROSPECTION_CLIENTS"}
 	selfCheckSet          = map[string]string{
 		"ELITEA_RUNTIME_ENABLED":   "false",
 		"ELITEA_ARTIFACTS_ENABLED": "false",
 		"OTEL_SDK_DISABLED":        "true",
+		"ELITEA_EMAIL_SUPPRESS":    "true",
 	}
 )
 
