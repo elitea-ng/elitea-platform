@@ -20,6 +20,7 @@ use tokio::time::timeout;
 use tonic::body::Body;
 use zeroize::Zeroizing;
 
+use elitea_object_ids::ProjectId;
 use super::openai_compatible_facade::ModelGatewayTransport;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync + 'static>;
@@ -66,7 +67,7 @@ pub(crate) fn build_request(
     route: &'static str,
     content_type: &str,
     body: Bytes,
-    billing_project_id: u64,
+    billing_project_id: ProjectId,
     token: &Zeroizing<String>,
     execution_id: &str,
 ) -> Result<Request<Body>, CallError> {

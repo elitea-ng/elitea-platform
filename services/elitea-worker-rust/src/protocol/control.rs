@@ -33,6 +33,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use prost::Message;
 use ring::digest;
 use subtle::ConstantTimeEq;
@@ -1219,7 +1220,7 @@ impl IndexRemovalBinding {
     #[must_use]
     pub(crate) fn request(
         &self,
-        toolkit_id: u64,
+        toolkit_id: ToolkitId,
         index_name: &str,
         index_id: &str,
     ) -> RemoveIndexRequestV1 {
@@ -1227,7 +1228,7 @@ impl IndexRemovalBinding {
             identity: Some(self.identity.clone()),
             fence: Some(self.fence.clone()),
             claim_id: self.claim_id.clone(),
-            toolkit_id: i64::try_from(toolkit_id).unwrap_or(i64::MAX),
+            toolkit_id: toolkit_id.to_string(),
             index_name: index_name.to_owned(),
             index_id: index_id.to_owned(),
         }

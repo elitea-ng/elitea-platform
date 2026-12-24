@@ -30,6 +30,7 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 use zeroize::Zeroizing;
 
+use elitea_object_ids::ProjectId;
 use super::gateway_call::build_request;
 use super::openai_compatible_facade::{ModelGatewayClient, ModelGatewayTransport};
 use super::runtime_context::ClaimScopedEliteaContext;
@@ -89,7 +90,7 @@ const MAX_ANSWER_BYTES: usize = 64 * 1024;
 pub(crate) struct GatewayMeter {
     transport: Arc<dyn ModelGatewayTransport>,
     token: Zeroizing<String>,
-    project_id: u64,
+    project_id: ProjectId,
     execution_id: String,
 }
 

@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use tonic::transport::{Certificate, Identity};
 
+use elitea_object_ids::ProjectId;
 use super::anthropic_facade::BoundAnthropicFacade;
 use super::openai_compatible_facade::{BoundOpenAiCompatibleFacade, ModelGatewayClient};
 use super::runtime_context::ClaimScopedEliteaContext;
@@ -135,7 +136,7 @@ impl ModelFacade {
         &self,
         adapter: ModelAdapterKind,
         context: &ClaimScopedEliteaContext,
-        model_project_id: u32,
+        model_project_id: ProjectId,
         invocation: ModelInvocation,
     ) -> Result<BoundModelFacade, ModelFacadeError> {
         let primary = match adapter {
@@ -160,7 +161,7 @@ impl ModelFacade {
         &self,
         adapter: ModelAdapterKind,
         context: &ClaimScopedEliteaContext,
-        model_project_id: u32,
+        model_project_id: ProjectId,
         invocation: ModelInvocation,
         summary: Option<&SummaryModelProfile>,
     ) -> Result<BoundModelFacade, ModelFacadeError> {

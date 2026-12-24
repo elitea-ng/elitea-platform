@@ -39,6 +39,7 @@ use tonic::body::Body;
 use tracing::Instrument as _;
 use zeroize::Zeroizing;
 
+use elitea_object_ids::ProjectId;
 use super::openai_compatible_facade::{
     ModelFacadeError, ModelFacadeInvocation, ModelGatewayClient, budget_refusal,
     context_note_texts, current_loop_start, gateway_sse_splitter, is_context_note_only,
@@ -85,7 +86,7 @@ impl ModelGatewayClient {
     pub(crate) fn bind_anthropic_ordinary(
         &self,
         context: &ClaimScopedEliteaContext,
-        model_owner_project_id: u32,
+        model_owner_project_id: ProjectId,
         invocation: ModelFacadeInvocation,
     ) -> Result<BoundAnthropicFacade, ModelFacadeError> {
         validate_invocation(&invocation)?;
@@ -97,8 +98,8 @@ impl ModelGatewayClient {
         let token = context.model_facade_token();
         let billing_project_id = context.resource_project_id();
         let execution_id = context.execution_id().to_owned();
-        if model_owner_project_id == 0
-            || billing_project_id == 0
+        if !model_owner_project_id.is_valid()
+            || !billing_project_id.is_valid()
             || token.is_empty()
             || !valid_execution_id(&execution_id)
         {
@@ -274,7 +275,7 @@ struct EliteaAnthropicModel {
     transport: Arc<dyn super::openai_compatible_facade::ModelGatewayTransport>,
     config: super::openai_compatible_facade::ModelGatewayConfig,
     invocation: ModelFacadeInvocation,
-    billing_project_id: u64,
+    billing_project_id: ProjectId,
     token: Zeroizing<String>,
     /// The execution this claim was redeemed for (issue 875), sent to the
     /// gateway as `X-Elitea-Execution-Id` for per-execution cost attribution.
@@ -335,7 +336,7 @@ impl Llm for EliteaAnthropicModel {
             model_adapter = "anthropic",
             model_name = %self.invocation.model_name,
             response_model = tracing::field::Empty,
-            billing_project_id = self.billing_project_id,
+            billing_project_id = %self.billing_project_id,
             turn,
             tool_count = request.tools.len(),
             streaming = stream,
@@ -1034,7 +1035,7 @@ fn rejects_explicit_sampling(model_name: &str) -> bool {
 /// The HTTP request, or the refusal marked as raised before sending.
 fn build_anthropic_request(
     body: Bytes,
-    billing_project_id: u64,
+    billing_project_id: ProjectId,
     token: &str,
     execution_id: &str,
 ) -> Result<Request<Body>, AdkError> {
@@ -1044,7 +1045,7 @@ fn build_anthropic_request(
 
 fn build_unmarked_anthropic_request(
     body: Bytes,
-    billing_project_id: u64,
+    billing_project_id: ProjectId,
     token: &str,
     execution_id: &str,
 ) -> Result<Request<Body>, AdkError> {

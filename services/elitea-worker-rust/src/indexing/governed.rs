@@ -14,6 +14,7 @@
 //! unavailable broker fails the run closed, before any provider I/O.
 
 use elitea_agent_runtime::toolkits::governed::index::IndexCredentialSpec;
+use elitea_object_ids::ToolkitId;
 use elitea_agent_runtime::toolkits::governed::{
     GovernedError, GovernedOperationClient, is_credential_free,
 };
@@ -56,7 +57,12 @@ pub(crate) async fn governed_toolkit_configuration(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let toolkit_id = entry.get("id").and_then(Value::as_i64).unwrap_or_default();
+    let toolkit_id = entry
+        .get("id")
+        .and_then(Value::as_str)
+        .and_then(|text| text.parse::<ToolkitId>().ok())
+        .filter(|id| id.is_valid())
+        .ok_or(RuntimeFailureKind::InvalidInput)?;
     let Some(Value::Object(settings)) = entry.remove("settings") else {
         return Err(RuntimeFailureKind::InvalidInput);
     };
