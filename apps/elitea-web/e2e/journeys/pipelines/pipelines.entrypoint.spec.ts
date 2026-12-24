@@ -13,7 +13,8 @@
  *     `/elitea_core/pipeline_trigger/.../trigger` route — but the Go stack
  *     serves two REPLACEMENT facilities, `/pipeline_schedules/...` and
  *     `/pipeline_triggers/...` (`internal/api/v2/pipelinetriggers`), which
- *     the SPA was simply not speaking to.
+ *     the SPA was simply not speaking to. A webhook is now made on
+ *     `/projects/{project}/application_versions/{version}/inbound_webhooks`.
  *  2. `NodeCard.tsx` never received a `triggerProps` value from any caller,
  *     so `projectId`/`versionId` were always `undefined`. They now ride
  *     `FlowEditorContext.triggerScope`, supplied by the editor — the one
@@ -22,13 +23,14 @@
  * The surface that replaced the baseline's single-valued trigger row is one
  * dropdown (what to ADD) plus a LIST of what is configured, because the two
  * Go facilities are independent and a pipeline may hold both at once. The
- * tests below drive exactly that: create a schedule, create a webhook and
- * reveal its secret, see both listed, delete both.
+ * tests below drive exactly that: create a schedule, make a webhook in the
+ * Webhooks window and see its secret once, see both listed, remove both.
  */
 import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { AUTOTEST_PREFIX } from '../../fixtures/api';
+import { revokeAllInboundTriggers } from '../../fixtures/pipelineTriggers';
 import { createPipelineThroughApi, deletePipeline, PIPELINE_STARTER_ENTRY_NODE_ID, type CreatedPipeline } from '../../fixtures/pipelines';
 
 const created: CreatedPipeline[] = [];
@@ -36,7 +38,9 @@ const created: CreatedPipeline[] = [];
 test.afterEach(async ({ page }) => {
   while (created.length > 0) {
     const pipeline = created.pop();
-    if (pipeline !== undefined) await deletePipeline(page.request, pipeline);
+    if (pipeline === undefined) continue;
+    await revokeAllInboundTriggers(page.request, { projectId: pipeline.projectId, versionId: pipeline.versionId });
+    await deletePipeline(page.request, pipeline);
   }
 });
 
@@ -116,42 +120,51 @@ test('the Trigger surface offers Schedule and Webhook, creates and lists both, a
   await scheduleSaved;
   await expect(page.getByTestId('pipeline-trigger-row-schedule')).toBeVisible({ timeout: 15_000 });
 
-  // ── Create a webhook and reveal its secret ──────────────────────────────
-  const triggerMinted = page.waitForResponse(
-    (response) => response.request().method() === 'POST' && response.url().includes('/pipeline_triggers/prompt_lib/') && response.status() < 400,
-    { timeout: 30_000 },
-  );
+  // ── Make a webhook in the Webhooks window, on the webhook routes ─────────
+  // Choosing Webhook opens the window and writes nothing: the old trigger
+  // route answers 409 to a create, so a POST there would be a defect.
+  let oldRouteCreates = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/pipeline_triggers/prompt_lib/')) oldRouteCreates += 1;
+  });
   await trigger.click();
   await page.getByRole('option', { name: 'Webhook' }).click();
-  await triggerMinted;
-  await expect(page.getByText('Webhook settings')).toBeVisible({ timeout: 10_000 });
-  // The create answered WITH the credential — it is shown, masked.
-  const secretField = page.getByTestId('pipeline-webhook-secret');
-  await expect(secretField).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId('pipeline-webhook-url')).not.toHaveValue('');
+  const windowRoot = page.getByTestId('pipeline-webhooks-modal');
+  await expect(windowRoot).toBeVisible({ timeout: 10_000 });
+  await expect(windowRoot.getByTestId('inbound-webhooks')).toBeVisible({ timeout: 10_000 });
 
-  // Reveal fetches it again through the dedicated write-permission route.
-  const revealed = page.waitForResponse(
-    (response) => response.url().includes('/pipeline_triggers/secret/prompt_lib/') && response.status() < 400,
+  const webhookMade = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && response.url().includes('/inbound_webhooks') && response.status() < 400,
     { timeout: 30_000 },
   );
-  await page.getByTestId('pipeline-webhook-reveal').click();
-  await revealed;
-  await page.getByLabel('Show secret').click();
-  await expect(secretField).not.toHaveValue(/^•+$/);
-  await page.getByRole('button', { name: 'Done' }).click();
+  await windowRoot.getByTestId('inbound-webhook-create').click();
+  await page.getByTestId('inbound-webhook-name').fill(`${AUTOTEST_PREFIX}entry-hook`);
+  await page.getByTestId('inbound-webhook-create-dialog').getByRole('button', { name: 'Create webhook' }).click();
+  await webhookMade;
+  // The create answered WITH the secret. It is shown once, with its address.
+  await expect(page.getByTestId('inbound-webhook-secret-once')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('inbound-webhook-secret-value')).not.toHaveText('');
+  await expect(page.getByTestId('inbound-webhook-secret-address')).toContainText('/api/v2/hooks/');
+  await page.getByTestId('inbound-webhook-secret-done').click();
+  expect(oldRouteCreates, 'the editor never creates through the old trigger route').toBe(0);
 
   // ── Both are listed side by side ────────────────────────────────────────
+  await windowRoot.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByTestId('pipeline-trigger-row-schedule')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('pipeline-trigger-row-webhook')).toBeVisible({ timeout: 15_000 });
 
-  // ── Delete both ─────────────────────────────────────────────────────────
+  // ── Revoke the webhook in its window, then delete the schedule ──────────
+  await page.getByTestId('pipeline-trigger-edit-webhook').click();
+  const manage = page.getByTestId('pipeline-webhooks-modal');
   const webhookRevoked = page.waitForResponse(
-    (response) => response.request().method() === 'DELETE' && response.url().includes('/pipeline_triggers/prompt_lib/') && response.status() < 400,
+    (response) => response.request().method() === 'DELETE' && response.url().includes('/inbound_webhooks/') && response.status() < 400,
     { timeout: 30_000 },
   );
-  await page.getByTestId('pipeline-trigger-delete-webhook').click();
+  await manage.getByRole('button', { name: /^Actions for / }).click();
+  await page.getByRole('menuitem', { name: 'Revoke' }).click();
+  await page.getByTestId('inbound-webhook-revoke-dialog').getByRole('button', { name: 'Revoke' }).click();
   await webhookRevoked;
+  await manage.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByTestId('pipeline-trigger-row-webhook')).toHaveCount(0, { timeout: 15_000 });
 
   const scheduleDeleted = page.waitForResponse(
