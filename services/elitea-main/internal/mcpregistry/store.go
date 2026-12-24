@@ -48,8 +48,8 @@ func (s *Store) Save(ctx context.Context, registration Registration) error {
 	if name == "" {
 		return fmt.Errorf("mcpregistry: server name is empty")
 	}
-	if registration.ProjectID <= 0 {
-		return fmt.Errorf("mcpregistry: project id is not positive")
+	if !registration.ProjectID.Valid() {
+		return fmt.Errorf("mcpregistry: project id is not a GUID")
 	}
 	if len(registration.Tools) == 0 {
 		return fmt.Errorf("mcpregistry: server %q published no tools", name)
@@ -137,7 +137,7 @@ func (s *Store) ListForProject(ctx context.Context, projectID objectids.ProjectI
 	if s == nil || s.pool == nil {
 		return nil, ErrNoPool
 	}
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return nil, nil
 	}
 
