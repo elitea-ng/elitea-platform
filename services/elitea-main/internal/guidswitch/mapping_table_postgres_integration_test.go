@@ -82,7 +82,9 @@ func TestTheMappingIsKeptInATableThatOnlyTheOwnerReads(t *testing.T) {
 	stranger := role + "_x"
 	exec(t, pool, `DROP ROLE IF EXISTS `+stranger)
 	exec(t, pool, `CREATE ROLE `+stranger)
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DROP OWNED BY `+stranger+`; DROP ROLE IF EXISTS `+stranger) })
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DROP OWNED BY `+stranger+`; DROP ROLE IF EXISTS `+stranger)
+	})
 	exec(t, pool, `GRANT SELECT ON elitea_audit.guid_number_map TO `+stranger)
 	require.True(t, scalar[bool](t, pool, `SELECT has_table_privilege($1, 'elitea_audit.guid_number_map', 'SELECT')`, stranger))
 	require.NoError(t, guidswitch.RevokeMappingTable(ctx, pool, []string{role}))
