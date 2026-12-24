@@ -99,12 +99,12 @@ SELECT conversation.id AS conversation_id,
                                SELECT child_application_version.agent_type
                                FROM application_versions AS child_application_version
                                WHERE child_application_version.id = CASE
-                                   WHEN tool.settings ->> 'application_version_id' ~ '^[1-9][0-9]*$'
+                                   WHEN tool.settings ->> 'application_version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                                    THEN (tool.settings ->> 'application_version_id')::uuid
                                    ELSE NULL
                                END
                                  AND child_application_version.application_id = CASE
-                                   WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
+                                   WHEN tool.settings ->> 'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                                    THEN (tool.settings ->> 'application_id')::uuid
                                    ELSE NULL
                                END
@@ -125,7 +125,7 @@ SELECT conversation.id AS conversation_id,
                LEFT JOIN applications AS child_application
                  ON tool.type = 'application'
                 AND child_application.id = CASE
-                    WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
+                    WHEN tool.settings ->> 'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                     THEN (tool.settings ->> 'application_id')::uuid
                     ELSE NULL
                 END
@@ -953,7 +953,7 @@ WHERE conversation.id = sqlc.arg(conversation_id)
         AND (
             invalid_toolkit_participant.entity_meta ->> 'project_id'
                 IS DISTINCT FROM (sqlc.arg(project_id)::uuid)::text
-            OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
+            OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
             OR invalid_toolkit.type = 'application'
         )
   )
@@ -1147,12 +1147,12 @@ SELECT application_version.id AS application_version_id,
                                SELECT child_application_version.agent_type
                                FROM application_versions AS child_application_version
                                WHERE child_application_version.id = CASE
-                                   WHEN tool.settings ->> 'application_version_id' ~ '^[1-9][0-9]*$'
+                                   WHEN tool.settings ->> 'application_version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                                    THEN (tool.settings ->> 'application_version_id')::uuid
                                    ELSE NULL
                                END
                                  AND child_application_version.application_id = CASE
-                                   WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
+                                   WHEN tool.settings ->> 'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                                    THEN (tool.settings ->> 'application_id')::uuid
                                    ELSE NULL
                                END
@@ -1173,7 +1173,7 @@ SELECT application_version.id AS application_version_id,
                LEFT JOIN applications AS child_application
                  ON tool.type = 'application'
                 AND child_application.id = CASE
-                    WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
+                    WHEN tool.settings ->> 'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                     THEN (tool.settings ->> 'application_id')::uuid
                     ELSE NULL
                 END
@@ -2018,7 +2018,7 @@ WHERE conversation.id = sqlc.arg(conversation_id)
         AND (
             invalid_toolkit_participant.entity_meta ->> 'project_id'
                 IS DISTINCT FROM (sqlc.arg(project_id)::uuid)::text
-            OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
+            OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
             OR invalid_toolkit.type = 'application'
         )
   )
@@ -3324,7 +3324,7 @@ WITH resolved AS MATERIALIZED (
             AND (
                 invalid_toolkit_participant.entity_meta ->> 'project_id'
                     IS DISTINCT FROM (sqlc.arg(project_id)::uuid)::text
-                OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
+                OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                 OR invalid_toolkit.type = 'application'
             )
       )
@@ -3667,7 +3667,7 @@ WITH resolved AS MATERIALIZED (
             AND (
                 invalid_toolkit_participant.entity_meta ->> 'project_id'
                     IS DISTINCT FROM (sqlc.arg(project_id)::uuid)::text
-                OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
+                OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                 OR invalid_toolkit.type = 'application'
             )
       )
