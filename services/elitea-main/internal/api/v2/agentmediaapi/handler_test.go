@@ -227,7 +227,7 @@ func TestUploadDetectsTypeFromBytesAndServesHardened(t *testing.T) {
 	if object.MediaType != "image/png" || !strings.HasSuffix(object.URL, ".png") || object.Width != 64 {
 		t.Fatalf("object: %+v", object)
 	}
-	if !strings.HasPrefix(object.URL, agentmedia.URLPrefix+"7/") {
+	if !strings.HasPrefix(object.URL, agentmedia.URLPrefix+project7+"/") {
 		t.Fatalf("url: %s", object.URL)
 	}
 
@@ -290,14 +290,14 @@ func TestUploadDetectsTypeFromBytesAndServesHardened(t *testing.T) {
 	}
 
 	// Another project's id in the path does not reach this project's object.
-	file := strings.TrimPrefix(object.URL, agentmedia.URLPrefix+"7/")
+	file := strings.TrimPrefix(object.URL, agentmedia.URLPrefix+project7+"/")
 	cross := httptest.NewRecorder()
-	handler.ServeHTTP(cross, httptest.NewRequest(http.MethodGet, agentmedia.URLPrefix+"8/"+file, nil))
+	handler.ServeHTTP(cross, httptest.NewRequest(http.MethodGet, agentmedia.URLPrefix+project8+"/"+file, nil))
 	if cross.Code != http.StatusNotFound {
 		t.Fatalf("cross-project read: %d", cross.Code)
 	}
 	bad := httptest.NewRecorder()
-	handler.ServeHTTP(bad, httptest.NewRequest(http.MethodGet, agentmedia.URLPrefix+"7/x.html", nil))
+	handler.ServeHTTP(bad, httptest.NewRequest(http.MethodGet, agentmedia.URLPrefix+project7+"/x.html", nil))
 	if bad.Code != http.StatusNotFound {
 		t.Fatalf("unknown shape: %d", bad.Code)
 	}

@@ -18,9 +18,10 @@ var (
 )
 
 func TestOnlyAGUIDNamesAProject(t *testing.T) {
+	letters := "0a0b0c0d-0000-4000-8000-00000000000e"
 	for text, want := range map[string]bool{
 		project7: true, "7": false, "007": false, "": false, objectids.ProjectID{}.String(): false,
-		strings.ToUpper(project7): false, project7 + "x": false,
+		strings.ToUpper(letters): false, letters: true, project7 + "x": false,
 	} {
 		if got := validProject(text); got != want {
 			t.Errorf("validProject(%q) = %v, want %v", text, got, want)

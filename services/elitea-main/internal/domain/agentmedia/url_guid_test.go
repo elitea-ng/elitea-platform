@@ -3,12 +3,10 @@ package agentmedia
 import (
 	"strings"
 	"testing"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestParseURLTakesTheProjectGUID(t *testing.T) {
-	project := objectids.ProjectIDFromTestNumber(7).String()
+	project := "0a0b0c0d-0000-4000-8000-00000000000e"
 	file := strings.Repeat("ab", 32) + ".png"
 	got, name, ext, ok := ParseURL(URLOf(project, file))
 	if !ok || got != project || name != file || ext != "png" {
@@ -20,3 +18,6 @@ func TestParseURLTakesTheProjectGUID(t *testing.T) {
 		}
 	}
 }
+
+// testProject is the project of the URLs in the tests of this package.
+const testProject = "00000000-0000-4000-8000-000000000007"
