@@ -58,7 +58,7 @@ export async function fetchWikiToolkits(projectId: ObjectId, client: ApiClient =
   const out: WikiToolkitSummary[] = [];
   for (let page = 0; page < MAX_TOOLKIT_PAGES; page += 1) {
     const { data, response } = await client.GET('/elitea_core/tools/prompt_lib/{project_id}', {
-      params: { path: { project_id: String(projectId) }, query: { type: [WIKI_TOOLKIT_TYPE], limit: 100, offset: page * 100 } },
+      params: { path: { project_id: projectId }, query: { type: [WIKI_TOOLKIT_TYPE], limit: 100, offset: page * 100 } },
       signal,
     });
     if (!response.ok) throw new WikiReadError(response.status);
@@ -85,7 +85,7 @@ export async function fetchToolkitRecord(
   signal?: AbortSignal,
 ): Promise<Record<string, unknown> | null> {
   const { data, response } = await client.GET('/elitea_core/tool/prompt_lib/{project_id}/{tool_id}', {
-    params: { path: { project_id: String(projectId), tool_id: toolkitId } },
+    params: { path: { project_id: projectId, tool_id: toolkitId } },
     signal,
   });
   if (response.status === 404) return null;

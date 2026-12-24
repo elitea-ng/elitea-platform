@@ -43,7 +43,7 @@ export async function fetchConversationPage(
       page: await unwrap(
         client.GET('/elitea_core/conversations/prompt_lib/{project_id}', {
           params: {
-            path: { project_id: String(projectId) },
+            path: { project_id: projectId },
             // The Chats listing leaves Local work threads out unless asked for by name.
             query: { mine: true, limit: CONVERSATIONS_PAGE_SIZE, offset, ...(kind === 'local_work' ? { source: LOCAL_WORK_SOURCE } : {}) },
           },

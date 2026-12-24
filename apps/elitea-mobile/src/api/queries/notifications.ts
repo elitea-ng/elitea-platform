@@ -29,7 +29,7 @@ export async function fetchUnseenCount(projectId: ObjectId, client: ApiClient = 
     async (deadline) => {
       const page = await unwrap(
         client.GET('/notifications/notifications/prompt_lib/{project_id}', {
-          params: { path: { project_id: String(projectId) }, query: { only_new: true, only_total: true } },
+          params: { path: { project_id: projectId }, query: { only_new: true, only_total: true } },
           signal: deadline,
         }),
       );
@@ -46,7 +46,7 @@ export async function fetchNotifications(projectId: ObjectId, client: ApiClient 
       const page = await unwrap(
         client.GET('/notifications/notifications/prompt_lib/{project_id}', {
           params: {
-            path: { project_id: String(projectId) },
+            path: { project_id: projectId },
             query: { limit: NOTIFICATIONS_PAGE_SIZE, offset: 0, sort_order: 'desc' },
           },
           signal: deadline,
@@ -62,7 +62,7 @@ export async function fetchNotifications(projectId: ObjectId, client: ApiClient 
 export async function markAllSeen(projectId: ObjectId, client: ApiClient = sessionApiClient()): Promise<number> {
   const result = await unwrap(
     client.PUT('/notifications/notifications/prompt_lib/{project_id}', {
-      params: { path: { project_id: String(projectId) } },
+      params: { path: { project_id: projectId } },
       body: { ids: 'all', is_seen: true },
     }),
   );
@@ -72,7 +72,7 @@ export async function markAllSeen(projectId: ObjectId, client: ApiClient = sessi
 /** Marks one notification seen (`markNotificationSeen`); true when the server accepted it. */
 export async function markSeen(projectId: ObjectId, notificationId: number, client: ApiClient = sessionApiClient()): Promise<boolean> {
   const { response } = await client.PUT('/notifications/notification/prompt_lib/{project_id}/{notification_id}', {
-    params: { path: { project_id: String(projectId), notification_id: notificationId } },
+    params: { path: { project_id: projectId, notification_id: notificationId } },
   });
   return response.ok;
 }
@@ -91,7 +91,7 @@ const NOT_FOUND_TEXT = /not found/i;
 export async function deleteNotification(projectId: ObjectId, notificationId: number, client: ApiClient = sessionApiClient()): Promise<true> {
   if (!Number.isSafeInteger(notificationId) || notificationId <= 0) throw new Error('invalid notification id');
   const { error, response } = await client.DELETE('/notifications/notification/prompt_lib/{project_id}/{notification_id}', {
-    params: { path: { project_id: String(projectId), notification_id: notificationId } },
+    params: { path: { project_id: projectId, notification_id: notificationId } },
   });
   if (response.ok) return true;
   const text = (error as { error?: unknown } | undefined)?.error;

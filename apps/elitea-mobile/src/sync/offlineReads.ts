@@ -229,7 +229,7 @@ export async function offlineConversation(
     ? { ...record.detail }
     : {
         id: String(record.id),
-        project_id: String(projectId),
+        project_id: projectId,
         name: record.row?.name ?? '',
         created_at: record.row?.created_at ?? '',
         updated_at: record.row?.updated_at ?? '',

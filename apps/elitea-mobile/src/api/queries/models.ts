@@ -51,7 +51,7 @@ export async function fetchModels(
 ): Promise<ModelCatalogue> {
   const raw = await unwrap(
     client.GET('/configurations/models/{project_id}', {
-      params: { path: { project_id: String(projectId) }, query: { section: 'llm', include_shared: true } },
+      params: { path: { project_id: projectId }, query: { section: 'llm', include_shared: true } },
       signal,
     }),
   );
@@ -136,7 +136,7 @@ export async function startConversationWithModel(
   };
   const created = await unwrap(
     client.POST('/elitea_core/conversations/prompt_lib/{project_id}', {
-      params: { path: { project_id: String(projectId) } },
+      params: { path: { project_id: projectId } },
       body: body as unknown as WireCreateConversationRequest,
     }),
   );

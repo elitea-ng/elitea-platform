@@ -34,7 +34,7 @@ export const HANDOFF_POLL_MS = 10_000;
 
 /** The route's path parameters (the thread's uuid, lowercase canonical). */
 function handoffPath(projectId: ObjectId, conversationUuid: string) {
-  return { params: { path: { project_id: String(projectId), conversation_uuid: conversationUuid.toLowerCase() } } };
+  return { params: { path: { project_id: projectId, conversation_uuid: conversationUuid.toLowerCase() } } };
 }
 
 /**
@@ -97,7 +97,7 @@ export async function listForgeTitles(
 ): Promise<{ own: string[]; shared: string[] }> {
   const page = await unwrap(
     client.GET('/configurations/configurations/{project_id}', {
-      params: { path: { project_id: String(projectId) }, query: { type: [type], include_shared: includeShared, limit: 200 } },
+      params: { path: { project_id: projectId }, query: { type: [type], include_shared: includeShared, limit: 200 } },
       signal,
     }),
   );

@@ -17,7 +17,7 @@ import type { ObjectId } from '@/api/ids';
 export async function fetchArchivedPage(projectId: ObjectId, offset: number, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<ConversationPage> {
   const page = await unwrap(
     client.GET('/elitea_core/conversations/prompt_lib/{project_id}', {
-      params: { path: { project_id: String(projectId) }, query: { archived: 'only', limit: CONVERSATIONS_PAGE_SIZE, offset } },
+      params: { path: { project_id: projectId }, query: { archived: 'only', limit: CONVERSATIONS_PAGE_SIZE, offset } },
       signal,
     }),
   );

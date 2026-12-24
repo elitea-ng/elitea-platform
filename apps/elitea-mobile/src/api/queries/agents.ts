@@ -38,7 +38,7 @@ export async function fetchAgents(
   const page = await unwrap(
     client.GET('/elitea_core/applications/prompt_lib/{project_id}', {
       params: {
-        path: { project_id: String(projectId) },
+        path: { project_id: projectId },
         query: { limit: AGENTS_PAGE_SIZE, offset: 0, ...(search.trim() ? { query: search.trim() } : {}) },
       },
       signal,
@@ -109,7 +109,7 @@ export async function fetchAgentVersion(
 ): Promise<AgentVersion | null> {
   const detail = await unwrap(
     client.GET('/elitea_core/application/prompt_lib/{project_id}/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: agentId } },
+      params: { path: { project_id: projectId, application_id: agentId } },
       signal,
     }),
   );
@@ -196,7 +196,7 @@ export async function startConversationWithAgent(
   };
   const created = await unwrap(
     client.POST('/elitea_core/conversations/prompt_lib/{project_id}', {
-      params: { path: { project_id: String(projectId) } },
+      params: { path: { project_id: projectId } },
       body: body as unknown as WireCreateConversationRequest,
     }),
   );

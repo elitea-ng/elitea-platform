@@ -97,7 +97,7 @@ export function proposalsErrorText(error: unknown): string {
 export async function fetchMarketplaceProposals(projectId: ObjectId, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<MarketplaceProposalView[]> {
   const data = await unwrap(
     client.GET('/elitea_core/agent_workforce/prompt_lib/{project_id}/proposals', {
-      params: { path: { project_id: String(projectId) }, query: { kind: 'marketplace', limit: 50 } },
+      params: { path: { project_id: projectId }, query: { kind: 'marketplace', limit: 50 } },
       signal,
     }),
   );
@@ -133,7 +133,7 @@ export function probationOf(data: unknown): { until: string | null } | null {
 export async function fetchAgentProbation(projectId: ObjectId, agentId: ObjectId, client: ApiClient = sessionApiClient(), signal?: AbortSignal) {
   const data = await unwrap(
     client.GET('/elitea_core/agent_workforce/prompt_lib/{project_id}/agents/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: agentId } },
+      params: { path: { project_id: projectId, application_id: agentId } },
       signal,
     }),
   );

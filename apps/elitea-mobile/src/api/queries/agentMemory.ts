@@ -192,7 +192,7 @@ export async function fetchAgentMemoryPage(
   try {
     const { data, error, response } = await client.GET(LIST, {
       params: {
-        path: { project_id: String(projectId), application_id: applicationId },
+        path: { project_id: projectId, application_id: applicationId },
         query: { limit: AGENT_MEMORY_PAGE_SIZE, ...(offset > 0 ? { offset } : {}) },
       },
       signal,
@@ -220,7 +220,7 @@ export async function deleteAgentMemoryEntry(
 ): Promise<void> {
   try {
     const { error, response } = await client.DELETE(`${LIST}/{entry_id}`, {
-      params: { path: { project_id: String(projectId), application_id: applicationId, entry_id: entryId } },
+      params: { path: { project_id: projectId, application_id: applicationId, entry_id: entryId } },
     });
     if (!response.ok) throw httpFailure(response, error, AGENT_MEMORY_COPY.delete);
   } catch (error) {
@@ -240,7 +240,7 @@ export async function setAgentMemoryOptOut(
 ): Promise<boolean> {
   try {
     const { data, error, response } = await client.PUT('/elitea_core/agent_memory_opt_out/prompt_lib/{project_id}/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: applicationId } },
+      params: { path: { project_id: projectId, application_id: applicationId } },
       body: { opted_out: optedOut },
     });
     if (!response.ok) throw httpFailure(response, error, AGENT_MEMORY_COPY.optOut);

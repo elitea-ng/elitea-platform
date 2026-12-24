@@ -201,7 +201,7 @@ export async function fetchDelegationGrants(
 ): Promise<DelegationGrantView[]> {
   try {
     const { data, error, response } = await client.GET(LIST, {
-      params: { path: { project_id: String(projectId), application_id: applicationId } },
+      params: { path: { project_id: projectId, application_id: applicationId } },
       signal,
     });
     if (!response.ok) {
@@ -230,7 +230,7 @@ export async function approveDelegationGrant(
 ): Promise<DelegationGrantView> {
   try {
     const { data, error, response } = await client.POST(APPROVE, {
-      params: { path: { project_id: String(projectId), application_id: applicationId, grant_id: grantId } },
+      params: { path: { project_id: projectId, application_id: applicationId, grant_id: grantId } },
       ...(items ? { body: { items: items.map((i) => ({ kind: i.kind, name: i.name, ...(i.toolkit ? { toolkit: i.toolkit } : {}) })) } } : {}),
     });
     if (!response.ok) throw httpFailure(response, error, DELEGATION_COPY.approve);
@@ -251,7 +251,7 @@ export async function revokeDelegationGrant(
 ): Promise<void> {
   try {
     const { error, response } = await client.DELETE(ONE, {
-      params: { path: { project_id: String(projectId), application_id: applicationId, grant_id: grantId } },
+      params: { path: { project_id: projectId, application_id: applicationId, grant_id: grantId } },
     });
     if (!response.ok) throw httpFailure(response, error, DELEGATION_COPY.revoke);
   } catch (error) {

@@ -38,7 +38,7 @@ export async function fetchConversation(
       const read = await unwrap(
         client.GET('/elitea_core/conversation/prompt_lib/{project_id}/{conversation_id}', {
           params: {
-            path: { project_id: String(projectId), conversation_id: conversationRef },
+            path: { project_id: projectId, conversation_id: conversationRef },
             query: { messages_limit: THREAD_MESSAGES_LIMIT, sort_order: 'desc' },
           },
           signal: deadline,

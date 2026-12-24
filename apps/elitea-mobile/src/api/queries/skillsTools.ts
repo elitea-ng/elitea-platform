@@ -33,7 +33,7 @@ export async function fetchAgentSkills(
   signal?: AbortSignal,
 ): Promise<SkillOption[] | null> {
   const { data, response } = await client.GET('/elitea_core/application_skills/prompt_lib/{project_id}/{app_version_id}', {
-    params: { path: { project_id: String(projectId), app_version_id: versionId } },
+    params: { path: { project_id: projectId, app_version_id: versionId } },
     signal,
   });
   if (!response.ok) {
@@ -65,7 +65,7 @@ export async function fetchToolkitTools(
   signal?: AbortSignal,
 ): Promise<ToolOption[] | null> {
   const { data, response } = await client.GET('/elitea_core/toolkit_available_tools/prompt_lib/{project_id}/{toolkit_id}', {
-    params: { path: { project_id: String(projectId), toolkit_id: toolkitId } },
+    params: { path: { project_id: projectId, toolkit_id: toolkitId } },
     signal,
   });
   if (!response.ok) {

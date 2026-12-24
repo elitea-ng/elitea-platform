@@ -23,7 +23,7 @@ export async function selectProject(projectId: ObjectId): Promise<void> {
     queryClient.removeQueries({ queryKey: queryKeys.projectRoot(previous) });
   }
   try {
-    await setSecureItem(SECURE_KEYS.projectSelected, String(projectId));
+    await setSecureItem(SECURE_KEYS.projectSelected, projectId);
   } catch (error) {
     log.warn('could not persist the selected project', { error });
   }

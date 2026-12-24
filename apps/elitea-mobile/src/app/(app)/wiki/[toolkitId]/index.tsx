@@ -31,7 +31,7 @@ export default function WikiScreen() {
         onOpenPage={(page) =>
           router.push({
             pathname: '/wiki/[toolkitId]/page',
-            params: { toolkitId: String(toolkitId), page: page.id, ...(reader.openId === null ? {} : { version: reader.openId }) },
+            params: { toolkitId: toolkitId, page: page.id, ...(reader.openId === null ? {} : { version: reader.openId }) },
           } as Href)
         }
         onRetry={() => void reader.query.refetch()}

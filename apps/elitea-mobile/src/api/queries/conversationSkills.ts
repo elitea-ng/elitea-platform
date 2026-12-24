@@ -73,7 +73,7 @@ export async function fetchConversationSkillsRead(
   signal?: AbortSignal,
 ): Promise<ConversationSkillsRead | null> {
   const { data, response } = await client.GET('/elitea_core/conversation_skills/prompt_lib/{project_id}/{conversation_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId } },
+    params: { path: { project_id: projectId, conversation_id: conversationId } },
     signal,
   });
   if (!response.ok) {
@@ -134,7 +134,7 @@ export async function updateConversationModelSkills(
   client: ApiClient = sessionApiClient(),
 ): Promise<boolean> {
   const { data, response } = await client.PUT('/elitea_core/conversation_skill_settings/prompt_lib/{project_id}/{conversation_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId } },
+    params: { path: { project_id: projectId, conversation_id: conversationId } },
     body: { model_skills: on },
   });
   if (!response.ok || !data) throw failureOf(response.status);
@@ -158,7 +158,7 @@ export async function pinConversationSkill(
 ): Promise<ConversationSkillPin> {
   if (!SkillId.safeParse(skillId).success) throw new SkillPinError('failed');
   const { data, response } = await client.POST('/elitea_core/conversation_skills/prompt_lib/{project_id}/{conversation_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId } },
+    params: { path: { project_id: projectId, conversation_id: conversationId } },
     body: { skill_id: skillId },
   });
   if (!response.ok || !data) throw failureOf(response.status);
@@ -173,7 +173,7 @@ export async function unpinConversationSkill(
 ): Promise<void> {
   if (!RowId.safeParse(pinId).success) throw new SkillPinError('failed');
   const { response } = await client.DELETE('/elitea_core/conversation_skill/prompt_lib/{project_id}/{conversation_id}/{pin_id}', {
-    params: { path: { project_id: String(projectId), conversation_id: conversationId, pin_id: pinId } },
+    params: { path: { project_id: projectId, conversation_id: conversationId, pin_id: pinId } },
   });
   if (!response.ok && response.status !== 404) throw failureOf(response.status);
 }
@@ -201,7 +201,7 @@ export async function fetchProjectSkills(
   signal?: AbortSignal,
 ): Promise<ProjectSkillOption[]> {
   const { data, response } = await client.GET('/elitea_core/skills/prompt_lib/{project_id}', {
-    params: { path: { project_id: String(projectId) }, query: { page: 1, page_size: 100 } },
+    params: { path: { project_id: projectId }, query: { page: 1, page_size: 100 } },
     signal,
   });
   if (!response.ok) throw failureOf(response.status);

@@ -13,9 +13,9 @@ export function addressWithChosen(
   addressedTo: readonly number[],
   mentions: TurnMentions | null | undefined,
   chosen: number | null,
-  agentIds: readonly number[],
+  agentParticipantIds: readonly number[],
 ): number[] {
-  if (chosen === null || !agentIds.includes(chosen)) return [...addressedTo];
+  if (chosen === null || !agentParticipantIds.includes(chosen)) return [...addressedTo];
   return isPeopleOnlyTurn({ mentions: mentions ?? null, addressedTo: [...addressedTo] }) ? [chosen] : [...addressedTo];
 }
 

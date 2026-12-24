@@ -97,7 +97,7 @@ export function actionBelongsTo(action: QuickActions.Action, workspaceId: string
   const href = action.params?.href;
   if (typeof href === 'string' && href.startsWith('/c/')) {
     const project = action.params?.project;
-    return projectId !== null && typeof project === 'string' && project === String(projectId);
+    return projectId !== null && typeof project === 'string' && project === projectId;
   }
   return true;
 }

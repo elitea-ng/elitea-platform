@@ -154,7 +154,7 @@ export async function fetchAgentFeedback(
 ): Promise<ListingFeedbackView | null> {
   const listings = await unwrap(
     client.GET('/elitea_core/marketplace_listings/prompt_lib/{project_id}', {
-      params: { path: { project_id: String(projectId) }, query: { entity_id: String(agentId), kind: 'agent', limit: 1 } },
+      params: { path: { project_id: projectId }, query: { entity_id: agentId, kind: 'agent', limit: 1 } },
       signal,
     }),
   );
@@ -162,7 +162,7 @@ export async function fetchAgentFeedback(
   if (listingId === null) return null;
   const feedback = await unwrap(
     client.GET('/elitea_core/marketplace_feedback/prompt_lib/{project_id}/{listing_id}', {
-      params: { path: { project_id: String(projectId), listing_id: listingId }, query: { limit: FEEDBACK_ITEMS } },
+      params: { path: { project_id: projectId, listing_id: listingId }, query: { limit: FEEDBACK_ITEMS } },
       signal,
     }),
   );

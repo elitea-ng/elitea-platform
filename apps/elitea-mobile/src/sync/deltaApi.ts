@@ -123,7 +123,7 @@ export async function fetchConversationChanges(
   const body = await unwrap(
     client.GET('/elitea_core/conversations/prompt_lib/{project_id}', {
       params: {
-        path: { project_id: String(projectId) },
+        path: { project_id: projectId },
         // The cursor is bound to the filter: always the same list, `mine=true` (and, for the
         // Local work list, `source=local_work`, which the Chats list never carries), and the
         // `archived` mode (a cursor of another mode is refused, and the list resyncs).
@@ -152,7 +152,7 @@ export async function fetchMessageChanges(
     client.GET('/elitea_core/messages/prompt_lib/{project_id}/{conversation_id}', {
       params: {
         // The transcript list takes the numeric id; its cursor is bound to it.
-        path: { project_id: String(projectId), conversation_id: String(conversationId) },
+        path: { project_id: projectId, conversation_id: conversationId },
         query: { limit: DELTA_LIMIT, changes_since: cursor },
       },
       signal,
@@ -170,7 +170,7 @@ export async function fetchNotificationChanges(
   const body = await unwrap(
     client.GET('/notifications/notifications/prompt_lib/{project_id}', {
       params: {
-        path: { project_id: String(projectId) },
+        path: { project_id: projectId },
         // Any paging, filter or sort parameter next to changes_since is a 400.
         query: { limit: DELTA_LIMIT, changes_since: cursor },
       },

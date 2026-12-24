@@ -47,7 +47,7 @@ export async function fetchCredentialTitles(projectId: ObjectId, client: ApiClie
   for (let page = 0; page < MAX_CREDENTIAL_PAGES && (ownMore || sharedMore); page += 1) {
     const { data, response } = await client.GET('/configurations/configurations/{project_id}', {
       params: {
-        path: { project_id: String(projectId) },
+        path: { project_id: projectId },
         query: {
           section: ['credentials'],
           include_shared: true,

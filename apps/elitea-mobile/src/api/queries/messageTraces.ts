@@ -105,7 +105,7 @@ export async function fetchMessageTraces(
   for (let page = 0; page < MAX_TRACE_PAGES; page++) {
     const { data, response } = await client.GET('/elitea_core/message_traces/prompt_lib/{project_id}/{conversation_id}', {
       params: {
-        path: { project_id: String(projectId), conversation_id: conversationId },
+        path: { project_id: projectId, conversation_id: conversationId },
         query: { kind: 'tool_call', message_group_ids: ids.join(','), limit: TRACE_PAGE, offset: page * TRACE_PAGE },
       },
       signal,
@@ -145,7 +145,7 @@ export async function fetchMessageTraceDetail(
   signal?: AbortSignal,
 ): Promise<TraceDetail | null> {
   const { data, response } = await client.GET('/elitea_core/message_trace/prompt_lib/{project_id}/{step_id}', {
-    params: { path: { project_id: String(projectId), step_id: stepId }, query: { message_group_id: messageGroupId } },
+    params: { path: { project_id: projectId, step_id: stepId }, query: { message_group_id: messageGroupId } },
     signal,
   });
   if (!response.ok) {
@@ -209,7 +209,7 @@ export async function fetchCitedEntities(
   const out: { toolkitId: string; name: string }[] = [];
   for (const step of steps.filter((s) => s.toolkitType === INVENTORY_SEARCH_TOOLKIT_TYPE).slice(0, MAX_CITATION_STEPS)) {
     const { data, response } = await client.GET('/elitea_core/message_trace/prompt_lib/{project_id}/{step_id}', {
-      params: { path: { project_id: String(projectId), step_id: step.traceId }, query: { message_group_id: step.messageGroupId } },
+      params: { path: { project_id: projectId, step_id: step.traceId }, query: { message_group_id: step.messageGroupId } },
       signal,
     });
     if (!response.ok) continue;

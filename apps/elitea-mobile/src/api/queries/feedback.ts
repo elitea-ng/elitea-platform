@@ -82,7 +82,7 @@ function params(projectId: ObjectId, messageUuid: string) {
   if (!isObjectId(projectId) || !MESSAGE_ID.test(messageUuid)) {
     throw new FeedbackError('invalid');
   }
-  return { path: { project_id: String(projectId), message_id: messageUuid } };
+  return { path: { project_id: projectId, message_id: messageUuid } };
 }
 
 export async function fetchFeedback(projectId: ObjectId, messageUuid: string, client: ApiClient = sessionApiClient()): Promise<FeedbackSummary> {

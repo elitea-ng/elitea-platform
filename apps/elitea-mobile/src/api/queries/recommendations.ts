@@ -41,7 +41,7 @@ export function recommendationsOf(data: unknown): Agent[] {
 
 export async function fetchRecommendations(projectId: ObjectId, client: ApiClient = sessionApiClient()): Promise<Agent[]> {
   const { data, response } = await client.GET('/elitea_core/recommendations/prompt_lib/{project_id}', {
-    params: { path: { project_id: String(projectId) }, query: { limit: MAX_RECOMMENDATIONS } },
+    params: { path: { project_id: projectId }, query: { limit: MAX_RECOMMENDATIONS } },
   });
   if (!response.ok) return [];
   return recommendationsOf(data);

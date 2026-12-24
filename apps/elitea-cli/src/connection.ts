@@ -77,7 +77,7 @@ export function sourceNote(resolution: Resolution): string {
 }
 
 export async function resolveProject(rt: Runtime, connection: Connection, flag: string | undefined): Promise<Resolution & { project: NonNullable<Resolution["project"]> }> {
-  const resolver = new ProjectResolver(() => connection.api, configDir(rt.env), connection.origin, { override: projectOverride(rt, flag), chooseAgain: "Choose the project again with --project <project id> (a GUID) or in the repository's .elitea/project.json." });
+  const resolver = new ProjectResolver(() => connection.api, configDir(rt.env), connection.origin, { override: projectOverride(rt, flag), chooseAgain: "Choose the project again with --project <project id> (a GUID) for one command. To keep the choice, set it in the repository's .elitea/project.json; the old saved file is then no longer read." });
   const resolution = await resolver.current(rt.signal);
   if (resolution.project === null) {
     throw new ApiError("not-found", "You have no project that can be used. Open the web app once to create your personal project, or ask an administrator to add you to one.");

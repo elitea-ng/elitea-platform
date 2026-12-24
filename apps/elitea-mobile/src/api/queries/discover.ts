@@ -383,7 +383,7 @@ export async function startConversationWithPublicAgent(
 ): Promise<{ id: ObjectId; uuid: string }> {
   const body: CreateConversationBody = { name: clipToLimit(agent.name, NAME_MAX_LENGTH), is_private: true, participants: [] };
   const create = await client.POST('/elitea_core/conversations/prompt_lib/{project_id}', {
-    params: { path: { project_id: String(projectId) } },
+    params: { path: { project_id: projectId } },
     body,
   });
   if (!create.response.ok) throw createFailureOf(create.response.status);
@@ -406,7 +406,7 @@ export async function startConversationWithPublicAgent(
   } catch (e) {
     const removed = await client
       .DELETE('/elitea_core/conversation/prompt_lib/{project_id}/{conversation_id}', {
-        params: { path: { project_id: String(projectId), conversation_id: created.data.uuid } },
+        params: { path: { project_id: projectId, conversation_id: created.data.uuid } },
       })
       .then(
         ({ response }) => response.ok,

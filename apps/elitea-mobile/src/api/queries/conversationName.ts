@@ -16,7 +16,7 @@ export async function generateConversationName(
 ): Promise<{ name: string; renamed: boolean }> {
   const named = await unwrap(
     client.POST('/elitea_core/conversation_name/prompt_lib/{project_id}/{conversation_id}', {
-      params: { path: { project_id: String(projectId), conversation_id: String(conversationId) } },
+      params: { path: { project_id: projectId, conversation_id: conversationId } },
       body: { expected_name: expectedName },
     }),
   );
