@@ -396,6 +396,10 @@ func TestAuditTrailDateRangeExcludesRowsOutsideIt(t *testing.T) {
 func TestAuditTrailRejectsAnUnknownSortColumnInsteadOfInterpolatingIt(t *testing.T) {
 	pool := newAuditPool(t)
 	router := auditRouter(eliteacore.NewHandler(pool))
+	var before int
+	if err := pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM centry.audit_events`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
 	seedAuditEvents(t, pool, []seedSpan{
 		{eventType: "api", action: "survivor", projectID: 1, durationMS: 5},
 	})
@@ -414,8 +418,8 @@ func TestAuditTrailRejectsAnUnknownSortColumnInsteadOfInterpolatingIt(t *testing
 		`SELECT COUNT(*) FROM centry.audit_events`).Scan(&remaining); err != nil {
 		t.Fatalf("audit_events is gone after an injected sort_by: %v", err)
 	}
-	if remaining != 1 {
-		t.Fatalf("audit_events holds %d rows, want 1", remaining)
+	if remaining != before+1 {
+		t.Fatalf("audit_events holds %d rows, want %d", remaining, before+1)
 	}
 }
 
@@ -551,11 +555,17 @@ func TestAuditTracesShowARowStoredWithNoTraceAsATraceOfItsOwn(t *testing.T) {
 	router := auditRouter(eliteacore.NewHandler(pool))
 
 	var untracedID int64
-	// newAuditPool applies the bootstrap table only, without the trigger of
-	// shared 0301, so this row is stored exactly as one written before it.
-	if err := pool.QueryRow(context.Background(), `
+	// The database carries the trigger of shared 0301, which gives a new row a
+	// trace. This row is stored as one written before it was, so the triggers
+	// are off for its transaction.
+	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(context.Background(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		return tx.QueryRow(context.Background(), `
 INSERT INTO centry.audit_events (timestamp, event_type, action, duration_ms, is_error)
-VALUES ($1, 'api', 'untraced', 5, false) RETURNING id`, baseInstant).Scan(&untracedID); err != nil {
+VALUES ($1, 'api', 'untraced', 5, false) RETURNING id`, baseInstant).Scan(&untracedID)
+	}); err != nil {
 		t.Fatalf("seed untraced span: %v", err)
 	}
 	seedAuditEvents(t, pool, []seedSpan{
