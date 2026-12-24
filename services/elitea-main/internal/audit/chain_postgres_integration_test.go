@@ -759,6 +759,8 @@ var (
 	InsertRowForTest       = insertRow
 	InsertPersonRowForTest = insertPersonRow
 	ChainV1RowsForTest     = chainV1Rows
+	MapPersonForTest       = mapPerson
+	AnaGUIDForTest         = anaGUID
 	PastTheGuardForTest    = pastTheGuard
 )
 
