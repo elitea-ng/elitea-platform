@@ -295,7 +295,7 @@ func TestAProjectSessionIsBoundToThePersonsProjectAndTheRoleIsReadAtEachCall(t *
 	}
 
 	// A project that is suspended is no access either.
-	if _, err := s.pool.Exec(t.Context(), `UPDATE centry.project SET suspended = true WHERE id = $1`, projectOne); err != nil {
+	if _, err := s.pool.Exec(t.Context(), `UPDATE centry.project SET suspended = true WHERE id = $1::uuid`, gid(projectOne)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := validator.Authenticate(t.Context(), again.AccessToken); !errors.Is(err, domain.ErrProjectAccessLost) {
