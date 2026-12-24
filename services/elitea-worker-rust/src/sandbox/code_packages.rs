@@ -191,10 +191,20 @@ impl Registries {
     }
 
     /// The Pyodide and `PyPI` mirrors, for a Python request (#3666).
+    /// Native `CPython` sets `pypi` without requiring `pyodide`.
     #[must_use]
     pub fn for_python(&self) -> Self {
         Self {
             pyodide: self.pyodide.clone(),
+            pypi: self.pypi.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// Only the `PyPI` mirror, for native `CPython` preparation requests.
+    #[must_use]
+    pub fn for_native_python(&self) -> Self {
+        Self {
             pypi: self.pypi.clone(),
             ..Self::default()
         }
@@ -220,9 +230,9 @@ impl Registries {
                 .crates
                 .as_deref()
                 .is_none_or(|url| registry_host(url, true).is_some())
-            // #3666: Python preparation needs both, the Pyodide distribution
-            // for its own tooling and the index for the packages.
-            && self.pyodide.is_some() == self.pypi.is_some()
+            // Native CPython mirror mode needs only `pypi`; Pyodide still
+            // requires `pyodide` alongside `pypi` (checked via `has_python`).
+            && (self.pyodide.is_none() || self.pypi.is_some())
             && [self.pyodide.as_deref(), self.pypi.as_deref()]
                 .into_iter()
                 .flatten()
@@ -234,15 +244,20 @@ impl Registries {
             Ecosystem::Npm => self.npm.is_some(),
             Ecosystem::Jsr => self.jsr.is_some(),
             Ecosystem::Crates => self.crates.is_some(),
-            // #3666: the Pyodide distribution and the PyPI index together.
-            Ecosystem::Pypi => self.pyodide.is_some() && self.pypi.is_some(),
+            Ecosystem::Pypi => self.pypi.is_some(),
         }
     }
 
-    /// Whether mirror mode names the Python mirrors (#3666).
+    /// Whether mirror mode names both Pyodide and `PyPI` mirrors (#3666).
     #[must_use]
     pub fn has_python(&self) -> bool {
-        self.names(Ecosystem::Pypi)
+        self.pyodide.is_some() && self.pypi.is_some()
+    }
+
+    /// Whether mirror mode names the `PyPI` mirror for native `CPython`.
+    #[must_use]
+    pub fn has_native_python(&self) -> bool {
+        self.pypi.is_some()
     }
 
     /// The hosts Python preparation may reach (#3666): the Pyodide and `PyPI`

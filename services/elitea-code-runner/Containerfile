@@ -46,6 +46,8 @@ RUN echo "Debian archive stamp: ${DEBIAN_SECURITY_STAMP}" && \
     apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /usr/local/bin/elitea-code-runner /usr/local/bin/elitea-code-runner
 COPY adapters/prepare_skill_python.py /opt/elitea-code/prepare_skill_python.py
+COPY adapters/python_native.py /opt/elitea-code/python_native.py
+COPY adapters/platform_client.py /opt/elitea-code/platform_client.py
 RUN mkdir -p /workspace/repository && chown -R 10001:10001 /workspace && chmod -R a+rX /opt/elitea-code
 WORKDIR /workspace
 USER 10001:10001

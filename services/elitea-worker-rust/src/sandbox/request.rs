@@ -241,6 +241,18 @@ impl PreparedJob {
     }
     #[cfg(feature = "sandbox-supervisor")]
     #[must_use]
+    pub(crate) fn policy_revision(&self) -> &str {
+        &self.policy_revision
+    }
+
+    #[cfg(feature = "sandbox-supervisor")]
+    #[must_use]
+    pub(crate) fn language(&self) -> Language {
+        self.language
+    }
+
+    #[cfg(feature = "sandbox-supervisor")]
+    #[must_use]
     pub(crate) fn input_field(&self, key: &str) -> Option<&serde_json::Value> {
         self.input.get(key)
     }
@@ -256,7 +268,13 @@ impl PreparedJob {
         match (self.native_dependencies(), bundle.native()) {
             (None, None) => {
                 self.language == Language::Python
-                    && self.skill_script.is_some() == bundle.is_skill_wheels()
+                    && if self.skill_script.is_some()
+                        || super::preparation::is_native_python_policy(&self.policy_revision)
+                    {
+                        bundle.is_skill_wheels()
+                    } else {
+                        !bundle.is_skill_wheels()
+                    }
             }
             (Some(n), Some(b)) => {
                 n.kind == b.record.kind
@@ -736,6 +754,83 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn native_python_code_matches_skill_wheels_while_pyodide_does_not() {
+        use super::super::dependency_bundle::{
+            BundleContent, DependencyBundle, DependencyBundleFile, SKILL_WHEELS_RUNTIME,
+        };
+        let make_bundle = |runtime: &str, files: Vec<DependencyBundleFile>| {
+            let reqs = vec!["pyyaml==6.0.2".to_owned()];
+            let content = serde_json::to_vec(&BundleContent {
+                revision: 1,
+                runtime,
+                requirements: &reqs,
+                files: &files,
+            })
+            .unwrap();
+            let root = hex(digest::digest(&digest::SHA256, &content).as_ref());
+            let record = serde_json::to_vec(&serde_json::json!({
+                "revision": 1,
+                "runtime": runtime,
+                "requirements": reqs,
+                "files": files,
+                "digest": root,
+            }))
+            .unwrap();
+            DependencyBundle::parse(&record, &root).unwrap()
+        };
+        let wheels = make_bundle(
+            SKILL_WHEELS_RUNTIME,
+            vec![
+                DependencyBundleFile {
+                    name: "elitea-python-lock.json".into(),
+                    bytes: 2,
+                    sha256: "a".repeat(64),
+                },
+                DependencyBundleFile {
+                    name: "skill-wheels.tar".into(),
+                    bytes: 4,
+                    sha256: "b".repeat(64),
+                },
+            ],
+        );
+        let pyodide = make_bundle(
+            "pyodide-0.29.0",
+            vec![DependencyBundleFile {
+                name: "elitea-python-lock.json".into(),
+                bytes: 2,
+                sha256: "a".repeat(64),
+            }],
+        );
+        let native_job = PreparedJob::new(
+            Language::Python,
+            "1 + 1".into(),
+            BTreeMap::new(),
+            format!("sha256:{}", "a".repeat(64)),
+            "python-native-v1".into(),
+            30,
+        )
+        .unwrap()
+        .with_python_dependency_bundle(wheels.root().into())
+        .unwrap();
+        assert!(native_job.matches_bundle(&wheels));
+        assert!(!native_job.matches_bundle(&pyodide));
+
+        let js_job = PreparedJob::new(
+            Language::Python,
+            "1 + 1".into(),
+            BTreeMap::new(),
+            format!("sha256:{}", "a".repeat(64)),
+            "python-js-v1".into(),
+            30,
+        )
+        .unwrap()
+        .with_python_dependency_bundle(pyodide.root().into())
+        .unwrap();
+        assert!(js_job.matches_bundle(&pyodide));
+        assert!(!js_job.matches_bundle(&wheels));
     }
 }
 
