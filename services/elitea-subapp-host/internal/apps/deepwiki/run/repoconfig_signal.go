@@ -61,7 +61,7 @@ func CheckEgressReporting(policy spi.EgressPolicy, params map[string]any, report
 func cloneRefusalSignal(host string, identity spi.Identity) securitysignalclient.Signal {
 	return securitysignalclient.Signal{
 		Type: cloneRefusalType, Disposition: cloneRefusalDisposition,
-		ProjectID:   objectids.ProjectIDFromInt64(positiveID(identity.ProjectID)),
+		ProjectID:   signalProject(identity.ProjectID),
 		ActorUserID: positiveID(identity.UserID),
 		Labels: refusalsignal.CloneRefusalLabels(refusalsignal.CloneRefusal{
 			Engine: EngineLabel, Host: host, ExecutionID: identity.ExecutionID,
@@ -69,11 +69,22 @@ func cloneRefusalSignal(host string, identity spi.Identity) securitysignalclient
 	}
 }
 
-// positiveID is id as a positive number, else 0.
+// positiveID is id as a positive number, else 0. It is for the user id only,
+// which stays a number.
 func positiveID(id string) int64 {
 	n, err := strconv.ParseInt(id, 10, 64)
 	if err != nil || n <= 0 {
 		return 0
 	}
 	return n
+}
+
+// signalProject is the project of a signal: the identity's GUID, or the zero
+// value (the platform partition) when it names none.
+func signalProject(id string) objectids.ProjectID {
+	project, err := objectids.ParseProjectID(id)
+	if err != nil || !project.Valid() {
+		return objectids.ProjectID{}
+	}
+	return project
 }

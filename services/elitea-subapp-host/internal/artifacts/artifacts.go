@@ -27,7 +27,6 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -37,6 +36,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 )
@@ -170,7 +170,7 @@ func FactoryFor(callback Callback, extract func(map[string]any) Settings, hasTra
 // GRPCClient is one invocation's view of the artifact service.
 type GRPCClient struct {
 	Settings Settings
-	project  int64
+	project  objectids.ProjectID
 	service  runtimev1.ArtifactObjectServiceClient
 }
 
@@ -180,9 +180,9 @@ func NewClient(conn grpc.ClientConnInterface, settings Settings) (*GRPCClient, e
 	if settings.APIKey == "" {
 		return nil, fmt.Errorf("artifact_settings.api_key is required")
 	}
-	project, err := strconv.ParseInt(strings.TrimSpace(settings.ProjectID), 10, 64)
-	if err != nil || project <= 0 {
-		return nil, fmt.Errorf("artifact_settings.project_id must be a positive integer, got %q", settings.ProjectID)
+	project, err := objectids.ParseProjectID(strings.TrimSpace(settings.ProjectID))
+	if err != nil || !project.Valid() {
+		return nil, fmt.Errorf("artifact_settings.project_id must be a canonical GUID, got %q", settings.ProjectID)
 	}
 	return &GRPCClient{Settings: settings, project: project, service: runtimev1.NewArtifactObjectServiceClient(conn)}, nil
 }
@@ -205,7 +205,7 @@ func (c *GRPCClient) Upload(ctx context.Context, bucket, name string, data []byt
 	stream, err := c.service.PutObject(ctx)
 	if err == nil {
 		err = stream.Send(&runtimev1.ArtifactPutObjectRequestV1{Frame: &runtimev1.ArtifactPutObjectRequestV1_Head{
-			Head: &runtimev1.ArtifactPutObjectHeadV1{ProjectId: c.project, Bucket: strings.ToLower(bucket), Key: name, Overwrite: true},
+			Head: &runtimev1.ArtifactPutObjectHeadV1{ProjectId: c.project.String(), Bucket: strings.ToLower(bucket), Key: name, Overwrite: true},
 		}})
 	}
 	for offset := 0; err == nil && offset < len(data); offset += chunkBytes {

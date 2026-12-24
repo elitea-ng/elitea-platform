@@ -28,7 +28,7 @@
           "model_name": "gpt-4o",
           "api_base": "http://elitea/llm/v1",
           "api_key": "<redacted>",
-          "organization": "90200"
+          "organization": "00000000-0000-0000-0000-000000090200"
         },
         "embedding_model": null,
         "repo_config": {
@@ -62,7 +62,7 @@
           "model_name": "gpt-4o",
           "api_base": "http://elitea/llm/v1",
           "api_key": "<redacted>",
-          "organization": "90200"
+          "organization": "00000000-0000-0000-0000-000000090200"
         },
         "embedding_model": null,
         "repo_config": {

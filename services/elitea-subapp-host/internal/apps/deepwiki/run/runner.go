@@ -175,7 +175,7 @@ func (r *Runner) DeleteProject(ctx context.Context, projectID objectids.ProjectI
 	}
 	project, ok := validProject(projectID.String())
 	if !ok {
-		return nil, spi.Failf(spi.KindValue, "%d is not a project id", projectID)
+		return nil, spi.Failf(spi.KindValue, "%s is not a project id", projectID)
 	}
 	// The stop fence lives until the deletion returns.
 	ctx, done := spi.WithFenceScope(withProject(ctx, projectResolution{id: project}))

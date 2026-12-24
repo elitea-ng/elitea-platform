@@ -147,7 +147,7 @@ func (r *Runner) Invoke(ctx context.Context, call spi.Invoke, tc *spi.Context) (
 	// application_id) in one shared store, so a body-chosen project would
 	// address another tenant's graph; and the facade sends none at all (the
 	// project travels in the signed identity), so without this every native
-	// call failed with "the call carries no integer project_id".
+	// call failed with "the call carries no project_id".
 	//
 	// A runner over the store refuses a call with no verified project, and
 	// never falls back to the body's project_id.

@@ -89,7 +89,7 @@ func (c *GRPCClient) List(ctx context.Context, bucket, prefix string) ([]Object,
 	ctx, cancel := context.WithCancel(c.authorized(ctx))
 	defer cancel()
 	stream, err := c.service.ListObjects(ctx, &runtimev1.ArtifactListObjectsRequestV1{
-		ProjectId: c.project, Bucket: strings.ToLower(bucket), Prefix: prefix,
+		ProjectId: c.project.String(), Bucket: strings.ToLower(bucket), Prefix: prefix,
 		PageSize: listPageSize, MaxPages: maxListPages,
 	})
 	var objects []Object
@@ -134,7 +134,7 @@ func (c *GRPCClient) DownloadUpTo(ctx context.Context, bucket, key string, limit
 	ctx, cancel := context.WithCancel(c.authorized(ctx))
 	defer cancel()
 	stream, err := c.service.GetObject(ctx, &runtimev1.ArtifactGetObjectRequestV1{Object: &runtimev1.ArtifactObjectRefV1{
-		ProjectId: c.project, Bucket: strings.ToLower(bucket), Key: key,
+		ProjectId: c.project.String(), Bucket: strings.ToLower(bucket), Key: key,
 	}})
 	data := []byte{}
 	for err == nil {
@@ -169,7 +169,7 @@ func (c *GRPCClient) DeleteBatch(ctx context.Context, bucket string, keys []stri
 	}
 	var trailer metadata.MD
 	answer, err := c.service.DeleteBatch(c.authorized(ctx), &runtimev1.ArtifactDeleteBatchRequestV1{
-		ProjectId: c.project, Bucket: strings.ToLower(bucket), Keys: keys,
+		ProjectId: c.project.String(), Bucket: strings.ToLower(bucket), Keys: keys,
 	}, grpc.Trailer(&trailer))
 	if err != nil {
 		return nil, nil, failure("delete artifacts", err, nil, trailer)

@@ -29,6 +29,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/cancelbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/testpg"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // inventoryHostMigrations are the migrations that create the host's tables
@@ -172,7 +174,7 @@ func newFleetHost(t *testing.T, name, dsn, schema, natsURL string, log *runLog, 
 			return engineDocument(map[string]any{"entities": 1}), nil
 		}},
 		DeleteGraph: func(context.Context, map[string]any, *spi.Context) (map[string]any, error) {
-			return engineDocument(map[string]any{"deleted": true, "project_id": 7, "application_id": 70}), nil
+			return engineDocument(map[string]any{"deleted": true, "project_id": "00000000-0000-0000-0000-000000000007", "application_id": "00000000-0000-0000-0000-000000000070"}), nil
 		},
 	}
 	settings, err := spi.SettingsFromEnv(inventory.EnvPrefix, func(string) (string, bool) { return "", false })
@@ -335,7 +337,7 @@ func TestInventoryToolkitDeletionOnOneReplicaStopsTheIngestOnAnother(t *testing.
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	deletion, err := b.runner.DeleteToolkit(ctx, 7, 70)
+	deletion, err := b.runner.DeleteToolkit(ctx, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(70))
 	if err != nil {
 		t.Fatalf("B refused the deletion: %v", err)
 	}
