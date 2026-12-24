@@ -2,6 +2,8 @@
 # value for every <...> placeholder in it. The chart refuses to render
 # values-gke.yaml alone (templates/_globals.tpl, elitea.validatePlaceholders),
 # so every CI render of the GKE example adds this file. Example values only.
+platform:
+  aiProjectId: "00000000-0000-4000-8000-000000000001"
 externalSecrets:
   secretStoreRef:
     name: gcp-secret-manager

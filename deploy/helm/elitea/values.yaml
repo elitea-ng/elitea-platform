@@ -2488,15 +2488,21 @@ platform:
   # sets a component key keeps working while the values AGREE; two that disagree
   # stop `helm template` — see `elitea.aiProjectId` in templates/_helpers.tpl.
   #
-  # It must name a project that EXISTS: it becomes the PostgreSQL schema name
-  # `p_<id>`, so an id with no schema fails every shared-credential read.
+  # The value is the GUID of the project (ADR-0068), in lower case with dashes.
+  # It must name a project that EXISTS. A project has no number any more, and
+  # there is no default. Read the GUID after a fresh install or an upgrade:
+  #   SELECT id, name FROM centry.project ORDER BY name;
+  # or on the Projects page of the admin area. On an upgrade from a platform
+  # that named its project by number you may leave the old number here for the
+  # one upgrade: the upgrade job translates it and stores the GUID, and the log
+  # of elitea-main names it. Put the GUID here afterwards: the LLM gateway and
+  # the SPA read this value themselves and get nothing while it is a number.
   #
   # EMPTY by default, and empty is a real state rather than a missing one. With
   # `ELITEA_CONFIGURATIONS_ENABLED` off, elitea-main REFUSES to start when
   # `ELITEA_AI_PROJECT_ID` is present at all
-  # (cmd/elitea-main/configurations_config.go), so a default that invented "1"
-  # would stop a default install. The SPA still falls back to "1" when nothing
-  # names a project, which is what every reference deployment here uses.
+  # (cmd/elitea-main/configurations_config.go), so a default would stop a
+  # default install.
   aiProjectId: ""
 
 
@@ -6186,23 +6192,16 @@ web:
     VITE_BASE_URI: "/app/"
     VITE_SOCKET_SERVER: ""
     VITE_SOCKET_PATH: "/socket.io"
-    # DERIVED from `platform.aiProjectId`, and "1" when nothing names a project.
-    # Empty here is not a safe placeholder: the SPA decides "is this the public
-    # project?" by string comparison against this value
-    # (entities/project/model/selectors.ts, routes/-guards/publicProject.ts), so
-    # "" makes every such check false: the public-project route guard never
-    # matches, `include_shared` inverts, public agent listing goes dark — with
-    # no error and no failing probe. "1" is the chart's rendered fallback; the
-    # compose stacks use "99" instead, because their seeded or hand-loaded
-    # working project is 1 (see the elitea-web service in
-    # deploy/docker-compose.standalone-full.yml for why).
+    # DERIVED from `platform.aiProjectId` (a GUID), and empty when nothing names
+    # a project. The SPA decides "is this the public project?" by string
+    # comparison against this value (entities/project/model/selectors.ts,
+    # routes/-guards/publicProject.ts), so a GUID of the wrong project makes
+    # the public-project route guard match the wrong page.
     #
-    # UNSET here rather than "1", so `platform.aiProjectId` can fill it. Stating
-    # "1" in the chart's own defaults would make every deployment whose public
-    # project is not 1 a disagreement the operator has to resolve by editing two
-    # places — which is the problem this key was one of three copies of.
-    # templates/web/configmap.yaml renders "1" when nothing names a project, so
-    # the rendered default is unchanged.
+    # UNSET here, so `platform.aiProjectId` can fill it. Stating a GUID in the
+    # chart's own defaults would make every deployment a disagreement the
+    # operator has to resolve by editing two places — which is the problem this
+    # key was one of three copies of.
     #
     # The SPA now PREFERS the id elitea-main publishes on `platform_settings`
     # and keeps this as the fallback for a deployment too old to send that key

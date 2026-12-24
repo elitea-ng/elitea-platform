@@ -213,12 +213,14 @@ main:
     # failure, so a missing id fails every lookup rather than yielding an empty
     # set.
     #
-    # "1" is the project migrations/001_initial.sql creates. If you point this
-    # elsewhere, set the SAME value in this chart's `llmGateway:` block, where
+    # The GUID of the public project (ADR-0068). The value below is an example
+    # that names no real project: replace it with the GUID of your own public
+    # project (SELECT id, name FROM centry.project ORDER BY name). Set the SAME
+    # value in this chart's `llmGateway:` block, where
     # the key has the same name — the gateway reads the public project to serve
     # shared models (#316), and two different values mean the gateway serves a
     # different model set from the one the UI offers.
-    ELITEA_AI_PROJECT_ID: "1"
+    ELITEA_AI_PROJECT_ID: "00000000-0000-4000-8000-000000000001"
 
     # Circular-routing guard at upsert time (#467).
     # internal/api/v2/configurations/selfref.go appends "/llm" itself, so a

@@ -195,6 +195,10 @@ covers every values file in this repository. Two that disagree stop the render
 with the message below, which costs the operator one message instead of a
 debugging session.
 
+The value is a GUID. An old number is accepted only so that an upgrade of a
+platform that still names its project by number can render: see
+elitea.aiProjectGuid.
+
 Returns "" when nothing names a project. "" is a real state, not a missing one:
 with the Configurations plane off, elitea-main REFUSES to start when
 ELITEA_AI_PROJECT_ID is present at all
@@ -212,18 +216,35 @@ value for a deployment that did not ask for one.
 {{- $chosenKey := "" -}}
 {{- range $source := $sources -}}
 {{- if $source.value -}}
-{{- if not (regexMatch "^[1-9][0-9]*$" $source.value) -}}
-{{- fail (printf "%s must be a positive project id, got %q. It becomes the PostgreSQL schema name p_<id>, so a value that is not an id is a schema that does not exist and every shared-credential read fails." $source.key $source.value) -}}
+{{- if not (regexMatch "^([1-9][0-9]*|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" $source.value) -}}
+{{- fail (printf "%s must be the GUID of the public project (lower case, with dashes), got %q. A project has no number any more (ADR-0068). Read the GUID of the project from the database (SELECT id, name FROM centry.project ORDER BY name) or from the Projects page of the admin area." $source.key $source.value) -}}
 {{- end -}}
 {{- if not $chosen -}}
 {{- $chosen = $source.value -}}
 {{- $chosenKey = $source.key -}}
 {{- else if ne $chosen $source.value -}}
-{{- fail (printf "%s=%s and %s=%s name different public projects, and they are ONE setting. elitea-main WRITES a shared credential into p_<id>, the LLM gateway RESOLVES it out of p_<id>, and the SPA decides which project is public with a third copy of the same id — so a disagreement stores a credential nobody can resolve, with every pod Ready and nothing logged. Set platform.aiProjectId once and remove the component keys." $chosenKey $chosen $source.key $source.value) -}}
+{{- fail (printf "%s=%s and %s=%s name different public projects, and they are ONE setting. elitea-main WRITES a shared credential into the schema of that project, the LLM gateway RESOLVES it out of the same schema, and the SPA decides which project is public with a third copy of the same id — so a disagreement stores a credential nobody can resolve, with every pod Ready and nothing logged. Set platform.aiProjectId once and remove the component keys." $chosenKey $chosen $source.key $source.value) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
 {{- $chosen -}}
+{{- end }}
+
+{{/*
+elitea.aiProjectGuid — the public project, only when it is a GUID.
+
+A project is a GUID (ADR-0068). The value of `platform.aiProjectId` may still be
+an OLD NUMBER on a platform that has not been upgraded yet: the upgrade job
+reads it (templates/upgrade/_helpers.tpl) and elitea-main translates it with
+the answer the upgrade stored. The LLM gateway and the SPA read the value
+themselves and cannot translate, and the gateway refuses to start on a number,
+so they get this helper: the GUID, or "" while the value is still a number.
+After the upgrade, put the GUID in `platform.aiProjectId`; the log of
+elitea-main names it.
+*/}}
+{{- define "elitea.aiProjectGuid" -}}
+{{- $id := include "elitea.aiProjectId" . -}}
+{{- if regexMatch "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" $id -}}{{- $id -}}{{- end -}}
 {{- end }}
 
 {{/*

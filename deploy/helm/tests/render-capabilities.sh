@@ -168,7 +168,7 @@ done <<'EXPECTED'
 ELITEA_CONFIGURATIONS_ENABLED true
 ELITEA_PROJECT_INFO_ENABLED true
 ELITEA_CONFIGURATIONS_MUTATION_ENABLED false
-ELITEA_AI_PROJECT_ID 1
+ELITEA_AI_PROJECT_ID 00000000-0000-4000-8000-000000000001
 ELITEA_APPLICATION_SKILLS_ENABLED true
 ELITEA_INDEX_TYPES_ENABLED true
 LLM_GATEWAY_URL https://elitea-llm-gateway-grpc:8443
@@ -220,7 +220,7 @@ done
 # install that authenticates without the Form document.
 helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   --set-string main.env.OIDC_ISSUER_URL=https://sso.render-only.example.invalid \
-  --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
+  --set-string main.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000001 \
   --set-string main.env.DEPLOYMENT_URL=https://render-only.example.invalid \
   >"$WORK/oidc-only.yaml"
 pass "the chart renders an OIDC-only install with no authentication document"
@@ -252,7 +252,7 @@ done
 for key in ELITEA_INDEX_TYPES_ENABLED ELITEA_APPLICATION_SKILLS_ENABLED; do
   helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
     --set-string main.env.OIDC_ISSUER_URL=https://sso.render-only.example.invalid \
-    --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
+    --set-string main.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000001 \
     --set-string main.env.DEPLOYMENT_URL=https://render-only.example.invalid \
     --set-string "main.env.$key=false" \
     >"$WORK/oidc-capability-off.yaml"
@@ -268,7 +268,7 @@ done
 # directions. Without this, "derived" would quietly mean "not configurable".
 stated_off="$(helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   --set-string main.env.OIDC_ISSUER_URL=https://sso.render-only.example.invalid \
-  --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
+  --set-string main.env.ELITEA_AI_PROJECT_ID=00000000-0000-4000-8000-000000000001 \
   --set-string main.env.ELITEA_CONFIGURATIONS_ENABLED=false \
   >"$WORK/oidc-stated-off.yaml" && data ELITEA_CONFIGURATIONS_ENABLED "$WORK/oidc-stated-off.yaml")"
 if [ "$stated_off" = "false" ]; then

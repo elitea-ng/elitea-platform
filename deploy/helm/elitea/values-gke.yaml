@@ -89,7 +89,9 @@
 # steady state or during a rollout, fails CI.
 
 platform:
-  aiProjectId: "1"
+  # The GUID of the public project (ADR-0068): read it with
+  # SELECT id, name FROM centry.project ORDER BY name
+  aiProjectId: "<GUID of the public project>"
 
 # ── One public URL, one proxy list ──────────────────────────────────────────
 # publicUrl fills DEPLOYMENT_URL, OIDC_REDIRECT_URI, the authentication

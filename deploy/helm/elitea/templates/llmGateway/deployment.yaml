@@ -67,7 +67,7 @@
 {{- $expected = $n }}
 {{- end }}
 {{- $env = merge (dict "LLM_BUDGET_EXPECTED_REPLICAS" (toString $expected)) (omit $env "LLM_BUDGET_EXPECTED_REPLICAS") }}
-{{- $aiProjectId := include "elitea.aiProjectId" . }}
+{{- $aiProjectId := include "elitea.aiProjectGuid" . }}
 {{- if and $aiProjectId (not (get $env "ELITEA_AI_PROJECT_ID")) }}{{- $env = merge (deepCopy $env) (dict "ELITEA_AI_PROJECT_ID" $aiProjectId) }}{{- end }}
 {{- /*
   The database secret, resolved once for every component that reads it.

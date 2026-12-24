@@ -157,6 +157,13 @@ main:
     # (cmd/elitea-main/provider_registrar.go): with no public project the
     # facade serves the provider and registers nothing, and `verify`'s
     # provider_hub check would have nothing to read.
+    #
+    # The old NUMBER of the project, on purpose: scripts/ci/guid-upgrade-kind.mjs
+    # installs the previous release with this very file and upgrades it, and the
+    # previous release needs a number. The upgrade translates it and stores the
+    # GUID; the chart passes a number to elitea-main and the upgrade job only
+    # (templates/_helpers.tpl, elitea.aiProjectGuid). After the upgrade the
+    # GUID is read from the database (SELECT id, name FROM centry.project).
     ELITEA_AI_PROJECT_ID: "1"
     # Required beside the Configurations plane: with this and
     # ELITEA_SELF_LLM_ORIGINS both empty the SELF_REFERENTIAL_CREDENTIAL guard
