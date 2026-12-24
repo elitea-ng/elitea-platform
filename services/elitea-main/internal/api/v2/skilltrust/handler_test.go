@@ -3,14 +3,16 @@ package skilltrust
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -147,9 +149,11 @@ func TestRevokeAnswersTheStatusAfterTheRevoke(t *testing.T) {
 }
 
 // A skill id that is not a GUID (a number, text, upper case, the nil GUID)
-// answers like a GUID no skill has, and reaches no storage.
+// reads as the sentinel id no skill has, so the repository answers 404 like for
+// any unknown skill, and what it was asked about is never a real skill.
 func TestAMalformedSkillIdAnswersLikeAnUnknownOne(t *testing.T) {
-	repo := &repoStub{}
+	sentinel := pathproject.Skill("5")
+	repo := &repoStub{err: apierr.NotFound("skill not found")}
 	for _, id := range []string{"5", "-1", "x", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
 			if response := do(router(repo), method, "/skill_trust/prompt_lib/"+testProject.String()+"/"+id, `{"revision": "`+revision+`"}`); response.Code != http.StatusNotFound {
@@ -157,7 +161,9 @@ func TestAMalformedSkillIdAnswersLikeAnUnknownOne(t *testing.T) {
 			}
 		}
 	}
-	if len(repo.getFor)+len(repo.trusted)+len(repo.revokeFor) != 0 {
-		t.Fatal("a bad skill id must reach no storage")
+	for _, got := range append(append([]objectids.SkillID{}, repo.getFor...), repo.revokeFor...) {
+		if got != sentinel || got == testSkill {
+			t.Fatalf("a bad skill id reached storage as %s, want the sentinel %s", got, sentinel)
+		}
 	}
 }

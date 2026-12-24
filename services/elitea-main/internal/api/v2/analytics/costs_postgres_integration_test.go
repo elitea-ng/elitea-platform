@@ -22,25 +22,24 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/analytics"
-	infradb "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 )
 
-const (
-	costProjectID = 31
-	costOtherID   = 32
+var (
+	costProjectID = objectids.ProjectIDFromTestNumber(31)
+	costOtherID   = objectids.ProjectIDFromTestNumber(32)
 )
 
 // fixedNow pins the reporting window. Without it a run that straddles a month
@@ -117,7 +116,7 @@ func wantCostNumber(t *testing.T, payload map[string]any, field, want string) {
 // NUMERIC column, the response.
 func plantDeltas(
 	t *testing.T, pool *pgxpool.Pool,
-	scope, scopeID string, projectID int, start, end time.Time, nanoUSD ...int64,
+	scope, scopeID string, projectID objectids.ProjectID, start, end time.Time, nanoUSD ...int64,
 ) {
 	t.Helper()
 	var sum int64
@@ -134,7 +133,7 @@ VALUES ($1, $2, $3, $4, $5, $6::numeric / 1000000000)`,
 	}
 }
 
-func markOutage(t *testing.T, pool *pgxpool.Pool, projectID int, start time.Time) {
+func markOutage(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, start time.Time) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(), `
 UPDATE gateway.llm_budget_accumulators
@@ -145,72 +144,15 @@ WHERE project_id = $1 AND period_start = $2`, projectID, start)
 	}
 }
 
+// newCostsPool gives a converted database that holds the four projects the
+// fixtures of this package write rows for.
 func newCostsPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
+	database := dbtest.New(t)
+	for _, id := range []objectids.ProjectID{costProjectID, costOtherID, usageProjectID, usageOtherID} {
+		database.CreateProject(t, id, "")
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_costs_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	// The REAL gateway migration, not a copy: a column added there and not here
-	// would otherwise let this pass against a schema production does not have.
-	gatewaySQL, err := infradb.GatewayMigrationSQL()
-	if err != nil {
-		t.Fatalf("load gateway migrations: %v", err)
-	}
-	if _, err := pool.Exec(ctx, gatewaySQL); err != nil {
-		t.Fatalf("apply gateway migrations: %v", err)
-	}
-	return pool
+	return database.Pool
 }
 
 func newCostsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
@@ -225,11 +167,11 @@ func TestCostBreakdownReportsWhatTheWriteBackPathPersisted(t *testing.T) {
 	pool, router := newCostsEnvironment(t)
 
 	// Three billing deltas in nano-USD: 0.25 + 1.75 + 0.000000010.
-	plantDeltas(t, pool, "project", "31", costProjectID, augustStart(), augustEnd(),
+	plantDeltas(t, pool, "project", costProjectID.String(), costProjectID, augustStart(), augustEnd(),
 		250_000_000, 1_750_000_000, 10)
 
 	body := decodeCosts(t, costsDo(t, router,
-		fmt.Sprintf("/analytics_costs/prompt_lib/%d", costProjectID)))
+		fmt.Sprintf("/analytics_costs/prompt_lib/%s", costProjectID)))
 
 	kpis := costKPIs(t, body)
 	// 2.00000001 exactly. A read path that took the NUMERIC through a float64
@@ -261,16 +203,16 @@ func TestCostBreakdownReportsWhatTheWriteBackPathPersisted(t *testing.T) {
 func TestCostBreakdownDoesNotDoubleCountNarrowerScopes(t *testing.T) {
 	pool, router := newCostsEnvironment(t)
 
-	plantDeltas(t, pool, "project", "31", costProjectID, augustStart(), augustEnd(),
+	plantDeltas(t, pool, "project", costProjectID.String(), costProjectID, augustStart(), augustEnd(),
 		4_000_000_000)
 	// A member's share of that same 4.00 — a SUBSET of the project's spend, not
 	// an addition to it. Nothing publishes user-scope deltas today; the day
 	// something does, this row must still not inflate the project total.
-	plantDeltas(t, pool, "user", "31:77", costProjectID, augustStart(), augustEnd(),
+	plantDeltas(t, pool, "user", costProjectID.String()+":77", costProjectID, augustStart(), augustEnd(),
 		1_000_000_000)
 
 	body := decodeCosts(t, costsDo(t, router,
-		fmt.Sprintf("/analytics_costs/prompt_lib/%d", costProjectID)))
+		fmt.Sprintf("/analytics_costs/prompt_lib/%s", costProjectID)))
 
 	// 4.00, not 5.00.
 	wantCostNumber(t, costKPIs(t, body), "total_cost", "4.00000000")
@@ -299,23 +241,23 @@ func TestCostBreakdownDoesNotDoubleCountNarrowerScopes(t *testing.T) {
 func TestCostBreakdownFiltersByWindowAndProject(t *testing.T) {
 	pool, router := newCostsEnvironment(t)
 
-	plantDeltas(t, pool, "project", "31", costProjectID, augustStart(), augustEnd(),
+	plantDeltas(t, pool, "project", costProjectID.String(), costProjectID, augustStart(), augustEnd(),
 		3_000_000_000)
 	// Last month: outside the default seven-day window ending 2026-08-12.
-	plantDeltas(t, pool, "project", "31", costProjectID, julyStart(), julyEnd(),
+	plantDeltas(t, pool, "project", costProjectID.String(), costProjectID, julyStart(), julyEnd(),
 		9_000_000_000)
 	// Another project, same period.
-	plantDeltas(t, pool, "project", "32", costOtherID, augustStart(), augustEnd(),
+	plantDeltas(t, pool, "project", costOtherID.String(), costOtherID, augustStart(), augustEnd(),
 		7_000_000_000)
 
 	body := decodeCosts(t, costsDo(t, router,
-		fmt.Sprintf("/analytics_costs/prompt_lib/%d", costProjectID)))
+		fmt.Sprintf("/analytics_costs/prompt_lib/%s", costProjectID)))
 	wantCostNumber(t, costKPIs(t, body), "total_cost", "3.00000000")
 
 	// Widen the window and July joins it — proof the exclusion above was the
 	// date filter doing its job and not a row the reader never saw.
 	body = decodeCosts(t, costsDo(t, router, fmt.Sprintf(
-		"/analytics_costs/prompt_lib/%d?date_from=2026-07-01T00:00:00Z&date_to=2026-08-31T00:00:00Z",
+		"/analytics_costs/prompt_lib/%s?date_from=2026-07-01T00:00:00Z&date_to=2026-08-31T00:00:00Z",
 		costProjectID)))
 	wantCostNumber(t, costKPIs(t, body), "total_cost", "12.00000000")
 	if periods := costKPIs(t, body)["periods"]; fmt.Sprint(periods) != "2" {
@@ -324,7 +266,7 @@ func TestCostBreakdownFiltersByWindowAndProject(t *testing.T) {
 
 	// The other project's 7.00 never appears in either answer.
 	body = decodeCosts(t, costsDo(t, router,
-		fmt.Sprintf("/analytics_costs/prompt_lib/%d", costOtherID)))
+		fmt.Sprintf("/analytics_costs/prompt_lib/%s", costOtherID)))
 	wantCostNumber(t, costKPIs(t, body), "total_cost", "7.00000000")
 }
 
@@ -334,7 +276,7 @@ func TestCostBreakdownDistinguishesNoDataFromNoSpend(t *testing.T) {
 	_, router := newCostsEnvironment(t)
 
 	body := decodeCosts(t, costsDo(t, router,
-		fmt.Sprintf("/analytics_costs/prompt_lib/%d", costProjectID)))
+		fmt.Sprintf("/analytics_costs/prompt_lib/%s", costProjectID)))
 
 	kpis := costKPIs(t, body)
 	wantCostNumber(t, kpis, "total_cost", "0.00000000")
@@ -351,7 +293,7 @@ func TestCostBreakdownDistinguishesNoDataFromNoSpend(t *testing.T) {
 func TestCostBreakdownFlagsRowsTheRecoveryPathStillOwns(t *testing.T) {
 	pool, router := newCostsEnvironment(t)
 
-	plantDeltas(t, pool, "project", "31", costProjectID, augustStart(), augustEnd(),
+	plantDeltas(t, pool, "project", costProjectID.String(), costProjectID, augustStart(), augustEnd(),
 		5_000_000_000)
 	// The write-back consumer is BARRED from this row until the gateway's
 	// recovery goroutine clears the flag (store.go's ON CONFLICT guard), so the
@@ -359,7 +301,7 @@ func TestCostBreakdownFlagsRowsTheRecoveryPathStillOwns(t *testing.T) {
 	markOutage(t, pool, costProjectID, augustStart())
 
 	body := decodeCosts(t, costsDo(t, router,
-		fmt.Sprintf("/analytics_costs/prompt_lib/%d", costProjectID)))
+		fmt.Sprintf("/analytics_costs/prompt_lib/%s", costProjectID)))
 
 	periods := body["periods"].([]any)
 	if len(periods) != 1 {
@@ -386,15 +328,15 @@ func TestCostBreakdownCapsTheRowListingWithoutChangingAnyTotal(t *testing.T) {
 
 	// 600 member-scope rows — over the 500 cap — plus the project row the
 	// headline is made of. Each member row is 0.01; the project row is 12.00.
-	plantDeltas(t, pool, "project", "31", costProjectID, augustStart(), augustEnd(),
+	plantDeltas(t, pool, "project", costProjectID.String(), costProjectID, augustStart(), augustEnd(),
 		12_000_000_000)
 	for member := range 600 {
-		plantDeltas(t, pool, "user", fmt.Sprintf("31:%d", member), costProjectID,
+		plantDeltas(t, pool, "user", fmt.Sprintf("%s:%d", costProjectID, member), costProjectID,
 			augustStart(), augustEnd(), 10_000_000)
 	}
 
 	body := decodeCosts(t, costsDo(t, router,
-		fmt.Sprintf("/analytics_costs/prompt_lib/%d", costProjectID)))
+		fmt.Sprintf("/analytics_costs/prompt_lib/%s", costProjectID)))
 
 	periods, ok := body["periods"].([]any)
 	if !ok || len(periods) != 500 {
@@ -435,11 +377,11 @@ func TestCostBreakdownCapsTheRowListingWithoutChangingAnyTotal(t *testing.T) {
 // The flag is not stuck on: an ordinary response says it is complete.
 func TestCostBreakdownReportsAnUncappedListingAsComplete(t *testing.T) {
 	pool, router := newCostsEnvironment(t)
-	plantDeltas(t, pool, "project", "31", costProjectID, augustStart(), augustEnd(),
+	plantDeltas(t, pool, "project", costProjectID.String(), costProjectID, augustStart(), augustEnd(),
 		1_000_000_000)
 
 	body := decodeCosts(t, costsDo(t, router,
-		fmt.Sprintf("/analytics_costs/prompt_lib/%d", costProjectID)))
+		fmt.Sprintf("/analytics_costs/prompt_lib/%s", costProjectID)))
 	if truncated, _ := body["periods_truncated"].(bool); truncated {
 		t.Fatal("periods_truncated = true on a one-row listing")
 	}
@@ -491,11 +433,11 @@ WHERE schema.nspname = 'gateway'
 // fails, and it names what to reinstate.
 func TestCostBreakdownOmitsTheDimensionsNothingProduces(t *testing.T) {
 	pool, router := newCostsEnvironment(t)
-	plantDeltas(t, pool, "project", "31", costProjectID, augustStart(), augustEnd(),
+	plantDeltas(t, pool, "project", costProjectID.String(), costProjectID, augustStart(), augustEnd(),
 		1_000_000_000)
 
 	body := decodeCosts(t, costsDo(t, router,
-		fmt.Sprintf("/analytics_costs/prompt_lib/%d", costProjectID)))
+		fmt.Sprintf("/analytics_costs/prompt_lib/%s", costProjectID)))
 
 	for _, absent := range []string{"by_model", "by_agent", "by_user", "daily"} {
 		if _, present := body[absent]; present {

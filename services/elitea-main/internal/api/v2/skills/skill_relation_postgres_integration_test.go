@@ -30,34 +30,28 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	v2applications "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	applicationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applicationskills"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
-	relationDatabaseURLVariable = "ELITEA_TEST_DATABASE_URL"
-	relationProjectID           = "1"
 	// relationSecretHeader is the value this fixture seals into the project
 	// vault under `secrets_header_value`.
 	//
@@ -77,68 +71,55 @@ type relationFixture struct {
 	// internal/api/router.go registers.
 	router *chi.Mux
 
-	applicationID    int64
-	versionID        int64
-	otherVersionID   int64
-	publishedVersion int64
+	database         *dbtest.Database
+	project          objectids.ProjectID
+	schema           string
+	applicationID    objectids.ApplicationID
+	versionID        objectids.ApplicationVersionID
+	otherVersionID   objectids.ApplicationVersionID
+	publishedVersion objectids.ApplicationVersionID
 
 	// skills maps a skill name to its id and its base version id.
 	skills map[string]seededSkill
 }
 
 type seededSkill struct {
-	id        int64
-	versionID int64
+	id        objectids.SkillID
+	versionID objectids.SkillVersionID
 }
 
 func newRelationFixture(t *testing.T) *relationFixture {
 	t.Helper()
-	pool := newRelationPool(t)
+	database := dbtest.New(t)
+	pool := database.Pool
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)
 
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
-	// The REAL ledgered corpus on top of the bootstrap schema, not a
-	// hand-written subset. A fixture that builds entity_skill_mapping itself
-	// can make entity_type nullable and stop reproducing production.
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
-		t.Fatalf("apply tenant migrations to p_1: %v", err)
+	project := dbtest.DefaultProject
+	fixture := &relationFixture{
+		pool: pool, database: database, project: project, schema: database.Schema(project),
+		skills: map[string]seededSkill{},
 	}
 
-	fixture := &relationFixture{pool: pool, skills: map[string]seededSkill{}}
-
-	// A decoy application, so the real one does not take id 1 and collide with
-	// its own version id. entity_version_id is a VERSION id, and a test that
-	// cannot tell the two apart cannot catch a writer that confuses them.
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.applications (name, description, owner_id, created_at, updated_at) VALUES ('relation-decoy', '', 1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`); err != nil {
-		t.Fatalf("insert decoy application: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.applications (name, description, owner_id, created_at, updated_at)
-		VALUES ('relation-fixture', '', 1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&fixture.applicationID); err != nil {
-		t.Fatalf("insert fixture application: %v", err)
-	}
-
-	insertVersion := func(name, status string) int64 {
+	// A decoy application, so the real one does not share an id with its own
+	// version. entity_version_id is a VERSION id, and a test that cannot tell
+	// the two apart cannot catch a writer that confuses them.
+	database.SeedAgent(t, project, dbtest.AgentSeed{Name: "relation-decoy"})
+	app := database.SeedAgent(t, project, dbtest.AgentSeed{Name: "relation-fixture", VersionName: "base", Instructions: "Use the attached skills."})
+	fixture.applicationID = app.ID
+	fixture.versionID = app.VersionID
+	insertVersion := func(name, status string) objectids.ApplicationVersionID {
 		t.Helper()
-		var id int64
-		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_1.application_versions
+		var id objectids.ApplicationVersionID
+		if err := pool.QueryRow(ctx, fmt.Sprintf(`
+			INSERT INTO %s.application_versions
 				(application_id, name, status, author_id, agent_type, instructions, created_at)
 			VALUES ($1, $2, $3, 1, 'openai', 'Use the attached skills.', now() AT TIME ZONE 'UTC')
-			RETURNING id`, fixture.applicationID, name, status).Scan(&id); err != nil {
+			RETURNING id`, fixture.schema), fixture.applicationID, name, status).Scan(&id); err != nil {
 			t.Fatalf("insert version %q: %v", name, err)
 		}
 		return id
 	}
-	fixture.versionID = insertVersion("base", "draft")
 	fixture.otherVersionID = insertVersion("other", "draft")
 	fixture.publishedVersion = insertVersion("released", "published")
 
@@ -148,7 +129,7 @@ func newRelationFixture(t *testing.T) *relationFixture {
 
 	// The X-SECRET value the version-details read below compares against.
 	if err := v2secrets.NewHandler(pool).StoreSecret(
-		ctx, nil, relationProjectID, "secrets_header_value", relationSecretHeader,
+		ctx, nil, project.String(), "secrets_header_value", relationSecretHeader,
 	); err != nil {
 		t.Fatalf("store the project secrets_header_value: %v", err)
 	}
@@ -171,27 +152,14 @@ func newRelationFixture(t *testing.T) *relationFixture {
 
 func (f *relationFixture) seedSkill(t *testing.T, name, instructions string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	var seeded seededSkill
-	if err := f.pool.QueryRow(ctx, `
-		INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at)
-		VALUES ($1, $2, 1, 1, now() AT TIME ZONE 'UTC') RETURNING id`, name, name+" description").Scan(&seeded.id); err != nil {
-		t.Fatalf("insert skill %q: %v", name, err)
-	}
-	if err := f.pool.QueryRow(ctx, `
-		INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, created_at)
-		VALUES ($1, 'base', $2, 1, now() AT TIME ZONE 'UTC') RETURNING id`, seeded.id, instructions).Scan(&seeded.versionID); err != nil {
-		t.Fatalf("insert skill version for %q: %v", name, err)
-	}
-	f.skills[name] = seeded
+	skill := f.database.SeedSkill(t, f.project, dbtest.SkillSeed{Name: name, Description: name + " description", Instructions: instructions})
+	f.skills[name] = seededSkill{id: skill.ID, versionID: skill.VersionID}
 }
 
 // patch issues the relation request on the real route.
-func (f *relationFixture) patch(t *testing.T, skillID int64, body string) *httptest.ResponseRecorder {
+func (f *relationFixture) patch(t *testing.T, skillID objectids.SkillID, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	path := fmt.Sprintf("/elitea_core/skill/prompt_lib/%s/%d", relationProjectID, skillID)
+	path := fmt.Sprintf("/elitea_core/skill/prompt_lib/%s/%s", f.project, skillID)
 	request := httptest.NewRequest(http.MethodPatch, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -199,36 +167,36 @@ func (f *relationFixture) patch(t *testing.T, skillID int64, body string) *httpt
 	return recorder
 }
 
-func (f *relationFixture) attach(t *testing.T, skillName string, versionID int64) *httptest.ResponseRecorder {
+func (f *relationFixture) attach(t *testing.T, skillName string, versionID objectids.ApplicationVersionID) *httptest.ResponseRecorder {
 	t.Helper()
 	skill := f.skills[skillName]
 	return f.patch(t, skill.id, fmt.Sprintf(
-		`{"has_relation": true, "entity_version_id": %d, "skill_version_id": %d, "entity_type": "agent"}`,
+		`{"has_relation": true, "entity_version_id": "%s", "skill_version_id": "%s", "entity_type": "agent"}`,
 		versionID, skill.versionID))
 }
 
-func (f *relationFixture) detach(t *testing.T, skillName string, versionID int64) *httptest.ResponseRecorder {
+func (f *relationFixture) detach(t *testing.T, skillName string, versionID objectids.ApplicationVersionID) *httptest.ResponseRecorder {
 	t.Helper()
 	return f.patch(t, f.skills[skillName].id, fmt.Sprintf(
-		`{"has_relation": false, "entity_version_id": %d}`, versionID))
+		`{"has_relation": false, "entity_version_id": "%s"}`, versionID))
 }
 
 // storedRows reads entity_skill_mapping back through the predicate BOTH readers
 // use: the version id AND entity_type = 'agent'. A row written with any other
 // entity_type is invisible to them, so selecting on the version alone would
 // call a broken write correct.
-func (f *relationFixture) storedRows(t *testing.T, versionID int64) []string {
+func (f *relationFixture) storedRows(t *testing.T, versionID objectids.ApplicationVersionID) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	rows, err := f.pool.Query(ctx, `
+	rows, err := f.pool.Query(ctx, strings.ReplaceAll(`
 		SELECT skill.name, COALESCE(version.instructions, '')
-		FROM p_1.entity_skill_mapping AS mapping
-		JOIN p_1.skills AS skill ON skill.id = mapping.skill_id
-		LEFT JOIN p_1.skill_versions AS version ON version.id = mapping.skill_version_id
+		FROM %s.entity_skill_mapping AS mapping
+		JOIN %s.skills AS skill ON skill.id = mapping.skill_id
+		LEFT JOIN %s.skill_versions AS version ON version.id = mapping.skill_version_id
 		WHERE mapping.entity_version_id = $1 AND mapping.entity_type = 'agent'
-		ORDER BY skill.name`, versionID)
+		ORDER BY skill.name`, "%s", f.schema), versionID)
 	if err != nil {
 		t.Fatalf("read the stored mappings: %v", err)
 	}
@@ -251,14 +219,14 @@ func (f *relationFixture) storedRows(t *testing.T, versionID int64) []string {
 // countAllRows counts every mapping row for the version, WITHOUT the
 // entity_type predicate, so a duplicate written under a second entity_type
 // still shows up.
-func (f *relationFixture) countAllRows(t *testing.T, versionID int64) int {
+func (f *relationFixture) countAllRows(t *testing.T, versionID objectids.ApplicationVersionID) int {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	var total int
 	if err := f.pool.QueryRow(ctx,
-		`SELECT COUNT(*) FROM p_1.entity_skill_mapping WHERE entity_version_id = $1`,
+		fmt.Sprintf(`SELECT COUNT(*) FROM %s.entity_skill_mapping WHERE entity_version_id = $1`, f.schema),
 		versionID).Scan(&total); err != nil {
 		t.Fatalf("count the stored mappings: %v", err)
 	}
@@ -274,7 +242,7 @@ func (f *relationFixture) countAllRows(t *testing.T, versionID int64) int {
 // credential plane: the route wraps this exact read in apimw.Auth and an RBAC
 // gate, and internal/api/v2/applicationskills/postgres_integration_test.go
 // covers that wrapper. What this test needs is the ROWS the product reads.
-func (f *relationFixture) listedSkills(t *testing.T, versionID int64) []string {
+func (f *relationFixture) listedSkills(t *testing.T, versionID objectids.ApplicationVersionID) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -283,7 +251,7 @@ func (f *relationFixture) listedSkills(t *testing.T, versionID int64) []string {
 	if err != nil {
 		t.Fatalf("compose the attached-skills repository: %v", err)
 	}
-	listed, err := repository.ListCurrentApplicationSkills(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(uint64(int32(versionID))))
+	listed, err := repository.ListCurrentApplicationSkills(ctx, f.project, versionID)
 	if err != nil {
 		t.Fatalf("read the attached skills: %v", err)
 	}
@@ -299,10 +267,10 @@ func (f *relationFixture) listedSkills(t *testing.T, versionID int64) []string {
 // the body-less version PATCH — the registry the SDK binds `load_skill`
 // against. Each entry is "name=instructions", because a copy that loses
 // skill_version_id still returns the name and an EMPTY body.
-func (f *relationFixture) runtimeSkills(t *testing.T, versionID int64) []string {
+func (f *relationFixture) runtimeSkills(t *testing.T, versionID objectids.ApplicationVersionID) []string {
 	t.Helper()
-	path := fmt.Sprintf("/elitea_core/version/prompt_lib/%s/%d/%d",
-		relationProjectID, f.applicationID, versionID)
+	path := fmt.Sprintf("/elitea_core/version/prompt_lib/%s/%s/%s",
+		f.project, f.applicationID, versionID)
 	request := httptest.NewRequest(http.MethodPatch, path, nil)
 	request.Header.Set("X-SECRET", relationSecretHeader)
 	recorder := httptest.NewRecorder()
@@ -363,8 +331,8 @@ func TestAttachWritesTheRowAndBothReadersSeeIt(t *testing.T) {
 		t.Fatalf("decode the attach body %q: %v", recorder.Body.String(), err)
 	}
 	want := handler.SkillAttachment{
-		SkillID:        objectids.SkillIDFromTestNumber(uint64(int(fixture.skills["Reviewer"].id))),
-		SkillVersionID: objectids.SkillVersionIDFromTestNumber(uint64(int(fixture.skills["Reviewer"].versionID))),
+		SkillID:        fixture.skills["Reviewer"].id,
+		SkillVersionID: fixture.skills["Reviewer"].versionID,
 		SkillName:      "Reviewer",
 		VersionName:    "base",
 	}
@@ -500,7 +468,7 @@ func TestAttachRefusesASkillVersionOfAnotherSkill(t *testing.T) {
 	fixture := newRelationFixture(t)
 
 	recorder := fixture.patch(t, fixture.skills["Reviewer"].id, fmt.Sprintf(
-		`{"has_relation": true, "entity_version_id": %d, "skill_version_id": %d}`,
+		`{"has_relation": true, "entity_version_id": "%s", "skill_version_id": "%s"}`,
 		fixture.versionID, fixture.skills["Translator"].versionID))
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("the mismatched pair answered %d, want 404: %s", recorder.Code, recorder.Body.String())
@@ -530,9 +498,9 @@ func TestAttachRefusesAPublishedVersion(t *testing.T) {
 	// because the attach above is refused.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := fixture.pool.Exec(ctx, `
-		INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
-		VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`,
+	if _, err := fixture.pool.Exec(ctx, fmt.Sprintf(`
+		INSERT INTO %s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+		VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, fixture.schema),
 		fixture.publishedVersion, fixture.skills["Reviewer"].id, fixture.skills["Reviewer"].versionID); err != nil {
 		t.Fatalf("seed the published mapping: %v", err)
 	}
@@ -554,10 +522,10 @@ func TestAttachRefusesAPublishedVersion(t *testing.T) {
 func TestAttachRefusesAnUnknownAgentVersion(t *testing.T) {
 	fixture := newRelationFixture(t)
 
-	const unknownVersion = 987654
+	unknownVersion := objectids.ApplicationVersionIDFromTestNumber(987654)
 	skill := fixture.skills["Reviewer"]
 	recorder := fixture.patch(t, skill.id, fmt.Sprintf(
-		`{"has_relation": true, "entity_version_id": %d, "skill_version_id": %d}`,
+		`{"has_relation": true, "entity_version_id": "%s", "skill_version_id": "%s"}`,
 		unknownVersion, skill.versionID))
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("attach to an unknown version answered %d, want 404: %s", recorder.Code, recorder.Body.String())
@@ -570,13 +538,13 @@ func TestAttachRefusesAnUnknownAgentVersion(t *testing.T) {
 	// behind can still be removed.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := fixture.pool.Exec(ctx, `
-		INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
-		VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, unknownVersion, skill.id, skill.versionID); err != nil {
+	if _, err := fixture.pool.Exec(ctx, fmt.Sprintf(`
+		INSERT INTO %s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+		VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, fixture.schema), unknownVersion, skill.id, skill.versionID); err != nil {
 		t.Fatalf("seed the orphan mapping: %v", err)
 	}
 	if recorder := fixture.patch(t, skill.id, fmt.Sprintf(
-		`{"has_relation": false, "entity_version_id": %d}`, unknownVersion)); recorder.Code != http.StatusOK {
+		`{"has_relation": false, "entity_version_id": "%s"}`, unknownVersion)); recorder.Code != http.StatusOK {
 		t.Fatalf("detach of an orphan answered %d, want 200: %s", recorder.Code, recorder.Body.String())
 	}
 	if total := fixture.countAllRows(t, unknownVersion); total != 0 {
@@ -589,8 +557,8 @@ func TestAttachRefusesAnUnknownAgentVersion(t *testing.T) {
 func TestAttachRefusesAnUnknownSkill(t *testing.T) {
 	fixture := newRelationFixture(t)
 
-	recorder := fixture.patch(t, 987654, fmt.Sprintf(
-		`{"has_relation": true, "entity_version_id": %d, "skill_version_id": %d}`,
+	recorder := fixture.patch(t, objectids.SkillIDFromTestNumber(987654), fmt.Sprintf(
+		`{"has_relation": true, "entity_version_id": "%s", "skill_version_id": "%s"}`,
 		fixture.versionID, fixture.skills["Reviewer"].versionID))
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("attach of an unknown skill answered %d, want 404: %s", recorder.Code, recorder.Body.String())
@@ -642,72 +610,15 @@ func TestPlainUpdateStillWorksOnTheSameURL(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var name, instructions string
-	if err := fixture.pool.QueryRow(ctx, `
+	if err := fixture.pool.QueryRow(ctx, strings.ReplaceAll(`
 		SELECT skill.name, COALESCE(version.instructions, '')
-		FROM p_1.skills AS skill
-		LEFT JOIN p_1.skill_versions AS version
+		FROM %s.skills AS skill
+		LEFT JOIN %s.skill_versions AS version
 			ON version.skill_id = skill.id AND version.name = 'base'
-		WHERE skill.id = $1`, fixture.skills["Reviewer"].id).Scan(&name, &instructions); err != nil {
+		WHERE skill.id = $1`, "%s", fixture.schema), fixture.skills["Reviewer"].id).Scan(&name, &instructions); err != nil {
 		t.Fatalf("read the updated skill: %v", err)
 	}
 	if name != "Renamed" || instructions != "New body" {
 		t.Errorf("stored skill = %q/%q, want \"Renamed\"/\"New body\"", name, instructions)
 	}
-}
-
-// newRelationPool creates one isolated database per test, on the pattern every
-// other *_postgres_integration_test.go in this repository uses.
-func newRelationPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(relationDatabaseURLVariable))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", relationDatabaseURLVariable)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", relationDatabaseURLVariable, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open the PostgreSQL admin pool: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_skill_rel_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create the isolated integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 6
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open the isolated integration database: %v", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("ping the isolated integration database: %v", err)
-	}
-
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop the isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	return pool
 }
