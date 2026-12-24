@@ -50,7 +50,7 @@ import (
 
 const (
 	descriptorListingPath  = "/api/v2/elitea_core/admin/administration"
-	descriptorRegisterPath = "/api/v2/elitea_core/register_descriptor/17"
+	descriptorRegisterPath = "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017"
 )
 
 // descriptorRouter mounts the three routes exactly as internal/api/router.go
@@ -187,12 +187,23 @@ func totalRowsIn(t *testing.T, pool *pgxpool.Pool, tables []string) int64 {
 	return total
 }
 
+// newPreAdmissionPool is a deployment that has not applied 0107: the converted
+// catalogue holds every shared migration, so the admission plane is taken away.
+func newPreAdmissionPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := newAuditPool(t)
+	if _, err := pool.Exec(context.Background(), `DROP SCHEMA IF EXISTS provider_hub CASCADE`); err != nil {
+		t.Fatalf("take the admission plane away: %v", err)
+	}
+	return pool
+}
+
 /* ── the refusals ──────────────────────────────────────────────────────── */
 
 // TestServiceDescriptorRoutesRefuseWithTheReason is the assertion the three
 // hardcoded rows cannot pass, and neither can a bare 501.
 func TestServiceDescriptorRoutesRefuseWithTheReason(t *testing.T) {
-	pool := newAuditPool(t)
+	pool := newPreAdmissionPool(t)
 	grantDescriptorPermissions(t, pool, 1)
 	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1", Email: "descriptor-operator@autotest.local"})
 
@@ -231,7 +242,7 @@ func TestServiceDescriptorRoutesRefuseWithTheReason(t *testing.T) {
 // and `healthy`. An operator reading that listing would have concluded the
 // platform had three healthy providers registered.
 func TestServiceDescriptorListingReturnsNoRows(t *testing.T) {
-	pool := newAuditPool(t)
+	pool := newPreAdmissionPool(t)
 	grantDescriptorPermissions(t, pool, 1)
 	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1"})
 
@@ -261,7 +272,7 @@ func TestServiceDescriptorListingReturnsNoRows(t *testing.T) {
 // storing descriptors somewhere while still answering 501 would be a silent
 // half-implementation.
 func TestServiceDescriptorWritesLeaveTheDatabaseUntouched(t *testing.T) {
-	pool := newAuditPool(t)
+	pool := newPreAdmissionPool(t)
 	grantDescriptorPermissions(t, pool, 1)
 	router := descriptorRouter(t, pool, auth.User{ID: "1", UserID: "1"})
 

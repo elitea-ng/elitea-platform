@@ -29,8 +29,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -39,22 +37,24 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-// admissionPool is the descriptor harness's pool with 0107 applied on top.
-func admissionPool(t *testing.T) *pgxpool.Pool {
+// providerHubPool is the converted catalogue, which holds every shared
+// migration, with the operator of these tests holding the administration role.
+func providerHubPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newAuditPool(t)
+	grantDescriptorPermissions(t, pool, 1)
+	return pool
+}
 
+// admissionPool is the pool of a deployment that has 0107 and has not 0109: the
+// admission plane is there and the overlay table is not.
+func admissionPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := providerHubPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	// 0107 creates the plane; 0171 admits the grpcs:// listener origin.
-	for _, file := range []string{"0107_provider_admitted_revisions.sql", "0171_provider_origin_grpcs.sql"} {
-		sql, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "shared", file))
-		if err != nil {
-			t.Fatalf("read %s: %v", file, err)
-		}
-		if _, err := pool.Exec(ctx, string(sql)); err != nil {
-			t.Fatalf("apply %s: %v", file, err)
-		}
+	if _, err := pool.Exec(ctx, `DROP TABLE IF EXISTS provider_hub.provider_policy_overlay CASCADE`); err != nil {
+		t.Fatalf("take the overlay away: %v", err)
 	}
 	return pool
 }
