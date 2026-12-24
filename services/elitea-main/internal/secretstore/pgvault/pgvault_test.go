@@ -48,7 +48,7 @@ type fakeLoader struct {
 	calls int
 }
 
-func (l *fakeLoader) LoadProjectVault(_ context.Context, projectID int64) (storage.SecretVault, error) {
+func (l *fakeLoader) LoadProjectVault(_ context.Context, projectID objectids.ProjectID) (storage.SecretVault, error) {
 	l.calls++
 	if projectID != 7 {
 		return nil, storage.ErrVaultAbsent

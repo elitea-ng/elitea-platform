@@ -75,7 +75,7 @@ func (d WorkspaceDependencies) complete() bool {
 // the Local work fence opens for handed-off threads only when the executor
 // seam is complete.
 func newCurrentAgentStartRepository(pool *pgxpool.Pool, catalogueProjectID objectids.ProjectID, workspace WorkspaceDependencies) (*repos.CurrentAgentStartRepository, error) {
-	targets, err := repos.NewCurrentAgentStartRepository(pool, int32(catalogueProjectID.Int64()))
+	targets, err := repos.NewCurrentAgentStartRepository(pool, catalogueProjectID)
 	if err != nil {
 		return nil, err
 	}

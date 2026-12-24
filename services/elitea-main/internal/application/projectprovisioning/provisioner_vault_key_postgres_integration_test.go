@@ -138,7 +138,7 @@ func TestProvisionWritesVaultMaterialTheDeploymentMasterKeyCanOpen(t *testing.T)
 		t.Fatalf("build the other-key vault loader: %v", err)
 	}
 	t.Cleanup(otherLoader.Destroy)
-	if _, err := otherLoader.LoadProjectVault(ctx, projectID.Int64()); err == nil {
+	if _, err := otherLoader.LoadProjectVault(ctx, projectID); err == nil {
 		t.Fatal("a reader keyed off the OTHER source opened a master-key-wrapped vault: " +
 			"the two key sources are not distinguishable, so this test cannot fail " +
 			"when the writer moves back to the wrong one")

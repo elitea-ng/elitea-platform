@@ -130,7 +130,7 @@ func (reader *CurrentChatConfigVaultReader) GetCurrentChatConfig(
 		return CurrentChatConfig{}, ErrCurrentChatConfigUnavailable
 	}
 	projectSnapshot, err := loadChatConfigVault(func() (storage.SecretVault, error) {
-		return reader.vaults.LoadProjectVault(ctx, projectID.Int64())
+		return reader.vaults.LoadProjectVault(ctx, projectID)
 	})
 	if err != nil {
 		return CurrentChatConfig{}, ErrCurrentChatConfigUnavailable

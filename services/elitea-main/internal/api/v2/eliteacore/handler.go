@@ -2674,7 +2674,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	if subAgentRefs, refErr := listApplicationToolReferences(ctx, h.pool, schema, strconv.Itoa(vID)); refErr == nil {
 		for _, ref := range subAgentRefs {
 			tools = append(tools, map[string]any{
-				"id":   ref.ToolID,
+				"id":   ref.ToolID.Int64(),
 				"name": ref.Name,
 				"type": "application",
 				"settings": map[string]any{

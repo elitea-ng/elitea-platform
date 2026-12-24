@@ -68,12 +68,12 @@ type codeSecretVaults struct {
 	err      error
 }
 
-func (v *codeSecretVaults) LoadProjectVault(_ context.Context, project int64) (SecretVault, error) {
-	v.reads = append(v.reads, project)
+func (v *codeSecretVaults) LoadProjectVault(_ context.Context, project objectids.ProjectID) (SecretVault, error) {
+	v.reads = append(v.reads, project.Int64())
 	if v.err != nil {
 		return nil, v.err
 	}
-	vault := v.projects[project]
+	vault := v.projects[project.Int64()]
 	if vault == nil {
 		return nil, errors.New("vault unavailable")
 	}

@@ -164,7 +164,7 @@ type ProjectSystemTokenIssuer interface {
 // ProjectSystemIdentityChecker answers the user id of a project's active
 // system identity without minting a token.
 type ProjectSystemIdentityChecker interface {
-	CheckProjectSystemIdentity(context.Context, int64) (int64, error)
+	CheckProjectSystemIdentity(context.Context, objectids.ProjectID) (int64, error)
 }
 
 // ProjectSystemIdentityService is the schedule executor's preflight: it
@@ -186,7 +186,7 @@ func NewProjectSystemIdentityService(
 
 func (service *ProjectSystemIdentityService) CheckProjectSystemIdentity(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) error {
 	if service == nil || service.checker == nil || ctx == nil || projectID <= 0 {
 		return runtimeContextUnavailable(runtimeContextStageSystemPATIssuance)

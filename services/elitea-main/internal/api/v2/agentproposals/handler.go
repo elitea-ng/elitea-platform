@@ -205,7 +205,7 @@ func (h *Handler) Dismiss(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	allowed, err := h.mayDecide(r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(proposal.ProposerApplicationID), user)
+	allowed, err := h.mayDecide(r, objectids.ProjectIDFromInt64(projectID), proposal.ProposerApplicationID, user)
 	if err != nil {
 		writeError(w, r, err)
 		return

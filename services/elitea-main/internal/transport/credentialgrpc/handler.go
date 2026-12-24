@@ -383,7 +383,7 @@ func errorClass(err error) string {
 type resolution struct {
 	s      *Server
 	claims gatewaygrant.Claims
-	vaults map[int64]storage.SecretVault
+	vaults map[objectids.ProjectID]storage.SecretVault
 	// lends is the published-model matcher, read at most once per call.
 	lends func(CredentialRow) bool
 	// callRows is what a ScopeModel grant admits, read at most once per
@@ -392,7 +392,7 @@ type resolution struct {
 }
 
 func newResolution(s *Server, claims gatewaygrant.Claims) *resolution {
-	return &resolution{s: s, claims: claims, vaults: map[int64]storage.SecretVault{}}
+	return &resolution{s: s, claims: claims, vaults: map[objectids.ProjectID]storage.SecretVault{}}
 }
 
 var (
@@ -453,7 +453,7 @@ func (r *resolution) credential(ctx context.Context, owner objectids.ProjectID, 
 		if !present {
 			continue
 		}
-		plain, refusal, err := r.resolve(ctx, owner.Int64(), stored)
+		plain, refusal, err := r.resolve(ctx, owner, stored)
 		if err != nil || refusal != refusalNone {
 			clearMaterial(material)
 			return nil, refusal, err
@@ -512,14 +512,14 @@ func (r *resolution) guardrail(ctx context.Context, guardrailID, detector, field
 		// here, so a literal is a row written around them.
 		return "", gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_LITERAL_REFUSED, nil
 	}
-	return r.resolve(ctx, r.s.public.Int64(), stored)
+	return r.resolve(ctx, r.s.public, stored)
 }
 
 // resolve turns one stored value into its plaintext against the owner's
 // vault. A value that is not a {{secret.NAME}} reference is returned
 // verbatim (today's behaviour; the literal policy of #2964 applies here once
 // it lands).
-func (r *resolution) resolve(ctx context.Context, owner int64, stored string) (string, gatewayv1.CredentialRefusal, error) {
+func (r *resolution) resolve(ctx context.Context, owner objectids.ProjectID, stored string) (string, gatewayv1.CredentialRefusal, error) {
 	name, isRef := secretReference(stored)
 	if !isRef {
 		return stored, refusalNone, nil

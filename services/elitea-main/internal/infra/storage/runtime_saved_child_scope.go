@@ -376,9 +376,9 @@ func savedToolSelectionBy(raw []byte, alias string, project int64, native bool) 
 			Kind     string `json:"type"`
 			Alias    string `json:"toolkit_name"`
 			Settings struct {
-				ApplicationID uint64               `json:"application_id"`
-				VersionID     uint64               `json:"application_version_id"`
-				ProjectID     *objectids.ProjectID `json:"application_project_id"`
+				ApplicationID objectids.ApplicationID        `json:"application_id"`
+				VersionID     objectids.ApplicationVersionID `json:"application_version_id"`
+				ProjectID     *objectids.ProjectID           `json:"application_project_id"`
 			} `json:"settings"`
 		} `json:"tools"`
 	}
@@ -390,16 +390,16 @@ func savedToolSelectionBy(raw []byte, alias string, project int64, native bool) 
 	for _, tool := range version.Tools {
 		name := tool.Alias
 		if native {
-			name = SavedApplicationCallName(tool.Settings.ApplicationID, tool.Settings.VersionID)
+			name = SavedApplicationCallName(uint64(tool.Settings.ApplicationID), uint64(tool.Settings.VersionID))
 		}
 		if name != alias {
 			continue
 		}
-		if found || tool.Kind != "application" || tool.Settings.ApplicationID == 0 || tool.Settings.VersionID == 0 || tool.Settings.ApplicationID > 2147483647 || tool.Settings.VersionID > 2147483647 || tool.Settings.ProjectID != nil && *tool.Settings.ProjectID != objectids.ProjectIDFromInt64(project) {
+		if found || tool.Kind != "application" || tool.Settings.ApplicationID <= 0 || tool.Settings.VersionID <= 0 || tool.Settings.ApplicationID > 2147483647 || tool.Settings.VersionID > 2147483647 || tool.Settings.ProjectID != nil && *tool.Settings.ProjectID != objectids.ProjectIDFromInt64(project) {
 			return [2]uint64{}, scope.ErrDenied
 		}
 		found = true
-		selected = [2]uint64{tool.Settings.ApplicationID, tool.Settings.VersionID}
+		selected = [2]uint64{uint64(tool.Settings.ApplicationID), uint64(tool.Settings.VersionID)}
 	}
 	if !found {
 		return [2]uint64{}, scope.ErrDenied

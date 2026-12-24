@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 )
@@ -46,7 +47,7 @@ func (r *CurrentModelDefaultsReader) Load(
 	// answer 500 for EVERY section, so the model picker was empty on a
 	// deployment whose model rows were all present and readable. The catalogue
 	// is the models; the defaults only mark one of them.
-	projectVault, err := r.vaults.LoadProjectVault(ctx, int64(projectID))
+	projectVault, err := r.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
 	if err != nil && !errors.Is(err, ErrVaultAbsent) {
 		return configurationapp.CurrentModelCatalogDefaults{}, currentModelDefaultsFailure(ctx, err)
 	}
@@ -91,7 +92,7 @@ func (r *CurrentModelDefaultsReader) Load(
 	publicVault := projectVault
 	if projectID != publicProjectID {
 		publicVault, err = r.loadFallbackVault(ctx, func() (SecretVault, error) {
-			return r.vaults.LoadProjectVault(ctx, int64(publicProjectID))
+			return r.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(int64(publicProjectID)))
 		})
 		if err != nil {
 			return configurationapp.CurrentModelCatalogDefaults{}, currentModelDefaultsFailure(ctx, err)
@@ -299,7 +300,7 @@ func (r *CurrentModelDefaultsReader) LoadPlatformModelDefault(
 		return configurationapp.CurrentModelDefault{}, err
 	}
 	publicVault, err := r.loadFallbackVault(ctx, func() (SecretVault, error) {
-		return r.vaults.LoadProjectVault(ctx, int64(publicProjectID))
+		return r.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(int64(publicProjectID)))
 	})
 	if err != nil {
 		return configurationapp.CurrentModelDefault{}, currentModelDefaultsFailure(ctx, err)
@@ -335,7 +336,7 @@ func (r *CurrentModelDefaultsReader) LoadProjectModelDefault(
 		return configurationapp.CurrentModelDefault{}, err
 	}
 	vault, err := r.loadFallbackVault(ctx, func() (SecretVault, error) {
-		return r.vaults.LoadProjectVault(ctx, int64(projectID))
+		return r.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
 	})
 	if err != nil {
 		return configurationapp.CurrentModelDefault{}, currentModelDefaultsFailure(ctx, err)

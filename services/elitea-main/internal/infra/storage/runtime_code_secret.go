@@ -100,7 +100,7 @@ func (s *RuntimeCodeSecretService) authorizedVault(ctx context.Context, claim Co
 		}
 		project = objectids.ProjectIDFromInt64(int64(personal))
 	}
-	vault, err := s.vaults.LoadProjectVault(ctx, project.Int64())
+	vault, err := s.vaults.LoadProjectVault(ctx, project)
 	if err != nil {
 		return nil, err
 	}

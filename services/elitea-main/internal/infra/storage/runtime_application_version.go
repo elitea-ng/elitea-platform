@@ -172,8 +172,8 @@ func NewRuntimeApplicationVersionService(
 func (service *RuntimeApplicationVersionService) Resolve(
 	ctx context.Context,
 	claim ContentClaim,
-	applicationID uint64,
-	versionID uint64,
+	applicationID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
 ) (RuntimeApplicationVersionContext, error) {
 	if service == nil || service.authorizer == nil ||
 		service.versions == nil || service.freezer == nil || service.materializer == nil {
@@ -184,8 +184,8 @@ func (service *RuntimeApplicationVersionService) Resolve(
 	if err := ctx.Err(); err != nil {
 		return RuntimeApplicationVersionContext{}, err
 	}
-	if applicationID == 0 || applicationID > math.MaxInt32 ||
-		versionID == 0 || versionID > math.MaxInt32 {
+	if applicationID <= 0 || applicationID > math.MaxInt32 ||
+		versionID <= 0 || versionID > math.MaxInt32 {
 		return RuntimeApplicationVersionContext{}, ErrContentNotFound
 	}
 	authorization, err := service.authorizer.AuthorizeAgentRuntimeContext(ctx, claim)
@@ -248,7 +248,7 @@ func (service *RuntimeApplicationVersionService) Resolve(
 	// Enabled capture overwrites child HTTP receipts before identity and
 	// capture, keeping captured bytes strictly pre-secret and db_action_snapshot-free.
 	if service.savedChildCapture != nil {
-		frozen, err = FreezeHTTPChildVersion(objectids.ApplicationIDFromInt64(int64(applicationID)), objectids.ApplicationVersionIDFromInt64(int64(versionID)), frozen)
+		frozen, err = FreezeHTTPChildVersion(applicationID, versionID, frozen)
 		if err != nil {
 			return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(runtimeContextStageNestedVersionFreeze)
 		}
@@ -267,7 +267,7 @@ func (service *RuntimeApplicationVersionService) Resolve(
 		)
 	}
 	if service.savedChildCapture != nil {
-		if err = service.savedChildCapture.CaptureFrozenSavedChildVersion(ctx, claim, applicationID, versionID, definitionSHA256, frozen, record.VersionDetails); err != nil {
+		if err = service.savedChildCapture.CaptureFrozenSavedChildVersion(ctx, claim, uint64(applicationID), uint64(versionID), definitionSHA256, frozen, record.VersionDetails); err != nil {
 			return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(runtimeContextStageNestedVersionFreeze)
 		}
 	}
@@ -278,8 +278,8 @@ func (service *RuntimeApplicationVersionService) Resolve(
 		ctx,
 		authorization.ResourceProjectID,
 		actorID,
-		objectids.ApplicationIDFromInt64(int64(applicationID)),
-		objectids.ApplicationVersionIDFromInt64(int64(versionID)),
+		applicationID,
+		versionID,
 		frozen,
 	)
 	if err != nil {
@@ -292,8 +292,8 @@ func (service *RuntimeApplicationVersionService) Resolve(
 		ctx,
 		objectids.ProjectIDFromInt64(int64(int32(authorization.ResourceProjectID))),
 		int32(actorID),
-		objectids.ApplicationIDFromInt64(int64(applicationID)),
-		objectids.ApplicationVersionIDFromInt64(int64(versionID)),
+		applicationID,
+		versionID,
 		frozen,
 	)
 	if err != nil {
@@ -307,7 +307,7 @@ func (service *RuntimeApplicationVersionService) Resolve(
 			runtimeContextStageNestedVersionFreeze,
 		)
 	}
-	dataClasses, err := service.childDataClasses(ctx, authorization.ResourceProjectID, objectids.ApplicationIDFromInt64(int64(applicationID)))
+	dataClasses, err := service.childDataClasses(ctx, authorization.ResourceProjectID, applicationID)
 	if err != nil {
 		if ctx.Err() != nil {
 			return RuntimeApplicationVersionContext{}, ctx.Err()
@@ -317,8 +317,8 @@ func (service *RuntimeApplicationVersionService) Resolve(
 	return RuntimeApplicationVersionContext{
 		SchemaVersion:          RuntimeApplicationVersionSchemaVersion,
 		ProjectID:              authorization.ResourceProjectID,
-		ApplicationID:          objectids.ApplicationIDFromInt64(int64(applicationID)),
-		VersionID:              objectids.ApplicationVersionIDFromInt64(int64(versionID)),
+		ApplicationID:          applicationID,
+		VersionID:              versionID,
 		VersionDetails:         frozen,
 		FrozenDefinitionSHA256: definitionSHA256,
 		DataClasses:            dataClasses,
@@ -472,8 +472,8 @@ func freezeSavedApplicationVersion(
 	freezer agentexecutionapp.CurrentApplicationVersionFreezer,
 	projectID objectids.ProjectID,
 	actorID int64,
-	applicationID uint64,
-	versionID uint64,
+	applicationID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
 	parentExecutionID string,
 	delegated bool,
 ) (CurrentApplicationVersionRecord, json.RawMessage, error) {
@@ -484,15 +484,15 @@ func freezeSavedApplicationVersion(
 			read: true, cause: errors.New("saved application version dependencies or identities are invalid"),
 		}
 	}
-	if applicationID == 0 || applicationID > math.MaxInt32 ||
-		versionID == 0 || versionID > math.MaxInt32 {
+	if applicationID <= 0 || applicationID > math.MaxInt32 ||
+		versionID <= 0 || versionID > math.MaxInt32 {
 		return CurrentApplicationVersionRecord{}, nil, ErrContentNotFound
 	}
 	record, err := versions.ReadCurrentApplicationVersion(
 		ctx,
 		projectID,
-		objectids.ApplicationIDFromInt64(int64(applicationID)),
-		objectids.ApplicationVersionIDFromInt64(int64(versionID)),
+		applicationID,
+		versionID,
 	)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
@@ -508,8 +508,8 @@ func freezeSavedApplicationVersion(
 	// the worker validates the same pair on its side (runtime_context.rs:554-564)
 	// and would reject a mismatched document as an authorization failure with no
 	// diagnosis, so the disagreement is worth naming here instead.
-	if record.ApplicationID != objectids.ApplicationIDFromInt64(int64(applicationID)) ||
-		record.VersionID != objectids.ApplicationVersionIDFromInt64(int64(versionID)) ||
+	if record.ApplicationID != applicationID ||
+		record.VersionID != versionID ||
 		len(record.VersionDetails) == 0 || !json.Valid(record.VersionDetails) {
 		return CurrentApplicationVersionRecord{}, nil, ErrContentNotFound
 	}

@@ -35,7 +35,7 @@ func (emptyRunStore) ExpiredRuns(context.Context, objectids.ProjectID, time.Time
 }
 
 type memoryStoreSpy struct {
-	project int64
+	project objectids.ProjectID
 	cutoff  time.Time
 	calls   int
 	// backfills counts the full-scan backfills; backfillRecorded is what each
@@ -44,12 +44,12 @@ type memoryStoreSpy struct {
 	backfillRecorded int
 }
 
-func (s *memoryStoreSpy) BackfillDeletedAgents(context.Context, int64, int) (int, error) {
+func (s *memoryStoreSpy) BackfillDeletedAgents(context.Context, objectids.ProjectID, int) (int, error) {
 	s.backfills++
 	return s.backfillRecorded, nil
 }
 
-func (s *memoryStoreSpy) PurgeDeletedAgents(_ context.Context, project int64, cutoff time.Time, _ int) (int, error) {
+func (s *memoryStoreSpy) PurgeDeletedAgents(_ context.Context, project objectids.ProjectID, cutoff time.Time, _ int) (int, error) {
 	s.project, s.cutoff = project, cutoff
 	s.calls++
 	return 2, nil

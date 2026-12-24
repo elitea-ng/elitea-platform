@@ -239,7 +239,7 @@ func (s *Server) introspectClaimToken(ctx context.Context, token string, intent 
 	}
 	return &vectorv1.IntrospectTokenResponse{
 		Active:         true,
-		ProjectId:      facts.ProjectID,
+		ProjectId:      facts.ProjectID.Int64(),
 		Principal:      "user:" + strconv.FormatInt(facts.ActorID, 10),
 		Kind:           vectorv1.TokenKind_TOKEN_KIND_WORKER_CLAIM,
 		ExpiresAtUnix:  facts.ExpiresAt.Unix(),

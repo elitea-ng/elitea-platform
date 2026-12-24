@@ -53,10 +53,10 @@ func (f *fakeStore) Get(_ context.Context, _ objectids.ProjectID, id int64) (dg.
 	}
 	return g, nil
 }
-func (f *fakeStore) ListForCaller(_ context.Context, _ objectids.ProjectID, caller int64, _ bool) ([]dg.Grant, error) {
+func (f *fakeStore) ListForCaller(_ context.Context, _ objectids.ProjectID, caller objectids.ApplicationID, _ bool) ([]dg.Grant, error) {
 	var out []dg.Grant
 	for _, g := range f.grants {
-		if g.Edge.CallerEntityID == caller {
+		if g.Edge.CallerEntityID == caller.Int64() {
 			out = append(out, g)
 		}
 	}

@@ -37,7 +37,7 @@ import (
 // CodeScorerStore provisions the scorer pipeline: it returns the application
 // and version that run `instructions`, creating them when missing.
 type CodeScorerStore interface {
-	EnsureScorer(ctx context.Context, projectID objectids.ProjectID, authorID int64, versionName, instructions string) (applicationID, versionID int64, err error)
+	EnsureScorer(ctx context.Context, projectID objectids.ProjectID, authorID int64, versionName, instructions string) (applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, err error)
 }
 
 // CodeRunner implements evaluation.CodeExecutor over the case runner.
@@ -111,8 +111,8 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 		RunID:         request.RunID,
 		CaseID:        request.CaseID + ", dimension " + request.DimensionID,
 		ActorUserID:   request.ActorUserID,
-		ApplicationID: objectids.ApplicationIDFromInt64(applicationID),
-		VersionID:     objectids.ApplicationVersionIDFromInt64(versionID),
+		ApplicationID: applicationID,
+		VersionID:     versionID,
 		Input:         data,
 		TimeLimit:     request.TimeLimit,
 	})

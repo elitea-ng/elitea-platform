@@ -29,7 +29,7 @@ type Store interface {
 	Approve(ctx context.Context, projectID objectids.ProjectID, id, approver int64, choose []dg.Item, access dg.Access) (dg.Grant, error)
 	Revoke(ctx context.Context, projectID objectids.ProjectID, id, actor int64) (dg.Grant, error)
 	Get(ctx context.Context, projectID objectids.ProjectID, id int64) (dg.Grant, error)
-	ListForCaller(ctx context.Context, projectID objectids.ProjectID, callerEntityID int64, includeHistory bool) ([]dg.Grant, error)
+	ListForCaller(ctx context.Context, projectID objectids.ProjectID, callerEntityID objectids.ApplicationID, includeHistory bool) ([]dg.Grant, error)
 	ActiveForEdge(ctx context.Context, projectID objectids.ProjectID, edge dg.Edge) (dg.Grant, bool, error)
 	// ReapproveStale replaces a stale grant with one for what its callee holds
 	// now, approved by approver; the old grant stays as superseded.
@@ -197,7 +197,7 @@ func (s *Service) Get(ctx context.Context, projectID objectids.ProjectID, caller
 // List lists the grants of the caller's edges.
 func (s *Service) List(ctx context.Context, projectID objectids.ProjectID, callerID int64, history bool) ([]View, error) {
 	s.checkDrift(ctx, projectID, callerID)
-	grants, err := s.grants.ListForCaller(ctx, projectID, callerID, history)
+	grants, err := s.grants.ListForCaller(ctx, projectID, objectids.ApplicationIDFromInt64(callerID), history)
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +377,7 @@ func (s *Service) closure(ctx context.Context, projectID objectids.ProjectID, ca
 	for depth := 1; depth <= MaxClosureDepth && len(frontier) > 0; depth++ {
 		var next []int64
 		for _, caller := range frontier {
-			grants, err := s.grants.ListForCaller(ctx, projectID, caller, false)
+			grants, err := s.grants.ListForCaller(ctx, projectID, objectids.ApplicationIDFromInt64(caller), false)
 			if err != nil {
 				return nil, err
 			}

@@ -213,7 +213,7 @@ func (s *Store) inLockedTx(ctx context.Context, op secretstore.Op, projectID obj
 }
 
 func (s *Store) lookup(ctx context.Context, op secretstore.Op, projectID objectids.ProjectID, name string) (centrysecrets.Secret, error) {
-	vault, err := s.loader.LoadProjectVault(ctx, projectID.Int64())
+	vault, err := s.loader.LoadProjectVault(ctx, projectID)
 	switch {
 	case errors.Is(err, storage.ErrVaultAbsent):
 		return centrysecrets.Secret{}, secretstore.Errorf(secretstore.ErrNotFound, op, "the project has no vault")

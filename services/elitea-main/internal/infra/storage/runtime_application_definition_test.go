@@ -28,14 +28,14 @@ func TestRuntimeApplicationDefinitionDigestV1Fixture(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "runtime_application_definition_digest_v1.json"))
 	require.NoError(t, err)
 	var fixture struct {
-		SchemaVersion string `json:"schema_version"`
-		Domain        string `json:"domain_utf8"`
-		ProjectID     int64  `json:"project_id"`
-		ApplicationID uint64 `json:"application_id"`
-		VersionID     uint64 `json:"version_id"`
-		Frozen        string `json:"frozen_pre_redemption_json"`
-		FrozenLength  int    `json:"frozen_pre_redemption_length"`
-		Digest        string `json:"frozen_definition_sha256"`
+		SchemaVersion string                         `json:"schema_version"`
+		Domain        string                         `json:"domain_utf8"`
+		ProjectID     int64                          `json:"project_id"`
+		ApplicationID objectids.ApplicationID        `json:"application_id"`
+		VersionID     objectids.ApplicationVersionID `json:"version_id"`
+		Frozen        string                         `json:"frozen_pre_redemption_json"`
+		FrozenLength  int                            `json:"frozen_pre_redemption_length"`
+		Digest        string                         `json:"frozen_definition_sha256"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &fixture))
 	require.Equal(t, "elitea.runtime.application-definition-digest.fixture.v1", fixture.SchemaVersion)
@@ -53,10 +53,11 @@ func TestRuntimeApplicationDefinitionDigestBindsExactBytesAndIdentities(t *testi
 	base, err := runtimeApplicationDefinitionSHA256(17, 31, 41, frozen)
 	require.NoError(t, err)
 	for _, test := range []struct {
-		name                 string
-		project              int64
-		application, version uint64
-		frozen               json.RawMessage
+		name        string
+		project     int64
+		application objectids.ApplicationID
+		version     objectids.ApplicationVersionID
+		frozen      json.RawMessage
 	}{
 		{"project", 18, 31, 41, frozen},
 		{"application", 17, 32, 41, frozen},
@@ -82,8 +83,9 @@ func TestRuntimeApplicationDefinitionDigestRejectsInvalidFrozenInput(t *testing.
 		require.EqualError(t, err, "frozen application definition is invalid")
 	}
 	for _, identity := range []struct {
-		project              int64
-		application, version uint64
+		project     int64
+		application objectids.ApplicationID
+		version     objectids.ApplicationVersionID
 	}{
 		{0, 31, 41}, {-1, 31, 41}, {math.MaxInt32 + 1, 31, 41},
 		{17, 0, 41}, {17, math.MaxInt32 + 1, 41}, {17, 31, 0}, {17, 31, math.MaxInt32 + 1},

@@ -309,7 +309,7 @@ func (h *Handler) ListProject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	requests, err := h.store.List(r.Context(), repos.ConnectorRequestFilter{ProjectID: projectID, State: state})
+	requests, err := h.store.List(r.Context(), repos.ConnectorRequestFilter{ProjectID: objectids.ProjectIDFromInt64(projectID), State: state})
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -463,7 +463,7 @@ func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
 		}
 		projectID = objectids.ProjectIDFromInt64(parsed)
 	}
-	filter := repos.ConnectorRequestFilter{ProjectID: projectID.Int64(), State: state}
+	filter := repos.ConnectorRequestFilter{ProjectID: projectID, State: state}
 	filter.Limit, filter.Offset = pageParams(r)
 	requests, err := h.store.List(r.Context(), filter)
 	if err != nil {

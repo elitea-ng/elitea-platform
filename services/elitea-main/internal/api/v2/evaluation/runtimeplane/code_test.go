@@ -21,7 +21,7 @@ type fakeScorerStore struct {
 	err          error
 }
 
-func (f *fakeScorerStore) EnsureScorer(_ context.Context, _ objectids.ProjectID, _ int64, versionName string, instructions string) (int64, int64, error) {
+func (f *fakeScorerStore) EnsureScorer(_ context.Context, _ objectids.ProjectID, _ int64, versionName string, instructions string) (objectids.ApplicationID, objectids.ApplicationVersionID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.versionNames = append(f.versionNames, versionName)

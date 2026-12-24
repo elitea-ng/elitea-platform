@@ -139,7 +139,7 @@ func TestKeyRingRowStaysReadableAcrossAnActiveKidChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer loader.Destroy()
-	vault, err := loader.LoadProjectVault(ctx, project)
+	vault, err := loader.LoadProjectVault(ctx, objectids.ProjectID(project))
 	if err != nil {
 		t.Fatalf("load the vault written under a with b active: %v", err)
 	}
@@ -208,7 +208,7 @@ WHERE k.id = 'project-41'`).Scan(&keyRow, &keyID, &dataRow); err != nil {
 		t.Fatal(err)
 	}
 	defer loaderB.Destroy()
-	if _, err := loaderB.LoadProjectVault(ctx, project); !errors.Is(err, storage.ErrContentUnavailable) || errors.Is(err, storage.ErrVaultAbsent) {
+	if _, err := loaderB.LoadProjectVault(ctx, objectids.ProjectID(project)); !errors.Is(err, storage.ErrContentUnavailable) || errors.Is(err, storage.ErrVaultAbsent) {
 		t.Fatalf("loader with a removed = %v; want unavailable, never absent", err)
 	}
 	var after []byte

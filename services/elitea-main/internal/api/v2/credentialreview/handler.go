@@ -202,7 +202,7 @@ func (h *Handler) Inventory(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, "invalid_request", "A filter is not valid.")
 		return
 	}
-	filter.ProjectID, filter.Offset, filter.Stale = int64(project), offset, stale
+	filter.ProjectID, filter.Offset, filter.Stale = objectids.ProjectIDFromInt64(int64(project)), offset, stale
 	if r.URL.Query().Has("limit") {
 		filter.Limit = limit
 	}
@@ -269,7 +269,7 @@ func trimmingFilter(w http.ResponseWriter, r *http.Request) (repos.TrimmingFilte
 		refuse(w, http.StatusBadRequest, "invalid_request", "A filter is not valid.")
 		return repos.TrimmingFilter{}, false
 	}
-	filter := repos.TrimmingFilter{ApplicationID: int64(app), WindowDays: window}
+	filter := repos.TrimmingFilter{ApplicationID: objectids.ApplicationIDFromInt64(int64(app)), WindowDays: window}
 	if candidates != nil {
 		filter.CandidatesOnly = *candidates
 	}
@@ -290,7 +290,7 @@ func (h *Handler) AdminTrimming(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, "invalid_request", "project_id is not valid (application_id needs it).")
 		return
 	}
-	filter.ProjectID = int64(project)
+	filter.ProjectID = objectids.ProjectIDFromInt64(int64(project))
 	filter.IncludePlatform = true
 	report, err := h.trimming.Report(r.Context(), filter)
 	if err != nil {
@@ -314,7 +314,7 @@ func (h *Handler) ProjectTrimming(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	filter.ProjectID = int64(project)
+	filter.ProjectID = objectids.ProjectIDFromInt64(project)
 	report, err := h.trimming.Report(r.Context(), filter)
 	if err != nil {
 		writeStoreError(w, r, err)
@@ -361,10 +361,10 @@ func validRemove(body RemoveBody) bool {
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request, request repos.RemoveRequest) {
 	annotation := audit.Annotation{Action: "permission.trim", EntityType: "agent." + request.Kind, EntityName: request.Key}
 	if request.ApplicationID > 0 {
-		annotation.EntityID = audit.ID(request.ApplicationID)
+		annotation.EntityID = audit.ID(request.ApplicationID.Int64())
 	}
 	if request.ProjectID > 0 {
-		annotation.ProjectID = audit.ID(objectids.ProjectIDFromInt64(request.ProjectID))
+		annotation.ProjectID = audit.ID(request.ProjectID)
 	}
 	audit.Annotate(r.Context(), annotation)
 	result, err := h.trimming.Remove(r.Context(), request)
@@ -389,7 +389,7 @@ func (h *Handler) AdminRemove(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, "invalid_request", "project_id, kind and key are required.")
 		return
 	}
-	h.remove(w, r, repos.RemoveRequest{ProjectID: body.ProjectID.Int64(), ApplicationID: body.ApplicationID.Int64(),
+	h.remove(w, r, repos.RemoveRequest{ProjectID: body.ProjectID, ApplicationID: body.ApplicationID,
 		Kind: body.Kind, Key: body.Key, ActorID: actorID(r), Platform: platform})
 }
 
@@ -428,6 +428,6 @@ func (h *Handler) ProjectRemove(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	h.remove(w, r, repos.RemoveRequest{ProjectID: project, ApplicationID: body.ApplicationID.Int64(),
+	h.remove(w, r, repos.RemoveRequest{ProjectID: objectids.ProjectIDFromInt64(project), ApplicationID: body.ApplicationID,
 		Kind: body.Kind, Key: body.Key, ActorID: actorID(r)})
 }

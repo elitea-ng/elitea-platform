@@ -106,7 +106,7 @@ func (document ClientApplicationVersion) WithoutProjectContext() (ClientApplicat
 	document.WithheldSecrets = withheld
 	document.ProjectContextWithheld = true
 	document.DefinitionSHA256 = clientApplicationVersionSHA256(
-		document.ProjectID, uint64(document.ApplicationID), uint64(document.VersionID), encoded)
+		document.ProjectID, document.ApplicationID, document.VersionID, encoded)
 	return document, nil
 }
 
@@ -155,8 +155,8 @@ func (service *ClientApplicationVersionService) Resolve(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 	actorID int64,
-	applicationID uint64,
-	versionID uint64,
+	applicationID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
 ) (ClientApplicationVersion, error) {
 	if service == nil || service.versions == nil || service.freezer == nil || ctx == nil {
 		return ClientApplicationVersion{}, ErrContentUnavailable
@@ -185,7 +185,7 @@ func (service *ClientApplicationVersionService) Resolve(
 		}
 		return ClientApplicationVersion{}, ErrContentUnavailable
 	}
-	identity := ClientVersionIdentity{ProjectID: projectID, ApplicationID: objectids.ApplicationIDFromInt64(int64(applicationID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(versionID))}
+	identity := ClientVersionIdentity{ProjectID: projectID, ApplicationID: applicationID, VersionID: versionID}
 	platform, err := service.clientPlatformProjectionFor(ctx, projectID, frozen)
 	if err != nil {
 		clearContentBytes(frozen)
@@ -202,8 +202,8 @@ func (service *ClientApplicationVersionService) Resolve(
 	return ClientApplicationVersion{
 		SchemaVersion:    ClientApplicationVersionSchemaVersion,
 		ProjectID:        projectID,
-		ApplicationID:    objectids.ApplicationIDFromInt64(int64(applicationID)),
-		VersionID:        objectids.ApplicationVersionIDFromInt64(int64(versionID)),
+		ApplicationID:    applicationID,
+		VersionID:        versionID,
 		VersionDetails:   projected,
 		DefinitionSHA256: clientApplicationVersionSHA256(projectID, applicationID, versionID, projected),
 		WithheldSecrets:  withheld,
@@ -471,11 +471,11 @@ func positiveClientJSONInteger(value any) (int64, bool) {
 	return parsed, true
 }
 
-func clientApplicationVersionSHA256(projectID objectids.ProjectID, applicationID, versionID uint64, document []byte) string {
+func clientApplicationVersionSHA256(projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, document []byte) string {
 	var identities [32]byte
 	binary.BigEndian.PutUint64(identities[0:8], uint64(projectID))
-	binary.BigEndian.PutUint64(identities[8:16], applicationID)
-	binary.BigEndian.PutUint64(identities[16:24], versionID)
+	binary.BigEndian.PutUint64(identities[8:16], uint64(applicationID))
+	binary.BigEndian.PutUint64(identities[16:24], uint64(versionID))
 	binary.BigEndian.PutUint64(identities[24:32], uint64(len(document)))
 	digest := sha256.New()
 	_, _ = digest.Write([]byte(clientApplicationVersionDigestDomain))

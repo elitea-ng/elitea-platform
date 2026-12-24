@@ -113,11 +113,11 @@ type spyVaults struct {
 	loads   []int64
 }
 
-func (s *spyVaults) LoadProjectVault(_ context.Context, project int64) (storage.SecretVault, error) {
+func (s *spyVaults) LoadProjectVault(_ context.Context, project objectids.ProjectID) (storage.SecretVault, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.loads = append(s.loads, project)
-	secrets, ok := s.secrets[project]
+	s.loads = append(s.loads, project.Int64())
+	secrets, ok := s.secrets[project.Int64()]
 	if !ok {
 		return nil, storage.ErrVaultAbsent
 	}

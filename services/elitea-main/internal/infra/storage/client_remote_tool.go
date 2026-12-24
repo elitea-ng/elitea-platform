@@ -147,7 +147,7 @@ func (service *ClientApplicationVersionService) AuthorizeRemoteTool(
 
 	record, frozen, err := freezeSavedApplicationVersion(
 		ctx, service.versions, service.freezer, request.ProjectID, request.ActorID,
-		uint64(request.ApplicationID), uint64(request.VersionID), "", false,
+		request.ApplicationID, request.VersionID, "", false,
 	)
 	if err != nil {
 		return RemoteToolGrant{}, clientFreezeError(ctx, err)

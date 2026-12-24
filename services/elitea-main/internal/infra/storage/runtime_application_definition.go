@@ -20,13 +20,13 @@ const runtimeApplicationDefinitionDigestDomain = "elitea.runtime.application-def
 // Materialized credentials and caller-selected digest fields are not inputs.
 func runtimeApplicationDefinitionSHA256(
 	projectID objectids.ProjectID,
-	applicationID uint64,
-	versionID uint64,
+	applicationID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
 	frozen json.RawMessage,
 ) (string, error) {
 	if projectID <= 0 || projectID > math.MaxInt32 ||
-		applicationID == 0 || applicationID > math.MaxInt32 ||
-		versionID == 0 || versionID > math.MaxInt32 ||
+		applicationID <= 0 || applicationID > math.MaxInt32 ||
+		versionID <= 0 || versionID > math.MaxInt32 ||
 		len(frozen) == 0 || len(frozen) > maxRuntimeApplicationVersionResponseBytes {
 		return "", errors.New("frozen application definition is invalid")
 	}
@@ -36,8 +36,8 @@ func runtimeApplicationDefinitionSHA256(
 	}
 	var identities [32]byte
 	binary.BigEndian.PutUint64(identities[0:8], uint64(projectID))
-	binary.BigEndian.PutUint64(identities[8:16], applicationID)
-	binary.BigEndian.PutUint64(identities[16:24], versionID)
+	binary.BigEndian.PutUint64(identities[8:16], uint64(applicationID))
+	binary.BigEndian.PutUint64(identities[16:24], uint64(versionID))
 	binary.BigEndian.PutUint64(identities[24:32], uint64(len(frozen)))
 	digest := sha256.New()
 	// hash.Hash.Write always returns a nil error.

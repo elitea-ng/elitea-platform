@@ -45,9 +45,9 @@ type currentProjectSystemIdentityAdapter struct {
 
 func (adapter currentProjectSystemIdentityAdapter) CheckProjectSystemIdentity(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (int64, error) {
-	return adapter.source.CheckProjectSystemIdentity(ctx, objectids.ProjectIDFromInt64(projectID))
+	return adapter.source.CheckProjectSystemIdentity(ctx, projectID)
 }
 
 var _ storage.ProjectSystemIdentityChecker = currentProjectSystemIdentityAdapter{}

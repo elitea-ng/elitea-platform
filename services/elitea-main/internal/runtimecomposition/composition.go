@@ -954,7 +954,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		agentJobs, err = repos.NewAgentExecutionJobsRepository(
 			dependencies.AdmissionPool,
 			agentDispatchPolicy,
-			int32(catalogueProjectID.Int64()),
+			catalogueProjectID,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("construct agent execution jobs: %w", err)

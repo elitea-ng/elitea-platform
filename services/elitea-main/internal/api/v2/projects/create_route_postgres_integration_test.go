@@ -138,7 +138,7 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 	// is worse than an absent pair, because the secrets handler never overwrites
 	// an unreadable vault and the project would 500 for ever. So the real reader
 	// has to open it.
-	vault, err := environment.vaults.LoadProjectVault(ctx, projectID)
+	vault, err := environment.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		t.Fatalf("the new project's vault does not open: %v", err)
 	}

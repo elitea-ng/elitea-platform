@@ -334,7 +334,7 @@ func (w *currentUnsecretWalker) loadProjectVault() (SecretVault, error) {
 	if err := w.ctx.Err(); err != nil {
 		return nil, err
 	}
-	vault, err := w.vaults.LoadProjectVault(w.ctx, w.projectID.Int64())
+	vault, err := w.vaults.LoadProjectVault(w.ctx, w.projectID)
 	if err != nil || vault == nil {
 		return nil, currentUnsecretDependencyError(w.ctx, err)
 	}

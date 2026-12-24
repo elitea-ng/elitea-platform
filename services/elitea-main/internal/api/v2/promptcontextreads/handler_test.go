@@ -69,7 +69,7 @@ type currentChatVaultLoader struct {
 
 func (loader *currentChatVaultLoader) LoadProjectVault(
 	context.Context,
-	int64,
+	objectids.ProjectID,
 ) (storage.SecretVault, error) {
 	loader.projectCalls++
 	return loader.project, loader.projectErr

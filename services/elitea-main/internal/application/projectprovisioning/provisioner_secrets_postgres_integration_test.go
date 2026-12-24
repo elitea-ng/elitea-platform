@@ -81,7 +81,7 @@ func TestProvisionCreatesAVaultTheReaderCanOpen(t *testing.T) {
 		t.Fatalf("compose vault loader: %v", err)
 	}
 	defer loader.Destroy()
-	vault, err := loader.LoadProjectVault(ctx, projectID.Int64())
+	vault, err := loader.LoadProjectVault(ctx, projectID)
 	if err != nil {
 		t.Fatalf("the provisioned vault does not open: %v", err)
 	}

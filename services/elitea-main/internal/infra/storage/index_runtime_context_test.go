@@ -154,9 +154,9 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 	require.Equal(t, 1, projectIssueCalls)
 }
 
-type projectSystemIdentityCheckerFunc func(context.Context, int64) (int64, error)
+type projectSystemIdentityCheckerFunc func(context.Context, objectids.ProjectID) (int64, error)
 
-func (f projectSystemIdentityCheckerFunc) CheckProjectSystemIdentity(ctx context.Context, projectID int64) (int64, error) {
+func (f projectSystemIdentityCheckerFunc) CheckProjectSystemIdentity(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
 	return f(ctx, projectID)
 }
 
@@ -168,7 +168,7 @@ func TestProjectSystemIdentityPreflightChecksWithoutMinting(t *testing.T) {
 	calls := 0
 	service, err := NewProjectSystemIdentityService(projectSystemIdentityCheckerFunc(func(
 		_ context.Context,
-		projectID int64,
+		projectID objectids.ProjectID,
 	) (int64, error) {
 		calls++
 		require.EqualValues(t, 42, projectID)
@@ -182,8 +182,8 @@ func TestProjectSystemIdentityPreflightChecksWithoutMinting(t *testing.T) {
 	require.Error(t, err)
 
 	for name, check := range map[string]projectSystemIdentityCheckerFunc{
-		"refused":      func(context.Context, int64) (int64, error) { return 0, errors.New("identity canary") },
-		"no principal": func(context.Context, int64) (int64, error) { return 0, nil },
+		"refused":      func(context.Context, objectids.ProjectID) (int64, error) { return 0, errors.New("identity canary") },
+		"no principal": func(context.Context, objectids.ProjectID) (int64, error) { return 0, nil },
 	} {
 		refusing, err := NewProjectSystemIdentityService(check)
 		require.NoError(t, err)

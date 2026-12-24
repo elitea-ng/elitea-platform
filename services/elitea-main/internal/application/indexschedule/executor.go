@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 )
@@ -53,7 +54,7 @@ type ScheduledIndexStarter interface {
 // ProjectSystemIdentityPreflight verifies that the project already owns a
 // usable system "api" PAT. It must not return or retain bearer material.
 type ProjectSystemIdentityPreflight interface {
-	CheckProjectSystemIdentity(context.Context, int64) error
+	CheckProjectSystemIdentity(context.Context, objectids.ProjectID) error
 }
 
 // CurrentExecutor preserves the current index scheduling preparation order:
@@ -192,7 +193,7 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	if !governed {
 		if err := executor.systemIdentity.CheckProjectSystemIdentity(
 			ctx,
-			candidate.ProjectID.Int64(),
+			candidate.ProjectID,
 		); err != nil {
 			if contextErr := ctx.Err(); contextErr != nil {
 				return ExecutionOutcome{}, contextErr

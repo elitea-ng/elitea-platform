@@ -112,11 +112,11 @@ type AgentMemoryStore interface {
 	// PurgeDeletedAgents deletes the memory of up to limit agents of the
 	// project that were deleted before cutoff and that no active legal hold
 	// covers, one audit event per agent. It returns how many agents.
-	PurgeDeletedAgents(ctx context.Context, projectID int64, cutoff time.Time, limit int) (int, error)
+	PurgeDeletedAgents(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time, limit int) (int, error)
 	// BackfillDeletedAgents records up to limit agents deleted before the
 	// orphan record existed, with a full scan of the project's memory. It
 	// answers how many it recorded (limit means more may remain).
-	BackfillDeletedAgents(ctx context.Context, projectID int64, limit int) (int, error)
+	BackfillDeletedAgents(ctx context.Context, projectID objectids.ProjectID, limit int) (int, error)
 }
 
 // SandboxStateStore is the sandbox side of the step_record sweep
@@ -387,7 +387,7 @@ func (s *Sweeper) sweepAgentMemory(ctx context.Context, maxima map[int64]int, st
 			return
 		}
 		if last, ok := s.backfilled[projectID]; !ok || now.Sub(last) >= memoryBackfillEvery {
-			recorded, err := s.memory.BackfillDeletedAgents(ctx, projectID, s.cfg.BatchSize)
+			recorded, err := s.memory.BackfillDeletedAgents(ctx, objectids.ProjectIDFromInt64(projectID), s.cfg.BatchSize)
 			if err != nil {
 				s.fail(ctx, stats, class, "agent_memory", objectids.ProjectIDFromInt64(projectID), err)
 			} else if recorded < s.cfg.BatchSize {
@@ -398,7 +398,7 @@ func (s *Sweeper) sweepAgentMemory(ctx context.Context, maxima map[int64]int, st
 			}
 		}
 		cutoff := now.Add(-time.Duration(maxima[projectID]) * 24 * time.Hour)
-		cleared, err := s.memory.PurgeDeletedAgents(ctx, projectID, cutoff, min(s.cfg.BatchSize, budget))
+		cleared, err := s.memory.PurgeDeletedAgents(ctx, objectids.ProjectIDFromInt64(projectID), cutoff, min(s.cfg.BatchSize, budget))
 		budget -= cleared
 		stats.MemoryAgents += int64(cleared)
 		if err != nil {
