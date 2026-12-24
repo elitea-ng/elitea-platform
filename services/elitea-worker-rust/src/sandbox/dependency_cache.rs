@@ -1110,6 +1110,7 @@ enum JsToken<'a> {
     Ident(&'a str),
     String { raw: &'a str, had_escape: bool },
     LParen,
+    RParen,
     LBrace,
     RBrace,
     Colon,
@@ -1527,7 +1528,7 @@ impl<'a> JsLexer<'a> {
                 } else {
                     PrevSig::DivisionAllowed
                 };
-                Ok(self.emit(1, sig, JsToken::Other))
+                Ok(self.emit(1, sig, JsToken::RParen))
             }
             b'{' => {
                 if self.brace_stack.len() >= MAX_JS_DELIM_DEPTH {
@@ -1647,9 +1648,26 @@ fn consume_import_stmt(
 ) -> Result<(), super::request::InvalidRequest> {
     match lexer.peek()? {
         Some(JsToken::Colon) => Ok(()),
-        Some(JsToken::LParen | JsToken::OptionalChain) | None => {
-            Err(super::request::InvalidRequest)
+        // A dynamic import of one literal specifier is read like a static
+        // one; any other argument cannot be proven and is refused.
+        Some(JsToken::LParen) => {
+            let _ = lexer.next_token()?;
+            match lexer.next_token()? {
+                Some(JsToken::String {
+                    raw,
+                    had_escape: false,
+                }) => {
+                    record_js_specifier(raw, reqs)?;
+                    if matches!(lexer.next_token()?, Some(JsToken::RParen)) {
+                        Ok(())
+                    } else {
+                        Err(super::request::InvalidRequest)
+                    }
+                }
+                _ => Err(super::request::InvalidRequest),
+            }
         }
+        Some(JsToken::OptionalChain) | None => Err(super::request::InvalidRequest),
         Some(JsToken::Dot) => {
             let _ = lexer.next_token()?;
             if matches!(lexer.next_token()?, Some(JsToken::Ident("meta"))) {
@@ -1741,8 +1759,9 @@ fn consume_export_stmt(
 }
 
 /// Strict, comment- and string-aware static JS/TS dependency extractor for
-/// Wave 7D Node.js 26. Fails closed on comments carrying Deno/TS directives,
-/// dynamic `import(`, bare `require(`, `import x = ...`, escaped identifiers
+/// Wave 7D Node.js 26. A dynamic `import("...")` of one literal specifier is
+/// read like a static import. Fails closed on comments carrying Deno/TS
+/// directives, `import(` of anything but one literal, bare `require(`, `import x = ...`, escaped identifiers
 /// or specifiers, remote/relative/bare specifiers, ambiguous `/` after `}` or
 /// `++`/`--`, unterminated literals, excessive nesting, or >128 requirements.
 ///
@@ -2290,15 +2309,42 @@ mod node_manifest_tests {
     }
 
     #[test]
+    fn reads_dynamic_imports_of_one_literal_and_refuses_the_rest() {
+        let source = r#"
+            const fs = await import("node:fs");
+            const ms = (await import("npm:ms@2.1.3")).default;
+            const s = "import(npm:evil)"; // import(x)
+            const t = `outer ${import("npm:pad")}`;
+        "#;
+        assert_eq!(
+            extract_js_dependency_manifest(source).unwrap(),
+            r#"["npm:ms@2.1.3","npm:pad"]"#
+        );
+        for bad in [
+            "const m = await import(name);",
+            "const m = await import(\"npm:ms@2.1.3\" + suffix);",
+            "const m = await import(\"lodash\");",
+            "const m = await import(\"./local.js\");",
+            "const m = await import(\"https://example.com/a.js\");",
+            "const m = await import(\"npm:ms@2.1.3\", { with: {} });",
+            "const m = await import(`node:fs`);",
+            "const m = await import();",
+        ] {
+            assert!(
+                extract_js_dependency_manifest(bad).is_err(),
+                "accepted: {bad:?}"
+            );
+        }
+    }
+
+    #[test]
     fn rejects_forbidden_directives_dynamic_imports_bad_schemes_and_ambiguous_syntax() {
         for bad in [
             "// deno-lint-ignore\nexport default 1;",
             "// @deno-types=\"./types.d.ts\"\nexport default 1;",
             "/* @jsxImportSource react */\nexport default 1;",
             "/// <reference types=\"node\" />\nexport default 1;",
-            "const m = import(\"npm:lodash\");",
             "const m = await import?.(\"npm:lodash\");",
-            "type T = import(\"npm:lodash\").Foo;",
             "const r = require(\"npm:lodash\");",
             "const r = require?.(\"npm:lodash\");",
             "import x = require(\"npm:lodash\");",
@@ -2315,7 +2361,6 @@ mod node_manifest_tests {
             "import x from target;",
             "import from \"npm:lodash\";",
             "i\\u006dport(\"npm:evil\");",
-            "const s = `outer ${import(\"npm:evil\")}`;",
             "const s = `nested ${`deep ${require(\"x\")}`}`;",
             "// comment\u{2028}import(\"npm:evil\");",
             "const s = \"unterminated",
