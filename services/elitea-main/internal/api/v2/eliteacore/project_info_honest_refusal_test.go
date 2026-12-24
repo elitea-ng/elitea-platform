@@ -201,7 +201,7 @@ func TestProjectIconRoutesRefuseWithoutStorage(t *testing.T) {
 
 	t.Run("create", func(t *testing.T) {
 		recorder := httptest.NewRecorder()
-		handler.CreateProjectIcon(recorder, iconUploadRequest(t, "7", "icon.png", []byte("x")))
+		handler.CreateProjectIcon(recorder, iconUploadRequest(t, projectOf(7).String(), "icon.png", []byte("x")))
 		if recorder.Code == http.StatusOK {
 			t.Fatalf("status = 200 — the upload was discarded and a URL invented; body=%s",
 				recorder.Body.String())
@@ -238,7 +238,7 @@ func TestProjectIconUploadIsStoredListedAndDeleted(t *testing.T) {
 
 	content := []byte("PNGDATA")
 	recorder := httptest.NewRecorder()
-	handler.CreateProjectIcon(recorder, iconUploadRequest(t, "7", "logo.png", content))
+	handler.CreateProjectIcon(recorder, iconUploadRequest(t, projectOf(7).String(), "logo.png", content))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("create status = %d; body=%s", recorder.Code, recorder.Body.String())
 	}
@@ -248,7 +248,7 @@ func TestProjectIconUploadIsStoredListedAndDeleted(t *testing.T) {
 	if !strings.HasPrefix(name, "pi_") || !strings.HasSuffix(name, ".png") {
 		t.Fatalf("stored name = %q", name)
 	}
-	if iconURL != "/icons/7/"+name {
+	if iconURL != "/icons/"+projectOf(7).String()+"/"+name {
 		t.Fatalf("url = %q — must be the path DownloadIcon serves", iconURL)
 	}
 
@@ -311,7 +311,7 @@ func TestListProjectIconsIgnoresApplicationIcons(t *testing.T) {
 	handler := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
 	uploaded := httptest.NewRecorder()
-	handler.UploadIcon(uploaded, iconUploadRequest(t, "7", "app.png", []byte("app")))
+	handler.UploadIcon(uploaded, iconUploadRequest(t, projectOf(7).String(), "app.png", []byte("app")))
 	if uploaded.Code != http.StatusOK {
 		t.Fatalf("application icon upload status = %d", uploaded.Code)
 	}
