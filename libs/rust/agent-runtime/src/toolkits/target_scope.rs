@@ -557,10 +557,14 @@ impl TargetScope {
             Family::AdoProject => match arguments.get("project") {
                 None | Some(Value::Null) => Extracted::Unnamed,
                 // A project name is one segment: `P/x` would be covered by a
-                // list entry `P`, so a name with a separator is not one.
-                Some(Value::String(text)) if has_separator(text) => Extracted::Unreadable,
-                Some(Value::String(text)) => normalize_target(Some(text.as_str()))
-                    .map_or(Extracted::Unnamed, Extracted::Target),
+                // list entry `P`, so a name with a separator is not one. The
+                // placeholder `n/a` holds one too and names nothing, so the
+                // placeholders go first.
+                Some(Value::String(text)) => match normalize_target(Some(text.as_str())) {
+                    None => Extracted::Unnamed,
+                    Some(name) if has_separator(&name) => Extracted::Unreadable,
+                    Some(name) => Extracted::Target(name),
+                },
                 Some(_) => Extracted::Unreadable,
             },
             Family::Qtest => match requested_project(arguments) {
@@ -581,15 +585,17 @@ impl TargetScope {
         for (slot, key) in named.iter_mut().zip(keys) {
             match arguments.get(key) {
                 None | Some(Value::Null) => {}
-                Some(Value::String(text))
-                    if self.family == Family::AdoRepos && has_separator(text) =>
-                {
+                Some(Value::String(text)) => {
+                    let name = normalize_target(Some(text.as_str()));
                     // Neither a project nor a repository of Azure DevOps
                     // holds a separator: it would shift the target the list
                     // is read against.
-                    return Extracted::Unreadable;
+                    if self.family == Family::AdoRepos && name.as_deref().is_some_and(has_separator)
+                    {
+                        return Extracted::Unreadable;
+                    }
+                    *slot = name;
                 }
-                Some(Value::String(text)) => *slot = normalize_target(Some(text.as_str())),
                 Some(_) => return Extracted::Unreadable,
             }
         }

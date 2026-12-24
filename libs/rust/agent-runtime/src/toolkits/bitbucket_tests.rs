@@ -1013,7 +1013,14 @@ async fn every_tool_takes_the_repository_it_acts_on() {
     let tools = tools_for(&api, &[]).await.expect("complete toolset");
     for tool in &tools {
         let schema = tool.parameters_schema().expect("schema");
-        for argument in ["project", "repository"] {
+        // The list of repositories takes a project only.
+        let targets: &[&str] = if tool.name() == "list_repositories" {
+            assert!(schema["properties"].get("repository").is_none());
+            &["project"]
+        } else {
+            &["project", "repository"]
+        };
+        for &argument in targets {
             assert_eq!(
                 schema["properties"][argument]["type"],
                 json!(["string", "null"]),

@@ -911,6 +911,7 @@ fn an_azure_devops_repository_belongs_to_its_project() {
         json!({"project": "Nowhere"}),
         // A placeholder names no repository.
         json!({"project": "Other", "repository_id": "none"}),
+        json!({"project": "Other", "repository_id": "n/a"}),
     ] {
         let refusal = resolve(arguments).expect_err("no repository named");
         assert_eq!(refusal.code(), TARGET_REQUIRED);
