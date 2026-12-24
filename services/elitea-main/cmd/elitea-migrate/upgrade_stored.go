@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -262,8 +261,7 @@ func storedCounts(ctx context.Context, lookup func(string) (string, bool), log *
 		objects += n
 	}
 	if res.vectors != nil {
-		// The listing needs a valid GUID in the request and does not use it.
-		points, err = vectorguids.CountPoints(ctx, res.vectors.Vectors(), numbers, uuid.NewString())
+		points, err = vectorguids.CountPoints(ctx, res.vectors.Vectors(), numbers)
 		if err != nil {
 			return 0, 0, err
 		}

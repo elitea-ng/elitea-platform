@@ -1,37 +1,39 @@
-// Package vectorguids adds the GUIDs of the project and of the owner object to
-// every point of the vector store (ADR-0068, issue 4472). It prepares the
-// switch to GUIDs: the switch then filters on `project_guid`, `toolkit_guid` and
-// `agent_guid`, and moves nothing.
+// Package vectorguids moves the points of the vector store to the GUID keys of
+// ADR-0068, with their vectors. Nothing is embedded again.
 //
-// # What a point holds, and why
+// # What changes in a point
 //
-// A point's payload holds the project's NUMBER (`project_id`). Its namespace is
-// a UUID that is a hash of numbers (toolkit index: the registry's index id;
-// Inventory, agent memory: UUIDv5 of "<project>/<toolkit or agent>"; DeepWiki:
-// UUIDv5 of "<project>/<wiki>"). A memory point holds its toolkit's number
-// (`toolkit_id`). So the owner of a point is found from its namespace, and the
-// namespace is found in this database, never in the payload alone:
+// A point of the release before the switch holds the project's NUMBER in the
+// payload (`project_id`), a memory point also its toolkit's number
+// (`toolkit_id`), and the namespace of a wiki, a graph, an agent's memory and a
+// memory toolkit is a hash of numbers. The platform now reads `project_guid`,
+// `toolkit_guid` (memory) and a namespace that is a hash of GUIDs. So the upgrade
+// moves each point:
 //
-//	toolkit_index  elitea_runtime.index_registry (index_id -> toolkit) -> toolkit GUID
-//	inventory      the toolkits of the project, whose graph namespace is computed -> toolkit GUID
-//	memory         the toolkit number in the payload, checked against the project's toolkits -> toolkit GUID
-//	agent_memory   the agents of the project, whose memory namespace is computed -> agent GUID
-//	deepwiki       none: a wiki is not an object that moves to a GUID
+//	toolkit_index  stays, and gets project_guid where it is (its namespace is the
+//	               registry's index id, which holds no number)
+//	deepwiki       copied under UUIDv5("<project guid>/<wiki id>")
+//	inventory      copied under UUIDv5("<project guid>/<toolkit guid>")
+//	agent_memory   copied under UUIDv5("<project guid>/<agent guid>")
+//	memory         copied under the v5 hash of the toolkit GUID and its label
 //
-// An owner that does not exist gets no GUID. Its points hold the project's GUID
-// only, and the status counts them.
+// A copy keeps the dense vector and the text. The service makes the sparse (BM25)
+// vector again from the text on its own, which is not a call to a model. The old
+// points are not changed, so a return to the old platform finds everything as it
+// was; the clean-up after the keep time deletes them (Cleaner).
 //
-// # Who asks
+// # Where it runs
 //
-// elitea-vector asks Resolver (over TokenIntrospectionService) for the GUIDs of
-// every new point's namespace, and Job reads the same answers for the points
-// that were written before, or by a server of the previous release.
+// The pass runs in the upgrade job on the COPY of the database, before the
+// conversion, so the numbers and the GUIDs of the objects are both there. The
+// clean-up runs after the swap.
 package vectorguids
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -40,212 +42,208 @@ import (
 
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
 )
 
-// OwnerKind says which GUID a source's points carry beside the project's.
-type OwnerKind int
+// defaultLabel is the label of a memory toolkit that sets none
+// (agent-runtime families::memory::DEFAULT_NAMESPACE).
+const defaultLabel = "default"
 
-const (
-	// NoOwner: the points belong to the project alone (DeepWiki).
-	NoOwner OwnerKind = iota
-	// ToolkitOwner: toolkit_guid.
-	ToolkitOwner
-	// AgentOwner: agent_guid.
-	AgentOwner
-)
-
-// OwnerOf says which owner object a source's points have.
-func OwnerOf(source vectorv1.Source) OwnerKind {
-	switch source {
-	case vectorv1.Source_SOURCE_TOOLKIT_INDEX, vectorv1.Source_SOURCE_INVENTORY, vectorv1.Source_SOURCE_MEMORY:
-		return ToolkitOwner
-	case vectorv1.Source_SOURCE_AGENT_MEMORY:
-		return AgentOwner
-	}
-	return NoOwner
+// Toolkit is one toolkit of a project, with what its vector namespaces hold.
+type Toolkit struct {
+	Number int64
+	GUID   string
+	// Labels are the memory labels the toolkit can have had: the one in its
+	// settings and the default.
+	Labels []string
 }
 
-// Resolver answers GUIDs from the platform database.
+// Agent is one agent (application) of a project.
+type Agent struct {
+	Number int64
+	GUID   string
+}
+
+// Project is what the points of one project are resolved against: its GUID, its
+// objects and its wikis, all read once.
+type Project struct {
+	Number   int64
+	GUID     string
+	Toolkits []Toolkit
+	Agents   []Agent
+	// Wikis are the wiki ids of the project.
+	Wikis []string
+}
+
+// Target is where one group of old points goes.
+type Target struct {
+	// Namespace is the new namespace; empty for a toolkit index, which keeps its.
+	Namespace string
+	// ToolkitNumber and ToolkitGUID name the toolkit of a memory group.
+	ToolkitNumber string
+	ToolkitGUID   string
+}
+
+// Target resolves one group by its source and old namespace. ok is false when
+// the group belongs to an object that no longer exists (or to a label that the
+// toolkit no longer has): its points are not copied.
+func (p *Project) Target(source vectorv1.Source, oldNamespace string) (target Target, ok bool) {
+	switch source {
+	case vectorv1.Source_SOURCE_TOOLKIT_INDEX:
+		return Target{}, true
+	case vectorv1.Source_SOURCE_INVENTORY:
+		for _, toolkit := range p.Toolkits {
+			if legacyInventoryNamespace(p.Number, toolkit.Number) == oldNamespace {
+				return Target{Namespace: inventoryNamespace(p.GUID, toolkit.GUID)}, true
+			}
+		}
+	case vectorv1.Source_SOURCE_AGENT_MEMORY:
+		for _, agent := range p.Agents {
+			if legacyAgentMemoryNamespace(p.Number, agent.Number) == oldNamespace {
+				return Target{Namespace: agentMemoryNamespace(p.GUID, agent.GUID)}, true
+			}
+		}
+	case vectorv1.Source_SOURCE_DEEPWIKI:
+		for _, wiki := range p.Wikis {
+			if legacyDeepWikiNamespace(p.Number, wiki) == oldNamespace {
+				return Target{Namespace: deepWikiNamespace(p.GUID, wiki)}, true
+			}
+		}
+	case vectorv1.Source_SOURCE_MEMORY:
+		for _, toolkit := range p.Toolkits {
+			for _, label := range toolkit.Labels {
+				if legacyMemoryNamespace(toolkit.Number, label) == oldNamespace {
+					return Target{
+						Namespace:     memoryNamespaceNow(toolkit.GUID, label),
+						ToolkitNumber: fmt.Sprint(toolkit.Number),
+						ToolkitGUID:   toolkit.GUID,
+					}, true
+				}
+			}
+		}
+	}
+	return Target{}, false
+}
+
+// Resolver reads the objects of a project from the platform database.
 type Resolver struct {
 	pool *pgxpool.Pool
 }
 
-// NewResolver reads from pool, which sees the shared schemas and the project
-// schemas.
+// NewResolver reads from pool, which sees the shared schemas, the project
+// schemas and, when DeepWiki shares the database, the DeepWiki tables.
 func NewResolver(pool *pgxpool.Pool) *Resolver { return &Resolver{pool: pool} }
 
-// Project is what one project's namespaces are resolved against. It reads each
-// table once and remembers it until Refresh: a toolkit or agent created later
-// is not seen before then. It is not safe for concurrent use.
-type Project struct {
-	r        *Resolver
-	ID       int64
-	GUID     string
-	toolkits map[int64]string // toolkit number -> GUID
-	agents   map[int64]string
-	// namespaces maps a namespace to its toolkit or agent number.
-	inventory map[string]int64
-	agentMem  map[string]int64
-	registry  map[string]int64 // index id -> toolkit number
-}
-
-// Project reads the project's GUID. ok is false when the project does not
-// exist.
-func (r *Resolver) Project(ctx context.Context, projectID int64) (p *Project, ok bool, err error) {
-	if projectID <= 0 {
+// Project reads one project. ok is false when the project does not exist.
+func (r *Resolver) Project(ctx context.Context, number int64) (p *Project, ok bool, err error) {
+	if number <= 0 {
 		return nil, false, nil
 	}
 	var guid uuid.UUID
-	err = r.pool.QueryRow(ctx, `SELECT uuid FROM centry.project WHERE id = $1`, projectID).Scan(&guid)
+	err = r.pool.QueryRow(ctx, `SELECT uuid FROM centry.project WHERE id = $1`, number).Scan(&guid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("vector guids: read the project %d: %w", projectID, err)
+		return nil, false, fmt.Errorf("vector guids: read the project %d: %w", number, err)
 	}
-	return &Project{r: r, ID: projectID, GUID: guid.String()}, true, nil
+	p = &Project{Number: number, GUID: guid.String()}
+	if p.Toolkits, err = r.toolkits(ctx, number); err != nil {
+		return nil, false, err
+	}
+	if p.Agents, err = r.agents(ctx, number); err != nil {
+		return nil, false, err
+	}
+	if p.Wikis, err = r.wikis(ctx, number); err != nil {
+		return nil, false, err
+	}
+	return p, true, nil
 }
 
-// Refresh forgets what was read, so the next question reads the database again.
-func (p *Project) Refresh() {
-	p.toolkits, p.agents = nil, nil
-	p.inventory, p.agentMem, p.registry = nil, nil, nil
-}
-
-// Resolve answers the GUIDs for the points of one namespace (or, for memory,
-// one toolkit number). Either may be empty: the project when it does not exist,
-// the owner when there is none or it does not exist.
-func (r *Resolver) Resolve(ctx context.Context, projectID int64, source vectorv1.Source, namespaceID string, toolkitID int64) (projectGUID, ownerGUID string, err error) {
-	project, ok, err := r.Project(ctx, projectID)
-	if err != nil || !ok {
-		return "", "", err
-	}
-	owner, err := project.Owner(ctx, source, namespaceID, toolkitID)
-	if err != nil {
-		return "", "", err
-	}
-	return project.GUID, owner, nil
-}
-
-// Owner answers the GUID of the toolkit or agent that owns the points of a
-// namespace, or "" when there is none.
-func (p *Project) Owner(ctx context.Context, source vectorv1.Source, namespaceID string, toolkitID int64) (string, error) {
-	switch source {
-	case vectorv1.Source_SOURCE_MEMORY:
-		// The payload names the toolkit by its number; the project's own
-		// toolkits decide whether that number is one.
-		if toolkitID <= 0 {
-			return "", nil
-		}
-		return p.toolkit(ctx, toolkitID)
-	case vectorv1.Source_SOURCE_TOOLKIT_INDEX:
-		if _, err := uuid.Parse(namespaceID); err != nil {
-			return "", nil
-		}
-		if p.registry == nil {
-			p.registry = map[string]int64{}
-		}
-		toolkitID, known := p.registry[namespaceID]
-		if !known {
-			err := p.r.pool.QueryRow(ctx, `
-SELECT toolkit_id FROM elitea_runtime.index_registry WHERE project_id = $1 AND index_id = $2::uuid`,
-				p.ID, namespaceID).Scan(&toolkitID)
-			if errors.Is(err, pgx.ErrNoRows) {
-				toolkitID = 0
-			} else if err != nil {
-				return "", fmt.Errorf("vector guids: read the index %s: %w", namespaceID, err)
-			}
-			if toolkitID > 0 {
-				// Only a found index is remembered: one that is registered
-				// a moment later is found by the next question.
-				p.registry[namespaceID] = toolkitID
-			}
-		}
-		if toolkitID <= 0 {
-			return "", nil
-		}
-		return p.toolkit(ctx, toolkitID)
-	case vectorv1.Source_SOURCE_INVENTORY:
-		if err := p.loadToolkits(ctx); err != nil {
-			return "", err
-		}
-		if p.inventory == nil {
-			p.inventory = make(map[string]int64, len(p.toolkits))
-			for id := range p.toolkits {
-				p.inventory[vectorclient.LegacyInventoryGraphNamespace(p.ID, id)] = id
-			}
-		}
-		return p.toolkits[p.inventory[namespaceID]], nil
-	case vectorv1.Source_SOURCE_AGENT_MEMORY:
-		if err := p.loadAgents(ctx); err != nil {
-			return "", err
-		}
-		if p.agentMem == nil {
-			p.agentMem = make(map[string]int64, len(p.agents))
-			for id := range p.agents {
-				p.agentMem[vectorclient.LegacyAgentMemoryNamespace(p.ID, id)] = id
-			}
-		}
-		return p.agents[p.agentMem[namespaceID]], nil
-	}
-	return "", nil
-}
-
-func (p *Project) toolkit(ctx context.Context, id int64) (string, error) {
-	if err := p.loadToolkits(ctx); err != nil {
-		return "", err
-	}
-	return p.toolkits[id], nil
-}
-
-func (p *Project) loadToolkits(ctx context.Context) error {
-	if p.toolkits != nil {
-		return nil
-	}
-	var err error
-	p.toolkits, err = p.r.guidsOf(ctx, p.ID, "elitea_tools")
-	return err
-}
-
-func (p *Project) loadAgents(ctx context.Context) error {
-	if p.agents != nil {
-		return nil
-	}
-	var err error
-	p.agents, err = p.r.guidsOf(ctx, p.ID, "applications")
-	return err
-}
-
-// guidsOf reads the number and the GUID of every row of one object table of the
-// project. A project whose schema or table does not exist has no objects.
-func (r *Resolver) guidsOf(ctx context.Context, projectID int64, table string) (map[int64]string, error) {
-	schema, err := tenantschema.LegacyQuoteInt(projectID)
+// toolkits reads the number, the GUID and the memory label of every toolkit. A
+// project whose schema or table does not exist has none.
+func (r *Resolver) toolkits(ctx context.Context, project int64) ([]Toolkit, error) {
+	schema, err := tenantschema.LegacyQuoteInt(project)
 	if err != nil {
 		return nil, fmt.Errorf("vector guids: %w", err)
 	}
-	// The table is one of two constants above.
-	rows, err := r.pool.Query(ctx, `SELECT id::bigint, uuid::text FROM `+schema+`.`+table)
+	// The label is read the way the runtime reads it: a string value, taken as it
+	// is. Anything else is the default.
+	rows, err := r.pool.Query(ctx, `
+SELECT id::bigint, uuid::text,
+       CASE WHEN jsonb_typeof(settings::jsonb -> 'namespace') = 'string' THEN settings::jsonb ->> 'namespace' ELSE '' END
+  FROM `+schema+`.elitea_tools`)
 	if err != nil {
 		if isMissing(err) {
-			return map[int64]string{}, nil
+			return nil, nil
 		}
-		return nil, fmt.Errorf("vector guids: read %s of project %d: %w", table, projectID, err)
+		return nil, fmt.Errorf("vector guids: read the toolkits of project %d: %w", project, err)
 	}
-	out := map[int64]string{}
+	defer rows.Close()
+	var out []Toolkit
 	for rows.Next() {
-		var id int64
-		var guid string
-		if err := rows.Scan(&id, &guid); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("vector guids: read %s of project %d: %w", table, projectID, err)
+		var t Toolkit
+		var label string
+		if err := rows.Scan(&t.Number, &t.GUID, &label); err != nil {
+			return nil, fmt.Errorf("vector guids: read the toolkits of project %d: %w", project, err)
 		}
-		out[id] = guid
+		t.Labels = []string{defaultLabel}
+		if strings.TrimSpace(label) != "" && label != defaultLabel {
+			t.Labels = append(t.Labels, label)
+		}
+		out = append(out, t)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("vector guids: read %s of project %d: %w", table, projectID, err)
+		return nil, fmt.Errorf("vector guids: read the toolkits of project %d: %w", project, err)
 	}
 	return out, nil
+}
+
+func (r *Resolver) agents(ctx context.Context, project int64) ([]Agent, error) {
+	schema, err := tenantschema.LegacyQuoteInt(project)
+	if err != nil {
+		return nil, fmt.Errorf("vector guids: %w", err)
+	}
+	rows, err := r.pool.Query(ctx, `SELECT id::bigint, uuid::text FROM `+schema+`.applications`)
+	if err != nil {
+		if isMissing(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("vector guids: read the agents of project %d: %w", project, err)
+	}
+	defer rows.Close()
+	var out []Agent
+	for rows.Next() {
+		var a Agent
+		if err := rows.Scan(&a.Number, &a.GUID); err != nil {
+			return nil, fmt.Errorf("vector guids: read the agents of project %d: %w", project, err)
+		}
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("vector guids: read the agents of project %d: %w", project, err)
+	}
+	return out, nil
+}
+
+// wikis reads the wiki ids of the project from the DeepWiki table, when it is in
+// this database. A deployment whose DeepWiki has its own database has no table
+// here, and its wiki points are reported as not resolved: that database is
+// converted by the upgrade of the database it lives in.
+func (r *Resolver) wikis(ctx context.Context, project int64) ([]string, error) {
+	// Compared as text, so a table that was converted already finds nothing
+	// instead of failing.
+	rows, err := r.pool.Query(ctx, `SELECT DISTINCT wiki_id FROM public.wikis WHERE project_id::text = $1`, fmt.Sprint(project))
+	if err != nil {
+		if isMissing(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("vector guids: read the wikis of project %d: %w", project, err)
+	}
+	wikis, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("vector guids: read the wikis of project %d: %w", project, err)
+	}
+	return wikis, nil
 }
 
 // isMissing reports a schema or table that does not exist.
