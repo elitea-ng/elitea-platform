@@ -130,13 +130,17 @@ func (t *Team) Normalize() error {
 	if t.Policy == "" {
 		t.Policy = turntaking.PolicyAddressed
 	}
-	seen := make(map[[2]int64]bool, len(t.Members))
+	type agentKey struct {
+		project     objectids.ProjectID
+		application objectids.ApplicationID
+	}
+	seen := make(map[agentKey]bool, len(t.Members))
 	for index := range t.Members {
 		member := &t.Members[index]
-		if member.ApplicationID <= 0 || member.ProjectID <= 0 || member.VersionID <= 0 {
-			return fmt.Errorf("%w: member %d needs a positive application_id, project_id and version_id", ErrInvalid, index+1)
+		if !member.ApplicationID.Valid() || !member.ProjectID.Valid() || !member.VersionID.Valid() {
+			return fmt.Errorf("%w: member %d needs an application_id, project_id and version_id", ErrInvalid, index+1)
 		}
-		key := [2]int64{member.ProjectID.Int64(), member.ApplicationID.Int64()}
+		key := agentKey{member.ProjectID, member.ApplicationID}
 		if seen[key] {
 			return fmt.Errorf("%w: an agent is in the team twice", ErrInvalid)
 		}

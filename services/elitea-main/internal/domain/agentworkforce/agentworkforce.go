@@ -255,7 +255,7 @@ func HTTPRefusal(err error) (status int, body map[string]any, ok bool) {
 	}
 	return http.StatusConflict, map[string]any{
 		"error": retired.Message(), "code": retired.Code(), "message": retired.Message(),
-		"application_id": retired.ApplicationID.Int64(),
+		"application_id": retired.ApplicationID.String(),
 	}, true
 }
 
@@ -309,11 +309,11 @@ func CheckNarrowing(n Narrowing) (Narrowing, error) {
 		return Narrowing{}, Refuse(InvalidCode, fmt.Sprintf("A narrowing names at most %d toolkits.", MaxRemoveToolkits))
 	}
 	for _, id := range n.RemoveToolkitIDs {
-		if id <= 0 {
-			return Narrowing{}, Refuse(InvalidCode, "remove_toolkit_ids are positive toolkit ids.")
+		if !id.Valid() {
+			return Narrowing{}, Refuse(InvalidCode, "remove_toolkit_ids are toolkit ids.")
 		}
 	}
-	slices.Sort(n.RemoveToolkitIDs)
+	slices.SortFunc(n.RemoveToolkitIDs, objectids.ToolkitID.Compare)
 	n.RemoveToolkitIDs = slices.Compact(n.RemoveToolkitIDs)
 	for i, capability := range n.RemoveCapabilities {
 		capability = strings.TrimSpace(capability)
