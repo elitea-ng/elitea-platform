@@ -490,7 +490,7 @@ func (h *Handler) AdminGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	request, err := h.store.Get(r.Context(), objectids.ProjectIDFromTestNumber(0), id)
+	request, err := h.store.Get(r.Context(), 0, id)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return

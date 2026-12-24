@@ -191,7 +191,7 @@ type resumeBody struct {
 // AdminList lists suspensions: ?active=true for the active ones only,
 // ?project_id= for one project's.
 func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromTestNumber(0))
+	actor, ok := h.actor(w, r, 0)
 	if !ok {
 		return
 	}
@@ -242,7 +242,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, actor safetyapp.A
 
 // AdminCreate suspends any scope.
 func (h *Handler) AdminCreate(w http.ResponseWriter, r *http.Request) {
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromTestNumber(0))
+	actor, ok := h.actor(w, r, 0)
 	if !ok {
 		return
 	}
@@ -309,7 +309,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp
 
 // AdminResume resumes any suspension the resume rule lets the caller.
 func (h *Handler) AdminResume(w http.ResponseWriter, r *http.Request) {
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromTestNumber(0))
+	actor, ok := h.actor(w, r, 0)
 	if !ok {
 		return
 	}
@@ -380,7 +380,7 @@ func pathProject(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, b
 	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
 	if err != nil || !projectID.Valid() {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
-		return objectids.ProjectIDFromTestNumber(0), false
+		return 0, false
 	}
 	return projectID, true
 }

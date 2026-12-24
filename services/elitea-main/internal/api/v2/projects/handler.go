@@ -180,7 +180,7 @@ func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
 // public-project identifier is part of that compatibility contract, not a
 // caller-selected tenant scope.
 func (h *Handler) GetCurrentProjectList(w http.ResponseWriter, r *http.Request) {
-	h.getCurrentProjects(w, r, objectids.ProjectIDFromTestNumber(1))
+	h.getCurrentProjects(w, r, 1)
 }
 
 func (h *Handler) getCurrentProjects(w http.ResponseWriter, r *http.Request, publicProjectID objectids.ProjectID) {

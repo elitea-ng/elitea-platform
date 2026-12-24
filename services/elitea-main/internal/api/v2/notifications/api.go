@@ -580,7 +580,7 @@ const (
 // reads as 0, which no project has. A client before 1.75 keeps parsing it.
 func wireProjectID(row *objectids.ProjectID) objectids.ProjectID {
 	if row == nil || *row <= 0 {
-		return objectids.ProjectIDFromTestNumber(0)
+		return 0
 	}
 	return *row
 }
