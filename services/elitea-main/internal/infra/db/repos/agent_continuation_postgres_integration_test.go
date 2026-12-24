@@ -339,11 +339,11 @@ SELECT '10000000-0000-4000-8000-000000000031'::uuid, toolkit.id, '{}'::jsonb, no
 		t.Fatalf("resolve selected application with a conversation toolkit: %v", err)
 	}
 	var participantTools []struct {
-		ID   int64  `json:"id"`
+		ID   string `json:"id"`
 		Type string `json:"type"`
 	}
 	if err := json.Unmarshal([]byte(toolkitRow.ParticipantToolsJson), &participantTools); err != nil ||
-		len(participantTools) != 1 || participantTools[0].ID != 51 || participantTools[0].Type != "aha" {
+		len(participantTools) != 1 || participantTools[0].ID != objectids.ToolkitIDFromTestNumber(51).String() || participantTools[0].Type != "aha" {
 		t.Fatalf("participant tools = %s (%v), want toolkit 51 once", toolkitRow.ParticipantToolsJson, err)
 	}
 	if _, err := queries.InsertCurrentApplicationTurn(t.Context(), insert); err != nil {
@@ -2054,6 +2054,24 @@ func insertPostgresCurrentApplicationTurn(
 	executionID string,
 ) pgtype.UUID {
 	t.Helper()
+	return insertPostgresCurrentApplicationTurnIn(t, queries, objectids.ProjectIDFromTestNumber(1), conversationID,
+		questionIDRaw, questionItemIDRaw, responseIDRaw, input, executionID)
+}
+
+// insertPostgresCurrentApplicationTurnIn is insertPostgresCurrentApplicationTurn
+// in another project: the one whose tenant schema the transaction is bound to.
+func insertPostgresCurrentApplicationTurnIn(
+	t *testing.T,
+	queries *sqlcgen.Queries,
+	project objectids.ProjectID,
+	conversationID pgtype.UUID,
+	questionIDRaw,
+	questionItemIDRaw,
+	responseIDRaw,
+	input,
+	executionID string,
+) pgtype.UUID {
+	t.Helper()
 	questionID, _ := currentPGUUID(questionIDRaw)
 	questionItemID, _ := currentPGUUID(questionItemIDRaw)
 	responseID, _ := currentPGUUID(responseIDRaw)
@@ -2062,7 +2080,7 @@ func insertPostgresCurrentApplicationTurn(
 		sqlcgen.InsertCurrentApplicationTurnParams{
 			ActorUserID: 11, TargetParticipantID: 21,
 			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
-			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(project),
 			QuestionID: questionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID: questionItemID, UserInput: input,
 			ResponseMessageID: responseID, ExecutionGeneration: questionIDRaw,

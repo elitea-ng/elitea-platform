@@ -1255,7 +1255,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappi
 	var count int
 	var entityID string
 	if err := pool.QueryRow(ctx, `
-		SELECT count(*), coalesce(max(entity_id)::text, '') FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1::uuid`,
+		SELECT count(*), coalesce(max(entity_id::text), '') FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1::uuid`,
 		copied.ID).Scan(&count, &entityID); err != nil {
 		t.Fatal(err)
 	}

@@ -669,7 +669,7 @@ func TestApprovalLedgerRootResumeRecordsDecisionsAndRacesHaveOneWinner(t *testin
 		t.Fatal(err)
 	}
 	queries := sqlcgen.New(tx)
-	responsePG := insertPostgresCurrentApplicationTurn(t, queries, mustCurrentPGUUID(t, conversationRaw), questionID,
+	responsePG := insertPostgresCurrentApplicationTurnIn(t, queries, auditedProject, mustCurrentPGUUID(t, conversationRaw), questionID,
 		"30000000-0000-4000-8000-000000000091", "40000000-0000-4000-8000-000000000091",
 		"file two issues", pausedExecution)
 	responseID := responsePG.String()
