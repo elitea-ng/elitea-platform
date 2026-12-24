@@ -1,9 +1,14 @@
 package config
 
 import (
+	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestFromEnvDefaults(t *testing.T) {
@@ -280,5 +285,42 @@ func TestWorkloadIdentityEnabledIsStrict(t *testing.T) {
 		if got := mustFromEnv(t).WorkloadIdentityEnabled; got != want {
 			t.Errorf("GATEWAY_WORKLOAD_IDENTITY_ENABLED=%q: got %v, want %v", raw, got, want)
 		}
+	}
+}
+
+type rowStub struct {
+	guid string
+	err  error
+}
+
+func (r rowStub) QueryRow(context.Context, string, ...any) pgx.Row { return r }
+func (r rowStub) Scan(dest ...any) error {
+	if r.err != nil {
+		return r.err
+	}
+	*(dest[0].(*string)) = r.guid
+	return nil
+}
+
+func TestStoredPublicProjectIDReadsWhatTheUpgradeStored(t *testing.T) {
+	const guid = "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10"
+	id, ok, err := StoredPublicProjectID(context.Background(), rowStub{guid: guid})
+	if err != nil || !ok || id.String() != guid {
+		t.Fatalf("got %v %v %v", id, ok, err)
+	}
+	for name, stub := range map[string]rowStub{
+		"no row":          {err: pgx.ErrNoRows},
+		"no table":        {err: &pgconn.PgError{Code: "42P01"}},
+		"number named no": {guid: ""},
+	} {
+		if _, ok, err := StoredPublicProjectID(context.Background(), stub); ok || err != nil {
+			t.Errorf("%s: ok=%v err=%v, want unset and no error", name, ok, err)
+		}
+	}
+	if _, _, err := StoredPublicProjectID(context.Background(), rowStub{guid: "1"}); err == nil {
+		t.Error("a stored value that is no GUID must be an error")
+	}
+	if _, _, err := StoredPublicProjectID(context.Background(), rowStub{err: errors.New("down")}); err == nil {
+		t.Error("a database error must be an error")
 	}
 }

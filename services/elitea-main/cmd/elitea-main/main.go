@@ -462,6 +462,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The settings that the upgrade to GUIDs translated (ADR-0068, A2.4): the
 	// stored value replaces the old number in the environment of the process, and
 	// the one public project id is settled again from it.
+	declaredEnv := snapshotLookup(os.LookupEnv, publicProjectVariables())
 	if err := upgradesettings.Apply(ctx, logger, pool, os.LookupEnv, setProcessEnv); err != nil {
 		return err
 	}
@@ -1764,7 +1765,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		logger.Info("current application-skills route enabled")
 	}
 
-	currentConfigurationsConfig, err := currentConfigurationsConfigFromEnv(os.LookupEnv)
+	currentConfigurationsConfig, err := currentConfigurationsConfigFrom(os.LookupEnv, declaredEnv)
 	if err != nil {
 		return fmt.Errorf("load current Configurations settings: %w", err)
 	}

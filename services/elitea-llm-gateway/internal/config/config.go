@@ -8,12 +8,17 @@
 package config
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
@@ -503,6 +508,42 @@ func PublicProjectIDFromEnv(lookup func(string) (string, bool)) (objectids.Proje
 			"(lower case, with dashes), and it is %q", publicProjectEnv, raw)
 	}
 	return id, nil
+}
+
+// RowQuerier is the part of a pool that StoredPublicProjectID needs.
+type RowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// StoredPublicProjectID reads the public project that the upgrade to GUIDs
+// stored in the platform database (centry.platform_config, section
+// upgrade_settings, key public_project). elitea-main uses the same entry when
+// ELITEA_AI_PROJECT_ID is empty, so the two services name one project without
+// anyone copying a GUID by hand. An empty setting always meant the first
+// project, and the upgrade (or the first start of a new installation) stores
+// its GUID. ok is false when nothing usable is stored: no table, no row, or an
+// entry whose number named no project.
+func StoredPublicProjectID(ctx context.Context, q RowQuerier) (id objectids.ProjectID, ok bool, err error) {
+	var raw string
+	err = q.QueryRow(ctx, `SELECT COALESCE(value->>'guid', '') FROM centry.platform_config WHERE section = 'upgrade_settings' AND key = 'public_project'`).Scan(&raw)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return objectids.ProjectID{}, false, nil
+		case errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000"):
+			return objectids.ProjectID{}, false, nil
+		}
+		return objectids.ProjectID{}, false, fmt.Errorf("read the stored public project: %w", err)
+	}
+	if raw == "" {
+		return objectids.ProjectID{}, false, nil
+	}
+	id, err = objectids.ParseProjectID(raw)
+	if err != nil || !id.Valid() {
+		return objectids.ProjectID{}, false, fmt.Errorf("the stored public project %q is not a project GUID", raw)
+	}
+	return id, true, nil
 }
 
 // firstPartyEnginesEnv names the trusted engine list (a named constant, so

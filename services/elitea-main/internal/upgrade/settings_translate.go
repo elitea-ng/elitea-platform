@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -116,8 +117,45 @@ func (t *SettingsTranslatorPg) translateIn(ctx context.Context, env Env, databas
 			return err
 		}
 	}
+	if err := t.saveDefaultPublicProject(ctx, tx, log, env); err != nil {
+		return err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("translate the settings: %w", err)
+	}
+	return nil
+}
+
+// saveDefaultPublicProject stores the default of the public project setting: an
+// empty setting always meant the first project (old number 1), and it keeps that
+// meaning, so a platform that never set the variable keeps its public project
+// without a manual step. Nothing is stored when a variable of the setting is
+// set (the person named the project) or when number 1 is no project.
+func (t *SettingsTranslatorPg) saveDefaultPublicProject(ctx context.Context, tx pgx.Tx, log *slog.Logger, env Env) error {
+	for _, s := range upgradesettings.Catalog() {
+		if s.Key != "public_project" {
+			continue
+		}
+		for _, name := range s.Names {
+			if raw, present := t.Lookup(name); present && strings.TrimSpace(raw) != "" {
+				return nil
+			}
+		}
+		guid, exists, err := mappedGUID(ctx, tx, s.Kind, 1)
+		if err != nil {
+			return fmt.Errorf("read the GUID of the first project: %w", err)
+		}
+		if !exists {
+			log.Info("the public project setting is not set and the platform has no first project (number 1); no default is stored")
+			return nil
+		}
+		if err := upgradesettings.Save(ctx, tx, s.Key, upgradesettings.Entry{GUID: guid, Old: "1", Run: env.Run.ID, Default: true}); err != nil {
+			return err
+		}
+		log.Info("the public project setting is not set, so the first project of the platform stays the public project, as it always was; "+
+			"its GUID is stored in the database and the server and the LLM gateway use it. Nothing needs to be done",
+			"setting", s.Key, "guid", guid)
+		return nil
 	}
 	return nil
 }

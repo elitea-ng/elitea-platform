@@ -1037,13 +1037,8 @@ refuses "the Configurations plane without ANY authentication" \
   "needs an authenticated deployment" \
   --set-string main.env.ELITEA_CONFIGURATIONS_ENABLED=true
 
-# The plane's OTHER prerequisite. cmd/elitea-main reads ELITEA_AI_PROJECT_ID
-# only on the enabled path and refuses to start without it, so the pair is a
-# CrashLoopBackOff whose cause is one log line. The chart states it instead.
-refuses "the Configurations plane without a public project id" \
-  "needs a public project id" \
-  --set-string main.env.OIDC_ISSUER_URL=https://sso.example.invalid \
-  --set-string main.env.ELITEA_CONFIGURATIONS_ENABLED=true
+# The plane needs no public project id in the chart: an empty id means the first
+# project, and the upgrade job stores its GUID in the database.
 
 refuses "index ingest without the Configurations plane" \
   "ELITEA_CONFIGURATIONS_ENABLED" \

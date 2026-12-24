@@ -673,14 +673,14 @@ services:
       # Issue #458 — the platform's SHARED ("public") project.
       #
       # This MUST hold the same value as the elitea-main service below. The
-      # value is the GUID of the public project (ADR-0068): there is no default,
-      # because a project has no number any more and a GUID that this file
-      # invented would name no project. Give it with the environment of the
+      # value is the GUID of the public project (ADR-0068). You need not set it:
+      # empty means the first project of the platform, as it always did. The
+      # first run of elitea-upgrade stores the GUID of that project in the
+      # database, and elitea-main and this gateway both read it from there.
+      # To name another project, give its GUID with the environment of the
       # compose run (`ELITEA_AI_PROJECT_ID=<guid> podman compose up -d`) or an
-      # env file. Read the GUID from the database after the first start:
-      #   SELECT id, name FROM centry.project ORDER BY name;
-      # An old number is translated by the upgrade (elitea-upgrade) and the
-      # server uses the stored GUID, so an upgraded stack may leave it empty.
+      # env file; a GUID that is set always wins. An old number is translated
+      # by the upgrade too.
       #
       # It must be the same on both services. When only one holds it, the model
       # picker offers models that the gateway cannot resolve a credential for,
@@ -1206,8 +1206,8 @@ services:
       # cannot happen anyway — CurrentModelCatalogService.Get skips the public
       # listing entirely when ProjectID == PublicProjectID.
       #
-      # So it points at a project that exists (see the note at the gateway
-      # service above for how to give the GUID). Unlike VITE_PUBLIC_PROJECT_ID
+      # So it points at a project that exists. Empty is fine: it means the
+      # first project (see the note at the gateway service above). Unlike VITE_PUBLIC_PROJECT_ID
       # below, which selects a UI view and must NOT name the working project,
       # this must name a project that exists.
       # Issue #458: the elitea-llm-gateway service above MUST hold this same
@@ -1572,8 +1572,9 @@ services:
       # The public project, as elitea-main and the gateway hold it. On a NEW
       # installation the first project takes this GUID; on an upgrade a number
       # here is translated and a GUID is left alone (a setting never renames a
-      # project). Empty: the first project of a new installation gets a random
-      # GUID, which the log of this job names.
+      # project). Empty: the first project is the public project, as it always
+      # was, and this job stores its GUID in the database for the server and
+      # the gateway. Nothing needs to be done.
       ELITEA_AI_PROJECT_ID: "${ELITEA_AI_PROJECT_ID:-}"
       # The vault key opens every stored secret before it is moved.
       SECRETS_MASTER_KEY: "${SECRETS_MASTER_KEY:-}"

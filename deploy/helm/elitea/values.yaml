@@ -2491,18 +2491,19 @@ platform:
   # The value is the GUID of the project (ADR-0068), in lower case with dashes.
   # On a NEW installation the first project ("Default Project") takes this GUID,
   # so you can set it before the first start (use any new GUID). Left empty, the
-  # first project gets a random GUID and the log of the upgrade job names it:
-  # set it here afterwards. On an UPGRADE of an existing database nothing is
+  # first project is the public project, as it always was: the upgrade job
+  # stores its GUID in the database, and elitea-main and the LLM gateway read
+  # it there. Nothing needs to be done. On an UPGRADE of an existing database nothing is
   # renamed: the value must be the GUID of a project that exists, or the old
   # number of a platform that named its project by number, which the upgrade job
-  # translates once. The LLM gateway and the SPA read this value themselves and
-  # get nothing while it is a number.
+  # translates once. The LLM gateway reads this value itself and refuses a
+  # number: set the GUID. The SPA gets the id from the server.
   #
   # EMPTY by default, and empty is a real state rather than a missing one. With
   # `ELITEA_CONFIGURATIONS_ENABLED` off, elitea-main REFUSES to start when
   # `ELITEA_AI_PROJECT_ID` is present at all
-  # (cmd/elitea-main/configurations_config.go), so a default would stop a
-  # default install.
+  # (cmd/elitea-main/configurations_config.go), so a default here would stop a
+  # default install. The default of the empty setting is stored in the database.
   aiProjectId: ""
 
 

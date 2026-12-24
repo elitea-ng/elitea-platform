@@ -613,9 +613,9 @@ file whose capability set matches `docker-compose.standalone-full.yml`.
 | Flag | Default install | `values-standalone.yaml` | Prerequisite |
 |---|---|---|---|
 | `ELITEA_ARTIFACTS_ENABLED` | on | on | object storage configured |
-| `ELITEA_CONFIGURATIONS_ENABLED` | **derived** | **on** | any authentication **and** `ELITEA_AI_PROJECT_ID` |
+| `ELITEA_CONFIGURATIONS_ENABLED` | **derived** | **on** | any authentication **and** `ELITEA_AI_PROJECT_ID` (empty keeps the plane off) |
 | `ELITEA_PROJECT_INFO_ENABLED` | off | **on** | production authentication |
-| `ELITEA_AI_PROJECT_ID` | empty | **set** | must be the GUID of a project that exists — set `platform.aiProjectId`, not this key |
+| `ELITEA_AI_PROJECT_ID` | empty | **set** | empty means the first project; to name another, set `platform.aiProjectId` (a GUID of a project that exists), not this key |
 | `ELITEA_CONFIGURATIONS_MUTATION_ENABLED` | off | off | `ELITEA_CONFIGURATIONS_ENABLED` **and** `runtime.enabled` — read below |
 | `ELITEA_INDEX_TYPES_ENABLED` | off | **on** | production authentication |
 | `ELITEA_APPLICATION_SKILLS_ENABLED` | off | **on** | production authentication |
@@ -634,8 +634,9 @@ prerequisites the chart can see:
 1. **Any authentication.** `fileConfig.authConfig` (the Form document) **or**
    `env.OIDC_ISSUER_URL` (the single-sign-on plane, which a SAML or typed
    identity provider composes through).
-2. **`env.ELITEA_AI_PROJECT_ID`.** The binary refuses to start without it once
-   the plane is on, so the chart refuses the manifest instead.
+2. **`env.ELITEA_AI_PROJECT_ID`.** Set, the chart turns the plane on. Empty,
+   the plane stays off unless you state `"true"`; the public project is then the
+   first project, whose GUID the upgrade job stores in the database.
 
 State `"true"` or `"false"` under `main.env` to decide it yourself. A stated
 value always wins.
@@ -1026,7 +1027,7 @@ file that still sets the component keys keeps working while the values agree.
 
 It must name a project that EXISTS: the GUID becomes part of the PostgreSQL
 schema name, so a GUID with no schema fails every credential read. It ships
-**empty** for that reason. Empty also matters for a default install: with
+**empty** for that reason: empty means the first project, whose GUID the upgrade job stores in the database for elitea-main and the gateway. Empty also matters for a default install: with
 `ELITEA_CONFIGURATIONS_ENABLED` off, elitea-main refuses to start when
 `ELITEA_AI_PROJECT_ID` is present at all. The SPA gets nothing when nothing
 names a project.

@@ -166,6 +166,21 @@ func main() {
 		// process exit, whether governance is wired or not.
 		defer pool.Close()
 
+		// An empty ELITEA_AI_PROJECT_ID means the public project that the upgrade
+		// stored in the database, the same entry elitea-main uses, so both name
+		// one project with no step by hand. A GUID in the environment wins.
+		if !cfg.PublicProjectID.Valid() {
+			id, ok, err := config.StoredPublicProjectID(ctx, pool)
+			switch {
+			case err != nil:
+				logger.Warn("the stored public project could not be read; platform-shared models are unreachable until it can", "err", err)
+			case ok:
+				cfg.PublicProjectID = id
+				logger.Info("ELITEA_AI_PROJECT_ID is not set; the gateway uses the public project that the upgrade stored in the database, the same one elitea-main uses",
+					"public_project_id", id.String())
+			}
+		}
+
 		modelResolver = llmproxy.NewModelResolver(llmproxy.ModelResolverConfig{
 			DB:              llmproxy.NewModelPoolQuerier(pool),
 			Logger:          logger,

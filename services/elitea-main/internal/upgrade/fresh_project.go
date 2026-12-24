@@ -124,9 +124,10 @@ func (t *SettingsTranslatorPg) SettleFresh(ctx context.Context, env Env) error {
 	if !ok {
 		return fmt.Errorf("%w: the run has no main database", ErrUsage)
 	}
-	if value.one {
-		// A values file of the previous release: translate it as an upgrade does,
-		// so that the server starts and says the setting can be changed.
+	if value.one || value.name == "" {
+		// A values file of the previous release (the number 1), or no setting at
+		// all: translate it as an upgrade does, so that the server starts. An empty
+		// setting keeps its meaning, the first project, and the default is stored.
 		if err := t.translateIn(ctx, env, main.Name); err != nil {
 			return err
 		}
@@ -145,8 +146,8 @@ func (t *SettingsTranslatorPg) SettleFresh(ctx context.Context, env Env) error {
 		return errors.New("the first project has no GUID in the mapping of the new database")
 	case value.guid != "" && guid != value.guid:
 		return fmt.Errorf("the first project has the GUID %s, not %s of %s", guid, value.guid, value.name)
-	case value.guid == "":
-		env.Log.InfoContext(ctx, "fresh install: the first project got a random GUID; set the public project setting (platform.aiProjectId, ELITEA_AI_PROJECT_ID) to it to name this project the public project",
+	case value.name == "":
+		env.Log.InfoContext(ctx, "fresh install: the public project setting is not set, so the first project is the public project, as it always was; nothing needs to be done",
 			"first_project_guid", guid)
 	}
 	return nil
