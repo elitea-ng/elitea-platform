@@ -26,12 +26,12 @@ type currentActorVisibleSchemaSourceStub struct {
 
 func (s *currentActorVisibleSchemaSourceStub) FindCurrentActorVisibleToolkitSchema(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
 	typeName string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
 	s.calls++
-	s.projectID = objectids.ProjectIDFromInt64(int64(projectID))
+	s.projectID = projectID
 	s.userID = userID
 	s.typeName = typeName
 	return s.schema, s.found, s.err

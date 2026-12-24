@@ -212,7 +212,9 @@ func TestRuntimeContextTokenServiceRequiresTheSecretsHeaderReader(t *testing.T) 
 	validator := projectTokenValidatorFunc(
 		func(context.Context, string) (auth.User, error) { return validActorTokenPrincipal(), nil })
 	projectIssuer := projectSystemTokenIssuerFunc(
-		func(context.Context, int64) (ProjectSystemToken, error) { return ProjectSystemToken{}, nil })
+		func(context.Context, objectids.ProjectID) (ProjectSystemToken, error) {
+			return ProjectSystemToken{}, nil
+		})
 
 	_, err := NewEliteaClientTokenService(authorizer, issuer, validator, nil)
 	require.Error(t, err)

@@ -278,7 +278,7 @@ func (c *countingToolkits) Get(_ context.Context, _ objectids.ProjectID, id obje
 
 type fakeMinter struct{}
 
-func (fakeMinter) Mint(context.Context, int64, int64, string, time.Duration) (material.Grant, error) {
+func (fakeMinter) Mint(context.Context, int64, objectids.ProjectID, string, time.Duration) (material.Grant, error) {
 	return material.Grant{Bearer: "b", UUID: "u", Expires: time.Now().Add(time.Minute)}, nil
 }
 func (fakeMinter) Revoke(context.Context, int64, string) error { return nil }
@@ -319,11 +319,11 @@ func TestAGrantReadsAtMostTheCapOfSourceToolkits(t *testing.T) {
 // catalogueMinter is a minter whose carried catalogue has one model.
 type catalogueMinter struct{ fakeMinter }
 
-func (catalogueMinter) ModelReasoning(context.Context, int64, string) (material.Reasoning, error) {
+func (catalogueMinter) ModelReasoning(context.Context, objectids.ProjectID, string) (material.Reasoning, error) {
 	return material.Reasoning{}, nil
 }
 
-func (catalogueMinter) ModelAvailable(_ context.Context, _ int64, model string) (bool, error) {
+func (catalogueMinter) ModelAvailable(_ context.Context, _ objectids.ProjectID, model string) (bool, error) {
 	return model == "chosen", nil
 }
 
@@ -375,7 +375,7 @@ type countingCatalogue struct {
 	checks *int
 }
 
-func (c countingCatalogue) ModelAvailable(ctx context.Context, project int64, model string) (bool, error) {
+func (c countingCatalogue) ModelAvailable(ctx context.Context, project objectids.ProjectID, model string) (bool, error) {
 	*c.checks++
 	return c.catalogueMinter.ModelAvailable(ctx, project, model)
 }

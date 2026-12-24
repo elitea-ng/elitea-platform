@@ -84,7 +84,7 @@ type recordingMinter struct {
 }
 
 func (m *recordingMinter) Mint(
-	_ context.Context, ownerID, projectID int64, name string, lifetime time.Duration,
+	_ context.Context, ownerID int64, projectID objectids.ProjectID, name string, lifetime time.Duration,
 ) (deepwiki.CallbackGrant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
