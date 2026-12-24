@@ -216,7 +216,7 @@ func TestUploadDetectsTypeFromBytesAndServesHardened(t *testing.T) {
 	still := pngOf(t, 64, color.NRGBA{R: 255, A: 255})
 
 	// A PNG named .mp4 and labelled octet-stream is stored as a PNG.
-	rec := upload(t, handler, "7", "avatar.mp4", "application/octet-stream", still)
+	rec := upload(t, handler, project7, "avatar.mp4", "application/octet-stream", still)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("upload: %d %s", rec.Code, rec.Body)
 	}
@@ -232,7 +232,7 @@ func TestUploadDetectsTypeFromBytesAndServesHardened(t *testing.T) {
 	}
 
 	// The same bytes again are the same object.
-	again := upload(t, handler, "7", "other.png", "image/png", still)
+	again := upload(t, handler, project7, "other.png", "image/png", still)
 	var second MediaObject
 	_ = json.Unmarshal(again.Body.Bytes(), &second)
 	if second.URL != object.URL || store.count() != 1 {
@@ -319,7 +319,7 @@ func TestUploadRefusals(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			rec := upload(t, handler, "7", tc.filename, tc.contentType, tc.data)
+			rec := upload(t, handler, project7, tc.filename, tc.contentType, tc.data)
 			if rec.Code != tc.status {
 				t.Fatalf("status %d: %s", rec.Code, rec.Body)
 			}
@@ -333,7 +333,7 @@ func TestUploadRefusals(t *testing.T) {
 	if store.count() != 0 {
 		t.Fatalf("a refused file was stored (%d objects)", store.count())
 	}
-	if rec := upload(t, router(NewHandler(nil, nil), nil), "7", "a.png", "image/png", pngOf(t, 8, color.Black)); rec.Code != http.StatusServiceUnavailable {
+	if rec := upload(t, router(NewHandler(nil, nil), nil), project7, "a.png", "image/png", pngOf(t, 8, color.Black)); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no store: %d", rec.Code)
 	}
 }
@@ -351,7 +351,7 @@ func TestGenerateStillsFromSoul(t *testing.T) {
 	store := newMemoryStore()
 	gateway := &fakeGateway{image: pngOf(t, 1024, color.NRGBA{B: 255, A: 255})}
 	handler := router(NewHandler(store, gateway), store)
-	rec := generate(t, handler, "7", map[string]any{
+	rec := generate(t, handler, project7, map[string]any{
 		"kind": "still", "model": "gpt-image-1", "display_name": "Mira", "role": "Release coordinator",
 		"voice": []string{"concise", "warm"}, "count": 2,
 	})
@@ -373,7 +373,7 @@ func TestGenerateStillsFromSoul(t *testing.T) {
 	if sent["response_format"] != "b64_json" || sent["n"].(float64) != 2 {
 		t.Fatalf("body: %v", sent)
 	}
-	if gateway.identity.ProjectID != "7" || gateway.identity.UserID != "42" {
+	if gateway.identity.ProjectID != project7 || gateway.identity.UserID != "42" {
 		t.Fatalf("identity: %+v", gateway.identity)
 	}
 }
@@ -382,11 +382,11 @@ func TestGenerateLoopAssemblesAnimatedWebP(t *testing.T) {
 	store := newMemoryStore()
 	gateway := &fakeGateway{image: pngOf(t, 512, color.NRGBA{G: 255, A: 255})}
 	handler := router(NewHandler(store, gateway), store)
-	still := upload(t, handler, "7", "s.png", "application/octet-stream", pngOf(t, 128, color.White))
+	still := upload(t, handler, project7, "s.png", "application/octet-stream", pngOf(t, 128, color.White))
 	var stillObject MediaObject
 	_ = json.Unmarshal(still.Body.Bytes(), &stillObject)
 
-	rec := generate(t, handler, "7", map[string]any{
+	rec := generate(t, handler, project7, map[string]any{
 		"kind": "loop", "model": "gpt-image-1", "state": "thinking", "still_url": stillObject.URL, "frames": 5,
 	})
 	if rec.Code != http.StatusCreated {
@@ -402,7 +402,7 @@ func TestGenerateLoopAssemblesAnimatedWebP(t *testing.T) {
 	}
 
 	// A still of another project is refused before any gateway call.
-	foreign := generate(t, handler, "8", map[string]any{
+	foreign := generate(t, handler, project8, map[string]any{
 		"kind": "loop", "model": "m", "state": "thinking", "still_url": stillObject.URL,
 	})
 	if foreign.Code != http.StatusBadRequest || len(gateway.edits) != 5 {
@@ -429,7 +429,7 @@ func TestGenerateRefusals(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			rec := generate(t, router(NewHandler(store, tc.gateway), store), "7", tc.body)
+			rec := generate(t, router(NewHandler(store, tc.gateway), store), project7, tc.body)
 			if rec.Code != tc.status {
 				t.Fatalf("status %d, want %d: %s", rec.Code, tc.status, rec.Body)
 			}

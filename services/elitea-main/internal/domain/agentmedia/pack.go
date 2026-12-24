@@ -41,8 +41,9 @@ var Slots = []string{SlotStill, SlotIdle, SlotThinking, SlotSpeaking, SlotWorkin
 const URLPrefix = "/api/v2/agent_media/"
 
 // mediaURLPattern is the only URL shape a slot takes: a project's
-// content-addressed object, `/api/v2/agent_media/{project}/{sha256}.{ext}`.
-var mediaURLPattern = regexp.MustCompile(`^/api/v2/agent_media/([1-9][0-9]{0,17})/([0-9a-f]{64})\.(png|jpg|webp|svg|mp4|webm)$`)
+// content-addressed object, `/api/v2/agent_media/{project}/{sha256}.{ext}`,
+// the project in its lower-case GUID form (ADR-0068).
+var mediaURLPattern = regexp.MustCompile(`^/api/v2/agent_media/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/([0-9a-f]{64})\.(png|jpg|webp|svg|mp4|webm)$`)
 
 // mediaTypes maps a stored extension to the type the object is served as.
 var mediaTypes = map[string]string{
