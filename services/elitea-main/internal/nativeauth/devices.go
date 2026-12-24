@@ -33,7 +33,7 @@ type Device struct {
 	// Scopes are the scopes the person granted an `mcp` session.
 	Scopes []string `json:"scopes,omitempty"`
 	// DefaultProjectID is the project a model endpoint session bills to when
-	// a call names none; 0 for every other session.
+	// a call names none; the zero id for every other session.
 	DefaultProjectID objectids.ProjectID `json:"default_project_id,omitzero"`
 	// anchor is the live auth_core__token id; it decides `current`.
 	anchor *int64
@@ -67,10 +67,15 @@ func scanDevices(rows pgx.Rows) ([]Device, error) {
 	devices := []Device{}
 	for rows.Next() {
 		var device Device
+		// The column is null for every session but a model endpoint one.
+		var defaultProject *objectids.ProjectID
 		if err := rows.Scan(&device.ID, &device.UserID, &device.Email, &device.ClientID, &device.DeviceName,
 			&device.Platform, &device.ClientVersion, &device.CreatedAt, &device.LastSeenAt, &device.RevokedAt,
-			&device.RevokeReason, &device.anchor, &device.Resource, &device.DefaultProjectID, &device.Scopes); err != nil {
+			&device.RevokeReason, &device.anchor, &device.Resource, &defaultProject, &device.Scopes); err != nil {
 			return nil, err
+		}
+		if defaultProject != nil {
+			device.DefaultProjectID = *defaultProject
 		}
 		devices = append(devices, device)
 	}
