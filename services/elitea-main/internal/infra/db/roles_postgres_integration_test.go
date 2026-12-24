@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"strconv"
 	"testing"
 	"time"
 
@@ -31,6 +30,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -121,7 +121,7 @@ func migrateAsOwner(t *testing.T, ctx context.Context, d twoRoleDatabase) {
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("apply shared: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
+	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("apply tenant 1: %v", err)
 	}
 	if _, err := migrate.GrantAppRole(ctx, d.owner, d.appRole); err != nil {
@@ -239,7 +239,7 @@ func TestATenantProvisionedAfterTheMigrationGrantsTheAppRole(t *testing.T) {
 
 	// The steps of the pipeline that run as the app role are not under test
 	// here; the schema step is. It needs a committed project row.
-	var projectID int64
+	var projectID objectids.ProjectID
 	if err := d.app.QueryRow(ctx, `
 INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test', 1, false) RETURNING id`).Scan(&projectID); err != nil {
 		t.Fatalf("insert the project row as the app role: %v", err)
@@ -251,11 +251,14 @@ INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test'
 	if !provisioner.HasTenantOwner() {
 		t.Fatal("the provisioner has no owner seam")
 	}
-	if err := provisioner.ProvisionTenantSchema(ctx, objectids.ProjectID(projectID)); err != nil {
+	if err := provisioner.ProvisionTenantSchema(ctx, projectID); err != nil {
 		t.Fatalf("create the tenant schema through the owner seam: %v", err)
 	}
 
-	schema := "p_" + strconv.FormatInt(projectID, 10)
+	schema, err := tenantschema.Name(projectID.String())
+	if err != nil {
+		t.Fatalf("schema name: %v", err)
+	}
 	var owner string
 	if err := d.app.QueryRow(ctx, `SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = $1`, schema).Scan(&owner); err != nil || owner != d.ownerRole {
 		t.Fatalf("schema %s is owned by %q (err %v); want the owner role %q", schema, owner, err, d.ownerRole)
@@ -274,7 +277,7 @@ INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test'
 	var audited int
 	if err := d.app.QueryRow(ctx, `
 SELECT count(*) FROM centry.audit_events
- WHERE event_type = 'admin_task' AND entity_type = 'project' AND entity_id = $1
+ WHERE event_type = 'admin_task' AND entity_type = 'project' AND project_guid = $1
    AND action IN ('tenant_schema.create', 'tenant_schema.migrate') AND NOT is_error`, projectID).Scan(&audited); err != nil || audited != 2 {
 		t.Errorf("owner operations audited: %d (err %v); want create and migrate", audited, err)
 	}
@@ -287,17 +290,17 @@ SELECT count(*) FROM centry.audit_events WHERE strpos(coalesce(entity_name, '') 
 
 	// Without the seam the app role cannot provision: the DDL is refused.
 	plain := projectprovisioning.New(d.app, migrate.New(d.app, platformmigrations.Files), nil)
-	var second int64
+	var second objectids.ProjectID
 	if err := d.app.QueryRow(ctx, `
 INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test 2', 1, false) RETURNING id`).Scan(&second); err != nil {
 		t.Fatalf("insert the second project row: %v", err)
 	}
-	if err := plain.ProvisionTenantSchema(ctx, objectids.ProjectID(second)); err == nil {
+	if err := plain.ProvisionTenantSchema(ctx, second); err == nil {
 		t.Error("the app role created a tenant schema without the owner seam")
 	}
 
 	// The drop goes through the seam too.
-	if err := provisioner.DropTenantSchema(ctx, objectids.ProjectID(projectID)); err != nil {
+	if err := provisioner.DropTenantSchema(ctx, projectID); err != nil {
 		t.Fatalf("drop the tenant schema through the owner seam: %v", err)
 	}
 	var exists bool
@@ -307,7 +310,7 @@ INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test 
 	var ledgerRows int
 	if err := d.app.QueryRow(ctx, `
 SELECT count(*) FROM elitea_runtime.schema_migrations WHERE target_kind = 'tenant' AND target_id = $1`,
-		strconv.FormatInt(projectID, 10)).Scan(&ledgerRows); err != nil || ledgerRows != 0 {
+		projectID.String()).Scan(&ledgerRows); err != nil || ledgerRows != 0 {
 		t.Errorf("the tenant ledger of the dropped schema: %d rows (err %v); want none", ledgerRows, err)
 	}
 }

@@ -566,7 +566,7 @@ func TestPostgresOtherResumeWritersSignalTheEnd(t *testing.T) {
 			ends = append(ends, s)
 		}
 	}
-	if len(ends) != objectids.ProjectIDFromTestNumber(1) || label(ends[0], securitysignal.LabelSource) != "dismissal" || ends[0].ProjectID != 1 {
+	if len(ends) != 1 || label(ends[0], securitysignal.LabelSource) != "dismissal" || ends[0].ProjectID != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("end signals = %+v (suspension %d)", ends, created.ID)
 	}
 }

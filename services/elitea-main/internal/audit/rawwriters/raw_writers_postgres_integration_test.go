@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -124,7 +125,7 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := runSteps.RecordContentRead(ctx, 1, 1, "run-1", "step-1", runevidence.SideInputs,
+	if err := runSteps.RecordContentRead(ctx, 1, objectids.ProjectIDFromTestNumber(1), "run-1", "step-1", runevidence.SideInputs,
 		"/api/v2/run_evidence/{projectID}/content"); err != nil {
 		t.Fatalf("evidence content read: %v", err)
 	}

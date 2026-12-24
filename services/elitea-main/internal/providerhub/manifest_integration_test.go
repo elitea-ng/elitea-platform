@@ -38,13 +38,13 @@ func TestAdmittedManifestsReturnsTheBytesThatWereRegistered(t *testing.T) {
 	manifest := []byte(`{"name": "deepwiki", "provided_toolkits": [{"name": "Wikis"}]}`)
 
 	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{
-		ProjectID: 1, ProviderID: "deepwiki", Origin: "https://elitea-deepwiki:8443",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ProviderID: "deepwiki", Origin: "https://elitea-deepwiki:8443",
 		Manifest: manifest, Actor: "facade:deepwiki",
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	read, err := providerhub.AdmittedManifests(ctx, pool, 1)
+	read, err := providerhub.AdmittedManifests(ctx, pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,12 +70,12 @@ func TestAdmittedManifestsIsEmptyForAProjectNobodyRegisteredUnder(t *testing.T) 
 	pool := admissionPool(t)
 	ctx := context.Background()
 	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{
-		ProjectID: 1, ProviderID: "deepwiki", Origin: "https://elitea-deepwiki:8443",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ProviderID: "deepwiki", Origin: "https://elitea-deepwiki:8443",
 		Manifest: []byte(`{"name": "deepwiki"}`), Actor: "facade:deepwiki",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	read, err := providerhub.AdmittedManifests(ctx, pool, 7)
+	read, err := providerhub.AdmittedManifests(ctx, pool, objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatalf("an empty answer is not a failure: %v", err)
 	}
@@ -101,17 +101,17 @@ func TestAdmittedManifestsAgreesWithLatestAdmission(t *testing.T) {
 	// a second, inactive revision with a LATER admitted_at.
 	refiled := `{"name": "wikis", "provided_toolkits": [{"name": "Wikis"}, {"name": "Query"}]}`
 	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{
-		ProjectID: objectids.ProjectIDFromInt64(overlayProject), ProviderID: overlayProvider,
+		ProjectID: overlayProject, ProviderID: overlayProvider,
 		Origin: "https://elitea-deepwiki:8443", Manifest: []byte(refiled), Actor: "facade:wikis",
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	latest, found, err := providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromInt64(overlayProject), overlayProvider)
+	latest, found, err := providerhub.LatestAdmission(ctx, pool, overlayProject, overlayProvider)
 	if err != nil || !found {
 		t.Fatalf("latest admission: %v found=%v", err, found)
 	}
-	read, err := providerhub.AdmittedManifests(ctx, pool, objectids.ProjectIDFromInt64(overlayProject))
+	read, err := providerhub.AdmittedManifests(ctx, pool, overlayProject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestAdmittedManifestsAnswersOneRowPerProvider(t *testing.T) {
 	for _, provider := range []string{"deepwiki", "inventory"} {
 		for _, suffix := range []string{"one", "two"} {
 			if _, err := providerhub.Register(ctx, pool, providerhub.Registration{
-				ProjectID: 1, ProviderID: provider, Origin: "https://" + provider + ".example",
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ProviderID: provider, Origin: "https://" + provider + ".example",
 				Manifest: []byte(`{"name": "` + provider + `", "revision": "` + suffix + `"}`),
 				Actor:    "facade:" + provider,
 			}); err != nil {
@@ -145,7 +145,7 @@ func TestAdmittedManifestsAnswersOneRowPerProvider(t *testing.T) {
 			}
 		}
 	}
-	read, err := providerhub.AdmittedManifests(ctx, pool, 1)
+	read, err := providerhub.AdmittedManifests(ctx, pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestAdmittedManifestsAnswersOneRowPerProvider(t *testing.T) {
 }
 
 func TestAdmittedManifestsReportsAMissingPool(t *testing.T) {
-	if _, err := providerhub.AdmittedManifests(context.Background(), nil, 1); err == nil {
+	if _, err := providerhub.AdmittedManifests(context.Background(), nil, objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Fatal("a missing pool must be reported, not read as an empty catalogue")
 	}
 }

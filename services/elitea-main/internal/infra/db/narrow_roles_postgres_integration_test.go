@@ -33,6 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -256,7 +257,7 @@ SELECT EXISTS (
 	})
 
 	t.Run("a project provisioned later is readable", func(t *testing.T) {
-		var projectID int64
+		var projectID objectids.ProjectID
 		if err := d.app.QueryRow(ctx, `
 INSERT INTO centry.project (name, owner_id, create_success) VALUES ('gateway roles test', 1, false) RETURNING id`).Scan(&projectID); err != nil {
 			t.Fatalf("insert the project row: %v", err)
@@ -265,10 +266,14 @@ INSERT INTO centry.project (name, owner_id, create_success) VALUES ('gateway rol
 		t.Cleanup(func() { _ = recorder.Close(context.Background()) })
 		provisioner := projectprovisioning.New(d.app, migrate.New(d.app, platformmigrations.Files), nil,
 			projectprovisioning.WithTenantOwner(d.owner, migrate.New(d.owner, platformmigrations.Files), recorder))
-		if err := provisioner.ProvisionTenantSchema(ctx, objectids.ProjectID(projectID)); err != nil {
+		if err := provisioner.ProvisionTenantSchema(ctx, projectID); err != nil {
 			t.Fatalf("provision: %v", err)
 		}
-		schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
+		schemaName, err := tenantschema.Name(projectID.String())
+		if err != nil {
+			t.Fatalf("schema name: %v", err)
+		}
+		schema := pgx.Identifier{schemaName}.Sanitize()
 		requireStatementAllowed(t, ctx, gateway, "gateway", "SELECT count(*) FROM "+schema+".configuration")
 		requireStatementRefused(t, ctx, gateway, "gateway", "SELECT count(*) FROM "+schema+".applications")
 	})

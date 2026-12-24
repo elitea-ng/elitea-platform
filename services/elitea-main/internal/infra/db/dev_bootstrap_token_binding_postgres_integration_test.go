@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
@@ -90,13 +91,13 @@ RETURNING id`, devBootstrapTokenUUID, userID).Scan(&tokenID); err != nil {
 			t.Errorf("admin_access = %q, admin_scopes = %v, want none and empty", principal.AdminAccess, principal.AdminScopes)
 		}
 		// An unbound token is the default and must stay unbound (spec §3.3).
-		if principal.ProjectID != nil {
-			t.Errorf("project_id = %d for a token with no binding row, want NULL", *principal.ProjectID)
+		if principal.ProjectID.Valid {
+			t.Errorf("project_id = %v for a token with no binding row, want NULL", principal.ProjectID)
 		}
 	})
 
 	t.Run("a bound token resolves its project on the same round trip", func(t *testing.T) {
-		const boundProject = int32(77)
+		boundProject := objectids.ProjectIDFromTestNumber(77)
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`,
 			tokenID, boundProject); err != nil {
@@ -107,8 +108,8 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		if err != nil {
 			t.Fatalf("PAT validation for a bound token: %v", err)
 		}
-		if principal.ProjectID == nil || *principal.ProjectID != boundProject {
-			t.Fatalf("project_id = %v, want %d", principal.ProjectID, boundProject)
+		if got, ok := objectids.FromPG[objectids.ProjectID](principal.ProjectID); !ok || got != boundProject {
+			t.Fatalf("project_id = %v, want %s", principal.ProjectID, boundProject)
 		}
 	})
 
@@ -130,7 +131,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	// `(bound_project.suspended IS FALSE AND bound_project.create_success IS
 	// TRUE)`, so a unit test with a stubbed row cannot cover it.
 	t.Run("the bound project lifecycle state rides on the same row", func(t *testing.T) {
-		var projectID int32
+		var projectID objectids.ProjectID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO centry.project (name, owner_id, create_success, suspended)
 VALUES ('bound-project', $1, true, false)
@@ -163,8 +164,8 @@ UPDATE centry.project SET suspended = $1, create_success = $2 WHERE id = $3`,
 				if err != nil {
 					t.Fatalf("PAT validation for a bound token: %v", err)
 				}
-				if principal.ProjectID == nil || *principal.ProjectID != projectID {
-					t.Fatalf("project_id = %v, want %d", principal.ProjectID, projectID)
+				if got, ok := objectids.FromPG[objectids.ProjectID](principal.ProjectID); !ok || got != projectID {
+					t.Fatalf("project_id = %v, want %s", principal.ProjectID, projectID)
 				}
 				if principal.BoundProjectActive != lifecycle.wantActive {
 					t.Fatalf("bound_project_active = %t, want %t: the edge reads this "+
