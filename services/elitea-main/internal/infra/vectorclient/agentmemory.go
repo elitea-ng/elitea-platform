@@ -19,6 +19,7 @@ import (
 	"io"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentmemoryvector"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/platformops"
@@ -33,7 +34,7 @@ var agentMemoryNamespaceRoot = uuid.NewSHA1(uuid.NameSpaceURL, []byte("https://e
 
 // AgentMemoryNamespace is the elitea-vector namespace_id of one agent's
 // memory: the canonical text of UUIDv5(root, "<projectID>/<applicationID>").
-func AgentMemoryNamespace(projectID, applicationID int64) string {
+func AgentMemoryNamespace(projectID objectids.ProjectID, applicationID objectids.ApplicationID) string {
 	return uuid.NewSHA1(agentMemoryNamespaceRoot, fmt.Appendf(nil, "%d/%d", projectID, applicationID)).String()
 }
 
@@ -47,7 +48,7 @@ func bearer(ctx context.Context, token string) context.Context {
 // UpsertAgentMemory writes the entries of one agent. Idempotent: an entry's
 // point id is fixed by (project, source, namespace, entry id), so a repeat
 // replaces the point.
-func (c *Client) UpsertAgentMemory(ctx context.Context, token string, projectID, applicationID int64, space agentmemoryvector.Space, points []agentmemoryvector.Point) error {
+func (c *Client) UpsertAgentMemory(ctx context.Context, token string, projectID objectids.ProjectID, applicationID objectids.ApplicationID, space agentmemoryvector.Space, points []agentmemoryvector.Point) error {
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
@@ -61,7 +62,7 @@ func (c *Client) UpsertAgentMemory(ctx context.Context, token string, projectID,
 		return fmt.Errorf("elitea-vector agent memory upsert (project %d): %w", projectID, err)
 	}
 	if err := stream.Send(&vectorv1.UpsertRequest{Message: &vectorv1.UpsertRequest_Header{Header: &vectorv1.UpsertHeader{
-		ProjectId: projectID,
+		ProjectId: projectID.Int64(),
 		Space:     &vectorv1.EmbeddingSpace{ModelSlug: space.ModelSlug, Dimension: space.Dimension},
 		Namespace: &vectorv1.Namespace{
 			Source:      vectorv1.Source_SOURCE_AGENT_MEMORY,
@@ -111,7 +112,7 @@ func upsertStreamError(stream vectorv1.VectorService_UpsertClient, sendErr error
 
 // SearchAgentMemory ranks the entries of one agent against vector, highest
 // cosine similarity first, at most limit.
-func (c *Client) SearchAgentMemory(ctx context.Context, token string, projectID, applicationID int64, space agentmemoryvector.Space, vector []float32, limit uint32) ([]agentmemoryvector.Hit, error) {
+func (c *Client) SearchAgentMemory(ctx context.Context, token string, projectID objectids.ProjectID, applicationID objectids.ApplicationID, space agentmemoryvector.Space, vector []float32, limit uint32) ([]agentmemoryvector.Hit, error) {
 	if c == nil {
 		return nil, fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
@@ -122,7 +123,7 @@ func (c *Client) SearchAgentMemory(ctx context.Context, token string, projectID,
 	defer cancel()
 	response, err := c.vectors.Search(callCtx, &vectorv1.SearchRequest{
 		Scope: &vectorv1.Scope{
-			ProjectId:    projectID,
+			ProjectId:    projectID.Int64(),
 			Source:       vectorv1.Source_SOURCE_AGENT_MEMORY,
 			NamespaceIds: []string{AgentMemoryNamespace(projectID, applicationID)},
 		},
@@ -147,7 +148,7 @@ func (c *Client) SearchAgentMemory(ctx context.Context, token string, projectID,
 // DeleteAgentMemoryEntries removes the points of some entries of one agent, in
 // every collection, as the administrator. Idempotent: an entry with no point is
 // a clean success. The errors are platformops's classes.
-func (c *Client) DeleteAgentMemoryEntries(ctx context.Context, projectID, applicationID int64, entryIDs []int64) error {
+func (c *Client) DeleteAgentMemoryEntries(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryIDs []int64) error {
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
@@ -161,7 +162,7 @@ func (c *Client) DeleteAgentMemoryEntries(ctx context.Context, projectID, applic
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)
 	defer cancel()
 	response, err := c.vectors.Delete(callCtx, &vectorv1.DeleteRequest{
-		ProjectId: projectID,
+		ProjectId: projectID.Int64(),
 		Namespace: &vectorv1.Namespace{
 			Source:      vectorv1.Source_SOURCE_AGENT_MEMORY,
 			NamespaceId: AgentMemoryNamespace(projectID, applicationID),

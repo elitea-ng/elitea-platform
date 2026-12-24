@@ -59,6 +59,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"net/http"
 	"os"
@@ -295,8 +296,8 @@ type queryExecer interface {
 // skillVersionRow is one skill_versions row plus the parent skill's presentation
 // fields — the unit every path in this package works with.
 type skillVersionRow struct {
-	VersionID    int
-	SkillID      int
+	VersionID    objectids.SkillVersionID
+	SkillID      objectids.SkillID
 	VersionName  string
 	Instructions string
 	Status       string
@@ -327,7 +328,7 @@ func (h *Handler) readSkillVersion(ctx context.Context, schema string, skillID, 
 	return row, true
 }
 
-func (h *Handler) readVersionTags(ctx context.Context, schema string, versionID int) []string {
+func (h *Handler) readVersionTags(ctx context.Context, schema string, versionID objectids.SkillVersionID) []string {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT t.name FROM %s.skill_version_tag_association svta
 		JOIN %s.tags t ON t.id = svta.tag_id
@@ -351,7 +352,7 @@ func (h *Handler) readVersionTags(ctx context.Context, schema string, versionID 
 // applyTags replaces a version's tag associations with exactly `tags`, upserting
 // each tag by name (tags.name is UNIQUE per schema) — the same delete-then-
 // reinsert shape repos/skills.go uses for the base version.
-func applyTags(ctx context.Context, tx queryExecer, schema string, versionID int, tags []string) error {
+func applyTags(ctx context.Context, tx queryExecer, schema string, versionID objectids.SkillVersionID, tags []string) error {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(
 		`DELETE FROM %s.skill_version_tag_association WHERE version_id = $1`, schema), versionID); err != nil {
 		return err

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
@@ -22,7 +23,7 @@ import (
 
 // Rewriter turns a reference-carrying body into a material-carrying one, and
 // reports the grant it minted so a failed hop can revoke it.
-type Rewriter func(ctx context.Context, body io.Reader, projectID, userID int64) ([]byte, Grant, error)
+type Rewriter func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64) ([]byte, Grant, error)
 
 // Forwarder is the facade's hop, as providerhost/proxy spells it.
 type Forwarder func(w http.ResponseWriter, r *http.Request, providerPath, projectID, userID string)
@@ -34,7 +35,7 @@ type Forwarder func(w http.ResponseWriter, r *http.Request, providerPath, projec
 // than the limit is reported as absent rather than as a prefix, because every
 // consumer of these parses JSON and half a document is not a shorter one.
 type Served struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	UserID      int64
 	ToolkitName string
 	ToolName    string
@@ -201,7 +202,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 		Revoke(r.Context(), in.Minter, logger, userID, grant.UUID)
 		status, message := Status(err, in.Status)
 		logger.Warn(in.Provider+" invoke rejected",
-			"project", projectID, "status", status, "error", err)
+			"project", projectID.Int64(), "status", status, "error", err)
 		WriteError(w, status, message)
 		return
 	}
@@ -222,7 +223,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 		outcome.CaptureLimit = in.limit()
 	}
 	in.Forward(w, r.WithContext(proxy.WithOutcome(r.Context(), outcome)),
-		in.Path(r), strconv.FormatInt(projectID, 10), strconv.FormatInt(userID, 10))
+		in.Path(r), strconv.FormatInt(projectID.Int64(), 10), strconv.FormatInt(userID, 10))
 
 	// Zero means the provider never answered, which is a transport failure —
 	// it was never reached, so the invocation certainly did not start.
@@ -272,7 +273,7 @@ func ObservedForward(forward Forwarder) Forwarder {
 		outcome := &proxy.Outcome{CaptureLimit: DefaultObserveLimit}
 		forward(w, r.WithContext(proxy.WithOutcome(r.Context(), outcome)), providerPath, projectID, userID)
 
-		project, _ := strconv.ParseInt(projectID, 10, 64)
+		project, _ := objectids.ParseProjectID(projectID)
 		user, _ := strconv.ParseInt(userID, 10, 64)
 		response := outcome.Body
 		if outcome.Truncated {
@@ -332,12 +333,12 @@ func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
 // this request path rather than at each narrowing downstream, and NarrowRowID
 // refuses again at the narrowing itself for a caller that does not come
 // through here.
-func PathProjectID(r *http.Request) (int64, bool) {
+func PathProjectID(r *http.Request) (objectids.ProjectID, bool) {
 	raw := chi.URLParam(r, "project_id")
 	if !facade.ValidProjectID(raw) {
 		return 0, false
 	}
-	value, err := strconv.ParseInt(raw, 10, 64)
+	value, err := objectids.ParseProjectID(raw)
 	return value, err == nil
 }
 

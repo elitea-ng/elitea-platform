@@ -25,6 +25,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/url"
 	"strconv"
@@ -43,8 +44,8 @@ const AdminMCPPath = "/mcp/admin"
 const ModelPath = "/llm"
 
 // ProjectMCPPath is the path of the project MCP server of a project.
-func ProjectMCPPath(projectID int64) string {
-	return "/app/" + strconv.FormatInt(projectID, 10) + "/mcp"
+func ProjectMCPPath(projectID objectids.ProjectID) string {
+	return "/app/" + strconv.FormatInt(projectID.Int64(), 10) + "/mcp"
 }
 
 // ResourceKind says which of the three protected resources a Resource is.
@@ -130,7 +131,7 @@ type Resource struct {
 	// Path is the URI below the public origin.
 	Path string
 	// ProjectID is the project of a project MCP resource, 0 for the others.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Lifetimes ResourceLifetimes
 }
 
@@ -251,7 +252,7 @@ func (r Resources) ByPath(path string) (Resource, bool) {
 		if !ok {
 			return Resource{}, false
 		}
-		resource.Kind, resource.ProjectID = ResourceProjectMCP, project
+		resource.Kind, resource.ProjectID = ResourceProjectMCP, objectids.ProjectIDFromInt64(project)
 	}
 	resource.URI = r.publicOrigin + path
 	resource.Lifetimes = r.lifetimes.of(resource.Kind)

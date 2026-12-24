@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 )
 
@@ -22,7 +24,7 @@ var ErrInvalidCurrentConfigurationTypesRequest = errors.New("invalid current con
 // Section intentionally means no section predicate; the HTTP boundary owns the
 // current distinction between an absent section and an explicitly empty one.
 type CurrentConfigurationTypesFilter struct {
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	Section   string
 	MaxRows   int
 }
@@ -36,7 +38,7 @@ type CurrentConfigurationTypesRepository interface {
 }
 
 type CurrentConfigurationTypesQuery struct {
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	Section   string
 }
 

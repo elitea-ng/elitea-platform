@@ -1,6 +1,7 @@
 package codesandbox
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtime "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"os"
 	"strings"
@@ -91,7 +92,7 @@ func platformCompiledFixture(t *testing.T) (PlatformGrantClaims, PlatformCompile
 		t.Fatal(err)
 	}
 	binding.TenantID = c.TenantID
-	binding.ProjectID = int32(c.ProjectID)
+	binding.ProjectID = objectids.ProjectIDFromInt64(int64(c.ProjectID))
 	binding.PolicyRevision = "cargo-broker-execute-v1"
 	binding.BasePreparedRequestSHA256 = c.PreparedFingerprint
 	key, err := binding.Key()

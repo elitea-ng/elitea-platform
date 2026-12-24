@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 )
 
@@ -58,7 +59,7 @@ FROM p_1.applications a JOIN p_1.application_versions v ON v.application_id = a.
 		t.Fatalf("the hire: name=%q owner=%d stamped=%v welcome=%q status=%q type=%q author=%d starters=%v llm=%s memory=%q soul=%q",
 			name, owner, stamped, welcome, status, agentType, author, starters, llm, memoryWrite, soulName)
 	}
-	agent, err := store.Agent(ctx, wfProject, app)
+	agent, err := store.Agent(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app))
 	if err != nil || agent.Tier != "low" || !agent.OnProbation() || agent.BusinessOwnerID != wfOwner {
 		t.Fatalf("registry: %+v %v", agent, err)
 	}
@@ -142,7 +143,7 @@ VALUES ('agent', 1, $1, 'x', 7, 'manual')`, "991882")
 		t.Fatalf("pass: %+v %v", summary, err)
 	}
 	for app, want := range map[int64]int{stale: 0, reviewing: 0, suspended: 0, acted: 1, quiet: 0} {
-		if got := len(actionsOf(t, store, ActionFilter{ApplicationID: app})); got != want {
+		if got := len(actionsOf(t, store, ActionFilter{ApplicationID: objectids.ApplicationID(app)})); got != want {
 			t.Errorf("agent %d: %d actions, want %d", app, got, want)
 		}
 	}

@@ -38,6 +38,7 @@ package response
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
@@ -109,7 +110,7 @@ type Response struct {
 	Cause          string
 	RuleID         string
 	CauseEventID   string
-	CauseProjectID int64
+	CauseProjectID objectids.ProjectID
 	RequestsPerMin int64
 	StartedAt      time.Time
 	ExpiresAt      time.Time

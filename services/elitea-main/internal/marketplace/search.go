@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Sort keys of the search.
@@ -99,7 +101,7 @@ type SearchParams struct {
 	// ProjectID is the project that hires. UserID is the caller, for the
 	// liked flag. PublicSchema is the quoted schema of the public project,
 	// which holds the likes.
-	ProjectID    int64
+	ProjectID    objectids.ProjectID
 	UserID       int64
 	PublicSchema string
 
@@ -234,7 +236,7 @@ func (p SearchParams) where(args *argList, exclude string) string {
 		conds = append(conds, "l.rating_avg >= "+args.add(p.MinRating))
 	}
 	if p.HiredHere {
-		conds = append(conds, "EXISTS (SELECT 1 FROM elitea_marketplace.installs hi WHERE hi.listing_id = l.id AND hi.dismissed_at IS NULL AND hi.project_id = "+args.add(p.ProjectID)+")")
+		conds = append(conds, "EXISTS (SELECT 1 FROM elitea_marketplace.installs hi WHERE hi.listing_id = l.id AND hi.dismissed_at IS NULL AND hi.project_id = "+args.add(p.ProjectID.Int64())+")")
 	}
 	if p.FeaturedOnly {
 		conds = append(conds, "l.featured")
@@ -404,7 +406,7 @@ func parseVersionRef(packed *string) *VersionRef {
 }
 
 // hiredIn lists the hires of the listings in one project.
-func hiredIn(ctx context.Context, db DB, projectID int64, listingIDs []int64) (map[int64][]Hired, error) {
+func hiredIn(ctx context.Context, db DB, projectID objectids.ProjectID, listingIDs []int64) (map[int64][]Hired, error) {
 	rows, err := db.Query(ctx, `
 SELECT i.listing_id, i.entity_id, i.mode, i.version_id, v.name
 FROM elitea_marketplace.installs i
@@ -481,7 +483,7 @@ AND %s <> '' GROUP BY 1, 2 ORDER BY 3 DESC, 2 LIMIT %d`, valueExpr, labelExpr, j
 		hiredFilter.HiredHere = false
 		where := hiredFilter.where(args, facetNone)
 		if err := db.QueryRow(ctx, `SELECT count(*) FROM elitea_marketplace.listings l`+where+
-			` AND EXISTS (SELECT 1 FROM elitea_marketplace.installs hi WHERE hi.listing_id = l.id AND hi.dismissed_at IS NULL AND hi.project_id = `+args.add(p.ProjectID)+`)`,
+			` AND EXISTS (SELECT 1 FROM elitea_marketplace.installs hi WHERE hi.listing_id = l.id AND hi.dismissed_at IS NULL AND hi.project_id = `+args.add(p.ProjectID.Int64())+`)`,
 			args.values...).Scan(&facets.HiredHere); err != nil {
 			return Facets{}, fmt.Errorf("marketplace: facet hired here: %w", err)
 		}
@@ -519,7 +521,7 @@ type VersionJSON struct {
 // GetParams says who reads a listing.
 type GetParams struct {
 	ListingID    int64
-	ProjectID    int64
+	ProjectID    objectids.ProjectID
 	UserID       int64
 	PublicSchema string
 	// Moderator is a platform administrator.

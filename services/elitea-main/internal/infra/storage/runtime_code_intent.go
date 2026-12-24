@@ -11,6 +11,7 @@ import (
 	"math"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 
 	runtime "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -81,8 +82,8 @@ type RegisteredCodeIntentConsumer interface {
 // OriginalCodeVisit contains immutable original facts; access claim identity is separate.
 type OriginalCodeVisit struct {
 	TenantID                string
-	ResourceProjectID       int64
-	ProjectionProjectID     int64
+	ResourceProjectID       objectids.ProjectID
+	ProjectionProjectID     objectids.ProjectID
 	ActorID                 int64
 	CurrentClaimAttempt     uint64
 	CurrentClaimID          string

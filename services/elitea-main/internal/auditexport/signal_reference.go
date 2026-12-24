@@ -53,6 +53,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -195,7 +197,7 @@ func signalRowID(e Event) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-func projectOf(e Event) int64 {
+func projectOf(e Event) objectids.ProjectID {
 	if e.Tenant.ProjectID == nil {
 		return 0
 	}

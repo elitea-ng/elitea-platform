@@ -3,6 +3,7 @@ package evaluation
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strings"
 )
@@ -74,13 +75,13 @@ type EnhanceDatasetChange struct {
 
 // EnhanceProposal is the response.
 type EnhanceProposal struct {
-	RunID                string                   `json:"run_id"`
-	ApplicationID        *int                     `json:"application_id"`
-	ApplicationVersionID *int                     `json:"application_version_id"`
-	Summary              string                   `json:"summary"`
-	AnalysedRows         int                      `json:"analysed_rows"`
-	MissedRows           int                      `json:"missed_rows"`
-	InstructionPatch     *EnhanceInstructionPatch `json:"instruction_patch"`
+	RunID                string                          `json:"run_id"`
+	ApplicationID        *objectids.ApplicationID        `json:"application_id"`
+	ApplicationVersionID *objectids.ApplicationVersionID `json:"application_version_id"`
+	Summary              string                          `json:"summary"`
+	AnalysedRows         int                             `json:"analysed_rows"`
+	MissedRows           int                             `json:"missed_rows"`
+	InstructionPatch     *EnhanceInstructionPatch        `json:"instruction_patch"`
 	// InstructionPatchUnavailable says why no instruction patch was requested
 	// or accepted: the instructions are longer than the model can be asked to
 	// rewrite whole. Empty when a patch was possible.

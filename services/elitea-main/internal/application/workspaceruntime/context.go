@@ -3,6 +3,7 @@ package workspaceruntime
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"slices"
@@ -31,7 +32,7 @@ var ErrNotCloudTurn = errors.New("the thread is not owned by the cloud executor 
 type TurnClaim struct {
 	ExecutionID string
 	Generation  uint64
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorID     string
 	// ConversationUUID is the claimed agent execution's conversation
 	// (empty for a claim that has none).
@@ -149,7 +150,7 @@ func (p Policy) PullRequestMode() string {
 // PolicyEvaluator computes the effective policy. It is called at every
 // cloud claim, so turning the network off applies from the next turn.
 type PolicyEvaluator interface {
-	EffectiveCloudPolicy(ctx context.Context, projectID int64, threadUUID string) (Policy, error)
+	EffectiveCloudPolicy(ctx context.Context, projectID objectids.ProjectID, threadUUID string) (Policy, error)
 }
 
 // RuntimeContextLimits is the `limits` object of the `workspace` field.

@@ -114,7 +114,7 @@ describe('docs content', () => {
     const note = readFileSync(join(ROOT, '../../docs/upgrading', notes[0]), 'utf8');
     assert.match(note, /admin_console_areas/);
     const overview = readFileSync(join(CONTENT, 'admin/overview.mdx'), 'utf8');
-    assert.match(overview, /^## Six labelled areas$/m);
+    assert.match(overview, /^## Five work views$/m);
     for (const page of pages) {
       assert.doesNotMatch(
         page.body,

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"net/netip"
 	"sort"
@@ -32,11 +33,11 @@ const (
 // with CurrentFrozenConfigurationMarker so the existing claim-time materializer
 // unsecrets vault references only for the claimed Worker.
 type FrozenSnapshot struct {
-	SchemaVersion string       `json:"schema_version"`
-	ProjectID     int64        `json:"project_id"`
-	ApplicationID string       `json:"application_id"`
-	VersionID     string       `json:"version_id"`
-	Rules         []FrozenRule `json:"rules"`
+	SchemaVersion string              `json:"schema_version"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	ApplicationID string              `json:"application_id"`
+	VersionID     string              `json:"version_id"`
+	Rules         []FrozenRule        `json:"rules"`
 }
 
 // FrozenRule is one start-time frozen DB rule and its sealed SQL configuration.
@@ -58,7 +59,7 @@ type FrozenRule struct {
 // configuration after checking the executing actor's live RBAC on that
 // configuration (implemented by repos.DBActionCredentials).
 type RuleLoader interface {
-	LoadFrozenRule(ctx context.Context, projectID, actorID int64, ruleName string) (FrozenRule, error)
+	LoadFrozenRule(ctx context.Context, projectID objectids.ProjectID, actorID int64, ruleName string) (FrozenRule, error)
 }
 
 // FreezeSnapshot resolves and freezes the distinct DB action rule names
@@ -66,7 +67,7 @@ type RuleLoader interface {
 // is empty lets non-DB pipelines skip the snapshot cleanly.
 func FreezeSnapshot(
 	ctx context.Context,
-	projectID, actorID, applicationID, versionID int64,
+	projectID objectids.ProjectID, actorID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	ruleNames []string,
 	loader RuleLoader,
 ) (*FrozenSnapshot, error) {
@@ -99,8 +100,8 @@ func FreezeSnapshot(
 	snapshot := &FrozenSnapshot{
 		SchemaVersion: SnapshotSchema,
 		ProjectID:     projectID,
-		ApplicationID: strconv.FormatInt(applicationID, 10),
-		VersionID:     strconv.FormatInt(versionID, 10),
+		ApplicationID: strconv.FormatInt(applicationID.Int64(), 10),
+		VersionID:     strconv.FormatInt(versionID.Int64(), 10),
 		Rules:         make([]FrozenRule, 0, len(unique)),
 	}
 	for _, name := range unique {
@@ -125,7 +126,7 @@ func FrozenRuleBindingDigest(snapshot FrozenSnapshot, rule FrozenRule) string {
 	parts := []string{
 		snapshot.ApplicationID,
 		snapshot.VersionID,
-		strconv.FormatInt(snapshot.ProjectID, 10),
+		strconv.FormatInt(snapshot.ProjectID.Int64(), 10),
 		rule.Name,
 		strconv.FormatInt(rule.RuleID, 10),
 		strconv.FormatInt(rule.Revision, 10),
@@ -143,11 +144,11 @@ func FrozenRuleBindingDigest(snapshot FrozenSnapshot, rule FrozenRule) string {
 
 // Verify checks the snapshot's version binding, reconstructs and validates
 // every rule's policy fields against PolicyDigest, and verifies BindingDigest.
-func (s FrozenSnapshot) Verify(projectID, applicationID, versionID int64) error {
+func (s FrozenSnapshot) Verify(projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) error {
 	if s.SchemaVersion != SnapshotSchema ||
 		s.ProjectID != projectID ||
-		s.ApplicationID != strconv.FormatInt(applicationID, 10) ||
-		s.VersionID != strconv.FormatInt(versionID, 10) ||
+		s.ApplicationID != strconv.FormatInt(applicationID.Int64(), 10) ||
+		s.VersionID != strconv.FormatInt(versionID.Int64(), 10) ||
 		len(s.Rules) == 0 || len(s.Rules) > MaxRulesPerProject {
 		return ErrPolicyDenied
 	}
@@ -166,7 +167,7 @@ func (s FrozenSnapshot) Verify(projectID, applicationID, versionID int64) error 
 // validFrozenRulePolicy reconstructs the authoritative Rule from every
 // policy-bearing field of a FrozenRule, re-validates it, and proves
 // rule.PolicyDigest matches the canonical PolicyDigest of those exact fields.
-func validFrozenRulePolicy(projectID int64, rule FrozenRule) bool {
+func validFrozenRulePolicy(projectID objectids.ProjectID, rule FrozenRule) bool {
 	if rule.RuleID <= 0 || projectID <= 0 || rule.Revision <= 0 || rule.ConfigurationID <= 0 ||
 		rule.SQLConfiguration == nil || !validHexDigest(rule.PolicyDigest) {
 		return false

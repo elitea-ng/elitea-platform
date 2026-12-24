@@ -28,7 +28,7 @@ func TestBreakerTripSignalCarriesTheAgentAndNoFreeText(t *testing.T) {
 		ID: "0190a6c8-0000-7000-8000-000000000001", Type: securityaudit.TypeAgentBreaker,
 		TenantProjectID: trip.Key.ProjectID, Action: securitysignal.BreakerTrippedAction,
 		Reasons: trip.AuditReasons(99), PrincipalRef: "system:agent_breaker",
-		ResourceType: "agent", ResourceID: strconv.FormatInt(trip.Key.ApplicationID, 10),
+		ResourceType: "agent", ResourceID: strconv.FormatInt(trip.Key.ApplicationID.Int64(), 10),
 		ExecutionID: trip.ExecutionID, ToolName: trip.ToolName,
 	}
 	signals := securitysignal.DeriveBreakerSignals(event)

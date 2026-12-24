@@ -14,6 +14,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -274,7 +275,7 @@ func TestArtifactObservabilityProjectByteUsageGaugeUpdatesOnlyOnExplicitCallNotO
 	reader := setupTestMeterProvider(t)
 	const projectID int64 = 918_273_645 // unique to this test: a gauge holds one latest value per attribute set, so a shared project_id across tests would make assertions order-dependent.
 
-	RecordProjectByteUsage(context.Background(), projectID, 12_345)
+	RecordProjectByteUsage(context.Background(), objectids.ProjectID(projectID), 12_345)
 	if got := gaugeValueForProject(t, reader, projectID); got != 12_345 {
 		t.Fatalf("project_bytes_used after first record = %d, want 12345", got)
 	}
@@ -295,7 +296,7 @@ func TestArtifactObservabilityProjectByteUsageGaugeUpdatesOnlyOnExplicitCallNotO
 	}
 
 	// A second explicit call (standing in for the next sweeper tick) does move it.
-	RecordProjectByteUsage(context.Background(), projectID, 99_999)
+	RecordProjectByteUsage(context.Background(), objectids.ProjectID(projectID), 99_999)
 	if got := gaugeValueForProject(t, reader, projectID); got != 99_999 {
 		t.Fatalf("project_bytes_used after second record = %d, want 99999", got)
 	}

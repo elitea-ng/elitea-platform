@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -87,7 +88,7 @@ func (h *Handler) requestContext(w http.ResponseWriter, r *http.Request) (int64,
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
 		return 0, 0, false
 	}
-	return settings.ProjectID, userID, true
+	return settings.ProjectID.Int64(), userID, true
 }
 
 // ListResponse is the widget's `TConversationsResponse`, plus the pagination
@@ -111,7 +112,7 @@ func (h *Handler) ListConversations(w http.ResponseWriter, r *http.Request) {
 	offset := boundedQueryInt(r, "offset", 0, 0, 1<<30)
 	query := r.URL.Query().Get("q")
 
-	items, total, err := h.store.listConversations(r.Context(), projectID, userID, limit, offset, query)
+	items, total, err := h.store.listConversations(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, limit, offset, query)
 	if err != nil {
 		h.logger.Error("support assistant: list conversations", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to list conversations")
@@ -155,7 +156,7 @@ func (h *Handler) CreateConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conversation, err := h.store.createConversation(r.Context(), projectID, userID, name)
+	conversation, err := h.store.createConversation(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, name)
 	if err != nil {
 		h.logger.Error("support assistant: create conversation", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to create conversation")
@@ -178,7 +179,7 @@ func (h *Handler) CreateConversation(w http.ResponseWriter, r *http.Request) {
 		if err := h.ensureUserParticipant(r.Context(),
 			strconv.FormatInt(projectID, 10),
 			strconv.FormatInt(conversation.ID, 10),
-			projectID, userID,
+			objectids.ProjectIDFromInt64(projectID), userID,
 		); err != nil {
 			h.logger.Warn("support assistant: attach author participant",
 				"conversation_id", conversation.ID, "err", err)
@@ -206,7 +207,7 @@ func (h *Handler) GetConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conversationUUID := chi.URLParam(r, "conversationUUID")
-	conversationID, err := h.store.conversationOwnedByCaller(r.Context(), projectID, userID, conversationUUID)
+	conversationID, err := h.store.conversationOwnedByCaller(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, conversationUUID)
 	if err != nil {
 		h.writeConversationError(w, err, "resolve conversation")
 		return
@@ -216,7 +217,7 @@ func (h *Handler) GetConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conversation, err := h.store.conversationByID(r.Context(), projectID, conversationID)
+	conversation, err := h.store.conversationByID(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ConversationIDFromInt64(conversationID))
 	if err != nil {
 		h.writeConversationError(w, err, "read conversation")
 		return

@@ -2,6 +2,7 @@ package eliteacore
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"testing"
 
@@ -15,9 +16,7 @@ type fakeCredentialChecker struct {
 	calls    []string
 }
 
-func (f *fakeCredentialChecker) CheckToolkitCredentialReference(
-	_ context.Context, _ int32, _ *int32, credentialType string, reference map[string]any,
-) configurations.ToolkitCredentialVerdict {
+func (f *fakeCredentialChecker) CheckToolkitCredentialReference(_ context.Context, _ objectids.ProjectID, _ *int32, credentialType string, reference map[string]any) configurations.ToolkitCredentialVerdict {
 	title, _ := reference["elitea_title"].(string)
 	f.mu.Lock()
 	f.calls = append(f.calls, credentialType+":"+title)

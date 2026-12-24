@@ -31,6 +31,7 @@ package platformconfig
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -54,16 +55,16 @@ type SupportAssistant struct {
 	// ProjectID is the hidden project support conversations live in. Zero means
 	// it has not been bootstrapped yet; the bootstrapper writes it back to this
 	// key, so a deployment bootstraps once and every replica reads the same id.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// AgentProjectID is where the support AGENT lives, which need not be the
 	// project the conversations live in — the reference allows an operator to
 	// point at an agent maintained in a real project and keep the transcripts in
 	// the hidden one. Zero means "the same project as ProjectID", which is the
 	// fallback `sio/support.py` applies.
-	AgentProjectID int64
+	AgentProjectID objectids.ProjectID
 	// AgentID is the application the assistant talks to. Zero means unchosen,
 	// and unchosen means the assistant refuses rather than guesses.
-	AgentID int64
+	AgentID objectids.ApplicationID
 	// Name, WelcomeMessage and Placeholder are presentation, echoed to the
 	// widget by `GET /support_assistant/config`.
 	Name           string
@@ -75,9 +76,9 @@ type SupportAssistant struct {
 // reference's fallback (`agent_project_id or support_project_id`).
 func (s SupportAssistant) AgentProject() int64 {
 	if s.AgentProjectID > 0 {
-		return s.AgentProjectID
+		return s.AgentProjectID.Int64()
 	}
-	return s.ProjectID
+	return s.ProjectID.Int64()
 }
 
 // Ready reports whether the assistant can actually serve a conversation.
@@ -114,8 +115,11 @@ func (v Values) SupportAssistant() SupportAssistant {
 		WelcomeMessage: v.String(KeySupportWelcomeMessage, DefaultSupportWelcome),
 		Placeholder:    v.String(KeySupportPlaceholder, DefaultSupportPlaceholder),
 	}
-	resolved.ProjectID, _ = v.Int(KeySupportProjectID)
-	resolved.AgentProjectID, _ = v.Int(KeySupportAgentProjectID)
-	resolved.AgentID, _ = v.Int(KeySupportAgentID)
+	project, _ := v.Int(KeySupportProjectID)
+	agentProject, _ := v.Int(KeySupportAgentProjectID)
+	agent, _ := v.Int(KeySupportAgentID)
+	resolved.ProjectID = objectids.ProjectIDFromInt64(project)
+	resolved.AgentProjectID = objectids.ProjectIDFromInt64(agentProject)
+	resolved.AgentID = objectids.ApplicationIDFromInt64(agent)
 	return resolved
 }

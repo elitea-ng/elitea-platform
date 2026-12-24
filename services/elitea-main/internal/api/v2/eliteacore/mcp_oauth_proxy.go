@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"
 	"net/http"
@@ -433,7 +435,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 		return mcpOAuthCredentials{}, &mcpOAuthResolutionError{http.StatusServiceUnavailable, "oauth_credentials_unavailable"}
 	}
 	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(
-		ctx, projectID, actorID, toolkitID,
+		ctx, projectID, actorID, objectids.ToolkitIDFromInt64(int64(toolkitID)),
 	)
 	if err != nil {
 		return mcpOAuthCredentials{}, err
@@ -485,7 +487,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	// A secret the toolkit's own settings supplied may follow those settings:
 	// its saved token settings, or discovery from its saved url.
 	if prebuilt.filled.ClientSecret {
-		if failure := h.releaseCatalogueSecret(ctx, prebuilt.entry, projectID, toolkitID, tokenEndpoint); failure != nil {
+		if failure := h.releaseCatalogueSecret(ctx, prebuilt.entry, objectids.ProjectIDFromInt64(int64(projectID)), objectids.ToolkitIDFromInt64(int64(toolkitID)), tokenEndpoint); failure != nil {
 			return mcpOAuthCredentials{}, failure
 		}
 		return credentials, nil
@@ -499,8 +501,8 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	// written by that same owner: the endpoint fields of the configuration it
 	// came from. Never to the toolkit's own token settings, and never to
 	// discovery from the toolkit's url, both of which the editor writes.
-	if !oauthSecretIsProjectOwned(projectID, storedSecret, resolved.Settings, resolved.ProjectOwnedSettings) {
-		if owner := oauthForeignConfigurationLayer(projectID, resolved.Settings); owner != nil &&
+	if !oauthSecretIsProjectOwned(objectids.ProjectIDFromInt64(int64(projectID)), storedSecret, resolved.Settings, resolved.ProjectOwnedSettings) {
+		if owner := oauthForeignConfigurationLayer(objectids.ProjectIDFromInt64(int64(projectID)), resolved.Settings); owner != nil &&
 			oauthTokenEndpointIsBound(tokenEndpoint, []map[string]any{owner}) {
 			return credentials, nil
 		}
@@ -512,7 +514,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	saved, _ := settings["url"].(string)
 	if effectiveType == "mcp" || mcpregistry.IsPrebuiltToolkitType(effectiveType) {
 		failure := h.bindingFailure(h.mcpDiscoveryBindsTokenEndpoint(ctx, mcpBindingRequest{
-			projectID: projectID, toolkitID: toolkitID, startURL: saved,
+			projectID: objectids.ProjectIDFromInt64(int64(projectID)), toolkitID: objectids.ToolkitIDFromInt64(int64(toolkitID)), startURL: saved,
 			tokenEndpoint: tokenEndpoint, advertised: body.ResourceMetadataURL,
 			confidential: true,
 		}))
@@ -524,7 +526,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	return mcpOAuthCredentials{}, &mcpOAuthResolutionError{http.StatusBadRequest, "untrusted_token_endpoint"}
 }
 
-func delegatedAuthIdentity(ctx context.Context, projectIDText string) (int32, int32, error) {
+func delegatedAuthIdentity(ctx context.Context, projectIDText string) (objectids.ProjectID, int32, error) {
 	projectID64, err := strconv.ParseInt(projectIDText, 10, 32)
 	if err != nil || projectID64 <= 0 {
 		return 0, 0, &mcpOAuthResolutionError{http.StatusBadRequest, "invalid_project_id"}
@@ -537,7 +539,7 @@ func delegatedAuthIdentity(ctx context.Context, projectIDText string) (int32, in
 	if !ok || actorID <= 0 || actorID > math.MaxInt32 {
 		return 0, 0, &mcpOAuthResolutionError{http.StatusUnauthorized, "authentication_required"}
 	}
-	return int32(projectID64), int32(actorID), nil
+	return objectids.ProjectIDFromInt64(projectID64), int32(actorID), nil
 }
 
 func decodeOptionalPositiveInt32(raw json.RawMessage) (int32, bool, error) {
@@ -658,7 +660,7 @@ func oauthSecretSource(settings map[string]any) (secret string, layerKey string,
 //     project vault does not hold was redeemed from the admin vault — at any
 //     nesting, and whether the reference is the whole value or embedded in it.
 func oauthSecretIsProjectOwned(
-	projectID int32,
+	projectID objectids.ProjectID,
 	released string,
 	settings map[string]any,
 	projectOwned map[string]any,
@@ -683,7 +685,7 @@ func oauthSecretIsProjectOwned(
 // secret came from when another project owns that configuration. Its own
 // endpoint fields were written by the same owner as its secret, so they are
 // the only endpoints such a secret may follow. nil for every other source.
-func oauthForeignConfigurationLayer(projectID int32, settings map[string]any) map[string]any {
+func oauthForeignConfigurationLayer(projectID objectids.ProjectID, settings map[string]any) map[string]any {
 	_, layerKey, layer := oauthSecretSource(settings)
 	if layerKey == "" {
 		return nil
@@ -944,7 +946,7 @@ func (h *Handler) bindingFailure(outcome bindingOutcome) *mcpOAuthResolutionErro
 
 // releaseCatalogueSecret applies the release rule to an operator-owned secret.
 func (h *Handler) releaseCatalogueSecret(
-	ctx context.Context, entry mcpregistry.PrebuiltServer, projectID, toolkitID int32, tokenEndpoint *url.URL,
+	ctx context.Context, entry mcpregistry.PrebuiltServer, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, tokenEndpoint *url.URL,
 ) *mcpOAuthResolutionError {
 	if pin := strings.TrimSpace(entry.TokenURL); pin != "" {
 		trusted, err := validateMCPProxyURL(pin)
@@ -967,8 +969,8 @@ func (h *Handler) releaseCatalogueSecret(
 // catalogue secret startURL is the catalogue entry's own URL and advertised is
 // always empty; only an own secret may carry a hint, and only a same-origin one.
 type mcpBindingRequest struct {
-	projectID     int32
-	toolkitID     int32
+	projectID     objectids.ProjectID
+	toolkitID     objectids.ToolkitID
 	startURL      string
 	catalogue     bool
 	catalogueKey  string
@@ -983,9 +985,10 @@ type mcpBindingRequest struct {
 // mcpBindingKey identifies one binding. An own-secret binding is keyed by
 // (project, toolkit, URL); a catalogue binding by (entry, URL).
 type mcpBindingKey struct {
-	projectID, toolkitID int32
-	catalogueKey         string
-	startURL             string
+	projectID    objectids.ProjectID
+	toolkitID    objectids.ToolkitID
+	catalogueKey string
+	startURL     string
 }
 
 // owner is the identity whose single entry a new binding replaces.

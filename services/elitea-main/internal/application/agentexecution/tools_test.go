@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"slices"
 	"strings"
@@ -792,7 +794,7 @@ func (stub *currentAgentGuardrailStub) ResolveCurrentAgentGuardrails(
 func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) {
 	t.Run("falls back from retired model and stale catalog default, clamping max_tokens", func(t *testing.T) {
 		staleDefault := "also-retired-default"
-		staleProject := int32(1)
+		staleProject := objectids.ProjectID(1)
 		lowTier := true
 		compatible := true
 		maxOutput := 4096
@@ -835,7 +837,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 
 	t.Run("stale catalog default with empty catalog emits typed RefusalModelUnavailable", func(t *testing.T) {
 		staleDefault := "missing-default"
-		staleProject := int32(1)
+		staleProject := objectids.ProjectID(1)
 		models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
 			DefaultModelName:      &staleDefault,
 			DefaultModelProjectID: &staleProject,
@@ -882,7 +884,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 		compatible := true
 		maxOutput := 4096
 		sharedDefault := "foreign-secret"
-		sharedDefaultProj := int32(99)
+		sharedDefaultProj := objectids.ProjectID(99)
 		models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
 			DefaultModelName:      &sharedDefault,
 			DefaultModelProjectID: &sharedDefaultProj,

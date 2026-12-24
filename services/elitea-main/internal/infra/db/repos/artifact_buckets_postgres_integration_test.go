@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -23,7 +24,7 @@ func newArtifactBucketsTestRepo(t *testing.T) *ArtifactBucketsRepository {
 func mustCreateArtifactBucket(t *testing.T, repo *ArtifactBucketsRepository, projectID int64, name string) BucketRow {
 	t.Helper()
 	bucket, err := repo.CreateBucket(context.Background(), NewBucketInput{
-		ProjectID:   projectID,
+		ProjectID:   objectids.ProjectID(projectID),
 		Name:        name,
 		DisplayName: name,
 		BucketType:  "local",
@@ -43,14 +44,14 @@ func TestArtifactBucketsRepositoryCreatesAndLists(t *testing.T) {
 	if created.ID == 0 {
 		t.Fatal("CreateBucket returned zero ID")
 	}
-	if created.ProjectID != projectID || created.Name != "reports" {
+	if created.ProjectID.Int64() != projectID || created.Name != "reports" {
 		t.Fatalf("CreateBucket row = %+v, want ProjectID=%d Name=reports", created, projectID)
 	}
 	if created.BucketType != "local" || created.IsPinned {
 		t.Fatalf("CreateBucket defaults wrong: %+v", created)
 	}
 
-	list, err := repo.ListBuckets(ctx, projectID)
+	list, err := repo.ListBuckets(ctx, objectids.ProjectID(projectID))
 	if err != nil {
 		t.Fatalf("ListBuckets: %v", err)
 	}
@@ -58,7 +59,7 @@ func TestArtifactBucketsRepositoryCreatesAndLists(t *testing.T) {
 		t.Fatalf("ListBuckets = %+v, want one bucket named reports", list)
 	}
 
-	got, err := repo.GetBucket(ctx, projectID, "reports")
+	got, err := repo.GetBucket(ctx, objectids.ProjectID(projectID), "reports")
 	if err != nil {
 		t.Fatalf("GetBucket: %v", err)
 	}
@@ -73,7 +74,7 @@ func TestArtifactBucketsRepositoryRejectsDuplicateName(t *testing.T) {
 	mustCreateArtifactBucket(t, repo, projectID, "logs")
 
 	_, err := repo.CreateBucket(context.Background(), NewBucketInput{
-		ProjectID:   projectID,
+		ProjectID:   objectids.ProjectID(projectID),
 		Name:        "logs",
 		DisplayName: "logs",
 		BucketType:  "local",
@@ -165,10 +166,10 @@ func TestArtifactBucketsRepositorySoftDeleteExcludesFromListAndGet(t *testing.T)
 		t.Fatalf("SoftDeleteBucket: %v", err)
 	}
 
-	if _, err := repo.GetBucket(ctx, projectID, "ephemeral"); !errors.Is(err, storage.ErrNotFound) {
+	if _, err := repo.GetBucket(ctx, objectids.ProjectID(projectID), "ephemeral"); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("GetBucket after soft delete err = %v, want ErrNotFound", err)
 	}
-	list, err := repo.ListBuckets(ctx, projectID)
+	list, err := repo.ListBuckets(ctx, objectids.ProjectID(projectID))
 	if err != nil {
 		t.Fatalf("ListBuckets: %v", err)
 	}

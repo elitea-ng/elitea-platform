@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -28,8 +29,8 @@ const (
 // names) satisfies this via promotion, the same pattern
 // internal/api/router.go's artifactRepoAdapter uses.
 type Repository interface {
-	GetBucket(ctx context.Context, projectID int64, name string) (repos.BucketRow, error)
-	ListBucketsForTeardown(ctx context.Context, projectID int64) ([]repos.BucketRow, error)
+	GetBucket(ctx context.Context, projectID objectids.ProjectID, name string) (repos.BucketRow, error)
+	ListBucketsForTeardown(ctx context.Context, projectID objectids.ProjectID) ([]repos.BucketRow, error)
 	CreateBucket(ctx context.Context, input repos.NewBucketInput) (repos.BucketRow, error)
 	SoftDeleteBucket(ctx context.Context, id int64) error
 	DeleteObjects(ctx context.Context, bucketID int64, keys []string) error
@@ -74,7 +75,7 @@ func (b *Bootstrapper) BootstrapProjectBuckets(ctx context.Context, projectID st
 	}
 	for _, name := range []string{bucketReports, bucketTasks} {
 		_, err := b.repo.CreateBucket(ctx, repos.NewBucketInput{
-			ProjectID:   id,
+			ProjectID:   objectids.ProjectIDFromInt64(id),
 			Name:        name,
 			DisplayName: name,
 			BucketType:  systemBucketType,
@@ -103,7 +104,7 @@ func (b *Bootstrapper) TeardownProjectBuckets(ctx context.Context, projectID str
 	if err != nil {
 		return err
 	}
-	buckets, err := b.repo.ListBucketsForTeardown(ctx, id)
+	buckets, err := b.repo.ListBucketsForTeardown(ctx, objectids.ProjectIDFromInt64(id))
 	if err != nil {
 		return fmt.Errorf("list project buckets: %w", err)
 	}

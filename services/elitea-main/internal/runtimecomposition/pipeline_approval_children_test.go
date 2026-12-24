@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -15,7 +16,7 @@ type childVersionSourceStub struct {
 	err    error
 }
 
-func (s childVersionSourceStub) ReadCurrentApplicationVersion(context.Context, int64, int64, int64) (storage.CurrentApplicationVersionRecord, error) {
+func (s childVersionSourceStub) ReadCurrentApplicationVersion(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (storage.CurrentApplicationVersionRecord, error) {
 	return s.record, s.err
 }
 

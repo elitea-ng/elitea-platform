@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 )
@@ -13,7 +14,7 @@ import (
 type currentConfigurationsConfig struct {
 	Enabled         bool
 	MutationEnabled bool
-	PublicProjectID int32
+	PublicProjectID objectids.ProjectID
 	// VaultRing is the process's vault key ring (internal/vaultring), the one
 	// the secrets handler wraps every project vault key with. The
 	// Configurations runtime reads vaults that handler wrote, so it takes the
@@ -127,7 +128,7 @@ func currentConfigurationsConfigFromEnv(
 	return currentConfigurationsConfig{
 		Enabled:             true,
 		MutationEnabled:     mutationEnabled,
-		PublicProjectID:     int32(parsed),
+		PublicProjectID:     objectids.ProjectIDFromInt64(int64(parsed)),
 		VaultRing:           ring,
 		AllowProjectOwnLLMs: allowProjectOwnLLMs,
 	}, nil

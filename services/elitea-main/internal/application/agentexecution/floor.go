@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 
@@ -102,7 +103,7 @@ type ConversationFloor struct {
 
 // FloorStore reads a conversation's floor (repos.AgentFloorRepository).
 type FloorStore interface {
-	ConversationFloor(ctx context.Context, projectID int64, conversationUUID string) (ConversationFloor, error)
+	ConversationFloor(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) (ConversationFloor, error)
 }
 
 // WithFloor turns the turn-taking engine on. Nil leaves it off.

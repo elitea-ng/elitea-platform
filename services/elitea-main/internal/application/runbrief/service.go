@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sync"
 	"time"
@@ -47,7 +48,7 @@ const (
 type CompletionRequest struct {
 	// ProjectID and UserID are the chain's project and owner: the gateway
 	// meters and authorizes the call against them.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	UserID    int64
 	// Model is the project's low-tier model; empty takes the project's
 	// default model.
@@ -67,7 +68,7 @@ type Completer interface {
 // ModelResolver names the project's low-tier default model, or "" when the
 // project has none.
 type ModelResolver interface {
-	LowTierModel(ctx context.Context, projectID int64) (string, error)
+	LowTierModel(ctx context.Context, projectID objectids.ProjectID) (string, error)
 }
 
 // Settings reports approvals.run_brief.
@@ -78,7 +79,7 @@ type Settings interface {
 // ChainBrief is a chain's brief state.
 type ChainBrief struct {
 	RootExecutionID string
-	ProjectID       int64
+	ProjectID       objectids.ProjectID
 	OwnerUserID     int64
 	Origin          string
 	State           string

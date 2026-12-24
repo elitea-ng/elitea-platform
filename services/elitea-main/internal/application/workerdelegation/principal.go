@@ -35,6 +35,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strconv"
 
@@ -92,7 +93,7 @@ type Principal struct {
 type ClosureSeeds struct {
 	// ToolkitIDs are the toolkits the root holds directly (its frozen tools,
 	// and an ad hoc conversation's tools).
-	ToolkitIDs []int64
+	ToolkitIDs []objectids.ToolkitID
 	// Versions are the saved agents and pipelines the root is or attaches.
 	Versions []applicationcomposition.Identity
 	// OrchestratorSearchOnly is true when Stage 1 overflowed into search-only
@@ -103,7 +104,7 @@ type ClosureSeeds struct {
 // OrchestratorToolkitLister is an optional extension of PrincipalReader used
 // when an Orchestrator turn enters Stage 1 search-only overflow (>64 items).
 type OrchestratorToolkitLister interface {
-	ListProjectToolkitIDs(ctx context.Context, projectID int64, limit int) ([]int64, error)
+	ListProjectToolkitIDs(ctx context.Context, projectID objectids.ProjectID, limit int) ([]objectids.ToolkitID, error)
 }
 
 // PrincipalReader reads what the run principal may use. The production
@@ -115,14 +116,14 @@ type PrincipalReader interface {
 	// own, and those of each saved agent or pipeline reachable through
 	// attachments. More than MaxClosureVersions versions is
 	// ErrPrincipalBoundTooLarge.
-	ReachableToolkits(ctx context.Context, projectID int64, seeds ClosureSeeds) ([]int64, error)
+	ReachableToolkits(ctx context.Context, projectID objectids.ProjectID, seeds ClosureSeeds) ([]objectids.ToolkitID, error)
 	// HiddenToolkits answers which of toolkitIDs the project's access rules
 	// hide from userID. userID 0 hides none.
-	HiddenToolkits(ctx context.Context, projectID, userID int64, toolkitIDs []int64) ([]int64, error)
+	HiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID int64, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error)
 	// UsableCredentialReferences answers the credential references an
 	// active, unexpired use grant of the project lets a toolkit of
 	// toolkitIDs use.
-	UsableCredentialReferences(ctx context.Context, projectID int64, toolkitIDs []int64) ([]string, error)
+	UsableCredentialReferences(ctx context.Context, projectID objectids.ProjectID, toolkitIDs []objectids.ToolkitID) ([]string, error)
 }
 
 // WithPrincipalBound makes the resolver compute the principal's bound while
@@ -151,25 +152,25 @@ func (r *Resolver) principalBound(ctx context.Context, command *runtimev1.Worker
 	}
 	if seeds.OrchestratorSearchOnly {
 		if lister, ok := r.principal.(OrchestratorToolkitLister); ok {
-			projectToolkits, listErr := lister.ListProjectToolkitIDs(ctx, projectID, MaxPrincipalToolkits)
+			projectToolkits, listErr := lister.ListProjectToolkitIDs(ctx, objectids.ProjectIDFromInt64(projectID), MaxPrincipalToolkits)
 			if listErr != nil {
 				return nil, fmt.Errorf("worker delegation: list orchestrator project toolkits: %w", listErr)
 			}
 			seeds.ToolkitIDs = append(seeds.ToolkitIDs, projectToolkits...)
 		}
 	}
-	reachable, err := r.principal.ReachableToolkits(ctx, projectID, seeds)
+	reachable, err := r.principal.ReachableToolkits(ctx, objectids.ProjectIDFromInt64(projectID), seeds)
 	if err != nil {
 		return nil, fmt.Errorf("worker delegation: read the run's toolkits: %w", err)
 	}
-	hidden, err := r.principal.HiddenToolkits(ctx, projectID, principal.UserID, reachable)
+	hidden, err := r.principal.HiddenToolkits(ctx, objectids.ProjectIDFromInt64(projectID), principal.UserID, reachable)
 	if err != nil {
 		return nil, fmt.Errorf("worker delegation: read the principal's toolkit access: %w", err)
 	}
 	allowed := difference(reachable, hidden)
 	var credentials []string
 	if principal.Governed {
-		credentials, err = r.principal.UsableCredentialReferences(ctx, projectID, allowed)
+		credentials, err = r.principal.UsableCredentialReferences(ctx, objectids.ProjectIDFromInt64(projectID), allowed)
 		if err != nil {
 			return nil, fmt.Errorf("worker delegation: read the principal's credential references: %w", err)
 		}
@@ -184,7 +185,7 @@ func (r *Resolver) principalBound(ctx context.Context, command *runtimev1.Worker
 // and, when credentialsBounded, the credential references it may use. The
 // lists are sorted and de-duplicated, so the signed bytes are deterministic.
 // A list over the limits is ErrPrincipalBoundTooLarge.
-func PrincipalBound(toolkitIDs []int64, credentialsBounded bool, credentialReferences []string) (*runtimev1.WorkerPrincipalBoundV1, error) {
+func PrincipalBound(toolkitIDs []objectids.ToolkitID, credentialsBounded bool, credentialReferences []string) (*runtimev1.WorkerPrincipalBoundV1, error) {
 	ids := slices.Clone(toolkitIDs)
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
@@ -216,12 +217,12 @@ func PrincipalBound(toolkitIDs []int64, credentialsBounded bool, credentialRefer
 }
 
 // difference is the ids of a not in b.
-func difference(a, b []int64) []int64 {
-	drop := make(map[int64]bool, len(b))
+func difference[T comparable](a, b []T) []T {
+	drop := make(map[T]bool, len(b))
 	for _, id := range b {
 		drop[id] = true
 	}
-	out := make([]int64, 0, len(a))
+	out := make([]T, 0, len(a))
 	for _, id := range a {
 		if !drop[id] {
 			out = append(out, id)
@@ -257,7 +258,7 @@ func SeedsFromInput(content []byte) (ClosureSeeds, error) {
 		if err := json.Unmarshal(input.GetApplication(), &application); err == nil {
 			applicationID, versionID := jsonInt(application.ID), jsonInt(application.VersionID)
 			if applicationID > 0 && versionID > 0 {
-				seeds.Versions = append(seeds.Versions, applicationcomposition.Identity{ApplicationID: applicationID, VersionID: versionID})
+				seeds.Versions = append(seeds.Versions, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(applicationID), VersionID: objectids.ApplicationVersionIDFromInt64(versionID)})
 			}
 			if err := seeds.addTools(application.VersionDetails.Tools); err != nil {
 				return ClosureSeeds{}, err
@@ -303,12 +304,12 @@ func (s *ClosureSeeds) addTools(raw json.RawMessage) error {
 				versionID = jsonInt(tool.Settings.VersionID)
 			}
 			if applicationID > 0 && versionID > 0 {
-				s.Versions = append(s.Versions, applicationcomposition.Identity{ApplicationID: applicationID, VersionID: versionID})
+				s.Versions = append(s.Versions, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(applicationID), VersionID: objectids.ApplicationVersionIDFromInt64(versionID)})
 			}
 			continue
 		}
 		if id := jsonInt(tool.ID); id > 0 {
-			s.ToolkitIDs = append(s.ToolkitIDs, id)
+			s.ToolkitIDs = append(s.ToolkitIDs, objectids.ToolkitIDFromInt64(id))
 		}
 	}
 	return nil
@@ -319,9 +320,9 @@ func (s *ClosureSeeds) addOrchestratorCapabilities(raw json.RawMessage) error {
 		return nil
 	}
 	var entries []struct {
-		ID        int64  `json:"id"`
-		VersionID int64  `json:"version_id"`
-		Kind      string `json:"kind"`
+		ID        int64                          `json:"id"`
+		VersionID objectids.ApplicationVersionID `json:"version_id"`
+		Kind      string                         `json:"kind"`
 	}
 	if err := json.Unmarshal(raw, &entries); err != nil {
 		return ErrPrincipalInputUnreadable
@@ -330,12 +331,12 @@ func (s *ClosureSeeds) addOrchestratorCapabilities(raw json.RawMessage) error {
 		switch entry.Kind {
 		case "toolkit":
 			if entry.ID > 0 {
-				s.ToolkitIDs = append(s.ToolkitIDs, entry.ID)
+				s.ToolkitIDs = append(s.ToolkitIDs, objectids.ToolkitIDFromInt64(entry.ID))
 			}
 		case "agent", "pipeline":
 			if entry.ID > 0 && entry.VersionID > 0 {
 				s.Versions = append(s.Versions, applicationcomposition.Identity{
-					ApplicationID: entry.ID,
+					ApplicationID: objectids.ApplicationIDFromInt64(entry.ID),
 					VersionID:     entry.VersionID,
 				})
 			}

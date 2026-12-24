@@ -2,6 +2,7 @@ package delegationnotice
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sync"
 	"time"
@@ -19,19 +20,19 @@ const (
 
 // PermissionChecker answers whether a person holds a project permission.
 type PermissionChecker interface {
-	HasProjectPermission(ctx context.Context, userID, projectID int64, permission string) (bool, error)
+	HasProjectPermission(ctx context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error)
 }
 
 // EditorLister names the people to ask about one agent: its registry owners,
 // else its owner.
 type EditorLister interface {
-	EditorNames(ctx context.Context, projectID, applicationID int64, limit int) ([]string, error)
+	EditorNames(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, limit int) ([]string, error)
 }
 
 // NameLister is an optional side of an EditorLister: it names a saved agent, so a notice drawn live from a stream names
 // its calling agent and not the worker's runtime label. An EditorLister that does not implement it leaves the label.
 type NameLister interface {
-	AgentName(ctx context.Context, projectID, applicationID int64) (string, error)
+	AgentName(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error)
 }
 
 // Service is the Reviewer over the project's permissions and the agent's owners.
@@ -62,8 +63,8 @@ func NewService(permissions PermissionChecker, editors EditorLister) *Service {
 
 // allowed is the project's edit permission of one viewer, remembered briefly:
 // it is the same for every calling agent of a page.
-func (s *Service) allowed(ctx context.Context, projectID, userID int64) (bool, error) {
-	key := [2]int64{projectID, userID}
+func (s *Service) allowed(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+	key := [2]int64{projectID.Int64(), userID}
 	s.mu.Lock()
 	hit, ok := s.memo[key]
 	s.mu.Unlock()
@@ -87,7 +88,7 @@ func (s *Service) allowed(ctx context.Context, projectID, userID int64) (bool, e
 // ad hoc root) has no grant to review. A viewer who may edit agents may
 // review; a viewer who may not is told who to ask. Looking the names up is
 // best effort: a failed lookup shows the notice without them.
-func (s *Service) DelegationReview(ctx context.Context, projectID, userID, callerID int64) (Review, error) {
+func (s *Service) DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID, callerID int64) (Review, error) {
 	if callerID <= 0 {
 		return Review{}, nil
 	}
@@ -98,7 +99,7 @@ func (s *Service) DelegationReview(ctx context.Context, projectID, userID, calle
 	callerName := ""
 	if lister, ok := s.editors.(NameLister); ok {
 		// Best effort: a failed lookup keeps the worker's label.
-		name, nameErr := lister.AgentName(ctx, projectID, callerID)
+		name, nameErr := lister.AgentName(ctx, projectID, objectids.ApplicationIDFromInt64(callerID))
 		if nameErr != nil {
 			slog.WarnContext(ctx, "delegation notice: keep the worker's caller name", "application_id", callerID, "error", nameErr)
 		}
@@ -107,7 +108,7 @@ func (s *Service) DelegationReview(ctx context.Context, projectID, userID, calle
 	if allowed {
 		return Review{CanReview: true, CallerName: callerName}, nil
 	}
-	names, err := s.editors.EditorNames(ctx, projectID, callerID, MaxEditors)
+	names, err := s.editors.EditorNames(ctx, projectID, objectids.ApplicationIDFromInt64(callerID), MaxEditors)
 	if err != nil {
 		return Review{CallerName: callerName}, nil
 	}
@@ -139,7 +140,7 @@ func Cached(inner Reviewer) Reviewer {
 	return &cached{inner: inner, now: time.Now, seen: map[int64]cachedReview{}}
 }
 
-func (c *cached) DelegationReview(ctx context.Context, projectID, userID, callerID int64) (Review, error) {
+func (c *cached) DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID, callerID int64) (Review, error) {
 	c.mu.Lock()
 	hit, ok := c.seen[callerID]
 	c.mu.Unlock()

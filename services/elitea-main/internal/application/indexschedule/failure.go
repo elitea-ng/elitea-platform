@@ -2,6 +2,7 @@ package indexschedule
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strings"
 	"time"
@@ -13,9 +14,9 @@ var ErrInvalidScheduleFailure = errors.New("invalid index schedule failure")
 
 type FailureEffect struct {
 	EffectID    string
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	UserID      int64
-	ToolkitID   int64
+	ToolkitID   objectids.ToolkitID
 	IndexMetaID string
 	SafeReason  string
 	OccurredAt  time.Time

@@ -202,9 +202,12 @@ function ValueCell({ children }: { readonly children: string }) {
   );
 }
 
-function changeColumns(): readonly GridTableColumn<AgentPlanChange>[] {
+/** Wide enough for the word "Step" in the header; the rows share the same template. */
+export const STEP_NUMBER_WIDTH = '4.5rem';
+
+export function changeColumns(): readonly GridTableColumn<AgentPlanChange>[] {
   return [
-    { field: 'step', label: t('pages.admin.agentPlan.column.step', 'Step'), width: '3rem', render: (change) => change.step + 1 },
+    { field: 'step', label: t('pages.admin.agentPlan.column.step', 'Step'), width: STEP_NUMBER_WIDTH, render: (change) => change.step + 1 },
     { field: 'field', label: t('pages.admin.agentPlan.column.field', 'Field'), width: 'minmax(8rem, 1fr)', render: (change) => <ValueCell>{change.field}</ValueCell> },
     { field: 'before', label: t('pages.admin.agentPlan.column.now', 'Now'), width: 'minmax(6rem, 1fr)', render: (change) => <ValueCell>{beforeText(change)}</ValueCell> },
     { field: 'after', label: t('pages.admin.agentPlan.column.after', 'After'), width: 'minmax(6rem, 1fr)', render: (change) => <ValueCell>{afterText(change)}</ValueCell> },

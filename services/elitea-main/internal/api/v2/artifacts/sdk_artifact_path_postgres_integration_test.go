@@ -23,6 +23,7 @@ package artifacts_test
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
@@ -171,7 +172,7 @@ func seedPostgresBucket(t *testing.T, pool *pgxpool.Pool, projectID int64, name 
 		t.Fatalf("buckets repository: %v", err)
 	}
 	if _, err := buckets.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: projectID, Name: name, DisplayName: name, BucketType: "local",
+		ProjectID: objectids.ProjectIDFromInt64(projectID), Name: name, DisplayName: name, BucketType: "local",
 	}); err != nil {
 		t.Fatalf("create bucket: %v", err)
 	}

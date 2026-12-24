@@ -1,6 +1,7 @@
 package indexing
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -51,7 +52,7 @@ type CurrentManualStopCleanup struct {
 	Generation      uint64
 	IndexGeneration uint64
 	IndexName       string
-	ToolkitID       int32
+	ToolkitID       objectids.ToolkitID
 }
 
 func (c CurrentManualStopCleanup) Validate() error {

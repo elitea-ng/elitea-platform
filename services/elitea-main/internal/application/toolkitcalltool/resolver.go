@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strings"
 
@@ -56,7 +58,7 @@ func WithMCPAuthorization(validator MCPAuthorizationValidator) ResolverOption {
 // IndexCatalogResolver lists the searchable indexes of one toolkit from the
 // index registry (ADR-0030 I1, ELITEA_INDEXING_RUNTIME=rust).
 type IndexCatalogResolver interface {
-	ToolkitIndexCatalog(ctx context.Context, projectID, toolkitID int32) ([]map[string]any, error)
+	ToolkitIndexCatalog(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) ([]map[string]any, error)
 }
 
 // WithIndexCatalog makes the resolver write an I1 indexing toolkit's index
@@ -148,7 +150,7 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 		return AuthoritativeInputs{}, ErrInvalidAuthoritativeToolRunInput
 	}
 	if r.connectors != nil {
-		expanded, err = connectorapproval.PinDirectSettings(ctx, r.connectors, int64(projectID), toolkit.Type, expanded)
+		expanded, err = connectorapproval.PinDirectSettings(ctx, r.connectors, projectID, toolkit.Type, expanded)
 		if err != nil {
 			return AuthoritativeInputs{}, settingsResolutionError(ctx, err)
 		}
@@ -199,14 +201,14 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 		if err != nil {
 			return AuthoritativeInputs{}, ErrInvalidAuthoritativeToolRunInput
 		}
-		reference, err := r.tokens.Validate(ctx, request.MCPAuthorizationReference, mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorUserID, ToolkitID: int64(toolkitID), Resource: resource})
+		reference, err := r.tokens.Validate(ctx, request.MCPAuthorizationReference, mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorUserID, ToolkitID: toolkitID, Resource: resource})
 		if err != nil {
 			return AuthoritativeInputs{}, settingsResolutionError(ctx, err)
 		}
 		if reference.Reference != request.MCPAuthorizationReference {
 			return AuthoritativeInputs{}, ErrInvalidAuthoritativeToolRunInput
 		}
-		frozenContext.MCPTokenReference = &MCPTokenReference{Reference: reference.Reference, Revision: reference.Revision, ToolkitID: int64(toolkitID), Resource: resource}
+		frozenContext.MCPTokenReference = &MCPTokenReference{Reference: reference.Reference, Revision: reference.Revision, ToolkitID: toolkitID, Resource: resource}
 	}
 	runtimeContext, err := json.Marshal(frozenContext)
 	if err != nil || !validRuntimeContext(runtimeContext) {
@@ -216,28 +218,20 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 		RuntimeContext: runtimeContext,
 		ToolkitType:    toolkit.Type,
 		ToolkitName:    toolkitName(toolkit.Name, toolkit.Type),
-		ToolkitID:      int64(toolkit.ID),
+		ToolkitID:      toolkit.ID,
 		ToolName:       request.ToolName,
 		Settings:       settings,
 		Arguments:      append(json.RawMessage(nil), request.Arguments...),
 	}, nil
 }
 
-func resolverDatabaseIDs(request RunRequest) (projectID, actorUserID, toolkitID int32, ok bool) {
-	for _, pair := range []struct {
-		source int64
-		target *int32
-	}{
-		{request.ProjectID, &projectID},
-		{request.ActorUserID, &actorUserID},
-		{request.ToolkitID, &toolkitID},
-	} {
-		if pair.source <= 0 || pair.source > math.MaxInt32 {
+func resolverDatabaseIDs(request RunRequest) (projectID objectids.ProjectID, actorUserID int32, toolkitID objectids.ToolkitID, ok bool) {
+	for _, source := range []int64{request.ProjectID.Int64(), request.ActorUserID, request.ToolkitID.Int64()} {
+		if source <= 0 || source > math.MaxInt32 {
 			return 0, 0, 0, false
 		}
-		*pair.target = int32(pair.source)
 	}
-	return projectID, actorUserID, toolkitID, true
+	return request.ProjectID, int32(request.ActorUserID), request.ToolkitID, true
 }
 
 // toolkitName is the shared runtime rule — see internal/toolkitnaming. The

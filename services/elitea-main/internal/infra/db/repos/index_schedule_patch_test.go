@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -266,13 +267,8 @@ type currentScheduleProjectStore struct {
 	*scriptedExecutor
 }
 
-func (store *currentScheduleProjectStore) WithinProjectTx(
-	ctx context.Context,
-	projectID int64,
-	options pgx.TxOptions,
-	fn func(sqlExecutor) error,
-) error {
-	store.projectID = projectID
+func (store *currentScheduleProjectStore) WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
+	store.projectID = projectID.Int64()
 	store.options = options
 	return fn(store.scriptedExecutor)
 }

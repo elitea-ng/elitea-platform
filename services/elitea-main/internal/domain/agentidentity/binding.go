@@ -3,6 +3,7 @@ package agentidentity
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 
@@ -94,9 +95,9 @@ const maxWorkloadIdentityBytes = 512
 // (binding_fields_test.go pins the field set).
 type AgentIdentityBinding struct {
 	ID                   string // uuid v7
-	TenantProjectID      int64
-	ApplicationID        int64
-	ApplicationVersionID int64
+	TenantProjectID      objectids.ProjectID
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	DefinitionDigest     [32]byte // frozen definition digest
 	Mode                 IdentityMode
 	// ExternalAgentIdentityID references elitea_identity.external_agent_identities
@@ -123,9 +124,9 @@ type AgentIdentityBinding struct {
 
 // Proposal is what an operator supplies to propose a binding.
 type Proposal struct {
-	TenantProjectID         int64
-	ApplicationID           int64
-	ApplicationVersionID    int64
+	TenantProjectID         objectids.ProjectID
+	ApplicationID           objectids.ApplicationID
+	ApplicationVersionID    objectids.ApplicationVersionID
 	DefinitionDigest        [32]byte
 	Mode                    IdentityMode
 	ExternalAgentIdentityID string

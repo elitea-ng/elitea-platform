@@ -3,6 +3,7 @@ package skilltrust
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,18 +24,18 @@ type repoStub struct {
 	getFor    []int64
 }
 
-func (stub *repoStub) Get(_ context.Context, _ string, skillID int64) (Status, error) {
-	stub.getFor = append(stub.getFor, skillID)
+func (stub *repoStub) Get(_ context.Context, _ string, skillID objectids.SkillID) (Status, error) {
+	stub.getFor = append(stub.getFor, skillID.Int64())
 	return stub.status, stub.err
 }
 
-func (stub *repoStub) Trust(_ context.Context, _ string, _ int64, revision string) (Status, bool, error) {
+func (stub *repoStub) Trust(_ context.Context, _ string, _ objectids.SkillID, revision string) (Status, bool, error) {
 	stub.trusted = append(stub.trusted, revision)
 	return stub.status, stub.changed, stub.err
 }
 
-func (stub *repoStub) Revoke(_ context.Context, _ string, skillID int64) (Status, int, error) {
-	stub.revokeFor = append(stub.revokeFor, skillID)
+func (stub *repoStub) Revoke(_ context.Context, _ string, skillID objectids.SkillID) (Status, int, error) {
+	stub.revokeFor = append(stub.revokeFor, skillID.Int64())
 	return stub.status, stub.revoked, stub.err
 }
 

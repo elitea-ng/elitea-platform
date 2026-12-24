@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 
@@ -39,15 +40,15 @@ func WithDelegationReview(source DelegationReviewSource) Option {
 
 // DelegationReviewCaller is a calling agent with grants to review.
 type DelegationReviewCaller struct {
-	ApplicationID int64  `json:"application_id"`
-	Name          string `json:"name"`
-	Pending       int    `json:"pending"`
-	Stale         int    `json:"stale"`
+	ApplicationID objectids.ApplicationID `json:"application_id"`
+	Name          string                  `json:"name"`
+	Pending       int                     `json:"pending"`
+	Stale         int                     `json:"stale"`
 }
 
 // DelegationReviewProject is one project's share of the queue.
 type DelegationReviewProject struct {
-	ProjectID   int64                    `json:"project_id"`
+	ProjectID   objectids.ProjectID      `json:"project_id"`
 	ProjectName string                   `json:"project_name"`
 	Pending     int                      `json:"pending"`
 	Legacy      int                      `json:"legacy"`

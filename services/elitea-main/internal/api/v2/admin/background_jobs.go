@@ -38,6 +38,7 @@ package admin
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -84,15 +85,15 @@ func WithEvalRunCancel(canceller EvalRunCanceller) Option {
 
 // backgroundJobJSON is one row on the wire.
 type backgroundJobJSON struct {
-	TaskID      string     `json:"task_id"`
-	Kind        string     `json:"kind"`
-	Name        string     `json:"name"`
-	Status      string     `json:"status"`
-	StartedAt   *time.Time `json:"started_at"`
-	FinishedAt  *time.Time `json:"finished_at"`
-	ProjectID   *int64     `json:"project_id"`
-	User        string     `json:"user"`
-	Cancellable bool       `json:"cancellable"`
+	TaskID      string               `json:"task_id"`
+	Kind        string               `json:"kind"`
+	Name        string               `json:"name"`
+	Status      string               `json:"status"`
+	StartedAt   *time.Time           `json:"started_at"`
+	FinishedAt  *time.Time           `json:"finished_at"`
+	ProjectID   *objectids.ProjectID `json:"project_id"`
+	User        string               `json:"user"`
+	Cancellable bool                 `json:"cancellable"`
 }
 
 // The kinds whose cancel this route can perform, by the store that performs it.
@@ -131,7 +132,8 @@ func (h *Handler) BackgroundJobs(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "project_id must be a positive integer"})
 			return
 		}
-		filter.ProjectID = &projectID
+		typed := objectids.ProjectIDFromInt64(projectID)
+		filter.ProjectID = &typed
 	}
 	if limit, ok := parsePositiveInt(query.Get("limit")); ok {
 		filter.Limit = limit

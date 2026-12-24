@@ -335,7 +335,7 @@ func CEFExtensions(e Event) []cefExt {
 	}
 	if e.Tenant.ProjectID != nil {
 		add("cn1Label", "projectId")
-		add("cn1", strconv.FormatInt(*e.Tenant.ProjectID, 10))
+		add("cn1", e.Tenant.ProjectID.String())
 	}
 	if e.DeliverySeq != nil {
 		add("cn2Label", "deliverySeq")

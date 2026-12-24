@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -34,13 +35,13 @@ func startConversationRetention(
 		return nil
 	}
 	attachmentStore := api.NewConversationAttachmentStore(pool)
-	purge := func(ctx context.Context, projectID int64, refs []conversationretention.AttachmentRef) error {
+	purge := func(ctx context.Context, projectID objectids.ProjectID, refs []conversationretention.AttachmentRef) error {
 		converted := make([]v2convs.AttachmentRef, 0, len(refs))
 		for _, ref := range refs {
 			converted = append(converted, v2convs.AttachmentRef{Bucket: ref.Bucket, Name: ref.Name})
 		}
 		return v2convs.DeleteStoredAttachments(ctx, objectStore, attachmentStore,
-			strconv.FormatInt(projectID, 10), converted)
+			strconv.FormatInt(projectID.Int64(), 10), converted)
 	}
 	// Fail closed: an unreadable maintenance switch stops the pass.
 	gate := func(ctx context.Context) (bool, error) {

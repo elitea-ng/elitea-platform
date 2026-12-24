@@ -11,6 +11,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -34,7 +35,7 @@ VALUES (1, 31, 'critical'), (1, 32, 'low')`); err != nil {
 		t.Fatalf("seed the registry: %v", err)
 	}
 	for application, want := range map[int64]string{31: "critical", 32: "low", 33: ""} {
-		tier, err := sources.AgentRiskTier(ctx, 1, application)
+		tier, err := sources.AgentRiskTier(ctx, 1, objectids.ApplicationID(application))
 		if err != nil || tier != want {
 			t.Fatalf("application %d: %q %v, want %q", application, tier, err, want)
 		}

@@ -3,6 +3,8 @@ package repos
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"reflect"
 	"strings"
@@ -133,7 +135,7 @@ func TestCurrentIndexCancellationRepositoryRejectsBeforeQuery(t *testing.T) {
 
 func withCancelProjectID(
 	request indexingapp.CurrentIndexCancelRequest,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) indexingapp.CurrentIndexCancelRequest {
 	request.ProjectID = projectID
 	return request
@@ -143,7 +145,7 @@ func withCancelToolkitID(
 	request indexingapp.CurrentIndexCancelRequest,
 	toolkitID int64,
 ) indexingapp.CurrentIndexCancelRequest {
-	request.ToolkitID = toolkitID
+	request.ToolkitID = objectids.ToolkitIDFromInt64(toolkitID)
 	return request
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -198,7 +199,7 @@ SELECT responses FROM elitea_runtime.security_signal_rules WHERE rule_id = $1 AN
 type derivedRow struct {
 	eventID    string
 	ruleID     string
-	projectID  int64
+	projectID  objectids.ProjectID
 	recordedAt time.Time
 	canonical  securitysignal.Canonical
 	decodeErr  error
@@ -697,7 +698,7 @@ func (e *Engine) StartManual(ctx context.Context, m ManualStart) (Response, erro
 	err := pgx.BeginFunc(ctx, e.db, func(tx pgx.Tx) error {
 		var (
 			eventID   string
-			projectID int64
+			projectID objectids.ProjectID
 			body      []byte
 		)
 		err := tx.QueryRow(ctx, reviewedSQL, m.SignalEventID).Scan(&eventID, &projectID, &body)

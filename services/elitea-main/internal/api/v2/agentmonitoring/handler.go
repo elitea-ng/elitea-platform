@@ -26,6 +26,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -67,15 +68,15 @@ const maxBody = 4 << 10
 
 // Store is *repos.MonitoringWatch.
 type Store interface {
-	ListWatchedFor(ctx context.Context, tenantProjectID, viewer int64) ([]agentmonitoring.Watched, error)
-	RecentRuns(ctx context.Context, tenantProjectID int64, applicationIDs []int64, limit int) (map[int64][]agentmonitoring.RunSummary, error)
-	SaveAgent(ctx context.Context, tenantProjectID, applicationID int64, mode string, by int64, limit int) (agentmonitoring.Watched, bool, error)
-	RemoveAgent(ctx context.Context, tenantProjectID, applicationID, by int64) (bool, error)
-	AppendConsent(ctx context.Context, tenantProjectID int64, state string, decidedBy int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error)
-	RunDetail(ctx context.Context, tenantProjectID, applicationID, runID int64) (agentmonitoring.RunDetail, error)
-	TurnText(ctx context.Context, tenantProjectID, applicationID, runID, turnID, consentID int64) (agentmonitoring.TurnText, error)
+	ListWatchedFor(ctx context.Context, tenantProjectID objectids.ProjectID, viewer int64) ([]agentmonitoring.Watched, error)
+	RecentRuns(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID, limit int) (map[int64][]agentmonitoring.RunSummary, error)
+	SaveAgent(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string, by int64, limit int) (agentmonitoring.Watched, bool, error)
+	RemoveAgent(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, by int64) (bool, error)
+	AppendConsent(ctx context.Context, tenantProjectID objectids.ProjectID, state string, decidedBy int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error)
+	RunDetail(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID int64) (agentmonitoring.RunDetail, error)
+	TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID, consentID int64) (agentmonitoring.TurnText, error)
 	// RunNowRefusal is nil, or ErrRunInProgress or ErrRunTooSoon.
-	RunNowRefusal(ctx context.Context, tenantProjectID, applicationID int64) error
+	RunNowRefusal(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) error
 }
 
 // Starter starts one run for a person who pressed Run now (*agentmonitoring.Scheduler).
@@ -90,7 +91,7 @@ type Viewed interface {
 
 // Gate is *agentmonitoring.Gate.
 type Gate interface {
-	Open(ctx context.Context, tenantProjectID int64) (agentmonitoring.Consent, agentmonitoring.PlatformSettings, error)
+	Open(ctx context.Context, tenantProjectID objectids.ProjectID) (agentmonitoring.Consent, agentmonitoring.PlatformSettings, error)
 }
 
 // Holds answers whether the caller holds a permission in the path's project.
@@ -171,9 +172,9 @@ type TrendPoint struct {
 
 // Agent is one watched agent in the list.
 type Agent struct {
-	ApplicationID int64  `json:"application_id"`
-	Name          string `json:"name"`
-	Mode          string `json:"mode"`
+	ApplicationID objectids.ApplicationID `json:"application_id"`
+	Name          string                  `json:"name"`
+	Mode          string                  `json:"mode"`
 	// Status is passed, warning, failed or not_evaluated.
 	Status string `json:"status"`
 	// Reason is a code of the closed list for not_evaluated, or the reason a
@@ -242,7 +243,7 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	consent, platform, err := h.gate.Open(ctx, projectID)
+	consent, platform, err := h.gate.Open(ctx, objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		// An unreadable consent or setting is shown as off, never as open.
 		var refusal *agentmonitoring.Refusal
@@ -256,16 +257,16 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no signed-in user"})
 		return
 	}
-	watched, err := h.store.ListWatchedFor(ctx, projectID, viewer)
+	watched, err := h.store.ListWatchedFor(ctx, objectids.ProjectIDFromInt64(projectID), viewer.Int64())
 	if err != nil {
 		h.internal(ctx, w, err)
 		return
 	}
-	ids := make([]int64, 0, len(watched))
+	ids := make([]objectids.ApplicationID, 0, len(watched))
 	for _, w := range watched {
 		ids = append(ids, w.ApplicationID)
 	}
-	runs, err := h.store.RecentRuns(ctx, projectID, ids, 2*agentmonitoring.TrendLength)
+	runs, err := h.store.RecentRuns(ctx, objectids.ProjectIDFromInt64(projectID), ids, 2*agentmonitoring.TrendLength)
 	if err != nil {
 		h.internal(ctx, w, err)
 		return
@@ -280,7 +281,7 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 	body.CanManage, _ = h.holdsPermission(r, PermissionManage)
 	body.CanConsent, _ = h.holdsPermission(r, PermissionConsent)
 	for _, row := range watched {
-		body.Agents = append(body.Agents, agentView(agentmonitoring.Derive(row, runs[row.ApplicationID])))
+		body.Agents = append(body.Agents, agentView(agentmonitoring.Derive(row, runs[row.ApplicationID.Int64()])))
 	}
 	writeJSON(w, http.StatusOK, body)
 }
@@ -304,7 +305,7 @@ func (h *Handler) Notice(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	consent, _, err := h.gate.Open(r.Context(), projectID)
+	consent, _, err := h.gate.Open(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		h.internal(r.Context(), w, err)
 		return
@@ -405,10 +406,10 @@ func (h *Handler) PutAgent(w http.ResponseWriter, r *http.Request) {
 	// setting that cannot be read leaves the hard bound: adding an agent reads
 	// no chat, and the bound itself is not negotiable.
 	limit := 25
-	if _, platform, err := h.gate.Open(r.Context(), projectID); err == nil {
+	if _, platform, err := h.gate.Open(r.Context(), objectids.ProjectIDFromInt64(projectID)); err == nil {
 		limit = max(effectiveCaps(platform).MaxWatchedAgents, 1)
 	}
-	watched, created, err := h.store.SaveAgent(r.Context(), projectID, applicationID, body.Mode, user, limit)
+	watched, created, err := h.store.SaveAgent(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), body.Mode, user.Int64(), limit)
 	switch {
 	case errors.Is(err, agentmonitoring.ErrCapReached):
 		writeCode(w, http.StatusConflict, faults.MonitoringCapReached)
@@ -446,7 +447,7 @@ func (h *Handler) DeleteAgent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no signed-in user"})
 		return
 	}
-	removed, err := h.store.RemoveAgent(r.Context(), projectID, applicationID, user)
+	removed, err := h.store.RemoveAgent(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), user.Int64())
 	if err != nil {
 		h.internal(r.Context(), w, err)
 		return
@@ -494,18 +495,18 @@ func (h *Handler) PutConsent(w http.ResponseWriter, r *http.Request) {
 		state = "granted"
 		// A grant needs the platform switch on (409 otherwise). A revoke does
 		// not: withdrawing is always allowed.
-		_, platform, err := h.gate.Open(r.Context(), projectID)
+		_, platform, err := h.gate.Open(r.Context(), objectids.ProjectIDFromInt64(projectID))
 		if err != nil || !platform.Enabled {
 			writeCode(w, http.StatusConflict, faults.MonitoringDisabledByPlatform)
 			return
 		}
 		since = platform.EnabledSince
 	}
-	if _, _, err := h.store.AppendConsent(r.Context(), projectID, state, user, body.Note, since); err != nil {
+	if _, _, err := h.store.AppendConsent(r.Context(), objectids.ProjectIDFromInt64(projectID), state, user.Int64(), body.Note, since); err != nil {
 		h.internal(r.Context(), w, err)
 		return
 	}
-	consent, platform, err := h.gate.Open(r.Context(), projectID)
+	consent, platform, err := h.gate.Open(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		consent = agentmonitoring.Consent{}
 	}
@@ -536,17 +537,17 @@ func caller(w http.ResponseWriter, r *http.Request) (int64, bool) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no signed-in user"})
 		return 0, false
 	}
-	return user, true
+	return user.Int64(), true
 }
 
-func userID(r *http.Request) (int64, bool) {
+func userID(r *http.Request) (objectids.ApplicationID, bool) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		return 0, false
 	}
 	for _, candidate := range []string{user.UserID, user.ID} {
 		if n, err := strconv.ParseInt(strings.TrimSpace(candidate), 10, 64); err == nil && n > 0 {
-			return n, true
+			return objectids.ApplicationIDFromInt64(n), true
 		}
 	}
 	return 0, false

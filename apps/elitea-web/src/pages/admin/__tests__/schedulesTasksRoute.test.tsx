@@ -39,7 +39,7 @@ async function mountAt(path: string): Promise<ReturnType<typeof createAdminRoute
       </ThemeProvider>
     </QueryClientProvider>,
   );
-  await screen.findByTestId('admin-nav-area-platform');
+  await screen.findByTestId('admin-nav-view-pages-platform');
   return router;
 }
 

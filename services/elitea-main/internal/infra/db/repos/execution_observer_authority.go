@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
 )
@@ -88,14 +89,14 @@ func (a *ExecutionObserverAuthority) MayObserveAgentExecution(
 // applies to a run's browser session.
 func (a *ExecutionObserverAuthority) MayReadConversation(
 	ctx context.Context,
-	project int64,
+	project objectids.ProjectID,
 	conversationUUID string,
 	principal auth.User,
 ) (bool, error) {
 	if _, ok := principal.OwningUserID(); !ok || project <= 0 || conversationUUID == "" {
 		return false, nil
 	}
-	return a.mayReadConversation(ctx, strconv.FormatInt(project, 10), conversationUUID, principal)
+	return a.mayReadConversation(ctx, strconv.FormatInt(project.Int64(), 10), conversationUUID, principal)
 }
 
 func (a *ExecutionObserverAuthority) mayReadConversation(

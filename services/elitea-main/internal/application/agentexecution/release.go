@@ -1,5 +1,7 @@
 package agentexecution
 
+import "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 // ReleaseRun names the agent release a run executes (ADR-0040 decision 2,
 // issue #1492). The start resolver sets it on the target when the run is a
 // release run: a run that names a release id, or a run of a published
@@ -16,13 +18,13 @@ package agentexecution
 // rollback to an earlier release runs under that release's binding.
 type ReleaseRun struct {
 	ID                   int64
-	ApplicationVersionID int64
+	ApplicationVersionID objectids.ApplicationVersionID
 	DefinitionDigest     [32]byte
 }
 
 // bindingVersionID is the version whose agent binding a governed run binds:
 // the release's version row for a release run, else versionID.
-func bindingVersionID(release *ReleaseRun, versionID int64) int64 {
+func bindingVersionID(release *ReleaseRun, versionID objectids.ApplicationVersionID) objectids.ApplicationVersionID {
 	if release != nil && release.ApplicationVersionID > 0 {
 		return release.ApplicationVersionID
 	}

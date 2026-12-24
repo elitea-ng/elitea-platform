@@ -19,6 +19,7 @@ package personalproject
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"sync"
@@ -357,9 +358,7 @@ func (refusingProvisioner) Provision(
 	panic("the provisioning seam was bypassed")
 }
 
-func (refusingProvisioner) Deprovision(
-	context.Context, int64, ...projectprovisioning.DeprovisionOption,
-) (projectprovisioning.Result, error) {
+func (refusingProvisioner) Deprovision(context.Context, objectids.ProjectID, ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error) {
 	panic("the provisioning seam was bypassed")
 }
 

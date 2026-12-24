@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 )
 
@@ -26,7 +27,7 @@ func WithCredentialChanges(n credentialchange.Notifier) Option {
 // rows a model may use is decided from it (issue #3501). Every other row is
 // not announced. It runs after the commit and never fails the write.
 func announceCredentialRow(
-	ctx context.Context, n credentialchange.Notifier, ownerProjectID int64, section, uuid string, id int,
+	ctx context.Context, n credentialchange.Notifier, ownerProjectID objectids.ProjectID, section, uuid string, id int,
 ) {
 	if ownerProjectID <= 0 {
 		return
@@ -50,7 +51,7 @@ func announceCredentialRow(
 }
 
 // announceCredentialRow is the compatibility routes' announcement.
-func (h *Handler) announceCredentialRow(ctx context.Context, ownerProjectID int64, section, uuid string, id int) {
+func (h *Handler) announceCredentialRow(ctx context.Context, ownerProjectID objectids.ProjectID, section, uuid string, id int) {
 	announceCredentialRow(ctx, h.credentialChanges, ownerProjectID, section, uuid, id)
 }
 

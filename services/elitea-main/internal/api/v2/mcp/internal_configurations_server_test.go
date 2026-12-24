@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -25,13 +26,13 @@ type recordingInternalConfigurationExecutor struct {
 
 func (executor *recordingInternalConfigurationExecutor) Execute(
 	_ context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	operation internalConfigurationOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	executor.calls++
-	executor.projectID = projectID
+	executor.projectID = projectID.Int64()
 	executor.actorID = actorID
 	executor.operation = operation
 	executor.arguments = arguments

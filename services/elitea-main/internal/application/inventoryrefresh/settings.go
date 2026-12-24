@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The keys of a source's `source_configs` entry that this package reads and
@@ -25,7 +27,7 @@ const (
 
 // SourceSetting is one source's auto-refresh setting as its toolkit saved it.
 type SourceSetting struct {
-	SourceID    int64
+	SourceID    objectids.ToolkitID
 	Enabled     bool
 	Branch      string
 	MinInterval time.Duration
@@ -42,7 +44,7 @@ func ParseSettings(settings map[string]any) []SourceSetting {
 	configs := objectOf(firstSet(settings, sourceConfigsKey, legacyConfigsKey))
 	var out []SourceSetting
 	for _, id := range listed {
-		entry := objectOf(configs[strconv.FormatInt(id, 10)])
+		entry := objectOf(configs[id.String()])
 		if entry[KeyAutoRefresh] != true {
 			continue
 		}
@@ -91,13 +93,14 @@ func wholeNumber(value any) (int64, bool) {
 	return 0, false
 }
 
-func listedSources(settings map[string]any) []int64 {
+func listedSources(settings map[string]any) []objectids.ToolkitID {
 	raw, _ := firstSet(settings, sourcesKey, legacySourcesKey).([]any)
-	var ids []int64
-	seen := map[int64]bool{}
+	var ids []objectids.ToolkitID
+	seen := map[objectids.ToolkitID]bool{}
 	for _, entry := range raw {
-		id, ok := wholeNumber(entry)
-		if !ok || id <= 0 || id > 1<<31-1 || seen[id] {
+		number, ok := wholeNumber(entry)
+		id := objectids.ToolkitIDFromInt64(number)
+		if !ok || number <= 0 || number > 1<<31-1 || seen[id] {
 			continue
 		}
 		if seen[id] = true; len(ids) >= maxSourcesPerToolkit {

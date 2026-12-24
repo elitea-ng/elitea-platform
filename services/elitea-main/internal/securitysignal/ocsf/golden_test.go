@@ -19,6 +19,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -80,7 +81,7 @@ func signalEnvelope(typ securitysignal.Type, row securitysignal.SeverityRow, n i
 	if err != nil {
 		panic(err)
 	}
-	project := int64(7)
+	project := objectids.ProjectID(7)
 	if typ.Category() == "platform" || typ.Category() == "derived" {
 		project = 0
 	}
@@ -452,7 +453,7 @@ func TestConfidenceMapsToConfidenceID(t *testing.T) {
 func TestAdminAccessProducerFillsItsClass(t *testing.T) {
 	cases := []struct {
 		subjectType, subjectID string
-		project                int64
+		project                objectids.ProjectID
 		change                 securityaudit.AccessChange
 		class                  int
 	}{

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -38,7 +39,7 @@ func NewPipelineAdmission(settings SettingsReader, tiers TierReader) (*PipelineA
 // ChildVersions answers the frozen version of one saved child the run
 // reaches (an application tool), in the run's project, frozen as the run's
 // own version is. A child that does not exist answers an error.
-type ChildVersions = func(ctx context.Context, applicationID, versionID int64) (json.RawMessage, error)
+type ChildVersions = func(ctx context.Context, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (json.RawMessage, error)
 
 // MaxCompositionDepth is the nesting cap of saved pipelines below the root:
 // the worker's MAX_PIPELINE_COMPOSITION_DEPTH.
@@ -84,7 +85,7 @@ type pinnedTool struct {
 // that is not a pipeline and attaches no pipeline is admitted.
 func (a *PipelineAdmission) AdmitPipeline(
 	ctx context.Context,
-	projectID, applicationID int64,
+	projectID objectids.ProjectID, applicationID objectids.ApplicationID,
 	versionDetails json.RawMessage,
 	children ChildVersions,
 ) error {
@@ -120,7 +121,7 @@ func (a *PipelineAdmission) AdmitPipeline(
 type compositionWalk struct {
 	admission *PipelineAdmission
 	settings  platformconfig.ApprovalPolicySettings
-	projectID int64
+	projectID objectids.ProjectID
 	children  ChildVersions
 	// open holds the child versions on the current branch: a cycle.
 	open  map[[2]int64]bool
@@ -130,7 +131,7 @@ type compositionWalk struct {
 // graph builds the checked graph of one version. inherited is the tier of
 // a parent that requires the rule, or empty.
 func (w *compositionWalk) graph(
-	ctx context.Context, version frozenVersion, applicationID int64, inherited agentlifecycle.Tier, depth int,
+	ctx context.Context, version frozenVersion, applicationID objectids.ApplicationID, inherited agentlifecycle.Tier, depth int,
 ) (*approvalpolicy.PipelineGraph, error) {
 	tier := inherited
 	if tier == "" {
@@ -164,7 +165,7 @@ func (w *compositionWalk) graph(
 	}
 	graph.Children = make(map[string]*approvalpolicy.PipelineGraph, len(references))
 	for _, reference := range references {
-		identity := [2]int64{reference.applicationID, reference.versionID}
+		identity := [2]int64{reference.applicationID.Int64(), reference.versionID.Int64()}
 		if w.open[identity] {
 			return nil, approvalpolicy.CompositionRefusal("its saved pipelines form a cycle")
 		}
@@ -193,8 +194,9 @@ func (w *compositionWalk) graph(
 }
 
 type childReference struct {
-	alias                    string
-	applicationID, versionID int64
+	alias         string
+	applicationID objectids.ApplicationID
+	versionID     objectids.ApplicationVersionID
 }
 
 // pipelineChildren answers the saved pipelines a version attaches: its
@@ -218,7 +220,7 @@ func pipelineChildren(version frozenVersion) []childReference {
 			alias = fmt.Sprintf("%s#%d", alias, index)
 		}
 		seen[alias] = true
-		out = append(out, childReference{alias: alias, applicationID: applicationID, versionID: versionID})
+		out = append(out, childReference{alias: alias, applicationID: objectids.ApplicationIDFromInt64(applicationID), versionID: objectids.ApplicationVersionIDFromInt64(versionID)})
 	}
 	return out
 }

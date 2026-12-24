@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -16,11 +17,11 @@ type absentAwareVaultLoader struct {
 	failWith error
 }
 
-func (l absentAwareVaultLoader) LoadProjectVault(_ context.Context, projectID int64) (SecretVault, error) {
+func (l absentAwareVaultLoader) LoadProjectVault(_ context.Context, projectID objectids.ProjectID) (SecretVault, error) {
 	if l.failWith != nil {
 		return nil, l.failWith
 	}
-	if vault, ok := l.projects[projectID]; ok {
+	if vault, ok := l.projects[projectID.Int64()]; ok {
 		return vault, nil
 	}
 	return nil, ErrVaultAbsent
@@ -96,7 +97,7 @@ func TestLoadProjectModelDefaultHasNoFallback(t *testing.T) {
 		t.Fatal("a key that is not a default prefix was read")
 	}
 	for _, projectID := range []int32{8, 9} {
-		got, err = reader.LoadProjectModelDefault(context.Background(), projectID, "llm")
+		got, err = reader.LoadProjectModelDefault(context.Background(), objectids.ProjectIDFromInt64(int64(projectID)), "llm")
 		if err != nil || got != (configurationapp.CurrentModelDefault{}) {
 			t.Fatalf("project %d = %+v err=%v; a project read must not fall back to the public value", projectID, got, err)
 		}

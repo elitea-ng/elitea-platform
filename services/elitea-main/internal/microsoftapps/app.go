@@ -23,6 +23,7 @@ package microsoftapps
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"regexp"
 	"sort"
@@ -122,7 +123,7 @@ type App struct {
 	ScopeCeiling     map[string][]string
 	AutoRefreshToken bool
 	ProjectScope     ProjectScope
-	ProjectIDs       []int64
+	ProjectIDs       []objectids.ProjectID
 	State            State
 	StateReason      string
 	CreatedBy        *int
@@ -143,7 +144,7 @@ func (a App) Serves(t string) bool {
 }
 
 // ServesProject reports whether the app's project scope admits projectID.
-func (a App) ServesProject(projectID int64) bool {
+func (a App) ServesProject(projectID objectids.ProjectID) bool {
 	if a.ProjectScope == ScopeAll {
 		return true
 	}
@@ -166,7 +167,7 @@ type Input struct {
 	ScopeCeiling     map[string][]string
 	AutoRefreshToken bool
 	ProjectScope     ProjectScope
-	ProjectIDs       []int64
+	ProjectIDs       []objectids.ProjectID
 	SecretExpiresAt  *time.Time
 	Secret           *string
 }
@@ -303,8 +304,8 @@ func (in Input) Normalize() (Input, error) {
 			if id <= 0 {
 				return Input{}, invalid("project_ids", "a project id must be positive")
 			}
-			if !ids[id] {
-				ids[id] = true
+			if !ids[id.Int64()] {
+				ids[id.Int64()] = true
 				out.ProjectIDs = append(out.ProjectIDs, id)
 			}
 		}

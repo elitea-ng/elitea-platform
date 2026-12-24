@@ -26,6 +26,7 @@ package securitysignal
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"sync"
 )
@@ -245,7 +246,7 @@ type Route struct {
 	Recipients          []int64
 	// Projects narrows the route to these projects; empty is every
 	// project and the platform partition, where floor types are written.
-	Projects []int64
+	Projects []objectids.ProjectID
 	// Categories narrows the route to these signal categories; empty is
 	// every category (floor types are of several).
 	Categories []string

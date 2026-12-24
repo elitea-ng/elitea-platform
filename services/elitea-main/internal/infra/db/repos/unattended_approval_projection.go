@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 )
@@ -41,7 +42,7 @@ type unattendedApprovalMetadata struct {
 // projectUnattendedApproval writes the ledger row of one grant approval. A
 // frame of another type is not its business. A grant approval that the
 // stored grant does not cover is invalid output: the frame is refused.
-func projectUnattendedApproval(ctx context.Context, tx sqlExecutor, projectID int64, frame outputapp.NodeEventFrame) error {
+func projectUnattendedApproval(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
 	var event struct {
 		Type             string                     `json:"type"`
 		StreamID         string                     `json:"stream_id"`

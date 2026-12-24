@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"time"
 
@@ -107,7 +109,7 @@ func newRegistryIndexManualStopCleanupProcessor(
 type registryScheduleFailureWriter interface {
 	RecordScheduledFailure(
 		ctx context.Context,
-		projectID, toolkitID int32,
+		projectID objectids.ProjectID, toolkitID objectids.ToolkitID,
 		name, effectID, safeReason string,
 		occurredAt time.Time,
 	) error
@@ -155,12 +157,12 @@ func (recorder *registryIndexScheduleFailureRecorder) RecordScheduleFailure(
 	}
 	creatorID := candidate.Schedule.CreatedBy
 	toolkit, found, err := recorder.toolkits.GetCurrentToolkit(
-		ctx, int32(candidate.ProjectID), int32(creatorID), int32(candidate.ToolkitID),
+		ctx, candidate.ProjectID, int32(creatorID), candidate.ToolkitID,
 	)
 	if err != nil {
 		return err
 	}
-	if !found || toolkit.ID != int32(candidate.ToolkitID) ||
+	if !found || toolkit.ID != candidate.ToolkitID ||
 		toolkit.Type != candidate.ToolkitType || toolkit.Settings == nil {
 		return indexscheduleapp.ErrScheduleDependency
 	}
@@ -178,7 +180,7 @@ func (recorder *registryIndexScheduleFailureRecorder) RecordScheduleFailure(
 	}
 	if err := recorder.history.RecordScheduledFailure(
 		ctx,
-		int32(candidate.ProjectID), int32(candidate.ToolkitID),
+		objectids.ProjectIDFromInt64(int64(int32(candidate.ProjectID))), objectids.ToolkitIDFromInt64(int64(int32(candidate.ToolkitID))),
 		effect.IndexMetaID, effect.EffectID, effect.SafeReason, effect.OccurredAt,
 	); err != nil {
 		return err

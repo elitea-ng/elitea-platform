@@ -32,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -257,19 +258,19 @@ func plaintextRowsByProject(findings []plaintextFinding) []adminaccess.Plaintext
 		if f.Action == actionSealed {
 			continue
 		}
-		key := rowKey{f.ProjectID, f.Table, f.RowID}
+		key := rowKey{f.ProjectID.Int64(), f.Table, f.RowID}
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		if byProject[f.ProjectID] == 0 {
-			order = append(order, f.ProjectID)
+		if byProject[f.ProjectID.Int64()] == 0 {
+			order = append(order, f.ProjectID.Int64())
 		}
-		byProject[f.ProjectID]++
+		byProject[f.ProjectID.Int64()]++
 	}
 	out := make([]adminaccess.PlaintextCredentialCount, 0, len(order))
 	for _, project := range order {
-		out = append(out, adminaccess.PlaintextCredentialCount{ProjectID: project, Rows: byProject[project]})
+		out = append(out, adminaccess.PlaintextCredentialCount{ProjectID: objectids.ProjectIDFromInt64(project), Rows: byProject[project]})
 	}
 	return out
 }

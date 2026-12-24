@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -46,7 +47,7 @@ type fakeTurns struct {
 	credential localturn.Credential
 }
 
-func (f *fakeTurns) Live(_ context.Context, _, _ int64, credential localturn.Credential, executionID string) (localturn.LiveTurn, error) {
+func (f *fakeTurns) Live(_ context.Context, _ objectids.ProjectID, _ int64, credential localturn.Credential, executionID string) (localturn.LiveTurn, error) {
 	f.calls++
 	f.credential = credential
 	if f.err != nil {

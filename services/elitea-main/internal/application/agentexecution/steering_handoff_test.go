@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 )
@@ -57,7 +58,7 @@ func TestSteeringHandOffRoutineStartsDropsAndRetries(t *testing.T) {
 		"transient": errors.New("dispatch unavailable"),
 		"invalid":   ErrInvalidCurrentAgentStart,
 	}}
-	mayStart := func(_ context.Context, projectID, userID int64) (bool, error) {
+	mayStart := func(_ context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
 		if projectID == 8 {
 			return false, errors.New("permission store unavailable")
 		}

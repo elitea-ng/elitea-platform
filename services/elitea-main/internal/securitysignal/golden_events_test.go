@@ -9,6 +9,8 @@ package securitysignal_test
 import (
 	"bytes"
 	"encoding/json"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"slices"
 	"testing"
@@ -84,7 +86,7 @@ func goldenEvent(t *testing.T, typ securitysignal.Type, row securitysignal.Sever
 	if err != nil {
 		t.Fatal(err)
 	}
-	project := int64(7)
+	project := objectids.ProjectID(7)
 	if typ.Category() == "platform" {
 		project = 0
 	}
@@ -163,7 +165,7 @@ func TestEveryLedgerSignalFieldIsAnEnvelopeField(t *testing.T) {
 		DedupKey: "k1:abcd", Origin: "server",
 		Evidence: &securitysignal.SignalEvidence{Digest: "abcd", Ref: "ref"},
 	}
-	project := int64(3)
+	project := objectids.ProjectID(3)
 	event := auditexport.Event{
 		Schema: auditexport.SchemaVersion, EventID: "0192f0c1-7b6e-7c3a-8f00-000000000010",
 		Time: "2026-12-02T09:30:00Z", Source: auditexport.SourceSecuritySignal,

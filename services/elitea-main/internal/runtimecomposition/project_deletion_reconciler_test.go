@@ -8,6 +8,7 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"slices"
@@ -34,7 +35,7 @@ type fakeDeletionJournal struct {
 	outstanding         int
 }
 
-func (f *fakeDeletionJournal) ClaimNextDeletion(_ context.Context, grace time.Duration) (int64, bool, error) {
+func (f *fakeDeletionJournal) ClaimNextDeletion(_ context.Context, grace time.Duration) (objectids.ProjectID, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.graces = append(f.graces, grace)
@@ -48,16 +49,16 @@ func (f *fakeDeletionJournal) ClaimNextDeletion(_ context.Context, grace time.Du
 	f.outstanding++
 	id := f.claimable[0]
 	f.claimable = f.claimable[1:]
-	return id, true, nil
+	return objectids.ProjectIDFromInt64(id), true, nil
 }
 
-func (f *fakeDeletionJournal) ResumeDeletion(_ context.Context, projectID int64) (bool, error) {
+func (f *fakeDeletionJournal) ResumeDeletion(_ context.Context, projectID objectids.ProjectID) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.resumed = append(f.resumed, projectID)
+	f.resumed = append(f.resumed, projectID.Int64())
 	f.outstanding--
-	err := f.failures[projectID]
-	return err == nil && !f.unfinished[projectID], err
+	err := f.failures[projectID.Int64()]
+	return err == nil && !f.unfinished[projectID.Int64()], err
 }
 
 func newTestDeletionReconciler(t *testing.T, journal ProjectDeletionJournal, config ProjectDeletionReconcilerConfig) *ProjectDeletionReconciler {
@@ -194,7 +195,7 @@ type cancelOnResume struct {
 	cancel context.CancelFunc
 }
 
-func (c *cancelOnResume) ResumeDeletion(ctx context.Context, projectID int64) (bool, error) {
+func (c *cancelOnResume) ResumeDeletion(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
 	c.cancel() // the process begins to stop while the run is in flight
 	return c.fakeDeletionJournal.ResumeDeletion(ctx, projectID)
 }

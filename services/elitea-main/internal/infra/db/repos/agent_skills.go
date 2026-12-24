@@ -9,6 +9,8 @@ import (
 	"io"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -17,14 +19,14 @@ const (
 )
 
 type currentAgentInvokedSkill struct {
-	SkillID  int64           `json:"skill_id"`
-	Name     string          `json:"name"`
-	IconMeta json.RawMessage `json:"icon_meta"`
+	SkillID  objectids.SkillID `json:"skill_id"`
+	Name     string            `json:"name"`
+	IconMeta json.RawMessage   `json:"icon_meta"`
 	// LoadedByModel marks a skill the model loaded from the turn's skill
 	// catalogue, and SkillVersionID the version it read (ADR-0050 amendment
 	// 3, decision 7). Both absent for a skill the person or the agent applied.
-	LoadedByModel  bool  `json:"loaded_by_model,omitempty"`
-	SkillVersionID int64 `json:"skill_version_id,omitempty"`
+	LoadedByModel  bool                     `json:"loaded_by_model,omitempty"`
+	SkillVersionID objectids.SkillVersionID `json:"skill_version_id,omitempty"`
 }
 
 // decodeCurrentAgentInvokedSkills admits only the compact UI contract. Worker-
@@ -70,10 +72,11 @@ func decodeCurrentAgentInvokedSkills(raw json.RawMessage) ([]currentAgentInvoked
 		if err != nil {
 			return nil, err
 		}
-		skill := currentAgentInvokedSkill{SkillID: skillID, Name: name, IconMeta: iconMeta}
+		skill := currentAgentInvokedSkill{SkillID: objectids.SkillIDFromInt64(skillID), Name: name, IconMeta: iconMeta}
 		if loaded, _ := value["loaded_by_model"].(bool); loaded {
 			skill.LoadedByModel = true
-			skill.SkillVersionID, _ = currentAgentPositiveJSONInteger(value["skill_version_id"])
+			versionID, _ := currentAgentPositiveJSONInteger(value["skill_version_id"])
+			skill.SkillVersionID = objectids.SkillVersionIDFromInt64(versionID)
 		}
 		result = append(result, skill)
 	}

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftlogin"
@@ -25,10 +26,13 @@ type microsoftLoginCredentials struct{ handler *Handler }
 
 // Load reads the credential by its uuid in the project's schema. A credential of
 // another project names no row in this schema, so it is not found.
-func (c microsoftLoginCredentials) Load(ctx context.Context, projectID int64, credentialID string) (microsoftlogin.Credential, error) {
+//
+// It implements microsoftlogin.Credentials, whose project is still a number
+// (#4465); the first line gives it its type.
+func (c microsoftLoginCredentials) Load(ctx context.Context, project objectids.ProjectID, credentialID string) (microsoftlogin.Credential, error) {
 	h := c.handler
-	project := strconv.FormatInt(projectID, 10)
-	schema, err := tenantschema.Quote(project)
+	projectID := project
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return microsoftlogin.Credential{}, microsoftlogin.ErrCredentialNotFound
 	}
@@ -50,7 +54,7 @@ func (c microsoftLoginCredentials) Load(ctx context.Context, projectID int64, cr
 	if h.storedResolver == nil {
 		return microsoftlogin.Credential{}, errors.New("the stored credential resolver is not composed")
 	}
-	resolution, ok := storedResolutionFor(project, row)
+	resolution, ok := storedResolutionFor(projectID.String(), row)
 	if !ok {
 		return microsoftlogin.Credential{}, microsoftlogin.ErrCredentialNotFound
 	}

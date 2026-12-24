@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"time"
@@ -81,9 +82,9 @@ SELECT project_id, application_id, conversation_uuid::text
 // runFacts is what Main's own records say about an execution.
 type runFacts struct {
 	known          bool
-	projectID      int64
+	projectID      objectids.ProjectID
 	releaseID      *int64
-	applicationID  *int64
+	applicationID  *objectids.ApplicationID
 	conversationID *string
 }
 
@@ -103,8 +104,8 @@ func lookupRun(ctx context.Context, tx pgx.Tx, executionID string) (runFacts, er
 		return runFacts{}, fmt.Errorf("%w: read execution: %w", ErrAppendFailed, err)
 	}
 	var (
-		headProject int64
-		headApp     *int64
+		headProject objectids.ProjectID
+		headApp     *objectids.ApplicationID
 	)
 	err = tx.QueryRow(ctx, runHeadFactsSQL, executionID).Scan(&headProject, &headApp, &f.conversationID)
 	switch {
@@ -258,7 +259,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			correlation.ConversationID = *f.conversationID
 		}
 		if f.applicationID != nil {
-			app := formatID(*f.applicationID)
+			app := formatID((*f.applicationID).Int64())
 			if target == nil {
 				target = &Target{Type: "application", ID: app}
 			}

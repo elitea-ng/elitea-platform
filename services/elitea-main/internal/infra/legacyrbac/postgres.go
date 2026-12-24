@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -85,10 +86,10 @@ func (r *PostgresResolver) ResolvePermissions(
 		var id int64
 		id, err = parsePositiveID(projectID)
 		if err == nil {
-			err = r.requireActiveProject(ctx, id)
+			err = r.requireActiveProject(ctx, objectids.ProjectIDFromInt64(id))
 		}
 		if err == nil {
-			permissions, err = r.projectPermissions(ctx, userID, id)
+			permissions, err = r.projectPermissions(ctx, userID, objectids.ProjectIDFromInt64(id))
 		}
 	}
 	if err != nil {
@@ -730,7 +731,7 @@ func (r *PostgresResolver) requireUser(ctx context.Context, userID int64) (int64
 	return found, nil
 }
 
-func (r *PostgresResolver) requireActiveProject(ctx context.Context, projectID int64) error {
+func (r *PostgresResolver) requireActiveProject(ctx context.Context, projectID objectids.ProjectID) error {
 	var suspended bool
 	err := r.store.QueryRow(ctx,
 		`SELECT suspended FROM centry.project WHERE id = $1`,
@@ -763,7 +764,7 @@ ORDER BY role_grant.permission`, userID, mode)
 	return scanPermissions(rows)
 }
 
-func (r *PostgresResolver) projectPermissions(ctx context.Context, userID, projectID int64) ([]string, error) {
+func (r *PostgresResolver) projectPermissions(ctx context.Context, userID int64, projectID objectids.ProjectID) ([]string, error) {
 	rows, err := r.store.Query(ctx, `
 WITH assigned_roles AS (
     SELECT project_role.id, project_role.name

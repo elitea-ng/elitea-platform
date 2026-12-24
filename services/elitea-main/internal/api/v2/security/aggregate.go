@@ -19,8 +19,9 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -57,7 +58,7 @@ var buckets = map[string]time.Duration{
 // handler derives from the surface: the path project, or the central
 // project_id filter (nil: every partition, the platform's included).
 type AggregateQuery struct {
-	ProjectID    *int64
+	ProjectID    *objectids.ProjectID
 	Since, Until time.Time
 	Bucket       time.Duration
 	TopN         int
@@ -104,15 +105,15 @@ type SeriesPoint struct {
 // ProjectCount is one row of the top projects; project 0 is the platform
 // partition.
 type ProjectCount struct {
-	ProjectID int64 `json:"project_id"`
-	Count     int64 `json:"count"`
+	ProjectID objectids.ProjectID `json:"project_id"`
+	Count     int64               `json:"count"`
 }
 
 // AgentCount is one row of the top agents (the agent's application id, as
 // the target or as the actor).
 type AgentCount struct {
-	AgentID int64 `json:"agent_id"`
-	Count   int64 `json:"count"`
+	AgentID objectids.ApplicationID `json:"agent_id"`
+	Count   int64                   `json:"count"`
 }
 
 // SourceCount is one row of the top sources: the component of the detector
@@ -195,7 +196,7 @@ func parseAggregateQuery(w http.ResponseWriter, r *http.Request, now time.Time, 
 		if !central {
 			return fail("project_id is not a filter of a project's signals")
 		}
-		id, err := strconv.ParseInt(raw, 10, 64)
+		id, err := objectids.ParseProjectID(raw)
 		if err != nil || id < 0 {
 			return fail("project_id must be a project id, or 0 for the platform partition")
 		}

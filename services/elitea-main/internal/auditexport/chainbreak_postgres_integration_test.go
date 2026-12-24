@@ -19,6 +19,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"strconv"
@@ -513,7 +514,7 @@ func appendEpochs(t *testing.T, pool *pgxpool.Pool, signer securitysignal.LinkSi
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var err error
 			row, err = appender.Append(ctx, tx, securitysignal.Entry{
-				EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: projectID,
+				EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromInt64(projectID),
 				Actor: securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 				Signal: securitysignal.Signal{
 					Type: "access.authz_denied", TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "access",
@@ -529,7 +530,7 @@ func appendEpochs(t *testing.T, pool *pgxpool.Pool, signer securitysignal.LinkSi
 	first := appendAt(at)
 	appendAt(at)
 	appendAt(at)
-	boundary := securitysignal.EpochBoundary(securitysignal.PartitionFor(projectID), first.RecordedAt)
+	boundary := securitysignal.EpochBoundary(securitysignal.PartitionFor(objectids.ProjectIDFromInt64(projectID)), first.RecordedAt)
 	if row := appendAt(boundary); row.Epoch != 2 || row.PartitionSeq != 2 {
 		t.Fatalf("the rotation put the signal at %d/%d", row.Epoch, row.PartitionSeq)
 	}

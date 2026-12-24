@@ -36,6 +36,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 )
 
@@ -56,7 +57,7 @@ type ToolkitRunUseCase interface {
 // nothing", which would be a lie for every branch below.
 func (h *Handler) runToolkitTool(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorUserID int64,
 	tool Tool,
 	arguments json.RawMessage,

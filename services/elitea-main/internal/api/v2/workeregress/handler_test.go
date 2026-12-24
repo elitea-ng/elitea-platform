@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -37,7 +38,7 @@ func TestHostsDefaultsAndShape(t *testing.T) {
 	agent := int64(7)
 	seen := time.Date(2026, 10, 27, 9, 30, 0, 0, time.UTC)
 	store := &storeStub{report: app.HostsReport{
-		Reached:          []app.ReachedHost{{ProjectID: 3, AgentID: &agent, Host: "api.github.com", Port: 443, Connections: 12, Executions: 4, LastSeen: seen}},
+		Reached:          []app.ReachedHost{{ProjectID: 3, AgentID: new(objectids.ApplicationIDFromInt64(agent)), Host: "api.github.com", Port: 443, Connections: 12, Executions: 4, LastSeen: seen}},
 		Refused:          []app.RefusedHost{{ProjectID: 3, Host: "evil.example", Port: 443, Reason: "egress_host_not_allowed", Count: 2, Executions: 1, LastSeen: seen}},
 		RefusedTruncated: true,
 	}}

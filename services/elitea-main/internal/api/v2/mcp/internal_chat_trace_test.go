@@ -9,6 +9,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
 )
@@ -18,7 +19,7 @@ type stubChatTraceReader struct {
 	err  error
 }
 
-func (s stubChatTraceReader) ReadTraceSteps(_ context.Context, projectID int64, query chatTraceStepQuery) ([]map[string]any, error) {
+func (s stubChatTraceReader) ReadTraceSteps(_ context.Context, projectID objectids.ProjectID, query chatTraceStepQuery) ([]map[string]any, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -35,7 +36,7 @@ type recordingChatTraceReader struct {
 	query chatTraceStepQuery
 }
 
-func (r *recordingChatTraceReader) ReadTraceSteps(_ context.Context, _ int64, query chatTraceStepQuery) ([]map[string]any, error) {
+func (r *recordingChatTraceReader) ReadTraceSteps(_ context.Context, _ objectids.ProjectID, query chatTraceStepQuery) ([]map[string]any, error) {
 	r.calls++
 	r.query = query
 	if r.err != nil {

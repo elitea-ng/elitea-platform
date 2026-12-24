@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"reflect"
 	"strings"
@@ -22,9 +24,9 @@ type currentToolkitReaderStub struct {
 
 func (s *currentToolkitReaderStub) GetCurrentToolkit(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) (CurrentToolkitSnapshot, bool, error) {
 	s.calls++
 	if projectID != 7 || userID != 42 || toolkitID != 19 {
@@ -53,27 +55,27 @@ type currentEmbeddingBindingSelectorStub struct {
 	binding EmbeddingBinding
 	err     error
 	calls   []struct {
-		projectID          int32
+		projectID          objectids.ProjectID
 		modelName          string
-		preferredProjectID *int32
+		preferredProjectID *objectids.ProjectID
 	}
 }
 
 func (s *currentEmbeddingBindingSelectorStub) Resolve(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	modelName string,
-	preferredProjectID *int32,
+	preferredProjectID *objectids.ProjectID,
 ) (EmbeddingBinding, error) {
-	var preferredCopy *int32
+	var preferredCopy *objectids.ProjectID
 	if preferredProjectID != nil {
 		value := *preferredProjectID
 		preferredCopy = &value
 	}
 	s.calls = append(s.calls, struct {
-		projectID          int32
+		projectID          objectids.ProjectID
 		modelName          string
-		preferredProjectID *int32
+		preferredProjectID *objectids.ProjectID
 	}{projectID: projectID, modelName: modelName, preferredProjectID: preferredCopy})
 	if s.err != nil {
 		return EmbeddingBinding{}, s.err
@@ -83,8 +85,8 @@ func (s *currentEmbeddingBindingSelectorStub) Resolve(
 	}
 	binding := currentEmbeddingBindingForTest(projectID, modelName)
 	if preferredProjectID != nil {
-		binding.ModelProjectID = *preferredProjectID
-		binding.ConfigurationProjectID = *preferredProjectID
+		binding.ModelProjectID = objectids.ProjectIDFromInt64(int64(*preferredProjectID))
+		binding.ConfigurationProjectID = objectids.ProjectIDFromInt64(int64(*preferredProjectID))
 	}
 	return binding, nil
 }
@@ -123,7 +125,7 @@ func (s *currentModelCatalogStub) Get(
 		response.DefaultModelName == nil {
 		// An index start needs a model to embed with, so a fixture that is not
 		// about that gives the project one default embedding model (#2042).
-		name, project := "fixture-embedding", int32(7)
+		name, project := "fixture-embedding", objectids.ProjectID(7)
 		return configurationapp.CurrentModelCatalogResponse{DefaultModelName: &name, DefaultModelProjectID: &project}, nil
 	}
 	return response, err
@@ -292,7 +294,7 @@ func TestCurrentAuthoritativeInputResolverRejectsDatabaseIdentityOverflowBeforeD
 func TestCurrentAuthoritativeInputResolverUsesConfigurationsDefaultWithoutCopyingCredentials(t *testing.T) {
 	compatible := false
 	defaultName := "configured-default"
-	defaultProjectID := int32(7)
+	defaultProjectID := objectids.ProjectID(7)
 	toolkits := validCurrentToolkitReader()
 	models := &currentModelCatalogStub{get: func(
 		query configurationapp.CurrentModelCatalogQuery,
@@ -377,7 +379,7 @@ func TestCurrentAuthoritativeInputResolverFreezesScheduledOverrideWithoutReloadi
 
 func TestCurrentAuthoritativeInputResolverAppliesConfigurationsEmbeddingDefault(t *testing.T) {
 	defaultEmbedding := "configured-embedding"
-	defaultProjectID := int32(7)
+	defaultProjectID := objectids.ProjectID(7)
 	toolkits := validCurrentToolkitReader()
 	toolkits.toolkit.Settings["embedding_model"] = ""
 	var sections []configurationapp.CurrentModelSection
@@ -434,7 +436,7 @@ func TestCurrentAuthoritativeInputResolverAppliesConfigurationsEmbeddingDefault(
 
 func TestCurrentAuthoritativeInputResolverFreezesConfigurationsEmbeddingDefaultForOmittedUIShape(t *testing.T) {
 	defaultEmbedding := "configured-embedding"
-	defaultProjectID := int32(7)
+	defaultProjectID := objectids.ProjectID(7)
 	toolkits := validCurrentToolkitReader()
 	models := &currentModelCatalogStub{get: func(
 		query configurationapp.CurrentModelCatalogQuery,
@@ -836,13 +838,13 @@ func newCurrentAuthoritativeResolverWithSettingsAndEmbeddingsForTest(
 	return resolver
 }
 
-func currentEmbeddingBindingForTest(projectID int32, modelName string) EmbeddingBinding {
+func currentEmbeddingBindingForTest(projectID objectids.ProjectID, modelName string) EmbeddingBinding {
 	return EmbeddingBinding{
 		SchemaVersion:          CurrentEmbeddingBindingSchema,
 		ModelName:              modelName,
 		ResolvedModelGroup:     "7_" + modelName,
 		Route:                  "project",
-		ConfigurationProjectID: projectID,
+		ConfigurationProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
 		ConfigurationUUID:      "00000000-0000-0000-0000-000000000107",
 		ConfigurationDigest:    runtimedomain.SHA256([]byte("configuration:" + modelName)),
 	}

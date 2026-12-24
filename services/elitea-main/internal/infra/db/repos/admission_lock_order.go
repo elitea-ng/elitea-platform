@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
@@ -39,7 +40,7 @@ func existingAnswer(admission agentexecutionapp.Admission) string {
 //
 // It decides nothing. The checks of the admission run after the conversation
 // lock and read the rows again.
-func lockEarlierAnswers(ctx context.Context, tx sqlExecutor, projectID int64, conversationUUID, answer string) error {
+func lockEarlierAnswers(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationUUID, answer string) error {
 	earlier := `response.uuid = $2::uuid AND $3::bigint > 0`
 	if answer == "" {
 		// Driven by the open-card index (project_id, conversation_id).

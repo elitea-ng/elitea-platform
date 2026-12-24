@@ -65,6 +65,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
@@ -134,7 +135,7 @@ func callerUserID(ctx context.Context) (int64, bool) {
 // project's workspace bucket (answered 404 before any access answer, as for
 // a missing bucket), allowed is the access list's verdict.
 func (h *Handler) gateBucket(
-	ctx context.Context, projectID int64, bucket, need string,
+	ctx context.Context, projectID objectids.ProjectID, bucket, need string,
 ) (hidden, allowed bool, err error) {
 	userID, caller := callerUserID(ctx)
 	if !caller {
@@ -157,7 +158,7 @@ func (h *Handler) gateBucket(
 // visibleBuckets applies the listing filter — legacy's blacklist, see this
 // file's header. A project admin sees every bucket.
 func (h *Handler) visibleBuckets(
-	ctx context.Context, projectID int64, rows []repos.BucketRow,
+	ctx context.Context, projectID objectids.ProjectID, rows []repos.BucketRow,
 ) ([]repos.BucketRow, error) {
 	userID, ok := callerUserID(ctx)
 	if !ok {
@@ -262,7 +263,7 @@ func (h *Handler) ListBucketPermissions(w http.ResponseWriter, r *http.Request) 
 // caller may see every row. A principal with no owning user sees no row: an
 // exception names a person, and there is no person to match.
 func (h *Handler) visibleACLRows(
-	ctx context.Context, projectID int64, rows []repos.BucketPermissionRow,
+	ctx context.Context, projectID objectids.ProjectID, rows []repos.BucketPermissionRow,
 ) ([]repos.BucketPermissionRow, error) {
 	if hasFullACLView(ctx) {
 		return rows, nil

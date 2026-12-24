@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -77,7 +78,7 @@ func workerReport(executionID string, projectID int64, hosts ...app.HostReached)
 }
 
 func workerCommandReport(executionID, commandID string, projectID int64, hosts ...app.HostReached) app.Report {
-	return app.Report{ReplicaID: app.WorkerReplicaFor(commandID), ExecutionID: executionID, ProjectID: projectID, HostsReached: hosts}
+	return app.Report{ReplicaID: app.WorkerReplicaFor(commandID), ExecutionID: executionID, ProjectID: objectids.ProjectID(projectID), HostsReached: hosts}
 }
 
 // A command's worker row is replaced by each snapshot of that command, stays
@@ -193,9 +194,9 @@ func TestWorkerEgressHostsAggregates(t *testing.T) {
 	for _, host := range report.Reached {
 		agent := int64(0)
 		if host.AgentID != nil {
-			agent = *host.AgentID
+			agent = host.AgentID.Int64()
 		}
-		got[key{host.ProjectID, agent, host.Host}] = host
+		got[key{host.ProjectID.Int64(), agent, host.Host}] = host
 	}
 	if len(got) != 4 || report.ReachedTruncated {
 		t.Fatalf("reached=%+v truncated=%v", report.Reached, report.ReachedTruncated)

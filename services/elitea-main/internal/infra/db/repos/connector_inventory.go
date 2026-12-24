@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workeregress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -433,7 +434,7 @@ func (s *ConnectorRequests) CreateInventoryRequests(ctx context.Context, adminID
 					"no request covers (more than %d, so requested platform-wide) before the catalogue mode switched to approved only.",
 					len(projects), connectorapproval.MaxProjects)
 			} else {
-				draft.ProjectIDs = projects
+				draft.ProjectIDs = typedIDs[objectids.ProjectID](projects)
 				draft.Justification = fmt.Sprintf("Created from the connectors in use: configured in %d project(s) "+
 					"no request covers before the catalogue mode switched to approved only.", len(projects))
 			}

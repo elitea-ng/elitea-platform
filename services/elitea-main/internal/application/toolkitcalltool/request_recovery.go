@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ResultRequestReader looks up an existing admission. It never submits work.
@@ -30,7 +32,7 @@ func ValidRequestKey(key string) bool {
 
 // The admission digest binds the immutable inputs separately. Reusing this key
 // with changed inputs must conflict, rather than admit a second execution.
-func recoverableRequestKey(projectID, actorID, toolkitID int64, key string) string {
+func recoverableRequestKey(projectID objectids.ProjectID, actorID int64, toolkitID objectids.ToolkitID, key string) string {
 	digest := sha256.Sum256([]byte(fmt.Sprintf("%d/%d/%d/%s", projectID, actorID, toolkitID, key)))
 	return "toolkit-call-tool-request-v1:" + hex.EncodeToString(digest[:])
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	socialapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/social"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -50,7 +51,7 @@ func newCurrentSocialAuthorsRepository(
 
 func (repository *CurrentSocialAuthorsRepository) ListCurrentProjectAuthors(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 ) ([]socialapp.CurrentAuthor, error) {
 	if ctx == nil || projectID <= 0 {
 		return nil, ErrInvalidCurrentSocialAuthorsRequest
@@ -61,7 +62,7 @@ func (repository *CurrentSocialAuthorsRepository) ListCurrentProjectAuthors(
 
 	queryContext, cancel := context.WithTimeout(ctx, CurrentSocialAuthorsQueryTimeout)
 	defer cancel()
-	rows, err := repository.queries.ListCurrentProjectAuthors(queryContext, projectID)
+	rows, err := repository.queries.ListCurrentProjectAuthors(queryContext, int32(projectID.Int64()))
 	if err != nil {
 		return nil, fmt.Errorf("query current social authors: %w", err)
 	}

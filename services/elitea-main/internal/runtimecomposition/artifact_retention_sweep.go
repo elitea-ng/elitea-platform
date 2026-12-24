@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"time"
 
@@ -42,7 +43,7 @@ var errArtifactRetentionSweepInvalidOccurrence = errors.New("invalid artifact re
 type artifactRetentionObjectsRepository interface {
 	ListExpiredObjects(ctx context.Context, olderThan time.Time, limit int32) ([]repos.ObjectRow, error)
 	DeleteObjectRows(ctx context.Context, ids []int64) error
-	SumProjectBytes(ctx context.Context, projectID int64) (int64, error)
+	SumProjectBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error)
 }
 
 // artifactRetentionBucketsRepository is the S6 dependency slice this handler
@@ -58,8 +59,8 @@ type artifactRetentionBucketsRepository interface {
 // artifactRetentionNotifier is the S14 notification dependency —
 // repos.ArtifactRetentionNotificationRepository satisfies it.
 type artifactRetentionNotifier interface {
-	ProjectOwnerUserID(ctx context.Context, projectID int64) (int64, error)
-	NotifyBucketExpiring(ctx context.Context, projectID, userID, bucketID int64, expiresAt time.Time) error
+	ProjectOwnerUserID(ctx context.Context, projectID objectids.ProjectID) (int64, error)
+	NotifyBucketExpiring(ctx context.Context, projectID objectids.ProjectID, userID, bucketID int64, expiresAt time.Time) error
 }
 
 // artifactRetentionGrantsRepository is the transfer-grant dependency slice
@@ -251,7 +252,7 @@ func (s *artifactRetentionSweep) reclaimGrantBytes(
 		bucketCache[grant.BucketID] = bucket
 	}
 
-	ref, err := storage.NewObjectRef(strconv.FormatInt(grant.ProjectID, 10), bucket.Name, grant.Key)
+	ref, err := storage.NewObjectRef(strconv.FormatInt(grant.ProjectID.Int64(), 10), bucket.Name, grant.Key)
 	if err != nil {
 		return fmt.Errorf("build object ref for expired grant %s: %w", grant.ID, err)
 	}
@@ -274,7 +275,7 @@ func (s *artifactRetentionSweep) reclaimGrantBytes(
 		// A commit that failed after the copy, and was never retried, leaves
 		// that copy behind with no metadata row. The grant was never
 		// consumed, so nothing was committed there.
-		final, err := storage.NewObjectRef(strconv.FormatInt(grant.ProjectID, 10), bucket.Name, grant.ID)
+		final, err := storage.NewObjectRef(strconv.FormatInt(grant.ProjectID.Int64(), 10), bucket.Name, grant.ID)
 		if err != nil {
 			return fmt.Errorf("build object ref for expired grant %s: %w", grant.ID, err)
 		}
@@ -340,7 +341,7 @@ func (s *artifactRetentionSweep) reclaimGrantStaging(
 		}
 		bucketCache[grant.BucketID] = bucket
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(grant.ProjectID, 10), bucket.Name, grant.Key)
+	ref, err := storage.NewObjectRef(strconv.FormatInt(grant.ProjectID.Int64(), 10), bucket.Name, grant.Key)
 	if err != nil {
 		return fmt.Errorf("build object ref for grant staging %s: %w", grant.ID, err)
 	}
@@ -437,7 +438,7 @@ func (s *artifactRetentionSweep) deleteObjectRowsOnly(ctx context.Context, objs 
 }
 
 func (s *artifactRetentionSweep) deleteExpiredBucketGroup(ctx context.Context, bucket repos.BucketRow, objs []repos.ObjectRow) error {
-	bucketRef, err := storage.NewBucketRef(strconv.FormatInt(bucket.ProjectID, 10), bucket.Name)
+	bucketRef, err := storage.NewBucketRef(strconv.FormatInt(bucket.ProjectID.Int64(), 10), bucket.Name)
 	if err != nil {
 		return fmt.Errorf("build bucket ref for bucket %d: %w", bucket.ID, err)
 	}
@@ -490,14 +491,14 @@ func (s *artifactRetentionSweep) updateProjectByteUsageGauges(ctx context.Contex
 		return fmt.Errorf("list artifact project ids with buckets: %w", err)
 	}
 	for _, projectID := range projectIDs {
-		total, err := s.objects.SumProjectBytes(ctx, projectID)
+		total, err := s.objects.SumProjectBytes(ctx, objectids.ProjectIDFromInt64(projectID))
 		if err != nil {
 			return fmt.Errorf("sum artifact project bytes for project %d: %w", projectID, err)
 		}
 		// Argument order matters and the compiler cannot catch a swap here —
 		// both parameters are int64. See RecordProjectByteUsage's own
 		// signature: (ctx, projectID, totalBytes), in that order.
-		storage.RecordProjectByteUsage(ctx, projectID, total)
+		storage.RecordProjectByteUsage(ctx, objectids.ProjectIDFromInt64(projectID), total)
 	}
 	return nil
 }

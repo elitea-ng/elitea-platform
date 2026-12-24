@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,20 +25,15 @@ type delegatedAuthSettingsStub struct {
 	found     bool
 	err       error
 	calls     int
-	projectID int32
+	projectID objectids.ProjectID
 	actorID   int32
-	toolkitID int32
+	toolkitID objectids.ToolkitID
 	// withoutProvenance leaves ProjectOwnedSettings nil, as a resolver
 	// composed without the provenance twin would.
 	withoutProvenance bool
 }
 
-func (stub *delegatedAuthSettingsStub) ResolveDelegatedAuthToolkitSettings(
-	_ context.Context,
-	projectID int32,
-	actorID int32,
-	toolkitID int32,
-) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
+func (stub *delegatedAuthSettingsStub) ResolveDelegatedAuthToolkitSettings(_ context.Context, projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
 	stub.calls++
 	stub.projectID = projectID
 	stub.actorID = actorID

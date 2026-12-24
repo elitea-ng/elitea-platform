@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
@@ -76,7 +77,7 @@ func (n namedSink) Name() string { return n.name }
 
 // fourSources is one event of each source naming the planted person.
 func fourSources() []Event {
-	project := int64(7)
+	project := objectids.ProjectID(7)
 	uid := strconv.FormatInt(plantedUser, 10)
 	return []Event{
 		{
@@ -384,7 +385,7 @@ func TestPseudonymousSharedEventsUnchanged(t *testing.T) {
 // pseudonymous sink drops the name and keeps the type and id.
 func TestPseudonymousSinkDropsEveryAuditTargetName(t *testing.T) {
 	const deviceName = "Planted Person's iPhone"
-	project := int64(7)
+	project := objectids.ProjectID(7)
 	var events []Event
 	for i, src := range []Source{SourceAdminAudit, SourceSecurityAudit, SourceRunStep} {
 		events = append(events, Event{

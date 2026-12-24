@@ -30,6 +30,7 @@ package securitysignal
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -111,7 +112,7 @@ func DeriveAdminAccessSignal(e securityaudit.SecurityEvent) (Input, bool) {
 	var (
 		signalType string
 		rating     string
-		projectID  int64
+		projectID  objectids.ProjectID
 		recipient  int64
 	)
 	switch c.Kind {

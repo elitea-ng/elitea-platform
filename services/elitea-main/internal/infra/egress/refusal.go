@@ -40,6 +40,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/addrcheck"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Surface names the part of elitea-main that dialled: a closed set, so a
@@ -116,7 +117,7 @@ type Refusal struct {
 	Port string
 	// ProjectID is the project of the request the refusal was made in
 	// (WithProject), 0 for none: the platform partition.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 }
 
 // Reason is the egress proxy's reason of the refusal.
@@ -183,7 +184,7 @@ type projectKey struct{}
 // layer set it once they authorised the caller for the project; a
 // background job that dials for a project (a webhook delivery) sets it
 // from its own record. A projectID <= 0 leaves ctx unchanged.
-func WithProject(ctx context.Context, projectID int64) context.Context {
+func WithProject(ctx context.Context, projectID objectids.ProjectID) context.Context {
 	if projectID <= 0 {
 		return ctx
 	}
@@ -193,8 +194,8 @@ func WithProject(ctx context.Context, projectID int64) context.Context {
 // ProjectFromContext is the project WithProject recorded, and false when
 // there is none.
 func ProjectFromContext(ctx context.Context) (int64, bool) {
-	id, ok := ctx.Value(projectKey{}).(int64)
-	return id, ok && id > 0
+	id, ok := ctx.Value(projectKey{}).(objectids.ProjectID)
+	return id.Int64(), ok && id > 0
 }
 
 // observe hands one refusal to the observer. It never changes what the
@@ -219,7 +220,8 @@ func (g *Guard) observe(ctx context.Context, verdict addrcheck.Verdict, host, po
 		return
 	}
 	r := Refusal{Surface: g.surface, Verdict: verdict, Host: boundedHost(host), Port: port}
-	r.ProjectID, _ = ProjectFromContext(ctx)
+	projectID, _ := ProjectFromContext(ctx)
+	r.ProjectID = objectids.ProjectIDFromInt64(projectID)
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			// Never the host or the error: a count and the surface only.

@@ -6,6 +6,7 @@ package conversations_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -160,7 +161,7 @@ type recordingWarmer struct {
 	calls []string
 }
 
-func (w *recordingWarmer) WarmAttachmentExtraction(projectID int64, bucket, name string) {
+func (w *recordingWarmer) WarmAttachmentExtraction(projectID objectids.ProjectID, bucket string, name string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.calls = append(w.calls, bucket+"/"+name)

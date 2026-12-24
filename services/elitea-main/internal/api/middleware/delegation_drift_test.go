@@ -6,13 +6,15 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func driftRequest(t *testing.T, method, path string, status int) []int64 {
 	t.Helper()
 	var triggered []int64
 	router := chi.NewRouter()
-	router.Use(DelegationDrift(func(projectID int64) { triggered = append(triggered, projectID) }))
+	router.Use(DelegationDrift(func(projectID objectids.ProjectID) { triggered = append(triggered, projectID.Int64()) }))
 	router.HandleFunc("/api/v2/elitea_core/{kind}/prompt_lib/{projectID}/*", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
 	})

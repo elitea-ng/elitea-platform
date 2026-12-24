@@ -275,8 +275,9 @@ request that adds an integer id column without a line in
 `services/elitea-main/migrations/id_columns.json`, or a tenant schema name built
 outside `tenantschema`, a number type for such an id in TypeScript, or `Number()`,
 `parseInt()` or arithmetic on one in the TypeScript clients (read ids with
-`parseObjectId` / `idOrNone` from `@elitea/client-core/ids`). It warns about a
-new integer-typed id of these objects in Go, Rust, proto and `v2.yaml`.
+`parseObjectId` / `idOrNone` from `@elitea/client-core/ids`), or a new integer-typed
+id of these objects in Go or Rust where the count grows. It warns about one in proto
+and `v2.yaml`.
 What to do: `docs/contributing/ci.md`, "Numeric ids only shrink".
 
 **Ids of these objects have a Go type.** `libs/go/objectids` holds `ProjectID`,
@@ -285,10 +286,14 @@ What to do: `docs/contributing/ci.md`, "Numeric ids only shrink".
 with `objectids.Parse<Type>` (`strconv.ParseInt` and `Atoi` give a bare number
 that nothing can tell from a user id), checks `Valid()` where it needs a positive
 id, and passes the typed value on. It writes `Int64()` only at a call into code
-that still takes a number, and never the conversion `ProjectID(n)`. In the handler
-packages listed in `CLOSED` (`scripts/ci/check-numeric-ids.mjs`) a plain integer id
-fails the pull request wherever it stands; the package comment of `objectids`
-says what the types guarantee.
+that takes a number for another reason (a generated query, a map of arguments, a
+wire message), and never the conversion `ProjectID(n)`. In the Go packages listed
+in `CLOSED` (`scripts/ci/check-numeric-ids.mjs`, ports included; no package under
+`services/elitea-main` is left out) a plain integer id fails the pull request wherever
+it stands, and `go` is blocking elsewhere for growth; the package comment of `objectids`
+says what the types guarantee. A typed
+id inside a `map[string]any` is read as missing by the executors: write `Int64()`
+there.
 
 **Ids of these objects have a Rust type too.** `libs/rust/object-ids` (crate
 `elitea-object-ids`) holds `ProjectId`, `ConversationId`, `ApplicationId`,

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
@@ -69,7 +70,8 @@ func (r *UnattendedApprovalsRepository) ClaimUnattendedSkips(
 	order := []string{}
 	for rows.Next() {
 		var executionID, interruptID, responseID, conversationUUID, origin, refusal string
-		var projectID, owner int64
+		var projectID objectids.ProjectID
+		var owner int64
 		var attempts int
 		if err := rows.Scan(&executionID, &interruptID, &projectID, &responseID, &conversationUUID, &owner,
 			&origin, &refusal, &attempts); err != nil {
@@ -209,7 +211,7 @@ func (r *UnattendedApprovalsRepository) ExpireUnattendedWaits(ctx context.Contex
 	}
 	type wait struct {
 		executionID, responseID, path string
-		projectID                     int64
+		projectID                     objectids.ProjectID
 	}
 	var waits []wait
 	for rows.Next() {
@@ -274,7 +276,7 @@ WHERE execution_id = $1 AND state = 'WAITING' AND expires_at <= clock_timestamp(
 // EXPIRED first (so the closes below find nothing to finish), then each
 // still-open pause gets its timed_out row, and the run ends with
 // approval_timed_out.
-func expireUnattendedWait(ctx context.Context, tx sqlExecutor, projectID int64, responseMessageID, executionID, path string) error {
+func expireUnattendedWait(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseMessageID, executionID, path string) error {
 	// Lock order: the job, then the response row. A fan-out run may still be
 	// live and is stopped below; Stop, a delete and a terminal frame of the
 	// run take the job first too. FOR NO KEY UPDATE lets a decision, which

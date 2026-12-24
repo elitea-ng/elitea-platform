@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -56,11 +57,11 @@ type fakeStore struct {
 	refusedCounts Counts
 }
 
-func (s *fakeStore) OpenReader(context.Context, int64) (ReaderSession, error) {
+func (s *fakeStore) OpenReader(context.Context, objectids.ProjectID) (ReaderSession, error) {
 	s.opened++
 	return fakeSession{store: s}, nil
 }
-func (s *fakeStore) PreviousHeadline(context.Context, int64, int64, string) (*float64, error) {
+func (s *fakeStore) PreviousHeadline(context.Context, objectids.ProjectID, objectids.ApplicationID, string) (*float64, error) {
 	return s.previous, nil
 }
 func (s *fakeStore) StartRun(_ context.Context, run NewRun) (StartedRun, error) {
@@ -75,23 +76,23 @@ func (s *fakeStore) StartRun(_ context.Context, run NewRun) (StartedRun, error) 
 	s.started = append(s.started, run)
 	return StartedRun{ID: int64(len(s.started)), Reserved: min(run.Want, room)}, nil
 }
-func (s *fakeStore) AddResults(_ context.Context, _, _ int64, results []TurnResult) error {
+func (s *fakeStore) AddResults(_ context.Context, _ objectids.ProjectID, _ int64, results []TurnResult) error {
 	s.results = append(s.results, results...)
 	if s.onResults != nil {
 		s.onResults()
 	}
 	return nil
 }
-func (s *fakeStore) SettleAbandoned(context.Context, int64, time.Time) (int, error) {
+func (s *fakeStore) SettleAbandoned(context.Context, objectids.ProjectID, time.Time) (int, error) {
 	s.abandoned++
 	return 0, nil
 }
-func (s *fakeStore) FinishRun(ctx context.Context, _, _ int64, end RunEnd) error {
+func (s *fakeStore) FinishRun(ctx context.Context, _ objectids.ProjectID, _ int64, end RunEnd) error {
 	s.finishErrs = append(s.finishErrs, ctx.Err())
 	s.ends = append(s.ends, end)
 	return nil
 }
-func (s *fakeStore) SetReason(_ context.Context, _, _ int64, reason string) error {
+func (s *fakeStore) SetReason(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, reason string) error {
 	s.reasons = append(s.reasons, reason)
 	return nil
 }
@@ -147,7 +148,7 @@ func makeTurns(n int) []Turn {
 	turns := make([]Turn, n)
 	for i := range turns {
 		turns[i] = Turn{
-			ConversationID: int64(i + 1), ConversationUUID: fmt.Sprintf("00000000-0000-0000-0000-%012d", i+1),
+			ConversationID: objectids.ConversationIDFromInt64(int64(i + 1)), ConversationUUID: fmt.Sprintf("00000000-0000-0000-0000-%012d", i+1),
 			QuestionGroupUUID: fmt.Sprintf("00000000-0000-0000-0001-%012d", i+1), ResponseGroupUUID: fmt.Sprintf("00000000-0000-0000-0002-%012d", i+1),
 			Label: "User 1", Question: fmt.Sprintf("Q%d", i), Answer: fmt.Sprintf("A%d", i), AnsweringVersionID: 9,
 		}
@@ -169,7 +170,7 @@ type runnerFixture struct {
 	actorCalls int
 }
 
-func (f *runnerFixture) actorOK(context.Context, int64, int64) (bool, error) {
+func (f *runnerFixture) actorOK(context.Context, objectids.ProjectID, int64) (bool, error) {
 	f.actorCalls++
 	return f.lost <= 0 || f.actorCalls < f.lost, nil
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const MaxCurrentIndexMetaCollectionBytes = 4 << 10
@@ -18,9 +20,9 @@ var (
 // project-authorized current REST request. The caller cannot provide a
 // storage target.
 type DeleteRequest struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorUserID int64
-	ToolkitID   int64
+	ToolkitID   objectids.ToolkitID
 	IndexMetaID string
 }
 
@@ -29,8 +31,8 @@ type DeleteRequest struct {
 type ScheduleCleaner interface {
 	DeleteCurrentIndexSchedule(
 		context.Context,
-		int32,
-		int32,
+		objectids.ProjectID,
+		objectids.ToolkitID,
 		string,
 	) error
 }
@@ -38,8 +40,8 @@ type ScheduleCleaner interface {
 // ScheduleToolkitMissingError preserves the current cleanup-race response
 // without exposing an internal database error.
 type ScheduleToolkitMissingError struct {
-	ProjectID int32
-	ToolkitID int32
+	ProjectID objectids.ProjectID
+	ToolkitID objectids.ToolkitID
 	IndexName string
 }
 
@@ -63,8 +65,8 @@ func (e *ScheduleToolkitMissingError) Unwrap() error {
 // which interpolated the raw database exception; this type retains the useful
 // request context while returning a stable redacted error.
 type ScheduleCleanupError struct {
-	ProjectID int32
-	ToolkitID int32
+	ProjectID objectids.ProjectID
+	ToolkitID objectids.ToolkitID
 	IndexName string
 }
 

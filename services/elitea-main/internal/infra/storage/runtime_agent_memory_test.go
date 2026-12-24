@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 )
 
@@ -23,7 +24,7 @@ type fakeAgentMemorySink struct {
 	lastTarget AgentMemoryTarget
 }
 
-func (f *fakeAgentMemorySink) ResolveAgentMemoryRun(_ context.Context, _ int64, _ string, _ uint64, target AgentMemoryTarget) (AgentMemoryRun, error) {
+func (f *fakeAgentMemorySink) ResolveAgentMemoryRun(_ context.Context, _ objectids.ProjectID, _ string, _ uint64, target AgentMemoryTarget) (AgentMemoryRun, error) {
 	f.lastTarget = target
 	if f.resolveErr != nil {
 		return AgentMemoryRun{}, f.resolveErr
@@ -39,7 +40,7 @@ func (f *fakeAgentMemorySink) InsertAgentMemory(_ context.Context, _ AgentMemory
 	return int64(len(f.writes)), nil
 }
 
-func (f *fakeAgentMemorySink) ActiveAgentMemory(context.Context, int64, int64) ([]agentmemory.Candidate, error) {
+func (f *fakeAgentMemorySink) ActiveAgentMemory(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]agentmemory.Candidate, error) {
 	return f.active, nil
 }
 
@@ -202,17 +203,17 @@ func TestRuntimeAgentMemoryNestedTargetValidationAndSkew(t *testing.T) {
 		sink := &fakeAgentMemorySink{run: attendedRun()}
 		svc := agentMemoryService(t, sink, "c-1")
 		if _, err := svc.Remember(ctx, claim, RuntimeAgentMemoryRememberRequest{
-			Kind: "fact", Content: "note", TargetApplicationID: tc.app, TargetVersionID: tc.ver,
+			Kind: "fact", Content: "note", TargetApplicationID: objectids.ApplicationID(tc.app), TargetVersionID: objectids.ApplicationVersionID(tc.ver),
 		}); !errors.Is(err, ErrContentRejected) {
 			t.Fatalf("remember %s: want ErrContentRejected, got %v", tc.name, err)
 		}
 		if _, err := svc.Recall(ctx, claim, RuntimeAgentMemoryRecallRequest{
-			Query: "q", TargetApplicationID: tc.app, TargetVersionID: tc.ver,
+			Query: "q", TargetApplicationID: objectids.ApplicationID(tc.app), TargetVersionID: objectids.ApplicationVersionID(tc.ver),
 		}); !errors.Is(err, ErrContentRejected) {
 			t.Fatalf("recall %s: want ErrContentRejected, got %v", tc.name, err)
 		}
 		if _, err := svc.Forget(ctx, claim, RuntimeAgentMemoryForgetRequest{
-			EntryID: "5", TargetApplicationID: tc.app, TargetVersionID: tc.ver,
+			EntryID: "5", TargetApplicationID: objectids.ApplicationID(tc.app), TargetVersionID: objectids.ApplicationVersionID(tc.ver),
 		}); !errors.Is(err, ErrContentRejected) {
 			t.Fatalf("forget %s: want ErrContentRejected, got %v", tc.name, err)
 		}

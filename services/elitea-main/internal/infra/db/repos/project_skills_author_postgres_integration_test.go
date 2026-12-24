@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -22,13 +23,13 @@ func TestProjectSkillsReadReturnsTheBaseVersionsAuthor(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET author_id = CASE skill_id WHEN 811 THEN 7 ELSE 9 END WHERE skill_id IN (811, 812)`); err != nil {
 		t.Fatal(err)
 	}
-	skills, err := NewProjectSkillsRepo(pool).ResolveCurrentProjectSkills(ctx, trustProject, []int64{811, 812})
+	skills, err := NewProjectSkillsRepo(pool).ResolveCurrentProjectSkills(ctx, objectids.ProjectID(trustProject), []objectids.SkillID{811, 812})
 	if err != nil || len(skills) != 2 {
 		t.Fatalf("skills=%+v err=%v", skills, err)
 	}
 	authors := map[int64]int64{}
 	for _, skill := range skills {
-		authors[skill.SkillID] = skill.AuthorID
+		authors[skill.SkillID.Int64()] = skill.AuthorID
 	}
 	if authors[811] != 7 || authors[812] != 9 {
 		t.Fatalf("authors = %v, want 811 by user 7 and 812 by user 9", authors)

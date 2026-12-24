@@ -5,6 +5,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -40,7 +41,7 @@ func isCurrentMCPToolkitType(toolkitType string) bool {
 // does not hold stays its placeholder, which the worker refuses.
 func (m *CurrentConfigurationsMaterializer) materializeMCPSettings(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	settings map[string]any,
 	walker *currentFrozenConfigurationWalker,
 ) (map[string]any, error) {
@@ -64,7 +65,7 @@ func (m *CurrentConfigurationsMaterializer) materializeMCPSettings(
 
 // projectOnlyHeaders redeems one headers value from the project vault. A
 // value that is not an object is the worker's to refuse, and is kept.
-func (m *CurrentConfigurationsMaterializer) projectOnlyHeaders(ctx context.Context, projectID int32, headers any) (any, error) {
+func (m *CurrentConfigurationsMaterializer) projectOnlyHeaders(ctx context.Context, projectID objectids.ProjectID, headers any) (any, error) {
 	object, ok := headers.(map[string]any)
 	if !ok || len(object) == 0 {
 		return headers, nil

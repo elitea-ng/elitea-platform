@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 )
@@ -28,7 +29,7 @@ type Job struct {
 	PreparedRequest    [32]byte
 	Policy             [32]byte
 	RuntimeID          string
-	ProjectID          int64
+	ProjectID          objectids.ProjectID
 	ActorID            int64
 	MaxCalls           uint64
 	MaxTotalBytes      uint64
@@ -131,7 +132,7 @@ func (p ParentEffect) Validate() error {
 // ToolkitChild is an original native execution-owner relation, never a caller selector.
 type ToolkitChild struct {
 	ExecutionID     string
-	ToolkitID       int64
+	ToolkitID       objectids.ToolkitID
 	Revision        string
 	ArgumentsSHA256 [32]byte
 	OwnerReceipt    string

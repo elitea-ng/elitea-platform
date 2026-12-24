@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -72,11 +73,11 @@ INSERT INTO p_1.configuration (
 
 	// Projects 1 and 4 are active; 2 is incomplete and 3 is suspended.
 	first, err := repository.ListActiveProjectIDsAfter(ctx, 0, 1)
-	if err != nil || !reflect.DeepEqual(first, []int32{1}) {
+	if err != nil || !reflect.DeepEqual(first, []objectids.ProjectID{1}) {
 		t.Fatalf("first page = %v err=%v", first, err)
 	}
 	second, err := repository.ListActiveProjectIDsAfter(ctx, 1, 1)
-	if err != nil || !reflect.DeepEqual(second, []int32{4}) {
+	if err != nil || !reflect.DeepEqual(second, []objectids.ProjectID{4}) {
 		t.Fatalf("second page = %v err=%v", second, err)
 	}
 	last, err := repository.ListActiveProjectIDsAfter(ctx, 4, 1)

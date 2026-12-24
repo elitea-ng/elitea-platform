@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -15,8 +17,8 @@ import (
 var errInvalidCurrentToolkitAdapterRow = errors.New("current toolkit adapter row is invalid")
 
 type currentToolkitStore interface {
-	Get(context.Context, int32, int32) (repos.CurrentToolkit, error)
-	GetMCPVisible(context.Context, int32, int32, int32) (repos.CurrentToolkit, error)
+	Get(context.Context, objectids.ProjectID, objectids.ToolkitID) (repos.CurrentToolkit, error)
+	GetMCPVisible(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (repos.CurrentToolkit, error)
 }
 
 // CurrentToolkitReaderAdapter projects the provider-neutral current toolkit
@@ -49,9 +51,9 @@ func newCurrentToolkitReaderAdapter(
 
 func (r *CurrentToolkitReaderAdapter) GetCurrentToolkit(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) (indexingapp.CurrentToolkitSnapshot, bool, error) {
 	toolkit, found, err := readCurrentToolkit(ctx, r.repository, projectID, toolkitID)
 	if err != nil || !found {
@@ -73,7 +75,7 @@ func (r *CurrentToolkitReaderAdapter) GetCurrentToolkit(
 		return indexingapp.CurrentToolkitSnapshot{}, false, fmt.Errorf("derive current toolkit name: %w", err)
 	}
 	return indexingapp.CurrentToolkitSnapshot{
-		ID:       toolkit.ID,
+		ID:       objectids.ToolkitIDFromInt64(int64(toolkit.ID)),
 		Type:     toolkit.Type,
 		Name:     name,
 		Settings: settings,
@@ -86,9 +88,9 @@ func (r *CurrentToolkitReaderAdapter) GetCurrentToolkit(
 // instead of growing a second SQL path in the HTTP layer.
 func (r *CurrentToolkitReaderAdapter) GetCurrentMCPToolkit(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) (toolkitexecutionapp.CurrentMCPToolkitSnapshot, bool, error) {
 	toolkit, found, err := readCurrentMCPToolkit(
 		ctx, r.repository, projectID, userID, toolkitID,
@@ -120,11 +122,11 @@ func (r *CurrentToolkitReaderAdapter) GetCurrentMCPToolkit(
 func readCurrentMCPToolkit(
 	ctx context.Context,
 	repository currentToolkitStore,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) (repos.CurrentToolkit, bool, error) {
-	toolkit, err := repository.GetMCPVisible(ctx, projectID, userID, toolkitID)
+	toolkit, err := repository.GetMCPVisible(ctx, objectids.ProjectIDFromInt64(int64(int32(projectID.Int64()))), userID, objectids.ToolkitIDFromInt64(int64(int32(toolkitID.Int64()))))
 	if errors.Is(err, repos.ErrCurrentToolkitNotFound) {
 		return repos.CurrentToolkit{}, false, nil
 	}
@@ -137,8 +139,8 @@ func readCurrentMCPToolkit(
 func readCurrentToolkit(
 	ctx context.Context,
 	repository currentToolkitStore,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 ) (repos.CurrentToolkit, bool, error) {
 	toolkit, err := repository.Get(ctx, projectID, toolkitID)
 	if errors.Is(err, repos.ErrCurrentToolkitNotFound) {
@@ -151,7 +153,7 @@ func readCurrentToolkit(
 }
 
 type CurrentToolkitNameInput struct {
-	ProjectID   int32
+	ProjectID   objectids.ProjectID
 	UserID      int32
 	ToolkitType string
 	StoredName  *string
@@ -197,9 +199,9 @@ func newCurrentNestedToolkitReaderAdapter(
 
 func (r *CurrentNestedToolkitReaderAdapter) GetCurrentNestedToolkit(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) (configurationapp.CurrentNestedToolkit, bool, error) {
 	toolkit, found, err := readCurrentToolkit(ctx, r.repository, projectID, toolkitID)
 	if err != nil || !found {
@@ -223,7 +225,7 @@ func (r *CurrentNestedToolkitReaderAdapter) GetCurrentNestedToolkit(
 	authorID := toolkit.AuthorID
 	createdAt := currentPythonTimestampISOFormat(toolkit.CreatedAt)
 	return configurationapp.CurrentNestedToolkit{
-		ID:          toolkit.ID,
+		ID:          objectids.ToolkitIDFromInt64(int64(toolkit.ID)),
 		ToolkitName: toolkitName,
 		Type:        toolkit.Type,
 		Settings:    settings,
@@ -253,12 +255,12 @@ type currentModelCatalog interface {
 // provider selection never cross this boundary.
 type CurrentModelVisibilityAdapter struct {
 	catalog         currentModelCatalog
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 }
 
 func NewCurrentModelVisibilityAdapter(
 	catalog *configurationapp.CurrentModelCatalogService,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) (*CurrentModelVisibilityAdapter, error) {
 	if catalog == nil {
 		return nil, errors.New("current model catalog and public project are required")
@@ -268,7 +270,7 @@ func NewCurrentModelVisibilityAdapter(
 
 func newCurrentModelVisibilityAdapter(
 	catalog currentModelCatalog,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) (*CurrentModelVisibilityAdapter, error) {
 	if catalog == nil || publicProjectID <= 0 {
 		return nil, errors.New("current model catalog and public project are required")
@@ -278,7 +280,7 @@ func newCurrentModelVisibilityAdapter(
 
 func (a *CurrentModelVisibilityAdapter) IsCurrentModelVisible(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	section string,
 	name string,
 ) (bool, error) {

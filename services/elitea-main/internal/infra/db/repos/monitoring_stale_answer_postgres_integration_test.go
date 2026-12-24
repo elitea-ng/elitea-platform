@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
@@ -97,7 +98,7 @@ VALUES (31, 41, 'history', 'on_demand', 'running') RETURNING id`).Scan(&f.run); 
 	f.storeResult = func() error {
 		score := 80.0
 		return NewMonitoringRuns(pool).RecordResults(t.Context(), "1", f.run, []agentmonitoring.TurnResult{{
-			ConversationID: f.conversationID, ConversationUUID: f.conversationUUID,
+			ConversationID: objectids.ConversationID(f.conversationID), ConversationUUID: f.conversationUUID,
 			QuestionGroupUUID: regenCanvasQuestion, ResponseGroupUUID: regenCanvasResponse,
 			Digest: f.judged, AnsweringVersionID: 41, Label: "User 1", Status: agentmonitoring.StatusOK,
 			Score: &score, DimensionScores: map[string]float64{"5": 80}, Rationale: "about the old answer",
@@ -219,7 +220,7 @@ func TestAResultForAnEditedTurnKeepsNoTextAndAnUntouchedOneKeepsIt(t *testing.T)
 		f.scan(&rUUID, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, tn.responseGroup)
 		score := 80.0
 		tn.result = agentmonitoring.TurnResult{
-			ConversationID: int64(conversation), ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
+			ConversationID: objectids.ConversationID(int64(conversation)), ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
 			Digest: digestsNow(t, f.pool, qUUID, rUUID), AnsweringVersionID: 9, Label: "User 1", Status: agentmonitoring.StatusOK,
 			Score: &score, DimensionScores: map[string]float64{"5": 80}, Rationale: "masked reading",
 		}

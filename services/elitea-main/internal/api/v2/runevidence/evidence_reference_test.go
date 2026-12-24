@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -85,7 +86,7 @@ func (f *fakeReferenceStore) Signal(_ context.Context, id int64) (securitysignal
 	return s, nil
 }
 
-func (f *fakeReferenceStore) Step(_ context.Context, projectID int64, runID, stepID string) (runevidence.Record, error) {
+func (f *fakeReferenceStore) Step(_ context.Context, projectID objectids.ProjectID, runID string, stepID string) (runevidence.Record, error) {
 	r, ok := f.records[stepID]
 	if !ok || projectID != 3 || runID != "run-1" {
 		return runevidence.Record{}, repos.ErrRunNotFound
@@ -159,7 +160,7 @@ const (
 	centralTarget = "/evidence_references/administration/resolve"
 )
 
-func viewAll(*http.Request, int64) (bool, error) { return true, nil }
+func viewAll(*http.Request, objectids.ProjectID) (bool, error) { return true, nil }
 
 // The project route resolves a reference of a signal of its project: the
 // referenced side only, audited before the answer.
@@ -227,7 +228,7 @@ func TestCentralReferenceNeedsTheViewAndAReason(t *testing.T) {
 	store, content := referenceFixture()
 	signals := &countingBuffer{}
 	viewOf := map[int64]bool{3: true}
-	view := func(_ *http.Request, project int64) (bool, error) { return viewOf[project], nil }
+	view := func(_ *http.Request, project objectids.ProjectID) (bool, error) { return viewOf[project.Int64()], nil }
 	h := NewReferenceHandler(ReferenceConfig{Store: store, Content: content, Keys: keys, View: view, Signals: signals, Now: func() time.Time { return refNow }})
 	token := keys.mint(t, 41, refStepOne, securitysignal.SideInputs, refNow)
 
@@ -277,7 +278,7 @@ func TestRefusedReferencesAnswerTheSameBody(t *testing.T) {
 	store.signals[43] = securitysignal.ReferencedSignal{ID: 43, ProjectID: 3, RunID: "run-1", StepRef: refStepTwo.String() + ":inputs"}
 	// Signal 44 has no step at all (a run with no signal for that step).
 	store.signals[44] = securitysignal.ReferencedSignal{ID: 44, ProjectID: 3}
-	view := func(_ *http.Request, project int64) (bool, error) { return project == 3, nil }
+	view := func(_ *http.Request, project objectids.ProjectID) (bool, error) { return project == 3, nil }
 	h := NewReferenceHandler(ReferenceConfig{Store: store, Content: content, Keys: keys, View: view, Signals: &countingBuffer{}, Now: func() time.Time { return refNow }})
 	good := keys.mint(t, 41, refStepOne, securitysignal.SideInputs, refNow)
 	changed := []byte(good)

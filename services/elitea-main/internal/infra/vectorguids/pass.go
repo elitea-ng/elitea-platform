@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 )
 
@@ -229,7 +230,7 @@ ON CONFLICT (project_id) DO UPDATE
 		}
 	}()
 
-	project, ok, err := j.resolver.Project(ctx, p.id)
+	project, ok, err := j.resolver.Project(ctx, objectids.ProjectIDFromInt64(p.id))
 	if err != nil {
 		return err
 	}
@@ -240,7 +241,7 @@ ON CONFLICT (project_id) DO UPDATE
 	p.guid = project.GUID
 	// A number whose deletion is still owed may hold the points of the project
 	// that was deleted: they are not this project's, and must not get its GUID.
-	if owed, err := j.deletionOwed(ctx, p.id); err != nil {
+	if owed, err := j.deletionOwed(ctx, project.ID); err != nil {
 		return err
 	} else if owed {
 		return fmt.Errorf("the project number %d belongs to a deletion that has not finished: its points are not given this project's GUID", p.id)
@@ -302,20 +303,20 @@ ON CONFLICT (project_id) DO UPDATE
 // whose owner is not found is looked up once more with nothing remembered
 // before it counts as one whose owner is gone.
 func (j *Job) owner(ctx context.Context, project *Project, group *vectorv1.GuidKeyGroup) (string, error) {
-	owner, err := project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), group.GetToolkitId())
+	owner, err := project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), objectids.ToolkitIDFromInt64(group.GetToolkitId()))
 	if err != nil || owner != "" || OwnerOf(group.GetSource()) == NoOwner {
 		return owner, err
 	}
 	project.Refresh()
-	return project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), group.GetToolkitId())
+	return project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), objectids.ToolkitIDFromInt64(group.GetToolkitId()))
 }
 
 // deletionOwed reports that the journal of project deletions holds an
 // unfinished deletion of this number.
-func (j *Job) deletionOwed(ctx context.Context, projectID int64) (bool, error) {
+func (j *Job) deletionOwed(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
 	var owed bool
 	err := j.pool.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM centry.project_deletions WHERE project_id = $1 AND completed_at IS NULL)`, projectID).Scan(&owed)
+SELECT EXISTS (SELECT 1 FROM centry.project_deletions WHERE project_id = $1 AND completed_at IS NULL)`, projectID.Int64()).Scan(&owed)
 	if err != nil {
 		if isMissing(err) {
 			return false, nil

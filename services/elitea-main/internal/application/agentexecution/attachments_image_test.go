@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -23,13 +24,7 @@ type stubAttachmentImageReader struct {
 	maxSeen int64
 }
 
-func (reader *stubAttachmentImageReader) ReadCurrentAttachmentImage(
-	_ context.Context,
-	projectID int64,
-	bucket string,
-	name string,
-	maxBytes int64,
-) ([]byte, error) {
+func (reader *stubAttachmentImageReader) ReadCurrentAttachmentImage(_ context.Context, projectID objectids.ProjectID, bucket string, name string, maxBytes int64) ([]byte, error) {
 	reader.calls = append(reader.calls, bucket+"/"+name)
 	reader.maxSeen = maxBytes
 	_ = projectID

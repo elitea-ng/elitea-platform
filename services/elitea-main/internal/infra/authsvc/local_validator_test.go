@@ -10,6 +10,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
 
@@ -99,15 +100,15 @@ func TestLocalValidatorReportsStoredTokenProjectBinding(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		stored *int32
-		want   *int64
+		want   *objectids.ProjectID
 	}{
-		"bound":    {stored: int32Address(42), want: int64Address(42)},
+		"bound":    {stored: int32Address(42), want: projectIDAddress(42)},
 		"unbound":  {stored: nil, want: nil},
 		"zero":     {stored: int32Address(0), want: nil},
 		"negative": {stored: int32Address(-1), want: nil},
 		"maximumInt32": {
 			stored: int32Address(math.MaxInt32),
-			want:   int64Address(math.MaxInt32),
+			want:   projectIDAddress(math.MaxInt32),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -271,8 +272,9 @@ func int32Address(value int32) *int32 {
 	return &value
 }
 
-func int64Address(value int64) *int64 {
-	return &value
+func projectIDAddress(value int64) *objectids.ProjectID {
+	id := objectids.ProjectID(value)
+	return &id
 }
 
 func TestLocalValidatorFailsClosedForInactiveOrMissingPAT(t *testing.T) {

@@ -8,6 +8,7 @@ package pipelinetriggers_test
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
@@ -25,7 +26,7 @@ type recordingRechecker struct {
 	err   error
 }
 
-func (r *recordingRechecker) Recheck(_ context.Context, projectID int64, repository, sha string) (int, error) {
+func (r *recordingRechecker) Recheck(_ context.Context, projectID objectids.ProjectID, repository string, sha string) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls = append(r.calls, fmt.Sprintf("%d %s %s", projectID, repository, sha))

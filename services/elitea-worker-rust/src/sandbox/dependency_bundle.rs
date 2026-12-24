@@ -36,6 +36,7 @@ pub struct PythonDependencyBundle {
     pub(crate) files: Vec<DependencyBundleFile>,
     root: String,
     runtime: String,
+    requirements: Vec<String>,
     pub(crate) canonical: Vec<u8>,
 }
 
@@ -121,6 +122,7 @@ impl PythonDependencyBundle {
             files: record.files,
             root: record.digest,
             runtime: record.runtime,
+            requirements: record.requirements,
             canonical,
         })
     }
@@ -175,6 +177,10 @@ impl PythonDependencyBundle {
     #[must_use]
     pub fn file_count(&self) -> usize {
         self.files.len()
+    }
+    #[must_use]
+    pub(crate) fn requirements(&self) -> &[String] {
+        &self.requirements
     }
     #[must_use]
     pub(crate) fn is_skill_wheels(&self) -> bool {

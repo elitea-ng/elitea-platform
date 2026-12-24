@@ -3,6 +3,7 @@ package guids_test
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -83,7 +84,7 @@ func previousRelease(t *testing.T, projects int) *pgxpool.Pool {
 		if id > 1 {
 			addProject(t, pool, id)
 		}
-		require.NoError(t, runner.ApplyTenant(context.Background(), int64(id)))
+		require.NoError(t, runner.ApplyTenant(context.Background(), objectids.ProjectIDFromInt64(int64(id))))
 	}
 	return pool
 }
@@ -103,7 +104,7 @@ func upgrade(t *testing.T, pool *pgxpool.Pool) {
 	projects, err := migrate.TenantProjects(ctx, pool)
 	require.NoError(t, err)
 	for _, id := range projects {
-		require.NoError(t, runner.ApplyTenant(ctx, id))
+		require.NoError(t, runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(id)))
 	}
 	require.NoError(t, guids.Finish(ctx, pool, slog.New(slog.DiscardHandler)))
 }

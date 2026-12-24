@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,10 +28,10 @@ type stubVersions struct {
 	versionID, queried int
 }
 
-func (s *stubVersions) AgentVersion(_ context.Context, projectID string, versionID int) (evaluation.AgentVersion, error) {
+func (s *stubVersions) AgentVersion(_ context.Context, projectID string, versionID objectids.ApplicationVersionID) (evaluation.AgentVersion, error) {
 	s.queried++
-	s.projectID, s.versionID = projectID, versionID
-	return evaluation.AgentVersion{ID: versionID, Instructions: s.instructions}, s.err
+	s.projectID, s.versionID = projectID, int(versionID.Int64())
+	return evaluation.AgentVersion{ID: int(versionID.Int64()), Instructions: s.instructions}, s.err
 }
 
 func serveDimensions(t *testing.T, completer v2predict.Completer, versions v2drafts.AgentVersionReader, body string) *httptest.ResponseRecorder {

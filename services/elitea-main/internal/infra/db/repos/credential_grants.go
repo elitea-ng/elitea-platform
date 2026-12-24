@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -219,7 +220,7 @@ LIMIT $4 OFFSET $5`, filter.TenantProjectID, filter.AgentBindingID, string(filte
 // one. The UPDATE is guarded by the epoch it read as well as by the lock.
 func (s *CredentialGrants) TransitionGrant(
 	ctx context.Context,
-	tenantProjectID int64,
+	tenantProjectID objectids.ProjectID,
 	id string,
 	apply func(credentialgrant.CredentialUseGrant) (credentialgrant.CredentialUseGrant, error),
 ) (credentialgrant.CredentialUseGrant, error) {
@@ -296,7 +297,7 @@ WHERE tenant_project_id = $1 AND agent_binding_id = $2::uuid AND toolkit_id = $3
 }
 
 // CredentialReference reads one credential reference of a tenant project.
-func (s *CredentialGrants) CredentialReference(ctx context.Context, tenantProjectID int64, id string) (credentialgrant.CredentialReference, error) {
+func (s *CredentialGrants) CredentialReference(ctx context.Context, tenantProjectID objectids.ProjectID, id string) (credentialgrant.CredentialReference, error) {
 	if err := s.readReady(); err != nil {
 		return credentialgrant.CredentialReference{}, err
 	}
@@ -324,7 +325,7 @@ WHERE id = $1::uuid AND tenant_project_id = $2`, id, tenantProjectID).Scan(
 }
 
 // TargetBinding reads one target binding of a tenant project.
-func (s *CredentialGrants) TargetBinding(ctx context.Context, tenantProjectID int64, id string) (credentialgrant.TargetBinding, error) {
+func (s *CredentialGrants) TargetBinding(ctx context.Context, tenantProjectID objectids.ProjectID, id string) (credentialgrant.TargetBinding, error) {
 	if err := s.readReady(); err != nil {
 		return credentialgrant.TargetBinding{}, err
 	}
@@ -347,7 +348,7 @@ WHERE id = $1::uuid AND tenant_project_id = $2`, id, tenantProjectID).Scan(
 }
 
 // AgentToolkitBinding reads the toolkit binding of an agent binding.
-func (s *CredentialGrants) AgentToolkitBinding(ctx context.Context, agentBindingID string, toolkitID int64) (credentialgrant.AgentToolkitBinding, error) {
+func (s *CredentialGrants) AgentToolkitBinding(ctx context.Context, agentBindingID string, toolkitID objectids.ToolkitID) (credentialgrant.AgentToolkitBinding, error) {
 	if err := s.readReady(); err != nil {
 		return credentialgrant.AgentToolkitBinding{}, err
 	}
@@ -424,14 +425,14 @@ func NewCredentialGrantEntityAccess(pool *pgxpool.Pool) *CredentialGrantEntityAc
 }
 
 // AgentAccessible implements authzcompose.EntityAccess.
-func (a *CredentialGrantEntityAccess) AgentAccessible(ctx context.Context, userID, tenantProjectID, applicationID int64) (bool, error) {
+func (a *CredentialGrantEntityAccess) AgentAccessible(ctx context.Context, userID int64, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error) {
 	if a == nil || a.pool == nil {
 		return false, errors.New("credential grant entity access: no database pool")
 	}
 	if userID <= 0 || tenantProjectID <= 0 || applicationID <= 0 {
 		return false, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID.Int64(), 10))
 	if err != nil {
 		return false, nil
 	}

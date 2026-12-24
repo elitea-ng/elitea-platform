@@ -3,6 +3,7 @@ package indexmeta
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 )
@@ -32,9 +33,9 @@ var (
 // No storage target is accepted from HTTP input: the registry resolves the
 // index from the saved toolkit.
 type ConfigurationRequest struct {
-	ProjectID     int64
+	ProjectID     objectids.ProjectID
 	ActorUserID   int64
-	ToolkitID     int64
+	ToolkitID     objectids.ToolkitID
 	IndexName     string
 	Configuration json.RawMessage
 }

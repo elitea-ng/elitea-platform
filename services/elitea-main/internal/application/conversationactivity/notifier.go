@@ -17,6 +17,7 @@ package conversationactivity
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sync"
 	"time"
@@ -28,8 +29,8 @@ const EventType = "conversation_activity"
 // Frame is what one change tells a reader. It holds ids, a state and times:
 // never a name, a message or a participant.
 type Frame struct {
-	ConversationID   int64  `json:"conversation_id"`
-	ConversationUUID string `json:"conversation_uuid,omitempty"`
+	ConversationID   objectids.ConversationID `json:"conversation_id"`
+	ConversationUUID string                   `json:"conversation_uuid,omitempty"`
 	// Source is the conversation's origin (`elitea`, `local_work`), so the
 	// desktop patches its Local work list and its chat list apart.
 	Source string `json:"source,omitempty"`
@@ -62,7 +63,7 @@ type Audience struct {
 
 // Snapshot is a conversation's committed state, as the store reads it.
 type Snapshot struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Audience  Audience
 	Frame     Frame
 	// Hidden conversations (support transcripts, wiki chats) are on no list:
@@ -74,14 +75,14 @@ type Snapshot struct {
 // found is false when the conversation does not exist (any more) or the
 // reference names nothing.
 type Store interface {
-	ConversationByUUID(ctx context.Context, projectID int64, conversationUUID string) (Snapshot, bool, error)
+	ConversationByUUID(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) (Snapshot, bool, error)
 	ConversationByExecution(ctx context.Context, executionID string) (Snapshot, bool, error)
-	ConversationByMessage(ctx context.Context, projectID int64, messageUUID string) (Snapshot, bool, error)
+	ConversationByMessage(ctx context.Context, projectID objectids.ProjectID, messageUUID string) (Snapshot, bool, error)
 }
 
 // Bus publishes a frame to its audience.
 type Bus interface {
-	Publish(ctx context.Context, projectID int64, audience Audience, frame Frame) error
+	Publish(ctx context.Context, projectID objectids.ProjectID, audience Audience, frame Frame) error
 }
 
 // readTimeout bounds one read of the committed state.
@@ -135,7 +136,7 @@ func New(store Store, bus Bus, logger *slog.Logger, opts ...Option) *Notifier {
 }
 
 // ConversationChanged: a turn of the conversation was admitted (it runs).
-func (n *Notifier) ConversationChanged(ctx context.Context, projectID int64, conversationUUID string) {
+func (n *Notifier) ConversationChanged(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) {
 	if n == nil || projectID <= 0 || conversationUUID == "" {
 		return
 	}
@@ -156,7 +157,7 @@ func (n *Notifier) ExecutionChanged(ctx context.Context, executionID string) {
 }
 
 // MessageChanged: the turn that answers with the message group was stopped.
-func (n *Notifier) MessageChanged(ctx context.Context, projectID int64, messageUUID string) {
+func (n *Notifier) MessageChanged(ctx context.Context, projectID objectids.ProjectID, messageUUID string) {
 	if n == nil || projectID <= 0 || messageUUID == "" {
 		return
 	}
@@ -167,7 +168,7 @@ func (n *Notifier) MessageChanged(ctx context.Context, projectID int64, messageU
 
 // Read tells the reader's other devices that the reader read the
 // conversation up to readAt. Synchronous: the read route already wrote it.
-func (n *Notifier) Read(ctx context.Context, projectID, readerID, conversationID int64, conversationUUID string, readAt string) {
+func (n *Notifier) Read(ctx context.Context, projectID objectids.ProjectID, readerID int64, conversationID objectids.ConversationID, conversationUUID string, readAt string) {
 	if n == nil || projectID <= 0 || readerID <= 0 || conversationID <= 0 {
 		return
 	}
@@ -239,13 +240,13 @@ func sameTransition(a, b Frame) bool {
 func (n *Notifier) remember(frame Frame) bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if last, ok := n.sent[frame.ConversationID]; ok && sameTransition(last, frame) {
+	if last, ok := n.sent[frame.ConversationID.Int64()]; ok && sameTransition(last, frame) {
 		return false
 	}
 	if len(n.sent) >= maxRemembered {
 		clear(n.sent)
 	}
-	n.sent[frame.ConversationID] = frame
+	n.sent[frame.ConversationID.Int64()] = frame
 	return true
 }
 
@@ -254,7 +255,7 @@ func (n *Notifier) remember(frame Frame) bool {
 func (n *Notifier) forget(frame Frame) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if last, ok := n.sent[frame.ConversationID]; ok && sameTransition(last, frame) {
-		delete(n.sent, frame.ConversationID)
+	if last, ok := n.sent[frame.ConversationID.Int64()]; ok && sameTransition(last, frame) {
+		delete(n.sent, frame.ConversationID.Int64())
 	}
 }

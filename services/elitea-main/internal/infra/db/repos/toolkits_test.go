@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -194,7 +195,7 @@ func TestCurrentToolkitsRepositoryRejectsInvalidRequestsBeforeDatabase(t *testin
 		t.Fatalf("zero actor error=%v", err)
 	}
 	for _, request := range requests {
-		_, err := repository.Get(request.ctx, request.projectID, request.toolkitID)
+		_, err := repository.Get(request.ctx, objectids.ProjectIDFromInt64(int64(request.projectID)), objectids.ToolkitIDFromInt64(int64(request.toolkitID)))
 		if !errors.Is(err, request.want) {
 			t.Fatalf("request=%#v error=%v", request, err)
 		}
@@ -291,13 +292,8 @@ type currentToolkitProjectStore struct {
 	options    []pgx.TxOptions
 }
 
-func (s *currentToolkitProjectStore) WithinProjectTx(
-	_ context.Context,
-	projectID int64,
-	options pgx.TxOptions,
-	fn func(sqlExecutor) error,
-) error {
-	s.projectIDs = append(s.projectIDs, projectID)
+func (s *currentToolkitProjectStore) WithinProjectTx(_ context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
+	s.projectIDs = append(s.projectIDs, projectID.Int64())
 	s.options = append(s.options, options)
 	return fn(nil)
 }

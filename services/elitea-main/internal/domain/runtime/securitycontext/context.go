@@ -14,6 +14,7 @@ package securitycontext
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -77,7 +78,7 @@ type ActorLink struct {
 type Context struct {
 	PolicyRevisionID string
 	PolicyDigest     runtimedomain.Digest
-	TenantProjectID  int64
+	TenantProjectID  objectids.ProjectID
 	// SubjectPrincipalRef is the Elitea user id; empty for an autonomous run.
 	SubjectPrincipalRef string
 	AgentBindingID      string
@@ -97,8 +98,8 @@ type Context struct {
 	AgentSessionRef string
 	// ApplicationID and ApplicationVersionID name the version the run
 	// executes (#1119); zero for a run with none.
-	ApplicationID        int64
-	ApplicationVersionID int64
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	// CredentialReferences is the governed-credential-references entry
 	// (#1119): one frozen reference per credentialed toolkit, toolkit ids
 	// ascending.
@@ -110,7 +111,7 @@ type Context struct {
 // configuration reference is frozen at its digest alone: the broker then
 // resolves its reference from the one usable grant, and refuses any other.
 type CredentialReference struct {
-	ToolkitID             int64
+	ToolkitID             objectids.ToolkitID
 	CredentialReferenceID string
 	TargetBindingID       string
 	Generation            int64
@@ -197,9 +198,9 @@ func (c Context) Validate() error {
 
 // CredentialReferenceFor answers the frozen credential reference of a
 // toolkit.
-func CredentialReferenceFor(message *runtimev1.ExecutionSecurityContextV1, toolkitID int64) (CredentialReference, bool) {
+func CredentialReferenceFor(message *runtimev1.ExecutionSecurityContextV1, toolkitID objectids.ToolkitID) (CredentialReference, bool) {
 	for _, ref := range message.GetCredentialReferences() {
-		if ref.GetToolkitId() == toolkitID {
+		if objectids.ToolkitIDFromInt64(ref.GetToolkitId()) == toolkitID {
 			return CredentialReferenceOf(ref)
 		}
 	}
@@ -215,7 +216,7 @@ func CredentialReferenceOf(ref *runtimev1.GovernedCredentialReferenceV1) (Creden
 		return CredentialReference{}, false
 	}
 	out := CredentialReference{
-		ToolkitID: ref.GetToolkitId(), CredentialReferenceID: ref.GetCredentialReferenceId(),
+		ToolkitID: objectids.ToolkitIDFromInt64(ref.GetToolkitId()), CredentialReferenceID: ref.GetCredentialReferenceId(),
 		TargetBindingID: ref.GetTargetBindingId(), Generation: ref.GetGeneration(),
 	}
 	copy(out.ToolkitDigest[:], digest.GetValue())
@@ -244,7 +245,7 @@ func (c Context) Proto() *runtimev1.ExecutionSecurityContextV1 {
 		Profile:             GovernedProfile,
 		PolicyRevisionId:    c.PolicyRevisionID,
 		PolicyDigest:        digestProto(c.PolicyDigest),
-		TenantProjectId:     c.TenantProjectID,
+		TenantProjectId:     c.TenantProjectID.Int64(),
 		SubjectPrincipalRef: c.SubjectPrincipalRef,
 		AgentBindingId:      c.AgentBindingID,
 		AgentBindingEpoch:   c.AgentBindingEpoch,
@@ -258,12 +259,12 @@ func (c Context) Proto() *runtimev1.ExecutionSecurityContextV1 {
 		},
 		IssuedAtUnixMillis:   c.IssuedAt.UTC().UnixMilli(),
 		AgentSessionRef:      c.AgentSessionRef,
-		ApplicationId:        c.ApplicationID,
-		ApplicationVersionId: c.ApplicationVersionID,
+		ApplicationId:        c.ApplicationID.Int64(),
+		ApplicationVersionId: c.ApplicationVersionID.Int64(),
 	}
 	for _, ref := range c.CredentialReferences {
 		message.CredentialReferences = append(message.CredentialReferences, &runtimev1.GovernedCredentialReferenceV1{
-			ToolkitId: ref.ToolkitID, CredentialReferenceId: ref.CredentialReferenceID,
+			ToolkitId: ref.ToolkitID.Int64(), CredentialReferenceId: ref.CredentialReferenceID,
 			TargetBindingId: ref.TargetBindingID, Generation: ref.Generation,
 			ToolkitDigest: digestProto(ref.ToolkitDigest),
 		})
@@ -388,8 +389,8 @@ func hasUnknown(message protoreflect.Message) bool {
 // of the child against the same agent binding the run holds. The child's own
 // policy pin, tenant and issue time replace the parent's, and the child opens
 // its own agent session.
-func InheritedFrom(parent *runtimev1.ExecutionSecurityContextV1, policyRevisionID string, policyDigest runtimedomain.Digest, tenantProjectID int64, issuedAt time.Time) (Context, error) {
-	if parent == nil || parent.GetTenantProjectId() != tenantProjectID {
+func InheritedFrom(parent *runtimev1.ExecutionSecurityContextV1, policyRevisionID string, policyDigest runtimedomain.Digest, tenantProjectID objectids.ProjectID, issuedAt time.Time) (Context, error) {
+	if parent == nil || objectids.ProjectIDFromInt64(parent.GetTenantProjectId()) != tenantProjectID {
 		return Context{}, fmt.Errorf("%w: the parent context is not this project's", ErrNotInheritable)
 	}
 	out := Context{
@@ -408,8 +409,8 @@ func InheritedFrom(parent *runtimev1.ExecutionSecurityContextV1, policyRevisionI
 			CallingApplicationID: parent.GetCaller().GetCallingApplicationId(),
 		},
 		IssuedAt:             issuedAt,
-		ApplicationID:        parent.GetApplicationId(),
-		ApplicationVersionID: parent.GetApplicationVersionId(),
+		ApplicationID:        objectids.ApplicationIDFromInt64(parent.GetApplicationId()),
+		ApplicationVersionID: objectids.ApplicationVersionIDFromInt64(parent.GetApplicationVersionId()),
 	}
 	if digest := parent.GetDefinitionDigest(); digest != nil {
 		if digest.GetAlgorithm() != runtimev1.DigestAlgorithmV1_DIGEST_ALGORITHM_V1_SHA256 ||

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 )
@@ -36,7 +37,7 @@ func newForgeCredentialResolver(expander forgeExpander) workspacehandoff.ForgeCr
 	return forgeCredentialResolver{expander: expander}
 }
 
-func (r forgeCredentialResolver) ResolveForgeCredential(ctx context.Context, projectID, userID int64,
+func (r forgeCredentialResolver) ResolveForgeCredential(ctx context.Context, projectID objectids.ProjectID, userID int64,
 	credential workspacehandoff.ForgeCredential, unsecret bool) (map[string]any, error) {
 	if projectID <= 0 || projectID > math.MaxInt32 || userID <= 0 || userID > math.MaxInt32 ||
 		!workspacehandoff.ValidForgeCredential(credential) {
@@ -48,7 +49,7 @@ func (r forgeCredentialResolver) ResolveForgeCredential(ctx context.Context, pro
 		Payload: map[string]any{key: map[string]any{
 			"elitea_title": credential.EliteaTitle, "private": credential.Private,
 		}},
-		CurrentProjectID: int32(projectID),
+		CurrentProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
 		UserID:           &user,
 		Unsecret:         unsecret,
 	})

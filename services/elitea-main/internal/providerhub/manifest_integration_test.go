@@ -11,6 +11,7 @@ package providerhub_test
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhub"
@@ -100,17 +101,17 @@ func TestAdmittedManifestsAgreesWithLatestAdmission(t *testing.T) {
 	// a second, inactive revision with a LATER admitted_at.
 	refiled := `{"name": "wikis", "provided_toolkits": [{"name": "Wikis"}, {"name": "Query"}]}`
 	if _, err := providerhub.Register(ctx, pool, providerhub.Registration{
-		ProjectID: overlayProject, ProviderID: overlayProvider,
+		ProjectID: objectids.ProjectIDFromInt64(overlayProject), ProviderID: overlayProvider,
 		Origin: "https://elitea-deepwiki:8443", Manifest: []byte(refiled), Actor: "facade:wikis",
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	latest, found, err := providerhub.LatestAdmission(ctx, pool, overlayProject, overlayProvider)
+	latest, found, err := providerhub.LatestAdmission(ctx, pool, objectids.ProjectIDFromInt64(overlayProject), overlayProvider)
 	if err != nil || !found {
 		t.Fatalf("latest admission: %v found=%v", err, found)
 	}
-	read, err := providerhub.AdmittedManifests(ctx, pool, overlayProject)
+	read, err := providerhub.AdmittedManifests(ctx, pool, objectids.ProjectIDFromInt64(overlayProject))
 	if err != nil {
 		t.Fatal(err)
 	}

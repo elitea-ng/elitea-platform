@@ -3,6 +3,7 @@ package executionchildscope
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 )
 
@@ -37,16 +38,16 @@ func (ref SourceReference) Validate() error {
 }
 
 type SourceWire struct {
-	SchemaVersion          string `json:"schema_version"`
-	SourceID               string `json:"source_id"`
-	Revision               uint64 `json:"revision"`
-	ResourceProjectID      int64  `json:"resource_project_id"`
-	ActorID                int64  `json:"actor_id"`
-	ApplicationID          uint64 `json:"application_id"`
-	VersionID              uint64 `json:"version_id"`
-	Kind                   string `json:"kind"`
-	SourceDefinitionSHA256 string `json:"source_definition_sha256"`
-	YAMLSHA256             string `json:"yaml_sha256"`
+	SchemaVersion          string              `json:"schema_version"`
+	SourceID               string              `json:"source_id"`
+	Revision               uint64              `json:"revision"`
+	ResourceProjectID      objectids.ProjectID `json:"resource_project_id"`
+	ActorID                int64               `json:"actor_id"`
+	ApplicationID          uint64              `json:"application_id"`
+	VersionID              uint64              `json:"version_id"`
+	Kind                   string              `json:"kind"`
+	SourceDefinitionSHA256 string              `json:"source_definition_sha256"`
+	YAMLSHA256             string              `json:"yaml_sha256"`
 }
 
 func NewSourceWire(project, actor int64, app, version uint64, raw []byte) (SourceWire, error) {
@@ -65,7 +66,7 @@ func NewSourceWire(project, actor int64, app, version uint64, raw []byte) (Sourc
 	if app == 0 && version == 0 {
 		kind = "ephemeral_definition"
 	}
-	wire := SourceWire{SchemaVersion: SourceSchema, Revision: 1, ResourceProjectID: project, ActorID: actor, ApplicationID: app, VersionID: version, Kind: kind, SourceDefinitionSHA256: FrozenDefinitionDigest(project, app, version, raw), YAMLSHA256: Digest([]byte(instructions))}
+	wire := SourceWire{SchemaVersion: SourceSchema, Revision: 1, ResourceProjectID: objectids.ProjectIDFromInt64(project), ActorID: actor, ApplicationID: app, VersionID: version, Kind: kind, SourceDefinitionSHA256: FrozenDefinitionDigest(project, app, version, raw), YAMLSHA256: Digest([]byte(instructions))}
 	selector, _ := json.Marshal(wire)
 	wire.SourceID = Digest(append([]byte("elitea.runtime.execution-source-selector.v1\x00"), selector...))
 	if wire.Reference().Validate() != nil {
@@ -88,7 +89,7 @@ func DecodeSourceWire(raw, definition []byte, ref SourceReference, project, acto
 		return SourceDefinition{}, ErrDenied
 	}
 	expected, err := NewSourceWire(project, actor, ref.ApplicationID, ref.VersionID, definition)
-	if err != nil || expected.Reference() != ref || stored.Reference() != ref || stored.ResourceProjectID != project || stored.ActorID != actor {
+	if err != nil || expected.Reference() != ref || stored.Reference() != ref || stored.ResourceProjectID != objectids.ProjectIDFromInt64(project) || stored.ActorID != actor {
 		return SourceDefinition{}, ErrDenied
 	}
 	var fields map[string]json.RawMessage
@@ -96,12 +97,12 @@ func DecodeSourceWire(raw, definition []byte, ref SourceReference, project, acto
 	if json.Unmarshal(definition, &fields) != nil || json.Unmarshal(fields["instructions"], &instructions) != nil {
 		return SourceDefinition{}, ErrDenied
 	}
-	return SourceDefinition{ref, project, actor, instructions, bytes.Clone(definition), bytes.Clone(raw)}, nil
+	return SourceDefinition{ref, objectids.ProjectIDFromInt64(project), actor, instructions, bytes.Clone(definition), bytes.Clone(raw)}, nil
 }
 
 type SourceDefinition struct {
 	Reference            SourceReference
-	ResourceProjectID    int64
+	ResourceProjectID    objectids.ProjectID
 	ActorID              int64
 	Instructions         string
 	PreRedemptionVersion json.RawMessage

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -710,7 +712,7 @@ func postgresIndexMetaConvergenceRequest(
 ) indexingapp.SubmitRequest {
 	request := postgresIndexSubmitRequest(idempotencyKey, indexName)
 	request.Identity.TenantID = request.Identity.ResourceProjectID
-	request.ToolkitID = toolkitID
+	request.ToolkitID = objectids.ToolkitIDFromInt64(int64(toolkitID))
 	request.Inputs.ToolkitConfiguration = json.RawMessage(fmt.Sprintf(
 		`{"id":%d,"type":"confluence","settings":{}}`,
 		toolkitID,

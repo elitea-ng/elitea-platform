@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -486,7 +487,7 @@ func stampDelegationNotices(ctx context.Context, events []DurableEvent, project,
 			stamped = append([]DurableEvent(nil), events...)
 		}
 		lookup, cancel := context.WithTimeout(ctx, delegationStampTimeout)
-		stamped[i].Data = delegationnotice.StampFrame(lookup, event.Data, project, viewer, reviewer)
+		stamped[i].Data = delegationnotice.StampFrame(lookup, event.Data, objectids.ProjectIDFromInt64(project), viewer, reviewer)
 		cancel()
 	}
 	if stamped == nil {

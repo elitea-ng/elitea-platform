@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
@@ -52,7 +53,7 @@ func TestCurrentModelCatalogRouteBindsCurrentPathAndSafeReadPermission(t *testin
 
 	for name, test := range map[string]struct {
 		reader          handler.CurrentModelCatalogReader
-		publicProjectID int32
+		publicProjectID objectids.ProjectID
 		authConfig      apimw.AuthConfig
 		permissions     auth.PermissionResolver
 	}{
@@ -71,7 +72,7 @@ func TestCurrentModelCatalogRouteBindsCurrentPathAndSafeReadPermission(t *testin
 		t.Run(name, func(t *testing.T) {
 			if _, err := handler.NewCurrentModelCatalogRoute(
 				test.reader,
-				test.publicProjectID,
+				objectids.ProjectIDFromInt64(int64(test.publicProjectID)),
 				test.authConfig,
 				test.permissions,
 			); !errors.Is(err, handler.ErrInvalidCurrentModelCatalogRoute) {
@@ -89,11 +90,11 @@ func TestCurrentModelCatalogRoutePreservesSelectionAndResponse(t *testing.T) {
 				t.Fatalf("unexpected model query: %+v", query)
 			}
 			name := "embed-current"
-			projectID := int32(7)
+			projectID := objectids.ProjectID(7)
 			return configurationapp.CurrentModelCatalogResponse{
 				Total: 1,
 				Items: []configurationapp.CurrentModelCatalogItem{{
-					Name: name, ProjectID: projectID, Shared: false, Default: true,
+					Name: name, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Shared: false, Default: true,
 				}},
 				DefaultModelName:      &name,
 				DefaultModelProjectID: &projectID,

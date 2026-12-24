@@ -2,6 +2,8 @@ package configurations_test
 
 import (
 	"context"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -23,22 +25,22 @@ type recordedChanges struct {
 	models []int64
 }
 
-func (r *recordedChanges) RowChanged(_ context.Context, owner int64, configurationID string) {
+func (r *recordedChanges) RowChanged(_ context.Context, owner objectids.ProjectID, configurationID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.rows = append(r.rows, configurationIDOf(owner, configurationID))
+	r.rows = append(r.rows, configurationIDOf(owner.Int64(), configurationID))
 }
 
-func (r *recordedChanges) VaultChanged(_ context.Context, owner int64) {
+func (r *recordedChanges) VaultChanged(_ context.Context, owner objectids.ProjectID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.vaults = append(r.vaults, owner)
+	r.vaults = append(r.vaults, owner.Int64())
 }
 
-func (r *recordedChanges) ModelsChanged(_ context.Context, owner int64) {
+func (r *recordedChanges) ModelsChanged(_ context.Context, owner objectids.ProjectID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.models = append(r.models, owner)
+	r.models = append(r.models, owner.Int64())
 }
 
 func configurationIDOf(owner int64, configurationID string) string {
@@ -55,9 +57,9 @@ func (sectionReader) List(
 	return configurationapp.CurrentConfigurationListResult{}, nil
 }
 
-func (r sectionReader) Get(_ context.Context, projectID, id int32) (configurationapp.CurrentConfiguration, error) {
+func (r sectionReader) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
 	return configurationapp.CurrentConfiguration{
-		ID: id, ProjectID: projectID, Type: "open_ai", Section: r.section, UUID: r.uuid,
+		ID: id, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), Type: "open_ai", Section: r.section, UUID: r.uuid,
 	}, nil
 }
 

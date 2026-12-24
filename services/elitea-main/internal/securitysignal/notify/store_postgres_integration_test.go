@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io/fs"
 	"os"
 	"slices"
@@ -122,7 +123,7 @@ func TestMigrationCreatesTheTablesAndOneDefaultRoute(t *testing.T) {
 		want := notify.Route{
 			ID: route.ID, Name: "Default security route", Enabled: true,
 			MinSeverity: securitysignal.SeverityHigh, MinConfidence: securitysignal.ConfidenceMedium,
-			Categories: []string{}, ProjectIDs: []int64{}, IncludeFloorTypes: true, IncludeDerived: true,
+			Categories: []string{}, ProjectIDs: []objectids.ProjectID{}, IncludeFloorTypes: true, IncludeDerived: true,
 			Recipients: notify.Recipients{
 				Kind: notify.RecipientPermission, Permission: "security.signals.view",
 				Roles: []string{}, UserIDs: []int64{},
@@ -437,7 +438,7 @@ func TestRouteCRUDRoundTrips(t *testing.T) {
 	created, err := store.CreateRoute(ctx, notify.Route{
 		Name: "Prompt attacks, project 7", Enabled: true,
 		MinSeverity: securitysignal.SeverityMedium, MinConfidence: securitysignal.ConfidenceHigh,
-		Categories: []string{"prompt"}, ProjectIDs: []int64{7},
+		Categories: []string{"prompt"}, ProjectIDs: []objectids.ProjectID{7},
 		Recipients:     notify.Recipients{Kind: notify.RecipientRoles, Roles: []string{"security_auditor"}},
 		Channels:       []notify.Channel{notify.ChannelWebPush},
 		RateCapPerHour: 5,
@@ -446,7 +447,7 @@ func TestRouteCRUDRoundTrips(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := store.GetRoute(ctx, created.ID)
-	if err != nil || got.Name != created.Name || !slices.Equal(got.ProjectIDs, []int64{7}) || got.IsDefault {
+	if err != nil || got.Name != created.Name || !slices.Equal(got.ProjectIDs, []objectids.ProjectID{7}) || got.IsDefault {
 		t.Fatalf("GetRoute = %+v (err %v)", got, err)
 	}
 	got.RateCapPerHour, got.Enabled = 9, false

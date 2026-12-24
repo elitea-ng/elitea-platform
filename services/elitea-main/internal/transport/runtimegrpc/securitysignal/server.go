@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/netip"
 	"strings"
 	"time"
@@ -57,7 +58,7 @@ type Signal struct {
 	Type        string
 	Disposition string
 	OccurredAt  time.Time
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorUserID int64
 	Labels      []string
 	ClientKey   string
@@ -269,7 +270,7 @@ func toSignal(r *securityv1.ReportedSignalV1, now time.Time) (Signal, string) {
 		// Any spelling uuid.Parse reads, stored in its canonical form, so a
 		// retry spelled differently is still the same event.
 		EventID: id.String(), Type: typ, Disposition: disposition, OccurredAt: occurred,
-		ProjectID: r.GetProjectId(), ActorUserID: r.GetActorUserId(),
+		ProjectID: objectids.ProjectIDFromInt64(r.GetProjectId()), ActorUserID: r.GetActorUserId(),
 		Labels: append([]string(nil), r.GetLabels()...), ClientKey: key, Count: 1,
 	}
 	switch count := r.GetCount(); {

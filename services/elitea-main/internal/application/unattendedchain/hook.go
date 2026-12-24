@@ -31,6 +31,7 @@ package unattendedchain
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -94,7 +95,7 @@ type Goals interface {
 // by the floor hook, does not end as completed; that turn is a link of the
 // chain and its own settle ends it.
 type Floor interface {
-	PendingFloorTurns(ctx context.Context, projectID int64, conversationUUID, settlingExecutionID string) (bool, error)
+	PendingFloorTurns(ctx context.Context, projectID objectids.ProjectID, conversationUUID, settlingExecutionID string) (bool, error)
 }
 
 // Hook is the after-settle hook.

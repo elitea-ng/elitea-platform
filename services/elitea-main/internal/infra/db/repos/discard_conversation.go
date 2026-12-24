@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // TxBeginner is the slice of a pgx pool [DiscardUnadmittedConversation] needs.
@@ -52,7 +54,7 @@ func DiscardUnadmittedConversation(
 	if _, err := tx.Exec(ctx, `SELECT set_config('elitea.sync_cascade', 'conversation', true)`); err != nil {
 		return false, fmt.Errorf("sync cascade: %w", err)
 	}
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_conversations
  WHERE uuid = $1::uuid AND source = $2

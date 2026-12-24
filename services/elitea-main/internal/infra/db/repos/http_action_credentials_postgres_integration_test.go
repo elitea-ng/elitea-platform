@@ -8,6 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -23,7 +25,7 @@ import (
 
 type mapUnsecreter map[string]string
 
-func (m mapUnsecreter) Unsecret(_ context.Context, _ int32, data map[string]any) (map[string]any, error) {
+func (m mapUnsecreter) Unsecret(_ context.Context, _ objectids.ProjectID, data map[string]any) (map[string]any, error) {
 	out := map[string]any{}
 	for key, value := range data {
 		if text, ok := value.(string); ok {

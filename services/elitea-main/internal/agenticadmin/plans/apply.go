@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"time"
 
@@ -426,7 +427,7 @@ func (s *Service) runnerStep(in ApplyInput, plan Plan, i int, step payload) (ste
 		runner.Classify = kind.Classify(step.Params)
 	}
 	if kind.Project != nil {
-		runner.ProjectID = kind.Project(step.Params)
+		runner.ProjectID = objectids.ProjectIDFromInt64(kind.Project(step.Params))
 	}
 	return runner, kind, true
 }

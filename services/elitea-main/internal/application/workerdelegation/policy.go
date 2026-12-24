@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"google.golang.org/protobuf/proto"
@@ -43,7 +44,7 @@ type InputReader interface {
 // DataClassReader reads the declared data classes of one agent's registry
 // row. No row (or no registry table) is none.
 type DataClassReader interface {
-	AgentDataClasses(ctx context.Context, projectID, applicationID int64) ([]string, error)
+	AgentDataClasses(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]string, error)
 }
 
 // Resolver computes an agent execution command's delegation policy. It is
@@ -161,7 +162,7 @@ func (r *Resolver) rootDataClasses(ctx context.Context, command *runtimev1.Worke
 	if err != nil || projectID <= 0 {
 		return nil, nil
 	}
-	stored, err := r.classes.AgentDataClasses(ctx, projectID, applicationID)
+	stored, err := r.classes.AgentDataClasses(ctx, objectids.ProjectIDFromInt64(projectID), applicationID)
 	if err != nil {
 		return nil, fmt.Errorf("worker delegation: read the root agent's data classes: %w", err)
 	}
@@ -191,7 +192,7 @@ func (r *Resolver) input(ctx context.Context, command *runtimev1.WorkerCommandV1
 
 // ApplicationID is the saved agent id an agent execution input names in its
 // `application.id`, or 0.
-func ApplicationID(content []byte) int64 {
+func ApplicationID(content []byte) objectids.ApplicationID {
 	if len(content) == 0 {
 		return 0
 	}
@@ -209,7 +210,7 @@ func ApplicationID(content []byte) int64 {
 	if err != nil || id <= 0 {
 		return 0
 	}
-	return id
+	return objectids.ApplicationIDFromInt64(id)
 }
 
 // SavedSectionDataClasses reads a child's declared data classes only once an
@@ -231,7 +232,7 @@ func NewSavedSectionDataClasses(settings SettingsReader, classes DataClassReader
 
 // AgentDataClasses answers the registry row's classes, or none while the
 // section was never saved.
-func (g *SavedSectionDataClasses) AgentDataClasses(ctx context.Context, projectID, applicationID int64) ([]string, error) {
+func (g *SavedSectionDataClasses) AgentDataClasses(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]string, error) {
 	settings, err := g.settings.Get(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("worker delegation: read the platform setting: %w", err)

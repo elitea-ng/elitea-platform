@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -107,10 +108,10 @@ func TestFreezingAFrozenPublishedSkillAgainKeepsIt(t *testing.T) {
 
 type recordingSkillPackageStub struct {
 	continuationSkillPackageStub
-	asked []int64
+	asked []objectids.SkillVersionID
 }
 
-func (s *recordingSkillPackageStub) ResolveSkillPackageMetadata(ctx context.Context, project int64, versionIDs []int64) (map[int64]CurrentSkillPackageMetadata, error) {
+func (s *recordingSkillPackageStub) ResolveSkillPackageMetadata(ctx context.Context, project objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[int64]CurrentSkillPackageMetadata, error) {
 	s.asked = append(s.asked, versionIDs...)
 	return s.continuationSkillPackageStub.ResolveSkillPackageMetadata(ctx, project, versionIDs)
 }

@@ -23,6 +23,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
@@ -106,7 +107,7 @@ WHERE started_execution_id = $1 AND project_id = $2`, scope.ExecutionID, scope.P
 func (r *LocalTurnsRepo) HandLocalFloor(
 	ctx context.Context, scope localturn.HandScope, decide func(localturn.HandView) localturn.HandWrite,
 ) ([]string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(scope.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(scope.ProjectID.Int64(), 10))
 	if err != nil {
 		return nil, localturn.ErrInvalid
 	}
@@ -213,7 +214,7 @@ ORDER BY message.id`, schema, localturn.ConsultMetaKey), turn.conversation, turn
 // stopLocalExchange records a guard's stop once: the code on the message's
 // first turn, every QUEUED hand-off skipped with it, and the system message.
 func stopLocalExchange(
-	ctx context.Context, tx pgx.Tx, projectID int64, actor string, turn localHandingTurn, write localturn.HandWrite,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, actor string, turn localHandingTurn, write localturn.HandWrite,
 ) error {
 	tag, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.local_turn_executions SET floor_stopped = $4
@@ -265,7 +266,7 @@ RETURNING id::text`, scope.ProjectID, turn.conversation, turn.question, scope.Ex
 
 // SkipLocalFloorHands implements localturn.HandStore.
 func (r *LocalTurnsRepo) SkipLocalFloorHands(
-	ctx context.Context, projectID, actorUserID int64, questionID string, handIDs []string, code string,
+	ctx context.Context, projectID objectids.ProjectID, actorUserID int64, questionID string, handIDs []string, code string,
 ) ([]string, error) {
 	var owned bool
 	if err := r.pool.QueryRow(ctx, `
@@ -365,7 +366,7 @@ WHERE id = $1::uuid AND status = 'QUEUED'`, handID, executionID)
 
 // supersedeLocalHands skips the QUEUED hand-offs of the conversation's
 // earlier messages when a person's new message starts.
-func supersedeLocalHands(ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID, questionID string) error {
+func supersedeLocalHands(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID, questionID string) error {
 	if _, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.local_floor_hands
 SET status = 'SKIPPED', skip_code = 'superseded', updated_at = clock_timestamp()
@@ -491,7 +492,7 @@ SELECT EXISTS (
 
 // insertLocalSideMessage writes one consult side message and its text.
 func insertLocalSideMessage(
-	ctx context.Context, tx pgx.Tx, schema string, conversationID, author, to int64, replyTo *int64,
+	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, author, to int64, replyTo *int64,
 	meta []byte, at time.Time, text string,
 ) (int64, error) {
 	var group int64

@@ -15,6 +15,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -90,7 +92,7 @@ VALUES ($1, $2, 1, true, false) ON CONFLICT (id) DO NOTHING`, project, name); er
 		if _, err := h.pool.Exec(ctx, fmt.Sprintf(`SELECT create_tenant_schema('p_%d')`, project)); err != nil {
 			t.Fatalf("build tenant %d: %v", project, err)
 		}
-		if err := runner.ApplyTenant(ctx, int64(project)); err != nil {
+		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(int64(project))); err != nil {
 			t.Fatalf("apply tenant %d: %v", project, err)
 		}
 	}
@@ -145,7 +147,7 @@ func (f *feedbackFixture) hire(project int, entity int64, version string) {
 		f.t.Fatalf("load the version: %v", err)
 	}
 	if err := marketplace.RecordInstall(context.Background(), f.pool, marketplace.Install{
-		ProjectID: int64(project), EntityKind: marketplace.KindAgent, EntityID: entity, ListingID: listingID,
+		ProjectID: objectids.ProjectIDFromInt64(int64(project)), EntityKind: marketplace.KindAgent, EntityID: entity, ListingID: listingID,
 		VersionID: versionID, Digest: stored.Digest, Mode: marketplace.ModeInstall, ToolsOn: true, InstalledBy: 1,
 	}); err != nil {
 		f.t.Fatalf("record the hire: %v", err)
@@ -431,7 +433,7 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, body["id"]).Scan(&kind,
 	// One report per hired agent and stage (the store holds it; the proposals
 	// table holds it too, so a second draft for the stage cannot even be made).
 	if _, err := marketplace.SaveWorkforceReport(ctx, f.pool, marketplace.ReportInput{
-		ListingID: f.listingN, ProjectID: 3, HiredEntityID: 501, AgentID: manager, ApprovedBy: 11,
+		ListingID: f.listingN, ProjectID: 3, HiredEntityID: 501, AgentID: objectids.ApplicationIDFromInt64(manager), ApprovedBy: 11,
 		Outcome: marketplace.OutcomeDismissed, Stage: "retire", Body: "Again.",
 	}); err != marketplace.ErrAlreadyDone {
 		t.Errorf("a second report for the stage = %v, want ErrAlreadyDone", err)
@@ -452,7 +454,7 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, body["id"]).Scan(&kind,
 
 	// The policy path is the platform's: the store takes the person who set it.
 	policyID, err := marketplace.SaveWorkforceReport(ctx, f.pool, marketplace.ReportInput{
-		ListingID: f.listingN, ProjectID: 3, HiredEntityID: 502, AgentID: manager, ApprovedBy: 12, Policy: true,
+		ListingID: f.listingN, ProjectID: 3, HiredEntityID: 502, AgentID: objectids.ApplicationIDFromInt64(manager), ApprovedBy: 12, Policy: true,
 		Outcome: marketplace.OutcomeDismissed, Stage: "dismissal", ReasonCode: "cost", Body: "Cost twice the median.",
 		Scorecard: json.RawMessage(`{"failure_rate":0.2,"cost_vs_median":2.1,"active_days":14,"transcript":"never stored","nested":{"a":1}}`),
 	})
@@ -475,7 +477,7 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, policyID).Scan(&kind, &
 	f.hire(2, 900, f.v1)
 	ownManager := f.workforceManager(2, "Own warden", true)
 	if _, err := marketplace.SaveWorkforceReport(ctx, f.pool, marketplace.ReportInput{
-		ListingID: f.listingN, ProjectID: 2, HiredEntityID: 900, AgentID: ownManager, ApprovedBy: 7,
+		ListingID: f.listingN, ProjectID: 2, HiredEntityID: 900, AgentID: objectids.ApplicationIDFromInt64(ownManager), ApprovedBy: 7,
 		Outcome: marketplace.OutcomeKept, Stage: "review",
 	}); err != marketplace.ErrOwnListing {
 		t.Errorf("a report from the publisher's project = %v, want ErrOwnListing", err)

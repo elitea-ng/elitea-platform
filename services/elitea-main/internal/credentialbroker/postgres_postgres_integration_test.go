@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"sync"
 	"testing"
@@ -92,7 +93,7 @@ func newBrokerPool(t *testing.T) *pgxpool.Pool {
 // reads grant tables this test does not seed.
 type fixedCeiling struct{ *PostgresStore }
 
-func (fixedCeiling) SessionCeiling(context.Context, int64, string) ([]string, error) {
+func (fixedCeiling) SessionCeiling(context.Context, objectids.ProjectID, string) ([]string, error) {
 	return []string{"api://jira-a"}, nil
 }
 

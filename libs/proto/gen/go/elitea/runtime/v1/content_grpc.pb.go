@@ -60,6 +60,8 @@ const (
 	RuntimeContentService_PublishSandboxBundle_FullMethodName          = "/elitea.runtime.v1.RuntimeContentService/PublishSandboxBundle"
 	RuntimeContentService_FetchSandboxBundleFile_FullMethodName        = "/elitea.runtime.v1.RuntimeContentService/FetchSandboxBundleFile"
 	RuntimeContentService_UploadSandboxBundleFile_FullMethodName       = "/elitea.runtime.v1.RuntimeContentService/UploadSandboxBundleFile"
+	RuntimeContentService_LookupSandboxDependencyCache_FullMethodName  = "/elitea.runtime.v1.RuntimeContentService/LookupSandboxDependencyCache"
+	RuntimeContentService_RecordSandboxDependencyCache_FullMethodName  = "/elitea.runtime.v1.RuntimeContentService/RecordSandboxDependencyCache"
 	RuntimeContentService_GetCompiledSnapshot_FullMethodName           = "/elitea.runtime.v1.RuntimeContentService/GetCompiledSnapshot"
 	RuntimeContentService_PublishCompiledSnapshot_FullMethodName       = "/elitea.runtime.v1.RuntimeContentService/PublishCompiledSnapshot"
 	RuntimeContentService_FetchCompiledSnapshotFile_FullMethodName     = "/elitea.runtime.v1.RuntimeContentService/FetchCompiledSnapshotFile"
@@ -210,6 +212,9 @@ type RuntimeContentServiceClient interface {
 	FetchSandboxBundleFile(ctx context.Context, in *FetchSandboxBundleFileRequestV1, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FetchSandboxBundleFileResponseV1], error)
 	// One bundle file: one header, then chunks.
 	UploadSandboxBundleFile(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[UploadSandboxBundleFileRequestV1, UploadSandboxBundleFileResponseV1], error)
+	// Project-scoped content-addressed dependency bundle cache index, under a live execution claim.
+	LookupSandboxDependencyCache(ctx context.Context, in *LookupSandboxDependencyCacheRequestV1, opts ...grpc.CallOption) (*LookupSandboxDependencyCacheResponseV1, error)
+	RecordSandboxDependencyCache(ctx context.Context, in *RecordSandboxDependencyCacheRequestV1, opts ...grpc.CallOption) (*RecordSandboxDependencyCacheResponseV1, error)
 	// Rust compiled snapshots, under a signed read or publish grant.
 	GetCompiledSnapshot(ctx context.Context, in *GetCompiledSnapshotRequestV1, opts ...grpc.CallOption) (*GetCompiledSnapshotResponseV1, error)
 	PublishCompiledSnapshot(ctx context.Context, in *PublishCompiledSnapshotRequestV1, opts ...grpc.CallOption) (*PublishCompiledSnapshotResponseV1, error)
@@ -656,6 +661,26 @@ func (c *runtimeContentServiceClient) UploadSandboxBundleFile(ctx context.Contex
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RuntimeContentService_UploadSandboxBundleFileClient = grpc.ClientStreamingClient[UploadSandboxBundleFileRequestV1, UploadSandboxBundleFileResponseV1]
 
+func (c *runtimeContentServiceClient) LookupSandboxDependencyCache(ctx context.Context, in *LookupSandboxDependencyCacheRequestV1, opts ...grpc.CallOption) (*LookupSandboxDependencyCacheResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LookupSandboxDependencyCacheResponseV1)
+	err := c.cc.Invoke(ctx, RuntimeContentService_LookupSandboxDependencyCache_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeContentServiceClient) RecordSandboxDependencyCache(ctx context.Context, in *RecordSandboxDependencyCacheRequestV1, opts ...grpc.CallOption) (*RecordSandboxDependencyCacheResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordSandboxDependencyCacheResponseV1)
+	err := c.cc.Invoke(ctx, RuntimeContentService_RecordSandboxDependencyCache_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runtimeContentServiceClient) GetCompiledSnapshot(ctx context.Context, in *GetCompiledSnapshotRequestV1, opts ...grpc.CallOption) (*GetCompiledSnapshotResponseV1, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetCompiledSnapshotResponseV1)
@@ -852,6 +877,9 @@ type RuntimeContentServiceServer interface {
 	FetchSandboxBundleFile(*FetchSandboxBundleFileRequestV1, grpc.ServerStreamingServer[FetchSandboxBundleFileResponseV1]) error
 	// One bundle file: one header, then chunks.
 	UploadSandboxBundleFile(grpc.ClientStreamingServer[UploadSandboxBundleFileRequestV1, UploadSandboxBundleFileResponseV1]) error
+	// Project-scoped content-addressed dependency bundle cache index, under a live execution claim.
+	LookupSandboxDependencyCache(context.Context, *LookupSandboxDependencyCacheRequestV1) (*LookupSandboxDependencyCacheResponseV1, error)
+	RecordSandboxDependencyCache(context.Context, *RecordSandboxDependencyCacheRequestV1) (*RecordSandboxDependencyCacheResponseV1, error)
 	// Rust compiled snapshots, under a signed read or publish grant.
 	GetCompiledSnapshot(context.Context, *GetCompiledSnapshotRequestV1) (*GetCompiledSnapshotResponseV1, error)
 	PublishCompiledSnapshot(context.Context, *PublishCompiledSnapshotRequestV1) (*PublishCompiledSnapshotResponseV1, error)
@@ -989,6 +1017,12 @@ func (UnimplementedRuntimeContentServiceServer) FetchSandboxBundleFile(*FetchSan
 }
 func (UnimplementedRuntimeContentServiceServer) UploadSandboxBundleFile(grpc.ClientStreamingServer[UploadSandboxBundleFileRequestV1, UploadSandboxBundleFileResponseV1]) error {
 	return status.Errorf(codes.Unimplemented, "method UploadSandboxBundleFile not implemented")
+}
+func (UnimplementedRuntimeContentServiceServer) LookupSandboxDependencyCache(context.Context, *LookupSandboxDependencyCacheRequestV1) (*LookupSandboxDependencyCacheResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method LookupSandboxDependencyCache not implemented")
+}
+func (UnimplementedRuntimeContentServiceServer) RecordSandboxDependencyCache(context.Context, *RecordSandboxDependencyCacheRequestV1) (*RecordSandboxDependencyCacheResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RecordSandboxDependencyCache not implemented")
 }
 func (UnimplementedRuntimeContentServiceServer) GetCompiledSnapshot(context.Context, *GetCompiledSnapshotRequestV1) (*GetCompiledSnapshotResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetCompiledSnapshot not implemented")
@@ -1736,6 +1770,42 @@ func _RuntimeContentService_UploadSandboxBundleFile_Handler(srv interface{}, str
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RuntimeContentService_UploadSandboxBundleFileServer = grpc.ClientStreamingServer[UploadSandboxBundleFileRequestV1, UploadSandboxBundleFileResponseV1]
 
+func _RuntimeContentService_LookupSandboxDependencyCache_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LookupSandboxDependencyCacheRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeContentServiceServer).LookupSandboxDependencyCache(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeContentService_LookupSandboxDependencyCache_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeContentServiceServer).LookupSandboxDependencyCache(ctx, req.(*LookupSandboxDependencyCacheRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeContentService_RecordSandboxDependencyCache_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordSandboxDependencyCacheRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeContentServiceServer).RecordSandboxDependencyCache(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeContentService_RecordSandboxDependencyCache_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeContentServiceServer).RecordSandboxDependencyCache(ctx, req.(*RecordSandboxDependencyCacheRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RuntimeContentService_GetCompiledSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetCompiledSnapshotRequestV1)
 	if err := dec(in); err != nil {
@@ -1948,6 +2018,14 @@ var RuntimeContentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PublishSandboxBundle",
 			Handler:    _RuntimeContentService_PublishSandboxBundle_Handler,
+		},
+		{
+			MethodName: "LookupSandboxDependencyCache",
+			Handler:    _RuntimeContentService_LookupSandboxDependencyCache_Handler,
+		},
+		{
+			MethodName: "RecordSandboxDependencyCache",
+			Handler:    _RuntimeContentService_RecordSandboxDependencyCache_Handler,
 		},
 		{
 			MethodName: "GetCompiledSnapshot",

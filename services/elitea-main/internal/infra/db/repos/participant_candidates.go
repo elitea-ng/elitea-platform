@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 )
 
@@ -35,7 +36,7 @@ const candidateSortKey = `lower(coalesce(nullif(account.name, ''), account.email
 // ListProjectMemberCandidates implements conversations.ParticipantCandidateStore.
 func (repo *ParticipantCandidatesRepo) ListProjectMemberCandidates(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	query string,
 	after *conversations.CandidateCursor,
 	limit int,

@@ -24,6 +24,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strconv"
@@ -86,22 +87,22 @@ func New(store Store) (*Handler, error) {
 }
 
 type referenceView struct {
-	ID               string  `json:"id"`
-	TenantProjectID  int64   `json:"tenant_project_id"`
-	Class            string  `json:"class"`
-	Backend          string  `json:"backend"`
-	Locator          string  `json:"locator"`
-	ProviderType     string  `json:"provider_type"`
-	TargetBindingID  string  `json:"target_binding_id"`
-	TargetIdentity   string  `json:"target_identity"`
-	Generation       int64   `json:"generation"`
-	State            string  `json:"state"`
-	StagedBy         *string `json:"staged_by"`
-	ActivatedBy      *string `json:"activated_by"`
-	LastTransitionBy *string `json:"last_transition_by"`
-	MigratedFrom     *string `json:"migrated_from"`
-	CreatedAt        string  `json:"created_at"`
-	UpdatedAt        string  `json:"updated_at"`
+	ID               string              `json:"id"`
+	TenantProjectID  objectids.ProjectID `json:"tenant_project_id"`
+	Class            string              `json:"class"`
+	Backend          string              `json:"backend"`
+	Locator          string              `json:"locator"`
+	ProviderType     string              `json:"provider_type"`
+	TargetBindingID  string              `json:"target_binding_id"`
+	TargetIdentity   string              `json:"target_identity"`
+	Generation       int64               `json:"generation"`
+	State            string              `json:"state"`
+	StagedBy         *string             `json:"staged_by"`
+	ActivatedBy      *string             `json:"activated_by"`
+	LastTransitionBy *string             `json:"last_transition_by"`
+	MigratedFrom     *string             `json:"migrated_from"`
+	CreatedAt        string              `json:"created_at"`
+	UpdatedAt        string              `json:"updated_at"`
 	// PendingRotation is a written secret version that waits for :activate
 	// by a second operator (#1505); absent when none.
 	PendingRotation *rotationView `json:"pending_rotation,omitempty"`
@@ -157,7 +158,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "project_id is required")
 		return
 	}
-	filter := repos.CredentialReferenceFilter{TenantProjectID: projectID, State: credentialgrant.ReferenceState(query.Get("state"))}
+	filter := repos.CredentialReferenceFilter{TenantProjectID: objectids.ProjectIDFromInt64(projectID), State: credentialgrant.ReferenceState(query.Get("state"))}
 	switch filter.State {
 	case "", credentialgrant.ReferenceStaged, credentialgrant.ReferenceActive, credentialgrant.ReferenceRetiring, credentialgrant.ReferenceRetired:
 	default:
@@ -239,16 +240,16 @@ func (h *Handler) CancelRotation(w http.ResponseWriter, r *http.Request) {
 }
 
 type toolkitBody struct {
-	ProjectID int64 `json:"project_id"`
-	ToolkitID int64 `json:"toolkit_id"`
+	ProjectID objectids.ProjectID `json:"project_id"`
+	ToolkitID objectids.ToolkitID `json:"toolkit_id"`
 }
 
 type attachmentView struct {
-	ProjectID             int64   `json:"project_id"`
-	ToolkitID             int64   `json:"toolkit_id"`
-	Field                 string  `json:"field"`
-	CredentialReferenceID *string `json:"credential_reference_id"`
-	ToolkitDigest         string  `json:"toolkit_digest"`
+	ProjectID             objectids.ProjectID `json:"project_id"`
+	ToolkitID             objectids.ToolkitID `json:"toolkit_id"`
+	Field                 string              `json:"field"`
+	CredentialReferenceID *string             `json:"credential_reference_id"`
+	ToolkitDigest         string              `json:"toolkit_digest"`
 }
 
 func (h *Handler) attachment(verb string, write func(context.Context, string, repos.ToolkitAttachment, string) (repos.ToolkitAttachmentResult, error)) http.HandlerFunc {
@@ -290,14 +291,14 @@ func (h *Handler) Detach(w http.ResponseWriter, r *http.Request) {
 }
 
 type pinBody struct {
-	ProjectID int64 `json:"project_id"`
+	ProjectID objectids.ProjectID `json:"project_id"`
 }
 
 type pinView struct {
-	AgentBindingID  string `json:"agent_binding_id"`
-	TenantProjectID int64  `json:"tenant_project_id"`
-	ToolkitID       int64  `json:"toolkit_id"`
-	ToolkitDigest   string `json:"toolkit_digest"`
+	AgentBindingID  string              `json:"agent_binding_id"`
+	TenantProjectID objectids.ProjectID `json:"tenant_project_id"`
+	ToolkitID       objectids.ToolkitID `json:"toolkit_id"`
+	ToolkitDigest   string              `json:"toolkit_digest"`
 }
 
 func pinTarget(w http.ResponseWriter, r *http.Request) (repos.ToolkitAttachment, bool) {
@@ -312,15 +313,17 @@ func pinTarget(w http.ResponseWriter, r *http.Request) (repos.ToolkitAttachment,
 	}
 	// A DELETE may name the project in the query instead of a body.
 	if raw := r.URL.Query().Get("project_id"); raw != "" && body.ProjectID == 0 {
-		if body.ProjectID, err = strconv.ParseInt(raw, 10, 64); err != nil {
-			body.ProjectID = 0
+		queryProject, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil {
+			queryProject = 0
 		}
+		body.ProjectID = objectids.ProjectIDFromInt64(queryProject)
 	}
 	if body.ProjectID <= 0 {
 		writeError(w, http.StatusBadRequest, "project_id is required")
 		return repos.ToolkitAttachment{}, false
 	}
-	return repos.ToolkitAttachment{ProjectID: body.ProjectID, ToolkitID: toolkitID}, true
+	return repos.ToolkitAttachment{ProjectID: body.ProjectID, ToolkitID: objectids.ToolkitIDFromInt64(toolkitID)}, true
 }
 
 // PinToolkit serves PUT /admin/agent_identities/{id}/toolkits/{toolkitID}:

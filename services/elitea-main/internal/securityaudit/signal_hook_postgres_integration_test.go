@@ -11,6 +11,7 @@ package securityaudit_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -136,7 +137,7 @@ func TestSignalHookIgnoresOtherDenies(t *testing.T) {
 // transaction.
 type failingOverrides struct{}
 
-func (failingOverrides) SeverityOverride(ctx context.Context, tx pgx.Tx, _ int64, _ string, _ securitysignal.Disposition, _ string) (securitysignal.Severity, bool, error) {
+func (failingOverrides) SeverityOverride(ctx context.Context, tx pgx.Tx, _ objectids.ProjectID, _ string, _ securitysignal.Disposition, _ string) (securitysignal.Severity, bool, error) {
 	_, err := tx.Exec(ctx, `SELECT 1/0`)
 	if err == nil {
 		err = errors.New("division by zero was not refused")

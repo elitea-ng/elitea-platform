@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -219,7 +220,7 @@ func TestTheCompositionCheckAtItsHopBudgetIsFast(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	id := applicationcomposition.Identity{ApplicationID: int64(root.appID), VersionID: int64(root.versionID)}
+	id := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(int64(root.appID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(root.versionID))}
 	var slowest time.Duration
 	for range 20 {
 		started := time.Now()
@@ -289,7 +290,7 @@ func TestJudgingParticipantsCostsAFixedNumberOfStatements(t *testing.T) {
 	for n := range 8 {
 		orchestrator := seedComposed(t, pool, fmt.Sprintf("Orchestrator %d", n), "agent", "o")
 		mustAttach(t, pool, orchestrator, seedComposed(t, pool, fmt.Sprintf("Worker %d", n), "agent", "w"))
-		participants = append(participants, applicationcomposition.Identity{ApplicationID: int64(orchestrator.appID), VersionID: int64(orchestrator.versionID)})
+		participants = append(participants, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(int64(orchestrator.appID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(orchestrator.versionID))})
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -348,7 +349,7 @@ func TestTheAncestorWalkCostsAFixedNumberOfStatementsPerLevel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	reader := &countingReader{pool: pool}
-	id := applicationcomposition.Identity{ApplicationID: int64(leaf.appID), VersionID: int64(leaf.versionID)}
+	id := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(int64(leaf.appID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(leaf.versionID))}
 	if err := applicationcomposition.CheckWithAncestors(ctx, repos.NewCompositionSource(reader, `"p_1"`), id, nil); err != nil {
 		t.Fatal(err)
 	}

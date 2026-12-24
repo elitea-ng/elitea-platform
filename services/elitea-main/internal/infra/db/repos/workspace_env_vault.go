@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -41,7 +42,7 @@ func NewWorkspaceEnvVault(writer *CurrentSecretVaultRepository, reader storage.S
 	return &WorkspaceEnvVault{writer: writer, reader: reader, creator: creator}, nil
 }
 
-func (v *WorkspaceEnvVault) PutEnv(ctx context.Context, projectID int64, name string, env map[string]string) error {
+func (v *WorkspaceEnvVault) PutEnv(ctx context.Context, projectID objectids.ProjectID, name string, env map[string]string) error {
 	if !workspaceEnvSecretName.MatchString(name) {
 		return errors.New("workspace env vault: invalid secret name")
 	}
@@ -53,7 +54,7 @@ func (v *WorkspaceEnvVault) PutEnv(ctx context.Context, projectID int64, name st
 	err = v.writer.MutateProject(ctx, projectID, mutation)
 	if errors.Is(err, errCurrentVaultAbsent) {
 		// Create the vault (idempotent: create-if-absent), then write.
-		if createErr := v.creator.EnsureProjectVault(ctx, strconv.FormatInt(projectID, 10)); createErr != nil {
+		if createErr := v.creator.EnsureProjectVault(ctx, strconv.FormatInt(projectID.Int64(), 10)); createErr != nil {
 			return fmt.Errorf("workspace env vault: create the project vault: %w", createErr)
 		}
 		err = v.writer.MutateProject(ctx, projectID, mutation)
@@ -61,7 +62,7 @@ func (v *WorkspaceEnvVault) PutEnv(ctx context.Context, projectID int64, name st
 	return err
 }
 
-func (v *WorkspaceEnvVault) DeleteEnv(ctx context.Context, projectID int64, name string) error {
+func (v *WorkspaceEnvVault) DeleteEnv(ctx context.Context, projectID objectids.ProjectID, name string) error {
 	if !workspaceEnvSecretName.MatchString(name) {
 		return errors.New("workspace env vault: invalid secret name")
 	}
@@ -74,7 +75,7 @@ func (v *WorkspaceEnvVault) DeleteEnv(ctx context.Context, projectID int64, name
 	return err
 }
 
-func (v *WorkspaceEnvVault) ReadEnv(ctx context.Context, projectID int64, name string) (map[string]string, error) {
+func (v *WorkspaceEnvVault) ReadEnv(ctx context.Context, projectID objectids.ProjectID, name string) (map[string]string, error) {
 	if !workspaceEnvSecretName.MatchString(name) {
 		return nil, errors.New("workspace env vault: invalid secret name")
 	}

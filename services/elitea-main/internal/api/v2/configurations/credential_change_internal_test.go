@@ -2,6 +2,7 @@ package configurations
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -10,14 +11,14 @@ type rowChanges struct {
 	models []int64
 }
 
-func (r *rowChanges) RowChanged(_ context.Context, _ int64, configurationID string) {
+func (r *rowChanges) RowChanged(_ context.Context, _ objectids.ProjectID, configurationID string) {
 	r.rows = append(r.rows, configurationID)
 }
 
-func (*rowChanges) VaultChanged(context.Context, int64) {}
+func (*rowChanges) VaultChanged(context.Context, objectids.ProjectID) {}
 
-func (r *rowChanges) ModelsChanged(_ context.Context, owner int64) {
-	r.models = append(r.models, owner)
+func (r *rowChanges) ModelsChanged(_ context.Context, owner objectids.ProjectID) {
+	r.models = append(r.models, owner.Int64())
 }
 
 // The compatibility routes announce ai_credentials rows, by uuid or else by

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -130,7 +132,7 @@ func jsonOrNil(raw json.RawMessage) any {
 
 // insertDefinitionVersion writes one version of an installed or forked agent
 // from a snapshot definition.
-func insertDefinitionVersion(ctx context.Context, q relationQuerier, schema string, applicationID int64, name, status string,
+func insertDefinitionVersion(ctx context.Context, q relationQuerier, schema string, applicationID objectids.ApplicationID, name, status string,
 	authorID int64, version marketplace.VersionDefinition, metaJSON string, avatar any) (int64, error) {
 	var id int64
 	err := q.QueryRow(ctx, fmt.Sprintf(`
@@ -153,7 +155,7 @@ RETURNING id`, schema),
 // embedded application and version, linked to its parent as a sub-agent
 // reference, as a publish embeds them.
 func installNested(ctx context.Context, q relationQuerier, schema string, ownerProject, authorID int64,
-	parentVersionID int64, node marketplace.DefinitionNode) error {
+	parentVersionID objectids.ApplicationVersionID, node marketplace.DefinitionNode) error {
 	for _, nested := range node.NestedAgents {
 		child := nested.Node
 		var childApp int64
@@ -164,16 +166,16 @@ VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNIN
 			entitylimits.Truncate(child.Description, entitylimits.MaxDescriptionLength), ownerProject).Scan(&childApp); err != nil {
 			return fmt.Errorf("insert the nested agent %q: %w", nested.ToolName, err)
 		}
-		childVersion, err := insertDefinitionVersion(ctx, q, schema, childApp, "base", "embedded", authorID,
+		childVersion, err := insertDefinitionVersion(ctx, q, schema, objectids.ApplicationIDFromInt64(childApp), "base", "embedded", authorID,
 			child.Version, jsonText(child.Version.Meta, "{}"), jsonOrNil(child.Version.AvatarPack))
 		if err != nil {
 			return err
 		}
 		if err := insertApplicationToolReference(ctx, q, schema, parentVersionID, nested.ToolName,
-			childApp, childVersion, ownerProject, authorID); err != nil {
+			childApp, objectids.ApplicationVersionIDFromInt64(childVersion), objectids.ProjectIDFromInt64(ownerProject), authorID); err != nil {
 			return err
 		}
-		if err := installNested(ctx, q, schema, ownerProject, authorID, childVersion, child); err != nil {
+		if err := installNested(ctx, q, schema, ownerProject, authorID, objectids.ApplicationVersionIDFromInt64(childVersion), child); err != nil {
 			return err
 		}
 	}
@@ -196,7 +198,7 @@ func failHire(status int, code, msg string) *hireFailure {
 type hireInput struct {
 	ProjectIDText string
 	ListingID     int64
-	VersionID     int64
+	VersionID     objectids.ApplicationVersionID
 	Mode          string
 	Name          string
 	Bindings      []hireBindingBody
@@ -270,7 +272,7 @@ func (h *Handler) MarketplaceHire(w http.ResponseWriter, r *http.Request) {
 	}
 	h.ensureListings(ctx)
 	result, failure := h.performHire(ctx, nil, hireInput{
-		ProjectIDText: projectIDText, ListingID: listingID, VersionID: versionID, Mode: body.Mode, Name: body.Name,
+		ProjectIDText: projectIDText, ListingID: listingID, VersionID: objectids.ApplicationVersionIDFromInt64(versionID), Mode: body.Mode, Name: body.Name,
 		Bindings: body.Bindings, ActorID: userID.Int64(), ProposalID: proposalID,
 	})
 	if failure != nil {
@@ -301,7 +303,7 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 		return nil, failHire(http.StatusBadRequest, "invalid_request", "The project id is not valid.")
 	}
 	listingID, versionID := in.ListingID, in.VersionID
-	version, err := marketplace.LoadVersion(ctx, h.pool, listingID, versionID)
+	version, err := marketplace.LoadVersion(ctx, h.pool, listingID, versionID.Int64())
 	if errors.Is(err, marketplace.ErrNotFound) {
 		return nil, failHire(http.StatusNotFound, "not_found", "The listing version does not exist.")
 	}
@@ -346,7 +348,7 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 	}
 	selfApprove := false
 	if needsApproval {
-		personal, perr := marketplace.IsPersonalProject(ctx, h.pool, projectID)
+		personal, perr := marketplace.IsPersonalProject(ctx, h.pool, objectids.ProjectIDFromInt64(projectID))
 		if perr != nil {
 			slog.ErrorContext(ctx, "marketplace hire: read the project failed", "project_id", projectID, "error", perr)
 			return nil, failHire(http.StatusInternalServerError, "internal_error", "Failed to hire.")
@@ -405,7 +407,7 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 	}
 	metaMap[marketplace.MetaOriginKind] = origin
 	metaMap[marketplace.MetaOriginListingID] = strconv.FormatInt(listingID, 10)
-	metaMap[marketplace.MetaOriginVersionID] = strconv.FormatInt(versionID, 10)
+	metaMap[marketplace.MetaOriginVersionID] = strconv.FormatInt(versionID.Int64(), 10)
 	metaMap[marketplace.MetaOriginDigest] = hex.EncodeToString(version.Digest[:])
 	metaMap[marketplace.MetaOriginVersionName] = version.Name
 	metaMap[marketplace.MetaOriginListingName] = version.ListingName
@@ -440,7 +442,7 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 		return failHire(http.StatusInternalServerError, "internal_error", "Failed to hire.")
 	}
 
-	var appID int64
+	var appID objectids.ApplicationID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.applications (name, description, icon, owner_id, meta, created_at, updated_at)
 VALUES ($1, $2, $3, $4, '{}'::jsonb, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
@@ -468,14 +470,14 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 			return nil, fail()
 		}
 	}
-	if err := installNested(ctx, tx, schema, owner.Int64(), in.ActorID, versionRow, node); err != nil {
+	if err := installNested(ctx, tx, schema, owner.Int64(), in.ActorID, objectids.ApplicationVersionIDFromInt64(versionRow), node); err != nil {
 		slog.ErrorContext(ctx, "marketplace hire: write the nested agents failed", "schema", schema, "error", err)
 		return nil, fail()
 	}
 
 	toolsEnabled := !needsApproval || selfApprove
 	if toolsEnabled {
-		if err := marketplace.AttachTools(ctx, tx, schema, appID, versionRow, node, marketplace.BindingMap(bindings)); err != nil {
+		if err := marketplace.AttachTools(ctx, tx, schema, appID, objectids.ApplicationVersionIDFromInt64(versionRow), node, marketplace.BindingMap(bindings)); err != nil {
 			slog.ErrorContext(ctx, "marketplace hire: attach the tools failed", "schema", schema, "error", err)
 			return nil, fail()
 		}
@@ -483,7 +485,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 		// a person approves them in its change request instead).
 		if in.ActorID > 0 {
 			if err := h.reconcileComposition(ctx, tx, repos.CompositionApproval{
-				ProjectID: projectID, RootApplicationID: appID, Origin: delegationgrant.OriginMarketplaceHire,
+				ProjectID: objectids.ProjectIDFromInt64(projectID), RootApplicationID: appID, Origin: delegationgrant.OriginMarketplaceHire,
 				ProposerID: in.ActorID, ApproverIDs: []int64{in.ActorID},
 			}); err != nil {
 				slog.ErrorContext(ctx, "marketplace hire: approve the internal edges failed", "schema", schema, "error", err)
@@ -496,7 +498,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 		return nil, fail()
 	}
 	if err := marketplace.RecordInstall(ctx, tx, marketplace.Install{
-		ProjectID: projectID, EntityKind: marketplace.KindAgent, EntityID: appID, ListingID: listingID, VersionID: versionID,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), EntityKind: marketplace.KindAgent, EntityID: appID.Int64(), ListingID: listingID, VersionID: versionID.Int64(),
 		Digest: version.Digest, Mode: in.Mode, Bindings: bindingsJSON, ToolsOn: toolsEnabled, InstalledBy: in.ActorID,
 	}); err != nil {
 		slog.ErrorContext(ctx, "marketplace hire: record the hire failed", "error", err)
@@ -504,12 +506,12 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 	}
 
 	result := map[string]any{
-		"application_id": strconv.FormatInt(appID, 10), "version_id": strconv.FormatInt(versionRow, 10),
+		"application_id": strconv.FormatInt(appID.Int64(), 10), "version_id": strconv.FormatInt(versionRow, 10),
 		"mode": in.Mode, "tools_enabled": toolsEnabled, "awaiting_approval": needsApproval && !selfApprove,
 	}
 	if hasGovernor {
 		change, err := governor.RecordMarketplaceChangeTx(ctx, tx, agentlifecycle.NewMarketplaceChange{
-			ProjectID: projectID, ApplicationID: appID, Tier: tier, ProposedBy: in.ActorID,
+			ProjectID: objectids.ProjectIDFromInt64(projectID), ApplicationID: appID, Tier: tier, ProposedBy: in.ActorID,
 			NeedsChange: needsApproval, Kind: agentlifecycle.KindHire,
 			Summary:   "Hire " + version.ListingName + " " + version.Name + " (" + in.Mode + ").",
 			ListingID: listingID, VersionID: versionID, Digest: version.Digest, SelfApprove: selfApprove,
@@ -528,7 +530,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 	// A hire made from a workforce manager's proposal settles it in the same
 	// transaction: the person who hires is the one who approves it.
 	if in.ProposalID > 0 {
-		if err := marketplace.SettleHireProposalTx(ctx, tx, projectID, in.ProposalID, listingID, 0, in.ActorID, map[string]any{
+		if err := marketplace.SettleHireProposalTx(ctx, tx, objectids.ProjectIDFromInt64(projectID), in.ProposalID, listingID, 0, in.ActorID, map[string]any{
 			"application_id": appID, "version_id": versionID, "mode": in.Mode, "automatic": in.Automatic,
 		}); err != nil {
 			switch {

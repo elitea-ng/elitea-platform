@@ -1,12 +1,12 @@
 /**
  * The admin SPA's left-hand navigation (issue #225).
  *
- * `./adminConsoleAreas.ts` owns the six labelled areas and their items, and
- * the capability document decides which of them a caller sees (ADR-0059
- * decision 6). This file is the chrome around them: header, Home, the areas
- * each under its label, the user footer, and the collapse toggle that hangs
- * off the right edge. The two unlabelled groups the console showed before the
- * areas are gone (R4.9, issue 2623).
+ * `./adminConsoleAreas.ts` owns the table of pages, and the capability document
+ * decides which of them a caller sees (ADR-0059 decision 6). `./adminWorkViews.ts`
+ * groups the pages into five work views. This file is the chrome around them:
+ * header, Home, the view switcher, the pages of the current view, the pinned
+ * Kill switch link, the user footer, and the collapse toggle that hangs off the
+ * right edge.
  *
  * ## The socket-connected dot is deliberately NOT here
  *
@@ -37,16 +37,13 @@
 import type { ReactNode } from 'react';
 import { useCallback, useEffect } from 'react';
 
-import { Link, useRouterState } from '@tanstack/react-router';
+import { useRouterState } from '@tanstack/react-router';
 
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined';
 import Box from '@mui/material/Box';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import ListItemButton from '@mui/material/ListItemButton';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 import type { Theme } from '@mui/material/styles';
@@ -55,9 +52,19 @@ import { t } from '@/shared/i18n';
 
 import { AdminNavDivider, focusRing } from './AdminNavChrome';
 import { AdminNavFooter } from './AdminNavFooter';
+import { AdminNavKillSwitch } from './AdminNavKillSwitch';
+import { AdminNavLink } from './AdminNavLink';
+import { AdminNavViews } from './AdminNavViews';
 import { AdminNavHeader } from './AdminNavHeader';
 import { AdminNavSearchButton } from './AdminNavSearchButton';
-import { consoleNavItemForRoute, type AdminConsoleNavArea, type AdminConsoleNavItem } from './adminConsoleAreas';
+import {
+  consoleNavItemForRoute,
+  type AdminConsoleNavArea,
+  type ConsoleItemLevel,
+} from './adminConsoleAreas';
+import { ADMIN_ITEM } from './adminItemIds';
+import { itemIsReadOnly } from './adminWorkViews';
+import { useCurrentWorkView } from './useCurrentWorkView';
 import {
   COLLAPSED_SIDE_BAR_WIDTH_REM,
   SIDE_BAR_WIDTH_REM,
@@ -85,22 +92,18 @@ import {
 const ADMIN_NAV_WIDTH = SIDE_BAR_WIDTH_REM;
 const ADMIN_NAV_COLLAPSED_WIDTH = COLLAPSED_SIDE_BAR_WIDTH_REM;
 
-type AdminNavLinkItem = Pick<AdminConsoleNavItem, 'id' | 'path' | 'label' | 'icon'>;
-
 const HOME_ITEM_ID = 'home';
 
-function homeItem(): AdminNavLinkItem {
-  return { id: HOME_ITEM_ID, path: '/', label: t('pages.admin.home.title', 'Home'), icon: HomeOutlinedIcon };
-}
-
 export interface AdminNavProps {
-  /** The labelled areas the capability document opens (ADR-0059 decision 6, R3.2). */
+  /** The areas the capability document opens, with the pages it opens in each. */
   readonly areas: readonly AdminConsoleNavArea[];
+  /** The document's answer for one page: the read-only tag comes from it. */
+  readonly itemLevel: ConsoleItemLevel;
   /** Opens the command palette (issue 4202); without it the nav shows no search row. */
   readonly onOpenSearch?: () => void;
 }
 
-export function AdminNav({ areas, onOpenSearch }: AdminNavProps): ReactNode {
+export function AdminNav({ areas, itemLevel, onOpenSearch }: AdminNavProps): ReactNode {
   // At phone width the rail starts narrow, so the page keeps the width
   // (ADR-0059 decision 9: an approver opens a request e-mail on a phone).
   const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'), { noSsr: true });
@@ -136,6 +139,12 @@ export function AdminNav({ areas, onOpenSearch }: AdminNavProps): ReactNode {
       return matched.includes('/') ? HOME_ITEM_ID : consoleNavItemForRoute(matched)?.id;
     },
   });
+
+  const { views, current, killSwitchPath } = useCurrentWorkView(
+    areas,
+    itemLevel,
+    activeId === HOME_ITEM_ID ? undefined : activeId,
+  );
 
   const width = collapsed ? ADMIN_NAV_COLLAPSED_WIDTH : ADMIN_NAV_WIDTH;
 
@@ -175,19 +184,29 @@ export function AdminNav({ areas, onOpenSearch }: AdminNavProps): ReactNode {
           </Box>
         )}
         {/* Home, the console's index, for a caller it is a page for: one with
-            more than one area (a caller with one lands on that area instead). */}
-        {areas.length > 1 ? (
+            more than one view (a caller with one lands on its first page). */}
+        {views.length > 1 ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', padding: '0.5rem 0.75rem 0' }}>
-            <AdminNavLink item={homeItem()} active={activeId === HOME_ITEM_ID} collapsed={collapsed} />
+            <AdminNavLink
+              to="/"
+              name={`item-${HOME_ITEM_ID}`}
+              label={t('pages.admin.home.title', 'Home')}
+              icon={HomeOutlinedIcon}
+              active={activeId === HOME_ITEM_ID}
+              collapsed={collapsed}
+            />
           </Box>
         ) : null}
-        {/* The areas stack from the top, each under its label. */}
-        {areas.map((area, index) => (
+        {views.length > 1 && current !== undefined ? (
+          <AdminNavViews views={views} currentId={current.id} collapsed={collapsed} />
+        ) : null}
+        {/* The pages of the current view, under its name. */}
+        {current === undefined ? null : (
           <Box
-            key={area.id}
+            key={current.id}
             component="section"
-            aria-labelledby={`admin-nav-area-label-${area.id}`}
-            data-testid={`admin-nav-area-${area.id}`}
+            aria-labelledby="admin-nav-view-label"
+            data-testid={`admin-nav-view-pages-${current.id}`}
             sx={{
               display: 'flex',
               flexDirection: 'column',
@@ -197,19 +216,26 @@ export function AdminNav({ areas, onOpenSearch }: AdminNavProps): ReactNode {
               maxWidth: '100%',
             }}
           >
-            <AdminNavAreaLabel
-              id={`admin-nav-area-label-${area.id}`}
-              label={area.label}
-              collapsed={collapsed}
-              first={index === 0}
-            />
-            {area.items.map((item) => (
-              <AdminNavLink key={item.id} item={item} active={item.id === activeId} collapsed={collapsed} />
+            <AdminNavViewLabel label={current.label} collapsed={collapsed} divided={views.length > 1} />
+            {current.items.map((entry) => (
+              <AdminNavLink
+                key={entry.id}
+                to={entry.path}
+                name={`item-${entry.id}`}
+                label={entry.label}
+                icon={entry.icon}
+                active={entry.id === activeId}
+                collapsed={collapsed}
+                tag={itemIsReadOnly(entry, itemLevel) ? t('pages.admin.nav.readOnly', 'Read only') : undefined}
+              />
             ))}
           </Box>
-        ))}
+        )}
       </Box>
 
+      {killSwitchPath !== undefined ? (
+        <AdminNavKillSwitch to={killSwitchPath} collapsed={collapsed} active={activeId === ADMIN_ITEM.killSwitch} />
+      ) : null}
       <AdminNavDivider />
       <AdminNavFooter collapsed={collapsed} />
 
@@ -254,21 +280,20 @@ export function AdminNav({ areas, onOpenSearch }: AdminNavProps): ReactNode {
   );
 }
 
-interface AdminNavAreaLabelProps {
-  readonly id: string;
+interface AdminNavViewLabelProps {
   readonly label: string;
   readonly collapsed: boolean;
-  /** The first area has nothing above it to separate from. */
-  readonly first: boolean;
+  /** With a switcher above, a rule separates it from the pages. */
+  readonly divided: boolean;
 }
 
-/** An area's label. Collapsed, it is kept for assistive technology and a rule shows in its place. */
-function AdminNavAreaLabel({ id, label, collapsed, first }: AdminNavAreaLabelProps): ReactNode {
+/** The current view's name over its pages. Collapsed, it is kept for assistive technology and a rule shows in its place. */
+function AdminNavViewLabel({ label, collapsed, divided }: AdminNavViewLabelProps): ReactNode {
   return (
     <>
-      {collapsed && !first && <AdminNavDivider />}
+      {collapsed && divided && <AdminNavDivider />}
       <Typography
-        id={id}
+        id="admin-nav-view-label"
         component="h2"
         variant="labelSmall"
         sx={(theme: Theme) =>
@@ -289,70 +314,3 @@ function AdminNavAreaLabel({ id, label, collapsed, first }: AdminNavAreaLabelPro
     </>
   );
 }
-
-interface AdminNavLinkProps {
-  readonly item: AdminNavLinkItem;
-  readonly active: boolean;
-  readonly collapsed: boolean;
-}
-
-function AdminNavLink({ item, active, collapsed }: AdminNavLinkProps): ReactNode {
-  const Icon = item.icon;
-  return (
-    <Tooltip
-      title={collapsed ? item.label : ''}
-      placement="right"
-      enterDelay={500}
-      enterNextDelay={500}
-    >
-      <ListItemButton
-        component={Link}
-        to={item.path}
-        data-testid={`admin-nav-item-${item.id}`}
-        selected={active}
-        // Announced, not merely tinted. The reference conveys "active" through
-        // colour alone.
-        aria-current={active ? 'page' : undefined}
-        sx={(theme: Theme) => ({
-          padding: '0.5rem',
-          height: '2rem',
-          // MUI's own ListItemButton root sets `flex-grow: 1` — it is built for
-          // a row inside a List. Here the items sit in a COLUMN, and on the
-          // column's main axis that grow makes every item absorb a share of the
-          // leftover height, so `height: '2rem'` above would never hold.
-          flexGrow: 0,
-          flexShrink: 0,
-          borderRadius: theme.vars.shape.radiusMd,
-          boxSizing: 'border-box',
-          justifyContent: collapsed ? 'center' : 'flex-start',
-          color: active ? theme.vars.palette.text.secondary : theme.vars.palette.text.metrics,
-          '&:hover': { background: theme.vars.palette.background.button.drawerMenu.hover },
-          '&.Mui-selected': { background: theme.vars.palette.background.button.drawerMenu.selected },
-          '&.Mui-selected:hover': { background: theme.vars.palette.background.button.drawerMenu.hover },
-          ...focusRing(theme),
-        })}
-      >
-        <ListItemIcon
-          sx={{
-            color: 'inherit',
-            minWidth: '1rem',
-            width: '1rem',
-            height: '1rem',
-            marginRight: collapsed ? 0 : '0.5rem',
-          }}
-        >
-          <Icon sx={{ width: '1rem', height: '1rem' }} />
-        </ListItemIcon>
-        {!collapsed && (
-          <Typography
-            variant="labelSmall"
-            sx={{ color: 'inherit', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-          >
-            {item.label}
-          </Typography>
-        )}
-      </ListItemButton>
-    </Tooltip>
-  );
-}
-

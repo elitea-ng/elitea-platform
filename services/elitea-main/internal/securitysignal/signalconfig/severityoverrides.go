@@ -27,6 +27,7 @@ package signalconfig
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 
@@ -52,7 +53,7 @@ func (o SeverityOverride) String() string {
 // ProjectSeverityOverride is one row of the project override store
 // (elitea_runtime.security_signal_project_settings).
 type ProjectSeverityOverride struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	SeverityOverride
 	UpdatedBy string
 	UpdatedAt time.Time
@@ -205,10 +206,10 @@ func NewSeverityOverrideSet(reg *securitysignal.Registry, platform []SeverityOve
 		if _, _, err := affectedRows(reg, p.SeverityOverride); err != nil || p.ProjectID <= 0 || !p.Severity.Valid() {
 			continue
 		}
-		rows := s.projects[p.ProjectID]
+		rows := s.projects[p.ProjectID.Int64()]
 		if rows == nil {
 			rows = map[overrideKey]securitysignal.Severity{}
-			s.projects[p.ProjectID] = rows
+			s.projects[p.ProjectID.Int64()] = rows
 		}
 		rows[overrideKey{p.Type, p.RowKey}] = p.Severity
 	}
@@ -246,7 +247,7 @@ func (s *SeverityOverrideSet) PlatformSeverity(signalType string, disposition se
 // EffectiveSeverity is the severity of one event: the registry value, then
 // the platform override, then the project override where it is higher.
 // projectID 0 is the platform partition, which has no project overrides.
-func (s *SeverityOverrideSet) EffectiveSeverity(signalType string, disposition securitysignal.Disposition, value string, projectID int64) (securitysignal.Severity, error) {
+func (s *SeverityOverrideSet) EffectiveSeverity(signalType string, disposition securitysignal.Disposition, value string, projectID objectids.ProjectID) (securitysignal.Severity, error) {
 	t, ok := s.registry.Lookup(signalType)
 	if !ok {
 		return "", fmt.Errorf("%w: %s", securitysignal.ErrUnknownType, signalType)
@@ -256,7 +257,7 @@ func (s *SeverityOverrideSet) EffectiveSeverity(signalType string, disposition s
 		return "", err
 	}
 	if projectID > 0 {
-		if sev, ok := lookupLayer(s.projects[projectID], signalType, eventRowKey(t, disposition, value)); ok && sev.Rank() > effective.Rank() {
+		if sev, ok := lookupLayer(s.projects[projectID.Int64()], signalType, eventRowKey(t, disposition, value)); ok && sev.Rank() > effective.Rank() {
 			effective = sev
 		}
 	}
@@ -287,12 +288,12 @@ func (s *SeverityOverrideSet) CheckProjectOverride(o SeverityOverride) error {
 }
 
 // ProjectOverrideCount is the number of rows a project holds.
-func (s *SeverityOverrideSet) ProjectOverrideCount(projectID int64) int {
-	return len(s.projects[projectID])
+func (s *SeverityOverrideSet) ProjectOverrideCount(projectID objectids.ProjectID) int {
+	return len(s.projects[projectID.Int64()])
 }
 
 // HasProjectOverride reports whether the project already holds the row.
-func (s *SeverityOverrideSet) HasProjectOverride(projectID int64, o SeverityOverride) bool {
-	_, ok := s.projects[projectID][overrideKey{o.Type, o.RowKey}]
+func (s *SeverityOverrideSet) HasProjectOverride(projectID objectids.ProjectID, o SeverityOverride) bool {
+	_, ok := s.projects[projectID.Int64()][overrideKey{o.Type, o.RowKey}]
 	return ok
 }

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	toolkitsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -15,7 +16,7 @@ import (
 type internalToolkitExecutor interface {
 	Execute(
 		context.Context,
-		int64,
+		objectids.ProjectID,
 		int64,
 		internalToolkitOperation,
 		map[string]any,
@@ -35,7 +36,7 @@ func newHandlerInternalToolkitExecutor(handler *toolkitsapi.Handler) internalToo
 
 func (executor *handlerInternalToolkitExecutor) Execute(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	operation internalToolkitOperation,
 	arguments map[string]any,
@@ -52,7 +53,7 @@ func (executor *handlerInternalToolkitExecutor) Execute(
 
 	actor := strconv.FormatInt(actorID, 10)
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
-	project := strconv.FormatInt(projectID, 10)
+	project := strconv.FormatInt(projectID.Int64(), 10)
 	params := map[string]string{"projectID": project}
 
 	switch operation {

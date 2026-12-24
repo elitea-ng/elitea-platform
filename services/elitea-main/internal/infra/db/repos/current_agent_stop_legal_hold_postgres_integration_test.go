@@ -9,6 +9,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
@@ -54,7 +55,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 	}
 
 	if _, err := NewRetentionPolicyRepo(pool).CreateHold(t.Context(), retention.Hold{
-		Scope: retention.HoldProject, ProjectID: ptrInt64(1), Reason: "matter", CreatedBy: 1,
+		Scope: retention.HoldProject, ProjectID: ptrID(objectids.ProjectID(1)), Reason: "matter", CreatedBy: 1,
 	}); err != nil {
 		t.Fatal(err)
 	}

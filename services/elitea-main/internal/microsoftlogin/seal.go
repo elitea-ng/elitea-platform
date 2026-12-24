@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
@@ -22,7 +23,7 @@ var ErrCustodyIntegrity = errors.New("microsoftlogin: ciphertext does not match 
 // row, another user, another client or another scope does not open.
 type binding struct {
 	userID       int64
-	projectID    int64
+	projectID    objectids.ProjectID
 	credentialID string
 	credType     string
 	appRef       string
@@ -118,7 +119,7 @@ func bindingFields(f []any, from int) (binding, error) {
 	fingerprint, err8 := vaultseal.String(f, from+7)
 	authority, err9 := vaultseal.String(f, from+8)
 	scope, err10 := vaultseal.String(f, from+9)
-	return binding{userID: user, projectID: project, credentialID: credential, credType: credType, appRef: appRef,
+	return binding{userID: user, projectID: objectids.ProjectIDFromInt64(project), credentialID: credential, credType: credType, appRef: appRef,
 			clientKind: kind, challenge: challenge, fingerprint: fingerprint, authority: authority, scope: scope},
 		errors.Join(err1, err2, err3, err4, err5, err6, err7, err8, err9, err10)
 }

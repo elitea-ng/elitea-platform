@@ -44,6 +44,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
@@ -82,7 +83,7 @@ func NewProviderChatRepo(pool *pgxpool.Pool) (*ProviderChatRepo, error) {
 // renders as an empty chat it cannot explain. Either the turn is there or the
 // conversation was never opened.
 func (r *ProviderChatRepo) RecordQuestion(ctx context.Context, question providerchat.Question) error {
-	schema, err := tenantschema.QuoteInt(question.ProjectID)
+	schema, err := tenantschema.QuoteInt(question.ProjectID.Int64())
 	if err != nil {
 		return fmt.Errorf("provider chat history: project %d: %w", question.ProjectID, err)
 	}
@@ -186,7 +187,7 @@ RETURNING id`, schema),
 // advisory lock is what makes "look, then insert" atomic. A plain
 // `WHERE NOT EXISTS` would let two simultaneous polls both find nothing.
 func (r *ProviderChatRepo) RecordAnswer(ctx context.Context, answer providerchat.Answer) (bool, error) {
-	schema, err := tenantschema.QuoteInt(answer.ProjectID)
+	schema, err := tenantschema.QuoteInt(answer.ProjectID.Int64())
 	if err != nil {
 		return false, fmt.Errorf("provider chat history: project %d: %w", answer.ProjectID, err)
 	}
@@ -208,7 +209,9 @@ func (r *ProviderChatRepo) RecordAnswer(ctx context.Context, answer providerchat
 	// The question this invocation opened, in the caller's OWN conversation
 	// of this feature. A caller who names an invocation belonging to somebody
 	// else's conversation matches nothing.
-	var questionGroup, conversationID, toolkitParticipant int64
+	var questionGroup int64
+	var conversationID objectids.ConversationID
+	var toolkitParticipant int64
 	err = transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT mg.id, mg.conversation_id, mg.sent_to_id
 FROM %s.chat_message_group mg
@@ -295,16 +298,16 @@ RETURNING id`, schema),
 func (r *ProviderChatRepo) resolveConversation(
 	ctx context.Context, transaction pgx.Tx, schema string, question providerchat.Question,
 ) (int64, error) {
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	err := transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_conversations
 WHERE source = $1 AND author_id = $2 AND meta->>$3 = $4
   AND meta->'single_participant'->'entity_meta'->>'id' = $5
 ORDER BY id
 LIMIT 1`, schema), question.Source, question.UserID, providerchat.ChatKeyField(question.Source),
-		question.ChatKey, strconv.FormatInt(question.ToolkitID, 10)).Scan(&conversationID)
+		question.ChatKey, strconv.FormatInt(question.ToolkitID.Int64(), 10)).Scan(&conversationID)
 	if err == nil {
-		return conversationID, nil
+		return conversationID.Int64(), nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return 0, fmt.Errorf("provider chat history: resolve conversation: %w", err)
@@ -334,7 +337,7 @@ RETURNING id`, schema),
 	).Scan(&conversationID); err != nil {
 		return 0, fmt.Errorf("provider chat history: create conversation: %w", err)
 	}
-	return conversationID, nil
+	return conversationID.Int64(), nil
 }
 
 // toolkitName is the toolkit row's own name, which is what the conversation

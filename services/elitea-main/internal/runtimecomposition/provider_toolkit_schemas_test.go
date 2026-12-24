@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -15,7 +16,7 @@ type fixedSchemaSource struct {
 }
 
 func (s fixedSchemaSource) FindCurrentActorVisibleToolkitSchema(
-	_ context.Context, _ int32, _ int32, toolkitType string,
+	_ context.Context, _ objectids.ProjectID, _ int32, toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
 	if s.asked != nil {
 		*s.asked = append(*s.asked, toolkitType)

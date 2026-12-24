@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -69,7 +70,7 @@ func NewCurrentRuntimeArtifactRepository(
 // listing and an upload cannot disagree.
 func (repository *CurrentRuntimeArtifactRepository) AttachmentBucket(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (string, error) {
 	if repository == nil || repository.objects == nil || projectID <= 0 {
 		return "", errors.New("current runtime artifact repository is unavailable")
@@ -97,7 +98,7 @@ const maxAttachmentListingPages = 20
 // so the listing is empty.
 func (repository *CurrentRuntimeArtifactRepository) ListAttachmentsNewestFirst(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	bucket string,
 	prefix string,
@@ -114,7 +115,7 @@ func (repository *CurrentRuntimeArtifactRepository) ListAttachmentsNewestFirst(
 	if err := storage.ValidateKeyPrefix(prefix); err != nil {
 		return nil, false, storage.ErrContentRejected
 	}
-	bucketRef, err := storage.NewBucketRef(strconv.FormatInt(projectID, 10), bucket)
+	bucketRef, err := storage.NewBucketRef(strconv.FormatInt(projectID.Int64(), 10), bucket)
 	if err != nil {
 		return nil, false, nil
 	}
@@ -185,7 +186,7 @@ func (repository *CurrentRuntimeArtifactRepository) ListAttachmentsNewestFirst(
 // model reads, and an operator can tell "not allowed" from "not there".
 func (repository *CurrentRuntimeArtifactRepository) authorizeBucket(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	bucket string,
 	need string,
@@ -238,7 +239,7 @@ func (repository *CurrentRuntimeArtifactRepository) authorizeBucket(
 // lookup then answers not-found as before.
 func (repository *CurrentRuntimeArtifactRepository) RuntimeBucketIsSystem(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	bucket string,
 ) (bool, error) {
 	if repository == nil || repository.buckets == nil {
@@ -255,6 +256,7 @@ func (repository *CurrentRuntimeArtifactRepository) RuntimeBucketIsSystem(
 }
 
 var _ storage.RuntimeSystemBucketSource = (*CurrentRuntimeArtifactRepository)(nil)
+var _ storage.AttachmentListingSource = (*CurrentRuntimeArtifactRepository)(nil)
 
 // ListRuntimeArtifacts lists one bucket, from the OBJECT STORE rather than the
 // metadata table.
@@ -266,7 +268,7 @@ var _ storage.RuntimeSystemBucketSource = (*CurrentRuntimeArtifactRepository)(ni
 // folder view does.
 func (repository *CurrentRuntimeArtifactRepository) ListRuntimeArtifacts(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	bucket string,
 	prefix string,
@@ -281,7 +283,7 @@ func (repository *CurrentRuntimeArtifactRepository) ListRuntimeArtifacts(
 	if err := storage.ValidateKeyPrefix(prefix); err != nil {
 		return nil, false, storage.ErrContentRejected
 	}
-	bucketRef, err := storage.NewBucketRef(strconv.FormatInt(projectID, 10), bucket)
+	bucketRef, err := storage.NewBucketRef(strconv.FormatInt(projectID.Int64(), 10), bucket)
 	if err != nil {
 		return nil, false, storage.ErrContentNotFound
 	}
@@ -329,7 +331,7 @@ func (repository *CurrentRuntimeArtifactRepository) ListRuntimeArtifacts(
 // therefore cannot outgrow the caller's budget.
 func (repository *CurrentRuntimeArtifactRepository) ReadRuntimeArtifact(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	bucket string,
 	name string,
@@ -362,7 +364,7 @@ func (repository *CurrentRuntimeArtifactRepository) ReadRuntimeArtifact(
 			}, nil
 		}
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID, 10), bucket, name)
+	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucket, name)
 	if err != nil {
 		return storage.RuntimeArtifactContentRecord{}, storage.ErrContentNotFound
 	}
@@ -423,7 +425,7 @@ func (repository *CurrentRuntimeArtifactRepository) ReadRuntimeArtifact(
 // file execute.
 func (repository *CurrentRuntimeArtifactRepository) WriteRuntimeArtifact(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	bucket string,
 	name string,
@@ -445,7 +447,7 @@ func (repository *CurrentRuntimeArtifactRepository) WriteRuntimeArtifact(
 	if policy.MaxObjectBytes != nil && int64(len(content)) > *policy.MaxObjectBytes {
 		return storage.RuntimeArtifactRecord{}, storage.ErrContentRejected
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID, 10), bucket, name)
+	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucket, name)
 	if err != nil {
 		return storage.RuntimeArtifactRecord{}, storage.ErrContentRejected
 	}
@@ -512,7 +514,7 @@ func (repository *CurrentRuntimeArtifactRepository) WriteRuntimeArtifact(
 // bytes go because some stores answer a delete of a missing key with nil.
 func (repository *CurrentRuntimeArtifactRepository) DeleteRuntimeArtifact(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	bucket string,
 	name string,
@@ -523,7 +525,7 @@ func (repository *CurrentRuntimeArtifactRepository) DeleteRuntimeArtifact(
 	if err != nil {
 		return false, err
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID, 10), bucket, name)
+	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucket, name)
 	if err != nil {
 		return false, storage.ErrContentNotFound
 	}
@@ -577,7 +579,7 @@ var (
 
 // IsWorkspaceBucket implements storage.WorkspaceBucketChecker: the runtime
 // plane's workspace gate, by bucket type.
-func (repository *CurrentRuntimeArtifactRepository) IsWorkspaceBucket(ctx context.Context, projectID int64, bucket string) (bool, error) {
+func (repository *CurrentRuntimeArtifactRepository) IsWorkspaceBucket(ctx context.Context, projectID objectids.ProjectID, bucket string) (bool, error) {
 	if repository == nil || repository.buckets == nil {
 		return false, nil
 	}

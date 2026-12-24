@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	recoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
@@ -63,7 +64,7 @@ func (r *ExecutionInterruptRepository) SetSignals(signals *ExecutionInterruptSig
 	r.signals = signals
 }
 
-type interruptPermissionCheck func(ctx context.Context, tx sqlExecutor, projectID, actorID int64, permission string) error
+type interruptPermissionCheck func(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID int64, permission string) error
 
 func NewExecutionInterruptRepository(pool *pgxpool.Pool) (*ExecutionInterruptRepository, error) {
 	projects, err := newPostgresProjectStore(pool)
@@ -79,7 +80,7 @@ func NewExecutionInterruptRepository(pool *pgxpool.Pool) (*ExecutionInterruptRep
 
 // checkInterruptPermission resolves the actor's project permissions on the
 // caller's transaction (active user, active project, project role grants).
-func checkInterruptPermission(ctx context.Context, tx sqlExecutor, projectID, actorID int64, permission string) error {
+func checkInterruptPermission(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID int64, permission string) error {
 	err := checkRecoveryPermission(ctx, tx, recoveryapp.Selector{ProjectID: projectID, ActorUserID: actorID}, permission)
 	if errors.Is(err, recoveryapp.ErrNotAllowed) {
 		return domain.ErrNotAllowed
@@ -112,12 +113,12 @@ func lockOwnedResponse(ctx context.Context, tx sqlExecutor, selector domain.Sele
 }
 
 func ownedResponse(ctx context.Context, tx sqlExecutor, query string, selector domain.Selector) (int64, error) {
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	err := tx.QueryRow(ctx, query, selector.ResponseMessageID, selector.ActorUserID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, domain.ErrNotAllowed
 	}
-	return conversationID, err
+	return conversationID.Int64(), err
 }
 
 const ownedResponseSQL = `
@@ -178,7 +179,7 @@ func raiseExecutionInterrupt(ctx context.Context, tx sqlExecutor, input domain.R
 	if err != nil {
 		return domain.RaiseResult{}, domain.ErrInvalidRaise
 	}
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	err = tx.QueryRow(ctx, `SELECT conversation_id FROM `+schema+`.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, input.RootResponseID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.RaiseResult{}, domain.ErrInvalidRaise
@@ -212,7 +213,7 @@ RETURNING project_id, conversation_id`, input.RootResponseID, input.ProjectID, c
 	if err != nil {
 		return domain.RaiseResult{}, err
 	}
-	if storedProject != input.ProjectID || storedConversation != conversationID {
+	if objectids.ProjectIDFromInt64(storedProject) != input.ProjectID || objectids.ConversationIDFromInt64(storedConversation) != conversationID {
 		return domain.RaiseResult{}, domain.ErrLedgerFault
 	}
 	var open int
@@ -505,7 +506,7 @@ SELECT decided.revision, bumped.decision_revision, bumped.parked_execution_id, b
 }
 
 type interruptClaimScope struct {
-	projectID  int64
+	projectID  objectids.ProjectID
 	actorID    int64
 	responseID string
 }
@@ -739,7 +740,7 @@ func closeOpenCards(ctx context.Context, tx sqlExecutor, rootResponseID string, 
 	}
 	// Take the per-response lock that Raise takes, so a raise in flight
 	// commits first and its card is closed by the UPDATE below.
-	var projectID int64
+	var projectID objectids.ProjectID
 	err := tx.QueryRow(ctx, `SELECT project_id FROM elitea_runtime.execution_interrupt_responses WHERE root_response_id = $1::uuid FOR UPDATE`, rootResponseID).Scan(&projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return []domain.Resolved{}, resolvedNotice{}, nil
@@ -833,8 +834,8 @@ WHERE root_response_id = $1::uuid AND state = 'QUEUED'`, rootResponseID, wakeClo
 // that is queued or already admitted keeps it: that wake takes the response
 // by the marker (execution_interrupt_wakes.go, the resume UPDATE), and the
 // chain settle reads the wake's ownership while it runs.
-func dropResponsePark(ctx context.Context, tx sqlExecutor, projectID int64, rootResponseID string) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func dropResponsePark(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID string) error {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return fmt.Errorf("execution interrupt close: %w", err)
 	}
@@ -918,7 +919,7 @@ func (r *ExecutionInterruptRepository) checkDelegatedCredential(
 		return domain.ErrCredentialRefused
 	}
 	binding := mcpoauth.TokenBinding{
-		ProjectID: int32(selector.ProjectID), ActorID: int32(selector.ActorUserID), ToolkitID: toolkitID, Resource: resource,
+		ProjectID: selector.ProjectID, ActorID: int32(selector.ActorUserID), ToolkitID: toolkitID, Resource: resource,
 	}
 	if _, err := r.tokens.Validate(ctx, *credentialRef, binding); err != nil {
 		if errors.Is(err, mcpoauth.ErrTokenUnavailable) {

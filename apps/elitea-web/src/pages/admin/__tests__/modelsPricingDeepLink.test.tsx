@@ -58,7 +58,7 @@ async function openModelFromPalette(term: string): Promise<void> {
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   await userEvent.type(await screen.findByTestId('admin-palette-input'), term);
   const models = await screen.findByTestId('admin-palette-group-models');
-  await userEvent.click(within(models).getAllByRole('button')[0]!);
+  await userEvent.click(within(models).getAllByRole('option')[0]!);
 }
 
 describe('Models and pricing and the command palette', () => {

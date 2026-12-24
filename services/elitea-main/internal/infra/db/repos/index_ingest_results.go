@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	indexregistryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexregistry"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -137,7 +138,7 @@ func (r *IndexIngestResultsRepository) applyIndexRegistry(
 	if record.ResourceProjectID <= 0 || record.ResourceProjectID > math.MaxInt32 {
 		return summary, outputapp.ErrInvalidIndexIngestOutput
 	}
-	row, found, err := LockIndexResultRow(ctx, tx, int32(record.ResourceProjectID), record.ExecutionID, record.Generation)
+	row, found, err := LockIndexResultRow(ctx, tx, objectids.ProjectIDFromInt64(int64(int32(record.ResourceProjectID))), record.ExecutionID, record.Generation)
 	if err != nil {
 		return summary, err
 	}
@@ -444,7 +445,7 @@ func (r *IndexIngestResultsRepository) ProjectIndexIngest(ctx context.Context, p
 
 	var outcome outputapp.ProjectionOutcome
 	cancellationWon := false
-	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(projectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		existing, err := loadExistingOutput(ctx, tx, record)
 		if err == nil {
 			switch {
@@ -531,7 +532,7 @@ func (r *IndexIngestResultsRepository) ProjectIndexIngest(ctx context.Context, p
 					if err := materializeCanonicalCancellation(ctx, tx, record, true, false); err != nil {
 						return indexProjectionError(err)
 					}
-					if err := r.activity.projectTerminal(ctx, tx, projectID, currentIndexActivityCancellation(record)); err != nil {
+					if err := r.activity.projectTerminal(ctx, tx, objectids.ProjectIDFromInt64(projectID), currentIndexActivityCancellation(record)); err != nil {
 						return err
 					}
 					cancellationWon = true
@@ -576,7 +577,7 @@ func (r *IndexIngestResultsRepository) ProjectIndexIngest(ctx context.Context, p
 			message = resultSummary.Message
 			isError = resultSummary.Status == outputapp.IndexIngestStatusError
 		}
-		if err := r.activity.projectTerminal(ctx, tx, projectID, currentIndexActivityTerminal{
+		if err := r.activity.projectTerminal(ctx, tx, objectids.ProjectIDFromInt64(projectID), currentIndexActivityTerminal{
 			ExecutionID: record.ExecutionID,
 			Generation:  record.Generation,
 			OccurredAt:  record.OccurredAt,
@@ -614,7 +615,7 @@ func indexOutputRecord(frame outputapp.IndexIngestFrame) (outputRecord, int64, e
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
-		resourceProjectID, projectionProjectID, frame.Sequence,
+		objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), frame.Sequence,
 		frame.ClaimHandoffWatermark, frame.OccurredAt, frame.Fence,
 		payloadTypeIndexIngestResult, frame.PayloadDigest, frame.EncodedResult,
 		frame.Settlement, frame.EncodedSettlement,

@@ -31,6 +31,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -53,7 +55,7 @@ type GrantRecorder interface {
 
 // SourceToolGrants reads it back (*repos.CallbackTokenGrants).
 type SourceToolGrants interface {
-	AdmitsSourceTool(ctx context.Context, projectID, userID, tokenID, toolkitID int64, provider, tool string) (bool, error)
+	AdmitsSourceTool(ctx context.Context, projectID objectids.ProjectID, userID, tokenID int64, toolkitID objectids.ToolkitID, provider, tool string) (bool, error)
 }
 
 var (
@@ -103,12 +105,12 @@ func (rw SourceRewriter) ToolRewriteFor(sourceTool string, grantTools, readTools
 }
 
 func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
-	return func(ctx context.Context, body io.Reader, projectID, userID int64) ([]byte, Grant, error) {
+	return func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64) ([]byte, Grant, error) {
 		envelope, err := Read(body)
 		if err != nil {
 			return nil, Grant{}, err
 		}
-		project, projectOK := NarrowRowID(projectID)
+		project, projectOK := NarrowRowID(projectID.Int64())
 		user, userOK := NarrowRowID(userID)
 		if !projectOK || !userOK {
 			return nil, Grant{}, fmt.Errorf("%w: project %d user %d is out of range",
@@ -141,7 +143,7 @@ func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
 		if err := rw.Grants.Record(ctx, repos.CallbackTokenGrant{
 			TokenUUID: grant.UUID, OwnerID: userID, ProjectID: projectID,
 			Provider: rw.Provider, Tool: tool,
-			OwnerToolkitID: owner, SourceToolkitIDs: sources,
+			OwnerToolkitID: objectids.ToolkitIDFromInt64(int64(owner)), SourceToolkitIDs: toolkitIDsOf(sources),
 		}); err != nil {
 			// Returned WITH the grant, so the handler revokes the bearer.
 			return nil, grant, fmt.Errorf("%w: %s", ErrSourceUnavailable, err)
@@ -238,9 +240,9 @@ func (rw SourceRewriter) grantSources(
 	if toolkits == nil {
 		return 0, nil, rows, ErrSourceUnavailable
 	}
-	row, err := toolkits.Get(ctx, project, owner)
+	row, err := toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(owner)))
 	if err != nil {
-		return 0, nil, rows, toolkitError(err, owner)
+		return 0, nil, rows, toolkitError(err, objectids.ToolkitIDFromInt64(int64(owner)))
 	}
 	if key, references := rw.OwnerReferences[strings.ToLower(row.Type)]; references {
 		// The invoking toolkit names the one whose sources it reads (#4008):
@@ -250,9 +252,9 @@ func (rw SourceRewriter) grantSources(
 		if !ok || referenced == owner {
 			return 0, []int32{}, rows, nil
 		}
-		row, err = toolkits.Get(ctx, project, referenced)
+		row, err = toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(referenced)))
 		if err != nil {
-			return 0, nil, rows, toolkitError(err, referenced)
+			return 0, nil, rows, toolkitError(err, objectids.ToolkitIDFromInt64(int64(referenced)))
 		}
 		// The referenced row must be a toolkit that owns sources of this
 		// provider (OwnerReferenceTypes): any other row's `sources` list is
@@ -278,12 +280,12 @@ func (rw SourceRewriter) grantSources(
 		if lookups++; lookups > maxGrantSourceLookups {
 			break
 		}
-		source, err := toolkits.Get(ctx, project, id)
+		source, err := toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(id)))
 		if err != nil {
 			if isToolkitAbsent(err) {
 				continue
 			}
-			return 0, nil, rows, toolkitError(err, id)
+			return 0, nil, rows, toolkitError(err, objectids.ToolkitIDFromInt64(int64(id)))
 		}
 		if _, known := rw.Expander.Kinds[strings.ToLower(source.Type)]; known &&
 			allowed(rw.Expander.Allowed, source.Type) {
@@ -311,12 +313,12 @@ func referencedRowID(value any) (int32, bool) {
 // callback bearer is minted and no grant is recorded: the engine reads the
 // files itself with each source's own credential and stores nothing.
 func (rw SourceRewriter) ReadRewrite() Rewriter {
-	return func(ctx context.Context, body io.Reader, projectID, userID int64) ([]byte, Grant, error) {
+	return func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64) ([]byte, Grant, error) {
 		envelope, err := Read(body)
 		if err != nil {
 			return nil, Grant{}, err
 		}
-		project, projectOK := NarrowRowID(projectID)
+		project, projectOK := NarrowRowID(projectID.Int64())
 		user, userOK := NarrowRowID(userID)
 		if !projectOK || !userOK {
 			return nil, Grant{}, fmt.Errorf("%w: project %d user %d is out of range",
@@ -412,7 +414,7 @@ func sourceToolAdmitted(
 	if tokenErr != nil || projectErr != nil || toolkitErr != nil {
 		return false
 	}
-	if user.TokenProjectID != nil && *user.TokenProjectID != projectID {
+	if user.TokenProjectID != nil && *user.TokenProjectID != objectids.ProjectIDFromInt64(projectID) {
 		return false
 	}
 
@@ -434,7 +436,7 @@ func sourceToolAdmitted(
 
 	ctx, cancel := context.WithTimeout(r.Context(), sourceToolGrantTimeout)
 	defer cancel()
-	admitted, err := grants.AdmitsSourceTool(ctx, projectID, userID, tokenID, toolkitID, provider, tool)
+	admitted, err := grants.AdmitsSourceTool(ctx, objectids.ProjectIDFromInt64(projectID), userID, tokenID, objectids.ToolkitIDFromInt64(toolkitID), provider, tool)
 	if err != nil {
 		logger.Warn("source tool grant lookup failed; the ordinary gate applies",
 			"provider", provider, "project", projectID, "error", err)
@@ -517,4 +519,13 @@ func ReadOnlySourceTool(name string) bool {
 	}) && !slices.ContainsFunc(WriteOperationPatterns, func(w string) bool {
 		return strings.Contains(lowered, w)
 	})
+}
+
+// toolkitIDsOf types the toolkit rows this package keeps as 32-bit numbers.
+func toolkitIDsOf(ids []int32) []objectids.ToolkitID {
+	out := make([]objectids.ToolkitID, len(ids))
+	for i, id := range ids {
+		out[i] = objectids.ToolkitIDFromInt64(int64(id))
+	}
+	return out
 }

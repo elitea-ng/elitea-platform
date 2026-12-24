@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/stretchr/testify/require"
@@ -26,7 +27,7 @@ func TestGovernedScheduledRunNeverIssuesTheProjectToken(t *testing.T) {
 			actorIssueCalls++
 			return "", errors.New("actor issuer must not be used")
 		}),
-		projectSystemTokenIssuerFunc(func(context.Context, int64) (ProjectSystemToken, error) {
+		projectSystemTokenIssuerFunc(func(context.Context, objectids.ProjectID) (ProjectSystemToken, error) {
 			projectIssueCalls++
 			return ProjectSystemToken{projectID: 42, userID: 777, token: "project.system.signature"}, nil
 		}),
@@ -68,7 +69,7 @@ func TestGovernedScheduledRunGetsARunTokenNotTheProjectToken(t *testing.T) {
 			require.Equal(t, int64(900), actorID)
 			return "actor.pat.signature", nil
 		}),
-		projectSystemTokenIssuerFunc(func(context.Context, int64) (ProjectSystemToken, error) {
+		projectSystemTokenIssuerFunc(func(context.Context, objectids.ProjectID) (ProjectSystemToken, error) {
 			projectIssueCalls++
 			return ProjectSystemToken{projectID: 42, userID: 777, token: "project.system.signature"}, nil
 		}),

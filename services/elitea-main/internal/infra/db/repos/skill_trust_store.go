@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skilltrust"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -29,7 +30,7 @@ var _ skilltrust.Repository = (*SkillTrustRepo)(nil)
 
 // read answers the skill the caller may read and what the project trusts of it.
 // A skill the caller cannot read, or that does not exist, is one not-found.
-func (r *SkillTrustRepo) read(ctx context.Context, projectID string, skillID int64) (skilltrust.Status, string, error) {
+func (r *SkillTrustRepo) read(ctx context.Context, projectID string, skillID objectids.SkillID) (skilltrust.Status, string, error) {
 	project, err := strconv.ParseInt(projectID, 10, 64)
 	if err != nil || project <= 0 {
 		return skilltrust.Status{}, "", apierr.NotFound("project not found")
@@ -38,7 +39,7 @@ func (r *SkillTrustRepo) read(ctx context.Context, projectID string, skillID int
 	if err != nil {
 		return skilltrust.Status{}, "", err
 	}
-	skills, err := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, project, []int64{skillID})
+	skills, err := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, objectids.ProjectIDFromInt64(project), []objectids.SkillID{skillID})
 	if err != nil {
 		if errors.Is(err, agentexecutionapp.ErrProjectSkillUnknown) {
 			return skilltrust.Status{}, "", apierr.NotFound("skill not found")
@@ -55,10 +56,10 @@ func (r *SkillTrustRepo) read(ctx context.Context, projectID string, skillID int
 SELECT COALESCE(meta ->> 'parent_project_id', '') FROM %s.skill_versions WHERE skill_id = $1 AND name = 'base'`, schema), skillID).Scan(&parent); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return skilltrust.Status{}, "", fmt.Errorf("skill trust: read lineage: %w", err)
 	}
-	publisher, foreign := domain.Foreign(parent, project)
+	publisher, foreign := domain.Foreign(parent, objectids.ProjectIDFromInt64(project))
 	status.Foreign = foreign
 	if publisher > 0 {
-		status.PublisherProjectID = &publisher
+		status.PublisherProjectID = typedRef[objectids.ProjectID](publisher.Int64())
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 SELECT revision, publisher_project_id, trusted_by, trusted_at, revoked_by, revoked_at, source
@@ -78,8 +79,7 @@ FROM %s.skill_trust WHERE skill_id = $1 ORDER BY id`, schema), skillID)
 		}
 		record.TrustedAt = trustedAt.UTC()
 		if publisherID != nil {
-			id := int64(*publisherID)
-			record.PublisherProjectID = &id
+			record.PublisherProjectID = typedRef[objectids.ProjectID](int64(*publisherID))
 		}
 		if trustedBy != nil {
 			id := int64(*trustedBy)
@@ -113,12 +113,12 @@ FROM %s.skill_trust WHERE skill_id = $1 ORDER BY id`, schema), skillID)
 	return status, schema, nil
 }
 
-func (r *SkillTrustRepo) Get(ctx context.Context, projectID string, skillID int64) (skilltrust.Status, error) {
+func (r *SkillTrustRepo) Get(ctx context.Context, projectID string, skillID objectids.SkillID) (skilltrust.Status, error) {
 	status, _, err := r.read(ctx, projectID, skillID)
 	return status, err
 }
 
-func (r *SkillTrustRepo) Trust(ctx context.Context, projectID string, skillID int64, revision string) (skilltrust.Status, bool, error) {
+func (r *SkillTrustRepo) Trust(ctx context.Context, projectID string, skillID objectids.SkillID, revision string) (skilltrust.Status, bool, error) {
 	actor, ok := actorOf(ctx)
 	if !ok {
 		return skilltrust.Status{}, false, apierr.Forbidden("trust is recorded for a person")
@@ -146,7 +146,7 @@ VALUES ($1, $2, $3, $4, 'user') ON CONFLICT DO NOTHING`, schema), skillID, revis
 	return status, true, err
 }
 
-func (r *SkillTrustRepo) Revoke(ctx context.Context, projectID string, skillID int64) (skilltrust.Status, int, error) {
+func (r *SkillTrustRepo) Revoke(ctx context.Context, projectID string, skillID objectids.SkillID) (skilltrust.Status, int, error) {
 	actor, ok := actorOf(ctx)
 	if !ok {
 		return skilltrust.Status{}, 0, apierr.Forbidden("trust is revoked by a person")

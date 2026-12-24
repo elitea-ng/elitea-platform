@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
@@ -27,11 +28,11 @@ func (h *Handler) HireListingTx(ctx context.Context, tx pgx.Tx, request repos.Li
 	bindings := make([]hireBindingBody, 0, len(request.Bindings))
 	for _, binding := range request.Bindings {
 		bindings = append(bindings, hireBindingBody{
-			RequirementKey: binding.RequirementKey, ToolkitID: strconv.FormatInt(binding.ToolkitID, 10),
+			RequirementKey: binding.RequirementKey, ToolkitID: strconv.FormatInt(binding.ToolkitID.Int64(), 10),
 		})
 	}
 	result, failure := h.performHire(ctx, tx, hireInput{
-		ProjectIDText: strconv.FormatInt(request.ProjectID, 10), ListingID: request.ListingID, VersionID: request.VersionID,
+		ProjectIDText: strconv.FormatInt(request.ProjectID.Int64(), 10), ListingID: request.ListingID, VersionID: request.VersionID,
 		Mode: request.Mode, Bindings: bindings, ActorID: request.ActorUserID, Automatic: true,
 	})
 	if failure != nil {
@@ -46,5 +47,5 @@ func (h *Handler) HireListingTx(ctx context.Context, tx pgx.Tx, request repos.Li
 	if err != nil || applicationID <= 0 {
 		return repos.ListingHireResult{}, fmt.Errorf("marketplace hire: the hire answered no agent id")
 	}
-	return repos.ListingHireResult{ApplicationID: applicationID}, nil
+	return repos.ListingHireResult{ApplicationID: objectids.ApplicationIDFromInt64(applicationID)}, nil
 }

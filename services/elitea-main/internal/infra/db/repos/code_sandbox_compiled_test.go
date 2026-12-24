@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
@@ -131,7 +132,7 @@ func newOriginalCompiledCodeFixture(t *testing.T) originalCompiledCodeFixture {
 		t.Fatal(err)
 	}
 	binding.TenantID = f.access.tenant
-	binding.ProjectID = int32(f.access.project)
+	binding.ProjectID = objectids.ProjectID(int32(f.access.project))
 	binding.PolicyRevision = job.PolicyRevision
 	binding.ExecutionImageDigest = job.ImageDigest
 	binding.CompilationImageDigest = job.ImageDigest
