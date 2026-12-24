@@ -328,10 +328,17 @@ func checkReplaceable(hook webhookRow, change secretChange) error {
 // nextSecret is the new secret and its digest: the one the sender made, or one
 // the platform makes in the form the mode reads.
 func (h *Handler) nextSecret(hook webhookRow, change secretChange) (string, []byte, error) {
-	if change.Supplied != "" {
-		return change.Supplied, secretDigest(change.Supplied), nil
+	return firstOrNewSecret(change.Supplied,
+		triggerAuthMode{AuthMode: hook.AuthMode, SignatureHeader: hook.SignatureHeader, Provider: hook.Provider})
+}
+
+// firstOrNewSecret is the supplied secret when there is one, else a new one in
+// the form the mode reads, with its digest.
+func firstOrNewSecret(supplied string, mode triggerAuthMode) (string, []byte, error) {
+	if supplied != "" {
+		return supplied, secretDigest(supplied), nil
 	}
-	return newSecret(triggerAuthMode{AuthMode: hook.AuthMode, SignatureHeader: hook.SignatureHeader, Provider: hook.Provider})
+	return newSecret(mode)
 }
 
 // putSecretBack undoes the vault writes of a replacement whose row did not

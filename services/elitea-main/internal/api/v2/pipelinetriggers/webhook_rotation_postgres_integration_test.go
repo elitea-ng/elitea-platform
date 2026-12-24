@@ -266,7 +266,23 @@ func TestARevokeWithADownVaultKeepsTheNamesAndTheSweepRetriesThem(t *testing.T) 
 func TestAGitLabSigningTokenIsPastedAndNotMadeByThePlatform(t *testing.T) {
 	h := newWebhookHarness(t)
 	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
-	id := h.createHook(t, version, `{"name":"Lab","type":"gitlab","auth_mode":"standard_webhooks_hmac"}`)["id"].(string)
+	const first = "whsec_c2lnbmluZy10b2tlbi1vZi10aGUtY3JlYXRl"
+	for body, want := range map[string]string{
+		`{"name":"Lab","type":"gitlab","auth_mode":"standard_webhooks_hmac"}`:                                 "webhook_secret_required",
+		`{"name":"Lab","type":"gitlab","auth_mode":"standard_webhooks_hmac","secret":"whsec_!!not base64!!"}`: "",
+		`{"name":"Lab","type":"github","secret":"` + first + `"}`:                                             "",
+	} {
+		response := h.do(t, http.MethodPost, versionHooksPath(version), body, nil)
+		if code, _ := decode(t, response)["code"].(string); response.Code != http.StatusBadRequest || (want != "" && code != want) {
+			t.Fatalf("create with %s: %d %s", body, response.Code, response.Body.String())
+		}
+	}
+	created := h.createHook(t, version,
+		`{"name":"Lab","type":"gitlab","auth_mode":"standard_webhooks_hmac","secret":"`+first+`"}`)
+	if created["secret"] != first {
+		t.Fatalf("the pasted secret is not the one in use after the create: %v", created["secret"])
+	}
+	id := created["id"].(string)
 
 	for _, action := range []string{":rotate", ":regenerate"} {
 		response := h.do(t, http.MethodPost, hookPath(id)+action, `{}`, nil)

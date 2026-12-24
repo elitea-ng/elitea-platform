@@ -140,6 +140,9 @@ type createWebhookBody struct {
 	Description string `json:"description"`
 	// TargetKind, when sent, must be the kind of the version.
 	TargetKind string `json:"target_kind"`
+	// Secret is the signing token GitLab made. Every other webhook gets its
+	// secret from the platform, and a body that names one is refused.
+	Secret string `json:"secret"`
 }
 
 var errInvalidWebhookBody = errors.New("pipelinetriggers: the webhook body is not valid")

@@ -233,6 +233,8 @@ type webhookInput struct {
 	OwnerID   int64
 	CreatedBy int64
 	Mode      triggerAuthMode
+	// Secret is the secret the sender made. Empty means the platform makes one.
+	Secret string
 	// EventFilter nil admits every event.
 	EventFilter            []string
 	AllowVariableOverrides bool
@@ -270,7 +272,7 @@ func (h *Handler) createWebhook(ctx context.Context, input webhookInput) (create
 	if err != nil {
 		return createdWebhook{}, fmt.Errorf("pipelinetriggers: mint webhook id: %w", err)
 	}
-	secret, hash, err := newSecret(input.Mode)
+	secret, hash, err := firstOrNewSecret(input.Secret, input.Mode)
 	if err != nil {
 		return createdWebhook{}, err
 	}

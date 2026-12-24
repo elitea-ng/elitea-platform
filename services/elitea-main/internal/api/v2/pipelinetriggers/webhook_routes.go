@@ -342,6 +342,10 @@ func (h *Handler) parseWebhookCreate(
 				"or `auth_mode: hmac_sha256` with the header the sender signs into")
 		return webhookInput{}, runTarget{}, false
 	}
+	if _, ok := h.checkSuppliedSecret(w, webhookRow{AuthMode: mode.AuthMode, Provider: mode.Provider},
+		secretChange{Supplied: body.Secret}); !ok {
+		return webhookInput{}, runTarget{}, false
+	}
 	requested, err := parseTriggerControls(raw)
 	if err != nil {
 		writeError(w, http.StatusBadRequest,
@@ -383,6 +387,7 @@ func (h *Handler) parseWebhookCreate(
 		Description:            body.Description,
 		TargetKind:             kind,
 		Mode:                   mode,
+		Secret:                 body.Secret,
 		EventFilter:            controls.EventFilter,
 		AllowVariableOverrides: controls.AllowVariableOverrides,
 		OnApprovalRequired:     onApproval,
