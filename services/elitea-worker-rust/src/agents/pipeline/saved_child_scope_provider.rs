@@ -1555,7 +1555,11 @@ mod tests {
         // The server accepts only the name it builds itself (`SavedApplicationCallName`).
         let lineage: serde_json::Value = serde_json::from_slice(
             &STANDARD
-                .decode(wire["original_lineage_wire_b64"].as_str().unwrap())
+                .decode(
+                    wire["family"]["original_lineage_wire_b64"]
+                        .as_str()
+                        .unwrap(),
+                )
                 .unwrap(),
         )
         .unwrap();
