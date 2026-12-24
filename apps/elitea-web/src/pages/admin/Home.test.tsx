@@ -4,7 +4,7 @@
  * files the server's own tests write
  * (`services/elitea-main/internal/api/v2/adminaccess/testdata/console`).
  *
- *  - Each role sees one card per area its document opens, with the items it
+ *  - Each role sees one card per work view its document opens, with the pages it
  *    opens there.
  *  - Only the queues the document gives at `write` show, each with the
  *    total its list route returns.
@@ -33,6 +33,8 @@ import { server } from '@/test/setup';
 import { testTimeout } from '@/test/timeouts';
 
 import { createAdminRouter } from './router';
+import { rememberPageOfWorkView } from './adminWorkViewMemory';
+import { workViewOfPage } from './adminWorkViews';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
@@ -107,13 +109,11 @@ function discoveryWithContact(contact: string) {
   return { ...document, client_policy: { ...document.client_policy, support_contact: contact } };
 }
 
-function renderedCards(): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const card of screen.queryAllByTestId(/^admin-home-area-(?!label)/)) {
-    const id = card.getAttribute('data-testid')!.replace('admin-home-area-', '');
-    out[id] = within(card)
-      .queryAllByTestId(/^admin-home-item-/)
-      .map((link) => link.getAttribute('data-testid')!.replace('admin-home-item-', ''));
+/** The work-view cards on screen: each view id with the number of pages it says it holds. */
+function renderedCards(): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const card of screen.queryAllByTestId(/^admin-home-view-(?!label|link)/)) {
+    out[card.getAttribute('data-testid')!.replace('admin-home-view-', '')] = Number(card.getAttribute('data-pages'));
   }
   return out;
 }
@@ -124,9 +124,15 @@ function renderedQueues(): string[] {
     .map((queue) => queue.getAttribute('data-testid')!.replace('admin-home-queue-', ''));
 }
 
-/** The cards a document shows: each area with the items it opens, as the document lists them. */
-function expectedCards(document: ConsoleDocument): Record<string, string[]> {
-  return Object.fromEntries(document.areas.map((area) => [area.id, area.items.map((entry) => entry.id)]));
+/** The cards a document shows: each work view with the number of pages the document opens in it. */
+function expectedCards(document: ConsoleDocument, skip: ReadonlySet<string> = new Set()): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const entry of document.areas.flatMap((area) => area.items)) {
+    const view = workViewOfPage(entry.id);
+    if (view === undefined || skip.has(entry.id)) continue;
+    out[view] = (out[view] ?? 0) + 1;
+  }
+  return out;
 }
 
 /** The break-glass queues a holder of every break-glass action decides (R3.3b). */
@@ -179,19 +185,15 @@ afterEach(async () => {
 describe('Admin › Home', () => {
   for (const [role, queues] of Object.entries(QUEUES_AT_WRITE)) {
     it(
-      `shows the ${role} persona a card per area of its document, and the queues it decides`,
+      `shows the ${role} persona a card per work view of its document, and the queues it decides`,
       async () => {
         const document = golden(role);
         serveDocument(document);
         mountAdmin('/');
         expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
         expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
-        // Identity-trust has no page of its own, so its card lists what the navigation does.
-        const cards = expectedCards(document);
-        // Nor do the second pages of Credentials and Audit (issue 4200): they are tabs.
-        const tabsOnly = new Set(['identity-trust', 'permission-trimming', 'access-history']);
-        for (const area of Object.keys(cards)) cards[area] = cards[area]!.filter((id) => !tabsOnly.has(id));
-        expect(renderedCards()).toEqual(cards);
+        // Identity-trust, and the second pages of Credentials and Audit (issue 4200), are tabs: no page, no view.
+        expect(renderedCards()).toEqual(expectedCards(document));
         expect(renderedQueues()).toEqual(queues);
         expect(screen.getByTestId('admin-nav')).toBeInTheDocument();
       },
@@ -205,12 +207,36 @@ describe('Admin › Home', () => {
     serveDocument(golden('security_auditor'));
     mountAdmin('/');
     await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
-    expect(renderedCards()).toEqual({
-      people_access: ['access'],
-      security: ['security-signals', 'audit-trail', 'break-glass'],
-    });
+    expect(renderedCards()).toEqual({ people_projects: 1, security: 3 });
     expect(screen.queryByTestId('admin-home-item-data-retention')).not.toBeInTheDocument();
     expect(screen.queryByTestId('admin-home-item-credential-inventory')).not.toBeInTheDocument();
+  }, testTimeout(30_000));
+
+  it('shows an LLM manager two views, each with its line and its page count', async () => {
+    serveDocument(golden('llm_manager'));
+    mountAdmin('/');
+    await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
+    expect(renderedCards()).toEqual({ people_projects: 1, models_spend: 7 });
+    const models = screen.getByTestId('admin-home-view-models_spend');
+    expect(within(models).getByRole('heading', { name: 'Models and spend' })).toBeInTheDocument();
+    expect(models).toHaveTextContent('Providers, prices, usage, logs and budgets.');
+    expect(models).toHaveTextContent('7 pages');
+    expect(screen.getByTestId('admin-home-view-people_projects')).toHaveTextContent('1 page');
+    // No view the document opens nothing in.
+    expect(screen.queryByTestId('admin-home-view-security')).not.toBeInTheDocument();
+  }, testTimeout(30_000));
+
+  it('opens the first page of a view, and the page last used there once there is one', async () => {
+    serveDocument(golden('llm_manager'));
+    mountAdmin('/');
+    await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
+    expect(screen.getByTestId('admin-home-view-link-models_spend')).toHaveAttribute('href', '/admin/app/models/providers');
+    cleanup();
+    rememberPageOfWorkView('models_spend', 'budgets-alerts');
+    mountAdmin('/');
+    await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
+    expect(screen.getByTestId('admin-home-view-link-models_spend')).toHaveAttribute('href', '/admin/app/budgets');
+    window.sessionStorage.clear();
   }, testTimeout(30_000));
 
   it('lands a caller whose only area is Security on that area, not on Home', async () => {
@@ -225,17 +251,18 @@ describe('Admin › Home', () => {
   it('counts each queue from the total of its own list', async () => {
     serveDocument(golden('super_admin'));
     mountAdmin('/');
-    expect(await screen.findByTestId('admin-home-queue-count-app-requests', undefined, { timeout: 10_000 })).toBeInTheDocument();
-    await screen.findByText('5');
-    expect(screen.getByTestId('admin-home-queue-count-app-requests')).toHaveTextContent('5');
-    expect(await screen.findByText('2')).toBeInTheDocument();
-    expect(screen.getByTestId('admin-home-queue-count-connector-requests')).toHaveTextContent('2');
-    // Pending grants plus grants whose callee changed: 3 + 4.
-    expect(await screen.findByText('7')).toBeInTheDocument();
-    expect(screen.getByTestId('admin-home-queue-count-delegation-review')).toHaveTextContent('7');
-    // The overview's open high-severity count, the same one the Security page shows.
-    expect(await screen.findByText('6')).toBeInTheDocument();
-    expect(screen.getByTestId('admin-home-queue-count-security-signals')).toHaveTextContent('6');
+    // Read from each queue's own count: a bare number also appears as a page count in the menu.
+    const counts: Record<string, string> = {
+      'app-requests': '5',
+      'connector-requests': '2',
+      // Pending grants plus grants whose callee changed: 3 + 4.
+      'delegation-review': '7',
+      // The overview's open high-severity count, the same one the Security page shows.
+      'security-signals': '6',
+    };
+    for (const [queue, count] of Object.entries(counts)) {
+      await waitFor(() => expect(screen.getByTestId(`admin-home-queue-count-${queue}`)).toHaveTextContent(count), { timeout: 10_000 });
+    }
   }, testTimeout(30_000));
 
   it('says a count could not be read rather than showing zero', async () => {
@@ -259,8 +286,8 @@ describe('Admin › Home', () => {
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(renderedQueues()).toEqual(['app-requests', 'delegation-review', 'security-signals', ...BREAK_GLASS_QUEUES]);
-    // The page itself stays on its area's card: reading it is still open.
-    expect(screen.getByTestId('admin-home-item-connector-requests')).toBeInTheDocument();
+    // The page itself stays in its view: reading it is still open.
+    expect(screen.getByTestId('admin-home-view-agents')).toHaveAttribute('data-pages', '7');
   }, testTimeout(30_000));
 
   // Issue 4616: the line "Some pages need another role" and "First steps".
@@ -286,7 +313,9 @@ describe('Admin › Home', () => {
     // 31 pages in the table, 8 open: the document lists 8 items, all of them pages.
     expect(line).toHaveAttribute('data-count', '23');
     expect(within(line).getByRole('heading', { name: 'Some pages need another role (23)' })).toBeInTheDocument();
-    expect(within(line).getByTestId('admin-home-missing-agents_governance')).toHaveTextContent('Kill switch');
+    expect(within(line).getByTestId('admin-home-missing-agents')).toHaveTextContent('Kill switch');
+    // Grouped by work view: the views an LLM manager holds pages in still list what is closed there.
+    expect(within(line).getByTestId('admin-home-missing-security')).toHaveTextContent('Audit');
     expect(within(line).getByTestId('admin-home-missing-kill-switch')).toHaveTextContent(
       'To stop an agent, ask an administrator who can open Kill switch.',
     );

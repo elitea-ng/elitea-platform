@@ -40,6 +40,7 @@
  */
 import { test as adminTest, expect, type Page } from '@playwright/test';
 
+import { clickNavItem } from '../../fixtures/adminNavViews';
 import { checkA11y } from '../../fixtures/axe';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
@@ -228,7 +229,7 @@ adminTest('J34f: the Authentication row opens the Identity providers page, and S
 
   // SCIM group provisioning is a page of its own in People and access. Its
   // read is authorised and answered too; no group is bound on this stack.
-  await page.getByTestId('admin-nav-item-scim').click();
+  await clickNavItem(page, 'scim');
   await expect(page).toHaveURL(/\/admin\/app\/scim$/);
   await expect(page.getByTestId('admin-scim-group-bindings-add')).toBeVisible();
   await expect(page.getByTestId('admin-scim-group-bindings-empty')).toBeVisible();
@@ -274,7 +275,7 @@ adminTest('J34d2: /features redirects to Configuration, and Agent rules has its 
   await page.waitForURL((url) => url.pathname === '/admin/app/configuration', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
 
-  await page.getByTestId('admin-nav-item-agent-policies').click();
+  await clickNavItem(page, 'agent-policies');
   await expect(page).toHaveURL(/\/admin\/app\/agent-policies$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Agent rules' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-agent-policies-group-limits')).toBeVisible();

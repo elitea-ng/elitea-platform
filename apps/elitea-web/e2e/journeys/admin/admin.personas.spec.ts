@@ -23,6 +23,7 @@
  */
 import { test, expect, request as playwrightRequest } from '@playwright/test';
 
+import { expectedViews, walkNavViews } from '../../fixtures/adminNavViews';
 import { ADMIN_PERSONAS, type BuiltInAdminRole } from '../../fixtures/adminPersonas';
 import { API_BASE } from '../../fixtures/api';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
@@ -111,7 +112,7 @@ const PERSONA_AREAS: Readonly<Record<BuiltInAdminRole, Readonly<Record<string, r
 };
 
 for (const persona of ADMIN_PERSONAS) {
-  test(`the ${persona.role} persona's navigation shows exactly its areas`, async ({ browser }) => {
+  test(`the ${persona.role} persona's navigation shows exactly its work views and their pages`, async ({ browser }) => {
     const context = await browser.newContext({ storageState: STORAGE_STATE.personas[persona.role] });
     try {
       const page = await context.newPage();
@@ -119,22 +120,13 @@ for (const persona of ADMIN_PERSONAS) {
       const nav = page.getByTestId('admin-nav');
       await expect(nav).toBeVisible({ timeout: 30_000 });
 
-      const expected = PERSONA_AREAS[persona.role];
-      const expectedLinks = Object.values(expected).flat();
-      // Home is a link of its own for a caller with more than one area (R3.3a).
-      const home = Object.keys(expected).length > 1 ? 1 : 0;
-      await expect(nav.getByRole('link')).toHaveCount(expectedLinks.length + home, { timeout: 20_000 });
-      const rendered = await nav.locator('section[data-testid^="admin-nav-area-"]').evaluateAll((sections) =>
-        Object.fromEntries(
-          sections.map((section) => [
-            (section.getAttribute('data-testid') ?? '').replace('admin-nav-area-', ''),
-            [...section.querySelectorAll('a[data-testid^="admin-nav-item-"]')].map((anchor) =>
-              (anchor.getAttribute('data-testid') ?? '').replace('admin-nav-item-', ''),
-            ),
-          ]),
-        ),
-      );
-      expect(rendered).toEqual(expected);
+      const expected = expectedViews(Object.values(PERSONA_AREAS[persona.role]).flat());
+      // Home is a link of its own for a caller with more than one view (R3.3a).
+      await expect(page.getByTestId('admin-nav-item-home')).toHaveCount(Object.keys(expected).length > 1 ? 1 : 0, {
+        timeout: 20_000,
+      });
+      // Each view is opened in turn: the menu holds one view's pages at a time.
+      expect(await walkNavViews(page)).toEqual(expected);
 
       // One refusal by typed URL, for every role that Users is not open to.
       if (persona.role === 'super_admin' || persona.role === 'admin') return;

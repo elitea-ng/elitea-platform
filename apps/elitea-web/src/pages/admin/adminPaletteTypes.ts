@@ -36,8 +36,10 @@ export interface PaletteEntry {
   readonly key: string;
   readonly group: PaletteGroupId;
   readonly label: string;
-  /** The second line: the area of a page, the section of a field, an owner. */
+  /** The second line: the work view of a page, the section of a field, an owner. */
   readonly detail?: string;
+  /** The work view of a page entry: Home-style grouping of an empty search. */
+  readonly view?: string;
   /** Text matched but not shown: a field's key, a section's id. */
   readonly extras?: readonly string[];
   /** The console item whose document level opens the entry. */
