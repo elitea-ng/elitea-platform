@@ -36,7 +36,7 @@ type Job struct {
 }
 
 func (j Job) Validate() error {
-	if j.TenantID == "" || len(j.TenantID) > 256 || strings.ContainsAny(j.TenantID, "\x00\r\n") || j.ExecutionID == "" || len(j.ExecutionID) > 256 || strings.ContainsAny(j.ExecutionID, "\x00\r\n") || j.OriginalGeneration == 0 || j.Activation == [32]byte{} || j.PreparedRequest == [32]byte{} || j.Policy == [32]byte{} || j.RuntimeID == "" || len(j.RuntimeID) > 512 || strings.ContainsAny(j.RuntimeID, "\x00\r\n") || j.ProjectID <= 0 || j.ProjectID > 2147483647 || j.ActorID <= 0 || j.ActorID > 2147483647 || j.MaxCalls < 1 || j.MaxCalls > MaxCalls || j.MaxTotalBytes < 1 || j.MaxTotalBytes > 64*1024*1024 {
+	if j.TenantID == "" || len(j.TenantID) > 256 || strings.ContainsAny(j.TenantID, "\x00\r\n") || j.ExecutionID == "" || len(j.ExecutionID) > 256 || strings.ContainsAny(j.ExecutionID, "\x00\r\n") || j.OriginalGeneration == 0 || j.Activation == [32]byte{} || j.PreparedRequest == [32]byte{} || j.Policy == [32]byte{} || j.RuntimeID == "" || len(j.RuntimeID) > 512 || strings.ContainsAny(j.RuntimeID, "\x00\r\n") || !j.ProjectID.Valid() || j.ActorID <= 0 || j.ActorID > 2147483647 || j.MaxCalls < 1 || j.MaxCalls > MaxCalls || j.MaxTotalBytes < 1 || j.MaxTotalBytes > 64*1024*1024 {
 		return ErrUnauthorized
 	}
 	return nil

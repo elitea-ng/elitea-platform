@@ -64,7 +64,7 @@ func snapshotIdentity(v string, policy bool) bool {
 	return true
 }
 func (b RustSnapshotBinding) Validate() error {
-	if b.Revision != 1 || b.ReusePolicy != "snapshot_v1" || !snapshotIdentity(b.TenantID, false) || b.ProjectID <= 0 || !snapshotIdentity(b.PolicyRevision, true) || b.CompilationImageDigest != b.ExecutionImageDigest || !strings.HasPrefix(b.CompilationImageDigest, "sha256:") || !SnapshotDigest(strings.TrimPrefix(b.CompilationImageDigest, "sha256:")) {
+	if b.Revision != 1 || b.ReusePolicy != "snapshot_v1" || !snapshotIdentity(b.TenantID, false) || !b.ProjectID.Valid() || !snapshotIdentity(b.PolicyRevision, true) || b.CompilationImageDigest != b.ExecutionImageDigest || !strings.HasPrefix(b.CompilationImageDigest, "sha256:") || !SnapshotDigest(strings.TrimPrefix(b.CompilationImageDigest, "sha256:")) {
 		return ErrSnapshotInvalid
 	}
 	if (b.Platform != "linux/arm64/gnu" || b.Target != "aarch64-unknown-linux-gnu") && (b.Platform != "linux/amd64/gnu" || b.Target != "x86_64-unknown-linux-gnu") {
