@@ -25,8 +25,6 @@ func skn(n uint64) objectids.SkillID { return objectids.SkillIDFromTestNumber(n)
 
 func svn(n uint64) objectids.SkillVersionID { return objectids.SkillVersionIDFromTestNumber(n) }
 
-func cn(n uint64) objectids.ConversationID { return objectids.ConversationIDFromTestNumber(n) }
-
 func on(n uint64) objectids.ObjectID { return objectids.ObjectIDFromTestNumber(n) }
 
 // tq writes the tenant schema of project 1 (the schema the shared PostgreSQL

@@ -39,9 +39,8 @@ import (
 
 var (
 	traceProjectID = objectids.ProjectIDFromTestNumber(41)
-	// The two conversations: one under test, one that must never leak into it.
+	// The conversation under test; number 2 of the seed must never leak into it.
 	traceConversationID = objectids.ConversationIDFromTestNumber(1)
-	otherConversationID = objectids.ConversationIDFromTestNumber(2)
 )
 
 var traceBase = time.Date(2026, 8, 12, 9, 0, 0, 0, time.UTC)

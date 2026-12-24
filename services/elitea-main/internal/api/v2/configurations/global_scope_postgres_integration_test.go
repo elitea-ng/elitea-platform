@@ -138,7 +138,7 @@ func applyTenantSchema(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 		t.Fatalf("read configuration_baseline.sql: %v", err)
 	}
 
-	schema := fmt.Sprintf("%s", schemaOf(globalScopeProject))
+	schema := schemaOf(globalScopeProject)
 	if _, err := pool.Exec(ctx, "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
 		t.Fatalf("create tenant schema: %v", err)
 	}
@@ -167,7 +167,7 @@ func seedRow(t *testing.T, pool *pgxpool.Pool, section, configType, title string
 			 status_ok, source, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, $2, $3, $4, '{}'::jsonb, '{}'::jsonb, true,
 			 true, 'user', (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
-		RETURNING id, uuid::text`, fmt.Sprintf("%s", schemaOf(globalScopeProject))),
+		RETURNING id, uuid::text`, schemaOf(globalScopeProject)),
 		globalScopeProject, title, configType, section).Scan(&id, &rowUUID)
 	if err != nil {
 		t.Fatalf("seed %s/%s row: %v", section, configType, err)
@@ -182,7 +182,7 @@ func seedRow(t *testing.T, pool *pgxpool.Pool, section, configType, title string
 // platform has ever created starts here and stays here until someone edits it.
 func seedNeverUpdatedRow(t *testing.T, pool *pgxpool.Pool, section, configType, title string) int {
 	t.Helper()
-	schema := fmt.Sprintf("%s", schemaOf(globalScopeProject))
+	schema := schemaOf(globalScopeProject)
 	var id int
 	err := pool.QueryRow(context.Background(), fmt.Sprintf(`
 		INSERT INTO %q.configuration
@@ -232,7 +232,7 @@ func rowExists(t *testing.T, pool *pgxpool.Pool, id int) bool {
 	var count int
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT count(*) FROM %q.configuration WHERE id = $1`,
-		fmt.Sprintf("%s", schemaOf(globalScopeProject))), id).Scan(&count); err != nil {
+		schemaOf(globalScopeProject)), id).Scan(&count); err != nil {
 		t.Fatalf("count row %d: %v", id, err)
 	}
 	return count > 0
@@ -396,7 +396,7 @@ func TestARowWithNoSectionIsRefusedCleanly(t *testing.T) {
 	// `section` is NOT NULL in the projection, so the row is relaxed for this
 	// case alone — a legacy import is where such a row would come from, and the
 	// point is that the reader survives one.
-	schema := fmt.Sprintf("%s", schemaOf(globalScopeProject))
+	schema := schemaOf(globalScopeProject)
 	if _, err := pool.Exec(context.Background(),
 		fmt.Sprintf(`ALTER TABLE %q.configuration ALTER COLUMN section DROP NOT NULL`, schema)); err != nil {
 		t.Fatalf("relax the section column: %v", err)

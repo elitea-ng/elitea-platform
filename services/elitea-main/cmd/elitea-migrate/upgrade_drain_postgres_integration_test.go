@@ -252,11 +252,6 @@ func (c *fakeCounterStream) Purge(_ context.Context, s string) error {
 	delete(c.totals, s)
 	return nil
 }
-func (c *fakeCounterStream) set(s string, v int64) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.totals[s] = v
-}
 
 const (
 	counterSubject = "gateway.budget.counter.project.7.1767225600"

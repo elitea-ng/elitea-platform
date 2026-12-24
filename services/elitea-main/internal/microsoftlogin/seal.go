@@ -34,8 +34,6 @@ type binding struct {
 	scope        string
 }
 
-func (b binding) fields() []any { return b.fieldsFor(b.projectID) }
-
 // fieldsFor lays the binding out with the given value for the project: its
 // number now, its GUID after the switch to GUIDs (ADR-0068).
 func (b binding) fieldsFor(project any) []any {

@@ -320,7 +320,7 @@ func TestALaterTenantMigrationAppliesToBothKinds(t *testing.T) {
 
 	later := fstest.MapFS{}
 	require.NoError(t, fs.WalkDir(platformmigrations.Files, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !(strings.HasPrefix(path, "shared/") || strings.HasPrefix(path, "tenant/") || strings.HasPrefix(path, "agentstate/")) {
+		if err != nil || d.IsDir() || (!strings.HasPrefix(path, "shared/") && !strings.HasPrefix(path, "tenant/") && !strings.HasPrefix(path, "agentstate/")) {
 			return err
 		}
 		data, err := fs.ReadFile(platformmigrations.Files, path)

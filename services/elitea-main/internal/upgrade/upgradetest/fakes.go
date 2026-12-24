@@ -71,7 +71,7 @@ func (f FakeFence) Prove(context.Context, upgrade.Env) error {
 }
 
 func (f FakeFence) Watch(ctx context.Context, env upgrade.Env, extra upgrade.ProofFunc, alarm func(error)) func() {
-	f.W.call("Fence.Watch")
+	_ = f.W.call("Fence.Watch")
 	done := make(chan struct{})
 	stopped := make(chan struct{})
 	go func() {
@@ -102,7 +102,7 @@ func (f FakeFence) Watch(ctx context.Context, env upgrade.Env, extra upgrade.Pro
 		case once <- struct{}{}:
 			close(done)
 			<-stopped
-			f.W.call("Fence.WatchStopped")
+			_ = f.W.call("Fence.WatchStopped")
 		default:
 		}
 	}

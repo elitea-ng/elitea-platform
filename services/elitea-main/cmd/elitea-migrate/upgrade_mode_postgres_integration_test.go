@@ -33,7 +33,7 @@ func newUpgradeDatabase(t *testing.T, seed ...string) (string, string) {
 	name := fmt.Sprintf("elitea_upg_%d_%d", os.Getpid(), time.Now().UnixNano())
 	admin, err := pgx.Connect(ctx, dsn)
 	require.NoError(t, err)
-	defer admin.Close(ctx)
+	defer func() { _ = admin.Close(ctx) }()
 	_, err = admin.Exec(ctx, "CREATE DATABASE "+name)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -48,7 +48,7 @@ func newUpgradeDatabase(t *testing.T, seed ...string) (string, string) {
 	cfg.Database = name
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	require.NoError(t, err)
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	for _, stmt := range seed {
 		_, err = conn.Exec(ctx, stmt)
 		require.NoError(t, err, stmt)

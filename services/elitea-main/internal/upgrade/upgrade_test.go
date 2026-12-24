@@ -391,7 +391,7 @@ func TestASecondInstanceThatWaitsTooLongFailsWithoutChangingAnything(t *testing.
 	h.mutate = func(d *upgrade.Deps) { d.Bounds.LockWait = 30 * time.Millisecond }
 	holder, err := h.store.Acquire(ctxT(t), 0)
 	require.NoError(t, err)
-	defer holder.Release(context.Background())
+	defer func() { _ = holder.Release(context.Background()) }()
 	err = h.upgrade()
 	exitOf(t, err, upgrade.ExitFailed)
 	require.ErrorIs(t, err, upgrade.ErrBusy)

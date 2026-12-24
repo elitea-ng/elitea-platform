@@ -124,7 +124,7 @@ func TestATurnReachesOnlyItsOwnConversationInASystemBucket(t *testing.T) {
 	}
 	// An unscoped listing, another system bucket, a claim that is not live.
 	for path, claimID := range map[string]string{
-		"/objects/00000000-0000-0000-0000-000000000001/" + attachments: "claim-1",
+		"/objects/00000000-0000-0000-0000-000000000001/" + attachments:                                          "claim-1",
 		"/objects/00000000-0000-0000-0000-000000000001/" + attachments + "/" + ownConversation + "/report.xlsx": "forged",
 	} {
 		if code := download(t, router, path, claimID); code != http.StatusForbidden {

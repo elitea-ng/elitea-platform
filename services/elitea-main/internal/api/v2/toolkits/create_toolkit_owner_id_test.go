@@ -16,8 +16,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
-const postgresIntegrationDatabaseURL = "ELITEA_TEST_DATABASE_URL"
-
 // p_<id>.elitea_tools.owner_id is INTEGER NOT NULL with no default
 // (internal/infra/db/migrations/001_initial.sql). CreateToolkit's INSERT named
 // six columns and owner_id was not one of them, so every

@@ -91,7 +91,7 @@ func TestBadInputAndFailures(t *testing.T) {
 		"/microsoft_oauth_apps/" + p7.String() + "?credential_type=gmail": http.StatusBadRequest,
 		// A number, text and the nil GUID answer as a GUID that no project has.
 		"/microsoft_oauth_apps/abc?credential_type=outlook":                                  http.StatusNotFound,
-		"/microsoft_oauth_apps/7?credential_type=outlook":                                      http.StatusNotFound,
+		"/microsoft_oauth_apps/7?credential_type=outlook":                                    http.StatusNotFound,
 		"/microsoft_oauth_apps/00000000-0000-0000-0000-000000000000?credential_type=outlook": http.StatusNotFound,
 	} {
 		if got := call(t, &fakeSource{}, target); got.Code != want {

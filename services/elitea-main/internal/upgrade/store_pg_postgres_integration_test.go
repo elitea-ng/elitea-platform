@@ -44,7 +44,7 @@ func exists(t *testing.T, dsn, name string) bool {
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, dsn)
 	require.NoError(t, err)
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	var has bool
 	require.NoError(t, conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&has))
 	return has
@@ -98,7 +98,7 @@ func TestPgRunRecordSurvivesAndTheEpochRisesOnResume(t *testing.T) {
 	require.NoError(t, s1.Release(ctx))
 	s2, err := store.Acquire(ctx, 0)
 	require.NoError(t, err)
-	defer s2.Release(ctx)
+	defer func() { _ = s2.Release(ctx) }()
 	require.NotNil(t, s2.Latest())
 	require.EqualValues(t, 2, s2.Latest().Epoch, "a resumed run has a higher epoch")
 	require.Equal(t, upgrade.PhaseWork, s2.Run().Phase)
@@ -108,7 +108,7 @@ func TestPgRunRecordSurvivesAndTheEpochRisesOnResume(t *testing.T) {
 	require.NoError(t, s2.Release(ctx))
 	s3, err := store.Acquire(ctx, 0)
 	require.NoError(t, err)
-	defer s3.Release(ctx)
+	defer func() { _ = s3.Release(ctx) }()
 	require.EqualValues(t, 2, s3.Latest().Epoch)
 	_, err = s3.Begin(ctx, "0123456789ac", nil, now.Add(time.Hour))
 	require.NoError(t, err)
@@ -144,13 +144,13 @@ func TestPgADeadSessionFreesTheLockAndCannotWrite(t *testing.T) {
 
 	admin, err := pgx.Connect(ctx, dsn)
 	require.NoError(t, err)
-	defer admin.Close(ctx)
+	defer func() { _ = admin.Close(ctx) }()
 	_, err = admin.Exec(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, name)
 	require.NoError(t, err)
 
 	s2, err := store.Acquire(ctx, 5*time.Second)
 	require.NoError(t, err)
-	defer s2.Release(ctx)
+	defer func() { _ = s2.Release(ctx) }()
 	require.NotNil(t, s2.Latest())
 	require.EqualValues(t, 2, s2.Latest().Epoch)
 
@@ -170,7 +170,7 @@ func TestPgAnInstanceWithAnOldEpochCannotWrite(t *testing.T) {
 	// Another instance took over: its epoch is in the table.
 	conn, err := pgx.ConnectConfig(ctx, mustConfig(t, dsn, name))
 	require.NoError(t, err)
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	_, err = conn.Exec(ctx, `UPDATE run SET epoch = epoch + 5`)
 	require.NoError(t, err)
 
@@ -238,7 +238,7 @@ func TestPgACancelledContextDoesNotLoseTheLock(t *testing.T) {
 	ctx := ctxT(t)
 	s, err := store.Acquire(ctx, 0)
 	require.NoError(t, err)
-	defer s.Release(ctx)
+	defer func() { _ = s.Release(ctx) }()
 	_, err = s.Begin(ctx, "0123456789ab", nil, time.Now().UTC())
 	require.NoError(t, err)
 
@@ -256,7 +256,7 @@ func TestPgHeartbeatIsWritten(t *testing.T) {
 	ctx := ctxT(t)
 	s, err := store.Acquire(ctx, 0)
 	require.NoError(t, err)
-	defer s.Release(ctx)
+	defer func() { _ = s.Release(ctx) }()
 	start := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
 	_, err = s.Begin(ctx, "0123456789ab", nil, start)
 	require.NoError(t, err)

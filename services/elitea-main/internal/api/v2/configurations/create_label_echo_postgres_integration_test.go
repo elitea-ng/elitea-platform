@@ -81,7 +81,7 @@ func TestCreateEchoesTheStoredLabel(t *testing.T) {
 	var stored string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT COALESCE(label, '') FROM %q.configuration WHERE id = $1`,
-		fmt.Sprintf("%s", schemaOf(globalScopeProject))), int(id)).Scan(&stored); err != nil {
+		schemaOf(globalScopeProject)), int(id)).Scan(&stored); err != nil {
 		t.Fatalf("read back the created row: %v", err)
 	}
 	if stored != label {

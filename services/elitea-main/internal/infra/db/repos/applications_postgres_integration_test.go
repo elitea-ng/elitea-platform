@@ -38,14 +38,6 @@ func newApplicationsTestRepo(t *testing.T) (*ApplicationsRepo, *pgxpool.Pool) {
 	return NewApplicationsRepo(pool), pool
 }
 
-// applyTenantPinsTables gives the fixture's tenant schema the folder and pin
-// tables every real tenant has (migrations 0247 and 0249); the list orders by
-// the caller's pins. A converted database holds them already.
-func applyTenantPinsTables(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	applyTenantMigrationFiles(ctx, t, pool, "tenant/0247_project_entity_folders.sql", "tenant/0249_project_folder_item_order_and_pins.sql")
-}
-
 // applyTenantMigrationFiles applies tenant migration files to the tenant
 // schema of project 1, in order. A file whose objects exist already (the
 // converted template carries every tenant migration) is skipped, not an error.
@@ -1268,15 +1260,6 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappi
 	if count != 1 || entityID != app.ID {
 		t.Errorf("copied %d binding(s) with entity_id %q, want 1 with %q", count, entityID, app.ID)
 	}
-}
-
-func mustAtoi(t *testing.T, value string) int {
-	t.Helper()
-	var parsed int
-	if _, err := fmt.Sscanf(value, "%d", &parsed); err != nil {
-		t.Fatalf("not an integer id %q: %v", value, err)
-	}
-	return parsed
 }
 
 // attachAgentForTest attaches child (an application and its first version) to
