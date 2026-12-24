@@ -522,7 +522,7 @@ func TestForkWithNoOriginVersionGetsATwoWayDiff(t *testing.T) {
 		t.Fatal(err)
 	}
 	var forkApp int64
-	if err := h.pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000002.applications (name, description, owner_id, created_at) VALUES ('Old fork', 'd', 2, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&forkApp); err != nil {
+	if err := h.pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000002.applications (name, description, owner_id, created_at, updated_at) VALUES ('Old fork', 'd', 2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&forkApp); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.pool.Exec(ctx, `

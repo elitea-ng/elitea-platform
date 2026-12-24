@@ -254,8 +254,8 @@ func attachTestTool(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f cat
 	t.Helper()
 	var toolID int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, owner_id, author_id)
-VALUES ('late tool', $1, '', $2::jsonb, '00000000-0000-0000-0000-000000000001', 1) RETURNING id`, toolType, settings).Scan(&toolID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, owner_id, author_id, created_at)
+VALUES ('late tool', $1, '', $2::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, toolType, settings).Scan(&toolID); err != nil {
 		t.Fatalf("seed tool: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `

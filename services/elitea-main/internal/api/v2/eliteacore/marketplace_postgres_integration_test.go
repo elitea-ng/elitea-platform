@@ -121,7 +121,7 @@ func (h *marketplaceHarness) seedAgent(projectID int, name string, tools map[str
 	schema := schemaOf(projectID)
 	agent := seededAgent{projectID: projectID}
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.applications (name, description, owner_id, created_at) VALUES ($1, 'seeded for the marketplace', $2, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
+INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, 'seeded for the marketplace', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 		name, projectOf(projectID)).Scan(&agent.appID); err != nil {
 		h.t.Fatalf("seed application: %v", err)
 	}
@@ -135,8 +135,8 @@ RETURNING id`, schema), agent.appID, marketplacePublisher).Scan(&agent.versionID
 		var toolID objectids.ToolkitID
 		selectedJSON, _ := json.Marshal(selected)
 		if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, settings)
-VALUES ($1, $2, $3, $4, '{"token":"never-copied"}'::jsonb) RETURNING id`, schema),
+INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, settings, created_at)
+VALUES ($1, $2, $3, $4, '{"token":"never-copied"}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 			toolType+" toolkit", toolType, projectOf(projectID), marketplacePublisher).Scan(&toolID); err != nil {
 			h.t.Fatalf("seed toolkit: %v", err)
 		}
@@ -327,7 +327,7 @@ func (h *marketplaceHarness) projectToolkit(projectID int, toolType string) obje
 	h.t.Helper()
 	var id objectids.ToolkitID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(`
-INSERT INTO %s.elitea_tools (name, type, owner_id, author_id) VALUES ($1, $2, $3, 1) RETURNING id`, schemaOf(projectID)),
+INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ($1, $2, $3, 1, now() AT TIME ZONE 'UTC') RETURNING id`, schemaOf(projectID)),
 		"project "+toolType, toolType, projectOf(projectID)).Scan(&id); err != nil {
 		h.t.Fatalf("seed a project toolkit: %v", err)
 	}
@@ -782,11 +782,11 @@ func TestInstallCarriesNestedAgentsWithTheirOwnToolkits(t *testing.T) {
 	child := h.seedAgent(2, "Child Helper", map[string][]string{"jira": {"search_issues"}})
 	parent := h.seedAgent(2, "Parent Helper", nil)
 	// The parent uses the child as a tool, as the agent relation route writes it.
-	var toolID int
+	var toolID objectids.ToolkitID
 	if err := h.pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000002.elitea_tools (name, type, owner_id, author_id, settings)
-VALUES ('Child Helper', 'application', 2, $1, jsonb_build_object('application_id', $2::int, 'application_version_id', $3::int))
-RETURNING id`, marketplacePublisher, child.appID, child.versionID).Scan(&toolID); err != nil {
+INSERT INTO p_00000000000000000000000000000002.elitea_tools (name, type, owner_id, author_id, settings, created_at)
+VALUES ('Child Helper', 'application', $4, $1, jsonb_build_object('application_id', $2::text, 'application_version_id', $3::text), now() AT TIME ZONE 'UTC')
+RETURNING id`, marketplacePublisher, child.appID, child.versionID, projectOf(2)).Scan(&toolID); err != nil {
 		t.Fatalf("seed the sub-agent tool: %v", err)
 	}
 	if _, err := h.pool.Exec(ctx, `

@@ -47,8 +47,8 @@ func TestVersionValidatorReportsTheToolkitWhoseCredentialFails(t *testing.T) {
 		t.Helper()
 		var toolID objectids.ToolkitID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, owner_id, author_id, description, meta)
-VALUES ($1, $2, $3::jsonb, '00000000-0000-0000-0000-000000000001', 1, 'seeded', '{}'::jsonb) RETURNING id`, name, toolType, settings).Scan(&toolID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, owner_id, author_id, description, meta, created_at)
+VALUES ($1, $2, $3::jsonb, '00000000-0000-0000-0000-000000000001', 1, 'seeded', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, name, toolType, settings).Scan(&toolID); err != nil {
 			t.Fatalf("seed toolkit %s: %v", name, err)
 		}
 		if _, err := pool.Exec(ctx, `

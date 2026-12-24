@@ -29,7 +29,7 @@ func seedComposedVersion(t *testing.T, pool *pgxpool.Pool, name string) composed
 	t.Helper()
 	var saved composedVersion
 	if err := pool.QueryRow(context.Background(), `
-WITH app AS (INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id)
+WITH app AS (INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
 SELECT id, 'latest', 'draft', 1, 'work', 'agent', now() AT TIME ZONE 'UTC' FROM app RETURNING application_id, id`, name).Scan(&saved.app, &saved.version); err != nil {
 		t.Fatalf("seed %s: %v", name, err)

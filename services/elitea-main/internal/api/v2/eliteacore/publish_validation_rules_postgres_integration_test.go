@@ -50,7 +50,7 @@ func seedPubValAgent(t *testing.T, pool *pgxpool.Pool, name, description string)
 
 	var fixture pubValFixture
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`,
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`,
 		name, description).Scan(&fixture.appID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
@@ -70,8 +70,8 @@ func attachPubValSubAgent(t *testing.T, pool *pgxpool.Pool, parentAppID, parentV
 	settings := fmt.Sprintf(`{"application_id":%d,"application_version_id":%d}`, childAppID, childVersionID)
 	var toolID int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id)
-VALUES ($1, 'application', '', $2::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 1) RETURNING id`,
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+VALUES ($1, 'application', '', $2::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`,
 		toolName, settings).Scan(&toolID); err != nil {
 		t.Fatalf("seed the sub-agent tool row: %v", err)
 	}

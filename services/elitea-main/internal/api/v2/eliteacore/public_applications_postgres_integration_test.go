@@ -45,7 +45,7 @@ func seedPublicCatalogueAgent(
 
 	var appID int
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.applications (name, description, owner_id, created_at) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
+INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 		name, description).Scan(&appID); err != nil {
 		t.Fatalf("seed application %q: %v", name, err)
 	}
