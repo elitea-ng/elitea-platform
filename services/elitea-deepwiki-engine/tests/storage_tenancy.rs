@@ -277,7 +277,7 @@ async fn a_publish_replaces_only_its_own_projects_rows() {
 
     // Deleting B's wiki row removes B's whole graph and nothing of A's.
     sqlx::query("DELETE FROM wikis WHERE project_id = $1 AND wiki_id = $2")
-        .bind(B)
+        .bind(common::project(B).uuid())
         .bind(WIKI)
         .execute(&pool)
         .await
