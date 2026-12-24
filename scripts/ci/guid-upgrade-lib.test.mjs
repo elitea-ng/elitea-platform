@@ -53,6 +53,7 @@ test("the weekly run and a dispatch add the nightly of 8.2 and the compose leg f
   for (const event of ["schedule", "workflow_dispatch"]) {
     const m = matrix(event);
     assert.ok(m.kind.some((l) => l.from.startsWith("8.2.0-nightly")), event);
+    assert.ok(m.kind.some((l) => l.from === "7.11.0"), event);
     assert.ok(m.compose.some((l) => l.from === "8.0.0"), event);
     assert.ok(m.kind.length > matrix("pull_request").kind.length);
   }

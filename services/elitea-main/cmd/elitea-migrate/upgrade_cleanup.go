@@ -254,9 +254,9 @@ func (a *adminDatabases) connect(ctx context.Context) (*pgx.Conn, error) {
 	if dsn == "" {
 		return nil, upgrade.Refusef("the clean-up needs an admin DSN (a role that may drop databases); set %s", envUpgradeAdminURL)
 	}
-	cfg, err := pgx.ParseConfig(dsn)
+	cfg, err := upgrade.AdminConfig(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the admin DSN is not a valid PostgreSQL URL", upgrade.ErrUsage)
+		return nil, err
 	}
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {

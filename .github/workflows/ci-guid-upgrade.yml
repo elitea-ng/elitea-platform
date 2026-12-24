@@ -17,7 +17,7 @@ name: CI — GUID upgrade on real stacks
 #                             window; the next pod resumes and finishes
 #   compose  `standalone-stack.sh up` of this tree over the released stack
 #
-# The weekly run and a manual run add the nightly build of 8.2 on kind and the
+# The weekly run and a manual run add 7.11.0 and the nightly build of 8.2 on kind, and the
 # compose leg from 8.0.0. The legs and what each one asserts are in
 # scripts/ci/guid-upgrade-lib.mjs, scripts/ci/guid-upgrade-kind.mjs and
 # scripts/ci/guid-upgrade-compose.mjs; the pure parts have unit tests

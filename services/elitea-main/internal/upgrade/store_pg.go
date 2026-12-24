@@ -89,6 +89,25 @@ func (s *PgStore) Close() error { return nil }
 
 var errNoAdminDSN = Refusef("the upgrade needs an admin DSN (a role that may create databases) to keep its state; set ELITEA_UPGRADE_ADMIN_DATABASE_URL")
 
+// maintenanceDatabase is the database that every PostgreSQL server has for
+// administration.
+const maintenanceDatabase = "postgres"
+
+// AdminConfig reads the admin DSN. CloudNativePG writes "*" as the database in
+// the Secret of its superuser ("any database"), and no database has that name:
+// the maintenance database takes its place.
+func AdminConfig(dsn string) (*pgx.ConnConfig, error) {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		// The cause of a parse error can hold the DSN, so it is not wrapped.
+		return nil, fmt.Errorf("%w: the admin DSN is not a valid PostgreSQL URL", ErrUsage)
+	}
+	if cfg.Database == "*" {
+		cfg.Database = maintenanceDatabase
+	}
+	return cfg, nil
+}
+
 // connect opens the state database, and creates it when create is set. It
 // returns nil, nil when the database does not exist and create is not set.
 func (s *PgStore) connect(ctx context.Context, create bool) (*pgx.Conn, error) {
@@ -98,9 +117,9 @@ func (s *PgStore) connect(ctx context.Context, create bool) (*pgx.Conn, error) {
 		}
 		return nil, nil
 	}
-	cfg, err := pgx.ParseConfig(s.adminDSN)
+	cfg, err := AdminConfig(s.adminDSN)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the admin DSN is not a valid PostgreSQL URL", ErrUsage)
+		return nil, err
 	}
 	stateCfg := cfg.Copy()
 	stateCfg.Database = s.database

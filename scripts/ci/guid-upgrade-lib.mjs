@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 
 /** The releases the upgrade starts from. A tag `v<version>` and an image tag `<version>`. */
 export const RELEASES = Object.freeze({
+  "7.11.0": { note: "the oldest release that may go to 8.0 directly" },
   "8.0.0": { note: "the first release with the chart" },
   "8.1.0": { note: "the last release before the GUID tables" },
   "8.2.0-nightly.20261223.591": { note: "the last build with tenant migration 0266, before the switch" },
@@ -36,8 +37,8 @@ export const CASES = Object.freeze(["upgrade", "failing-check", "killed-job"]);
 /**
  * The legs of one run, as the matrix of the workflow. A pull request runs the
  * three cases from 8.1.0, the plain upgrade from 8.0.0, and the compose leg.
- * The weekly run and a dispatch add the nightly of 8.2 and the compose leg
- * from 8.0.0.
+ * The weekly run and a dispatch add 7.11.0 and the nightly of 8.2 on kind, and
+ * the compose leg from 8.0.0.
  */
 export function matrix(event) {
   const full = event === "schedule" || event === "workflow_dispatch";
@@ -49,6 +50,7 @@ export function matrix(event) {
   ];
   const compose = [{ from: "8.1.0", case: "upgrade" }];
   if (full) {
+    kind.push({ from: "7.11.0", case: "upgrade" });
     kind.push({ from: "8.2.0-nightly.20261223.591", case: "upgrade" });
     compose.push({ from: "8.0.0", case: "upgrade" });
   }
