@@ -34,7 +34,7 @@ else
     # The log of the job must say what failed: the files are an artifact that
     # nobody opens first. Print every failed test with the output it wrote, then
     # whatever the go tool wrote to stderr (a build error, a panic).
-    python3 "$script_dir/editor-lifecycle-failures.py" "$log" >&2 || true
+    node "$script_dir/editor-lifecycle-failures.mjs" "$log" >&2 || true
     if [ -s "$stderr_log" ]; then
         echo "--- stderr of go test (last 80 lines) ---" >&2
         tail -n 80 "$stderr_log" >&2
