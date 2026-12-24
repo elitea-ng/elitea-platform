@@ -3,6 +3,7 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"

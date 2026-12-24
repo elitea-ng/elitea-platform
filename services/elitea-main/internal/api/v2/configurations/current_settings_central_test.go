@@ -8,6 +8,7 @@ package configurations_test
 
 import (
 	"context"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"

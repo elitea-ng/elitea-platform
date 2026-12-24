@@ -2,6 +2,7 @@ package auditexport
 
 import (
 	"encoding/json"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"

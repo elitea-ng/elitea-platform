@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"

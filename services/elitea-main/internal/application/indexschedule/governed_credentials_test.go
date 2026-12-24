@@ -3,6 +3,7 @@ package indexschedule
 import (
 	"context"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"

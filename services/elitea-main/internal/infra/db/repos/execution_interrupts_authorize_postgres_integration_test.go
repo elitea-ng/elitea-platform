@@ -2,6 +2,7 @@ package repos
 
 import (
 	"bytes"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 
 	"encoding/json"

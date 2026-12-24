@@ -9,6 +9,7 @@ package notifications
 
 import (
 	"encoding/json"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
