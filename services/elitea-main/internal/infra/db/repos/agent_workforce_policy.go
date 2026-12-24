@@ -469,7 +469,7 @@ type PolicySummary struct {
 }
 
 func (s PolicySummary) String() string {
-	return fmt.Sprintf("projects=%s hired=%d applied=%d noticed=%d retired=%d held=%d orphans=%d reconciled=%d",
+	return fmt.Sprintf("projects=%d hired=%d applied=%d noticed=%d retired=%d held=%d orphans=%d reconciled=%d",
 		s.Projects, s.Hired, s.Applied, s.Noticed, s.Retired, s.Held, s.Orphans, s.Reconciled)
 }
 

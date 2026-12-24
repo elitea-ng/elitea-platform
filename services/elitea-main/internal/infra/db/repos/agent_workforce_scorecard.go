@@ -109,7 +109,7 @@ type ScorecardSummary struct {
 }
 
 func (s ScorecardSummary) String() string {
-	return fmt.Sprintf("agents=%d projects=%s pruned=%d", s.Agents, s.Projects, s.Pruned)
+	return fmt.Sprintf("agents=%d projects=%d pruned=%d", s.Agents, s.Projects, s.Pruned)
 }
 
 // ScorecardPass computes today's scorecard of every active agent and
