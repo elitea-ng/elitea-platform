@@ -295,6 +295,18 @@ func TestAComparisonThatStartedBeforeTheWritersStoppedIsNotAProof(t *testing.T) 
 	require.ErrorContains(t, err, "not complete")
 }
 
+func TestADeploymentWithoutAnObjectStoreCopiesNothingAndWaitsForNothing(t *testing.T) {
+	w := newWorld()
+	r := runner(w, &objects{w: w}, nil)
+	r.NoObjectStore = true
+	waited := false
+	r.Wait = func(context.Context, time.Time) error { waited = true; return nil }
+	require.NoError(t, r.Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base}))
+	require.Equal(t, 0, w.passes, "no object pass runs")
+	require.False(t, waited, "there is no upload address to wait for")
+	require.Equal(t, -1, w.index("prove-fence"), "and no last pass that needs the fence")
+}
+
 func TestADeploymentWithoutAVectorStoreSkipsThePass(t *testing.T) {
 	w := newWorld()
 	require.NoError(t, runner(w, &objects{w: w}, nil).Run(context.Background(), newEnv(t, w, nil), upgrade.StoredObjectsInput{LastWriterStopped: base}))

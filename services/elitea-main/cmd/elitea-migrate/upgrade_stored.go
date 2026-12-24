@@ -58,12 +58,8 @@ func (s *storedPart) Run(ctx context.Context, env upgrade.Env, in upgrade.Stored
 	}
 	defer res.close()
 	r := &stored.Runner{Objects: res.objectPass(), Vectors: res.vectorPass()}
-	if !artifactsEnabled(s.env.Lookup) {
-		// No object store means no upload address that an old server gave out, so
-		// there is nothing to wait for.
-		env.Log.InfoContext(ctx, "stored objects: the deployment has no object store; the wait for upload addresses is skipped")
-		r.Wait = func(context.Context, time.Time) error { return nil }
-	}
+	// No object store means no object to copy and no upload address to wait for.
+	r.NoObjectStore = !artifactsEnabled(s.env.Lookup)
 	return r.Run(ctx, env, in)
 }
 
@@ -210,20 +206,10 @@ func (o objectsPass) DBTime(ctx context.Context) (time.Time, error) {
 }
 
 func (o objectsPass) Pass(ctx context.Context, opts guidnames.PassOptions) error {
-	if o.set == nil {
-		return nil // no object store: nothing to copy
-	}
 	return o.set.PassWith(ctx, opts)
 }
 
 func (o objectsPass) Status(ctx context.Context) (guidnames.Status, error) {
-	if o.set == nil {
-		// No object store: there is nothing to compare, and the proof is that
-		// there is no store. It holds from the moment it is asked, which is after
-		// the wait for the upload addresses.
-		verified := time.Now()
-		return guidnames.Status{Equal: true, VerifiedSince: &verified}, nil
-	}
 	return guidnames.ReadStatus(ctx, o.pool)
 }
 

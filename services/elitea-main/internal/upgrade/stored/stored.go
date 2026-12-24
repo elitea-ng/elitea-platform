@@ -72,6 +72,11 @@ type Runner struct {
 	Objects Objects
 	// Vectors is nil for a deployment that has no vector store.
 	Vectors Vectors
+	// NoObjectStore is for a deployment with no object store (the artifacts are
+	// switched off). It has no stored object to copy, so no object pass runs, no
+	// upload address of an old server exists to wait for, and no proof of equal
+	// names is asked. The vector pass is not affected.
+	NoObjectStore bool
 	// Every is how often a pass logs its speed. Zero is ProgressEvery.
 	Every time.Duration
 	// Wait waits until a moment. Tests replace it. Zero is guidnames.WaitUntil.
@@ -103,15 +108,17 @@ func (r *Runner) Run(ctx context.Context, env upgrade.Env, in upgrade.StoredObje
 	// The bulk pass, the vector pass and the wait run side by side. The wait is
 	// logged on its own line, and costs nothing when the passes take longer.
 	group, gctx := errgroup.WithContext(ctx)
-	group.Go(func() error {
-		err := r.Objects.Pass(gctx, guidnames.PassOptions{
-			ObjectWorkers: ObjectWorkers, ProjectWorkers: ProjectWorkers, ProgressEvery: every, ExpectedObjects: expectedObjects,
+	if !r.NoObjectStore {
+		group.Go(func() error {
+			err := r.Objects.Pass(gctx, guidnames.PassOptions{
+				ObjectWorkers: ObjectWorkers, ProjectWorkers: ProjectWorkers, ProgressEvery: every, ExpectedObjects: expectedObjects,
+			})
+			if err != nil {
+				return objectsError(err)
+			}
+			return nil
 		})
-		if err != nil {
-			return objectsError(err)
-		}
-		return nil
-	})
+	}
 	if r.Vectors != nil {
 		group.Go(func() error {
 			err := r.Vectors.Pass(gctx, vectorguids.Options{
@@ -123,24 +130,30 @@ func (r *Runner) Run(ctx context.Context, env upgrade.Env, in upgrade.StoredObje
 			return nil
 		})
 	}
-	group.Go(func() error { return r.wait(gctx, env, closeAt) })
+	if !r.NoObjectStore {
+		group.Go(func() error { return r.wait(gctx, env, closeAt) })
+	}
 	if err := group.Wait(); err != nil {
 		return err
 	}
 
-	// The last object pass: after the wait, with the fence proven again. A pass
-	// that starts now finds every object that an old address wrote.
-	if err := env.ProveFence(ctx); err != nil {
-		return fmt.Errorf("stored objects: the fence is not proven before the last pass: %w", err)
-	}
-	log.InfoContext(ctx, "stored objects: the last pass over the objects starts")
-	if err := r.Objects.Pass(ctx, guidnames.PassOptions{
-		ObjectWorkers: ObjectWorkers, ProjectWorkers: ProjectWorkers, ProgressEvery: every, ExpectedObjects: expectedObjects,
-	}); err != nil {
-		return objectsError(err)
-	}
-	if err := r.proveObjects(ctx, env, closeAt); err != nil {
-		return err
+	if r.NoObjectStore {
+		log.InfoContext(ctx, "stored objects: the deployment has no object store; there are no objects to copy and no upload address to wait for")
+	} else {
+		// The last object pass: after the wait, with the fence proven again. A pass
+		// that starts now finds every object that an old address wrote.
+		if err := env.ProveFence(ctx); err != nil {
+			return fmt.Errorf("stored objects: the fence is not proven before the last pass: %w", err)
+		}
+		log.InfoContext(ctx, "stored objects: the last pass over the objects starts")
+		if err := r.Objects.Pass(ctx, guidnames.PassOptions{
+			ObjectWorkers: ObjectWorkers, ProjectWorkers: ProjectWorkers, ProgressEvery: every, ExpectedObjects: expectedObjects,
+		}); err != nil {
+			return objectsError(err)
+		}
+		if err := r.proveObjects(ctx, env, closeAt); err != nil {
+			return err
+		}
 	}
 	if err := r.proveVectors(ctx, env, in.LastWriterStopped); err != nil {
 		return err
