@@ -102,9 +102,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/events"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshdb"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
-	infradb "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -902,11 +902,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		setExportStepContent(nil, logger)
 	}
 
-	// The unversioned legacy bootstrap exists only for an empty local developer
-	// database. Production shared/tenant histories are owned by elitea-migrate.
+	// The development bootstrap exists only for an empty local developer database.
+	// Production histories are owned by elitea-migrate. The bootstrap ends in the
+	// catalog that a fresh installation has (GUIDs), by the same steps: the kind of
+	// database is read by the function elitea-migrate upgrade reads it with.
 	if bootstrapLegacySchema {
-		if err := infradb.RunMigrations(ctx, pool); err != nil {
-			return fmt.Errorf("bootstrap local legacy database schema: %w", err)
+		if err := freshdb.Bootstrap(ctx, pool, logger); err != nil {
+			return fmt.Errorf("bootstrap local development database: %w", err)
 		}
 	}
 
