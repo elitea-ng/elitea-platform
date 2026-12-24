@@ -146,7 +146,7 @@ describe('ChatHitlActions message hardening', () => {
     const provenance = screen.getByTestId('sensitive-skill-script-provenance');
     expect(provenance.textContent).toContain('Untrusted cross-project skill execution');
     expect(provenance.textContent).toContain('<img src=x onerror=alert(1)>untrusted-skill');
-    expect(provenance.textContent).toContain('#42');
+    expect(provenance.textContent).toContain('00000042-0000-4000-8001-000000000000');
     expect(provenance.textContent).toContain('scripts/<script>alert(1)</script>.py');
     expect(provenance.textContent).toContain('in/data.csv');
     expect(screen.getByTestId('sensitive-skill-script-sha256').textContent).toBe('0123456789abcdef…89abcdef');

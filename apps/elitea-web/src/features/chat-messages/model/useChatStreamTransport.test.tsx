@@ -865,9 +865,9 @@ describe("useChatStreamTransport", () => {
               reason: "no_grant",
               code: "DELEGATION_GRANT_MISSING",
               edge: {
-                caller_id: 174,
+                caller_id: "00000174-0000-4000-8001-000000000000",
                 caller_name: "P0r refusal",
-                callee_id: 171,
+                callee_id: "00000171-0000-4000-8001-000000000000",
                 callee_name: "delegate",
                 kind: "pipeline_node",
               },
@@ -898,9 +898,9 @@ describe("useChatStreamTransport", () => {
       id: "pipeline_node:delegate",
       kind: "refused",
       reason: "no_grant",
-      callerId: 174,
+      callerId: "00000174-0000-4000-8001-000000000000",
       callerName: "P0r refusal",
-      calleeId: 171,
+      calleeId: "00000171-0000-4000-8001-000000000000",
       calleeName: "delegate",
       edgeKind: "pipeline_node",
       canReview: true,
@@ -926,9 +926,9 @@ describe("useChatStreamTransport", () => {
           id: "pipeline_node:old_node",
           kind: "refused",
           reason: "no_grant",
-          callerId: 174,
+          callerId: "00000174-0000-4000-8001-000000000000",
           callerName: "P0r refusal",
-          calleeId: 171,
+          calleeId: "00000171-0000-4000-8001-000000000000",
           calleeName: "old_node",
           edgeKind: "pipeline_node",
           missing: [{ kind: "toolkit", name: "old_mcp" }],
@@ -956,7 +956,7 @@ describe("useChatStreamTransport", () => {
               reason: "no_grant",
               code: "DELEGATION_GRANT_MISSING",
               edge: {
-                caller_id: 174,
+                caller_id: "00000174-0000-4000-8001-000000000000",
                 caller_name: "P0r refusal",
                 callee_id: 172,
                 callee_name: "new_node",
@@ -1570,7 +1570,7 @@ describe("resume after a drop (#329)", () => {
       registry.emit(
         "execution.node_event",
         nodeEvent({ type: "agent_llm_chunk", content: "recovered" }),
-        "00000007-0000-4000-8001-000000000000",
+        "7",
       );
     });
     act(() => {
@@ -1579,7 +1579,7 @@ describe("resume after a drop (#329)", () => {
     });
 
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
-    expect(registry.getOpen()[0]?.url).toContain("cursor=00000007-0000-4000-8001-000000000000");
+    expect(registry.getOpen()[0]?.url).toContain("cursor=7");
     expect(history.current[0]?.isStreaming).toBe(true);
     expect(errors).toEqual([]);
   });

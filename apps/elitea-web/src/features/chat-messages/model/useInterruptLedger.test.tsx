@@ -135,7 +135,7 @@ describe('useInterruptLedger', () => {
     await waitFor(() => expect(cardsOf(read())).toHaveLength(2));
     await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
     act(() => { registry.emit('open'); });
-    expect(calls).toEqual([`7/${RESPONSE}`]);
+    expect(calls).toEqual([`00000007-0000-4000-8001-000000000000/${RESPONSE}`]);
     act(() => { registry.emit('open'); });
     await waitFor(() => expect(calls).toHaveLength(2));
     act(() => { registry.emit('open'); });
@@ -147,7 +147,7 @@ describe('useInterruptLedger', () => {
     const reloaded: readonly ChatMessage[] = [{ id: RESPONSE, role: 'assistant', name: 'Pipeline', content: '', createdAt: '2026-10-19T00:00:00Z', fanoutParked: true }];
     const { read } = harness(reloaded);
     await waitFor(() => expect(cardsOf(read())).toHaveLength(2));
-    expect(calls).toEqual([`7/${RESPONSE}`]);
+    expect(calls).toEqual([`00000007-0000-4000-8001-000000000000/${RESPONSE}`]);
     expect(cardsOf(read()).map((entry) => [entry.interrupt_id, Boolean(entry.hidden)])).toEqual([['hitl:sensitive:0001', true], ['ask:7f3a9c01', false]]);
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
     act(() => { document.dispatchEvent(new Event('visibilitychange')); });

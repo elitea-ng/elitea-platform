@@ -19,6 +19,7 @@ import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 
+import type { AgentId } from '@elitea/client-core/ids';
 import { missingNames, offersReview, type DelegationNotice } from '@elitea/client-core/stream';
 
 import { getConfig } from '@/shared/config';
@@ -31,7 +32,7 @@ import { normalizeBasename } from '@/shared/lib/basename';
  * review dialog on arrival (S3's dialog, in the Tools panel); without it the
  * editor opens as before.
  */
-export function delegationReviewHref(basePath: string, callerId: number, calleeId?: number): string {
+export function delegationReviewHref(basePath: string, callerId: AgentId, calleeId?: AgentId): string {
   const path = `${normalizeBasename(basePath)}/agents/all/${String(callerId)}`;
   return calleeId === undefined ? path : `${path}?review_delegation=${String(calleeId)}`;
 }
@@ -40,7 +41,7 @@ export function delegationReviewHref(basePath: string, callerId: number, calleeI
  * Where Review delegation goes. A refused pipeline node has a pipeline as its caller and no row in a
  * Tools panel to open, so it opens that pipeline's editor and names no edge.
  */
-function resolveReviewHref(notice: DelegationNotice, callerId: number): string {
+function resolveReviewHref(notice: DelegationNotice, callerId: AgentId): string {
   const base = import.meta.env.DEV ? '' : delegationBase();
   if (notice.edgeKind === 'pipeline_node') return `${normalizeBasename(base)}/pipelines/all/${String(callerId)}`;
   return delegationReviewHref(base, callerId, notice.calleeId);
