@@ -19,19 +19,19 @@ func sandboxRunStatePurgesOnlyRunsIdlePastTheCutoff(t *testing.T, f *compiledPGF
 		t.Fatal(err)
 	}
 	day := 24 * time.Hour
-	dispatch := func(project int, execution string, age time.Duration) {
+	dispatch := func(project uint64, execution string, age time.Duration) {
 		t.Helper()
 		if _, err := f.pool.Exec(f.ctx, `INSERT INTO elitea_runtime.sandbox_dispatches(tenant_id,project_id,execution_id,generation,activation_id,request_digest,audience,created_at)
 VALUES('t1',$1,$2,1,decode(repeat('ab',32),'hex'),decode(repeat('cd',32),'hex'),'aud',clock_timestamp()-make_interval(secs => $3::float8))`,
-			project, execution, age.Seconds()); err != nil {
+			objectids.ProjectIDFromTestNumber(project), execution, age.Seconds()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	failure := func(project int, execution string, age time.Duration) {
+	failure := func(project uint64, execution string, age time.Duration) {
 		t.Helper()
 		if _, err := f.pool.Exec(f.ctx, `INSERT INTO elitea_runtime.sandbox_run_failure_details(tenant_id,project_id,execution_id,generation,failure_detail,recorded_at)
 VALUES('t1',$1,$2,1,'boom',clock_timestamp()-make_interval(secs => $3::float8))`,
-			project, execution, age.Seconds()); err != nil {
+			objectids.ProjectIDFromTestNumber(project), execution, age.Seconds()); err != nil {
 			t.Fatal(err)
 		}
 	}
