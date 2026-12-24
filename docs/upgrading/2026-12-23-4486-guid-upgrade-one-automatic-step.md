@@ -32,12 +32,12 @@ The platform is **down** from the first server stop to the end of the open step.
 ## Decided by rule, not by a question
 
 - **The public project:** the configured one, else the project that holds the most published copies, else the one with the lowest number. The choice is logged.
-- **An old number in a setting** (`ELITEA_AI_PROJECT_ID` and its aliases, `SUPPORT_PROJECT_ID`): the upgrade can translate it with the mapping and store the GUID in the database, but this build of the server reads these two settings only as a number. So the upgrade **refuses in its first step, before anything is stopped**, while one of them is set. Remove the variable: the platform then uses the public project that the upgrade chooses (see above). Set it again when the build that serves the setting as a GUID is released.
+- **An old number in a setting** (`ELITEA_AI_PROJECT_ID` and its aliases, `SUPPORT_PROJECT_ID`): the upgrade translates it with the mapping and stores the GUID in the database. The new elitea-main uses the stored GUID and logs it. The LLM gateway and the web app read the setting themselves and cannot use a number, so **after the upgrade set the GUID**: put it in `platform.aiProjectId` (Helm), in `ELITEA_AI_PROJECT_ID` (compose), and in `SUPPORT_PROJECT_ID` if you set that. Read the GUID from the log of elitea-main or with `SELECT id, name FROM centry.project ORDER BY name`. Until then the gateway serves no shared model of the public project. A number that named no project is ignored. A fresh install has no number: set the GUID of the public project once it exists.
 - **A reference to an object that no longer exists:** the rule that the list of id columns gives for that column.
 
 ## When the upgrade stops
 
-A stop is a clear log line before the swap, and everything is as it was. Only these cases need a person, because no rule can settle them without losing data: a stored secret that does not open; two objects that store the same GUID elsewhere; a required reference to an object that does not exist where no rule is given; an audit export that stays behind because its receiver is dead; a valid definition digest (a governed agent) until the server query for it is in your build; DeepWiki or Inventory with a database of their own; `ELITEA_AI_PROJECT_ID` or `SUPPORT_PROJECT_ID` set (see above).
+A stop is a clear log line before the swap, and everything is as it was. Only these cases need a person, because no rule can settle them without losing data: a stored secret that does not open; two objects that store the same GUID elsewhere; a required reference to an object that does not exist where no rule is given; an audit export that stays behind because its receiver is dead; a valid definition digest (a governed agent) until the server query for it is in your build; DeepWiki or Inventory with a database of their own.
 
 ## What each outside person must do
 
