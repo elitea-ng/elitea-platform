@@ -444,13 +444,13 @@ func (h *Handler) recordScheduleAudit(
 		Timestamp:  time.Now().UTC(),
 		EventType:  audit.EventTypeSchedule,
 		Action:     action,
-		ProjectID:  audit.ID(projectID),
+		ProjectID:  &projectID,
 		UserID:     audit.ID(schedule.AuthorID),
 		StatusCode: &status,
 		DurationMS: &duration,
 		IsError:    outcome == resultFailed,
 		EntityType: "pipeline",
-		EntityName: schedule.VersionID.String(),
+		EntityGUID: audit.GUID(schedule.VersionID),
 	})
 }
 

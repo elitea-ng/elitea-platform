@@ -798,13 +798,13 @@ func (h *Handler) recordInbound(
 		EntityType: entityType,
 	}
 	if projectID.Valid() {
-		event.ProjectID = audit.ID(projectID)
+		event.ProjectID = &projectID
 	}
 	if userID > 0 {
 		event.UserID = audit.ID(userID)
 	}
 	if versionID.Valid() {
-		event.EntityName = versionID.String()
+		event.EntityGUID = audit.GUID(versionID)
 	}
 	h.recorder.Record(r.Context(), event)
 }

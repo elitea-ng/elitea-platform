@@ -749,7 +749,7 @@ func (s *Service) record(ctx context.Context, userID int64, projectID objectids.
 	s.recorder.Record(ctx, audit.Event{
 		Timestamp:  s.now().UTC(),
 		UserID:     audit.ID(userID),
-		ProjectID:  audit.ID(projectID),
+		ProjectID:  &projectID,
 		EventType:  audit.EventTypeAgent,
 		Action:     action,
 		HTTPMethod: "POST",

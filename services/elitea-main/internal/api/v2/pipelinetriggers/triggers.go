@@ -507,19 +507,10 @@ func (h *Handler) actorID(w http.ResponseWriter, r *http.Request) (int64, bool) 
 func (h *Handler) annotate(r *http.Request, kind string, versionID objectids.ApplicationVersionID, name string, projectID objectids.ProjectID) {
 	audit.Annotate(r.Context(), audit.Annotation{
 		EntityType: auditEntityType(kind),
-		EntityName: entityName(name, versionID),
-		ProjectID:  audit.ID(projectID),
+		EntityName: name,
+		EntityGUID: audit.GUID(versionID),
+		ProjectID:  &projectID,
 	})
-}
-
-// entityName is the entity name of a settings write: the name of the pipeline
-// or the agent, else the GUID of the version (the audit row has no id column
-// for a GUID).
-func entityName(name string, versionID objectids.ApplicationVersionID) string {
-	if name != "" {
-		return name
-	}
-	return versionID.String()
 }
 
 // auditEntityType is the audit entity type for a trigger kind. An unknown or

@@ -597,7 +597,7 @@ func (s *Service) record(ctx context.Context, thread Thread, userID int64, metho
 	status := int32(200)
 	duration := float64(s.now().Sub(started).Microseconds()) / 1000
 	event := audit.Event{
-		Timestamp: s.now().UTC(), ProjectID: audit.ID(thread.ProjectID),
+		Timestamp: s.now().UTC(), ProjectID: &thread.ProjectID,
 		EventType: audit.EventTypeAgent, Action: truncate(action, 512), HTTPMethod: method, HTTPRoute: route,
 		StatusCode: &status, DurationMS: &duration,
 		EntityType: workspacestore.AuditEntityType, EntityName: thread.ConversationUUID,
