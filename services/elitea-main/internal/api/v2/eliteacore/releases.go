@@ -78,9 +78,5 @@ func (h *Handler) withdrawReleases(ctx context.Context, tx pgx.Tx, r *http.Reque
 	if err != nil || project <= 0 {
 		return fmt.Errorf("project id %q is not a number", projectID)
 	}
-	ids := make([]objectids.ApplicationVersionID, 0, len(versionIDs))
-	for _, id := range versionIDs {
-		ids = append(ids, id)
-	}
-	return h.releases.WithdrawVersionsTx(ctx, tx, objectids.ProjectIDFromInt64(project), ids, releaseActorID(r))
+	return h.releases.WithdrawVersionsTx(ctx, tx, objectids.ProjectIDFromInt64(project), versionIDs, releaseActorID(r))
 }
