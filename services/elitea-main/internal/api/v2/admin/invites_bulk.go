@@ -114,9 +114,9 @@ const maxBulkInvitePairs = 2000
 // bulkInviteRequest is the console's submission: which accounts, which
 // projects, which role.
 type bulkInviteRequest struct {
-	Users    []int64 `json:"users"`
-	Projects []int64 `json:"projects"`
-	Role     string  `json:"role"`
+	Users    []int64               `json:"users"`
+	Projects []objectids.ProjectID `json:"projects"`
+	Role     string                `json:"role"`
 }
 
 // bulkInviteResult is one (user, project) pair's outcome.
@@ -157,7 +157,7 @@ type bulkInviteSummary struct {
 
 // projectTarget is one resolved project row.
 type projectTarget struct {
-	id         int64
+	id         objectids.ProjectID
 	name       string
 	isPersonal bool
 	roleID     *int
@@ -185,7 +185,7 @@ func (h *Handler) BulkInviteMembers(w http.ResponseWriter, r *http.Request) {
 	}
 
 	users := dedupeIDs(body.Users)
-	projects := dedupeIDs(body.Projects)
+	projects := dedupeProjectIDs(body.Projects)
 	role := strings.TrimSpace(body.Role)
 	switch {
 	case len(users) == 0:
@@ -247,10 +247,10 @@ func (h *Handler) BulkInviteMembers(w http.ResponseWriter, r *http.Request) {
 	var joined []notifications.UserAddedToProject
 	for _, userID := range users {
 		for _, projectID := range projects {
-			result := h.bulkInvitePair(r, resolvedUsers[userID], userID, resolvedProjects[projectID], objectids.ProjectIDFromInt64(projectID), role,
+			result := h.bulkInvitePair(r, resolvedUsers[userID], userID, resolvedProjects[projectID], projectID, role,
 				provisional)
 			if result.newMember {
-				joined = append(joined, notifications.UserAddedToProject{ProjectID: objectids.ProjectIDFromInt64(projectID), RecipientUserID: userID})
+				joined = append(joined, notifications.UserAddedToProject{ProjectID: projectID, RecipientUserID: userID})
 			}
 			switch result.Outcome {
 			case bulkInviteOutcomeAdded:
@@ -459,20 +459,20 @@ WHERE id = ANY($1::bigint[])`, ids)
 // (internal/db/queries/auth_projects.sql:9 builds the name by concatenation),
 // so the anchored digits match every one of them and nothing else.
 func (h *Handler) resolveBulkInviteProjects(
-	ctx context.Context, ids []int64, role string,
-) (map[int64]*projectTarget, error) {
+	ctx context.Context, ids []objectids.ProjectID, role string,
+) (map[objectids.ProjectID]*projectTarget, error) {
 	rows, err := h.pool.Query(ctx, `
 SELECT p.id, p.name, (p.name ~ '^project_user_[0-9]+$') AS is_personal, role.id
 FROM centry.project p
 LEFT JOIN public.auth_core__project_role role
        ON role.project_id = p.id AND role.name = $2
-WHERE p.id = ANY($1::bigint[])`, ids, role)
+WHERE p.id = ANY($1)`, ids, role)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	resolved := make(map[int64]*projectTarget, len(ids))
+	resolved := make(map[objectids.ProjectID]*projectTarget, len(ids))
 	for rows.Next() {
 		target := &projectTarget{}
 		if err := rows.Scan(&target.id, &target.name, &target.isPersonal, &target.roleID); err != nil {
@@ -518,6 +518,27 @@ func dedupeIDs(ids []int64) []int64 {
 	return unique
 }
 
+// dedupeProjectIDs drops duplicates and the zero id, and sorts what is left in
+// GUID order. The order is not for people: it fixes the order rows are written
+// in, so two operators submitting the same pair set take row locks in the same
+// order and cannot deadlock each other.
+func dedupeProjectIDs(ids []objectids.ProjectID) []objectids.ProjectID {
+	seen := make(map[objectids.ProjectID]struct{}, len(ids))
+	unique := make([]objectids.ProjectID, 0, len(ids))
+	for _, id := range ids {
+		if !id.Valid() {
+			continue
+		}
+		if _, duplicate := seen[id]; duplicate {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	slices.SortFunc(unique, objectids.ProjectID.Compare)
+	return unique
+}
+
 // checkBulkInviteSelf applies the no-escalation rule (issue 2488) to the one
 // account this route can widen for the caller: the caller's own. The gate is
 // central, and placing people into any project is the authority it grants
@@ -530,17 +551,17 @@ func dedupeIDs(ids []int64) []int64 {
 // A batch that passes and names a project the caller is not a member of marks
 // its audit record central_override (ADR-0059 R0.6a).
 func (h *Handler) checkBulkInviteSelf(
-	r *http.Request, q adminaccess.Querier, users []int64, projects map[int64]*projectTarget,
+	r *http.Request, q adminaccess.Querier, users []int64, projects map[objectids.ProjectID]*projectTarget,
 ) (adminaccess.Caller, *adminaccess.Refusal) {
 	caller, refusal := adminaccess.ResolveCaller(r, h.resolver)
 	if refusal != nil {
 		return adminaccess.Caller{}, refusal
 	}
-	ids := make([]int64, 0, len(projects))
+	ids := make([]objectids.ProjectID, 0, len(projects))
 	for id := range projects {
 		ids = append(ids, id)
 	}
-	sort.Slice(ids, func(a, b int) bool { return ids[a] < ids[b] })
+	slices.SortFunc(ids, objectids.ProjectID.Compare)
 	if refusal := bulkInviteSelfRefusal(r, q, caller, users, ids, projects); refusal != nil {
 		return adminaccess.Caller{}, refusal
 	}
@@ -548,7 +569,7 @@ func (h *Handler) checkBulkInviteSelf(
 		if projects[id] == nil {
 			continue
 		}
-		member, err := adminaccess.IsProjectMember(r.Context(), q, caller.UserID, objectids.ProjectIDFromInt64(id))
+		member, err := adminaccess.IsProjectMember(r.Context(), q, caller.UserID, id)
 		if err != nil {
 			return adminaccess.Caller{}, adminaccess.Unresolved("the project roles could not be read, so the role change was refused")
 		}
@@ -564,7 +585,7 @@ func (h *Handler) checkBulkInviteSelf(
 // sorted project ids.
 func bulkInviteSelfRefusal(
 	r *http.Request, q adminaccess.Querier, caller adminaccess.Caller,
-	users []int64, ids []int64, projects map[int64]*projectTarget,
+	users []int64, ids []objectids.ProjectID, projects map[objectids.ProjectID]*projectTarget,
 ) *adminaccess.Refusal {
 	if caller.SuperAdmin || !slices.Contains(users, caller.UserID) {
 		return nil
@@ -575,16 +596,16 @@ func bulkInviteSelfRefusal(
 		if project == nil || project.roleID == nil || project.isPersonal {
 			continue
 		}
-		required, err := adminaccess.ProjectRolesPermissions(ctx, q, objectids.ProjectIDFromInt64(int64(id)), []int{*project.roleID})
+		required, err := adminaccess.ProjectRolesPermissions(ctx, q, id, []int{*project.roleID})
 		if err != nil {
 			return adminaccess.Unresolved("the project roles could not be read, so the role change was refused")
 		}
-		held, err := caller.ProjectSet(ctx, objectids.ProjectIDFromInt64(int64(id)))
+		held, err := caller.ProjectSet(ctx, id)
 		if err != nil {
 			return adminaccess.Unresolved("your own permissions could not be read, so the role change was refused")
 		}
 		if missing := adminaccess.Missing(held, required); len(missing) > 0 {
-			return adminaccess.SelfEscalation(adminaccess.ProjectGain{ProjectID: objectids.ProjectIDFromInt64(id), Permissions: missing})
+			return adminaccess.SelfEscalation(adminaccess.ProjectGain{ProjectID: id, Permissions: missing})
 		}
 	}
 	return nil

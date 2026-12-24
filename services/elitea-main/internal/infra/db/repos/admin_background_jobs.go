@@ -147,7 +147,7 @@ SELECT job.execution_id AS task_id,
        END AS status,
        job.admitted_at AS started_at,
        job.settled_at AS finished_at,
-       job.resource_project_id::bigint AS project_id,
+       job.resource_project_id AS project_id,
        job.actor_id AS principal,
        (job.state NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED')
         AND job.desired_state <> 'CANCELLED') AS cancellable,
@@ -171,7 +171,7 @@ SELECT occurrence.invocation_id AS task_id,
        occurrence.state AS status,
        occurrence.admitted_at AS started_at,
        occurrence.completed_at AS finished_at,
-       NULL::bigint AS project_id,
+       NULL::uuid AS project_id,
        '' AS principal,
        FALSE AS cancellable,
        occurrence.created_at AS queued_at
@@ -180,7 +180,7 @@ ORDER BY occurrence.created_at DESC
 LIMIT %d`
 
 // evalRunsLeg is one project's evaluation runs. %s is the QUOTED schema name
-// and %d the project id, both derived from the catalogue — see the header.
+// and '%s' the project GUID, both derived from the catalogue — see the header.
 const evalRunsLeg = `
 SELECT run.id::text AS task_id,
        'eval' AS kind,
@@ -188,7 +188,7 @@ SELECT run.id::text AS task_id,
        run.status AS status,
        COALESCE(run.started_at, run.created_at) AS started_at,
        run.finished_at AS finished_at,
-       %d::bigint AS project_id,
+       '%s'::uuid AS project_id,
        COALESCE(run.created_by::text, '') AS principal,
        (run.status NOT IN ('finished', 'errored', 'cancelled')) AS cancellable,
        run.created_at AS queued_at
@@ -203,7 +203,7 @@ LIMIT %d`
 // schema was never created would produce a leg over a relation that does not
 // exist, and one failed leg fails the whole listing. The name is
 // checked in SQL and again in Go before it is quoted.
-func (r *AdminBackgroundJobsRepository) evalRunSchemas(ctx context.Context) ([]int64, error) {
+func (r *AdminBackgroundJobsRepository) evalRunSchemas(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := r.pool.Query(ctx, `
 SELECT table_schema
 FROM information_schema.tables
@@ -215,13 +215,17 @@ ORDER BY `+tenantschema.SQLProjectID("table_schema"))
 	}
 	defer rows.Close()
 
-	projectIDs := []int64{}
+	projectIDs := []objectids.ProjectID{}
 	for rows.Next() {
 		var schema string
 		if err := rows.Scan(&schema); err != nil {
 			return nil, fmt.Errorf("scan evaluation tenant schema: %w", err)
 		}
-		projectID, ok := tenantschema.ProjectID(schema)
+		text, ok := tenantschema.ProjectID(schema)
+		if !ok {
+			continue
+		}
+		projectID, ok := objectids.Param[objectids.ProjectID](text)
 		if !ok {
 			continue
 		}
@@ -250,7 +254,7 @@ func (r *AdminBackgroundJobsRepository) ListBackgroundJobs(
 	}
 	for _, projectID := range evalProjects {
 		legs = append(legs, "("+fmt.Sprintf(
-			evalRunsLeg, projectID, tenantschema.QuoteOrInvalid(projectID.String()), backgroundJobScanCap,
+			evalRunsLeg, projectID.String(), tenantschema.QuoteOrInvalid(projectID.String()), backgroundJobScanCap,
 		)+")")
 	}
 
@@ -280,7 +284,7 @@ SELECT task_id, kind, name, status, started_at, finished_at, project_id,
 FROM jobs
 WHERE ($1 = '' OR kind = $1)
   AND ($2 = '' OR status = $2)
-  AND ($3::bigint IS NULL OR project_id = $3::bigint)
+  AND ($3::uuid IS NULL OR project_id = $3::uuid)
 ORDER BY COALESCE(started_at, queued_at) DESC NULLS LAST, task_id
 LIMIT $4 OFFSET $5`, strings.Join(legs, "\nUNION ALL\n"))
 

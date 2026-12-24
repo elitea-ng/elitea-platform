@@ -140,7 +140,7 @@ func (h *Handler) bindingWriteCheck(
 					return errBindingModeRequired
 				}
 			} else {
-				pairs = append(pairs, bindingPair{projectID: objectids.ProjectIDFromInt64(int64(current.ProjectID)), roleName: current.RoleName})
+				pairs = append(pairs, bindingPair{projectID: current.ProjectID, roleName: current.RoleName})
 			}
 		}
 		if refusal := checkBindingPairs(ctx, tx, reloaded, pairs); refusal != nil {
@@ -184,7 +184,7 @@ func checkBindingPairs(
 			refusal := adminaccess.NotHeld(
 				"a group binding assigns its role, so you can bind, move or remove only a role whose "+
 					"permissions you all hold in its project", pair.roleName, missing)
-			refusal.ProjectID = objectids.ProjectIDFromInt64(int64(pair.projectID))
+			refusal.ProjectID = pair.projectID
 			return refusal
 		}
 	}
@@ -275,10 +275,11 @@ type scimGroupBindingView struct {
 	ExternalID  string `json:"external_id,omitempty"`
 	// Mode is `project` or `administration`. An administration binding has
 	// project_id 0 and no project_name.
-	Mode        string              `json:"mode"`
-	ProjectID   objectids.ProjectID `json:"project_id"`
-	ProjectName string              `json:"project_name,omitempty"`
-	RoleName    string              `json:"role_name"`
+	Mode string `json:"mode"`
+	// ProjectID is null for an administration binding: it names no project.
+	ProjectID   *objectids.ProjectID `json:"project_id"`
+	ProjectName string               `json:"project_name,omitempty"`
+	RoleName    string               `json:"role_name"`
 	Members     []struct {
 		UserID      int    `json:"user_id"`
 		UserName    string `json:"user_name"`
@@ -294,9 +295,12 @@ func scimGroupBindingToView(group scimdirectory.Group) scimGroupBindingView {
 		DisplayName: group.DisplayName,
 		ExternalID:  group.ExternalID,
 		Mode:        group.Mode,
-		ProjectID:   objectids.ProjectIDFromInt64(int64(group.ProjectID)),
 		ProjectName: group.ProjectName,
 		RoleName:    group.RoleName,
+	}
+	if group.ProjectID.Valid() {
+		project := group.ProjectID
+		view.ProjectID = &project
 	}
 	view.Members = make([]struct {
 		UserID      int    `json:"user_id"`
@@ -392,12 +396,12 @@ func (h *Handler) SCIMGroupBindingProjectRoles(w http.ResponseWriter, r *http.Re
 	if !h.scimGroupBindingsReady(w) {
 		return
 	}
-	projectID, err := strconv.Atoi(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 {
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such project"})
 		return
 	}
-	roles, err := h.scimGroupBindings.ProjectRoleNames(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)))
+	roles, err := h.scimGroupBindings.ProjectRoleNames(r.Context(), projectID)
 	if err != nil {
 		var unknownProject scimdirectory.UnknownProjectError
 		if errors.As(err, &unknownProject) {
@@ -515,7 +519,7 @@ func decodeSCIMGroupBinding(w http.ResponseWriter, r *http.Request) (scimGroupBi
 			"error": "mode must be project or administration",
 		})
 		return scimGroupBindingBody{}, false
-	case body.administration() && body.ProjectID != 0:
+	case body.administration() && !body.ProjectID.IsZero():
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "an administration binding names no project: leave project_id out",
 		})
@@ -525,7 +529,7 @@ func decodeSCIMGroupBinding(w http.ResponseWriter, r *http.Request) (scimGroupBi
 			"error": "a group name is required: it is what an identity provider's push is matched on",
 		})
 		return scimGroupBindingBody{}, false
-	case !body.administration() && body.ProjectID <= 0:
+	case !body.administration() && !body.ProjectID.Valid():
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "a project is required: a group push never creates one",
 		})
@@ -577,11 +581,11 @@ func writeSCIMGroupBindingFailure(w http.ResponseWriter, r *http.Request, err er
 		writeBindingRefusal(w, r, roleNotBindable(notBindable.RoleName, notBindable.Reason))
 	case errors.As(err, &unknownProject):
 		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"error": "no project " + strconv.Itoa(int(unknownProject.ProjectID.Int64())) + " exists",
+			"error": "no project " + unknownProject.ProjectID.String() + " exists",
 		})
 	case errors.As(err, &roleMissing):
 		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"error": "project " + strconv.Itoa(int(roleMissing.ProjectID.Int64())) + " has no role " +
+			"error": "project " + roleMissing.ProjectID.String() + " has no role " +
 				strconv.Quote(roleMissing.RoleName) +
 				"; a project is provisioned with admin, editor, viewer and system",
 		})

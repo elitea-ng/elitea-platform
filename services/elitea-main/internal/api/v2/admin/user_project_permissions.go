@@ -63,6 +63,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
 const (
@@ -100,12 +101,12 @@ func (h *Handler) UserProjectPermissions(w http.ResponseWriter, r *http.Request)
 	}
 	projectID := personal[0]
 
-	roles, err := h.projectRoles(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
+	roles, err := h.projectRoles(ctx, projectID)
 	if err != nil {
 		writeMatrixError(w, err)
 		return
 	}
-	granted, _, err := h.projectGrants(ctx, objectids.ProjectIDFromInt64(int64(projectID)), roles)
+	granted, _, err := h.projectGrants(ctx, projectID, roles)
 	if err != nil {
 		writeMatrixError(w, err)
 		return
@@ -131,7 +132,7 @@ func (h *Handler) UserProjectPermissions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	matrix := permissionMatrix{
-		roles: roles, catalogue: catalogue, granted: granted, projectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		roles: roles, catalogue: catalogue, granted: granted, projectID: projectID,
 	}
 	writeJSON(w, http.StatusOK, matrix.response())
 }
@@ -261,7 +262,7 @@ type roleMapResult struct {
 func (h *Handler) applyRoleMap(
 	r *http.Request,
 	target string,
-	projects []int,
+	projects []objectids.ProjectID,
 	roleMap map[string][]string,
 	submittedRows []string,
 	createMissingRoles bool,
@@ -294,7 +295,7 @@ func (h *Handler) applyRoleMap(
 		tag, err := transaction.Exec(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name)
 SELECT project_id, role_name
-FROM unnest($1::int[]) AS project_id
+FROM unnest($1::uuid[]) AS project_id
 CROSS JOIN unnest($2::text[]) AS role_name
 ON CONFLICT (project_id, name) DO NOTHING`, projects, roleNames)
 		if err != nil {
@@ -335,7 +336,7 @@ ON CONFLICT (project_id, name) DO NOTHING`, projects, roleNames)
 DELETE FROM public.auth_core__project_role_permission override
 USING public.auth_core__project_role role
 WHERE role.id = override.role_id
-  AND role.project_id = ANY($1::int[])
+  AND role.project_id = ANY($1::uuid[])
   AND role.name = $2
   AND NOT (override.permission = ANY($3::text[]))
   AND ($4::text[] IS NULL OR override.permission = ANY($4::text[]))
@@ -354,7 +355,7 @@ INSERT INTO public.auth_core__project_role_permission (project_id, role_id, perm
 SELECT role.project_id, role.id, permission
 FROM public.auth_core__project_role role
 CROSS JOIN unnest($3::text[]) AS permission
-WHERE role.project_id = ANY($1::int[])
+WHERE role.project_id = ANY($1::uuid[])
   AND role.name = $2
 ON CONFLICT (project_id, role_id, permission) DO NOTHING
 RETURNING role_id, permission`, projects, role, permissions)
@@ -377,9 +378,9 @@ FROM public.auth_core__project_role role
 JOIN (
     SELECT DISTINCT project_id, user_id
     FROM public.auth_core__project_user_role
-    WHERE project_id = ANY($1::int[])
+    WHERE project_id = ANY($1::uuid[])
 ) AS member ON member.project_id = role.project_id
-WHERE role.project_id = ANY($1::int[])
+WHERE role.project_id = ANY($1::uuid[])
   AND role.name = ANY($2::text[])
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING
 RETURNING role_id
@@ -423,7 +424,7 @@ GROUP BY role.name`, projects, roleNames)
 // project, so a role present in one personal project and absent from another
 // produces a save that reached half the estate and reported success.
 func missingRoleNames(
-	ctx context.Context, transaction pgx.Tx, projects []int, roleNames []string,
+	ctx context.Context, transaction pgx.Tx, projects []objectids.ProjectID, roleNames []string,
 ) ([]string, error) {
 	rows, err := transaction.Query(ctx, `
 SELECT candidate
@@ -431,8 +432,8 @@ FROM unnest($2::text[]) AS candidate
 WHERE (
     SELECT COUNT(DISTINCT role.project_id)
     FROM public.auth_core__project_role role
-    WHERE role.project_id = ANY($1::int[]) AND role.name = candidate
-) < cardinality($1::int[])
+    WHERE role.project_id = ANY($1::uuid[]) AND role.name = candidate
+) < cardinality($1::uuid[])
 ORDER BY 1`, projects, roleNames)
 	if err != nil {
 		return nil, fmt.Errorf("check project roles: %w", err)
@@ -448,7 +449,7 @@ ORDER BY 1`, projects, roleNames)
 // The LIKE pattern escapes its underscores — it reproduces Python's literal
 // `name.startswith('project_user_')`, not SQLAlchemy's `.like()`. See
 // projectUserNameLikePattern in roles.go.
-func (h *Handler) personalProjectIDs(ctx context.Context) ([]int, error) {
+func (h *Handler) personalProjectIDs(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := h.pool.Query(ctx, `
 SELECT id FROM centry.project
 WHERE name LIKE '`+projectUserNameLikePattern+`' ESCAPE '\'
@@ -463,13 +464,16 @@ ORDER BY id`)
 // targetProjectIDs picks what a PUT writes to: every personal project, or —
 // with `?team_projects` — every project that is neither personal nor the
 // public/AI project, which is exactly the reference's split.
-func (h *Handler) targetProjectIDs(ctx context.Context, forTeamProjects bool) ([]int, error) {
+func (h *Handler) targetProjectIDs(ctx context.Context, forTeamProjects bool) ([]objectids.ProjectID, error) {
 	if !forTeamProjects {
 		return h.personalProjectIDs(ctx)
 	}
-	publicProjectID, err := envProjectID("AI_PROJECT_ID", defaultPublicProjectID)
-	if err != nil {
-		return nil, err
+	publicProjectID := publicproject.ID()
+	if !publicProjectID.Valid() {
+		return nil, matrixError{
+			status:  http.StatusNotFound,
+			message: "project not configured: set " + publicproject.Canonical,
+		}
 	}
 	rows, err := h.pool.Query(ctx, `
 SELECT id FROM centry.project
@@ -483,10 +487,10 @@ ORDER BY id`, publicProjectID)
 	return scanIDs(rows)
 }
 
-func scanIDs(rows pgx.Rows) ([]int, error) {
-	ids := []int{}
+func scanIDs(rows pgx.Rows) ([]objectids.ProjectID, error) {
+	ids := []objectids.ProjectID{}
 	for rows.Next() {
-		var id int
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("scan project id: %w", err)
 		}
@@ -590,7 +594,7 @@ func dedupeSorted(values []string) []string {
 // Only a NEW grant is refused. A legacy database whose project roles already
 // carry such a name can still save the matrix its own GET returned.
 func refuseReservedProjectGrant(
-	ctx context.Context, transaction pgx.Tx, projects []int, roleMap map[string][]string,
+	ctx context.Context, transaction pgx.Tx, projects []objectids.ProjectID, roleMap map[string][]string,
 ) error {
 	// Sorted, so the same request is always refused for the same cell.
 	roles := make([]string, 0, len(roleMap))
@@ -608,7 +612,7 @@ func refuseReservedProjectGrant(
 			if err := transaction.QueryRow(ctx, `
 SELECT EXISTS (
     SELECT 1 FROM public.auth_core__project_role role
-    WHERE role.project_id = ANY($1::int[]) AND role.name = $2
+    WHERE role.project_id = ANY($1::uuid[]) AND role.name = $2
       AND NOT EXISTS (
         SELECT 1 FROM public.auth_core__project_role_permission held
         WHERE held.role_id = role.id AND held.permission = $3

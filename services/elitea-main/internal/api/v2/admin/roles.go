@@ -58,18 +58,19 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"net/http"
 	"os"
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
@@ -278,20 +279,20 @@ func (h *Handler) readMatrix(ctx context.Context, scope, mode string) (permissio
 	if err != nil {
 		return permissionMatrix{}, err
 	}
-	if err := h.requireProject(ctx, objectids.ProjectIDFromInt64(int64(projectID)), scope); err != nil {
+	if err := h.requireProject(ctx, projectID, scope); err != nil {
 		return permissionMatrix{}, err
 	}
-	roles, err := h.projectRoles(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
+	roles, err := h.projectRoles(ctx, projectID)
 	if err != nil {
 		return permissionMatrix{}, err
 	}
-	granted, inherited, err := h.projectGrants(ctx, objectids.ProjectIDFromInt64(int64(projectID)), roles)
+	granted, inherited, err := h.projectGrants(ctx, projectID, roles)
 	if err != nil {
 		return permissionMatrix{}, err
 	}
 	return permissionMatrix{
 		roles: roles, catalogue: catalogue, granted: granted,
-		inherited: inherited, projectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		inherited: inherited, projectID: projectID,
 	}, nil
 }
 
@@ -1042,10 +1043,10 @@ func (h *Handler) appendRolePermissionChanges(
 				Before: sortedSet(before[role]), After: sortedSet(after),
 			},
 		}
-		if projectID, ok := scopeArg.(int); ok {
+		if projectID, ok := scopeArg.(objectids.ProjectID); ok {
 			change.SubjectType = "project_role"
-			change.SubjectID = strconv.Itoa(projectID) + ":" + role
-			change.TenantProjectID = objectids.ProjectIDFromInt64(int64(projectID))
+			change.SubjectID = projectID.String() + ":" + role
+			change.TenantProjectID = projectID
 			// As roleLifecycleChange: a project role has no central mode.
 			change.Change.Mode = ""
 		}
@@ -1272,14 +1273,11 @@ func writeMatrixError(w http.ResponseWriter, err error) {
 	apierr.WriteStatus(w, http.StatusInternalServerError, "the permission matrix could not be read or written")
 }
 
-// defaultPublicProjectID mirrors the legacy elitea_config "ai_project_id"
-// default, and the identically-named constant in internal/api/middleware.
-const defaultPublicProjectID = 1
-
 // scopeProjectID resolves which project a project-scoped request edits.
 //
-// The PUBLIC project comes from the environment, in the same shape
-// `internal/api/middleware/project.go` already uses.
+// The PUBLIC project comes from the environment through internal/publicproject,
+// the one reader of that setting. There is no default project: unset is no
+// public project.
 //
 // The SUPPORT project does NOT, and the difference is not stylistic. The legacy
 // runtime read it from the support_assistant module's `support_project_id`, and
@@ -1298,14 +1296,20 @@ const defaultPublicProjectID = 1
 // The SUPPORT project has NO default. The legacy runtime answers 404 "Support
 // project not configured" when its id is unset, and so does this; inventing a
 // default would point that tab at some unrelated project's permissions.
-func (h *Handler) scopeProjectID(ctx context.Context, scope string) (int, error) {
+func (h *Handler) scopeProjectID(ctx context.Context, scope string) (objectids.ProjectID, error) {
 	switch scope {
 	case scopePublic:
-		return envProjectID("AI_PROJECT_ID", defaultPublicProjectID)
+		if public := publicproject.ID(); public.Valid() {
+			return public, nil
+		}
+		return objectids.ProjectID{}, matrixError{
+			status:  http.StatusNotFound,
+			message: "project not configured: set " + publicproject.Canonical,
+		}
 	case scopeSupport:
 		return h.supportProjectID(ctx)
 	default:
-		return 0, matrixError{status: http.StatusNotFound, message: "unknown permission scope"}
+		return objectids.ProjectID{}, matrixError{status: http.StatusNotFound, message: "unknown permission scope"}
 	}
 }
 
@@ -1316,18 +1320,12 @@ func (h *Handler) scopeProjectID(ctx context.Context, scope string) (int, error)
 // would tell the operator the assistant is not configured, when the truth is
 // that this process could not find out — and the next thing they would do is
 // set the environment variable this function is trying to make unnecessary.
-func (h *Handler) supportProjectID(ctx context.Context) (int, error) {
+func (h *Handler) supportProjectID(ctx context.Context) (objectids.ProjectID, error) {
 	settings, err := platformconfig.LoadSupportAssistant(ctx, h.pool)
 	switch {
 	case err == nil:
-		if settings.ProjectID > 0 {
-			if settings.ProjectID > math.MaxInt32 {
-				return 0, matrixError{
-					status:  http.StatusInternalServerError,
-					message: "the stored support project id is out of range",
-				}
-			}
-			return int(settings.ProjectID), nil
+		if settings.ProjectID.Valid() {
+			return settings.ProjectID, nil
 		}
 	case supportConfigTableMissing(err):
 		// A MISSING TABLE is a schema gap, not an outage, and the two want
@@ -1339,7 +1337,7 @@ func (h *Handler) supportProjectID(ctx context.Context) (int, error) {
 		// outage they cannot, so this case falls through to the environment
 		// exactly as an empty store does.
 	default:
-		return 0, matrixError{
+		return objectids.ProjectID{}, matrixError{
 			status:  http.StatusServiceUnavailable,
 			message: "the support project could not be read",
 		}
@@ -1347,7 +1345,7 @@ func (h *Handler) supportProjectID(ctx context.Context) (int, error) {
 	// Unset, not unreadable. The assistant has never been enabled, so its
 	// project has never been created — the same answer the legacy runtime
 	// gives.
-	return envProjectID("SUPPORT_PROJECT_ID", 0)
+	return envSupportProjectID()
 }
 
 // supportConfigTableMissing reports the schema-gap failures, in the same shape
@@ -1363,25 +1361,25 @@ func supportConfigTableMissing(err error) bool {
 	return postgresError.Code == "3F000" || postgresError.Code == "42P01"
 }
 
-func envProjectID(variable string, fallback int) (int, error) {
-	raw := os.Getenv(variable)
+// envSupportProjectID reads SUPPORT_PROJECT_ID, which holds a project GUID. A
+// number or other text is a misconfiguration, not an unknown project.
+func envSupportProjectID() (objectids.ProjectID, error) {
+	const variable = "SUPPORT_PROJECT_ID"
+	raw := strings.TrimSpace(os.Getenv(variable))
 	if raw == "" {
-		if fallback == 0 {
-			return 0, matrixError{
-				status:  http.StatusNotFound,
-				message: "project not configured: set " + variable,
-			}
+		return objectids.ProjectID{}, matrixError{
+			status:  http.StatusNotFound,
+			message: "project not configured: set " + variable,
 		}
-		return fallback, nil
 	}
-	value, err := strconv.Atoi(raw)
-	if err != nil || value <= 0 {
-		return 0, matrixError{
+	id, ok := objectids.Param[objectids.ProjectID](raw)
+	if !ok {
+		return objectids.ProjectID{}, matrixError{
 			status:  http.StatusInternalServerError,
 			message: variable + " is not a valid project id",
 		}
 	}
-	return value, nil
+	return id, nil
 }
 
 // requireProject refuses a project id that names no project. Without it a
@@ -1397,7 +1395,7 @@ func (h *Handler) requireProject(ctx context.Context, projectID objectids.Projec
 	if !exists {
 		return matrixError{
 			status:  http.StatusNotFound,
-			message: fmt.Sprintf("the %s project (id %d) does not exist", scope, projectID),
+			message: fmt.Sprintf("the %s project (id %s) does not exist", scope, projectID),
 		}
 	}
 	return nil
