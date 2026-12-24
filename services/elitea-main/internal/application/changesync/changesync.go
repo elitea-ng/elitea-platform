@@ -49,6 +49,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -81,7 +82,19 @@ const (
 	MaxLimit     = 100
 
 	cursorVersion = 1
+	// conversationCursorVersion: the conversation stream names a chat by its
+	// GUID. A cursor that held a chat number is not one this list issues any
+	// more (ADR-0068), so the client starts again from the beginning.
+	conversationCursorVersion = 2
 )
+
+// version is the cursor version of a stream.
+func version(stream string) int {
+	if stream == StreamConversations {
+		return conversationCursorVersion
+	}
+	return cursorVersion
+}
 
 // Error codes on the wire.
 const (
@@ -98,16 +111,24 @@ var (
 )
 
 // Position is a place in one ordered stream: rows with (stamp, id) greater
-// than it come next.
+// than it come next. The id is a number in the message and notification
+// streams and the tombstone streams (ID), and a chat's GUID in the
+// conversation rows stream (Chat); a position uses one of them. GUIDs order
+// as PostgreSQL's uuid does, so the SQL and Go orders agree.
 type Position struct {
-	At time.Time
-	ID int64
+	At   time.Time
+	ID   int64
+	Chat objectids.ConversationID
 }
 
-// After reports whether p is strictly later than other in (At, ID) order.
+// After reports whether p is strictly later than other in (At, ID, Chat)
+// order.
 func (p Position) After(other Position) bool {
 	if p.At.Equal(other.At) {
-		return p.ID > other.ID
+		if p.ID != other.ID {
+			return p.ID > other.ID
+		}
+		return p.Chat.Compare(other.Chat) > 0
 	}
 	return p.At.After(other.At)
 }
@@ -135,6 +156,10 @@ type wireCursor struct {
 	I     int64  `json:"i"`
 	DT    string `json:"dt"`
 	DI    int64  `json:"di"`
+	// G and DG are the chat GUID of the rows and tombstone positions of the
+	// conversation stream; absent in every other stream.
+	G  string `json:"g,omitempty"`
+	DG string `json:"dg,omitempty"`
 	// FS is Cursor.Snapshot; absent on every cursor that is not inside a
 	// full sync, so the cursors issued before it existed still decode.
 	FS string `json:"fs,omitempty"`
@@ -170,7 +195,7 @@ func Decode(raw, stream, scope string) (Cursor, error) {
 	if err := json.Unmarshal(body, &wire); err != nil {
 		return Cursor{}, ErrInvalidCursor
 	}
-	if wire.V != cursorVersion || wire.S != stream || wire.Scope != scope {
+	if wire.V != version(stream) || wire.S != stream || wire.Scope != scope {
 		return Cursor{}, ErrInvalidCursor
 	}
 	rowsAt, err := time.Parse(time.RFC3339Nano, wire.T)
@@ -180,6 +205,10 @@ func Decode(raw, stream, scope string) (Cursor, error) {
 	tombsAt, err := time.Parse(time.RFC3339Nano, wire.DT)
 	if err != nil {
 		return Cursor{}, ErrInvalidCursor
+	}
+	rowsChat, tombsChat, err := wireChats(stream, wire)
+	if err != nil {
+		return Cursor{}, err
 	}
 	var snapshot time.Time
 	if wire.FS != "" {
@@ -192,17 +221,40 @@ func Decode(raw, stream, scope string) (Cursor, error) {
 	return Cursor{
 		Stream:   stream,
 		Scope:    scope,
-		Rows:     Position{At: rowsAt.UTC(), ID: wire.I},
-		Tombs:    Position{At: tombsAt.UTC(), ID: wire.DI},
+		Rows:     Position{At: rowsAt.UTC(), ID: wire.I, Chat: rowsChat},
+		Tombs:    Position{At: tombsAt.UTC(), ID: wire.DI, Chat: tombsChat},
 		Snapshot: snapshot,
 	}, nil
+}
+
+// wireChats reads the chat GUIDs of a cursor. A conversation cursor issued
+// before the switch to GUIDs has another version (see version), so it never
+// reaches here.
+func wireChats(stream string, wire wireCursor) (rows, tombs objectids.ConversationID, err error) {
+	if stream != StreamConversations {
+		if wire.G != "" || wire.DG != "" {
+			return rows, tombs, ErrInvalidCursor
+		}
+		return rows, tombs, nil
+	}
+	if wire.G != "" {
+		if rows, err = objectids.ParseConversationID(wire.G); err != nil {
+			return rows, tombs, ErrInvalidCursor
+		}
+	}
+	if wire.DG != "" {
+		if tombs, err = objectids.ParseConversationID(wire.DG); err != nil {
+			return rows, tombs, ErrInvalidCursor
+		}
+	}
+	return rows, tombs, nil
 }
 
 // Encode renders a cursor. Full is not encoded: an encoded cursor is always
 // a position.
 func Encode(cursor Cursor) string {
 	wire := wireCursor{
-		V:     cursorVersion,
+		V:     version(cursor.Stream),
 		S:     cursor.Stream,
 		Scope: cursor.Scope,
 		T:     cursor.Rows.At.UTC().Format(time.RFC3339Nano),
@@ -212,6 +264,12 @@ func Encode(cursor Cursor) string {
 	}
 	if !cursor.Snapshot.IsZero() {
 		wire.FS = cursor.Snapshot.UTC().Format(time.RFC3339Nano)
+	}
+	if !cursor.Rows.Chat.IsZero() {
+		wire.G = cursor.Rows.Chat.String()
+	}
+	if !cursor.Tombs.Chat.IsZero() {
+		wire.DG = cursor.Tombs.Chat.String()
 	}
 	body, _ := json.Marshal(wire)
 	return base64.RawURLEncoding.EncodeToString(body)
@@ -261,6 +319,9 @@ func (c Cursor) TombstonesStart(bound time.Time) Position {
 // spin on items that are still settling.
 func Advance(start Position, last *Position, truncated bool, bound time.Time) (Position, bool) {
 	ceiling := Position{At: bound, ID: math.MaxInt64}
+	for i := range ceiling.Chat {
+		ceiling.Chat[i] = 0xff
+	}
 	if truncated && last != nil && !last.After(ceiling) {
 		return *last, true
 	}
@@ -313,11 +374,32 @@ const (
 // Tombstone is one removal on the wire. `id` is the removed item's integer id
 // (for messages: the message group id the legacy list spells as a string);
 // `uuid` is null only where the store never had one.
+//
+// A removed chat has no number: Chat holds its GUID, which the wire writes
+// as both `id` and `uuid` (clients that read `uuid` keep working). ID is then
+// zero and not written.
 type Tombstone struct {
-	ID        int64   `json:"id"`
-	UUID      *string `json:"uuid"`
-	Reason    string  `json:"reason"`
-	DeletedAt string  `json:"deleted_at"`
+	ID        int64                    `json:"id"`
+	Chat      objectids.ConversationID `json:"-"`
+	UUID      *string                  `json:"uuid"`
+	Reason    string                   `json:"reason"`
+	DeletedAt string                   `json:"deleted_at"`
+}
+
+// MarshalJSON writes the chat GUID as `id` and `uuid` when Chat is set.
+func (t Tombstone) MarshalJSON() ([]byte, error) {
+	type wire struct {
+		ID        any     `json:"id"`
+		UUID      *string `json:"uuid"`
+		Reason    string  `json:"reason"`
+		DeletedAt string  `json:"deleted_at"`
+	}
+	out := wire{ID: t.ID, UUID: t.UUID, Reason: t.Reason, DeletedAt: t.DeletedAt}
+	if !t.Chat.IsZero() {
+		text := t.Chat.String()
+		out.ID, out.UUID = text, &text
+	}
+	return json.Marshal(out)
 }
 
 // FormatTime is the wire spelling of a tombstone instant.
