@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 
+import { wireId, type VersionId } from '@elitea/client-core/ids';
+
 import {
   createInboundWebhook,
   getGetPipelineInboundTriggerQueryKey,
@@ -32,7 +34,7 @@ export interface WebhookActions {
   readonly resume: (webhook: InboundWebhook, signingToken?: string) => Promise<InboundWebhook | undefined>;
   readonly rotate: (webhook: InboundWebhook, overlapHours: number, signingToken?: string) => Promise<InboundWebhook | undefined>;
   readonly regenerate: (webhook: InboundWebhook, signingToken?: string) => Promise<InboundWebhook | undefined>;
-  readonly move: (webhook: InboundWebhook, versionId: string) => Promise<InboundWebhook | undefined>;
+  readonly move: (webhook: InboundWebhook, versionId: VersionId) => Promise<InboundWebhook | undefined>;
   readonly revoke: (webhook: InboundWebhook) => Promise<InboundWebhook | undefined>;
   readonly revokeLegacy: () => Promise<boolean>;
 }
@@ -106,7 +108,7 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
       [webhookCall],
     ),
     regenerate: useCallback((hook, token) => webhookCall((project) => regenerateInboundWebhookSecret(project, hook.id, secretBody(token))), [webhookCall]),
-    move: useCallback((hook, versionId) => webhookCall((project) => moveInboundWebhookToVersion(project, hook.id, { version_id: Number(versionId) })), [webhookCall]),
+    move: useCallback((hook, versionId) => webhookCall((project) => moveInboundWebhookToVersion(project, hook.id, { version_id: wireId(versionId) })), [webhookCall]),
     revoke: useCallback((hook) => webhookCall((project) => revokeInboundWebhook(project, hook.id)), [webhookCall]),
     revokeLegacy: useCallback(
       async () =>
