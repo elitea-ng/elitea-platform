@@ -526,10 +526,11 @@ func (h *Handler) resolveMCPOAuthCredentials(
 }
 
 func delegatedAuthIdentity(ctx context.Context, projectIDText string) (objectids.ProjectID, int32, error) {
-	projectID, ok := objectids.Param[objectids.ProjectID](projectIDText)
-	if !ok {
-		return objectids.ProjectID{}, 0, &mcpOAuthResolutionError{http.StatusBadRequest, "invalid_project_id"}
-	}
+	// An id that is not a GUID names no project: the zero id is what no project
+	// has, so the request ends exactly as it does for a GUID nobody holds
+	// (ADR-0068, decision 4). The project of these routes is an address
+	// segment, never a body field.
+	projectID, _ := objectids.Param[objectids.ProjectID](projectIDText)
 	principal, ok := auth.UserFromContext(ctx)
 	if !ok {
 		return objectids.ProjectID{}, 0, &mcpOAuthResolutionError{http.StatusUnauthorized, "authentication_required"}

@@ -145,7 +145,7 @@ func TestAuthorizationChallengeIdentityMatrix(t *testing.T) {
 		{"another project's toolkit", sessionUser, "8", "19", http.StatusNotFound, "toolkit_not_found"},
 		{"unknown toolkit", sessionUser, "7", "20", http.StatusNotFound, "toolkit_not_found"},
 		{"malformed toolkit id", sessionUser, "7", "x", http.StatusBadRequest, "invalid_toolkit_id"},
-		{"malformed project id", sessionUser, "x", "19", http.StatusBadRequest, "invalid_project_id"},
+		{"malformed project id", sessionUser, "x", "19", http.StatusNotFound, "toolkit_not_found"},
 	}
 	var refusals = map[string]string{}
 	for _, tc := range cases {
@@ -166,6 +166,7 @@ func TestAuthorizationChallengeIdentityMatrix(t *testing.T) {
 	// A probe cannot tell another user's, another project's and a missing toolkit apart.
 	require.Equal(t, refusals["unknown toolkit"], refusals["another project's toolkit"])
 	require.Equal(t, refusals["unknown toolkit"], refusals["another user"])
+	require.Equal(t, refusals["unknown toolkit"], refusals["malformed project id"])
 }
 
 func TestAuthorizationChallengeRefusesANonMCPToolkitWithoutFetching(t *testing.T) {

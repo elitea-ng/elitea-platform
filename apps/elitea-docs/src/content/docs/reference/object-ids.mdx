@@ -39,7 +39,7 @@ A number or other malformed text gets **the same answer as a GUID that does not 
 | In a query value or a filter | The same as an unknown GUID. A filter gives an **empty list**, not an error. |
 | In a JSON body | **`400`**, a malformed body. A number, other text and the all-zero GUID are refused. `null` means "no value". |
 
-Two kinds of route keep a typed `400` with the code `invalid_project_id` for a malformed project: the delegated MCP authorization routes (the project is in the address), and the creation of a personal token (the project is in the body). Handle both answers in a client that reads the project from user input.
+One route keeps a typed `400` with the code `invalid_project_id` for a malformed project: the creation of a personal token (the project is in the body). The delegated MCP authorization routes take the project from the address, so a malformed project there answers like a GUID that does not exist (`toolkit_not_found`). Handle the `400` in a client that reads the project from user input.
 
 ## Client contract 2.0
 
