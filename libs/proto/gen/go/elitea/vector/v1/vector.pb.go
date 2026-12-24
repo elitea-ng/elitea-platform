@@ -3135,6 +3135,487 @@ func (x *DeleteMemoryToolkitResponse) GetCollections() uint32 {
 	return 0
 }
 
+// GuidKeyGroup is the points of one project, source and namespace (or, for
+// memory, one memory toolkit).
+type GuidKeyGroup struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Source Source                 `protobuf:"varint,1,opt,name=source,proto3,enum=elitea.vector.v1.Source" json:"source,omitempty"`
+	// namespace_id is set for every source but memory.
+	NamespaceId string `protobuf:"bytes,2,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
+	// toolkit_id is the memory toolkit's number, set for memory only.
+	ToolkitId int64 `protobuf:"varint,3,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	// points counts all points of the group.
+	Points        uint64 `protobuf:"varint,4,opt,name=points,proto3" json:"points,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuidKeyGroup) Reset() {
+	*x = GuidKeyGroup{}
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuidKeyGroup) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuidKeyGroup) ProtoMessage() {}
+
+func (x *GuidKeyGroup) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuidKeyGroup.ProtoReflect.Descriptor instead.
+func (*GuidKeyGroup) Descriptor() ([]byte, []int) {
+	return file_elitea_vector_v1_vector_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *GuidKeyGroup) GetSource() Source {
+	if x != nil {
+		return x.Source
+	}
+	return Source_SOURCE_UNSPECIFIED
+}
+
+func (x *GuidKeyGroup) GetNamespaceId() string {
+	if x != nil {
+		return x.NamespaceId
+	}
+	return ""
+}
+
+func (x *GuidKeyGroup) GetToolkitId() int64 {
+	if x != nil {
+		return x.ToolkitId
+	}
+	return 0
+}
+
+func (x *GuidKeyGroup) GetPoints() uint64 {
+	if x != nil {
+		return x.Points
+	}
+	return 0
+}
+
+type ListGuidKeyWorkRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// project_guid is the project's GUID as the caller's database holds it.
+	ProjectGuid   string `protobuf:"bytes,2,opt,name=project_guid,json=projectGuid,proto3" json:"project_guid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListGuidKeyWorkRequest) Reset() {
+	*x = ListGuidKeyWorkRequest{}
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListGuidKeyWorkRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListGuidKeyWorkRequest) ProtoMessage() {}
+
+func (x *ListGuidKeyWorkRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListGuidKeyWorkRequest.ProtoReflect.Descriptor instead.
+func (*ListGuidKeyWorkRequest) Descriptor() ([]byte, []int) {
+	return file_elitea_vector_v1_vector_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *ListGuidKeyWorkRequest) GetProjectId() int64 {
+	if x != nil {
+		return x.ProjectId
+	}
+	return 0
+}
+
+func (x *ListGuidKeyWorkRequest) GetProjectGuid() string {
+	if x != nil {
+		return x.ProjectGuid
+	}
+	return ""
+}
+
+type ListGuidKeyWorkResponse struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Groups []*GuidKeyGroup        `protobuf:"bytes,1,rep,name=groups,proto3" json:"groups,omitempty"`
+	// truncated is true when the service stopped listing at its bound (10,000
+	// groups per collection and source). The list is then not the whole project:
+	// a caller must not treat it as complete.
+	Truncated     bool `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListGuidKeyWorkResponse) Reset() {
+	*x = ListGuidKeyWorkResponse{}
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListGuidKeyWorkResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListGuidKeyWorkResponse) ProtoMessage() {}
+
+func (x *ListGuidKeyWorkResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListGuidKeyWorkResponse.ProtoReflect.Descriptor instead.
+func (*ListGuidKeyWorkResponse) Descriptor() ([]byte, []int) {
+	return file_elitea_vector_v1_vector_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *ListGuidKeyWorkResponse) GetGroups() []*GuidKeyGroup {
+	if x != nil {
+		return x.Groups
+	}
+	return nil
+}
+
+func (x *ListGuidKeyWorkResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+type StampGuidKeysRequest struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId   int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectGuid string                 `protobuf:"bytes,2,opt,name=project_guid,json=projectGuid,proto3" json:"project_guid,omitempty"`
+	// group selects the points: source, and namespace_id or (memory) toolkit_id.
+	Group *GuidKeyGroup `protobuf:"bytes,3,opt,name=group,proto3" json:"group,omitempty"`
+	// owner_guid is the GUID of the owner object of the group: the toolkit for
+	// toolkit_index, inventory and memory, the agent for agent_memory. It must be
+	// empty for deepwiki and when the owner no longer exists.
+	OwnerGuid string `protobuf:"bytes,4,opt,name=owner_guid,json=ownerGuid,proto3" json:"owner_guid,omitempty"`
+	// limit bounds the points one call changes; 0 means the service's default.
+	// The service lowers a larger value to its own bound.
+	Limit uint32 `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	// check_only counts and writes nothing: the response holds only remaining and
+	// conflicts, so a caller can compare a group without changing it.
+	CheckOnly     bool `protobuf:"varint,6,opt,name=check_only,json=checkOnly,proto3" json:"check_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StampGuidKeysRequest) Reset() {
+	*x = StampGuidKeysRequest{}
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StampGuidKeysRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StampGuidKeysRequest) ProtoMessage() {}
+
+func (x *StampGuidKeysRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StampGuidKeysRequest.ProtoReflect.Descriptor instead.
+func (*StampGuidKeysRequest) Descriptor() ([]byte, []int) {
+	return file_elitea_vector_v1_vector_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *StampGuidKeysRequest) GetProjectId() int64 {
+	if x != nil {
+		return x.ProjectId
+	}
+	return 0
+}
+
+func (x *StampGuidKeysRequest) GetProjectGuid() string {
+	if x != nil {
+		return x.ProjectGuid
+	}
+	return ""
+}
+
+func (x *StampGuidKeysRequest) GetGroup() *GuidKeyGroup {
+	if x != nil {
+		return x.Group
+	}
+	return nil
+}
+
+func (x *StampGuidKeysRequest) GetOwnerGuid() string {
+	if x != nil {
+		return x.OwnerGuid
+	}
+	return ""
+}
+
+func (x *StampGuidKeysRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *StampGuidKeysRequest) GetCheckOnly() bool {
+	if x != nil {
+		return x.CheckOnly
+	}
+	return false
+}
+
+type StampGuidKeysResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// stamped is the number of points the call selected and wrote.
+	Stamped uint64 `protobuf:"varint,1,opt,name=stamped,proto3" json:"stamped,omitempty"`
+	// remaining is the number of points of the group that the call may write
+	// and that still lack a key or hold another owner GUID, after the call.
+	Remaining uint64 `protobuf:"varint,2,opt,name=remaining,proto3" json:"remaining,omitempty"`
+	// conflicts is the number of points of the group that hold a project_guid
+	// other than the one sent. They are never overwritten: a number that was
+	// used by another project leaves such points, and they need a person.
+	Conflicts     uint64 `protobuf:"varint,3,opt,name=conflicts,proto3" json:"conflicts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StampGuidKeysResponse) Reset() {
+	*x = StampGuidKeysResponse{}
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StampGuidKeysResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StampGuidKeysResponse) ProtoMessage() {}
+
+func (x *StampGuidKeysResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StampGuidKeysResponse.ProtoReflect.Descriptor instead.
+func (*StampGuidKeysResponse) Descriptor() ([]byte, []int) {
+	return file_elitea_vector_v1_vector_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *StampGuidKeysResponse) GetStamped() uint64 {
+	if x != nil {
+		return x.Stamped
+	}
+	return 0
+}
+
+func (x *StampGuidKeysResponse) GetRemaining() uint64 {
+	if x != nil {
+		return x.Remaining
+	}
+	return 0
+}
+
+func (x *StampGuidKeysResponse) GetConflicts() uint64 {
+	if x != nil {
+		return x.Conflicts
+	}
+	return 0
+}
+
+type ListUnstampedProjectsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUnstampedProjectsRequest) Reset() {
+	*x = ListUnstampedProjectsRequest{}
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUnstampedProjectsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUnstampedProjectsRequest) ProtoMessage() {}
+
+func (x *ListUnstampedProjectsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUnstampedProjectsRequest.ProtoReflect.Descriptor instead.
+func (*ListUnstampedProjectsRequest) Descriptor() ([]byte, []int) {
+	return file_elitea_vector_v1_vector_proto_rawDescGZIP(), []int{49}
+}
+
+type UnstampedProject struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId     int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Points        uint64                 `protobuf:"varint,2,opt,name=points,proto3" json:"points,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnstampedProject) Reset() {
+	*x = UnstampedProject{}
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnstampedProject) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnstampedProject) ProtoMessage() {}
+
+func (x *UnstampedProject) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnstampedProject.ProtoReflect.Descriptor instead.
+func (*UnstampedProject) Descriptor() ([]byte, []int) {
+	return file_elitea_vector_v1_vector_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *UnstampedProject) GetProjectId() int64 {
+	if x != nil {
+		return x.ProjectId
+	}
+	return 0
+}
+
+func (x *UnstampedProject) GetPoints() uint64 {
+	if x != nil {
+		return x.Points
+	}
+	return 0
+}
+
+type ListUnstampedProjectsResponse struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Projects []*UnstampedProject    `protobuf:"bytes,1,rep,name=projects,proto3" json:"projects,omitempty"`
+	// truncated is true when the list stopped at the service's bound: a caller
+	// must then compare every project.
+	Truncated     bool `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUnstampedProjectsResponse) Reset() {
+	*x = ListUnstampedProjectsResponse{}
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUnstampedProjectsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUnstampedProjectsResponse) ProtoMessage() {}
+
+func (x *ListUnstampedProjectsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_vector_v1_vector_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUnstampedProjectsResponse.ProtoReflect.Descriptor instead.
+func (*ListUnstampedProjectsResponse) Descriptor() ([]byte, []int) {
+	return file_elitea_vector_v1_vector_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *ListUnstampedProjectsResponse) GetProjects() []*UnstampedProject {
+	if x != nil {
+		return x.Projects
+	}
+	return nil
+}
+
+func (x *ListUnstampedProjectsResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 var File_elitea_vector_v1_vector_proto protoreflect.FileDescriptor
 
 const file_elitea_vector_v1_vector_proto_rawDesc = "" +
@@ -3361,7 +3842,42 @@ const file_elitea_vector_v1_vector_proto_rawDesc = "" +
 	"\x18DeleteMemoryUserResponse\x12 \n" +
 	"\vcollections\x18\x01 \x01(\rR\vcollections\"?\n" +
 	"\x1bDeleteMemoryToolkitResponse\x12 \n" +
-	"\vcollections\x18\x01 \x01(\rR\vcollections*\x91\x01\n" +
+	"\vcollections\x18\x01 \x01(\rR\vcollections\"\x9a\x01\n" +
+	"\fGuidKeyGroup\x120\n" +
+	"\x06source\x18\x01 \x01(\x0e2\x18.elitea.vector.v1.SourceR\x06source\x12!\n" +
+	"\fnamespace_id\x18\x02 \x01(\tR\vnamespaceId\x12\x1d\n" +
+	"\n" +
+	"toolkit_id\x18\x03 \x01(\x03R\ttoolkitId\x12\x16\n" +
+	"\x06points\x18\x04 \x01(\x04R\x06points\"Z\n" +
+	"\x16ListGuidKeyWorkRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\x03R\tprojectId\x12!\n" +
+	"\fproject_guid\x18\x02 \x01(\tR\vprojectGuid\"o\n" +
+	"\x17ListGuidKeyWorkResponse\x126\n" +
+	"\x06groups\x18\x01 \x03(\v2\x1e.elitea.vector.v1.GuidKeyGroupR\x06groups\x12\x1c\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"\xe2\x01\n" +
+	"\x14StampGuidKeysRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\x03R\tprojectId\x12!\n" +
+	"\fproject_guid\x18\x02 \x01(\tR\vprojectGuid\x124\n" +
+	"\x05group\x18\x03 \x01(\v2\x1e.elitea.vector.v1.GuidKeyGroupR\x05group\x12\x1d\n" +
+	"\n" +
+	"owner_guid\x18\x04 \x01(\tR\townerGuid\x12\x14\n" +
+	"\x05limit\x18\x05 \x01(\rR\x05limit\x12\x1d\n" +
+	"\n" +
+	"check_only\x18\x06 \x01(\bR\tcheckOnly\"m\n" +
+	"\x15StampGuidKeysResponse\x12\x18\n" +
+	"\astamped\x18\x01 \x01(\x04R\astamped\x12\x1c\n" +
+	"\tremaining\x18\x02 \x01(\x04R\tremaining\x12\x1c\n" +
+	"\tconflicts\x18\x03 \x01(\x04R\tconflicts\"\x1e\n" +
+	"\x1cListUnstampedProjectsRequest\"I\n" +
+	"\x10UnstampedProject\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x16\n" +
+	"\x06points\x18\x02 \x01(\x04R\x06points\"}\n" +
+	"\x1dListUnstampedProjectsResponse\x12>\n" +
+	"\bprojects\x18\x01 \x03(\v2\".elitea.vector.v1.UnstampedProjectR\bprojects\x12\x1c\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated*\x91\x01\n" +
 	"\x06Source\x12\x16\n" +
 	"\x12SOURCE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14SOURCE_TOOLKIT_INDEX\x10\x01\x12\x13\n" +
@@ -3372,7 +3888,7 @@ const file_elitea_vector_v1_vector_proto_rawDesc = "" +
 	"\vMemoryScope\x12\x1c\n" +
 	"\x18MEMORY_SCOPE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15MEMORY_SCOPE_PERSONAL\x10\x01\x12\x18\n" +
-	"\x14MEMORY_SCOPE_PROJECT\x10\x022\xe3\b\n" +
+	"\x14MEMORY_SCOPE_PROJECT\x10\x022\xa7\v\n" +
 	"\rVectorService\x12M\n" +
 	"\x06Upsert\x12\x1f.elitea.vector.v1.UpsertRequest\x1a .elitea.vector.v1.UpsertResponse(\x01\x12K\n" +
 	"\x06Delete\x12\x1f.elitea.vector.v1.DeleteRequest\x1a .elitea.vector.v1.DeleteResponse\x12Z\n" +
@@ -3386,7 +3902,10 @@ const file_elitea_vector_v1_vector_proto_rawDesc = "" +
 	"ReadMemory\x12#.elitea.vector.v1.ReadMemoryRequest\x1a$.elitea.vector.v1.ReadMemoryResponse\x12l\n" +
 	"\x11SetMemoryMetadata\x12*.elitea.vector.v1.SetMemoryMetadataRequest\x1a+.elitea.vector.v1.SetMemoryMetadataResponse\x12i\n" +
 	"\x10DeleteMemoryUser\x12).elitea.vector.v1.DeleteMemoryUserRequest\x1a*.elitea.vector.v1.DeleteMemoryUserResponse\x12r\n" +
-	"\x13DeleteMemoryToolkit\x12,.elitea.vector.v1.DeleteMemoryToolkitRequest\x1a-.elitea.vector.v1.DeleteMemoryToolkitResponseBRZPgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1;vectorv1b\x06proto3"
+	"\x13DeleteMemoryToolkit\x12,.elitea.vector.v1.DeleteMemoryToolkitRequest\x1a-.elitea.vector.v1.DeleteMemoryToolkitResponse\x12f\n" +
+	"\x0fListGuidKeyWork\x12(.elitea.vector.v1.ListGuidKeyWorkRequest\x1a).elitea.vector.v1.ListGuidKeyWorkResponse\x12`\n" +
+	"\rStampGuidKeys\x12&.elitea.vector.v1.StampGuidKeysRequest\x1a'.elitea.vector.v1.StampGuidKeysResponse\x12x\n" +
+	"\x15ListUnstampedProjects\x12..elitea.vector.v1.ListUnstampedProjectsRequest\x1a/.elitea.vector.v1.ListUnstampedProjectsResponseBRZPgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1;vectorv1b\x06proto3"
 
 var (
 	file_elitea_vector_v1_vector_proto_rawDescOnce sync.Once
@@ -3401,54 +3920,62 @@ func file_elitea_vector_v1_vector_proto_rawDescGZIP() []byte {
 }
 
 var file_elitea_vector_v1_vector_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_elitea_vector_v1_vector_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
+var file_elitea_vector_v1_vector_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
 var file_elitea_vector_v1_vector_proto_goTypes = []any{
-	(Source)(0),                         // 0: elitea.vector.v1.Source
-	(MemoryScope)(0),                    // 1: elitea.vector.v1.MemoryScope
-	(*EmbeddingSpace)(nil),              // 2: elitea.vector.v1.EmbeddingSpace
-	(*Namespace)(nil),                   // 3: elitea.vector.v1.Namespace
-	(*Point)(nil),                       // 4: elitea.vector.v1.Point
-	(*UpsertHeader)(nil),                // 5: elitea.vector.v1.UpsertHeader
-	(*UpsertBatch)(nil),                 // 6: elitea.vector.v1.UpsertBatch
-	(*UpsertRequest)(nil),               // 7: elitea.vector.v1.UpsertRequest
-	(*UpsertResponse)(nil),              // 8: elitea.vector.v1.UpsertResponse
-	(*DocumentKeys)(nil),                // 9: elitea.vector.v1.DocumentKeys
-	(*Generations)(nil),                 // 10: elitea.vector.v1.Generations
-	(*GenerationsExcept)(nil),           // 11: elitea.vector.v1.GenerationsExcept
-	(*WholeNamespace)(nil),              // 12: elitea.vector.v1.WholeNamespace
-	(*DeleteRequest)(nil),               // 13: elitea.vector.v1.DeleteRequest
-	(*DeleteResponse)(nil),              // 14: elitea.vector.v1.DeleteResponse
-	(*DropProjectRequest)(nil),          // 15: elitea.vector.v1.DropProjectRequest
-	(*DropProjectResponse)(nil),         // 16: elitea.vector.v1.DropProjectResponse
-	(*StringList)(nil),                  // 17: elitea.vector.v1.StringList
-	(*Condition)(nil),                   // 18: elitea.vector.v1.Condition
-	(*Range)(nil),                       // 19: elitea.vector.v1.Range
-	(*IsEmpty)(nil),                     // 20: elitea.vector.v1.IsEmpty
-	(*IsNull)(nil),                      // 21: elitea.vector.v1.IsNull
-	(*Filter)(nil),                      // 22: elitea.vector.v1.Filter
-	(*ActiveGeneration)(nil),            // 23: elitea.vector.v1.ActiveGeneration
-	(*Scope)(nil),                       // 24: elitea.vector.v1.Scope
-	(*ScoredPoint)(nil),                 // 25: elitea.vector.v1.ScoredPoint
-	(*SearchRequest)(nil),               // 26: elitea.vector.v1.SearchRequest
-	(*SearchResponse)(nil),              // 27: elitea.vector.v1.SearchResponse
-	(*HybridSearchRequest)(nil),         // 28: elitea.vector.v1.HybridSearchRequest
-	(*HybridSearchResponse)(nil),        // 29: elitea.vector.v1.HybridSearchResponse
-	(*CountRequest)(nil),                // 30: elitea.vector.v1.CountRequest
-	(*CountResponse)(nil),               // 31: elitea.vector.v1.CountResponse
-	(*ListIndexesRequest)(nil),          // 32: elitea.vector.v1.ListIndexesRequest
-	(*IndexInfo)(nil),                   // 33: elitea.vector.v1.IndexInfo
-	(*ListIndexesResponse)(nil),         // 34: elitea.vector.v1.ListIndexesResponse
-	(*ListDocumentsRequest)(nil),        // 35: elitea.vector.v1.ListDocumentsRequest
-	(*IndexedDocument)(nil),             // 36: elitea.vector.v1.IndexedDocument
-	(*ListDocumentsResponse)(nil),       // 37: elitea.vector.v1.ListDocumentsResponse
-	(*ReadMemoryRequest)(nil),           // 38: elitea.vector.v1.ReadMemoryRequest
-	(*ReadMemoryResponse)(nil),          // 39: elitea.vector.v1.ReadMemoryResponse
-	(*SetMemoryMetadataRequest)(nil),    // 40: elitea.vector.v1.SetMemoryMetadataRequest
-	(*SetMemoryMetadataResponse)(nil),   // 41: elitea.vector.v1.SetMemoryMetadataResponse
-	(*DeleteMemoryUserRequest)(nil),     // 42: elitea.vector.v1.DeleteMemoryUserRequest
-	(*DeleteMemoryToolkitRequest)(nil),  // 43: elitea.vector.v1.DeleteMemoryToolkitRequest
-	(*DeleteMemoryUserResponse)(nil),    // 44: elitea.vector.v1.DeleteMemoryUserResponse
-	(*DeleteMemoryToolkitResponse)(nil), // 45: elitea.vector.v1.DeleteMemoryToolkitResponse
+	(Source)(0),                           // 0: elitea.vector.v1.Source
+	(MemoryScope)(0),                      // 1: elitea.vector.v1.MemoryScope
+	(*EmbeddingSpace)(nil),                // 2: elitea.vector.v1.EmbeddingSpace
+	(*Namespace)(nil),                     // 3: elitea.vector.v1.Namespace
+	(*Point)(nil),                         // 4: elitea.vector.v1.Point
+	(*UpsertHeader)(nil),                  // 5: elitea.vector.v1.UpsertHeader
+	(*UpsertBatch)(nil),                   // 6: elitea.vector.v1.UpsertBatch
+	(*UpsertRequest)(nil),                 // 7: elitea.vector.v1.UpsertRequest
+	(*UpsertResponse)(nil),                // 8: elitea.vector.v1.UpsertResponse
+	(*DocumentKeys)(nil),                  // 9: elitea.vector.v1.DocumentKeys
+	(*Generations)(nil),                   // 10: elitea.vector.v1.Generations
+	(*GenerationsExcept)(nil),             // 11: elitea.vector.v1.GenerationsExcept
+	(*WholeNamespace)(nil),                // 12: elitea.vector.v1.WholeNamespace
+	(*DeleteRequest)(nil),                 // 13: elitea.vector.v1.DeleteRequest
+	(*DeleteResponse)(nil),                // 14: elitea.vector.v1.DeleteResponse
+	(*DropProjectRequest)(nil),            // 15: elitea.vector.v1.DropProjectRequest
+	(*DropProjectResponse)(nil),           // 16: elitea.vector.v1.DropProjectResponse
+	(*StringList)(nil),                    // 17: elitea.vector.v1.StringList
+	(*Condition)(nil),                     // 18: elitea.vector.v1.Condition
+	(*Range)(nil),                         // 19: elitea.vector.v1.Range
+	(*IsEmpty)(nil),                       // 20: elitea.vector.v1.IsEmpty
+	(*IsNull)(nil),                        // 21: elitea.vector.v1.IsNull
+	(*Filter)(nil),                        // 22: elitea.vector.v1.Filter
+	(*ActiveGeneration)(nil),              // 23: elitea.vector.v1.ActiveGeneration
+	(*Scope)(nil),                         // 24: elitea.vector.v1.Scope
+	(*ScoredPoint)(nil),                   // 25: elitea.vector.v1.ScoredPoint
+	(*SearchRequest)(nil),                 // 26: elitea.vector.v1.SearchRequest
+	(*SearchResponse)(nil),                // 27: elitea.vector.v1.SearchResponse
+	(*HybridSearchRequest)(nil),           // 28: elitea.vector.v1.HybridSearchRequest
+	(*HybridSearchResponse)(nil),          // 29: elitea.vector.v1.HybridSearchResponse
+	(*CountRequest)(nil),                  // 30: elitea.vector.v1.CountRequest
+	(*CountResponse)(nil),                 // 31: elitea.vector.v1.CountResponse
+	(*ListIndexesRequest)(nil),            // 32: elitea.vector.v1.ListIndexesRequest
+	(*IndexInfo)(nil),                     // 33: elitea.vector.v1.IndexInfo
+	(*ListIndexesResponse)(nil),           // 34: elitea.vector.v1.ListIndexesResponse
+	(*ListDocumentsRequest)(nil),          // 35: elitea.vector.v1.ListDocumentsRequest
+	(*IndexedDocument)(nil),               // 36: elitea.vector.v1.IndexedDocument
+	(*ListDocumentsResponse)(nil),         // 37: elitea.vector.v1.ListDocumentsResponse
+	(*ReadMemoryRequest)(nil),             // 38: elitea.vector.v1.ReadMemoryRequest
+	(*ReadMemoryResponse)(nil),            // 39: elitea.vector.v1.ReadMemoryResponse
+	(*SetMemoryMetadataRequest)(nil),      // 40: elitea.vector.v1.SetMemoryMetadataRequest
+	(*SetMemoryMetadataResponse)(nil),     // 41: elitea.vector.v1.SetMemoryMetadataResponse
+	(*DeleteMemoryUserRequest)(nil),       // 42: elitea.vector.v1.DeleteMemoryUserRequest
+	(*DeleteMemoryToolkitRequest)(nil),    // 43: elitea.vector.v1.DeleteMemoryToolkitRequest
+	(*DeleteMemoryUserResponse)(nil),      // 44: elitea.vector.v1.DeleteMemoryUserResponse
+	(*DeleteMemoryToolkitResponse)(nil),   // 45: elitea.vector.v1.DeleteMemoryToolkitResponse
+	(*GuidKeyGroup)(nil),                  // 46: elitea.vector.v1.GuidKeyGroup
+	(*ListGuidKeyWorkRequest)(nil),        // 47: elitea.vector.v1.ListGuidKeyWorkRequest
+	(*ListGuidKeyWorkResponse)(nil),       // 48: elitea.vector.v1.ListGuidKeyWorkResponse
+	(*StampGuidKeysRequest)(nil),          // 49: elitea.vector.v1.StampGuidKeysRequest
+	(*StampGuidKeysResponse)(nil),         // 50: elitea.vector.v1.StampGuidKeysResponse
+	(*ListUnstampedProjectsRequest)(nil),  // 51: elitea.vector.v1.ListUnstampedProjectsRequest
+	(*UnstampedProject)(nil),              // 52: elitea.vector.v1.UnstampedProject
+	(*ListUnstampedProjectsResponse)(nil), // 53: elitea.vector.v1.ListUnstampedProjectsResponse
 }
 var file_elitea_vector_v1_vector_proto_depIdxs = []int32{
 	0,  // 0: elitea.vector.v1.Namespace.source:type_name -> elitea.vector.v1.Source
@@ -3500,35 +4027,45 @@ var file_elitea_vector_v1_vector_proto_depIdxs = []int32{
 	25, // 46: elitea.vector.v1.ReadMemoryResponse.points:type_name -> elitea.vector.v1.ScoredPoint
 	3,  // 47: elitea.vector.v1.SetMemoryMetadataRequest.namespace:type_name -> elitea.vector.v1.Namespace
 	2,  // 48: elitea.vector.v1.SetMemoryMetadataRequest.space:type_name -> elitea.vector.v1.EmbeddingSpace
-	7,  // 49: elitea.vector.v1.VectorService.Upsert:input_type -> elitea.vector.v1.UpsertRequest
-	13, // 50: elitea.vector.v1.VectorService.Delete:input_type -> elitea.vector.v1.DeleteRequest
-	15, // 51: elitea.vector.v1.VectorService.DropProject:input_type -> elitea.vector.v1.DropProjectRequest
-	26, // 52: elitea.vector.v1.VectorService.Search:input_type -> elitea.vector.v1.SearchRequest
-	28, // 53: elitea.vector.v1.VectorService.HybridSearch:input_type -> elitea.vector.v1.HybridSearchRequest
-	30, // 54: elitea.vector.v1.VectorService.Count:input_type -> elitea.vector.v1.CountRequest
-	32, // 55: elitea.vector.v1.VectorService.ListIndexes:input_type -> elitea.vector.v1.ListIndexesRequest
-	35, // 56: elitea.vector.v1.VectorService.ListDocuments:input_type -> elitea.vector.v1.ListDocumentsRequest
-	38, // 57: elitea.vector.v1.VectorService.ReadMemory:input_type -> elitea.vector.v1.ReadMemoryRequest
-	40, // 58: elitea.vector.v1.VectorService.SetMemoryMetadata:input_type -> elitea.vector.v1.SetMemoryMetadataRequest
-	42, // 59: elitea.vector.v1.VectorService.DeleteMemoryUser:input_type -> elitea.vector.v1.DeleteMemoryUserRequest
-	43, // 60: elitea.vector.v1.VectorService.DeleteMemoryToolkit:input_type -> elitea.vector.v1.DeleteMemoryToolkitRequest
-	8,  // 61: elitea.vector.v1.VectorService.Upsert:output_type -> elitea.vector.v1.UpsertResponse
-	14, // 62: elitea.vector.v1.VectorService.Delete:output_type -> elitea.vector.v1.DeleteResponse
-	16, // 63: elitea.vector.v1.VectorService.DropProject:output_type -> elitea.vector.v1.DropProjectResponse
-	27, // 64: elitea.vector.v1.VectorService.Search:output_type -> elitea.vector.v1.SearchResponse
-	29, // 65: elitea.vector.v1.VectorService.HybridSearch:output_type -> elitea.vector.v1.HybridSearchResponse
-	31, // 66: elitea.vector.v1.VectorService.Count:output_type -> elitea.vector.v1.CountResponse
-	34, // 67: elitea.vector.v1.VectorService.ListIndexes:output_type -> elitea.vector.v1.ListIndexesResponse
-	37, // 68: elitea.vector.v1.VectorService.ListDocuments:output_type -> elitea.vector.v1.ListDocumentsResponse
-	39, // 69: elitea.vector.v1.VectorService.ReadMemory:output_type -> elitea.vector.v1.ReadMemoryResponse
-	41, // 70: elitea.vector.v1.VectorService.SetMemoryMetadata:output_type -> elitea.vector.v1.SetMemoryMetadataResponse
-	44, // 71: elitea.vector.v1.VectorService.DeleteMemoryUser:output_type -> elitea.vector.v1.DeleteMemoryUserResponse
-	45, // 72: elitea.vector.v1.VectorService.DeleteMemoryToolkit:output_type -> elitea.vector.v1.DeleteMemoryToolkitResponse
-	61, // [61:73] is the sub-list for method output_type
-	49, // [49:61] is the sub-list for method input_type
-	49, // [49:49] is the sub-list for extension type_name
-	49, // [49:49] is the sub-list for extension extendee
-	0,  // [0:49] is the sub-list for field type_name
+	0,  // 49: elitea.vector.v1.GuidKeyGroup.source:type_name -> elitea.vector.v1.Source
+	46, // 50: elitea.vector.v1.ListGuidKeyWorkResponse.groups:type_name -> elitea.vector.v1.GuidKeyGroup
+	46, // 51: elitea.vector.v1.StampGuidKeysRequest.group:type_name -> elitea.vector.v1.GuidKeyGroup
+	52, // 52: elitea.vector.v1.ListUnstampedProjectsResponse.projects:type_name -> elitea.vector.v1.UnstampedProject
+	7,  // 53: elitea.vector.v1.VectorService.Upsert:input_type -> elitea.vector.v1.UpsertRequest
+	13, // 54: elitea.vector.v1.VectorService.Delete:input_type -> elitea.vector.v1.DeleteRequest
+	15, // 55: elitea.vector.v1.VectorService.DropProject:input_type -> elitea.vector.v1.DropProjectRequest
+	26, // 56: elitea.vector.v1.VectorService.Search:input_type -> elitea.vector.v1.SearchRequest
+	28, // 57: elitea.vector.v1.VectorService.HybridSearch:input_type -> elitea.vector.v1.HybridSearchRequest
+	30, // 58: elitea.vector.v1.VectorService.Count:input_type -> elitea.vector.v1.CountRequest
+	32, // 59: elitea.vector.v1.VectorService.ListIndexes:input_type -> elitea.vector.v1.ListIndexesRequest
+	35, // 60: elitea.vector.v1.VectorService.ListDocuments:input_type -> elitea.vector.v1.ListDocumentsRequest
+	38, // 61: elitea.vector.v1.VectorService.ReadMemory:input_type -> elitea.vector.v1.ReadMemoryRequest
+	40, // 62: elitea.vector.v1.VectorService.SetMemoryMetadata:input_type -> elitea.vector.v1.SetMemoryMetadataRequest
+	42, // 63: elitea.vector.v1.VectorService.DeleteMemoryUser:input_type -> elitea.vector.v1.DeleteMemoryUserRequest
+	43, // 64: elitea.vector.v1.VectorService.DeleteMemoryToolkit:input_type -> elitea.vector.v1.DeleteMemoryToolkitRequest
+	47, // 65: elitea.vector.v1.VectorService.ListGuidKeyWork:input_type -> elitea.vector.v1.ListGuidKeyWorkRequest
+	49, // 66: elitea.vector.v1.VectorService.StampGuidKeys:input_type -> elitea.vector.v1.StampGuidKeysRequest
+	51, // 67: elitea.vector.v1.VectorService.ListUnstampedProjects:input_type -> elitea.vector.v1.ListUnstampedProjectsRequest
+	8,  // 68: elitea.vector.v1.VectorService.Upsert:output_type -> elitea.vector.v1.UpsertResponse
+	14, // 69: elitea.vector.v1.VectorService.Delete:output_type -> elitea.vector.v1.DeleteResponse
+	16, // 70: elitea.vector.v1.VectorService.DropProject:output_type -> elitea.vector.v1.DropProjectResponse
+	27, // 71: elitea.vector.v1.VectorService.Search:output_type -> elitea.vector.v1.SearchResponse
+	29, // 72: elitea.vector.v1.VectorService.HybridSearch:output_type -> elitea.vector.v1.HybridSearchResponse
+	31, // 73: elitea.vector.v1.VectorService.Count:output_type -> elitea.vector.v1.CountResponse
+	34, // 74: elitea.vector.v1.VectorService.ListIndexes:output_type -> elitea.vector.v1.ListIndexesResponse
+	37, // 75: elitea.vector.v1.VectorService.ListDocuments:output_type -> elitea.vector.v1.ListDocumentsResponse
+	39, // 76: elitea.vector.v1.VectorService.ReadMemory:output_type -> elitea.vector.v1.ReadMemoryResponse
+	41, // 77: elitea.vector.v1.VectorService.SetMemoryMetadata:output_type -> elitea.vector.v1.SetMemoryMetadataResponse
+	44, // 78: elitea.vector.v1.VectorService.DeleteMemoryUser:output_type -> elitea.vector.v1.DeleteMemoryUserResponse
+	45, // 79: elitea.vector.v1.VectorService.DeleteMemoryToolkit:output_type -> elitea.vector.v1.DeleteMemoryToolkitResponse
+	48, // 80: elitea.vector.v1.VectorService.ListGuidKeyWork:output_type -> elitea.vector.v1.ListGuidKeyWorkResponse
+	50, // 81: elitea.vector.v1.VectorService.StampGuidKeys:output_type -> elitea.vector.v1.StampGuidKeysResponse
+	53, // 82: elitea.vector.v1.VectorService.ListUnstampedProjects:output_type -> elitea.vector.v1.ListUnstampedProjectsResponse
+	68, // [68:83] is the sub-list for method output_type
+	53, // [53:68] is the sub-list for method input_type
+	53, // [53:53] is the sub-list for extension type_name
+	53, // [53:53] is the sub-list for extension extendee
+	0,  // [0:53] is the sub-list for field type_name
 }
 
 func init() { file_elitea_vector_v1_vector_proto_init() }
@@ -3566,7 +4103,7 @@ func file_elitea_vector_v1_vector_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_vector_v1_vector_proto_rawDesc), len(file_elitea_vector_v1_vector_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   44,
+			NumMessages:   52,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

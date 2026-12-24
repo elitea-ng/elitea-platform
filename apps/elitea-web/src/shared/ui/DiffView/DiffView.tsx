@@ -13,6 +13,7 @@
 import Box from '@mui/material/Box';
 import type { Theme } from '@mui/material/styles';
 
+import { t } from '@/shared/i18n';
 import type { DiffPart } from '@/shared/lib/lineDiff';
 
 export interface DiffViewProps {
@@ -41,11 +42,13 @@ function groundFor(kind: DiffPart['kind'], theme: Theme): string {
 
 export function DiffView({ parts, 'data-testid': dataTestId }: DiffViewProps): React.JSX.Element {
   return (
+    // A long line scrolls the block, so the keyboard needs a stop on it, and the stop needs a name: a named section.
     <Box
-      component="pre"
+      component="section"
+      tabIndex={0}
+      aria-label={t('shared.ui.diffView.label', 'Changes')}
       data-testid={dataTestId}
       sx={(theme: Theme) => ({
-        margin: 0,
         padding: 1,
         overflowX: 'auto',
         ...theme.typography.bodySmall,
@@ -54,25 +57,27 @@ export function DiffView({ parts, 'data-testid': dataTestId }: DiffViewProps): R
         borderRadius: theme.vars.shape.radiusMd,
       })}
     >
-      {parts.map((part, partIndex) =>
-        part.lines.map((line, lineIndex) => (
-          <Box
-            component="span"
-            // A diff has no stable identity per line: the same text can appear
-            // added and removed. Position within the rendered list is the key.
-            // eslint-disable-next-line react/no-array-index-key -- see above
-            key={`${String(partIndex)}-${String(lineIndex)}`}
-            data-diff-kind={part.kind}
-            sx={(theme: Theme) => ({
-              display: 'block',
-              whiteSpace: 'pre',
-              backgroundColor: groundFor(part.kind, theme),
-            })}
-          >
-            {MARKER[part.kind]} {line}
-          </Box>
-        )),
-      )}
+      <Box component="pre" sx={{ margin: 0, font: 'inherit' }}>
+        {parts.map((part, partIndex) =>
+          part.lines.map((line, lineIndex) => (
+            <Box
+              component="span"
+              // A diff has no stable identity per line: the same text can appear
+              // added and removed. Position within the rendered list is the key.
+              // eslint-disable-next-line react/no-array-index-key -- see above
+              key={`${String(partIndex)}-${String(lineIndex)}`}
+              data-diff-kind={part.kind}
+              sx={(theme: Theme) => ({
+                display: 'block',
+                whiteSpace: 'pre',
+                backgroundColor: groundFor(part.kind, theme),
+              })}
+            >
+              {MARKER[part.kind]} {line}
+            </Box>
+          )),
+        )}
+      </Box>
     </Box>
   );
 }

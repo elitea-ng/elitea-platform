@@ -15,6 +15,8 @@ and projected into /run/elitea-sandbox alongside the material Secret.
 {{- if not (has $pullPolicy (list "IfNotPresent" "Never")) }}{{ fail (printf "sandboxKubernetes.code.imagePullPolicy must be IfNotPresent or Never, not %q" $pullPolicy) }}{{ end -}}
 {{- $sslMode := default "verify-full" $c.databaseSslMode -}}
 {{- if not (has $sslMode (list "verify-full" "verify-ca" "require")) }}{{ fail (printf "sandboxKubernetes.code.databaseSslMode must be verify-full, verify-ca, or require, not %q" $sslMode) }}{{ end -}}
+{{- $pyRuntime := default "pyodide" $c.pythonRuntime -}}
+{{- if not (has $pyRuntime (list "pyodide" "cpython")) }}{{ fail (printf "sandboxKubernetes.code.pythonRuntime must be pyodide or cpython, not %q" $pyRuntime) }}{{ end -}}
 {{- $startup := int (default 180 $c.startupTimeoutSeconds) -}}
 {{- if or (lt $startup 15) (gt $startup 600) }}{{ fail "sandboxKubernetes.code.startupTimeoutSeconds must be between 15 and 600" }}{{ end -}}
 {{- $cluster := default "sandbox-cluster" $c.cluster -}}
@@ -150,6 +152,16 @@ keeps the strict check. */ -}}
 {{- $certPath = printf "%s/code-%s-server.crt" $dir $key -}}
 {{- $keyPath = printf "%s/code-%s-server.key" $dir $key -}}
 {{- end -}}
+{{- $policyRevision := toString $cfg.policyRevision -}}
+{{- if eq $pyRuntime "cpython" -}}
+{{- if eq $key "deno" -}}
+{{- if not (has $policyRevision (list "" "python-js-v1" "python-native-v1")) }}{{ fail (printf "sandboxKubernetes.code.pythonRuntime=cpython needs sandboxKubernetes.code.deno.policyRevision python-native-v1 (or unset), not %q. Set it to python-native-v1, or set pythonRuntime to pyodide." $policyRevision) }}{{ end -}}
+{{- $policyRevision = "python-native-v1" -}}
+{{- else if eq $key "python-preparation" -}}
+{{- if not (has $policyRevision (list "" "python-preparation-v1" "python-native-preparation-v1")) }}{{ fail (printf "sandboxKubernetes.code.pythonRuntime=cpython needs sandboxKubernetes.code.preparation.python.policyRevision python-native-preparation-v1 (or unset), not %q. Set it to python-native-preparation-v1, or set pythonRuntime to pyodide." $policyRevision) }}{{ end -}}
+{{- $policyRevision = "python-native-preparation-v1" -}}
+{{- end -}}
+{{- end -}}
 {{- $body := dict
   "revision" 1
   "purpose" $purpose
@@ -164,7 +176,7 @@ keeps the strict check. */ -}}
   "database_ssl_mode" $sslMode
   "database_connections" (int64 $cfg.databaseConnections)
   "image_digest" $digest
-  "policy_revision" (toString $cfg.policyRevision)
+  "policy_revision" $policyRevision
   "languages" $langs
   "concurrency" (int64 $cfg.concurrency)
   "memory_bytes" (int64 $cfg.memoryBytes)

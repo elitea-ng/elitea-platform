@@ -22,6 +22,7 @@ use elitea_vector::auth::{
     Authenticator, CachePolicy, CachingIntrospector, GrpcIntrospector, IntrospectError,
     Introspector, MemoryIntent, TokenGrant, unix_now,
 };
+use elitea_vector::guid_keys::{GuidQuestion, GuidResolver, ObjectGuids};
 use elitea_vector::pb;
 use elitea_vector::pb::vector_service_client::VectorServiceClient;
 use elitea_vector::pb::vector_service_server::VectorServiceServer;
@@ -410,7 +411,9 @@ async fn serve_with(
 ) -> SocketAddr {
     let store = Arc::new(Store::new(raw_qdrant(url), settings));
     let auth = Authenticator::new(introspector, HashSet::from(["dns:elitea-main".to_owned()]));
-    let service = VectorService::new(auth, store).with_limits(limits);
+    let service = VectorService::new(auth, store)
+        .with_limits(limits)
+        .with_guid_resolver(Arc::new(FakeGuids));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -2545,6 +2548,9 @@ async fn indexed_fields(qdrant: &Qdrant, collection: &str) -> HashSet<String> {
         .unwrap_or_default()
 }
 
+/// The GUID keys of ADR-0068: also made on a collection that exists already.
+const GUID_FIELDS: [&str; 3] = ["project_guid", "toolkit_guid", "agent_guid"];
+
 const REQUIRED_FIELDS: [&str; 10] = [
     "project_id",
     "source",
@@ -2579,6 +2585,12 @@ async fn an_existing_collection_without_indexes_gets_them_on_write_and_on_read()
     for field in REQUIRED_FIELDS {
         assert!(fields.contains(field), "{field} is indexed after a write");
     }
+    for field in GUID_FIELDS {
+        assert!(
+            fields.contains(field),
+            "{field} is indexed on a collection that existed before"
+        );
+    }
 
     // Read path: another bare collection, first touched by a search.
     let read_slug = unique_slug("bare-read");
@@ -2605,6 +2617,12 @@ async fn an_existing_collection_without_indexes_gets_them_on_write_and_on_read()
     let fields = indexed_fields(&qdrant, &read).await;
     for field in REQUIRED_FIELDS {
         assert!(fields.contains(field), "{field} is indexed after a read");
+    }
+    for field in GUID_FIELDS {
+        assert!(
+            fields.contains(field),
+            "{field} is indexed on a collection that existed before"
+        );
     }
 }
 
@@ -5320,4 +5338,611 @@ async fn offset_paging_returns_disjoint_ordered_pages() {
             .expect("at the bound");
         assert_eq!(deepest, [] as [elitea_vector::pb::ScoredPoint; 0]);
     }
+}
+
+// ── the GUID keys of ADR-0068 (story 12) ────────────────────────────────────
+
+/// What elitea-main would answer: the GUID of a project from its number, the
+/// GUID of a namespace's owner from the namespace id. `GUIDS_MODE` makes it
+/// answer like an older elitea-main (`UNIMPLEMENTED`: the write goes on without
+/// keys, as an older server writes), fail (`UNAVAILABLE`: the write fails), or
+/// answer a wrong owner or a wrong project.
+struct FakeGuids;
+
+static GUIDS_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(GUIDS_ONLINE);
+const GUIDS_ONLINE: u8 = 0;
+const GUIDS_UNAVAILABLE: u8 = 1;
+const GUIDS_OLD_MAIN: u8 = 2;
+const GUIDS_WRONG_OWNER: u8 = 3;
+const GUIDS_WRONG_PROJECT: u8 = 4;
+
+fn project_guid_of(project_id: i64) -> String {
+    uuid::Uuid::from_u128(
+        0x1000_0000_0000_4000_8000_0000_0000_0000 + u128::from(project_id.unsigned_abs()),
+    )
+    .to_string()
+}
+
+fn owner_guid_of(namespace_id: &str) -> String {
+    uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, namespace_id.as_bytes()).to_string()
+}
+
+#[async_trait]
+impl GuidResolver for FakeGuids {
+    async fn resolve(&self, question: &GuidQuestion) -> Result<ObjectGuids, tonic::Status> {
+        let mode = GUIDS_MODE.load(Ordering::SeqCst);
+        match mode {
+            GUIDS_UNAVAILABLE => return Err(tonic::Status::unavailable("offline")),
+            GUIDS_OLD_MAIN => return Err(tonic::Status::unimplemented("an older elitea-main")),
+            _ => {}
+        }
+        Ok(ObjectGuids {
+            project_guid: if mode == GUIDS_WRONG_PROJECT {
+                project_guid_of(question.project_id.as_i64() + 1000)
+            } else {
+                project_guid_of(question.project_id.as_i64())
+            },
+            owner_guid: if question.namespace_id.is_empty() {
+                String::new()
+            } else if mode == GUIDS_WRONG_OWNER {
+                owner_guid_of("another namespace")
+            } else {
+                owner_guid_of(&question.namespace_id)
+            },
+        })
+    }
+}
+
+/// A project number no other test uses, and no earlier run in the same
+/// Qdrant: the service lists the groups of a project in EVERY collection of
+/// its family, and the collections of the tests that ran before stay behind.
+/// A test that counts a project's groups or points must use its own.
+fn fresh_project() -> i64 {
+    static COUNTER: AtomicI64 = AtomicI64::new(0);
+    let micros = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_micros());
+    let micros = i64::try_from(micros % 1_000_000_000_000).unwrap_or(0);
+    1_000_000 + micros * 100 + COUNTER.fetch_add(1, Ordering::SeqCst) % 100
+}
+
+/// An introspector that knows only the given tokens, each a toolkit-index
+/// writer of its own project.
+fn own_projects(tokens: Vec<(String, i64)>) -> Arc<dyn Introspector> {
+    let now = unix_now();
+    let grants = tokens
+        .into_iter()
+        .map(|(token, project)| (token, grant(project, now + 3600)))
+        .collect();
+    Arc::new(CachingIntrospector::new(
+        Arc::new(Tokens {
+            grants,
+            read_personal: std::sync::Mutex::new(HashSet::new()),
+        }),
+        CachePolicy::default(),
+        Arc::new(unix_now),
+    ))
+}
+
+impl Harness {
+    /// The payload of every point of `project`, read from Qdrant directly.
+    async fn payloads_of(
+        &self,
+        project: i64,
+    ) -> Vec<HashMap<String, qdrant_client::qdrant::Value>> {
+        let filter =
+            qdrant_client::qdrant::Filter::must([qdrant_client::qdrant::Condition::matches(
+                "project_id",
+                project.to_string(),
+            )]);
+        self.qdrant
+            .scroll(
+                qdrant_client::qdrant::ScrollPointsBuilder::new(format!(
+                    "emb_{}_{DIMENSION}",
+                    self.slug
+                ))
+                .filter(filter)
+                .limit(100)
+                .with_payload(true),
+            )
+            .await
+            .expect("scroll")
+            .result
+            .into_iter()
+            .map(|point| point.payload)
+            .collect()
+    }
+
+    /// The number of points that hold `guid` as their `project_guid`, and the
+    /// project numbers they belong to.
+    async fn by_guid(&self, guid: &str) -> (u64, HashSet<String>) {
+        let filter =
+            qdrant_client::qdrant::Filter::must([qdrant_client::qdrant::Condition::matches(
+                "project_guid",
+                guid.to_owned(),
+            )]);
+        let found = self
+            .qdrant
+            .scroll(
+                qdrant_client::qdrant::ScrollPointsBuilder::new(format!(
+                    "emb_{}_{DIMENSION}",
+                    self.slug
+                ))
+                .filter(filter)
+                .limit(100)
+                .with_payload(true),
+            )
+            .await
+            .expect("scroll");
+        let projects = found
+            .result
+            .iter()
+            .filter_map(|point| {
+                point
+                    .payload
+                    .get("project_id")
+                    .and_then(|v| v.as_str().cloned())
+            })
+            .collect();
+        (found.result.len() as u64, projects)
+    }
+
+    async fn guid_work(&mut self, project: i64) -> Vec<pb::GuidKeyGroup> {
+        self.admin
+            .list_guid_key_work(pb::ListGuidKeyWorkRequest {
+                project_id: project,
+                project_guid: project_guid_of(project),
+            })
+            .await
+            .expect("list the work")
+            .into_inner()
+            .groups
+    }
+
+    /// What a comparison asks of a group: nothing is written.
+    async fn check(
+        &mut self,
+        project: i64,
+        group: pb::GuidKeyGroup,
+        owner_guid: &str,
+    ) -> pb::StampGuidKeysResponse {
+        self.admin
+            .stamp_guid_keys(pb::StampGuidKeysRequest {
+                project_id: project,
+                project_guid: project_guid_of(project),
+                group: Some(group),
+                owner_guid: owner_guid.to_owned(),
+                limit: 0,
+                check_only: true,
+            })
+            .await
+            .expect("check")
+            .into_inner()
+    }
+
+    async fn stamp(
+        &mut self,
+        project: i64,
+        group: pb::GuidKeyGroup,
+        owner_guid: &str,
+        limit: u32,
+    ) -> Result<pb::StampGuidKeysResponse, tonic::Status> {
+        self.admin
+            .stamp_guid_keys(pb::StampGuidKeysRequest {
+                project_id: project,
+                project_guid: project_guid_of(project),
+                group: Some(group),
+                owner_guid: owner_guid.to_owned(),
+                limit,
+                check_only: false,
+            })
+            .await
+            .map(tonic::Response::into_inner)
+    }
+}
+
+#[tokio::test]
+async fn a_new_point_carries_the_guid_of_its_project_and_its_owner() {
+    let _ = require_qdrant!();
+    let mut h = harness().await.expect("harness");
+    GUIDS_MODE.store(GUIDS_ONLINE, Ordering::SeqCst);
+    h.upsert(
+        TOKEN_A,
+        0,
+        Harness::namespace(NAMESPACE_A),
+        vec![Harness::point("a-doc-1", "alpha", [1.0, 0.0, 0.0, 0.0])],
+    )
+    .await
+    .expect("index write");
+    h.upsert(
+        TOKEN_A_WIKI,
+        0,
+        wiki_namespace(NAMESPACE_B),
+        vec![Harness::point("w-1", "wiki", [1.0, 0.0, 0.0, 0.0])],
+    )
+    .await
+    .expect("wiki write");
+    let payloads = h.payloads_of(PROJECT_A).await;
+    assert_eq!(payloads.len(), 2);
+    for payload in &payloads {
+        assert_eq!(
+            payload
+                .get("project_guid")
+                .and_then(|v| v.as_str().cloned()),
+            Some(project_guid_of(PROJECT_A))
+        );
+        let owner = payload
+            .get("toolkit_guid")
+            .and_then(|v| v.as_str().cloned());
+        match payload
+            .get("source")
+            .and_then(|v| v.as_str().cloned())
+            .as_deref()
+        {
+            Some("toolkit_index") => assert_eq!(owner, Some(owner_guid_of(NAMESPACE_A))),
+            // A wiki is no owner object: only the project's key.
+            Some("deepwiki") => assert_eq!(owner, None),
+            other => panic!("unexpected source {other:?}"),
+        }
+        assert!(!payload.contains_key("agent_guid"));
+    }
+    // A search by the GUID finds exactly the points a search by the number does.
+    let (count, projects) = h.by_guid(&project_guid_of(PROJECT_A)).await;
+    assert_eq!(count, h.truth(PROJECT_A).await);
+    assert_eq!(projects, HashSet::from([PROJECT_A.to_string()]));
+}
+
+#[tokio::test]
+async fn the_guid_indexes_exist_and_only_the_project_number_is_a_tenant_index() {
+    let _ = require_qdrant!();
+    let mut h = harness().await.expect("harness");
+    h.upsert(
+        TOKEN_A,
+        0,
+        Harness::namespace(NAMESPACE_A),
+        vec![Harness::point("a-doc-1", "alpha", [1.0, 0.0, 0.0, 0.0])],
+    )
+    .await
+    .expect("write");
+    let info = h
+        .qdrant
+        .collection_info(format!("emb_{}_{DIMENSION}", h.slug))
+        .await
+        .expect("info")
+        .result
+        .expect("result");
+    for name in ["project_id", "project_guid", "toolkit_guid", "agent_guid"] {
+        let schema = info
+            .payload_schema
+            .get(name)
+            .unwrap_or_else(|| panic!("{name} is indexed"));
+        assert_eq!(
+            schema.data_type,
+            qdrant_client::qdrant::PayloadSchemaType::Keyword as i32,
+            "{name}"
+        );
+    }
+    for (name, expected) in [("project_id", true), ("project_guid", false)] {
+        let tenant = info.payload_schema[name]
+            .params
+            .as_ref()
+            .and_then(|params| params.index_params.as_ref())
+            .is_some_and(|params| {
+                matches!(
+                    params,
+                    qdrant_client::qdrant::payload_index_params::IndexParams::KeywordIndexParams(keyword)
+                        if keyword.is_tenant == Some(true)
+                )
+            });
+        assert_eq!(
+            tenant, expected,
+            "{name}: only the number is a tenant index"
+        );
+    }
+}
+
+#[tokio::test]
+async fn points_written_without_keys_are_found_and_stamped_for_their_own_project_only() {
+    let _ = require_qdrant!();
+    // Two projects of this test's own (see `fresh_project`): the service lists a
+    // project's groups in every collection, and the exact counts below must be
+    // this test's alone.
+    let (project_a, project_b) = (fresh_project(), fresh_project());
+    let (token_a, token_b) = ("guid-token-a", "guid-token-b");
+    let mut h = harness_with(|| {
+        own_projects(vec![
+            (token_a.to_owned(), project_a),
+            (token_b.to_owned(), project_b),
+        ])
+    })
+    .await
+    .expect("harness");
+    // Both projects write into the same namespace id, as an older server does:
+    // no keys. B also has a namespace of its own.
+    GUIDS_MODE.store(GUIDS_OLD_MAIN, Ordering::SeqCst);
+    for (token, namespace, prefix) in [
+        (token_a, NAMESPACE_A, "a"),
+        (token_b, NAMESPACE_B, "b"),
+        (token_b, NAMESPACE_A, "a"),
+    ] {
+        let written = h
+            .upsert(
+                token,
+                0,
+                Harness::namespace(namespace),
+                vec![
+                    Harness::point(&format!("{prefix}-doc-1"), "one", [1.0, 0.0, 0.0, 0.0]),
+                    Harness::point(&format!("{prefix}-doc-2"), "two", [0.0, 1.0, 0.0, 0.0]),
+                ],
+            )
+            .await
+            .expect("seed upsert");
+        assert_eq!(written.upserted, 2);
+    }
+    GUIDS_MODE.store(GUIDS_ONLINE, Ordering::SeqCst);
+    assert_eq!(h.by_guid(&project_guid_of(project_a)).await.0, 0);
+
+    let work = h.guid_work(project_a).await;
+    assert_eq!(work.len(), 1, "{work:?}");
+    assert_eq!(work[0].namespace_id, NAMESPACE_A);
+    assert_eq!(work[0].points, 2);
+
+    // A bounded call writes at most its limit, and says what is left.
+    let first = h
+        .stamp(project_a, work[0].clone(), &owner_guid_of(NAMESPACE_A), 1)
+        .await
+        .expect("stamp");
+    assert_eq!((first.stamped, first.remaining), (1, 1));
+    let second = h
+        .stamp(project_a, work[0].clone(), &owner_guid_of(NAMESPACE_A), 0)
+        .await
+        .expect("stamp");
+    assert_eq!((second.stamped, second.remaining), (1, 0));
+    // Nothing is left to do: the comparison finds the group right, and a
+    // repeat writes nothing.
+    assert_eq!(
+        h.check(project_a, work[0].clone(), &owner_guid_of(NAMESPACE_A))
+            .await
+            .remaining,
+        0
+    );
+    let again = h
+        .stamp(project_a, work[0].clone(), &owner_guid_of(NAMESPACE_A), 0)
+        .await
+        .expect("repeat");
+    assert_eq!((again.stamped, again.remaining), (0, 0));
+
+    // Project B holds points under the very same namespace id, and none of
+    // them got a key: the number chooses the points, not the namespace.
+    assert_eq!(h.truth(project_b).await, 4);
+    assert_eq!(h.by_guid(&project_guid_of(project_b)).await.0, 0);
+    let (count, projects) = h.by_guid(&project_guid_of(project_a)).await;
+    assert_eq!(count, h.truth(project_a).await);
+    assert_eq!(projects, HashSet::from([project_a.to_string()]));
+    let b_work = h.guid_work(project_b).await;
+    assert_eq!(b_work.len(), 2, "B has its own groups");
+    for group in b_work {
+        let check = h.check(project_b, group, "").await;
+        assert!(check.remaining > 0, "B still has its own work");
+    }
+}
+
+#[tokio::test]
+async fn a_point_whose_owner_is_gone_gets_the_project_key_and_stays_listed() {
+    let _ = require_qdrant!();
+    // A project of this test's own: the service lists a project's groups in
+    // every collection, and the exact counts below must be this test's alone.
+    let project_a = fresh_project();
+    let mut h = harness_with(|| own_projects(vec![(TOKEN_A.to_owned(), project_a)]))
+        .await
+        .expect("harness");
+    GUIDS_MODE.store(GUIDS_OLD_MAIN, Ordering::SeqCst);
+    h.upsert(
+        TOKEN_A,
+        0,
+        Harness::namespace(NAMESPACE_A),
+        vec![Harness::point("a-doc-1", "alpha", [1.0, 0.0, 0.0, 0.0])],
+    )
+    .await
+    .expect("write");
+    GUIDS_MODE.store(GUIDS_ONLINE, Ordering::SeqCst);
+    let work = h.guid_work(project_a).await;
+    let done = h
+        .stamp(project_a, work[0].clone(), "", 0)
+        .await
+        .expect("stamp the project key only");
+    assert_eq!(done.stamped, 1);
+    assert_eq!(
+        done.remaining, 0,
+        "the group has what a group without an owner needs"
+    );
+    let payload = &h.payloads_of(project_a).await[0];
+    assert_eq!(
+        payload
+            .get("project_guid")
+            .and_then(|v| v.as_str().cloned()),
+        Some(project_guid_of(project_a))
+    );
+    assert!(!payload.contains_key("toolkit_guid"));
+    // The group is still listed, and a comparison that is given the owner
+    // (the toolkit exists after all) finds the owner key missing.
+    assert_eq!(h.guid_work(project_a).await.len(), 1);
+    assert_eq!(
+        h.check(project_a, work[0].clone(), &owner_guid_of(NAMESPACE_A))
+            .await
+            .remaining,
+        1
+    );
+}
+
+#[tokio::test]
+async fn a_write_fails_when_the_guids_cannot_be_read_and_keeps_the_keys_a_point_holds() {
+    let _ = require_qdrant!();
+    let mut h = harness().await.expect("harness");
+    h.upsert(
+        TOKEN_A,
+        0,
+        Harness::namespace(NAMESPACE_A),
+        vec![Harness::point("a-doc-1", "alpha", [1.0, 0.0, 0.0, 0.0])],
+    )
+    .await
+    .expect("write");
+    GUIDS_MODE.store(GUIDS_UNAVAILABLE, Ordering::SeqCst);
+    let failed = h
+        .upsert(
+            TOKEN_A,
+            0,
+            Harness::namespace(NAMESPACE_A),
+            vec![Harness::point(
+                "a-doc-1",
+                "alpha again",
+                [1.0, 0.0, 0.0, 0.0],
+            )],
+        )
+        .await
+        .expect_err("a write that cannot read its GUIDs fails");
+    GUIDS_MODE.store(GUIDS_ONLINE, Ordering::SeqCst);
+    assert_eq!(failed.code(), Code::Unavailable);
+    // The point still holds its keys, and the text it had.
+    let payload = &h.payloads_of(PROJECT_A).await[0];
+    assert_eq!(
+        payload
+            .get("project_guid")
+            .and_then(|v| v.as_str().cloned()),
+        Some(project_guid_of(PROJECT_A))
+    );
+    assert_eq!(
+        payload
+            .get("text")
+            .and_then(|v| v.as_str().cloned())
+            .as_deref(),
+        Some("alpha")
+    );
+}
+
+#[tokio::test]
+async fn a_wrong_owner_key_is_replaced_and_another_projects_guid_is_counted_and_kept() {
+    let _ = require_qdrant!();
+    // A project of this test's own: the service lists a project's groups in
+    // every collection, and the exact counts below must be this test's alone.
+    let project_a = fresh_project();
+    let mut h = harness_with(|| own_projects(vec![(TOKEN_A.to_owned(), project_a)]))
+        .await
+        .expect("harness");
+    // A point with a wrong owner GUID, and one with another project's GUID.
+    GUIDS_MODE.store(GUIDS_WRONG_OWNER, Ordering::SeqCst);
+    h.upsert(
+        TOKEN_A,
+        0,
+        Harness::namespace(NAMESPACE_A),
+        vec![Harness::point("a-doc-1", "alpha", [1.0, 0.0, 0.0, 0.0])],
+    )
+    .await
+    .expect("write");
+    GUIDS_MODE.store(GUIDS_WRONG_PROJECT, Ordering::SeqCst);
+    h.upsert(
+        TOKEN_A,
+        0,
+        Harness::namespace(NAMESPACE_A),
+        vec![Harness::point("a-doc-2", "beta", [0.0, 1.0, 0.0, 0.0])],
+    )
+    .await
+    .expect("write");
+    GUIDS_MODE.store(GUIDS_ONLINE, Ordering::SeqCst);
+
+    let work = h.guid_work(project_a).await;
+    assert_eq!(work.len(), 1);
+    let owner = owner_guid_of(NAMESPACE_A);
+    let before = h.check(project_a, work[0].clone(), &owner).await;
+    assert_eq!(
+        (before.remaining, before.conflicts),
+        (1, 1),
+        "the comparison sees both"
+    );
+    let done = h
+        .stamp(project_a, work[0].clone(), &owner, 0)
+        .await
+        .expect("stamp");
+    assert_eq!((done.stamped, done.remaining, done.conflicts), (1, 0, 1));
+    let payloads = h.payloads_of(project_a).await;
+    let by_text = |text: &str| {
+        payloads
+            .iter()
+            .find(|p| p.get("text").and_then(|v| v.as_str().cloned()).as_deref() == Some(text))
+            .expect("point")
+    };
+    assert_eq!(
+        by_text("alpha")
+            .get("toolkit_guid")
+            .and_then(|v| v.as_str().cloned()),
+        Some(owner)
+    );
+    assert_eq!(
+        by_text("beta")
+            .get("project_guid")
+            .and_then(|v| v.as_str().cloned()),
+        Some(project_guid_of(project_a + 1000)),
+        "another project's GUID is never overwritten"
+    );
+}
+
+#[tokio::test]
+async fn only_an_administrator_can_list_or_stamp_and_no_caller_can_filter_on_a_guid() {
+    let _ = require_qdrant!();
+    let mut h = harness().await.expect("harness");
+    h.seed().await;
+    let list = h
+        .worker
+        .list_guid_key_work(with_token(
+            TOKEN_A,
+            pb::ListGuidKeyWorkRequest {
+                project_id: PROJECT_A,
+                project_guid: project_guid_of(PROJECT_A),
+            },
+        ))
+        .await
+        .expect_err("a token");
+    assert_eq!(list.code(), Code::PermissionDenied);
+    let stamp = h
+        .worker
+        .stamp_guid_keys(with_token(
+            TOKEN_A,
+            pb::StampGuidKeysRequest {
+                project_id: PROJECT_A,
+                project_guid: project_guid_of(PROJECT_A),
+                group: Some(pb::GuidKeyGroup {
+                    source: pb::Source::ToolkitIndex as i32,
+                    namespace_id: NAMESPACE_A.to_owned(),
+                    ..pb::GuidKeyGroup::default()
+                }),
+                ..pb::StampGuidKeysRequest::default()
+            },
+        ))
+        .await
+        .expect_err("a token");
+    assert_eq!(stamp.code(), Code::PermissionDenied);
+    for key in ["project_guid", "toolkit_guid", "agent_guid"] {
+        let status = h
+            .search(
+                TOKEN_A,
+                Harness::scope(&[NAMESPACE_A]),
+                Some(pb::Filter {
+                    must: vec![keyword(key, &project_guid_of(PROJECT_B))],
+                    ..pb::Filter::default()
+                }),
+            )
+            .await
+            .expect_err("a GUID key is the service's own");
+        assert_eq!(status.code(), Code::InvalidArgument, "{key}");
+    }
+    // An administrator names a project and a canonical GUID.
+    let bad = h
+        .admin
+        .list_guid_key_work(pb::ListGuidKeyWorkRequest {
+            project_id: PROJECT_A,
+            project_guid: "NOT-A-GUID".to_owned(),
+        })
+        .await
+        .expect_err("not a guid");
+    assert_eq!(bad.code(), Code::InvalidArgument);
 }

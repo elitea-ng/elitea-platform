@@ -5,8 +5,9 @@ use super::config::{AdoConfigError, AdoConnection, AdoToolkitConfig};
 const DEFAULT_BRANCH: &str = "main";
 
 /// `ado_repos` settings (`tools/ado/repos/__init__.py::get_toolkit`):
-/// `ado_configuration`, `project`, the required `repository_id` (id or name),
-/// and `base_branch`/`active_branch`, each `main` when absent or empty as in
+/// `ado_configuration`, `project` and `repository_id` (id or name), both
+/// optional: a call names its own (a tool that needs a repository the toolkit
+/// does not configure says so), and `base_branch`/`active_branch`, each `main` when absent or empty as in
 /// `ReposApiWrapper.validate_toolkit`. The SDK also checks the repository and
 /// both branches over the network while it validates; materialization here
 /// stays network-free and the first call surfaces a wrong repository.
@@ -23,11 +24,16 @@ pub struct AdoRepository {
 
 impl AdoReposToolkitConfig {
     pub fn parse(settings: &Map<String, Value>) -> Result<Self, AdoConfigError> {
-        let inner = AdoToolkitConfig::parse(settings)?;
-        if inner.repository_id().is_none() {
-            return Err(AdoConfigError::invalid());
-        }
-        Ok(Self { inner })
+        Ok(Self {
+            inner: AdoToolkitConfig::parse(settings)?,
+        })
+    }
+
+    /// The toolkit configures a project and a repository: a call that names
+    /// neither acts on them. Indexing needs both.
+    #[must_use]
+    pub fn has_repository(&self) -> bool {
+        self.inner.connection().has_project() && self.inner.repository_id().is_some()
     }
 
     #[must_use]

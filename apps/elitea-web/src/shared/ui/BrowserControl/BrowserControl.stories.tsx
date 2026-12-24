@@ -23,14 +23,8 @@ const pills: readonly (readonly [BrowserPillState, string])[] = [
   ['ended', 'Ended'],
 ];
 
-// The "You" label has a contrast of 1.27:1 in the dark scheme (4.5:1 is necessary). `color="warning"` gives the chip a dark
-// label for an amber fill, but `shared/brand/mui-overrides/MuiChip.ts` sets one fill, `background.avatar`, for every
-// `color`. The cause is in the theme and reaches each filled chip with a colour, so it is not worked around here.
-const YOU_LABEL_CONTRAST = { a11y: { test: 'todo' } } as const;
-
 /** Who has the page: the agent, you, nobody, or nobody any more. Only "You" has the warning colour. */
 export const Pills: Story = {
-  parameters: YOU_LABEL_CONTRAST,
   render: () => (
     <Box sx={{ display: 'flex', gap: 1 }}>
       {pills.map(([state]) => (

@@ -1,6 +1,7 @@
 //! `ado_wiki` operations (`tools/ado/wiki/ado_wrapper.py`, `azure-devops`
 //! `WikiClient`/`CoreClient` v7.0).
 
+use async_trait::async_trait;
 use reqwest::Method;
 use serde_json::{Map, Value, json};
 
@@ -11,7 +12,11 @@ use crate::toolkits::families::ado::client::{
 use crate::toolkits::families::ado::config::AdoToolkitConfig;
 use crate::toolkits::families::ado::format::as_dict;
 use crate::toolkits::families::ado::image_defaults::AdoImageDefaults;
+use crate::toolkits::families::ado::projects::list_projects;
+use crate::toolkits::families::ado::toolset::AdoRetarget;
 use crate::toolkits::families::attachment_host::AttachmentHost;
+
+use super::tools::TOOLKIT_TYPE;
 
 const WIKI_API: &str = "7.0";
 const PROJECTS_API: &str = "7.0";
@@ -99,6 +104,11 @@ impl AdoWikiClient {
 
     pub(crate) fn default_wiki(&self) -> Option<&str> {
         self.default_wiki.as_deref()
+    }
+
+    /// `list_projects`: the projects of the organization.
+    pub(crate) async fn list_projects(&self) -> Result<Value, AdoClientError> {
+        list_projects(&self.ado).await
     }
 
     /// `_resolve_wiki_identifier`: the argument, else the configured default.
@@ -508,4 +518,28 @@ fn format_page(response: &PageResponse, expanded: bool, include_content: bool) -
         object.insert("content".to_owned(), field(page, "content"));
     }
     json!({"eTag":etag,"page":detail})
+}
+
+#[async_trait]
+impl AdoRetarget for AdoWikiClient {
+    const TOOL_TYPE: &'static str = TOOLKIT_TYPE;
+
+    fn project(&self) -> &str {
+        self.ado.project()
+    }
+
+    /// The same client for another project: the same default wiki name, which
+    /// a call in that project may find or create there.
+    async fn retarget(
+        &self,
+        project: &str,
+        _repository: Option<&str>,
+    ) -> Result<Self, AdoClientError> {
+        Ok(Self {
+            ado: self.ado.for_project(project),
+            default_wiki: self.default_wiki.clone(),
+            attachments: self.attachments.clone(),
+            images: self.images.clone(),
+        })
+    }
 }

@@ -9,6 +9,8 @@ interface NoticeToastProps {
   readonly message: string | undefined;
   readonly onClose: () => void;
   readonly testId?: string;
+  /** Milliseconds before it closes on its own; 4000 by default. */
+  readonly autoHideDuration?: number;
 }
 
 /** The open notices of the page: a new one closes the others, so two never draw over each other in the same place. */
@@ -20,7 +22,7 @@ const openNotices = new Set<(opener: symbol) => void>();
  * on the page does not dismiss it; it closes on its own or from its close
  * button, or when another notice opens. On close the last text stays on screen for the exit transition.
  */
-export function NoticeToast({ message, onClose, testId = 'notice-toast' }: NoticeToastProps): ReactNode {
+export function NoticeToast({ message, onClose, testId = 'notice-toast', autoHideDuration = 4000 }: NoticeToastProps): ReactNode {
   const [shown, setShown] = useState(message);
   if (message !== undefined && message !== shown) setShown(message);
   const [self] = useState(() => Symbol('notice'));
@@ -43,7 +45,7 @@ export function NoticeToast({ message, onClose, testId = 'notice-toast' }: Notic
   return (
     <Snackbar
       open={message !== undefined}
-      autoHideDuration={4000}
+      autoHideDuration={autoHideDuration}
       onClose={(_event, reason) => {
         if (reason !== 'clickaway') onClose();
       }}

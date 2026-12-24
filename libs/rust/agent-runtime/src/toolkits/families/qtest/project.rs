@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
 
 use super::client::{QtestApi, QtestCall, QtestClientError, QtestHttpResponse};
@@ -101,5 +101,60 @@ pub(super) fn call_project(arguments: &Map<String, Value>) -> Result<Option<u64>
         _ => Err(Failure::Message(format!(
             "QTest project id must be a positive number, got '{candidate}'."
         ))),
+    }
+}
+
+/// The page size of the project list, and how many projects it keeps.
+const PROJECT_PAGE_SIZE: usize = 100;
+const MAX_LISTED_PROJECTS: usize = 1_000;
+
+impl Qtest {
+    /// `list_projects`: `GET /api/v3/projects`, page by page. Each project is
+    /// listed once, with its `target`: its number as text, which is what a
+    /// call passes as `project_id` and an allowed list is written in.
+    pub(super) async fn list_projects(
+        &self,
+        arguments: &Map<String, Value>,
+    ) -> Result<Value, Failure> {
+        if !arguments.is_empty() {
+            return Err(Failure::Adk(invalid_arguments()));
+        }
+        let mut listed: Vec<Value> = Vec::new();
+        let mut seen: Vec<u64> = Vec::new();
+        for page in 1..=MAX_LISTED_PROJECTS / PROJECT_PAGE_SIZE {
+            let response = self
+                .call(
+                    QtestCall::account("projects")
+                        .query("pageSize", PROJECT_PAGE_SIZE.to_string())
+                        .query("page", page.to_string()),
+                )
+                .await?;
+            let projects = response
+                .as_array()
+                .ok_or_else(|| Failure::Adk(super::client::invalid_response().into_adk()))?;
+            let before = listed.len();
+            for project in projects {
+                let Some(id) = project.get("id").and_then(Value::as_u64) else {
+                    continue;
+                };
+                if seen.contains(&id) {
+                    continue;
+                }
+                seen.push(id);
+                listed.push(json!({
+                    "target": id.to_string(),
+                    "id": id,
+                    "name": project.get("name").and_then(Value::as_str),
+                    "description": project.get("description").and_then(Value::as_str),
+                }));
+            }
+            // A short page is the last; a page with nothing new means the
+            // server ignored the page number.
+            if projects.len() < PROJECT_PAGE_SIZE || listed.len() == before {
+                break;
+            }
+        }
+        listed.truncate(MAX_LISTED_PROJECTS);
+        Ok(Value::Array(listed))
     }
 }

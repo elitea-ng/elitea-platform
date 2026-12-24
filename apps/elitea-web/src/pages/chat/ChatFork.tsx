@@ -16,7 +16,6 @@ import { useNavigate } from '@tanstack/react-router';
 import CallSplitOutlinedIcon from '@mui/icons-material/CallSplitOutlined';
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
-import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 
 import { useForkConversation } from '@/features/chat-conversation-list';
@@ -24,6 +23,7 @@ import { t } from '@/shared/i18n';
 import { chatRoute } from '@/shared/lib/chatAddress';
 
 import type { ForkedFromLinkData } from './forkedFrom';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 export interface ChatFork {
   /** Absent while there is no open, stored conversation to fork. */
@@ -51,7 +51,7 @@ export function useChatFork(projectId: string | undefined, conversationId: strin
 }
 
 export function ForkErrorSnackbar({ fork }: { readonly fork: ChatFork }): React.JSX.Element {
-  return <Snackbar open={fork.error !== undefined} message={fork.error} autoHideDuration={6000} onClose={fork.dismissError} />;
+  return <ErrorToast message={fork.error} onClose={fork.dismissError} />;
 }
 
 export function ForkedFromLink({ forkedFrom, projectId }: { readonly forkedFrom: ForkedFromLinkData | undefined; readonly projectId: string | undefined }): React.JSX.Element | null {

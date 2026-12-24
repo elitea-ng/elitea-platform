@@ -316,7 +316,7 @@ async fn tool_arguments_follow_the_sdk_shapes() {
     let toolset =
         build_with_client("plans", &[], &policy(&[]), Arc::new(plans(transport))).expect("toolset");
     let served = tools(&toolset).await;
-    assert_eq!(served.len(), 12);
+    assert_eq!(served.len(), 13);
     assert_eq!(
         tool(&served, "get_test_plan")
             .execute(context(), json!({"plan_id":0}))

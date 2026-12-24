@@ -86,12 +86,8 @@ export const ChangesOneField: Story = {
 
 /**
  * The text says what is wrong, and the fields show the start value.
- *
- * The error colour of the theme has a contrast of 4.04:1 on the page (4.5:1 is necessary). The colour is in the theme, so
- * the check is relaxed for this story only (#4623).
  */
 export const Invalid: Story = {
-  parameters: { a11y: { test: 'todo' } },
   args: { value: '0 25 * * *' },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toHaveTextContent('Invalid hour value: "25"');

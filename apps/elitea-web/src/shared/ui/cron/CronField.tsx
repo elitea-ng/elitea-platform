@@ -68,7 +68,7 @@ export function CronField(props: CronFieldProps): JSX.Element {
         <Typography
           component="output"
           variant="headingSmall"
-          color={parsed.ok ? 'text.secondary' : 'error'}
+          color={parsed.ok ? 'text.secondary' : 'role.danger'}
           aria-live="polite"
         >
           {preview}

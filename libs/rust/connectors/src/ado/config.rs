@@ -83,8 +83,29 @@ impl AdoConnection {
         &self.organization_url
     }
 
+    /// The configured project; empty when the toolkit configures none (a call
+    /// then names its own).
     pub fn project(&self) -> &str {
         &self.project
+    }
+
+    /// Whether the toolkit configures a project.
+    #[must_use]
+    pub fn has_project(&self) -> bool {
+        !self.project.is_empty()
+    }
+
+    /// The same authority for another project of the organization. The
+    /// credential is copied into a connection that is as guarded as this one:
+    /// it is only ever sent to the same organization.
+    #[must_use]
+    pub fn with_project(&self, project: &str) -> Self {
+        Self {
+            organization_url: self.organization_url.clone(),
+            organization_text: self.organization_text.clone(),
+            project: project.into(),
+            token: Zeroizing::new(self.token.as_str().to_owned()),
+        }
     }
 
     pub(crate) fn token(&self) -> &str {
@@ -121,8 +142,12 @@ impl AdoToolkitConfig {
         if token.trim().is_empty() {
             return Err(invalid_configuration());
         }
-        let project = required_text(settings, "project", MAX_IDENTIFIER_BYTES)?;
-        validate_identifier(project)?;
+        // Optional: a toolkit without a project takes the project of each call
+        // (absent, null and blank all mean "not configured").
+        let project = match settings.get("project") {
+            Some(Value::String(value)) if value.trim().is_empty() => Box::default(),
+            _ => optional_identifier(settings, "project")?.unwrap_or_default(),
+        };
         let limit = match settings.get("limit") {
             None | Some(Value::Null) => DEFAULT_LIMIT,
             Some(value) => value
@@ -134,7 +159,7 @@ impl AdoToolkitConfig {
             connection: AdoConnection {
                 organization_url,
                 organization_text: organization_text.into(),
-                project: project.into(),
+                project,
                 token: Zeroizing::new(token.to_owned()),
             },
             limit,

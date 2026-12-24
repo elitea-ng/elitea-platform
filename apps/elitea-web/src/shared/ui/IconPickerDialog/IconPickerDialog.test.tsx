@@ -69,3 +69,31 @@ describe('IconPickerDialog upload validation (#2107)', () => {
     await waitFor(() => expect(screen.getByTestId('icon-picker-upload-error')).toHaveTextContent('Check your connection'));
   });
 });
+
+describe('IconPickerDialog choice', () => {
+  const icons = [{ name: 'square', url: 'data:image/png;base64,AAAA' }];
+
+  it('a keyboard user chooses an icon: the tile is a button', async () => {
+    const onSelectIcon = vi.fn();
+    renderPicker({ defaultIcons: icons, onSelectIcon });
+    const tile = screen.getByRole('button', { name: 'square' });
+    tile.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onSelectIcon).toHaveBeenCalledWith('square');
+  });
+
+  it('after an icon is chosen, the letter is still there to go back to', async () => {
+    const onSelectIcon = vi.fn();
+    renderPicker({ defaultIcons: icons, selectedIcon: icons[0], onSelectIcon });
+    const letter = screen.getByRole('button', { name: 'S' });
+    expect(letter).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'square' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(letter);
+    expect(onSelectIcon).toHaveBeenCalledWith(null);
+  });
+
+  it('names the spinners', () => {
+    renderPicker({ loadingDefaultIcons: true, loadingUploadedIcons: true });
+    expect(screen.getByRole('progressbar', { name: 'Loading icons' })).toBeInTheDocument();
+  });
+});

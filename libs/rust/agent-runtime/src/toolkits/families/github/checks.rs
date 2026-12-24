@@ -22,6 +22,7 @@ use super::client::{
     GitHubClient, GitHubClientError, GitHubRequestKind, invalid_input, invalid_response,
     validate_repository,
 };
+use super::config::GitHubAuthKind;
 use super::workflow_runs::{
     MAX_METADATA_BYTES, MAX_NAME_BYTES, MAX_OUTPUT_CHARS, MAX_URL_BYTES, lenient_text,
     lenient_timestamp, positive_number,
@@ -47,6 +48,10 @@ const MAX_SUMMARY_CHARS: usize = 4 * 1_024;
 /// The most characters of a review comment's diff hunk kept in the answer.
 const MAX_DIFF_HUNK_CHARS: usize = 4 * 1_024;
 const MAX_REF_BYTES: usize = 1_024;
+/// `list_repositories` reads this many provider pages at most, and keeps this
+/// many repositories.
+const MAX_REPOSITORY_PAGES: usize = 10;
+const MAX_LISTED_REPOSITORIES: usize = 1_000;
 
 /// One provider page: its size and its one-indexed number.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -223,6 +228,50 @@ impl GitHubClient {
             )
             .await?;
         project_milestones(&format!("{owner}/{name}"), state, &response, page)
+    }
+
+    /// `list_repositories`: the repositories the credential reaches, each with
+    /// its `target` (`owner/name`). A GitHub App reads the repositories of its
+    /// installation; any other credential, those of the signed-in account.
+    /// Read page by page, up to [`MAX_LISTED_REPOSITORIES`].
+    pub(super) async fn reachable_repositories(&self) -> Result<Value, GitHubClientError> {
+        let installation = self.rest.config().auth_kind() == GitHubAuthKind::App;
+        let path: &[&str] = if installation {
+            &["installation", "repositories"]
+        } else {
+            &["user", "repos"]
+        };
+        let mut listed: Vec<Value> = Vec::new();
+        for page in 1..=MAX_REPOSITORY_PAGES {
+            let response = self
+                .rest
+                .get_json(
+                    GitHubRequestKind::Repository,
+                    path,
+                    &[
+                        ("per_page", MAX_CHECK_PAGE_ITEMS.to_string()),
+                        ("page", page.to_string()),
+                    ],
+                    MAX_REVIEWS_RESPONSE_BYTES,
+                )
+                .await?;
+            let entries = if installation {
+                response.get("repositories").and_then(Value::as_array)
+            } else {
+                response.as_array()
+            }
+            .ok_or_else(invalid_response)?;
+            for entry in entries {
+                if let Some(repository) = project_repository(entry) {
+                    listed.push(repository);
+                }
+            }
+            if entries.len() < MAX_CHECK_PAGE_ITEMS {
+                break;
+            }
+        }
+        listed.truncate(MAX_LISTED_REPOSITORIES);
+        Ok(Value::Array(listed))
     }
 
     /// The repository's `owner/name` and one page of `pulls/{n}/{collection}`.
@@ -598,6 +647,23 @@ fn project_milestones(
         page,
         list_next_page(milestones, page),
     ))
+}
+
+/// One repository of the list: `target` is the `owner/name` a call passes as
+/// `repo_name` and an allowed list is written in. An entry GitHub answers
+/// without one is left out.
+fn project_repository(value: &Value) -> Option<Value> {
+    let name = value.get("full_name")?.as_str()?;
+    if name.is_empty() || name.len() > MAX_NAME_BYTES {
+        return None;
+    }
+    Some(json!({
+        "target": name,
+        "name": name,
+        "default_branch": value.get("default_branch").and_then(Value::as_str),
+        "private": value.get("private").and_then(Value::as_bool),
+        "archived": value.get("archived").and_then(Value::as_bool),
+    }))
 }
 
 fn project_milestone(value: &Value) -> Result<Value, GitHubClientError> {

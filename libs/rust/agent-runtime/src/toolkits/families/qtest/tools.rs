@@ -139,7 +139,7 @@ impl Qtest {
     }
 }
 
-/// Build the seventeen served qTest tools.
+/// Build the served qTest tools.
 ///
 /// `add_file_to_test_case` and `upload_attachment_to_test_run` upload raw
 /// bytes from artifact storage, which this runtime's artifact authority does
@@ -223,10 +223,17 @@ fn build_with_api(
             }
             // `f"{description}\nUrl: {base_url}. Project id: {id}"`, then the
             // toolkit, then the 1000-character cut.
-            let description = format!(
-                "{}\nUrl: {base_url}. Project id: {project_id}\nToolkit: {toolkit_name}",
-                kind.description()
-            );
+            let description = if project_id == 0 {
+                format!(
+                    "{}\nUrl: {base_url}. No default project: pass project_id\nToolkit: {toolkit_name}",
+                    kind.description()
+                )
+            } else {
+                format!(
+                    "{}\nUrl: {base_url}. Project id: {project_id}\nToolkit: {toolkit_name}",
+                    kind.description()
+                )
+            };
             tools.push(Arc::new(QtestTool {
                 kind,
                 state: Arc::clone(&state),
@@ -336,6 +343,11 @@ impl Tool for QtestTool {
                     .run(self.kind, arguments)
                     .await
             }
+            // A toolkit with no project of its own: the call names one, or
+            // is refused as the resolver refuses it.
+            Ok(None) if self.state.project_id == 0 && self.kind.takes_project() => Err(
+                Failure::Adk(crate::toolkits::target_scope::required_error("qtest")),
+            ),
             Ok(_) => self.state.run(self.kind, arguments).await,
         };
         let output = match outcome {
@@ -375,6 +387,7 @@ impl Qtest {
             QtestToolKind::AddFileToTestCase | QtestToolKind::UploadAttachmentToTestRun => {
                 self.attach(kind, arguments).await
             }
+            QtestToolKind::ListProjects => self.list_projects(arguments).await,
             _ => self.effect(kind, arguments).await,
         }
     }
@@ -440,4 +453,11 @@ pub(crate) fn tool_catalog() -> Vec<(&'static str, bool)> {
         .iter()
         .map(|kind| (kind.name(), kind.needs_host()))
         .collect()
+}
+
+/// The argument schema of `list_projects` (#4594), this family's own tool:
+/// what the model is given, and what the toolkit editor lists.
+#[cfg(all(test, feature = "toolkit-office"))]
+pub(in crate::toolkits) fn list_projects_schema() -> Value {
+    schema(QtestToolKind::ListProjects)
 }

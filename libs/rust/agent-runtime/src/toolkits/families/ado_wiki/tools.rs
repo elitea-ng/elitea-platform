@@ -8,7 +8,7 @@ use crate::toolkits::families::ado::client::{AdoClientError, IntoAdk};
 use crate::toolkits::families::ado::inline_images::bounded_described;
 use crate::toolkits::families::ado::toolset::{
     AdoToolExecutor, AdoToolKind, AdoToolsetError, MAX_IDENTIFIER_BYTES, MAX_TEXT_BYTES,
-    build_toolset, invalid_arguments, optional_bool, optional_id, optional_str,
+    Retargeting, build_toolset, invalid_arguments, optional_bool, optional_id, optional_str,
     reject_unknown_keys, required_id, required_str, schema,
 };
 use crate::toolkits::families::attachment_host::AttachmentHost;
@@ -35,10 +35,12 @@ pub(crate) enum AdoWikiToolKind {
     DeletePageById,
     ModifyWikiPage,
     RenameWikiPage,
+    ListProjects,
 }
 
 impl AdoWikiToolKind {
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 9] = [
+        Self::ListProjects,
         Self::GetWiki,
         Self::GetWikiPage,
         Self::GetWikiPageByPath,
@@ -75,6 +77,7 @@ fn version_type() -> Value {
 impl AdoToolKind for AdoWikiToolKind {
     fn name(self) -> &'static str {
         match self {
+            Self::ListProjects => "list_projects",
             Self::GetWiki => "get_wiki",
             Self::GetWikiPage => "get_wiki_page",
             Self::GetWikiPageByPath => "get_wiki_page_by_path",
@@ -88,6 +91,9 @@ impl AdoToolKind for AdoWikiToolKind {
 
     fn description(self) -> &'static str {
         match self {
+            Self::ListProjects => {
+                "List the projects of the organization that the credential reaches. Use it to find the value for the `project` argument of the other tools. Each entry has a `target`, the name to pass; a toolkit with an allowed list shows only the projects on it."
+            }
             Self::GetWiki => "Extract ADO wiki information.",
             Self::GetWikiPage => {
                 "Get wiki page metadata and optionally content. Retrieves eTag, id, path, git_item_path, remote_url, url, sub_pages, order, is_parent_page and is_non_conformant, by page_id (takes precedence) or page_path. recursion_level controls sub-page depth: none, oneLevel (default), oneLevelPlusNestedEmptyFolders or full. With include_content and process_images, each wiki attachment image in the content is described by the run's vision model and the description replaces the image URL (at most 20 images and 12 MB per call)."
@@ -109,6 +115,7 @@ impl AdoToolKind for AdoWikiToolKind {
     #[allow(clippy::too_many_lines)] // One schema per SDK tool keeps the catalogue auditable.
     fn schema(self) -> Value {
         match self {
+            Self::ListProjects => schema::object(&[], &[]),
             Self::GetWiki => schema::object(&[("wiki_identified", wiki())], &[]),
             Self::GetWikiPage => schema::object(
                 &[
@@ -220,8 +227,16 @@ impl AdoToolKind for AdoWikiToolKind {
     fn is_read_only(self) -> bool {
         matches!(
             self,
-            Self::GetWiki | Self::GetWikiPage | Self::GetWikiPageByPath | Self::GetWikiPageById
+            Self::ListProjects
+                | Self::GetWiki
+                | Self::GetWikiPage
+                | Self::GetWikiPageByPath
+                | Self::GetWikiPageById
         )
+    }
+
+    fn takes_project(self) -> bool {
+        self != Self::ListProjects
     }
 }
 
@@ -252,7 +267,8 @@ pub(in crate::toolkits) fn build_with_client(
         .default_wiki()
         .map(|wiki| format!("\nDefault wiki: {wiki}"))
         .unwrap_or_default();
-    let executor: Arc<dyn AdoToolExecutor<AdoWikiToolKind>> = client;
+    let executor: Arc<dyn AdoToolExecutor<AdoWikiToolKind>> =
+        Arc::new(Retargeting::<AdoWikiToolKind, _>::new(client));
     build_toolset(
         toolkit_name,
         TOOLKIT_TYPE,
@@ -317,6 +333,10 @@ async fn dispatch(
 ) -> adk_core::Result<Result<Value, AdoClientError>> {
     let wiki = optional_str(arguments, "wiki_identified", MAX_IDENTIFIER_BYTES)?;
     Ok(match kind {
+        AdoWikiToolKind::ListProjects => {
+            reject_unknown_keys(arguments, &[])?;
+            client.list_projects().await
+        }
         AdoWikiToolKind::GetWiki => {
             reject_unknown_keys(arguments, &["wiki_identified"])?;
             client.get_wiki(wiki).await
@@ -485,4 +505,11 @@ pub(crate) fn tool_catalog() -> Vec<(&'static str, bool)> {
         .iter()
         .map(|kind| (kind.name(), false))
         .collect()
+}
+
+/// The argument schema of `list_projects` (#4594), this family's own tool:
+/// what the model is given, and what the toolkit editor lists.
+#[cfg(all(test, feature = "toolkit-office"))]
+pub(in crate::toolkits) fn list_projects_schema() -> Value {
+    AdoWikiToolKind::ListProjects.schema()
 }

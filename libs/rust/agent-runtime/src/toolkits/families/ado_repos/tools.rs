@@ -7,8 +7,9 @@ use serde_json::{Map, Value, json};
 use crate::toolkits::families::ado::client::{AdoClientError, IntoAdk};
 use crate::toolkits::families::ado::toolset::{
     AdoToolExecutor, AdoToolKind, AdoToolsetError, MAX_IDENTIFIER_BYTES, MAX_TEXT_BYTES,
-    build_toolset, invalid_arguments, optional_bool, optional_i64, optional_id, optional_str,
-    optional_string_list, reject_unknown_keys, required_id, required_id_text, required_str, schema,
+    Retargeting, build_toolset, invalid_arguments, optional_bool, optional_i64, optional_id,
+    optional_str, optional_string_list, reject_unknown_keys, required_id, required_id_text,
+    required_str, schema,
 };
 use crate::toolkits::mcp_error::McpErrorRedaction;
 use crate::toolkits::policy::ToolAdmissionPolicy;
@@ -40,10 +41,12 @@ pub(crate) enum AdoReposToolKind {
     CommentOnPullRequest,
     CreatePullRequest,
     GetCommits,
+    ListRepositories,
 }
 
 impl AdoReposToolKind {
-    pub(crate) const ALL: [Self; 15] = [
+    pub(crate) const ALL: [Self; 16] = [
+        Self::ListRepositories,
         Self::ListBranchesInRepo,
         Self::SetActiveBranch,
         Self::ListFiles,
@@ -65,6 +68,7 @@ impl AdoReposToolKind {
 impl AdoToolKind for AdoReposToolKind {
     fn name(self) -> &'static str {
         match self {
+            Self::ListRepositories => "list_repositories",
             Self::ListBranchesInRepo => "list_branches_in_repo",
             Self::SetActiveBranch => "set_active_branch",
             Self::ListFiles => "list_files",
@@ -85,6 +89,9 @@ impl AdoToolKind for AdoReposToolKind {
 
     fn description(self) -> &'static str {
         match self {
+            Self::ListRepositories => {
+                "Lists the repositories this toolkit can operate on, with their default branch. Use it to find the value for the `repository_id` argument of the other tools. Each entry has a `target` (project/repository); a toolkit with an allowed list shows only the repositories on it."
+            }
             Self::ListBranchesInRepo => {
                 "Fetches a list of all branches in the repository. Returns a plaintext report containing the names of the branches."
             }
@@ -134,7 +141,9 @@ impl AdoToolKind for AdoReposToolKind {
     #[allow(clippy::too_many_lines)] // One schema per SDK tool keeps the catalogue auditable.
     fn schema(self) -> Value {
         match self {
-            Self::ListBranchesInRepo | Self::ListOpenPullRequests => schema::object(&[], &[]),
+            Self::ListRepositories | Self::ListBranchesInRepo | Self::ListOpenPullRequests => {
+                schema::object(&[], &[])
+            }
             Self::SetActiveBranch | Self::CreateBranch => schema::object(
                 &[("branch_name", schema::string(BRANCH_NAME))],
                 &["branch_name"],
@@ -372,7 +381,8 @@ impl AdoToolKind for AdoReposToolKind {
     fn is_read_only(self) -> bool {
         matches!(
             self,
-            Self::ListBranchesInRepo
+            Self::ListRepositories
+                | Self::ListBranchesInRepo
                 | Self::ListFiles
                 | Self::ListOpenPullRequests
                 | Self::GetPullRequest
@@ -381,6 +391,10 @@ impl AdoToolKind for AdoReposToolKind {
                 | Self::GetWorkItems
                 | Self::GetCommits
         )
+    }
+
+    fn takes_repository(self) -> bool {
+        self != Self::ListRepositories
     }
 }
 
@@ -402,7 +416,8 @@ pub(in crate::toolkits) fn build_with_client(
     policy: &Arc<ToolAdmissionPolicy>,
     client: Arc<AdoReposClient>,
 ) -> Result<BasicToolset, AdoToolsetError> {
-    let executor: Arc<dyn AdoToolExecutor<AdoReposToolKind>> = client;
+    let executor: Arc<dyn AdoToolExecutor<AdoReposToolKind>> =
+        Arc::new(Retargeting::<AdoReposToolKind, _>::new(client));
     build_toolset(
         toolkit_name,
         TOOLKIT_TYPE,
@@ -459,7 +474,7 @@ pub(crate) fn test_change_options(
 #[cfg(all(test, feature = "toolkit-office"))]
 pub(in crate::toolkits) fn pull_request_files_schema() -> (&'static str, Value) {
     let kind = AdoReposToolKind::ListPullRequestFiles;
-    (kind.name(), kind.schema())
+    (kind.name(), kind.declared_schema())
 }
 
 /// The options of `list_pull_request_files`; a `null` is an absent argument.
@@ -512,6 +527,10 @@ async fn dispatch(
     arguments: &Map<String, Value>,
 ) -> adk_core::Result<Result<Value, AdoClientError>> {
     Ok(match kind {
+        AdoReposToolKind::ListRepositories => {
+            reject_unknown_keys(arguments, &[])?;
+            client.list_repositories().await
+        }
         AdoReposToolKind::ListBranchesInRepo => {
             reject_unknown_keys(arguments, &[])?;
             client.list_branches_in_repo().await

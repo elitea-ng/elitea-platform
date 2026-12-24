@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '../lib/testTheme';
 import { DiagramViewport } from '.';
@@ -110,5 +110,81 @@ describe('DiagramViewport (issue 3987)', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('diagram-viewport-fullscreen')).not.toBeInTheDocument();
     });
+  });
+
+  it('fits the diagram to the window when it opens fullscreen, and leaves the page copy at 100%', async () => {
+    // jsdom lays nothing out: the viewport is 400 x 200 and the diagram 800 x 400, so it fits at 50%.
+    const sizes = { clientWidth: 400, clientHeight: 200, offsetWidth: 800, offsetHeight: 400 };
+    const saved = Object.entries(sizes).map(([name]) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const);
+    for (const [name, value] of Object.entries(sizes)) {
+      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => value });
+    }
+    try {
+      const user = userEvent.setup();
+      const { frame } = renderViewport();
+      await user.click(screen.getByRole('button', { name: /^fullscreen/i }));
+      const dialog = await screen.findByTestId('diagram-viewport-fullscreen');
+      await waitFor(() => {
+        expect(scaleOf(dialog)).toBe(0.5);
+      });
+      expect(scaleOf(frame)).toBe(1);
+    } finally {
+      for (const [name, descriptor] of saved) {
+        if (descriptor === undefined) Reflect.deleteProperty(HTMLElement.prototype, name);
+        else Object.defineProperty(HTMLElement.prototype, name, descriptor);
+      }
+    }
+  });
+
+  it('fits again when the viewport changes size, not only the diagram', async () => {
+    const watched: Element[] = [];
+    let notify: (() => void) | undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          notify = callback;
+        }
+        observe(element: Element): void {
+          watched.push(element);
+        }
+        disconnect(): void {}
+        unobserve(): void {}
+      },
+    );
+    let viewportWidth = 400;
+    const sizes: Record<string, () => number> = {
+      clientWidth: () => viewportWidth,
+      clientHeight: () => viewportWidth / 2,
+      offsetWidth: () => 800,
+      offsetHeight: () => 400,
+    };
+    const saved = Object.keys(sizes).map((name) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const);
+    for (const [name, value] of Object.entries(sizes)) {
+      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: value });
+    }
+    try {
+      const user = userEvent.setup();
+      renderViewport();
+      await user.click(screen.getByRole('button', { name: /^fullscreen/i }));
+      const dialog = await screen.findByTestId('diagram-viewport-fullscreen');
+      await waitFor(() => {
+        expect(scaleOf(dialog)).toBe(0.5);
+      });
+      expect(watched.length).toBeGreaterThanOrEqual(2);
+      viewportWidth = 800; // the viewport grows to the size of the diagram
+      act(() => {
+        notify?.();
+      });
+      await waitFor(() => {
+        expect(scaleOf(dialog)).toBe(1);
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      for (const [name, descriptor] of saved) {
+        if (descriptor === undefined) Reflect.deleteProperty(HTMLElement.prototype, name);
+        else Object.defineProperty(HTMLElement.prototype, name, descriptor);
+      }
+    }
   });
 });

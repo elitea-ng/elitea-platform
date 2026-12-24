@@ -147,7 +147,7 @@ async fn page_content_tools_return_the_raw_markdown() {
     )
     .expect("toolset");
     let served = tools(&toolset).await;
-    assert_eq!(served.len(), 8);
+    assert_eq!(served.len(), 9);
     assert!(
         tool(&served, "get_wiki")
             .description()

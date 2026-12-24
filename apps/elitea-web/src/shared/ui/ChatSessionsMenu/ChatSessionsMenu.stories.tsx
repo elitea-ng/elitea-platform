@@ -83,6 +83,20 @@ export const DeleteIsConfirmed: Story = {
   },
 };
 
+/** A screen reader on a touch device has no key: each chat has a delete item of its own, named with the chat, and it asks first too. */
+export const DeleteForAssistiveTechnology: Story = {
+  play: async ({ canvasElement, args }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(body.getByRole('button', { name: 'Past chats' }));
+    await userEvent.click(body.getByRole('menuitem', { name: `Delete the chat: ${earlier.name}` }));
+    const dialog = within(await body.findByRole('dialog', { name: 'Delete the chat?' }));
+    await expect(args.onDelete).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete' }));
+    await expect(args.onDelete).toHaveBeenCalledWith(earlier);
+    await expect(args.onResume).not.toHaveBeenCalled();
+  },
+};
+
 /** An answer is in progress: the list does not open. */
 export const Disabled: Story = {
   args: { disabled: true },

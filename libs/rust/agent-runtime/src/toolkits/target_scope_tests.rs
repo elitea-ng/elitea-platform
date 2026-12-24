@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use super::{
     SETTING_KEY, TARGET_NOT_ALLOWED, TARGET_REQUIRED, TargetScope, allows, covers, default_target,
-    guard_toolset, parse_list,
+    guard_toolset, list_tool_name, parse_list, required_error,
 };
 
 fn object(value: &Value) -> Map<String, Value> {
@@ -148,10 +148,9 @@ fn families() -> Vec<Family> {
             tool_type: "ado_repos",
             settings: json!({"project": "Proj", "repository_id": "Repo"}),
             no_default: json!({}),
-            tool: "list_branches",
-            // The Azure DevOps tools take no target of their own yet.
-            named: json!({}),
-            resolved: "Proj/Repo",
+            tool: "list_branches_in_repo",
+            named: json!({"project": "Other", "repository_id": "lib"}),
+            resolved: "Other/lib",
             default: "Proj/Repo",
         },
         Family {
@@ -159,8 +158,8 @@ fn families() -> Vec<Family> {
             settings: json!({"project": "Proj"}),
             no_default: json!({}),
             tool: "search_work_items",
-            named: json!({}),
-            resolved: "Proj",
+            named: json!({"project": "Other"}),
+            resolved: "Other",
             default: "Proj",
         },
         Family {
@@ -846,4 +845,239 @@ fn a_long_list_is_named_in_part_and_the_refusal_stays_short() {
         "{}",
         refusal.message().len()
     );
+}
+
+#[test]
+fn every_family_has_one_list_tool_and_it_names_no_target() {
+    for (tool_type, list) in [
+        ("github", "list_repositories"),
+        ("bitbucket", "list_repositories"),
+        ("ado_repos", "list_repositories"),
+        ("ado_boards", "list_projects"),
+        ("ado_plans", "list_projects"),
+        ("ado_wiki", "list_projects"),
+        ("qtest", "list_projects"),
+    ] {
+        assert_eq!(list_tool_name(tool_type), Some(list), "{tool_type}");
+        // A project-only family takes one segment, a repository family two.
+        let listed = match tool_type {
+            "qtest" => json!([1]),
+            "ado_boards" | "ado_plans" | "ado_wiki" => json!(["OnlyThis"]),
+            _ => json!(["only/this"]),
+        };
+        let scope = scope(tool_type, &json!({}), Some(listed));
+        // Whatever it is given, it is judged by no target.
+        for arguments in [
+            json!({}),
+            json!({"project": "Elsewhere", "repo_name": "x/y", "project_id": 99}),
+        ] {
+            assert_eq!(
+                scope
+                    .resolve(list, &object(&arguments))
+                    .expect("a list tool is not refused"),
+                None,
+                "{tool_type}"
+            );
+        }
+    }
+    assert_eq!(list_tool_name("jira"), None);
+}
+
+#[test]
+fn an_azure_devops_repository_belongs_to_its_project() {
+    let settings = json!({"project": "Proj", "repository_id": "Repo"});
+    let listed = Some(json!(["Proj", "Other"]));
+    let scope = scope("ado_repos", &settings, listed);
+    let resolve = |arguments: Value| scope.resolve("read_file", &object(&arguments));
+    // The toolkit's own project: the repository defaults with it.
+    for (arguments, want) in [
+        (json!({}), "Proj/Repo"),
+        (json!({"project": "proj"}), "proj/Repo"),
+        (json!({"repository_id": "lib"}), "Proj/lib"),
+        (
+            json!({"project": "Other", "repository_id": "lib"}),
+            "Other/lib",
+        ),
+    ] {
+        assert_eq!(
+            resolve(arguments.clone()).expect("allowed").as_deref(),
+            Some(want),
+            "{arguments}"
+        );
+    }
+    // Another project names a repository of its own, listed or not.
+    for arguments in [
+        json!({"project": "Other"}),
+        json!({"project": "Nowhere"}),
+        // A placeholder names no repository.
+        json!({"project": "Other", "repository_id": "none"}),
+        json!({"project": "Other", "repository_id": "n/a"}),
+    ] {
+        let refusal = resolve(arguments).expect_err("no repository named");
+        assert_eq!(refusal.code(), TARGET_REQUIRED);
+        assert!(
+            refusal.message().contains("pass project and repository_id"),
+            "{}",
+            refusal.message()
+        );
+    }
+    let refusal =
+        resolve(json!({"project": "Nowhere", "repository_id": "x"})).expect_err("outside the list");
+    assert_eq!(refusal.code(), TARGET_NOT_ALLOWED);
+    let refusal = resolve(json!({"project": 5})).expect_err("not a name");
+    assert_eq!(refusal.code(), TARGET_NOT_ALLOWED);
+}
+
+#[test]
+fn an_azure_devops_project_call_is_judged_by_its_project() {
+    let scope = scope(
+        "ado_boards",
+        &json!({"project": "Proj"}),
+        Some(json!(["Proj", "Other"])),
+    );
+    for (arguments, want) in [
+        (json!({}), "Proj"),
+        (json!({"project": null}), "Proj"),
+        (json!({"project": "other"}), "other"),
+        (json!({"project": "'Other'"}), "Other"),
+        (json!({"project": "n/a"}), "Proj"),
+    ] {
+        assert_eq!(
+            scope
+                .resolve("get_comments", &object(&arguments))
+                .expect("allowed")
+                .as_deref(),
+            Some(want),
+            "{arguments}"
+        );
+    }
+    let refusal = scope
+        .resolve("get_comments", &object(&json!({"project": "Nowhere"})))
+        .expect_err("outside the list");
+    assert_eq!(refusal.code(), TARGET_NOT_ALLOWED);
+    let none = required_error("ado_boards");
+    assert_eq!(none.code, TARGET_REQUIRED);
+    assert!(none.message.contains("pass project"), "{}", none.message);
+    assert_eq!(required_error("qtest").code, TARGET_REQUIRED);
+}
+
+#[test]
+fn a_listing_is_cut_to_the_list_and_never_returned_when_it_cannot_be_checked() {
+    let scope = scope(
+        "ado_repos",
+        &json!({"project": "Proj"}),
+        Some(json!(["Proj/web", "Other"])),
+    );
+    let listing = json!([
+        {"target": "Proj/web", "name": "web"},
+        {"target": "Proj/secret", "name": "secret"},
+        {"target": "other/anything", "name": "anything"},
+        {"target": "Nowhere/x", "name": "x"}
+    ]);
+    assert_eq!(
+        scope.filter_listing(listing).expect("a listing"),
+        json!([
+            {"target": "Proj/web", "name": "web"},
+            {"target": "other/anything", "name": "anything"}
+        ])
+    );
+    assert_eq!(
+        scope.filter_listing(json!([])).expect("an empty list"),
+        json!([])
+    );
+    for unreadable in [
+        json!({"target": "Proj/web"}),
+        json!("text"),
+        json!([{"name": "no target"}]),
+        json!([{"target": 5}]),
+    ] {
+        let refusal = scope
+            .filter_listing(unreadable.clone())
+            .expect_err("it cannot be checked");
+        assert_eq!(refusal.code(), TARGET_NOT_ALLOWED, "{unreadable}");
+    }
+}
+
+/// A toolset with fakes under the names of one family, to see what the
+/// resolver does with each of them.
+async fn guarded_names(
+    tool_type: &str,
+    settings: &Value,
+    names: &[&str],
+    runs: &Arc<AtomicUsize>,
+) -> Vec<Arc<dyn Tool>> {
+    let toolset: Arc<dyn Toolset> = Arc::new(Fixed(
+        names.iter().map(|name| counted(name, runs)).collect(),
+    ));
+    let guarded =
+        guard_toolset(tool_type, &object(settings), toolset).expect("a toolset behind its scope");
+    let context: Arc<dyn ReadonlyContext> = Arc::new(SimpleToolContext::new("target_scope_test"));
+    guarded.tools(context).await.expect("tools")
+}
+
+#[tokio::test]
+async fn the_list_tool_runs_for_a_toolkit_with_a_list_and_its_answer_is_cut() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let listing: Arc<dyn Tool> = Arc::new(FunctionTool::new(
+        "list_repositories",
+        "List",
+        |_context, _arguments| async move {
+            Ok(json!([
+                {"target": "acme/widgets"},
+                {"target": "other/tool"}
+            ]))
+        },
+    ));
+    let tool = {
+        let toolset: Arc<dyn Toolset> = Arc::new(Fixed(vec![listing]));
+        let settings = json!({"repository": "acme/widgets", "allowed_targets": ["acme/widgets"]});
+        let guarded = guard_toolset("github", &object(&settings), toolset).expect("scope");
+        let context: Arc<dyn ReadonlyContext> =
+            Arc::new(SimpleToolContext::new("target_scope_test"));
+        guarded.tools(context).await.expect("tools").remove(0)
+    };
+    assert_eq!(
+        tool.execute(tool_context(), json!({}))
+            .await
+            .expect("the list"),
+        json!([{"target": "acme/widgets"}])
+    );
+    // An answer that cannot be checked is not handed over.
+    let unexpected: Arc<dyn Tool> = Arc::new(FunctionTool::new(
+        "list_repositories",
+        "List",
+        |_context, _arguments| async move { Ok(json!({"unexpected": true})) },
+    ));
+    let toolset: Arc<dyn Toolset> = Arc::new(Fixed(vec![unexpected]));
+    let guarded = guard_toolset(
+        "github",
+        &object(&json!({"allowed_targets": ["acme/widgets"]})),
+        toolset,
+    )
+    .expect("scope");
+    let context: Arc<dyn ReadonlyContext> = Arc::new(SimpleToolContext::new("target_scope_test"));
+    let tool = guarded.tools(context).await.expect("tools").remove(0);
+    let error = tool
+        .execute(tool_context(), json!({}))
+        .await
+        .expect_err("it cannot be checked");
+    assert_eq!(error.code, TARGET_NOT_ALLOWED);
+    assert_eq!(runs.load(Ordering::SeqCst), 0);
+    // Every other tool of the family is still judged by its target.
+    let tools = guarded_names(
+        "github",
+        &json!({"repository": "acme/widgets", "allowed_targets": ["acme/widgets"]}),
+        &["list_repositories", "read_file"],
+        &runs,
+    )
+    .await;
+    let read = tools
+        .iter()
+        .find(|tool| tool.name() == "read_file")
+        .expect("read_file");
+    let error = read
+        .execute(tool_context(), json!({"repo_name": "other/tool"}))
+        .await
+        .expect_err("outside the list");
+    assert_eq!(error.code, TARGET_NOT_ALLOWED);
 }

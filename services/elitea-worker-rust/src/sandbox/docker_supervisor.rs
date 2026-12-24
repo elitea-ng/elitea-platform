@@ -844,11 +844,11 @@ impl DockerSupervisor {
         &self,
         scope: &JobScope,
         request: &PreparedJob,
-        spec: &super::skill_script::SkillScriptSpec,
+        expected_root: Option<&str>,
         delivery: Option<DependencyDelivery<'_>>,
     ) -> Result<Option<Vec<u8>>, SupervisorError> {
         use tokio::io::AsyncReadExt as _;
-        let Some(root) = spec.dependency_bundle_sha256.as_deref() else {
+        let Some(root) = expected_root else {
             return if delivery.is_none() && request.dependency_bundle_root().is_none() {
                 Ok(None)
             } else {
@@ -911,6 +911,64 @@ impl DockerSupervisor {
         Ok(Some(tar_bytes))
     }
 
+    async fn provision_new_runtime(
+        &self,
+        scope: &JobScope,
+        identity: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        manifest: &adk_sandbox::workspace::Manifest,
+        request: Option<&PreparedJob>,
+        delivery: Option<DependencyDelivery<'_>>,
+    ) -> Result<(), SupervisorError> {
+        if let Some(job) = request
+            && let Some(spec) = job.skill_script()
+        {
+            let wheels_tar = self
+                .download_verified_skill_wheels(
+                    scope,
+                    job,
+                    spec.dependency_bundle_sha256.as_deref(),
+                    delivery,
+                )
+                .await?;
+            let (skill_tar, input_tar) = self
+                .skill_inputs
+                .build_skill_script_tars(identity.job_key(), identity.request_digest(), job, spec)
+                .map_err(|_| SupervisorError::Invalid)?;
+            self.runtime
+                .prepare_skill_script(
+                    identity,
+                    manifest,
+                    spec,
+                    &skill_tar,
+                    &input_tar,
+                    wheels_tar.as_deref(),
+                )
+                .await
+                .map_err(SupervisorError::Runtime)?;
+            self.skill_inputs
+                .cleanup_job(identity.job_key(), identity.request_digest());
+        } else if let Some(job) = request
+            && job.language() == Language::Python
+            && super::preparation::is_native_python_policy(job.policy_revision())
+            && job.dependency_bundle_root().is_some()
+        {
+            let wheels_tar = self
+                .download_verified_skill_wheels(scope, job, job.dependency_bundle_root(), delivery)
+                .await?
+                .ok_or(SupervisorError::Invalid)?;
+            self.runtime
+                .prepare_with_wheels(identity, manifest, &wheels_tar)
+                .await
+                .map_err(SupervisorError::Runtime)?;
+        } else {
+            self.runtime
+                .prepare(identity, manifest)
+                .await
+                .map_err(SupervisorError::Runtime)?;
+        }
+        Ok(())
+    }
+
     async fn provision_inert(
         &self,
         scope: &JobScope,
@@ -929,40 +987,8 @@ impl DockerSupervisor {
             if identity.runtime_id().is_some() {
                 return Err(SupervisorError::Receipt);
             }
-            if let Some(job) = request
-                && let Some(spec) = job.skill_script()
-            {
-                let wheels_tar = self
-                    .download_verified_skill_wheels(scope, job, spec, delivery)
-                    .await?;
-                let (skill_tar, input_tar) = self
-                    .skill_inputs
-                    .build_skill_script_tars(
-                        identity.job_key(),
-                        identity.request_digest(),
-                        job,
-                        spec,
-                    )
-                    .map_err(|_| SupervisorError::Invalid)?;
-                self.runtime
-                    .prepare_skill_script(
-                        &identity,
-                        manifest,
-                        spec,
-                        &skill_tar,
-                        &input_tar,
-                        wheels_tar.as_deref(),
-                    )
-                    .await
-                    .map_err(SupervisorError::Runtime)?;
-                self.skill_inputs
-                    .cleanup_job(identity.job_key(), identity.request_digest());
-            } else {
-                self.runtime
-                    .prepare(&identity, manifest)
-                    .await
-                    .map_err(SupervisorError::Runtime)?;
-            }
+            self.provision_new_runtime(scope, &identity, manifest, request, delivery)
+                .await?;
         }
         let runtime_id = self
             .runtime

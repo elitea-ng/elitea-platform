@@ -617,7 +617,10 @@ func (p *Provisioner) dropTenantSchema(ctx context.Context, projectID objectids.
 		if err := deleteTenantLedger(ctx, pool, projectID); err != nil {
 			return err
 		}
-		if _, err := pool.Exec(ctx, statement); err != nil {
+		if err := retryDeadlock(ctx, func() error {
+			_, err := pool.Exec(ctx, statement)
+			return err
+		}); err != nil {
 			return fmt.Errorf("drop tenant schema: %w", err)
 		}
 		return nil

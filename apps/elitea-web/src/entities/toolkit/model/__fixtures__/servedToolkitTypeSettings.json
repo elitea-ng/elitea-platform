@@ -106,8 +106,15 @@
         "title": "Process Images"
       },
       "project": {
-        "title": "Project",
-        "type": "string"
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project"
       },
       "selected_tools": {
         "args_schemas": {
@@ -146,8 +153,7 @@
       }
     },
     "required": [
-      "ado_configuration",
-      "project"
+      "ado_configuration"
     ],
     "title": "ado_boards",
     "type": "object"
@@ -238,8 +244,15 @@
         "title": "Limit"
       },
       "project": {
-        "title": "Project",
-        "type": "string"
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project"
       },
       "selected_tools": {
         "args_schemas": {
@@ -278,8 +291,7 @@
       }
     },
     "required": [
-      "ado_configuration",
-      "project"
+      "ado_configuration"
     ],
     "title": "ado_plans",
     "type": "object"
@@ -380,12 +392,26 @@
         "title": "Embedding Model"
       },
       "project": {
-        "title": "Project",
-        "type": "string"
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project"
       },
       "repository_id": {
-        "title": "Repository Id",
-        "type": "string"
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Repository Id"
       },
       "selected_tools": {
         "args_schemas": {
@@ -423,10 +449,6 @@
         "type": "array"
       }
     },
-    "required": [
-      "project",
-      "repository_id"
-    ],
     "title": "ado_repos",
     "type": "object"
   },
@@ -537,8 +559,15 @@
         "title": "Process Images"
       },
       "project": {
-        "title": "Project",
-        "type": "string"
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project"
       },
       "selected_tools": {
         "args_schemas": {
@@ -577,8 +606,7 @@
       }
     },
     "required": [
-      "ado_configuration",
-      "project"
+      "ado_configuration"
     ],
     "title": "ado_wiki",
     "type": "object"
@@ -3123,8 +3151,15 @@
         ]
       },
       "qtest_project_id": {
-        "title": "Qtest Project Id",
-        "type": "integer"
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Qtest Project Id"
       },
       "selected_tools": {
         "args_schemas": {
@@ -3163,8 +3198,7 @@
       }
     },
     "required": [
-      "qtest_configuration",
-      "qtest_project_id"
+      "qtest_configuration"
     ],
     "title": "qtest",
     "type": "object"

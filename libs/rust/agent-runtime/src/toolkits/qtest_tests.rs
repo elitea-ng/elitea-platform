@@ -89,14 +89,20 @@ impl QtestTransport for FixtureTransport {
         request: Request,
         _effect: bool,
     ) -> Result<QtestHttpResponse, QtestClientError> {
-        let (project, target) = request
-            .url()
-            .as_str()
-            .strip_prefix(ROOT)
-            .and_then(|rest| rest.split_once('/'))
-            .expect("project-scoped qTest URL");
-        let project = project.parse::<u64>().expect("a numeric project");
-        let target = target.to_owned();
+        let url = request.url().as_str();
+        // The account's own reads (the list of projects) name no project.
+        let (project, target) = match url.strip_prefix(ROOT).and_then(|rest| rest.split_once('/')) {
+            Some((project, target)) => (
+                project.parse::<u64>().expect("a numeric project"),
+                target.to_owned(),
+            ),
+            None => (
+                0,
+                url.strip_prefix("https://qtest.example.test/api/v3/")
+                    .expect("an account-level qTest URL")
+                    .to_owned(),
+            ),
+        };
         let authorization = request.headers().get(AUTHORIZATION).expect("bearer");
         assert_eq!(
             authorization.to_str().expect("ASCII"),
@@ -296,7 +302,6 @@ fn configuration_reads_the_project_and_redacts_the_token() {
     QtestToolkitConfig::parse(&legacy).expect("legacy project_id is honoured");
     for invalid in [
         json!({}),
-        json!({"qtest_configuration":{"base_url":"https://q.test","qtest_api_token":"t"}}),
         json!({"qtest_configuration":{"base_url":"http://q.test","qtest_api_token":"t"},"qtest_project_id":7}),
         json!({"qtest_configuration":{"base_url":"https://q.test","qtest_api_token":"a b"},"qtest_project_id":7}),
         json!({"qtest_configuration":{"base_url":"https://q.test","qtest_api_token":"t"},"qtest_project_id":"x"}),
@@ -306,6 +311,17 @@ fn configuration_reads_the_project_and_redacts_the_token() {
         };
         assert_eq!(error.code(), QtestConfigErrorCode::InvalidConfiguration);
         assert!(!format!("{error:?}").contains("qtest-secret"));
+    }
+    // The project of the toolkit is optional: a call then names its own.
+    for open in [
+        json!({"qtest_configuration":{"base_url":"https://q.test","qtest_api_token":"t"}}),
+        json!({"qtest_configuration":{"base_url":"https://q.test","qtest_api_token":"t"},"qtest_project_id":null}),
+        json!({"qtest_configuration":{"base_url":"https://q.test","qtest_api_token":"t"},"qtest_project_id":" "}),
+    ] {
+        assert!(
+            QtestToolkitConfig::parse(open.as_object().expect("object")).is_ok(),
+            "a toolkit with no project: {open}"
+        );
     }
 }
 
@@ -617,7 +633,7 @@ async fn selection_skips_artifact_and_index_tools_and_the_contract_holds() {
 
     let platform = FakePlatform::new();
     let tools = tools_with_host(FixtureTransport::new(provider), Some(platform.host())).await;
-    assert_eq!(tools.len(), 19);
+    assert_eq!(tools.len(), 20);
     assert_eq!(
         tools
             .iter()
@@ -662,10 +678,10 @@ async fn text(tools: &[Arc<dyn Tool>], name: &str, arguments: Value) -> String {
 #[tokio::test]
 async fn the_uploads_are_served_only_with_a_host_and_are_effects() {
     let none = tools_with(FixtureTransport::new(provider)).await;
-    assert_eq!(none.len(), 17);
+    assert_eq!(none.len(), 18);
     let platform = FakePlatform::new();
     let (_, tools) = attach_tools(&platform).await;
-    assert_eq!(tools.len(), 19);
+    assert_eq!(tools.len(), 20);
     for name in ["add_file_to_test_case", "upload_attachment_to_test_run"] {
         let tool = find(&tools, name);
         assert!(!tool.is_read_only(), "{name}");
@@ -1016,6 +1032,11 @@ async fn project_id_is_served_on_every_tool_and_the_version_argument_is_text() {
     let tools = tools_with_host(FixtureTransport::new(provider), Some(platform.host())).await;
     for tool in &tools {
         let schema = tool.parameters_schema().expect("schema");
+        // The list of the account's projects names no project.
+        if tool.name() == "list_projects" {
+            assert!(schema["properties"].get("project_id").is_none());
+            continue;
+        }
         assert_eq!(
             schema["properties"]["project_id"]["type"],
             json!(["integer", "null"]),
@@ -1085,4 +1106,272 @@ async fn a_decimal_version_name_is_resolved_to_the_versions_id_before_the_status
         );
     }
     assert_eq!(transport.captured().len(), before);
+}
+
+/// A toolset of a toolkit that configures no project (and the settings it was
+/// built from, which the resolver reads).
+fn no_project_toolset(
+    transport: Arc<FixtureTransport>,
+    extra: &Value,
+) -> (Arc<dyn Toolset>, Map<String, Value>) {
+    let mut settings = settings(&[]);
+    settings.remove("qtest_project_id");
+    for (key, value) in extra.as_object().expect("settings") {
+        settings.insert(key.clone(), value.clone());
+    }
+    let config = QtestToolkitConfig::parse(&settings).expect("a toolkit with no project");
+    let client: Arc<dyn QtestApi> = Arc::new(QtestClient::with_transport(config, transport));
+    let toolset = test_build_with_api("qa", 0, &[], &policy(), client, None).expect("toolset");
+    (Arc::new(toolset), settings)
+}
+
+async fn tools_of(toolset: &Arc<dyn Toolset>) -> Vec<Arc<dyn Tool>> {
+    let readonly: Arc<dyn ReadonlyContext> = context();
+    toolset.tools(readonly).await.expect("qTest tools")
+}
+
+#[tokio::test]
+async fn a_toolkit_with_no_project_runs_a_call_that_names_one_and_refuses_one_that_does_not() {
+    use super::target_scope::TARGET_REQUIRED;
+
+    let transport = FixtureTransport::new(provider);
+    let (toolset, _) = no_project_toolset(Arc::clone(&transport), &json!({}));
+    let tools = tools_of(&toolset).await;
+    assert!(
+        tools[1]
+            .description()
+            .contains("No default project: pass project_id"),
+        "{}",
+        tools[1].description()
+    );
+    // Every tool asks for the project, before anything is sent.
+    for tool in &tools {
+        if tool.name() == "list_projects" {
+            continue;
+        }
+        for arguments in [
+            json!({}),
+            json!({"project_id": null}),
+            json!({"project_id": "none"}),
+        ] {
+            let error = tool
+                .execute(context(), arguments.clone())
+                .await
+                .expect_err("no project");
+            assert_eq!(error.code, TARGET_REQUIRED, "{} {arguments}", tool.name());
+            assert!(error.message.contains("project_id"), "{}", error.message);
+        }
+    }
+    assert!(transport.captured().is_empty());
+    // A call that names one runs in it.
+    call(&tools, "get_modules", json!({"project_id": 9})).await;
+    call(&tools, "get_modules", json!({"project_id": "'4'"})).await;
+    assert_eq!(
+        transport
+            .captured()
+            .iter()
+            .map(|request| request.project)
+            .collect::<Vec<_>>(),
+        [9, 4]
+    );
+}
+
+/// The argument, the default, none and a project outside the list, for every
+/// tool, behind the resolver as a run builds it.
+#[tokio::test]
+async fn every_qtest_tool_is_judged_by_the_resolver() {
+    use super::target_scope::{TARGET_NOT_ALLOWED, TARGET_REQUIRED, guard_toolset};
+
+    let platform = FakePlatform::new();
+    let build = |settings: &Value| {
+        let mut all = settings_with(settings);
+        all.insert("selected_tools".to_owned(), json!([]));
+        let config = QtestToolkitConfig::parse(&all).expect("config");
+        let client: Arc<dyn QtestApi> = Arc::new(QtestClient::with_transport(
+            config,
+            FixtureTransport::new(provider),
+        ));
+        let project = all
+            .get("qtest_project_id")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let toolset: Arc<dyn Toolset> = Arc::new(
+            test_build_with_api("qa", project, &[], &policy(), client, Some(platform.host()))
+                .expect("toolset"),
+        );
+        guard_toolset("qtest", &all, toolset).expect("a readable list")
+    };
+    let with_default = tools_of(&build(
+        &json!({"qtest_project_id": 7, "allowed_targets": [7, 8]}),
+    ))
+    .await;
+    let without_default = tools_of(&build(&json!({"allowed_targets": [7]}))).await;
+    assert_eq!(with_default.len(), 20);
+    for tool in &with_default {
+        if tool.name() == "list_projects" {
+            continue;
+        }
+        for arguments in [json!({"project_id": 9}), json!({"project_id": "9"})] {
+            let error = tool
+                .execute(context(), arguments.clone())
+                .await
+                .expect_err("outside the list");
+            assert_eq!(
+                error.code,
+                TARGET_NOT_ALLOWED,
+                "{} {arguments}",
+                tool.name()
+            );
+        }
+        for arguments in [
+            json!({}),
+            json!({"project_id": 8}),
+            json!({"project_id": null}),
+        ] {
+            if let Err(error) = tool.execute(context(), arguments.clone()).await {
+                assert_ne!(
+                    error.code,
+                    TARGET_NOT_ALLOWED,
+                    "{} {arguments}",
+                    tool.name()
+                );
+                assert_ne!(error.code, TARGET_REQUIRED, "{} {arguments}", tool.name());
+            }
+        }
+    }
+    for tool in &without_default {
+        if tool.name() == "list_projects" {
+            continue;
+        }
+        let error = tool
+            .execute(context(), json!({}))
+            .await
+            .expect_err("no project");
+        assert_eq!(error.code, TARGET_REQUIRED, "{}", tool.name());
+    }
+}
+
+fn settings_with(extra: &Value) -> Map<String, Value> {
+    let mut all = settings(&[]);
+    all.remove("qtest_project_id");
+    for (key, value) in extra.as_object().expect("settings") {
+        all.insert(key.clone(), value.clone());
+    }
+    all
+}
+
+fn projects(from: u64, count: u64) -> Value {
+    Value::Array(
+        (from..from + count)
+            .map(|id| json!({"id": id, "name": format!("Project {id}"), "description": "d"}))
+            .collect(),
+    )
+}
+
+#[tokio::test]
+async fn list_projects_answers_each_project_with_its_target_and_pages() {
+    let transport = FixtureTransport::new(|method, target, _| {
+        assert_eq!(*method, Method::GET);
+        match target {
+            "projects?pageSize=100&page=1" => ok(projects(1, 100)),
+            "projects?pageSize=100&page=2" => ok(projects(101, 2)),
+            other => panic!("unexpected {other}"),
+        }
+    });
+    let (toolset, _) = no_project_toolset(Arc::clone(&transport), &json!({}));
+    let tools = tools_of(&toolset).await;
+    let listed = call(&tools, "list_projects", json!({})).await;
+    let listed = listed.as_array().expect("an array");
+    assert_eq!(listed.len(), 102);
+    assert_eq!(
+        listed[0],
+        json!({"target": "1", "id": 1, "name": "Project 1", "description": "d"})
+    );
+    assert_eq!(listed[101]["target"], "102");
+    // The account is read, not a project.
+    assert!(
+        transport
+            .captured()
+            .iter()
+            .all(|request| request.project == 0)
+    );
+    // The list takes no argument, project_id included.
+    for arguments in [json!({"project_id": 7}), json!({"x": 1})] {
+        let refused = find(&tools, "list_projects")
+            .execute(context(), arguments)
+            .await;
+        assert!(refused.is_err());
+    }
+}
+
+#[tokio::test]
+async fn list_projects_stops_when_a_page_brings_nothing_new_and_on_an_empty_account() {
+    // A server that ignores the page number answers the same full page.
+    let transport = FixtureTransport::new(|_, _, _| ok(projects(1, 100)));
+    let (toolset, _) = no_project_toolset(Arc::clone(&transport), &json!({}));
+    let tools = tools_of(&toolset).await;
+    assert_eq!(
+        call(&tools, "list_projects", json!({}))
+            .await
+            .as_array()
+            .expect("an array")
+            .len(),
+        100
+    );
+    assert_eq!(transport.captured().len(), 2);
+    let transport = FixtureTransport::new(|_, _, _| ok(json!([])));
+    let (toolset, _) = no_project_toolset(transport, &json!({}));
+    let tools = tools_of(&toolset).await;
+    assert_eq!(call(&tools, "list_projects", json!({})).await, json!([]));
+}
+
+#[tokio::test]
+async fn a_failed_list_of_projects_is_the_providers_failure() {
+    for code in [
+        StatusCode::UNAUTHORIZED,
+        StatusCode::FORBIDDEN,
+        StatusCode::NOT_FOUND,
+        StatusCode::TOO_MANY_REQUESTS,
+    ] {
+        let transport =
+            FixtureTransport::new(move |_, _, _| QtestHttpResponse::fixture(code, None));
+        let (toolset, _) = no_project_toolset(transport, &json!({}));
+        let tools = tools_of(&toolset).await;
+        assert!(
+            find(&tools, "list_projects")
+                .execute(context(), json!({}))
+                .await
+                .is_err(),
+            "{code}"
+        );
+    }
+    // An answer that is not a list is not an empty list.
+    let transport = FixtureTransport::new(|_, _, _| ok(json!({"projects": []})));
+    let (toolset, _) = no_project_toolset(transport, &json!({}));
+    let tools = tools_of(&toolset).await;
+    assert!(
+        find(&tools, "list_projects")
+            .execute(context(), json!({}))
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn the_list_of_projects_is_cut_to_the_allowed_list() {
+    use super::target_scope::guard_toolset;
+
+    let transport = FixtureTransport::new(|_, _, _| ok(projects(5, 4)));
+    let (toolset, mut settings) = no_project_toolset(transport, &json!({}));
+    settings.insert("allowed_targets".to_owned(), json!([6, 8]));
+    let guarded = guard_toolset("qtest", &settings, toolset).expect("a readable list");
+    let tools = tools_of(&guarded).await;
+    let listed = call(&tools, "list_projects", json!({})).await;
+    let targets: Vec<&str> = listed
+        .as_array()
+        .expect("an array")
+        .iter()
+        .filter_map(|entry| entry["target"].as_str())
+        .collect();
+    assert_eq!(targets, ["6", "8"]);
 }

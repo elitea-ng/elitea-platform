@@ -95,6 +95,19 @@ export function stringToColor(str: string): string {
   return color;
 }
 
+/**
+ * Whether black or white text reads better (4.5:1 or more) on the `#rrggbb` colour that `stringToColor` returns.
+ * The two have the same contrast on a colour of relative luminance 0.179.
+ */
+export function readableTextOn(background: string): 'dark' | 'light' {
+  const channel = (offset: number): number => {
+    const value = Number.parseInt(background.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+  return luminance > 0.179 ? 'dark' : 'light';
+}
+
 const PLACEHOLDER_RE = /{{\s*[a-zA-Z_][a-zA-Z0-9_]*\s*}}/g;
 const PLACEHOLDER_CAPTURE_RE = /{{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*}}/;
 

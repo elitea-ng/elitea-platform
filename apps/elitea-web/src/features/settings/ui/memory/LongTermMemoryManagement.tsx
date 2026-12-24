@@ -28,15 +28,14 @@
 import { memo } from 'react';
 
 import AddIcon from '@mui/icons-material/Add';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import Snackbar from '@mui/material/Snackbar';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 import { AccordionConstants } from '@/shared/lib/constants';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
@@ -172,18 +171,7 @@ export const LongTermMemoryManagement = memo(function LongTermMemoryManagement({
         content={{ inline: t('settings.longTermMemory.dialog.deleteInline', '? This action cannot be undone.') }}
         data-testid="long-term-memory-clear-all-confirm-dialog"
       />
-      <Snackbar
-        open={memoryState.toast !== null}
-        autoHideDuration={4000}
-        onClose={memoryState.closeToast}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        {memoryState.toast ? (
-          <Alert onClose={memoryState.closeToast} severity={memoryState.toast.severity} variant="filled">
-            {memoryState.toast.message}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
+      <ResultToast toast={memoryState.toast ?? undefined} autoHideDuration={4000} onClose={memoryState.closeToast} />
     </>
   );
 });

@@ -195,7 +195,7 @@ pub(in crate::toolkits) fn test_build_with_api(
     build_with_api(toolkit_name, &selected, policy, client)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 enum BitbucketToolKind {
     CreateBranch,
     DeleteBranch,
@@ -214,12 +214,13 @@ enum BitbucketToolKind {
     ClosePullRequest,
     ReadMultipleFiles,
     GrepFile,
+    ListRepositories,
 }
 
 impl BitbucketToolKind {
     /// The SDK's `get_available_tools` order, then the file-operation tools
     /// its decorator appends.
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 18] = [
         Self::CreateBranch,
         Self::DeleteBranch,
         Self::ListBranches,
@@ -237,6 +238,7 @@ impl BitbucketToolKind {
         Self::ClosePullRequest,
         Self::ReadMultipleFiles,
         Self::GrepFile,
+        Self::ListRepositories,
     ];
 
     const fn name(self) -> &'static str {
@@ -258,6 +260,7 @@ impl BitbucketToolKind {
             Self::ClosePullRequest => "close_pull_request",
             Self::ReadMultipleFiles => "read_multiple_files",
             Self::GrepFile => "grep_file",
+            Self::ListRepositories => "list_repositories",
         }
     }
 
@@ -270,7 +273,8 @@ impl BitbucketToolKind {
             | Self::GetPullRequest
             | Self::GetPullRequestChanges
             | Self::ReadMultipleFiles
-            | Self::GrepFile => "read",
+            | Self::GrepFile
+            | Self::ListRepositories => "read",
             Self::DeleteBranch | Self::DeleteFile => "delete",
             _ => "write",
         }
@@ -323,6 +327,9 @@ impl BitbucketToolKind {
             }
             Self::ReadMultipleFiles => {
                 "Read several files from branch (default the active branch), each optionally limited to limit lines from offset. Returns a map of path to content; reading stops at a cumulative 200000 characters and later files are reported as skipped."
+            }
+            Self::ListRepositories => {
+                "List the repositories of a project (Bitbucket Server) or workspace (Cloud): project/slug (the `target` to pass as project and repository), name and default branch. The toolkit's own project when project is empty. At most 1000 are read; a toolkit with an allowed list shows only the repositories on it. Read-only."
             }
             Self::GrepFile => {
                 "Search for text or a regular expression INSIDE one file's content (like grep), case-insensitively, with context_lines of context. Not for finding files by name; use list_files for that."
@@ -390,6 +397,14 @@ impl Tool for BitbucketTool {
         }
         let (target, arguments) =
             split_target(arguments.as_object().ok_or_else(invalid_arguments)?)?;
+        if self.kind == BitbucketToolKind::ListRepositories {
+            allow(&arguments, &[])?;
+            return self
+                .client
+                .list_repositories(target.project.as_deref())
+                .await
+                .map_err(BitbucketClientError::into_adk);
+        }
         let arguments = &arguments;
         let operation = match self.kind {
             BitbucketToolKind::CreateBranch => {
@@ -518,6 +533,8 @@ impl Tool for BitbucketTool {
                     limit: optional_positive_usize(arguments, "limit")?,
                 }
             }
+            // Answered above: it has no repository operation.
+            BitbucketToolKind::ListRepositories => return Err(invalid_arguments()),
             BitbucketToolKind::GrepFile => {
                 allow(
                     arguments,
@@ -567,10 +584,13 @@ fn schema_for(kind: BitbucketToolKind) -> Value {
             "project".to_owned(),
             nullable_text("Project", PROJECT_DESCRIPTION),
         );
-        properties.insert(
-            "repository".to_owned(),
-            nullable_text("Repository", REPOSITORY_DESCRIPTION),
-        );
+        // The list of repositories names no repository.
+        if kind != BitbucketToolKind::ListRepositories {
+            properties.insert(
+                "repository".to_owned(),
+                nullable_text("Repository", REPOSITORY_DESCRIPTION),
+            );
+        }
     }
     schema
 }
@@ -802,6 +822,7 @@ fn base_schema_for(kind: BitbucketToolKind) -> Value {
             ],
             &["file_paths"],
         ),
+        BitbucketToolKind::ListRepositories => object("ListRepositoriesInput", &[], &[]),
         BitbucketToolKind::GrepFile => object(
             "GrepFileInput",
             &[
@@ -1004,4 +1025,11 @@ pub(crate) fn tool_catalog() -> Vec<(&'static str, bool)> {
         .iter()
         .map(|kind| (kind.name(), false))
         .collect()
+}
+
+/// The argument schema of `list_repositories` (#4594), this family's own
+/// tool: what the model is given, and what the toolkit editor lists.
+#[cfg(all(test, feature = "toolkit-office"))]
+pub(in crate::toolkits) fn list_repositories_schema() -> Value {
+    schema_for(BitbucketToolKind::ListRepositories)
 }

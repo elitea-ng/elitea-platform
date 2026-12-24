@@ -13,6 +13,7 @@ use elitea_vector::auth::{
     Authenticator, CachePolicy, CachingIntrospector, GrpcIntrospector, unix_now,
 };
 use elitea_vector::config::Config;
+use elitea_vector::guid_keys::{CachingGuids, GuidResolver};
 use elitea_vector::health::ServiceReadiness;
 use elitea_vector::pb::vector_service_server::VectorServiceServer;
 use elitea_vector::service::SpaceLimits;
@@ -122,6 +123,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         built_from,
         tls::RELOAD_INTERVAL,
     );
+    // The same connection answers the GUIDs of new points (ADR-0068).
+    let guid_resolver = Arc::new(CachingGuids::new(
+        Arc::clone(&grpc_introspector) as Arc<dyn GuidResolver>
+    ));
     let introspector = CachingIntrospector::new(
         grpc_introspector,
         CachePolicy {
@@ -131,10 +136,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Arc::new(unix_now),
     );
     let auth = Authenticator::new(Arc::new(introspector), config.admin_identities.clone());
-    let service = VectorService::new(auth, Arc::clone(&store)).with_limits(SpaceLimits {
-        max_dimension: config.max_dimension,
-        allowed: config.allowed_spaces.clone(),
-    });
+    let service = VectorService::new(auth, Arc::clone(&store))
+        .with_limits(SpaceLimits {
+            max_dimension: config.max_dimension,
+            allowed: config.allowed_spaces.clone(),
+        })
+        .with_guid_resolver(guid_resolver);
 
     let certificate = ReloadingCertificate::load(&config.tls_cert_file, &config.tls_key_file)?;
     let _certificate_reloader = certificate.spawn_reloader(tls::RELOAD_INTERVAL);

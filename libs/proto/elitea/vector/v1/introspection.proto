@@ -17,6 +17,10 @@ service TokenIntrospectionService {
   // false), not an error. An error means elitea-main could not decide; the
   // caller must refuse the request it is serving.
   rpc IntrospectToken(IntrospectTokenRequest) returns (IntrospectTokenResponse);
+  // ResolveObjectGuids answers the GUIDs that elitea-vector writes onto the
+  // points of one namespace (ADR-0068, story 12), from elitea-main's database.
+  // An object that does not exist is a normal answer: its GUID is empty.
+  rpc ResolveObjectGuids(ResolveObjectGuidsRequest) returns (ResolveObjectGuidsResponse);
 }
 
 // TokenKind names what minted a token.
@@ -112,4 +116,22 @@ message IntrospectTokenResponse {
   bool conversation_unbound = 11;
   reserved 10;
   reserved "conversation_bound";
+}
+
+message ResolveObjectGuidsRequest {
+  int64 project_id = 1;
+  Source source = 2;
+  // namespace_id is the namespace of the points, for every source but memory.
+  string namespace_id = 3;
+  // toolkit_id is the memory toolkit's number, for memory only.
+  int64 toolkit_id = 4;
+}
+
+message ResolveObjectGuidsResponse {
+  // project_guid is empty when the project does not exist.
+  string project_guid = 1;
+  // owner_guid is the GUID of the toolkit (toolkit_index, inventory, memory) or
+  // of the agent (agent_memory) that owns the namespace. Empty when there is
+  // none: deepwiki, or an owner that no longer exists.
+  string owner_guid = 2;
 }
