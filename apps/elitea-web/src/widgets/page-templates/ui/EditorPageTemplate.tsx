@@ -20,7 +20,7 @@ export interface EditorPageTemplateProps {
   /**
    * Where the person tries what they edit: a test chat, a tool run. The page passes nothing (`canRun && …`) when there
    * is nothing to run or no right to run it: the width of the form depends on it, so a component that draws nothing
-   * leaves an empty column.
+   * leaves an empty column. The template gives the pane no name: the page passes a `section` with an `aria-label`.
    */
   readonly testPane?: ReactNode;
   /** `half`: as wide as the form, as the agent's chat. `wide`: twice the form, as a toolkit's tool run. One value for a page, also while it has no pane. */
