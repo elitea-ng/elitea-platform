@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
@@ -70,7 +70,7 @@ func agentMemoryStartService(t *testing.T, versionDetails string, memory AgentMe
 	return service.WithAgentMemory(memory), admissions
 }
 
-const memoryAgentVersion = `{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{"memory":{"enabled":true}},"tools":[]}`
+const memoryAgentVersion = `{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{"memory":{"enabled":true}},"tools":[]}`
 
 // #1826: the entries auto-recall shows in the instructions travel in the run
 // input by id with their stored content, so a spawn_agent brief can name one.
@@ -160,7 +160,7 @@ func TestAgentMemoryRecallCarriesNoEntriesWithoutRecall(t *testing.T) {
 		memory  *agentMemoryRecallStub
 	}{
 		"recall failed": {memoryAgentVersion, &agentMemoryRecallStub{recall: AgentMemoryRecall{Text: "t", Entries: entries}, err: errors.New("down")}},
-		"memory off":    {`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`, &agentMemoryRecallStub{recall: AgentMemoryRecall{Text: "t", Entries: entries}}},
+		"memory off":    {`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`, &agentMemoryRecallStub{recall: AgentMemoryRecall{Text: "t", Entries: entries}}},
 		"no text":       {memoryAgentVersion, &agentMemoryRecallStub{recall: AgentMemoryRecall{Entries: entries}}},
 	} {
 		t.Run(name, func(t *testing.T) {

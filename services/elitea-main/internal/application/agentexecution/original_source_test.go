@@ -78,7 +78,7 @@ func (freezer *sourceRecordingFreezer) FreezeCurrentApplicationVersion(_ context
 	return json.Marshal(fields)
 }
 func rootSourceTarget() CurrentApplicationTarget {
-	raw := json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"Original declaration","llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},"meta":{},"tools":[],"skills":[]}`)
+	raw := json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Original declaration","llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},"meta":{},"tools":[],"skills":[]}`)
 	runtime := bytes.Replace(raw, []byte("Original declaration"), []byte("Original declaration with nested runtime skills"), 1)
 	return CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), VersionDetails: runtime, SourceVersionDetails: raw, ChatHistory: json.RawMessage(`[]`)}
 }
@@ -170,7 +170,7 @@ func TestOriginalSourceEnabledProducerRefusesMissingRawBeforeCredentials(t *test
 	}
 }
 func TestOriginalSourceEphemeralAdhocStartCapturesMainResolvedDeclaration(t *testing.T) {
-	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"test","model_project_id":7,"openai_compatible":false}`), Instructions: "Unsaved ephemeral declaration", Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)}}
+	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false}`), Instructions: "Unsaved ephemeral declaration", Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)}}
 	owner := &originalSourceOwnerFixture{}
 	service, admissions := sourceService(t, resolver, owner, &sourceRecordingFreezer{})
 	if _, err := service.StartCurrentAdhoc(t.Context(), validCurrentAdhocStartRequest()); err != nil {

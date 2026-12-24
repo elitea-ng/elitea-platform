@@ -93,11 +93,11 @@ func TestCurrentApplicationToolSnapshotFreezesGenericToolkitReferences(t *testin
 		CurrentApplicationVersionFreezeRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
-  "id":41,
+  "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
   "llm_settings":{"model_name":"model"},
   "tools":[{
-    "id":19,
+    "id":"00000000-0000-0000-0000-000000000019",
     "type":"sharepoint",
     "name":"Team Docs",
     "description":"Current toolkit",
@@ -163,7 +163,7 @@ func TestCurrentApplicationToolSnapshotFreezesSavedMCPReferenceWithoutSpecialCas
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
-    "id":52,
+    "id":"00000000-0000-0000-0000-000000000052",
     "type":"mcp",
     "name":"documentation-mcp",
     "description":"Saved external MCP server",
@@ -214,7 +214,7 @@ func TestCurrentApplicationToolSnapshotOmitsOnlySchemaUnavailableToolkit(t *test
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
-    "id":11,
+    "id":"00000000-0000-0000-0000-000000000011",
     "type":"wikis_Wikis",
     "name":"configurations",
     "settings":{"selected_tools":[]}
@@ -254,7 +254,7 @@ func TestCurrentApplicationToolSnapshotDoesNotHideToolkitDependencyFailure(t *te
 			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
-  "tools":[{"id":19,"type":"github","settings":{}}]
+  "tools":[{"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{}}]
 }`),
 		},
 	)
@@ -288,12 +288,12 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectLeafApplicationRefere
     "description":"Read-only child agent",
     "author_id":11,
     "participant_id":29,
-    "project_id":7,
+    "project_id":"00000000-0000-0000-0000-000000000007",
     "settings":{
       "variables":[],
-      "application_id":3,
+      "application_id":"00000000-0000-0000-0000-000000000003",
       "selected_tools":[],
-      "application_version_id":4
+      "application_version_id":"00000000-0000-0000-0000-000000000004"
     },
     "id":null,
     "toolkit_name":"release-notes",
@@ -353,12 +353,12 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectPipelineReference(t *
     "description":"Current pipeline nesting primitive",
     "author_id":11,
     "participant_id":29,
-    "project_id":7,
+    "project_id":"00000000-0000-0000-0000-000000000007",
     "settings":{
       "variables":[],
-      "application_id":3,
+      "application_id":"00000000-0000-0000-0000-000000000003",
       "selected_tools":[],
-      "application_version_id":4
+      "application_version_id":"00000000-0000-0000-0000-000000000004"
     },
     "id":null,
     "toolkit_name":"release-pipeline",
@@ -402,12 +402,12 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
-    "id":44,
+    "id":"00000000-0000-0000-0000-000000000044",
     "type":"application",
     "name":"nested-agent",
     "description":null,
     "author_id":11,
-    "settings":{"application_id":3,"application_version_id":4},
+    "settings":{"application_id":"00000000-0000-0000-0000-000000000003","application_version_id":"00000000-0000-0000-0000-000000000004"},
     "meta":{},
     "created_at":"2026-08-07T10:00:00Z",
     "toolkit_name":"nested-agent",
@@ -485,7 +485,7 @@ func TestFreezeCurrentStoredApplicationReferencePreservesCompactNestedSkillRegis
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(encoded) != `[{"application_id":3,"application_name":"nested-agent","application_version_id":4,"skills":[{"icon_meta":{"icon":"deploy"},"name":"Deploy","skill_id":7}]}]` ||
+	if string(encoded) != `[{"application_id":"00000000-0000-0000-0000-000000000003","application_name":"nested-agent","application_version_id":"00000000-0000-0000-0000-000000000004","skills":[{"icon_meta":{"icon":"deploy"},"name":"Deploy","skill_id":"00000000-0000-0000-0000-000000000007"}]}]` ||
 		strings.Contains(string(encoded), "instructions") {
 		t.Fatalf("nested skill registry=%s", encoded)
 	}
@@ -905,8 +905,8 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 		// Direct cross-tenant selection and unshared public model must both be rejected by selectCurrentAgentModel
 		// and fallbackTaskCatalogModel must skip foreign/unshared defaults and land on live-authorized.
 		for _, versionJSON := range []string{
-			`{"llm_settings":{"model_name":"foreign-secret","model_project_id":99,"max_tokens":16384},"model_fallback":true,"tools":[]}`,
-			`{"llm_settings":{"model_name":"unshared-public","model_project_id":1,"max_tokens":16384},"tools":[]}`,
+			`{"llm_settings":{"model_name":"foreign-secret","model_project_id":"00000000-0000-0000-0000-000000000099","max_tokens":16384},"model_fallback":true,"tools":[]}`,
+			`{"llm_settings":{"model_name":"unshared-public","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":16384},"tools":[]}`,
 			`{"llm_settings":{"model_name":"unshared-public","max_tokens":16384},"tools":[]}`,
 		} {
 			frozen, fellBack, freezeErr := service.FreezeCurrentApplicationVersionWithFallback(
@@ -941,7 +941,7 @@ func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) 
 		directFrozen, directFellBack, err := service.FreezeCurrentApplicationVersionWithFallback(
 			context.Background(), CurrentApplicationVersionFreezeRequest{
 				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
-				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"live-authorized","model_project_id":7,"max_tokens":32768},"model_fallback":true,"tools":[]}`),
+				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"live-authorized","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":32768},"model_fallback":true,"tools":[]}`),
 			},
 		)
 		if err != nil || directFellBack {

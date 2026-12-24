@@ -3,10 +3,10 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
@@ -24,7 +24,7 @@ func TestCurrentApplicationRegenerationReusesResponseWithFreshGeneration(t *test
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
@@ -132,7 +132,7 @@ func TestCurrentApplicationRegenerationRunsFromTheEditedQuestion(t *testing.T) {
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
@@ -187,7 +187,7 @@ func TestCurrentApplicationRegenerationWithoutAnEditRunsFromTheStoredQuestion(t 
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),

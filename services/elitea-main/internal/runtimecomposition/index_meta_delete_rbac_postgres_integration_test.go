@@ -89,7 +89,7 @@ func TestCurrentIndexMetaDeleteRoutePostgresPermissionMatrix(t *testing.T) {
 				response,
 				newIndexRBACRequest(
 					http.MethodDelete,
-					"/api/v2/elitea_core/index_meta/prompt_lib/1/9/meta-1",
+					"/api/v2/elitea_core/index_meta/prompt_lib/"+indexRBACProject("1")+"/"+indexRBACToolkit+"/meta-1",
 					test.userID,
 					nil,
 				),

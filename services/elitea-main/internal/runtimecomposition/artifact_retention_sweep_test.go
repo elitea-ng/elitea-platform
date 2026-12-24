@@ -103,9 +103,9 @@ func TestArtifactRetentionSweepDeletesExpiredObjectsAcrossBucketsAndLeavesUnexpi
 	objects.seed(repos.ObjectRow{ID: 10, BucketID: 1, Key: "old.png", ExpiresAt: &past})
 	objects.seed(repos.ObjectRow{ID: 11, BucketID: 1, Key: "fresh.png", ExpiresAt: &future})
 	objects.seed(repos.ObjectRow{ID: 12, BucketID: 2, Key: "old.bin", ExpiresAt: &past})
-	store.existing["p/100/b/reports/o/old.png"] = true
-	store.existing["p/100/b/reports/o/fresh.png"] = true
-	store.existing["p/200/b/tasks/o/old.bin"] = true
+	store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/old.png"] = true
+	store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/fresh.png"] = true
+	store.existing["p/"+objectids.ProjectIDFromTestNumber(200).String()+"/b/tasks/o/old.bin"] = true
 
 	outcome, err := sweep.Execute(context.Background(), artifactRetentionOccurrence(time.Now()))
 	if err != nil || outcome != schedulingapp.OutcomeLocalCompleted {
@@ -116,10 +116,10 @@ func TestArtifactRetentionSweepDeletesExpiredObjectsAcrossBucketsAndLeavesUnexpi
 	if len(remaining) != 1 || remaining[0].ID != 11 {
 		t.Fatalf("expected only the unexpired fresh.png to remain, got %+v", remaining)
 	}
-	if store.existing["p/100/b/reports/o/old.png"] || store.existing["p/200/b/tasks/o/old.bin"] {
+	if store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/old.png"] || store.existing["p/"+objectids.ProjectIDFromTestNumber(200).String()+"/b/tasks/o/old.bin"] {
 		t.Fatal("expected both expired objects' physical bytes to be deleted")
 	}
-	if !store.existing["p/100/b/reports/o/fresh.png"] {
+	if !store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/fresh.png"] {
 		t.Fatal("expected the unexpired object's physical bytes to survive")
 	}
 }
@@ -133,7 +133,7 @@ func TestArtifactRetentionSweepPaginatesAcrossMultipleBatches(t *testing.T) {
 	for i := 0; i < n; i++ {
 		key := "bulk-" + string(rune('a'+i%26)) + "-" + itoa(i) + ".bin"
 		objects.seed(repos.ObjectRow{ID: int64(i + 1), BucketID: 1, Key: key, ExpiresAt: &past})
-		store.existing["p/100/b/reports/o/"+key] = true
+		store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/"+key] = true
 	}
 
 	outcome, err := sweep.Execute(context.Background(), artifactRetentionOccurrence(time.Now()))
@@ -158,8 +158,8 @@ func TestArtifactRetentionSweepPreservesMetadataConsistencyOnPartialDeleteFailur
 	buckets.seed(repos.BucketRow{ID: 1, ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports"})
 	objects.seed(repos.ObjectRow{ID: 10, BucketID: 1, Key: "ok.png", ExpiresAt: &past})
 	objects.seed(repos.ObjectRow{ID: 11, BucketID: 1, Key: "stuck.png", ExpiresAt: &past})
-	store.existing["p/100/b/reports/o/ok.png"] = true
-	store.existing["p/100/b/reports/o/stuck.png"] = true
+	store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/ok.png"] = true
+	store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/stuck.png"] = true
 	store.failKeys["stuck.png"] = true
 
 	_, err := sweep.Execute(context.Background(), artifactRetentionOccurrence(time.Now()))
@@ -171,10 +171,10 @@ func TestArtifactRetentionSweepPreservesMetadataConsistencyOnPartialDeleteFailur
 	if len(remaining) != 1 || remaining[0].Key != "stuck.png" {
 		t.Fatalf("expected only the still-undeleted stuck.png metadata row to remain (ok.png's row must be cleaned up), got %+v", remaining)
 	}
-	if store.existing["p/100/b/reports/o/ok.png"] {
+	if store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/ok.png"] {
 		t.Fatal("expected ok.png's physical bytes to be deleted")
 	}
-	if !store.existing["p/100/b/reports/o/stuck.png"] {
+	if !store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/stuck.png"] {
 		t.Fatal("expected stuck.png's physical bytes to survive the simulated failure")
 	}
 }

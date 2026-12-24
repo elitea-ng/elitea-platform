@@ -134,7 +134,7 @@ type fakeAdmissionReplays struct {
 
 func (f *fakeAdmissionReplays) AgentAdmissionReplay(_ context.Context, scope, key string) (executionapp.AdmissionOutcome, runtimedomain.Digest, bool, error) {
 	f.calls++
-	if scope != "tenant/7/19" || key != "message-1" {
+	if scope != "tenant/"+objectids.ProjectIDFromTestNumber(7).String()+"/19" || key != "message-1" {
 		return executionapp.AdmissionOutcome{}, runtimedomain.Digest{}, false, errors.New("unexpected replay lookup")
 	}
 	return f.outcome, f.digest, f.found, nil

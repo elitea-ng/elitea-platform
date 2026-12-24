@@ -4,10 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"google.golang.org/protobuf/proto"
@@ -22,7 +22,7 @@ func staticInputFixture(t *testing.T) (*CurrentPipelineStaticPause, *runtimev1.A
 	generation := "9fba0a08-5049-42bb-9019-c2f3df686010"
 	thread := "thread-current-1"
 	input := &runtimev1.AgentExecutionInputV1{SchemaRevision: "elitea.runtime.agent-execution-input.v1", ConversationId: &conversation, ExecutionGeneration: &generation, ThreadId: &thread,
-		Application: []byte(`{"id":31,"version_id":"00000000-0000-0000-0000-000000000041","variables":[],"version_details":{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"pipeline","instructions":"interrupt_before: [tick]\nstate:\n  count: {type: int, value: 0}\nentry_point: tick\nnodes:\n  - id: tick\n    type: state_modifier\n    template: '{{ count + 1 }}'\n    input: [count]\n    output: [count]\n    transition: END","llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},"meta":{},"tools":[]}}`),
+		Application: []byte(`{"id":"00000000-0000-0000-0000-000000000031","version_id":"00000000-0000-0000-0000-000000000041","variables":[],"version_details":{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"pipeline","instructions":"interrupt_before: [tick]\nstate:\n  count: {type: int, value: 0}\nentry_point: tick\nnodes:\n  - id: tick\n    type: state_modifier\n    template: '{{ count + 1 }}'\n    input: [count]\n    output: [count]\n    transition: END","llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},"meta":{},"tools":[]}}`),
 		UserInput:   []byte(`"original task"`), InternalTools: []byte(`[]`), Meta: []byte(`{}`), ChatHistory: []byte(`[]`), HitlDecisions: []byte(`[]`)}
 	encoded, err := proto.Marshal(input)
 	if err != nil {
@@ -79,7 +79,7 @@ func TestStaticInputRequiresTheOriginalDigestVersionAndExecution(t *testing.T) {
 	if _, err := DecodeCurrentStaticInput(encoded, digest[:], staticProofFixture(), input.GetConversationId(), "different-generation", input.GetThreadId()); err == nil {
 		t.Fatal("different generation accepted")
 	}
-	input.Application = []byte(`{"id":31,"version_id":"00000000-0000-0000-0000-000000000042","version_details":{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"pipeline"}}`)
+	input.Application = []byte(`{"id":"00000000-0000-0000-0000-000000000031","version_id":"00000000-0000-0000-0000-000000000042","version_details":{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"pipeline"}}`)
 	encoded, _ = proto.Marshal(input)
 	digest = sha256.Sum256(encoded)
 	if _, err := DecodeCurrentStaticInput(encoded, digest[:], staticProofFixture(), input.GetConversationId(), input.GetExecutionGeneration(), input.GetThreadId()); err == nil {

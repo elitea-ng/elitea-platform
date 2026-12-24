@@ -184,7 +184,7 @@ func TestImportedAgentContextWindowFollowsThePinnedModel(t *testing.T) {
 		window uint32
 	}{
 		{"a blueprint's settings, stored as the file had them", `{"reasoning_effort":"high"}`, 262_144},
-		{"the settings the import pins", `{"reasoning_effort":"high","model_name":"frontier-1m","model_project_id":1}`, 1_000_000},
+		{"the settings the import pins", `{"reasoning_effort":"high","model_name":"frontier-1m","model_project_id":"00000000-0000-0000-0000-000000000001"}`, 1_000_000},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			raw, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{

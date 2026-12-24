@@ -5,18 +5,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
 
 func TestCurrentAdhocStartBuildsCurrentMainChatInputAndTurn(t *testing.T) {
 	toolJSON := json.RawMessage(`[{
-  "id":51,"type":"aha","name":"product","description":"Aha",
+  "id":"00000000-0000-0000-0000-000000000051","type":"aha","name":"product","description":"Aha",
   "author_id":11,"settings":{"selected_tools":["list_products"]},
   "meta":{},"toolkit_name":"product"
 }]`)
@@ -79,7 +79,7 @@ func TestCurrentAdhocStartBuildsCurrentMainChatInputAndTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	kwargs, _ := llm["kwargs"].(map[string]any)
-	if kwargs["model"] != "requested" || kwargs["model_project_id"] != float64(9) ||
+	if kwargs["model"] != "requested" || kwargs["model_project_id"] != objectids.ProjectIDFromTestNumber(9).String() ||
 		kwargs["temperature"] != float64(0.2) || kwargs["openai_compatible"] != false ||
 		kwargs["stream"] != true {
 		t.Fatalf("runtime model=%+v", kwargs)
@@ -234,7 +234,7 @@ func TestCurrentAdhocStartRequestRequiresCanonicalLowercaseUUIDs(t *testing.T) {
 func TestCurrentAdhocSnapshotMergeAndValidationResilience(t *testing.T) {
 	t.Run("explicit nil clears conflicting dummy key and tolerates stale dummy fields when override sets model", func(t *testing.T) {
 		target := CurrentAdhocTarget{
-			LLMSettings:      json.RawMessage(`{"model_name":"retired","model_project_id":0,"temperature":0.6,"reasoning_effort":"bogus","max_tokens":0}`),
+			LLMSettings:      json.RawMessage(`{"model_name":"retired","model_project_id":"00000000-0000-0000-0000-000000000000","temperature":0.6,"reasoning_effort":"bogus","max_tokens":0}`),
 			Tools:            json.RawMessage(`[]`),
 			ConversationMeta: json.RawMessage(`{}`),
 		}
@@ -248,7 +248,7 @@ func TestCurrentAdhocSnapshotMergeAndValidationResilience(t *testing.T) {
 			t.Fatal(err)
 		}
 		settings := snapshot["llm_settings"].(map[string]any)
-		if settings["model_name"] != "gpt-6-luna" || settings["model_project_id"] != float64(1) || settings["reasoning_effort"] != "medium" {
+		if settings["model_name"] != "gpt-6-luna" || settings["model_project_id"] != objectids.ProjectIDFromTestNumber(1).String() || settings["reasoning_effort"] != "medium" {
 			t.Fatalf("unexpected merged settings: %v", settings)
 		}
 		if _, present := settings["temperature"]; present {

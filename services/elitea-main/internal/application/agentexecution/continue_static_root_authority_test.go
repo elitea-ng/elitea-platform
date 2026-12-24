@@ -6,9 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"google.golang.org/protobuf/proto"
@@ -65,7 +65,7 @@ func TestStaticInventoryOriginalInputFences(t *testing.T) {
 			i.Application = bytes.ReplaceAll(i.Application, []byte(`"agent_type":"pipeline"`), []byte(`"agent_type":"openai"`))
 		}},
 		{"contradictory kind", func(i *runtimev1.AgentExecutionInputV1) {
-			i.Application = bytes.Replace(i.Application, []byte(`{"id":31`), []byte(`{"agent_type":"agent","id":31`), 1)
+			i.Application = bytes.Replace(i.Application, []byte(`{"id":"00000000-0000-0000-0000-000000000031"`), []byte(`{"agent_type":"agent","id":"00000000-0000-0000-0000-000000000031"`), 1)
 		}},
 		{"missing version kind", func(i *runtimev1.AgentExecutionInputV1) {
 			i.Application = bytes.Replace(i.Application, []byte(`"agent_type":"pipeline",`), nil, 1)

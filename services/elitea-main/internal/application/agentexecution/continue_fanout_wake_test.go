@@ -2,9 +2,10 @@ package agentexecution
 
 import (
 	"bytes"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestFanoutWakeMetaIsTheContractFixture(t *testing.T) {

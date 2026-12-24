@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -21,32 +21,32 @@ func TestMemoryToolkitIDsReadOnlyTheFrozenTopLevelTools(t *testing.T) {
 	t.Parallel()
 	caller := func(input *runtimev1.AgentExecutionInputV1) *runtimev1.AgentExecutionInputV1 {
 		input.UserInput = []byte(`"{\"type\":\"memory\",\"id\":77,\"settings\":{}}"`)
-		input.ChatHistory = []byte(`[{"type":"memory","id":78,"settings":{}}]`)
+		input.ChatHistory = []byte(`[{"type":"memory","id":"00000000-0000-0000-0000-000000000078","settings":{}}]`)
 		return input
 	}
 	application := caller(&runtimev1.AgentExecutionInputV1{
 		Application: []byte(`{"version_details":{"tools":[
-		    {"id":9,"type":"memory","settings":{}},
-		    {"id":9,"type":"memory","settings":{}},
-		    {"id":3,"type":"memory","settings":{}},
+		    {"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}},
+		    {"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}},
+		    {"id":"00000000-0000-0000-0000-000000000003","type":"memory","settings":{}},
 		    {"id":"4","type":"memory","settings":{}},
 		    {"id":-1,"type":"memory","settings":{}},
-		    {"id":12,"type":"github","settings":{"nested":{"type":"memory","id":13}}}
+		    {"id":"00000000-0000-0000-0000-000000000012","type":"github","settings":{"nested":{"type":"memory","id":"00000000-0000-0000-0000-000000000013"}}}
 		]}}`),
-		Tools: []byte(`[{"id":50,"type":"memory","settings":{}}]`),
+		Tools: []byte(`[{"id":"00000000-0000-0000-0000-000000000050","type":"memory","settings":{}}]`),
 	})
 	got, err := memoryToolkitIDs(executiondomain.AgentApplicationCapability, application)
 	if err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(3), objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("application = %v, %v; want [3 9]", got, err)
 	}
 	adhoc := caller(&runtimev1.AgentExecutionInputV1{
-		Application: []byte(`{"version_details":{"tools":[{"id":9,"type":"memory","settings":{}}]}}`),
-		Tools:       []byte(`[{"id":50,"type":"memory","settings":{}}]`),
+		Application: []byte(`{"version_details":{"tools":[{"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}}]}}`),
+		Tools:       []byte(`[{"id":"00000000-0000-0000-0000-000000000050","type":"memory","settings":{}}]`),
 	})
 	if got, err := memoryToolkitIDs(executiondomain.AgentAdhocCapability, adhoc); err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(50)}) {
 		t.Fatalf("ad-hoc = %v, %v; want [50]", got, err)
 	}
-	none := caller(&runtimev1.AgentExecutionInputV1{Application: []byte(`{"id":7}`), Tools: []byte(`[]`)})
+	none := caller(&runtimev1.AgentExecutionInputV1{Application: []byte(`{"id":"00000000-0000-0000-0000-000000000007"}`), Tools: []byte(`[]`)})
 	if got, err := memoryToolkitIDs(executiondomain.AgentApplicationCapability, none); err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("none = %v, %v; want an empty, non-nil list", got, err)
 	}
@@ -80,15 +80,15 @@ func (n nestedTools) NestedApplicationTools(_ context.Context, project objectids
 func TestRunMemoryToolkitsIncludeSubAgentsRecursively(t *testing.T) {
 	t.Parallel()
 	service := (&AdmissionService{}).WithNestedMemoryToolkits(nestedTools{
-		{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)}: `[{"id":5,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}}]`,
-		{objectids.ApplicationIDFromTestNumber(32), objectids.ApplicationVersionIDFromTestNumber(42)}: `[{"id":6,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]`,
+		{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)}: `[{"id":"00000000-0000-0000-0000-000000000005","type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}}]`,
+		{objectids.ApplicationIDFromTestNumber(32), objectids.ApplicationVersionIDFromTestNumber(42)}: `[{"id":"00000000-0000-0000-0000-000000000006","type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]`,
 	})
 	request := SubmitRequest{
 		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: "7"},
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		Input: &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
-		    {"id":9,"type":"memory","settings":{}},
-		    {"id":40,"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
+		    {"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}},
+		    {"id":"00000000-0000-0000-0000-000000000040","type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
 	}
 	got, _, err := service.runToolkitSet(context.Background(), request)
 	if err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(5), objectids.ToolkitIDFromTestNumber(6), objectids.ToolkitIDFromTestNumber(9)}) {
@@ -101,7 +101,7 @@ func TestRunMemoryToolkitsIncludeSubAgentsRecursively(t *testing.T) {
 	}
 	// Without the reader only the run's own toolkits count.
 	request.Input = &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
-	    {"id":9,"type":"memory","settings":{}},
+	    {"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}},
 	    {"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)}
 	if got, _, err := (&AdmissionService{}).runToolkitSet(context.Background(), request); err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("without a reader = %v, %v", got, err)
@@ -114,15 +114,15 @@ func TestRunMemoryToolkitsIncludeSubAgentsRecursively(t *testing.T) {
 func TestRunToolkitTypesIncludeSubAgents(t *testing.T) {
 	t.Parallel()
 	service := (&AdmissionService{}).WithNestedMemoryToolkits(nestedTools{
-		{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)}: `[{"id":5,"type":"Jira","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]`,
+		{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)}: `[{"id":"00000000-0000-0000-0000-000000000005","type":"Jira","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]`,
 	})
 	request := SubmitRequest{
 		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: "7"},
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		Input: &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
-		    {"id":9,"type":"github","settings":{}},
-		    {"id":10,"type":"github","settings":{}},
-		    {"id":40,"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
+		    {"id":"00000000-0000-0000-0000-000000000009","type":"github","settings":{}},
+		    {"id":"00000000-0000-0000-0000-000000000010","type":"github","settings":{}},
+		    {"id":"00000000-0000-0000-0000-000000000040","type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
 	}
 	_, types, err := service.runToolkitSet(context.Background(), request)
 	if err != nil || !slices.Equal(types, []string{"application", "github", "jira"}) {
@@ -160,15 +160,15 @@ func (s stubHiddenMemoryToolkits) HiddenApplications(_ context.Context, _ object
 func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	t.Parallel()
 	nested := nestedTools{
-		{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)}: `[{"id":5,"type":"memory","settings":{}},{"id":6,"type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}}]`,
-		{objectids.ApplicationIDFromTestNumber(32), objectids.ApplicationVersionIDFromTestNumber(42)}: `[{"id":7,"type":"memory","settings":{}}]`,
+		{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)}: `[{"id":"00000000-0000-0000-0000-000000000005","type":"memory","settings":{}},{"id":"00000000-0000-0000-0000-000000000006","type":"memory","settings":{}},{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}}]`,
+		{objectids.ApplicationIDFromTestNumber(32), objectids.ApplicationVersionIDFromTestNumber(42)}: `[{"id":"00000000-0000-0000-0000-000000000007","type":"memory","settings":{}}]`,
 	}
 	request := SubmitRequest{
 		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: "7", ActorID: "42"},
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		Input: &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
-		    {"id":9,"type":"memory","settings":{}},
-		    {"id":40,"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
+		    {"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}},
+		    {"id":"00000000-0000-0000-0000-000000000040","type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
 	}
 
 	// Hidden nested toolkit 5 and hidden root toolkit 9 are stripped; visible 6 and 7 remain.
@@ -201,7 +201,7 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	rootOnly := SubmitRequest{
 		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: "7", ActorID: "42"},
 		CapabilityID: executiondomain.AgentApplicationCapability,
-		Input:        &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[{"id":9,"type":"memory","settings":{}}]}}`)},
+		Input:        &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[{"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}}]}}`)},
 	}
 	got, _, err = (&AdmissionService{}).WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9)}}).runToolkitSet(context.Background(), rootOnly)
 	if err != nil || got == nil || len(got) != 0 {

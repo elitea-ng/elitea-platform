@@ -3,9 +3,10 @@ package agentexecution
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type currentAgentTaskStatusStoreStub struct {

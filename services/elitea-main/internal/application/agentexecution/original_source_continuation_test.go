@@ -23,13 +23,13 @@ func (f *continuationActualFreezer) FreezeCurrentApplicationVersion(ctx context.
 func continuationSourceTools(t *testing.T) (CurrentApplicationTarget, json.RawMessage) {
 	t.Helper()
 	tool := map[string]any{
-		"id": 44, "type": "application", "name": "nested-agent", "description": nil,
+		"id": "00000000-0000-0000-0000-000000000044", "type": "application", "name": "nested-agent", "description": nil,
 		"author_id": 11, "toolkit_name": "nested-agent", "agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
 		"settings": map[string]any{"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
 		"meta":     map[string]any{}, "variables": []any{}, "is_pinned": false, "author": nil, "online": nil, "icon_meta": nil, "indexes_count": nil,
 	}
-	version := map[string]any{"id": 41, "application_id": "00000000-0000-0000-0000-000000000031", "agent_type": "agent", "instructions": "Original source instructions", "meta": map[string]any{}, "llm_settings": map[string]any{"model_name": "model"}, "skills": []any{},
-		"tools": []any{tool, map[string]any{"id": 52, "type": "mcp", "name": "documentation", "settings": map[string]any{"url": "https://example.invalid/events", "selected_tools": []any{"read"}}}},
+	version := map[string]any{"id": "00000000-0000-0000-0000-000000000041", "application_id": "00000000-0000-0000-0000-000000000031", "agent_type": "agent", "instructions": "Original source instructions", "meta": map[string]any{}, "llm_settings": map[string]any{"model_name": "model"}, "skills": []any{},
+		"tools": []any{tool, map[string]any{"id": "00000000-0000-0000-0000-000000000052", "type": "mcp", "name": "documentation", "settings": map[string]any{"url": "https://example.invalid/events", "selected_tools": []any{"read"}}}},
 	}
 	raw, err := json.Marshal(version)
 	if err != nil {

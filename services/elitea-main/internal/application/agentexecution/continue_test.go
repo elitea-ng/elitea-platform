@@ -3,13 +3,13 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
@@ -53,7 +53,7 @@ func TestCurrentApplicationOutputContinuationReusesExactSessionAndVisiblePartial
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be precise",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be precise",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
@@ -154,7 +154,7 @@ func TestCurrentApplicationContinuationReusesCheckpointAndResponse(t *testing.T)
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
@@ -229,7 +229,7 @@ func TestCurrentApplicationContinuationCarriesBlockWithCommentToOneExactDecision
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
@@ -289,7 +289,7 @@ func TestCurrentApplicationContinuationCarriesClarifyingAnswerToOneExactDecision
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Clarify first",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Clarify first",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
@@ -351,7 +351,7 @@ func TestCurrentApplicationContinuationCarriesOneAtomicDecisionPerPendingInterru
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
@@ -461,7 +461,7 @@ func TestCurrentApplicationAuthorizationContinuationCarriesOnlyRuntimeCredential
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
@@ -541,7 +541,7 @@ func TestCurrentApplicationAuthorizationContinuationCarriesExactCompleteDecision
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be careful",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
@@ -707,7 +707,7 @@ func TestContinuationAcceptsAStoredUppercaseGeneration(t *testing.T) {
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables: json.RawMessage(`[]`),
 			VersionDetails: json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be precise",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be precise",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "meta":{},"tools":[]
 }`),
@@ -764,7 +764,7 @@ func TestCurrentApplicationContinuationAndRegenerationPreserveUntrustedSkillPack
 	const manifestSHA = "144ef754685386be300fcd5c44502c3e2c871aebfe6d3a60f339d850fe7a24b9"
 	const scriptSHA = "1fcbd0950df7fdf8b599c7df43b29be3ac52a82c8e6cc6e07cbf7fafe8653bb5"
 	versionWithAttachedSkill := json.RawMessage(`{
-  "id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Run attached skill",
+  "id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Run attached skill",
   "llm_settings":{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false},
   "skills":[{"id":"skill:00000000-0000-0000-0000-000000000003:version:00000000-0000-0000-0000-000000000002","skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000002","name":"w6b-yaml-ast-skill","description":"YAML skill","instructions":"Run parse_yaml.py","scope":"project:00000000-0000-0000-0000-000000000001"}],
   "meta":{},"tools":[]

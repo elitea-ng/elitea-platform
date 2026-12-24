@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
@@ -58,7 +58,7 @@ func leadStartService(t *testing.T, floor FloorStore, adhoc *adhocRefusal) (*Cur
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
-		VersionDetails: json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"lead-model"},"meta":{},"tools":[]}`),
+		VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"lead-model"},"meta":{},"tools":[]}`),
 		ChatHistory:    json.RawMessage(`[]`),
 	}}
 	adhoc.currentApplicationResolverStub = resolver

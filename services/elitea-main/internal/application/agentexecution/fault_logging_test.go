@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/delegationstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/obo"
@@ -195,7 +195,7 @@ func TestExecutionLifecycleNarrativeActionLogsAndNoSecretLeakage(t *testing.T) {
 			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			Variables:            json.RawMessage(`[]`),
-			VersionDetails:       json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+			VersionDetails:       json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
 			ChatHistory:          json.RawMessage(`[]`),
 			InternalTools:        json.RawMessage(`[]`),
 		},
@@ -256,8 +256,8 @@ func TestExecutionLifecycleNarrativeActionLogsAndNoSecretLeakage(t *testing.T) {
 	if startLine["msg"] != "Admitting application agent execution turn" ||
 		startLine["execution_id"] != "exec-narrative-001" ||
 		startLine["support_ref"] != "exec-narrative-001" ||
-		startLine["application_id"] != float64(31) ||
-		startLine["application_version_id"] != float64(41) {
+		startLine["application_id"] != objectids.ApplicationIDFromTestNumber(31).String() ||
+		startLine["application_version_id"] != objectids.ApplicationVersionIDFromTestNumber(41).String() {
 		t.Fatalf("unexpected start narrative log: %v", startLine)
 	}
 	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &cancelLine); err != nil {

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/binary"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -14,6 +13,8 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // noisyPhoto is a photo-like image: smooth gradients plus noise, which JPEG

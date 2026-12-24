@@ -3,9 +3,9 @@ package agentexecution
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
@@ -38,7 +38,7 @@ func TestAdmissionRefusesRetiredAndNestedRetiredAgents(t *testing.T) {
 			CapabilityID: executiondomain.AgentApplicationCapability,
 			CurrentTurn:  &CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(own))},
 			Input: &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
-			    {"id":40,"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
+			    {"id":"00000000-0000-0000-0000-000000000040","type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
 		}
 	}
 	nested := nestedTools{
@@ -78,7 +78,7 @@ func TestAdmissionRefusesTheFanoutWakeOfARetiredAgent(t *testing.T) {
 		Identity:              executionapp.AdmissionIdentity{ResourceProjectID: "7"},
 		CapabilityID:          executiondomain.AgentApplicationCapability,
 		CurrentFanoutWakeTurn: &CurrentFanoutWakeTurn{},
-		Input:                 &runtimev1.AgentExecutionInputV1{Application: []byte(`{"id":30,"version_details":{"tools":[]}}`)},
+		Input:                 &runtimev1.AgentExecutionInputV1{Application: []byte(`{"id":"00000000-0000-0000-0000-000000000030","version_details":{"tools":[]}}`)},
 	}
 	var retired *agentworkforce.RetiredError
 	service := (&AdmissionService{}).WithRetiredAgents(retiredSet{objectids.ApplicationIDFromTestNumber(30): true})

@@ -2,10 +2,10 @@ package agentexecution
 
 import (
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/stretchr/testify/require"
 )
@@ -50,7 +50,7 @@ func TestCurrentPipelineStartRefusesTheSharedBoundsBeforeSourceCapture(t *testin
 		"bytes":                        {"nodes: []\n# " + strings.Repeat("x", pipelinelimits.MaxInstructionsBytes), pipelinelimits.ErrInstructionsTooLarge},
 	} {
 		t.Run(name, func(t *testing.T) {
-			raw, err := json.Marshal(map[string]any{"id": 41, "application_id": "00000000-0000-0000-0000-000000000031", "agent_type": "pipeline", "instructions": tc.instructions, "llm_settings": map[string]any{"model_name": "test", "model_project_id": "00000000-0000-0000-0000-000000000007", "openai_compatible": false}, "meta": map[string]any{}, "tools": []any{}, "skills": []any{}})
+			raw, err := json.Marshal(map[string]any{"id": "00000000-0000-0000-0000-000000000041", "application_id": "00000000-0000-0000-0000-000000000031", "agent_type": "pipeline", "instructions": tc.instructions, "llm_settings": map[string]any{"model_name": "test", "model_project_id": "00000000-0000-0000-0000-000000000007", "openai_compatible": false}, "meta": map[string]any{}, "tools": []any{}, "skills": []any{}})
 			require.NoError(t, err)
 			target := CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), VersionDetails: raw, SourceVersionDetails: raw, ChatHistory: json.RawMessage(`[]`)}
 			owner := &originalSourceOwnerFixture{}
@@ -126,7 +126,7 @@ func TestCurrentPipelineStartBindsDirectToolNodesToTheAttachedTools(t *testing.T
 		frozen, stored json.RawMessage
 	}{
 		"legacy key match":          {version(`[{"toolkit_name":"github_mcp","type":"mcp"}]`), version(`[]`)},
-		"dropped by freezing":       {version(`[]`), version(`[{"name":"GitHub MCP","type":"mcp_github","id":4}]`)},
+		"dropped by freezing":       {version(`[]`), version(`[{"name":"GitHub MCP","type":"mcp_github","id":"00000000-0000-0000-0000-000000000004"}]`)},
 		"undecodable frozen list":   {version(`[{"toolkit_name":42}]`), version(`[]`)},
 		"undecodable stored list":   {version(`[]`), version(`{"not":"a list"}`)},
 		"no stored version":         {version(`[]`), nil},

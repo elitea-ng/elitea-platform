@@ -3,8 +3,9 @@ package agentexecution
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type currentAgentCancellationStoreStub struct {

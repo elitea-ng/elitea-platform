@@ -7,10 +7,10 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
 
@@ -26,10 +26,10 @@ func TestUntrustedSkillSnapshotCarriesItsAuthorMarks(t *testing.T) {
 	if err != nil || len(snapshots) != 2 {
 		t.Fatalf("snapshots=%#v err=%v", snapshots, err)
 	}
-	if snapshots[0]["record"] != "1004" || snapshots[0]["author_is_actor"] != true {
+	if snapshots[0]["record"] != objectids.SkillVersionIDFromTestNumber(1004).String() || snapshots[0]["author_is_actor"] != true {
 		t.Fatalf("a skill the asker wrote in another project: %#v", snapshots[0])
 	}
-	if snapshots[1]["record"] != "1005" || snapshots[1]["author_is_actor"] != false {
+	if snapshots[1]["record"] != objectids.SkillVersionIDFromTestNumber(1005).String() || snapshots[1]["author_is_actor"] != false {
 		t.Fatalf("a skill another person wrote: %#v", snapshots[1])
 	}
 }
@@ -139,8 +139,8 @@ func TestProjectSkillSnapshotIDsReachTheRuntimeItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"skill_id", "skill_version_id", "publisher_project_id"} {
-		if _, ok := snapshot[key].(int64); !ok {
-			t.Fatalf("%s is %T, want int64", key, snapshot[key])
+		if _, ok := snapshot[key].(string); !ok {
+			t.Fatalf("%s is %T, want string (GUID text)", key, snapshot[key])
 		}
 	}
 	items := buildSkillExecutionItems([]map[string]any{snapshot}, nil, nil)
@@ -148,7 +148,7 @@ func TestProjectSkillSnapshotIDsReachTheRuntimeItems(t *testing.T) {
 		t.Fatalf("items=%v", items)
 	}
 	if items[0].GetSkillId() != objectids.SkillIDFromTestNumber(4).String() || items[0].GetSkillVersionId() != objectids.SkillVersionIDFromTestNumber(1004).String() || items[0].GetPublisherProjectId() != objectids.ProjectIDFromTestNumber(3).String() {
-		t.Fatalf("ids lost: skill=%d version=%d publisher=%d",
+		t.Fatalf("ids lost: skill=%s version=%s publisher=%s",
 			items[0].GetSkillId(), items[0].GetSkillVersionId(), items[0].GetPublisherProjectId())
 	}
 }

@@ -42,11 +42,11 @@ func freezeOneGithubToolkit(t *testing.T, service *CurrentApplicationToolSnapsho
 		CurrentApplicationVersionFreezeRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
-  "id":41,
+  "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
   "llm_settings":{"model_name":"model"},
   "tools":[{
-    "id":19,
+    "id":"00000000-0000-0000-0000-000000000019",
     "type":"github",
     "name":"Repo",
     "description":"Current toolkit",
@@ -140,13 +140,13 @@ func TestCurrentApplicationToolSnapshotFreezesEveryIndexCatalogInOneRead(t *test
 		CurrentApplicationVersionFreezeRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
-  "id":41,
+  "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
   "llm_settings":{"model_name":"model"},
   "tools":[
-    {"id":19,"type":"github","name":"Repo","author_id":11,"settings":{"selected_tools":["search_index"],"repository":"a/b"},"meta":{"current":true}},
-    {"id":23,"type":"aha","name":"Team Docs","author_id":11,"settings":{"selected_tools":["search"]},"meta":{"current":true}},
-    {"id":29,"type":"gitlab","name":"Release","author_id":11,"settings":{"selected_tools":["search_index"],"repository":"a/b"},"meta":{"current":true}}
+    {"id":"00000000-0000-0000-0000-000000000019","type":"github","name":"Repo","author_id":11,"settings":{"selected_tools":["search_index"],"repository":"a/b"},"meta":{"current":true}},
+    {"id":"00000000-0000-0000-0000-000000000023","type":"aha","name":"Team Docs","author_id":11,"settings":{"selected_tools":["search"]},"meta":{"current":true}},
+    {"id":"00000000-0000-0000-0000-000000000029","type":"gitlab","name":"Release","author_id":11,"settings":{"selected_tools":["search_index"],"repository":"a/b"},"meta":{"current":true}}
   ]
 }`),
 		},
@@ -204,10 +204,10 @@ func TestCurrentApplicationToolSnapshotLeavesNonIndexingFamiliesAlone(t *testing
 		CurrentApplicationVersionFreezeRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
-  "id":41,
+  "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
   "llm_settings":{"model_name":"model"},
-  "tools":[{"id":19,"type":"aha","name":"Team Docs","author_id":11,
+  "tools":[{"id":"00000000-0000-0000-0000-000000000019","type":"aha","name":"Team Docs","author_id":11,
     "settings":{"selected_tools":["search"]},"meta":{"current":true}}]
 }`),
 		},
@@ -238,10 +238,10 @@ func TestCurrentApplicationToolSnapshotFreezesAnEmptyCatalogWhenTheRegistryFails
 		CurrentApplicationVersionFreezeRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
-  "id":41,
+  "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
   "llm_settings":{"model_name":"model"},
-  "tools":[{"id":19,"type":"github","name":"Repo","author_id":11,
+  "tools":[{"id":"00000000-0000-0000-0000-000000000019","type":"github","name":"Repo","author_id":11,
     "settings":{"selected_tools":["get_me"],"repository":"a/b"},"meta":{"current":true}}]
 }`),
 		},

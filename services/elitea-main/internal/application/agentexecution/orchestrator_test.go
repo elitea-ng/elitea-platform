@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
@@ -226,7 +226,7 @@ func TestUnpinnedAdhocStartOrchestratorRouting(t *testing.T) {
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
-		VersionDetails: json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"lead-model"},"meta":{},"tools":[]}`),
+		VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"lead-model"},"meta":{},"tools":[]}`),
 		ChatHistory:    json.RawMessage(`[]`),
 	}}
 	dummy := &dummyAdhocResolverStub{currentApplicationResolverStub: resolver}
@@ -305,7 +305,7 @@ func TestStartCurrentAdhocOrchestratorKeepsEliteaBuilderOptInAndRespectsBlocklis
 			resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
 				ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				Variables:      json.RawMessage(`[]`),
-				VersionDetails: json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"model"},"meta":{},"tools":[]}`),
+				VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"model"},"meta":{},"tools":[]}`),
 				ChatHistory:    json.RawMessage(`[]`),
 			}}
 			adhoc := &dummyAdhocResolverStub{currentApplicationResolverStub: resolver, conversationMeta: conversationMeta}
@@ -386,7 +386,7 @@ func TestStartCurrentAdhocOrchestratorAttachesVisibleProjectSkillsWithoutDisable
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
-		VersionDetails: json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"model"},"meta":{},"tools":[]}`),
+		VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"model"},"meta":{},"tools":[]}`),
 		ChatHistory:    json.RawMessage(`[]`),
 	}}
 	adhoc := &dummyAdhocResolverStub{currentApplicationResolverStub: resolver}
@@ -445,7 +445,7 @@ func TestOrchestratorIndexOffersSkillsOnlyForTheMandateHolder(t *testing.T) {
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:      json.RawMessage(`[]`),
-		VersionDetails: json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"lead-model"},"meta":{},"tools":[]}`),
+		VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"lead-model"},"meta":{},"tools":[]}`),
 		ChatHistory:    json.RawMessage(`[]`),
 	}}
 	dummy := &dummyAdhocResolverStub{currentApplicationResolverStub: resolver}

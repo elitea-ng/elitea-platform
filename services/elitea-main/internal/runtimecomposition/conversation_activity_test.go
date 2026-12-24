@@ -64,7 +64,7 @@ func TestConversationActivityWrappersNotifyAfterACommit(t *testing.T) {
 	lookups := &activityLookups{}
 	notifier := conversationactivity.New(lookups, activityNoBus{}, nil, conversationactivity.Synchronous())
 	admission := agentexecutionapp.Admission{}
-	admission.Record.Job.ProjectionProjectID = "4"
+	admission.Record.Job.ProjectionProjectID = objectids.ProjectIDFromTestNumber(4).String()
 	admission.Binding.ClientStreamID = "conv-uuid"
 
 	if _, err := (activityAdmissionStore{next: admitStore{}, activity: notifier}).AdmitAgentExecution(context.Background(), admission); err != nil {

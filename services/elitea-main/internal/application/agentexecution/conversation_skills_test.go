@@ -9,9 +9,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type conversationSkillsStub struct {
@@ -118,7 +119,7 @@ func TestAPinnedListingVersionIsFrozenUntrusted(t *testing.T) {
 		t.Fatalf("invoked = %#v", invoked)
 	}
 	got := invoked[0]
-	if got["id"] != "listing:9:version:12" || got["scope"] != "marketplace:9:12" || got["trust"] != "untrusted" ||
+	if got["id"] != "listing:9:version:"+objectids.SkillVersionIDFromTestNumber(12).String() || got["scope"] != "marketplace:9:"+objectids.SkillVersionIDFromTestNumber(12).String() || got["trust"] != "untrusted" ||
 		got["instructions"] != "Review steps" || got["revision"] != currentInstructionRevision("Review steps") ||
 		got["skill_id"] != nil {
 		t.Fatalf("listing snapshot = %#v", got)

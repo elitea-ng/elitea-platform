@@ -79,7 +79,7 @@ func TestSubagentModelsAreFrozenFromTheCatalogue(t *testing.T) {
 	if len(names) != 2 || names["small"] == nil || names["public-large"] == nil {
 		t.Fatalf("models = %v", names)
 	}
-	if names["small"]["model_project_id"] != float64(7) || names["small"]["max_tokens"] != float64(4000) {
+	if names["small"]["model_project_id"] != objectids.ProjectIDFromTestNumber(7).String() || names["small"]["max_tokens"] != float64(4000) {
 		t.Fatalf("small = %v, want the project's own with its output cap", names["small"])
 	}
 	if names["public-large"]["max_tokens"] != float64(frozenModelDefaultOutputCap) {

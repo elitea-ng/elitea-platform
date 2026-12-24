@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestProjectCurrentApplicationSkillsPreservesCurrentAgentContract(t *testing.T) {
@@ -34,12 +36,12 @@ func TestProjectCurrentApplicationSkillsPreservesCurrentAgentContract(t *testing
 	invoked := decodeCurrentSkillList(t, projected.invoked)
 	if len(invoked) != 1 || invoked[0]["name"] != "Release-Notes" ||
 		invoked[0]["instructions"] != "Exact release-note steps" ||
-		invoked[0]["skill_version_id"] != float64(22) {
+		invoked[0]["skill_version_id"] != objectids.SkillVersionIDFromTestNumber(22).String() {
 		t.Fatalf("invoked skills = %#v", invoked)
 	}
 	applied := decodeCurrentSkillList(t, projected.applied)
 	if len(applied) != 1 || applied[0]["name"] != "Release-Notes" ||
-		applied[0]["skill_id"] != float64(2) || applied[0]["icon_meta"].(map[string]any)["icon"] != "notes" {
+		applied[0]["skill_id"] != objectids.SkillIDFromTestNumber(2).String() || applied[0]["icon_meta"].(map[string]any)["icon"] != "notes" {
 		t.Fatalf("applied skills = %#v", applied)
 	}
 	if _, leaked := applied[0]["instructions"]; leaked {

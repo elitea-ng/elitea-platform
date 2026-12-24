@@ -5,13 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
@@ -90,7 +90,7 @@ nodes:
 `
 	buildInput := func(instructions string) *runtimev1.AgentExecutionInputV1 {
 		app, err := json.Marshal(map[string]any{
-			"id":         31,
+			"id":         "00000000-0000-0000-0000-000000000031",
 			"version_id": "00000000-0000-0000-0000-000000000041",
 			"version_details": map[string]any{
 				"agent_type":   "pipeline",
@@ -151,7 +151,7 @@ nodes:
 	})
 	require.NoError(t, err)
 	staleApp, err := json.Marshal(map[string]any{
-		"id":              31,
+		"id":              "00000000-0000-0000-0000-000000000031",
 		"version_id":      "00000000-0000-0000-0000-000000000041",
 		"version_details": json.RawMessage(staleVD),
 	})
@@ -196,7 +196,7 @@ nodes:
 	})
 	require.NoError(t, err)
 	appBytes, err := json.Marshal(map[string]any{
-		"id":              31,
+		"id":              "00000000-0000-0000-0000-000000000031",
 		"version_id":      "00000000-0000-0000-0000-000000000041",
 		"version_details": json.RawMessage(vdBytes),
 	})
@@ -293,7 +293,7 @@ nodes:
 	})
 	require.NoError(t, err)
 	appBytes, err := json.Marshal(map[string]any{
-		"id":              31,
+		"id":              "00000000-0000-0000-0000-000000000031",
 		"version_id":      "00000000-0000-0000-0000-000000000041",
 		"version_details": json.RawMessage(vdBytes),
 	})

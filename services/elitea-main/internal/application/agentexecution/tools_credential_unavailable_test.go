@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -37,7 +37,7 @@ func freezeWithSettingsError(t *testing.T, ctx context.Context, settingsErr erro
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
-    "id":19,
+    "id":"00000000-0000-0000-0000-000000000019",
     "type":"github",
     "name":"broken github",
     "settings":{"github_configuration":{"elitea_title":"gone","private":true},"selected_tools":["list_files"]}
@@ -146,8 +146,8 @@ func TestCurrentApplicationToolSnapshotNamesAnUnnamedLeftOutToolkitByTypeAndID(t
 	result, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 		VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"model"},"tools":[
-  {"id":19,"type":"github","settings":{"github_configuration":{"elitea_title":"a","private":true}}},
-  {"id":20,"type":"github","settings":{"github_configuration":{"elitea_title":"b","private":true}}}]}`),
+  {"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{"github_configuration":{"elitea_title":"a","private":true}}},
+  {"id":"00000000-0000-0000-0000-000000000020","type":"github","settings":{"github_configuration":{"elitea_title":"b","private":true}}}]}`),
 	})
 	if err != nil {
 		t.Fatal(err)

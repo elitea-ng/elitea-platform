@@ -3,10 +3,11 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // #3757: the ids of a skill a catalogue run took from the publisher's clone
@@ -35,7 +36,7 @@ func TestPublishedSkillCarriesNoIdOfAProject(t *testing.T) {
 	version, _ := frozenPublishedVersion(t)
 	skills, ok := currentAttachedSkillObjects(version["skills"])
 	require.True(t, ok)
-	require.Equal(t, "published:00000000-0000-0000-0000-000000000009:skill:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005:version:00000000-0000-0000-0000-000000000006", skills[0]["id"], "an id that cannot equal skill:00000000-0000-0000-0000-000000000005:version:00000000-0000-0000-0000-000000000006 of this project")
+	require.Equal(t, "published:00000000-0000-0000-0000-000000000009:skill:00000000-0000-0000-0000-000000000005:version:00000000-0000-0000-0000-000000000006", skills[0]["id"], "an id that cannot equal skill:00000000-0000-0000-0000-000000000005:version:00000000-0000-0000-0000-000000000006 of this project")
 	require.Nil(t, skills[0]["skill_id"])
 	require.Nil(t, skills[0]["skill_version_id"])
 	require.NotContains(t, skills[0], CataloguePublishedSkillFlag)
@@ -102,7 +103,7 @@ func TestFreezingAFrozenPublishedSkillAgainKeepsIt(t *testing.T) {
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
 		CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11}, version))
 	skills, _ := currentAttachedSkillObjects(version["skills"])
-	require.Equal(t, "published:00000000-0000-0000-0000-000000000009:skill:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000005:version:00000000-0000-0000-0000-000000000006", skills[0]["id"])
+	require.Equal(t, "published:00000000-0000-0000-0000-000000000009:skill:00000000-0000-0000-0000-000000000005:version:00000000-0000-0000-0000-000000000006", skills[0]["id"])
 	require.Equal(t, "trusted", skills[0]["trust"])
 }
 

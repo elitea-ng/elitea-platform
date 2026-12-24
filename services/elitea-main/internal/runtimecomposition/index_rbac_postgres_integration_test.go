@@ -12,12 +12,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	publicapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -31,6 +31,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -38,8 +39,31 @@ import (
 const (
 	indexRBACPeerAddress = "10.0.0.8:43120"
 	indexRBACSessionKey  = "index-rbac-session-secret-for-tests"
-	indexRBACStartBody   = `{"toolkit_config":{"toolkit_id":9},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`
 )
+
+// indexRBACToolkit is toolkit 9 of the fixtures, as an address and a body carry it.
+var (
+	indexRBACToolkit   = objectids.ToolkitIDFromTestNumber(9).String()
+	indexRBACStartBody = `{"toolkit_config":{"toolkit_id":"` + indexRBACToolkit + `"},"tool_name":"index_data","tool_params":{"index_name":"docs"}}`
+)
+
+// indexRBACFixtureIDs puts the GUIDs of projects 1 to 3 and toolkit 9 into the
+// fixture SQL.
+var indexRBACFixtureIDs = strings.NewReplacer(
+	"{P1}", indexRBACProject("1"), "{P2}", indexRBACProject("2"), "{P3}", indexRBACProject("3"),
+	"{T9}", indexRBACToolkit,
+)
+
+// indexRBACProject is the GUID text of the fixture project with this number.
+func indexRBACProject(number string) string {
+	n, err := strconv.ParseUint(number, 10, 64)
+	if err != nil {
+		panic(err)
+	}
+	return objectids.ProjectIDFromTestNumber(n).String()
+}
+
+const ()
 
 type indexRBACStartSpy struct {
 	calls int
@@ -195,7 +219,7 @@ func TestIndexRoutesPostgresRBACAndTenantMatrix(t *testing.T) {
 				request := newIndexRBACPrincipalRequest(
 					t,
 					http.MethodPost,
-					"/api/v2/elitea_core/test_toolkit_tool/prompt_lib/"+test.projectID+"?await_response=false",
+					"/api/v2/elitea_core/test_toolkit_tool/prompt_lib/"+indexRBACProject(test.projectID)+"?await_response=false",
 					test.authType,
 					test.userID,
 					test.tokenID,
@@ -223,8 +247,8 @@ func TestIndexRoutesPostgresRBACAndTenantMatrix(t *testing.T) {
 				router.ServeHTTP(response, newIndexRBACPrincipalRequest(
 					t,
 					http.MethodDelete,
-					"/api/v2/elitea_core/index_cancel/prompt_lib/"+test.projectID+
-						"/9/docs/11111111111111111111111111111111",
+					"/api/v2/elitea_core/index_cancel/prompt_lib/"+indexRBACProject(test.projectID)+
+						"/"+indexRBACToolkit+"/docs/11111111111111111111111111111111",
 					test.authType,
 					test.userID,
 					test.tokenID,
@@ -248,7 +272,7 @@ func TestIndexRoutesPostgresRBACAndTenantMatrix(t *testing.T) {
 				router.ServeHTTP(response, newIndexRBACPrincipalRequest(
 					t,
 					http.MethodGet,
-					"/api/v2/elitea_core/index_meta/prompt_lib/"+test.projectID+"/9",
+					"/api/v2/elitea_core/index_meta/prompt_lib/"+indexRBACProject(test.projectID)+"/"+indexRBACToolkit,
 					test.authType,
 					test.userID,
 					test.tokenID,
@@ -272,7 +296,7 @@ func TestIndexRoutesPostgresRBACAndTenantMatrix(t *testing.T) {
 				router.ServeHTTP(response, newIndexRBACPrincipalRequest(
 					t,
 					http.MethodDelete,
-					"/api/v2/elitea_core/index_meta/prompt_lib/"+test.projectID+"/9/meta-1",
+					"/api/v2/elitea_core/index_meta/prompt_lib/"+indexRBACProject(test.projectID)+"/"+indexRBACToolkit+"/meta-1",
 					test.authType,
 					test.userID,
 					test.tokenID,
@@ -289,13 +313,13 @@ func TestIndexRoutesPostgresRBACAndTenantMatrix(t *testing.T) {
 					t.Fatalf("metadata delete calls=%d want=%d", spies.metaDelete.calls, wantCalls)
 				}
 				if wantCalls == 1 &&
-					(fmt.Sprint(spies.metaDelete.request.ProjectID) != test.projectID ||
+					(spies.metaDelete.request.ProjectID.String() != indexRBACProject(test.projectID) ||
 						fmt.Sprint(spies.metaDelete.request.ActorUserID) != test.userID) {
 					t.Fatalf(
-						"metadata delete identity project=%d actor=%d want project=%s actor=%s",
+						"metadata delete identity project=%s actor=%d want project=%s actor=%s",
 						spies.metaDelete.request.ProjectID,
 						spies.metaDelete.request.ActorUserID,
-						test.projectID,
+						indexRBACProject(test.projectID),
 						test.userID,
 					)
 				}
@@ -308,7 +332,7 @@ func TestIndexRoutesPostgresRBACAndTenantMatrix(t *testing.T) {
 				router.ServeHTTP(response, newIndexRBACPrincipalRequest(
 					t,
 					http.MethodGet,
-					"/api/v2/executions/"+test.projectID+"/"+executionID+"/events",
+					"/api/v2/executions/"+indexRBACProject(test.projectID)+"/"+executionID+"/events",
 					test.authType,
 					test.userID,
 					test.tokenID,
@@ -338,7 +362,7 @@ func TestIndexEventsPostgresAuthorizeBeforeCursorAndBindEveryTenantDimension(t *
 		response := newIndexRBACStreamingRecorder()
 		router.ServeHTTP(response, newIndexRBACRequest(
 			http.MethodGet,
-			"/api/v2/executions/1/execution-project-1/events?cursor=not-a-number",
+			"/api/v2/executions/"+indexRBACProject("1")+"/execution-project-1/events?cursor=not-a-number",
 			"5",
 			nil,
 		))
@@ -352,7 +376,7 @@ func TestIndexEventsPostgresAuthorizeBeforeCursorAndBindEveryTenantDimension(t *
 		response := newIndexRBACStreamingRecorder()
 		router.ServeHTTP(response, newIndexRBACRequest(
 			http.MethodGet,
-			"/api/v2/executions/1/execution-project-1/events?cursor=not-a-number",
+			"/api/v2/executions/"+indexRBACProject("1")+"/execution-project-1/events?cursor=not-a-number",
 			"3",
 			nil,
 		))
@@ -366,7 +390,7 @@ func TestIndexEventsPostgresAuthorizeBeforeCursorAndBindEveryTenantDimension(t *
 		response := newIndexRBACStreamingRecorder()
 		router.ServeHTTP(response, newIndexRBACRequest(
 			http.MethodGet,
-			"/api/v2/executions/2/execution-project-1/events",
+			"/api/v2/executions/"+indexRBACProject("2")+"/execution-project-1/events",
 			"14",
 			nil,
 		))
@@ -471,8 +495,8 @@ func TestIndexStopPostgresBindsDurableTransitionToExactTenantAndTarget(t *testin
 			response := newIndexRBACStreamingRecorder()
 			router.ServeHTTP(response, newIndexRBACRequest(
 				http.MethodDelete,
-				"/api/v2/elitea_core/index_cancel/prompt_lib/"+test.projectID+
-					"/9/docs/"+test.executionID,
+				"/api/v2/elitea_core/index_cancel/prompt_lib/"+indexRBACProject(test.projectID)+
+					"/"+indexRBACToolkit+"/docs/"+test.executionID,
 				test.userID,
 				nil,
 			))
@@ -516,7 +540,7 @@ func TestIndexAdditionalContractsResolveLegacyRolesAndRejectUnauthenticatedSched
 			context.Background(),
 			auth.User{ID: test.userID, UserID: test.userID, AuthType: "user"},
 			auth.PermissionModeDefault,
-			"1",
+			indexRBACProject("1"),
 		)
 		if err != nil {
 			t.Fatalf("user=%s resolve permissions: %v", test.userID, err)
@@ -560,11 +584,11 @@ func TestIndexAdditionalContractsResolveLegacyRolesAndRejectUnauthenticatedSched
 		want    int
 	}{
 		{
-			request: newIndexRBACRequest(indexingapi.SourceOnlyIndexScheduleMethod, "/api/v2/elitea_core/index_meta/prompt_lib/1/9/meta-1", "3", nil),
+			request: newIndexRBACRequest(indexingapi.SourceOnlyIndexScheduleMethod, "/api/v2/elitea_core/index_meta/prompt_lib/"+indexRBACProject("1")+"/"+indexRBACToolkit+"/meta-1", "3", nil),
 			want:    http.StatusUnauthorized,
 		},
 		{
-			request: newIndexRBACRequest(indexingapi.SourceOnlyIndexSearchMethod, "/api/v2/elitea_core/search_options/prompt_lib/1", "5", nil),
+			request: newIndexRBACRequest(indexingapi.SourceOnlyIndexSearchMethod, "/api/v2/elitea_core/search_options/prompt_lib/"+indexRBACProject("1"), "5", nil),
 			want:    http.StatusUnauthorized,
 		},
 	} {
@@ -792,12 +816,12 @@ func prepareIndexRBACFixtures(t *testing.T, pool *pgxpool.Pool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	if _, err := pool.Exec(ctx, `
+	if _, err := pool.Exec(ctx, indexRBACFixtureIDs.Replace(`
 CREATE SCHEMA centry;
 CREATE SCHEMA elitea_runtime;
 
 CREATE TABLE centry.project (
-    id BIGINT PRIMARY KEY,
+    id UUID PRIMARY KEY,
     suspended BOOLEAN NOT NULL DEFAULT FALSE,
     create_success BOOLEAN NOT NULL DEFAULT TRUE
 );
@@ -805,12 +829,12 @@ CREATE TABLE centry.project (
 CREATE SCHEMA IF NOT EXISTS elitea_identity;
 CREATE TABLE elitea_identity.token_project_binding (
     token_id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL
+    project_id UUID NOT NULL
 );
 INSERT INTO centry.project (id, suspended) VALUES
-    (1, FALSE),
-    (2, FALSE),
-    (3, TRUE);
+    ('{P1}', FALSE),
+    ('{P2}', FALSE),
+    ('{P3}', TRUE);
 
 CREATE TABLE public.auth_core__user (
     id BIGINT PRIMARY KEY,
@@ -859,18 +883,18 @@ CREATE TABLE public.auth_core__user_role (
 );
 CREATE TABLE public.auth_core__project_role (
     id BIGINT PRIMARY KEY,
-    project_id BIGINT NOT NULL,
+    project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role_permission (
     id BIGINT PRIMARY KEY,
-    project_id BIGINT NOT NULL,
+    project_id UUID NOT NULL,
     role_id BIGINT NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
     id BIGINT PRIMARY KEY,
-    project_id BIGINT NOT NULL,
+    project_id UUID NOT NULL,
     user_id BIGINT NOT NULL,
     role_id BIGINT NOT NULL
 );
@@ -905,40 +929,40 @@ INSERT INTO public.auth_core__user_role (id, user_id, role_id) VALUES
     (201, 2, 14);
 
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (30, 1, 'admin'),
-    (31, 1, 'editor'),
-    (32, 1, 'viewer'),
-    (33, 1, 'custom_index_starter'),
-    (34, 2, 'editor'),
-    (35, 3, 'editor'),
-    (36, 1, 'custom_index_deleter'),
-    (37, 1, 'custom_index_metadata_reader'),
-    (38, 1, 'custom_index_canceller');
+    (30, '{P1}', 'admin'),
+    (31, '{P1}', 'editor'),
+    (32, '{P1}', 'viewer'),
+    (33, '{P1}', 'custom_index_starter'),
+    (34, '{P2}', 'editor'),
+    (35, '{P3}', 'editor'),
+    (36, '{P1}', 'custom_index_deleter'),
+    (37, '{P1}', 'custom_index_metadata_reader'),
+    (38, '{P1}', 'custom_index_canceller');
 INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, permission) VALUES
-    (300, 1, 33, 'models.applications.tool.patch'),
-    (301, 1, 36, 'models.applications.index_meta.delete'),
-    (302, 1, 37, 'models.applications.index_meta.details'),
-    (303, 1, 38, 'models.applications.task.delete');
+    (300, '{P1}', 33, 'models.applications.tool.patch'),
+    (301, '{P1}', 36, 'models.applications.index_meta.delete'),
+    (302, '{P1}', 37, 'models.applications.index_meta.details'),
+    (303, '{P1}', 38, 'models.applications.task.delete');
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (400, 1, 3, 30),
-    (401, 1, 4, 31),
-    (402, 1, 5, 32),
-    (403, 1, 6, 33),
-    (404, 1, 7, 31),
-    (405, 2, 8, 34),
-    (406, 3, 9, 35),
-    (407, 1, 14, 31),
-    (408, 2, 14, 34),
-    (409, 1, 11, 36),
-    (410, 1, 12, 37),
-    (411, 1, 13, 38);
+    (400, '{P1}', 3, 30),
+    (401, '{P1}', 4, 31),
+    (402, '{P1}', 5, 32),
+    (403, '{P1}', 6, 33),
+    (404, '{P1}', 7, 31),
+    (405, '{P2}', 8, 34),
+    (406, '{P3}', 9, 35),
+    (407, '{P1}', 14, 31),
+    (408, '{P2}', 14, 34),
+    (409, '{P1}', 11, 36),
+    (410, '{P1}', 12, 37),
+    (411, '{P1}', 13, 38);
 
 CREATE TABLE elitea_runtime.execution_jobs (
     execution_id TEXT PRIMARY KEY,
     generation BIGINT NOT NULL,
     tenant_id TEXT NOT NULL,
-    resource_project_id BIGINT NOT NULL,
-    projection_project_id BIGINT NOT NULL,
+    resource_project_id UUID NOT NULL,
+    projection_project_id UUID NOT NULL,
     capability_id TEXT NOT NULL,
     desired_state TEXT NOT NULL,
     state TEXT NOT NULL
@@ -947,7 +971,7 @@ CREATE TABLE elitea_runtime.index_ingest_jobs (
     execution_id TEXT NOT NULL,
     generation BIGINT NOT NULL,
     capability_id TEXT NOT NULL,
-    toolkit_id BIGINT NOT NULL,
+    toolkit_id UUID NOT NULL,
     index_name TEXT NOT NULL,
     index_meta_initialized_at TIMESTAMPTZ,
     index_manual_stop_requested_at TIMESTAMPTZ,
@@ -967,17 +991,17 @@ INSERT INTO elitea_runtime.execution_jobs (
     desired_state,
     state
 ) VALUES
-    ('execution-project-1', 1, '1', 1, 1, 'index.ingest.v1', 'RUNNING', 'RUNNING'),
-    ('execution-project-2', 1, '2', 2, 2, 'index.ingest.v1', 'RUNNING', 'RUNNING'),
-    ('execution-project-3', 1, '3', 3, 3, 'index.ingest.v1', 'RUNNING', 'RUNNING'),
-    ('11111111111111111111111111111111', 1, '1', 1, 1, 'index.ingest.v1', 'RUNNING', 'RUNNING'),
-    ('22222222222222222222222222222222', 1, '2', 2, 2, 'index.ingest.v1', 'RUNNING', 'RUNNING'),
-    ('33333333333333333333333333333333', 1, '2', 1, 1, 'index.ingest.v1', 'RUNNING', 'RUNNING'),
-    ('44444444444444444444444444444444', 1, '1', 1, 1, 'index.ingest.v1', 'RUNNING', 'RUNNING'),
-    ('55555555555555555555555555555555', 1, '1', 1, 1, 'index.ingest.v1', 'RUNNING', 'RUNNING'),
-    ('66666666666666666666666666666666', 1, '1', 1, 1, 'index.ingest.v1', 'RUNNING', 'RUNNING'),
-    ('77777777777777777777777777777777', 1, '1', 1, 1, 'index.ingest.v1', 'RUNNING', 'RUNNING'),
-    ('88888888888888888888888888888888', 1, '1', 1, 1, 'index.ingest.v1', 'RUNNING', 'RUNNING');
+    ('execution-project-1', 1, '{P1}', '{P1}', '{P1}', 'index.ingest.v1', 'RUNNING', 'RUNNING'),
+    ('execution-project-2', 1, '{P2}', '{P2}', '{P2}', 'index.ingest.v1', 'RUNNING', 'RUNNING'),
+    ('execution-project-3', 1, '{P3}', '{P3}', '{P3}', 'index.ingest.v1', 'RUNNING', 'RUNNING'),
+    ('11111111111111111111111111111111', 1, '{P1}', '{P1}', '{P1}', 'index.ingest.v1', 'RUNNING', 'RUNNING'),
+    ('22222222222222222222222222222222', 1, '{P2}', '{P2}', '{P2}', 'index.ingest.v1', 'RUNNING', 'RUNNING'),
+    ('33333333333333333333333333333333', 1, '{P2}', '{P1}', '{P1}', 'index.ingest.v1', 'RUNNING', 'RUNNING'),
+    ('44444444444444444444444444444444', 1, '{P1}', '{P1}', '{P1}', 'index.ingest.v1', 'RUNNING', 'RUNNING'),
+    ('55555555555555555555555555555555', 1, '{P1}', '{P1}', '{P1}', 'index.ingest.v1', 'RUNNING', 'RUNNING'),
+    ('66666666666666666666666666666666', 1, '{P1}', '{P1}', '{P1}', 'index.ingest.v1', 'RUNNING', 'RUNNING'),
+    ('77777777777777777777777777777777', 1, '{P1}', '{P1}', '{P1}', 'index.ingest.v1', 'RUNNING', 'RUNNING'),
+    ('88888888888888888888888888888888', 1, '{P1}', '{P1}', '{P1}', 'index.ingest.v1', 'RUNNING', 'RUNNING');
 INSERT INTO elitea_runtime.index_ingest_jobs (
     execution_id,
     generation,
@@ -985,15 +1009,15 @@ INSERT INTO elitea_runtime.index_ingest_jobs (
     toolkit_id,
     index_name
 ) VALUES
-    ('11111111111111111111111111111111', 1, 'index.ingest.v1', 9, 'docs'),
-    ('22222222222222222222222222222222', 1, 'index.ingest.v1', 9, 'docs'),
-    ('33333333333333333333333333333333', 1, 'index.ingest.v1', 9, 'docs'),
-    ('44444444444444444444444444444444', 1, 'index.ingest.v1', 9, 'docs'),
-    ('55555555555555555555555555555555', 1, 'index.ingest.v1', 9, 'docs'),
-    ('66666666666666666666666666666666', 1, 'index.ingest.v1', 9, 'docs'),
-    ('77777777777777777777777777777777', 1, 'index.ingest.v1', 9, 'docs'),
-    ('88888888888888888888888888888888', 1, 'index.ingest.v1', 9, 'docs');
-`); err != nil {
+    ('11111111111111111111111111111111', 1, 'index.ingest.v1', '{T9}', 'docs'),
+    ('22222222222222222222222222222222', 1, 'index.ingest.v1', '{T9}', 'docs'),
+    ('33333333333333333333333333333333', 1, 'index.ingest.v1', '{T9}', 'docs'),
+    ('44444444444444444444444444444444', 1, 'index.ingest.v1', '{T9}', 'docs'),
+    ('55555555555555555555555555555555', 1, 'index.ingest.v1', '{T9}', 'docs'),
+    ('66666666666666666666666666666666', 1, 'index.ingest.v1', '{T9}', 'docs'),
+    ('77777777777777777777777777777777', 1, 'index.ingest.v1', '{T9}', 'docs'),
+    ('88888888888888888888888888888888', 1, 'index.ingest.v1', '{T9}', 'docs');
+`)); err != nil {
 		t.Fatal(err)
 	}
 	if err := dbtest.ApplyPATSecretHash(ctx, pool); err != nil {

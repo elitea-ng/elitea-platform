@@ -269,7 +269,7 @@ func TestCurrentAgentPrebuiltMCPInjectsActorPATOnlyIntoTrustedInternalOrigin(t *
 	if err != nil || !found {
 		t.Fatalf("found=%v error=%v", found, err)
 	}
-	if resolved["url"] != InternalToolOrigin+"/app/7/mcp/elitea_core/applications" {
+	if resolved["url"] != InternalToolOrigin+"/app/"+objectids.ProjectIDFromTestNumber(7).String()+"/mcp/elitea_core/applications" {
 		t.Fatalf("resolved=%#v", resolved)
 	}
 	headers := resolved["headers"].(map[string]any)

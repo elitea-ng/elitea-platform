@@ -14,9 +14,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type stubProjectContextResolver struct {
@@ -210,10 +211,10 @@ func decodeInstructions(t *testing.T, versionDetails []byte) string {
 	return instructions
 }
 
-const projectContextVersionDetails = `{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent",` +
+const projectContextVersionDetails = `{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent",` +
 	`"instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`
 
-const projectContextIgnoringVersionDetails = `{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent",` +
+const projectContextIgnoringVersionDetails = `{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent",` +
 	`"instructions":"Be concise","llm_settings":{"model_name":"test"},` +
 	`"meta":{"ignore_project_context":true},"tools":[]}`
 
@@ -381,7 +382,7 @@ func TestCurrentProjectContextIsNeverSplicedOntoAPipelineGraph(t *testing.T) {
 	t.Parallel()
 
 	version, err := json.Marshal(map[string]any{
-		"id":           7,
+		"id":           "00000000-0000-0000-0000-000000000007",
 		"agent_type":   "pipeline",
 		"instructions": currentPipelineGraphForInjectionTest,
 		"meta":         map[string]any{"step_limit": 25},

@@ -5,11 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -123,7 +123,7 @@ func TestCurrentApplicationStartBuildsAuthoritativeParityInputAndTurn(t *testing
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		Variables:       json.RawMessage(`[{"name":"region","value":"eu"}]`),
-		VersionDetails:  json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+		VersionDetails:  json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
 		ChatHistory:     json.RawMessage(`[{"role":"user","content":[{"type":"text","text":"earlier"}],"additional_kwargs":{}}]`),
 		ChatHistoryRefs: []ChatHistoryRef{{MessageID: "00000000-0000-4000-8000-000000000001"}},
 		InternalTools:   json.RawMessage(`["internal_mcp","ask_user"]`),
@@ -182,7 +182,7 @@ func TestCurrentApplicationStartBuildsAuthoritativeParityInputAndTurn(t *testing
 	}
 	var application map[string]any
 	if err := json.Unmarshal(submitted.Input.GetApplication(), &application); err != nil ||
-		application["id"] != float64(31) || application["version_id"] != float64(41) ||
+		application["id"] != objectids.ApplicationIDFromTestNumber(31).String() || application["version_id"] != objectids.ApplicationVersionIDFromTestNumber(41).String() ||
 		application["version_details"].(map[string]any)["instructions"] != "Be concise" {
 		t.Fatalf("application=%+v error=%v", application, err)
 	}
@@ -191,7 +191,7 @@ func TestCurrentApplicationStartBuildsAuthoritativeParityInputAndTurn(t *testing
 func TestCurrentApplicationStartPreservesPipelineYAMLInTheExistingApplicationContract(t *testing.T) {
 	pipelineYAML := "nodes:\n  - id: draft\n    type: llm\n  - id: review\n    type: hitl\nedges:\n  - from: draft\n    to: review\n"
 	versionDetails, err := json.Marshal(map[string]any{
-		"id": 41, "application_id": "00000000-0000-0000-0000-000000000031", "agent_type": "pipeline",
+		"id": "00000000-0000-0000-0000-000000000041", "application_id": "00000000-0000-0000-0000-000000000031", "agent_type": "pipeline",
 		"instructions": pipelineYAML,
 		"llm_settings": map[string]any{"model_name": "test"},
 		"meta":         map[string]any{}, "tools": []any{},
@@ -267,7 +267,7 @@ func TestCurrentApplicationRuntimeLLMBindsDerivedCompatibilityOnly(t *testing.T)
 func TestCurrentApplicationStartIsDeterministicAcrossIdempotentRetries(t *testing.T) {
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`),
-		VersionDetails: json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+		VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
 		ChatHistory:    json.RawMessage(`[]`),
 	}}
 	admittedAt := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
@@ -307,7 +307,7 @@ func TestCurrentApplicationStartIsDeterministicAcrossIdempotentRetries(t *testin
 func TestCurrentApplicationStartKeepsStableThreadAndProjectsHistoryAcrossDistinctTurns(t *testing.T) {
 	firstTarget := CurrentApplicationTarget{
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`),
-		VersionDetails: json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+		VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
 		ChatHistory:    json.RawMessage(`[]`),
 	}
 	secondHistory := json.RawMessage(`[{"role":"user","content":[{"type":"text","text":"hello"}],"additional_kwargs":{}},{"role":"assistant","content":[{"type":"text","text":"hi"}],"additional_kwargs":{}}]`)
@@ -372,7 +372,7 @@ func TestCurrentApplicationStartKeepsStableThreadAndProjectsHistoryAcrossDistinc
 func TestCurrentApplicationStartRejectsUnsupportedTargetBeforeAdmission(t *testing.T) {
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`{}`),
-		VersionDetails: json.RawMessage(`{"id":41}`),
+		VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041"}`),
 		ChatHistory:    json.RawMessage(`[]`),
 	}}
 	admissions := &currentApplicationAdmissionStub{}

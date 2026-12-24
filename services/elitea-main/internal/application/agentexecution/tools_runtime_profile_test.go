@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Two fields where what the product STORES and what the runtime ACCEPTS had
@@ -152,7 +153,7 @@ func TestFreezeRewritesStoredDirectAgentType(t *testing.T) {
 				"llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},
 				"agent_type":"`+test.stored+`",
 				"tools":[{
-					"id":44,"type":"application","name":"nested-agent","description":null,
+					"id":"00000000-0000-0000-0000-000000000044","type":"application","name":"nested-agent","description":null,
 					"author_id":11,"settings":{"application_id":"00000000-0000-0000-0000-000000000003","application_version_id":"00000000-0000-0000-0000-000000000004"},
 					"meta":{},"created_at":"2026-08-07T10:00:00Z","toolkit_name":"nested-agent",
 					"author":null,"agent_type":"`+test.toolWas+`","online":null,"icon_meta":null,

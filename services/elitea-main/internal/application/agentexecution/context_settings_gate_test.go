@@ -44,8 +44,8 @@ func contextDeliveryFixture(t *testing.T, source *contextPolicyStub) (*CurrentAp
 	t.Helper()
 	request := validCurrentApplicationStartRequest()
 	resolver := &currentApplicationResolverStub{
-		target:             CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"Keep this instruction","llm_settings":{"model_name":"model","model_project_id":7},"tools":[]}`)},
-		adhocTarget:        CurrentAdhocTarget{TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"model","model_project_id":7}`), Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)},
+		target:             CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"Keep this instruction","llm_settings":{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"},"tools":[]}`)},
+		adhocTarget:        CurrentAdhocTarget{TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}`), Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)},
 		regenerationTarget: CurrentRegenerationTarget{Kind: CurrentRegenerationApplication, ConversationUUID: request.ConversationUUID, TargetParticipantID: 21, QuestionID: request.QuestionID, UserInput: request.UserInput},
 		continuationTarget: CurrentContinuationTarget{ContinuationKind: CurrentContinuationOutputLimit, Kind: CurrentRegenerationApplication, TargetParticipantID: 21, QuestionID: request.QuestionID, UserInput: request.UserInput, ThreadID: request.ConversationUUID, ExecutionGeneration: validCurrentRegenerationRequest().RegenerationID, OutputLimitSequence: 1},
 	}
@@ -62,7 +62,7 @@ func contextDeliveryFixture(t *testing.T, source *contextPolicyStub) (*CurrentAp
 func TestContextPolicyReachesStartAndRegenerateWithAuthorizedSummary(t *testing.T) {
 	for _, mode := range []string{"application", "adhoc", "regenerate_application", "regenerate_adhoc"} {
 		t.Run(mode, func(t *testing.T) {
-			source := &contextPolicyStub{strategy: contextsettings.Resolve([]byte(`{"budget_mode":"full","preserve_recent_messages":9,"summary_llm_settings":{"model_name":"claude-summary","model_project_id":1,"max_tokens":1024}}`), contextsettings.UserDefaults{})}
+			source := &contextPolicyStub{strategy: contextsettings.Resolve([]byte(`{"budget_mode":"full","preserve_recent_messages":9,"summary_llm_settings":{"model_name":"claude-summary","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":1024}}`), contextsettings.UserDefaults{})}
 			service, admissions, resolver := contextDeliveryFixture(t, source)
 			var err error
 			switch mode {
@@ -105,7 +105,7 @@ func TestContextPolicyReachesStartAndRegenerateWithAuthorizedSummary(t *testing.
 
 func TestContinuationRestoresFrozenPolicyWithoutReadingChangedDefaults(t *testing.T) {
 	for _, kind := range []CurrentRegenerationKind{CurrentRegenerationApplication, CurrentRegenerationAdhoc} {
-		source := &contextPolicyStub{strategy: contextsettings.Resolve([]byte(`{"enabled":false,"budget_mode":"full"}`), contextsettings.UserDefaults{}), frozen: FrozenContextPolicy{TaskLLM: json.RawMessage(`{"kwargs":{"model":"model","model_project_id":7,"max_tokens":8192}}`), Settings: json.RawMessage(`{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}`), SummaryModel: &runtimev1.SummaryModelSnapshotV1{LlmSettings: []byte(`{"model_name":"claude-summary","model_project_id":1,"max_tokens":4000}`), ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000}}}}
+		source := &contextPolicyStub{strategy: contextsettings.Resolve([]byte(`{"enabled":false,"budget_mode":"full"}`), contextsettings.UserDefaults{}), frozen: FrozenContextPolicy{TaskLLM: json.RawMessage(`{"kwargs":{"model":"model","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":8192}}`), Settings: json.RawMessage(`{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}`), SummaryModel: &runtimev1.SummaryModelSnapshotV1{LlmSettings: []byte(`{"model_name":"claude-summary","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":4000}`), ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000}}}}
 		service, admissions, resolver := contextDeliveryFixture(t, source)
 		resolver.continuationTarget.Kind = kind
 		request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID, ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit}
@@ -133,8 +133,8 @@ func TestContextPolicyFailurePreventsAdmission(t *testing.T) {
 }
 
 func TestAdhocContinuationRestoresAdmittedModelWithEmptyOrChangedParticipant(t *testing.T) {
-	for _, saved := range []string{`{}`, `{"model_name":"changed","model_project_id":99,"reasoning_effort":"high"}`} {
-		source := &contextPolicyStub{frozen: FrozenContextPolicy{Settings: json.RawMessage(`{}`), TaskLLM: json.RawMessage(`{"kwargs":{"model":"model","model_project_id":7,"max_tokens":4096,"temperature":0.2,"api_key":"must-not-copy","openai_compatible":false}}`)}}
+	for _, saved := range []string{`{}`, `{"model_name":"changed","model_project_id":"00000000-0000-0000-0000-000000000099","reasoning_effort":"high"}`} {
+		source := &contextPolicyStub{frozen: FrozenContextPolicy{Settings: json.RawMessage(`{}`), TaskLLM: json.RawMessage(`{"kwargs":{"model":"model","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":4096,"temperature":0.2,"api_key":"must-not-copy","openai_compatible":false}}`)}}
 		service, admissions, resolver := contextDeliveryFixture(t, source)
 		resolver.continuationTarget.Kind = CurrentRegenerationAdhoc
 		resolver.adhocTarget.LLMSettings = json.RawMessage(saved)
@@ -148,7 +148,7 @@ func TestAdhocContinuationRestoresAdmittedModelWithEmptyOrChangedParticipant(t *
 		if err := json.Unmarshal(admissions.requests[0].Input.Llm, &actual); err != nil {
 			t.Fatal(err)
 		}
-		if actual.Kwargs["model"] != "model" || actual.Kwargs["model_project_id"] != float64(7) || actual.Kwargs["max_tokens"] != float64(4096) || actual.Kwargs["api_key"] != nil || actual.Kwargs["reasoning_effort"] != nil || actual.Kwargs["openai_compatible"] != true {
+		if actual.Kwargs["model"] != "model" || actual.Kwargs["model_project_id"] != objectids.ProjectIDFromTestNumber(7).String() || actual.Kwargs["max_tokens"] != float64(4096) || actual.Kwargs["api_key"] != nil || actual.Kwargs["reasoning_effort"] != nil || actual.Kwargs["openai_compatible"] != true {
 			t.Fatalf("selection was not reauthorized: %v", actual.Kwargs)
 		}
 		if source.restores != 1 {
@@ -158,7 +158,7 @@ func TestAdhocContinuationRestoresAdmittedModelWithEmptyOrChangedParticipant(t *
 }
 
 func TestAdhocContinuationRejectsUnavailableFrozenModel(t *testing.T) {
-	source := &contextPolicyStub{frozen: FrozenContextPolicy{Settings: json.RawMessage(`{}`), TaskLLM: json.RawMessage(`{"kwargs":{"model":"not-authorized","model_project_id":7}}`)}}
+	source := &contextPolicyStub{frozen: FrozenContextPolicy{Settings: json.RawMessage(`{}`), TaskLLM: json.RawMessage(`{"kwargs":{"model":"not-authorized","model_project_id":"00000000-0000-0000-0000-000000000007"}}`)}}
 	service, admissions, resolver := contextDeliveryFixture(t, source)
 	resolver.continuationTarget.Kind = CurrentRegenerationAdhoc
 	request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID, ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit}
@@ -168,19 +168,19 @@ func TestAdhocContinuationRejectsUnavailableFrozenModel(t *testing.T) {
 }
 
 func TestContinuationModelSelectionRejectsCatalogFallback(t *testing.T) {
-	original := json.RawMessage(`{"model_name":"original","model_project_id":7}`)
-	for _, frozen := range []string{`{"llm_settings":{"model_name":"default","model_project_id":7}}`, `{"llm_settings":{"model_name":"original","model_project_id":8}}`} {
+	original := json.RawMessage(`{"model_name":"original","model_project_id":"00000000-0000-0000-0000-000000000007"}`)
+	for _, frozen := range []string{`{"llm_settings":{"model_name":"default","model_project_id":"00000000-0000-0000-0000-000000000007"}}`, `{"llm_settings":{"model_name":"original","model_project_id":"00000000-0000-0000-0000-000000000008"}}`} {
 		err := validateContinuationModelSelection(original, json.RawMessage(frozen), false)
 		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalContinuationMismatch)) {
 			t.Fatalf("different model accepted or untyped: %v", err)
 		}
 	}
 	// Forged JSON model_fallback field must not bypass continuation validation when out-of-band flag is false.
-	err := validateContinuationModelSelection(original, json.RawMessage(`{"llm_settings":{"model_name":"default","model_project_id":1},"model_fallback":true}`), false)
+	err := validateContinuationModelSelection(original, json.RawMessage(`{"llm_settings":{"model_name":"default","model_project_id":"00000000-0000-0000-0000-000000000001"},"model_fallback":true}`), false)
 	if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalContinuationMismatch)) {
 		t.Fatalf("forged JSON model_fallback accepted: %v", err)
 	}
-	if err := validateContinuationModelSelection(original, json.RawMessage(`{"llm_settings":{"model_name":"default","model_project_id":1}}`), true); err != nil {
+	if err := validateContinuationModelSelection(original, json.RawMessage(`{"llm_settings":{"model_name":"default","model_project_id":"00000000-0000-0000-0000-000000000001"}}`), true); err != nil {
 		t.Fatalf("authorized catalog fallback rejected: %v", err)
 	}
 }
@@ -205,14 +205,14 @@ func TestContinuationRevalidatesRetiredSummaryAndAllowsRetiredAdhocModelFallback
 	}
 	source := &contextPolicyStub{
 		frozen: FrozenContextPolicy{
-			TaskLLM:      json.RawMessage(`{"kwargs":{"model":"retired-adhoc","model_project_id":7}}`),
+			TaskLLM:      json.RawMessage(`{"kwargs":{"model":"retired-adhoc","model_project_id":"00000000-0000-0000-0000-000000000007"}}`),
 			Settings:     json.RawMessage(`{"enabled":true,"budget_mode":"balanced"}`),
-			SummaryModel: &runtimev1.SummaryModelSnapshotV1{LlmSettings: []byte(`{"model_name":"retired-summary","model_project_id":1,"temperature":0.4}`), ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000}},
+			SummaryModel: &runtimev1.SummaryModelSnapshotV1{LlmSettings: []byte(`{"model_name":"retired-summary","model_project_id":"00000000-0000-0000-0000-000000000001","temperature":0.4}`), ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000}},
 		},
 	}
 	request := validCurrentApplicationStartRequest()
 	resolver := &currentApplicationResolverStub{
-		adhocTarget:        CurrentAdhocTarget{TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"model","model_project_id":7}`), Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)},
+		adhocTarget:        CurrentAdhocTarget{TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}`), Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)},
 		continuationTarget: CurrentContinuationTarget{ContinuationKind: CurrentContinuationOutputLimit, Kind: CurrentRegenerationAdhoc, TargetParticipantID: 21, QuestionID: request.QuestionID, UserInput: request.UserInput, ThreadID: request.ConversationUUID, ExecutionGeneration: validCurrentRegenerationRequest().RegenerationID, OutputLimitSequence: 1},
 	}
 	admissions := &currentApplicationAdmissionStub{}

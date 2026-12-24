@@ -21,7 +21,7 @@ func TestCurrentAgentInternalBuildersMaterializeWithoutRegistryRows(t *testing.T
 		}, identityPrebuiltMaterializer)
 		require.NoError(t, err)
 		require.True(t, found)
-		require.Equal(t, InternalToolOrigin+"/app/7/mcp/"+entry.Category, resolved["url"])
+		require.Equal(t, InternalToolOrigin+"/app/"+objectids.ProjectIDFromTestNumber(7).String()+"/mcp/"+entry.Category, resolved["url"])
 		require.Equal(t, "Bearer ephemeral-executing-actor", resolved["headers"].(map[string]any)["Authorization"])
 		require.Equal(t, int64(42), issuer.userID)
 	}

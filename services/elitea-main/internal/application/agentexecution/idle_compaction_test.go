@@ -97,7 +97,7 @@ func TestIdleCompactionInputKeepsFrozenFieldsAndClearsTheTurn(t *testing.T) {
 		input.HitlAction != nil || input.HitlValue != nil || input.CheckpointId != nil || input.TruncatedContent != nil ||
 		input.McpTokenReferences != nil || string(input.GetHitlDecisions()) != `[]` || string(input.GetUserInput()) != `""` ||
 		input.GetThreadId() != "thread-1" || string(input.GetLlm()) != `{"kwargs":{"model":"model-1"}}` ||
-		string(input.GetApplication()) != `{"id":7,"version_id":"00000000-0000-0000-0000-000000000009"}` || validateAuthoritativeInput(input) != nil {
+		string(input.GetApplication()) != `{"id":"00000000-0000-0000-0000-000000000007","version_id":"00000000-0000-0000-0000-000000000009"}` || validateAuthoritativeInput(input) != nil {
 		t.Fatalf("idle input = %v", input)
 	}
 	again, err := IdleCompactionInput(target)

@@ -89,40 +89,40 @@ func TestSuspensionGuardsRefuseCoveredRunsBeforeTheStore(t *testing.T) {
 	}
 
 	_, err = agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{
-		Record: job("7"), CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3)},
+		Record: job(objectids.ProjectIDFromTestNumber(7).String()), CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3)},
 	})
 	refused("agent start", err, 1)
 	_, err = agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{
-		Record: job("7"), CurrentContinueTurn: &agentexecutionapp.CurrentContinueTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3)},
+		Record: job(objectids.ProjectIDFromTestNumber(7).String()), CurrentContinueTurn: &agentexecutionapp.CurrentContinueTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3)},
 	})
 	refused("agent continue", err, 1)
 	_, err = agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{
-		Record: job("7"), CurrentRegenerateTurn: &agentexecutionapp.CurrentRegenerateTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3)},
+		Record: job(objectids.ProjectIDFromTestNumber(7).String()), CurrentRegenerateTurn: &agentexecutionapp.CurrentRegenerateTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3)},
 	})
 	refused("agent regenerate", err, 1)
 	if _, err := agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{
-		Record: job("7"), CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(4)},
+		Record: job(objectids.ProjectIDFromTestNumber(7).String()), CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(4)},
 	}); err != nil {
 		t.Errorf("another agent of the project: %v", err)
 	}
-	_, err = agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{Record: job("9")})
+	_, err = agents.AdmitAgentExecution(ctx, agentexecutionapp.Admission{Record: job(objectids.ProjectIDFromTestNumber(9).String())})
 	refused("ad hoc chat in a suspended project", err, 2)
 
-	_, err = index.AdmitIndexIngest(ctx, indexingapp.Admission{Record: job("9")})
+	_, err = index.AdmitIndexIngest(ctx, indexingapp.Admission{Record: job(objectids.ProjectIDFromTestNumber(9).String())})
 	refused("index ingest", err, 2)
-	if _, err := index.AdmitIndexIngest(ctx, indexingapp.Admission{Record: job("7")}); err != nil {
+	if _, err := index.AdmitIndexIngest(ctx, indexingapp.Admission{Record: job(objectids.ProjectIDFromTestNumber(7).String())}); err != nil {
 		t.Errorf("index ingest of project 7: %v", err)
 	}
 
-	_, err = execute.AdmitToolkitExecuteRead(ctx, toolkitexecutionapp.Admission{Record: job("9")})
+	_, err = execute.AdmitToolkitExecuteRead(ctx, toolkitexecutionapp.Admission{Record: job(objectids.ProjectIDFromTestNumber(9).String())})
 	refused("direct read", err, 2)
 
 	_, err = callTool.AdmitToolkitCallTool(ctx, toolkitcalltoolapp.Admission{
-		Record: job("1"), Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "GitHub"},
+		Record: job(objectids.ProjectIDFromTestNumber(1).String()), Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "GitHub"},
 	})
 	refused("tool run of a suspended type", err, 3)
 	if _, err := callTool.AdmitToolkitCallTool(ctx, toolkitcalltoolapp.Admission{
-		Record: job("1"), Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "jira"},
+		Record: job(objectids.ProjectIDFromTestNumber(1).String()), Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "jira"},
 	}); err != nil {
 		t.Errorf("tool run of another type: %v", err)
 	}

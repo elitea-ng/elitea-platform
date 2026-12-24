@@ -2,8 +2,9 @@ package agentexecution
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // One person's pin must not make the conversation unusable for another: a

@@ -42,7 +42,7 @@ func summaryFreezeRequest(settings map[string]any) CurrentApplicationVersionFree
 func TestSummaryModelFreezesAuthorizedCatalogueAndReachesBothInputBuilders(t *testing.T) {
 	service, models := summaryFreezer(t)
 	raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
-		"model_name": "claude-summary", "model_project_id": 1, "max_tokens": 512, "temperature": 0.25,
+		"model_name": "claude-summary", "model_project_id": "00000000-0000-0000-0000-000000000001", "max_tokens": 512, "temperature": 0.25,
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestSummaryModelFreezesAuthorizedCatalogueAndReachesBothInputBuilders(t *te
 	if err := json.Unmarshal(summary.LlmSettings, &settings); err != nil {
 		t.Fatal(err)
 	}
-	if settings["model_name"] != "claude-summary" || settings["model_project_id"] != float64(1) ||
+	if settings["model_name"] != "claude-summary" || settings["model_project_id"] != objectids.ProjectIDFromTestNumber(1).String() ||
 		settings["max_tokens"] != float64(512) || settings["openai_compatible"] != false || settings["temperature"] != 0.25 {
 		t.Fatalf("unexpected frozen summary settings: %v", settings)
 	}
@@ -107,9 +107,9 @@ func TestSummaryModelFreezesAuthorizedCatalogueAndReachesBothInputBuilders(t *te
 
 func TestSummaryModelRejectsInvalidAndForeignSelections(t *testing.T) {
 	for _, selection := range []map[string]any{
-		{"model_name": "claude-summary", "model_project_id": 99},
-		{"model_name": "claude-summary", "model_project_id": 0},
-		{"model_name": 42}, {"model_project_id": 1},
+		{"model_name": "claude-summary", "model_project_id": "00000000-0000-0000-0000-000000000099"},
+		{"model_name": "claude-summary", "model_project_id": "00000000-0000-0000-0000-000000000000"},
+		{"model_name": 42}, {"model_project_id": "00000000-0000-0000-0000-000000000001"},
 		{"model_name": "claude-summary", "max_tokens": -1},
 		{"model_name": "claude-summary", "max_tokens": 0},
 		{"model_name": "claude-summary", "max_tokens": 1.5},
@@ -135,7 +135,7 @@ func TestSummaryModelFallsBackToAuthorizedLowTierWhenModelRetired(t *testing.T) 
 		ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
 	})
 	raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
-		"model_name": "eu.anthropic.claude-haiku-4-5-20251001-v1:0", "model_project_id": 1, "max_tokens": 1024,
+		"model_name": "eu.anthropic.claude-haiku-4-5-20251001-v1:0", "model_project_id": "00000000-0000-0000-0000-000000000001", "max_tokens": 1024,
 	}))
 	if err != nil {
 		t.Fatalf("expected retired summary model to fall back cleanly, got err=%v", err)
@@ -152,7 +152,7 @@ func TestSummaryModelFallsBackToAuthorizedLowTierWhenModelRetired(t *testing.T) 
 	if err := json.Unmarshal(summary.LlmSettings, &settings); err != nil {
 		t.Fatal(err)
 	}
-	if settings["model_name"] != "global.openai.gpt-6-luna" || settings["model_project_id"] != float64(1) {
+	if settings["model_name"] != "global.openai.gpt-6-luna" || settings["model_project_id"] != objectids.ProjectIDFromTestNumber(1).String() {
 		t.Fatalf("fallback summary settings = %v, want global.openai.gpt-6-luna in project 1", settings)
 	}
 
@@ -245,7 +245,7 @@ func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) 
 	t.Run("clamps max_tokens above lowered catalog MaxOutputTokens on non-fallback model", func(t *testing.T) {
 		service, _ := summaryFreezer(t)
 		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
-			"model_name": "claude-summary", "model_project_id": 1, "max_tokens": 4001,
+			"model_name": "claude-summary", "model_project_id": "00000000-0000-0000-0000-000000000001", "max_tokens": 4001,
 		}))
 		if err != nil {
 			t.Fatalf("expected lowered catalog limit to clamp, got err=%v", err)
@@ -270,7 +270,7 @@ func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) 
 	t.Run("treats incomplete empty model_name with model_project_id as unset while blocking foreign project", func(t *testing.T) {
 		service, _ := summaryFreezer(t)
 		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
-			"model_name": "", "model_project_id": 1,
+			"model_name": "", "model_project_id": "00000000-0000-0000-0000-000000000001",
 		}))
 		if err != nil {
 			t.Fatalf("expected incomplete empty selection to fall back/unset, got err=%v", err)
@@ -285,7 +285,7 @@ func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) 
 		}
 
 		_, err = service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
-			"model_name": "", "model_project_id": 99,
+			"model_name": "", "model_project_id": "00000000-0000-0000-0000-000000000099",
 		}))
 		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalForeignProject)) {
 			t.Fatalf("expected RefusalForeignProject for foreign project id, got err=%v reasons=%v", err, UnsupportedReasons(err))
@@ -307,10 +307,10 @@ func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) 
 			},
 		)
 		req := summaryFreezeRequest(map[string]any{
-			"model_name": "retired-summary", "model_project_id": 1, "temperature": 0.4,
+			"model_name": "retired-summary", "model_project_id": "00000000-0000-0000-0000-000000000001", "temperature": 0.4,
 		})
 		req.DefaultSummaryLLMSettings = map[string]any{
-			"model_name": "claude-sonnet-5", "model_project_id": 1,
+			"model_name": "claude-sonnet-5", "model_project_id": "00000000-0000-0000-0000-000000000001",
 		}
 		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), req)
 		if err != nil {
@@ -337,7 +337,7 @@ func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) 
 
 		// Foreign default_summarization must not cross tenants; falls back to authorized low-tier shared model.
 		req.DefaultSummaryLLMSettings = map[string]any{
-			"model_name": "claude-sonnet-5", "model_project_id": 99,
+			"model_name": "claude-sonnet-5", "model_project_id": "00000000-0000-0000-0000-000000000099",
 		}
 		raw2, err := service.FreezeCurrentApplicationVersion(context.Background(), req)
 		if err != nil {
@@ -366,7 +366,7 @@ func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) 
 	t.Run("foreign summary model_project_id emits typed RefusalForeignProject", func(t *testing.T) {
 		service, _ := summaryFreezer(t)
 		_, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
-			"model_name": "claude-summary", "model_project_id": 99,
+			"model_name": "claude-summary", "model_project_id": "00000000-0000-0000-0000-000000000099",
 		}))
 		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalForeignProject)) {
 			t.Fatalf("expected RefusalForeignProject, got err=%v reasons=%v", err, UnsupportedReasons(err))
@@ -376,7 +376,7 @@ func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) 
 	t.Run("invalid non-positive model_project_id with empty model_name emits RefusalInvalidSummarySettings", func(t *testing.T) {
 		service, _ := summaryFreezer(t)
 		_, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
-			"model_name": "", "model_project_id": 0,
+			"model_name": "", "model_project_id": "00000000-0000-0000-0000-000000000000",
 		}))
 		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalInvalidSummarySettings)) {
 			t.Fatalf("expected RefusalInvalidSummarySettings, got err=%v reasons=%v", err, UnsupportedReasons(err))
@@ -402,7 +402,7 @@ func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) 
 			ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
 		})
 		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
-			"model_name": "claude-sonnet-5", "model_project_id": 1, "temperature": 0.4,
+			"model_name": "claude-sonnet-5", "model_project_id": "00000000-0000-0000-0000-000000000001", "temperature": 0.4,
 		}))
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -431,7 +431,7 @@ func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) 
 			}},
 		}
 		revalidated, err := revalidateSummaryModelSnapshot(objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1), catalog, &runtimev1.SummaryModelSnapshotV1{
-			LlmSettings:        []byte(`{"model_name":"claude-sonnet-5","model_project_id":1,"max_tokens":4096,"temperature":0.5}`),
+			LlmSettings:        []byte(`{"model_name":"claude-sonnet-5","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":4096,"temperature":0.5}`),
 			ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 64000, MaxOutputTokens: 8192},
 		}, nil)
 		if err != nil {
