@@ -167,8 +167,8 @@ SELECT coalesce(max(n), 0), coalesce((array_agg(sink ORDER BY n DESC))[1], '') F
 // migrations first, so this is a database that was not migrated.
 var ErrNewChainStorageMissing = errors.New("guidswitch: the storage of the new audit chains is missing (shared migration 0432)")
 
-// newChainStored says whether the storage of the new chains exists: the column
-// project_guid of centry.audit_events and the column closed_to of the heads of
+// newChainStored says whether the storage of the new chains exists: the columns
+// project_guid and entity_guid of centry.audit_events and the column closed_to of the heads of
 // both old chains.
 func newChainStored(ctx context.Context, db rowQuerier) (bool, error) {
 	var found bool
@@ -176,8 +176,9 @@ func newChainStored(ctx context.Context, db rowQuerier) (bool, error) {
 SELECT (SELECT count(*) FROM information_schema.columns
          WHERE (table_schema, table_name, column_name) IN
                (('centry', 'audit_events', 'project_guid'),
+                ('centry', 'audit_events', 'entity_guid'),
                 ('elitea_runtime', 'audit_events_chain_heads', 'closed_to'),
-                ('elitea_runtime', 'security_audit_heads', 'closed_to'))) = 3`).Scan(&found)
+                ('elitea_runtime', 'security_audit_heads', 'closed_to'))) = 4`).Scan(&found)
 	return found, err
 }
 

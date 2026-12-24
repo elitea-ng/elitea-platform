@@ -409,6 +409,7 @@ func ApplyAnnotation(event *audit.Event, annotation audit.Annotation, status int
 	}
 	event.EntityType = annotation.EntityType
 	event.EntityID = annotation.EntityID
+	event.EntityGUID = annotation.EntityGUID
 	event.EntityName = annotation.EntityName
 	if annotation.ProjectID != nil {
 		event.ProjectID = annotation.ProjectID

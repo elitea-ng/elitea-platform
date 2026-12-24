@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -291,6 +292,19 @@ func TestAuditAnnotationAddsDomainMeaningToTheRow(t *testing.T) {
 	// The HTTP shape survives the annotation — the page shows both columns.
 	if event.HTTPMethod != http.MethodPut || event.HTTPRoute == "" {
 		t.Errorf("annotation erased the HTTP shape: %q %q", event.HTTPMethod, event.HTTPRoute)
+	}
+}
+
+// The GUID of an annotated object reaches the row (ADR-0068).
+func TestAuditAnnotationCarriesTheObjectGUID(t *testing.T) {
+	agent := objectids.ApplicationIDFromTestNumber(42)
+	event := audit.Event{}
+	ApplyAnnotation(&event, audit.Annotation{EntityType: "application", EntityGUID: audit.GUID(agent)}, http.StatusOK, true)
+	if event.EntityGUID == nil || event.EntityGUID.String() != agent.String() {
+		t.Errorf("entity_guid = %v, want %s", event.EntityGUID, agent)
+	}
+	if event.EntityID != nil {
+		t.Errorf("entity_id = %v, want none", *event.EntityID)
 	}
 }
 
