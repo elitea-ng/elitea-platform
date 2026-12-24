@@ -1138,10 +1138,12 @@ jobs:
             libs/proto/gen/go/go.sum
       - name: Run database integration tests
         env:
-          INTEGRATION_DATABASE_URL: postgres://elitea:elitea@localhost:5432/elitea?sslmode=disable
+          # The test database helper (internal/infra/db/dbtest) builds the converted
+          # template on this server first, which takes most of the time.
+          ELITEA_TEST_DATABASE_URL: postgres://elitea:elitea@localhost:5432/elitea?sslmode=disable
         run: |
           cd services/elitea-main
-          go test -count=1 -timeout=120s ./tests/integration/
+          go test -count=1 -timeout=600s ./tests/integration/
 
   # The `container-scan` job that PR #432 added here (issue #224) now lives in
   # .github/workflows/ci-image-scan.yml (since 2026-10-20 the nightly scan of

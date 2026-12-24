@@ -34,7 +34,7 @@
 
 # ── Another job runs these with the credentials they need ────────────────────
 
-github.com/elitea-ng/elitea-platform/services/elitea-main/tests/integration	*	The `integration` job in ci-go.yml runs this package with INTEGRATION_DATABASE_URL against its own PostgreSQL service.
+github.com/elitea-ng/elitea-platform/services/elitea-main/tests/integration	*	The `integration` job in ci-go.yml runs this package with ELITEA_TEST_DATABASE_URL against its own PostgreSQL service.
 github.com/elitea-ng/elitea-platform/services/elitea-main/tests/contract	TestArtifactGrantCommitMediaTypeMismatchReturns409	RustFS (the ci-go artifact backend) rejects a presigned PUT that omits the signed Content-Type, so a mismatched object can never be stored and the commit-time 409 path is unreachable there. The test runs to completion against a backend that accepts the PUT.
 
 github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secretstore/vault	TestOpenBaoKVv2Lifecycle	The secretstore-openbao job in ci-go.yml runs these against OpenBao dev mode with TLS. Its required flag fails a missing fixture.
