@@ -404,13 +404,16 @@ func (r *RetentionPolicyRepo) DeleteProjectOverride(
 	return nil
 }
 
+// A hold keeps the old number of its project or agent (project_id, agent_id)
+// only when it was made before the switch to GUIDs: evidence of the old
+// numbers. A new hold names its object by GUID alone.
 const legalHoldColumns = `id, scope, project_id, agent_id, project_guid, agent_guid, user_id, reason, created_by, created_at,
 	released_by, released_at, release_reason`
 
 func scanLegalHold(row pgx.Row) (retention.Hold, error) {
 	var h retention.Hold
 	var scope string
-	err := row.Scan(&h.ID, &scope, &h.ProjectID, &h.AgentID, &h.ProjectGUID, &h.AgentGUID, &h.UserID, &h.Reason, &h.CreatedBy, &h.CreatedAt,
+	err := row.Scan(&h.ID, &scope, &h.ProjectNumber, &h.AgentNumber, &h.ProjectID, &h.AgentID, &h.UserID, &h.Reason, &h.CreatedBy, &h.CreatedAt,
 		&h.ReleasedBy, &h.ReleasedAt, &h.ReleaseReason)
 	h.Scope = retention.HoldScope(scope)
 	return h, err
@@ -443,7 +446,7 @@ func (r *RetentionPolicyRepo) CreateHold(ctx context.Context, h retention.Hold) 
 		INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, project_guid, agent_guid, user_id, reason, created_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING `+legalHoldColumns,
-		string(h.Scope), h.ProjectID, h.AgentID, h.ProjectGUID, h.AgentGUID, h.UserID, h.Reason, h.CreatedBy))
+		string(h.Scope), h.ProjectNumber, h.AgentNumber, h.ProjectID, h.AgentID, h.UserID, h.Reason, h.CreatedBy))
 	if err != nil {
 		return retention.Hold{}, fmt.Errorf("retention: create hold: %w", err)
 	}
