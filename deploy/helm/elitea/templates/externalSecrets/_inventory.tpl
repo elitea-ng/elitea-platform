@@ -92,8 +92,10 @@
 {{- /* The administrator DSN of the upgrade to GUIDs (templates/upgrade). With
        dbInit on it is dbInit's own Secret, added below under its name too. */ -}}
 {{- if include "elitea.upgrade.enabled" . -}}
-{{- $adm := fromJson (include "elitea.upgrade.admin" .) -}}
+{{- with include "elitea.upgrade.admin" . -}}
+{{- $adm := fromJson . -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $adm.name "keys" (list $adm.key) "consumer" "upgrade Job (administrator DSN)") -}}
+{{- end -}}
 {{- end -}}
 {{- $runtime := $v.main.runtime | default dict -}}
 {{- if and $runtime.enabled $runtime.material.secretName -}}

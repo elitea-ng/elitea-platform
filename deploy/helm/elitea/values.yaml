@@ -2438,6 +2438,18 @@ upgrade:
   networkPolicy:
     enabled: false
     extraEgress: []
+  # The resources of every upgrade workload (the container "elitea-upgrade").
+  # The conversion runs 8 units at once, the object copy runs 32 workers, and the
+  # self-check starts a whole elitea-main, so this is not the size of the old
+  # DDL-only migrate Job. A pod that is killed for memory exits 137 and is
+  # resumed once, so size it with room. The vector sidecar has its own.
+  resources:
+    requests:
+      cpu: "1"
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
   # How long the old database and the old names are kept after the upgrade
   # finished, before the cleanup removes them.
   keepDays: 14

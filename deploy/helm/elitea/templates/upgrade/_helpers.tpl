@@ -96,7 +96,11 @@ argocd.argoproj.io/hook-delete-policy: {{ .argoPolicy }}
   elitea.upgrade.admin — the administrator DSN's Secret reference, as JSON
   {"name","key"}. The Secret of dbInit by default (it needs CREATE DATABASE, which
   is exactly what the copy of the database needs). With dbInit off the chart
-  cannot guess it: the render stops here, not in step A1 of the job.
+  cannot guess it, and it is NOT a render error: a new install and a database
+  that is converted already need no admin DSN, and the variable is optional in
+  the pod. Step A1 of a conversion refuses, with this message, before anything
+  stops. A key given without a Secret, or a Secret without its key, is refused
+  here: that is a typo and not an absence.
 */ -}}
 {{- define "elitea.upgrade.admin" -}}
 {{- $u := .Values.upgrade | default dict -}}
@@ -107,13 +111,15 @@ argocd.argoproj.io/hook-delete-policy: {{ .argoPolicy }}
 {{- $name = .Values.dbInit.database.existingSecret -}}
 {{- $key = $key | default .Values.dbInit.database.key -}}
 {{- end -}}
-{{- if not $name -}}
-{{- fail "upgrade.database.adminExistingSecret is required when dbInit.enabled is false. The upgrade to GUIDs copies the database inside PostgreSQL (CREATE DATABASE ... TEMPLATE), and that needs a role with the CREATEDB right and membership in the owner role of the database. Name the Secret that holds its DSN, and the key in it (upgrade.database.adminKey). The DSN is read only when a conversion is needed; a database that is already converted, and a new install, use none." -}}
-{{- end -}}
-{{- if not $key -}}
+{{- if and $name (not $key) -}}
 {{- fail "upgrade.database.adminKey is required with upgrade.database.adminExistingSecret: the key of the administrator DSN in that Secret." -}}
 {{- end -}}
+{{- if and $key (not $name) -}}
+{{- fail "upgrade.database.adminKey is set and upgrade.database.adminExistingSecret is not: name the Secret that holds the administrator DSN (a role with CREATEDB and membership in the owner role of the database)." -}}
+{{- end -}}
+{{- if $name -}}
 {{- dict "name" $name "key" $key | toJson -}}
+{{- end -}}
 {{- end }}
 
 {{- /* The image: the elitea-main image (it carries /elitea-migrate), or the pin of main.migrations.image. */ -}}
@@ -264,6 +270,10 @@ true
 {{- $v := $ctx.Values -}}
 {{- $env := include "elitea.upgrade.mainEnv" $ctx | fromJson -}}
 {{- $secrets := include "elitea.upgrade.mainSecrets" $ctx | fromJson -}}
+{{- /* Only the upgrade job itself (stored) converts, opens sealed secrets and
+       signs: the return, the watchdog, the open step and the clean-up never read
+       the vault master key, so they do not get it. */ -}}
+{{- if not .stored }}{{- $secrets = omit $secrets "SECRETS_MASTER_KEY" }}{{- end }}
 {{- /* What this template sets itself: a main.env or main.secrets entry of the same name would be a second writer. */ -}}
 {{- range $key := list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_NAMESPACE" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_POD_NAME" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_OPEN_REPLICAS" "ELITEA_UPGRADE_EXEMPT" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" }}
 {{- $env = omit $env $key }}
@@ -319,13 +329,15 @@ true
 - name: ELITEA_UPGRADE_KEEP_DAYS
   value: {{ include "elitea.integer" (dict "field" "upgrade.keepDays" "value" (dig "keepDays" 14 ($v.upgrade | default dict)) "min" 1 "max" 3650) | quote }}
 {{- /* ── The administrator DSN. optional: a converted or a new database needs none. ── */}}
-{{- $admin := include "elitea.upgrade.admin" $ctx | fromJson }}
+{{- with include "elitea.upgrade.admin" $ctx }}
+{{- $admin := . | fromJson }}
 - name: ELITEA_UPGRADE_ADMIN_DATABASE_URL
   valueFrom:
     secretKeyRef:
       name: {{ $admin.name }}
       key: {{ $admin.key }}
       optional: true
+{{- end }}
 {{- /* ── The agent-state database, as the retired agent-state Job read it ── */}}
 {{- if include "elitea.upgrade.agentState" $ctx }}
 {{- $ownerRef := include "elitea.databaseRoles.agentStateOwnerRef" $ctx }}
@@ -369,11 +381,11 @@ true
 {{- end }}
 {{- end }}
 {{- /* ── The vault key ring and the signing keys: read-only file mounts ── */}}
-{{- if include "elitea-main.vaultKeyringEnabled" $ctx }}
+{{- if and .stored (include "elitea-main.vaultKeyringEnabled" $ctx) }}
 - name: ELITEA_VAULT_KEYRING_FILE
   value: {{ include "elitea-main.vaultKeyringFile" $ctx | quote }}
 {{- end }}
-{{- if include "elitea-main.signingKeysEnabled" $ctx }}
+{{- if and .stored (include "elitea-main.signingKeysEnabled" $ctx) }}
 - name: ELITEA_KEYS_FILE
   value: {{ include "elitea-main.signingKeysFile" $ctx | quote }}
 {{- end }}
@@ -399,7 +411,7 @@ true
   value: {{ include "elitea.natsClientFile" (dict "file" "tls.key" "ctx" $ctx) }}
 {{- end }}
 {{- end }}
-{{- if ($v.main.runtime | default dict).enabled }}
+{{- if and .stored ($v.main.runtime | default dict).enabled }}
 - name: ELITEA_RUNTIME_NATS_URL
   value: {{ include "elitea-main.runtimeNatsUrl" $ctx | quote }}
 {{- if $v.natsClient.tls.enabled }}
@@ -412,7 +424,7 @@ true
 {{- end }}
 {{- end }}
 {{- /* ── elitea-vector: the administrator client of elitea-main (ADR-0031 decision 4) ── */}}
-{{- if include "elitea-vector.mainClientEnabled" $ctx }}
+{{- if and .stored (include "elitea-vector.mainClientEnabled" $ctx) }}
 {{- $mount := $v.vector.mainClient.mountPath }}
 - name: ELITEA_VECTOR_GRPC_TARGET
   {{- if .stored }}
@@ -436,19 +448,22 @@ true
 {{- /*
   elitea.upgrade.volumeMounts / elitea.upgrade.volumes — the files of the job.
   Every Secret that this chart or cert-manager makes is optional (see the top of
-  this file). Takes (dict "ctx" $ "stored" <bool>).
+  this file). Takes (dict "ctx" $ "stored" <bool>). The key ring, the signing
+  keys, the runtime NATS identity and the vector client certificate are for the
+  upgrade job itself (stored): the return, the watchdog, the open step and the
+  clean-up do not mount them.
 */ -}}
 {{- define "elitea.upgrade.volumeMounts" -}}
 {{- $ctx := .ctx -}}
 {{- $v := $ctx.Values -}}
 - name: tmp
   mountPath: /tmp
-{{- if include "elitea-main.vaultKeyringEnabled" $ctx }}
+{{- if and .stored (include "elitea-main.vaultKeyringEnabled" $ctx) }}
 - name: vault-keyring
   mountPath: {{ $v.vault.keyring.mountPath | default "/etc/elitea/vault-keyring" }}
   readOnly: true
 {{- end }}
-{{- if include "elitea-main.signingKeysEnabled" $ctx }}
+{{- if and .stored (include "elitea-main.signingKeysEnabled" $ctx) }}
 - name: signing-keys
   mountPath: {{ ($v.main.keys.mountPath | default "/etc/elitea/signing-keys") }}
   readOnly: true
@@ -456,16 +471,16 @@ true
 {{- if and $v.natsClient.tls.enabled $v.llmGateway.enabled }}
 {{- include "elitea.natsClientVolumeMount" $ctx | nindent 0 }}
 {{- end }}
-{{- if and $v.natsClient.tls.enabled ($v.main.runtime | default dict).enabled }}
+{{- if and .stored $v.natsClient.tls.enabled ($v.main.runtime | default dict).enabled }}
 - name: runtime-nats-client-tls
   mountPath: {{ include "elitea-main.runtimeNatsMountPath" $ctx }}
   readOnly: true
 {{- end }}
-{{- if include "elitea-vector.mainClientEnabled" $ctx }}
+{{- if and .stored (include "elitea-vector.mainClientEnabled" $ctx) }}
 - name: vector-client-material
   mountPath: {{ $v.vector.mainClient.mountPath }}
   readOnly: true
-{{- else if $v.main.fileConfig.vectorClientMaterial.enabled }}
+{{- else if and .stored $v.main.fileConfig.vectorClientMaterial.enabled }}
 - name: vector-client-material
   mountPath: {{ $v.main.fileConfig.vectorClientMaterial.mountPath }}
   readOnly: true
@@ -477,7 +492,7 @@ true
 {{- $v := $ctx.Values -}}
 - name: tmp
   emptyDir: {}
-{{- if include "elitea-main.vaultKeyringEnabled" $ctx }}
+{{- if and .stored (include "elitea-main.vaultKeyringEnabled" $ctx) }}
 - name: vault-keyring
   secret:
     secretName: {{ $v.vault.keyring.existingSecret }}
@@ -487,7 +502,7 @@ true
       - key: {{ $v.vault.keyring.key | default "keyring.json" }}
         path: {{ $v.vault.keyring.key | default "keyring.json" }}
 {{- end }}
-{{- if include "elitea-main.signingKeysEnabled" $ctx }}
+{{- if and .stored (include "elitea-main.signingKeysEnabled" $ctx) }}
 - name: signing-keys
   secret:
     secretName: {{ $v.main.keys.existingSecret }}
@@ -503,19 +518,19 @@ true
     secretName: {{ printf "%s-nats-client-tls" (include "elitea-llm-gateway.fullname" $ctx) }}
     optional: true
 {{- end }}
-{{- if and $v.natsClient.tls.enabled ($v.main.runtime | default dict).enabled }}
+{{- if and .stored $v.natsClient.tls.enabled ($v.main.runtime | default dict).enabled }}
 - name: runtime-nats-client-tls
   secret:
     secretName: {{ printf "%s-runtime-nats-client-tls" (include "elitea-main.fullname" $ctx) }}
     optional: true
 {{- end }}
-{{- if include "elitea-vector.mainClientEnabled" $ctx }}
+{{- if and .stored (include "elitea-vector.mainClientEnabled" $ctx) }}
 - name: vector-client-material
   secret:
     secretName: {{ $v.vector.mainClient.secretName }}
     optional: true
     defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" $ctx "field" "vector.mainClient.defaultMode" "value" $v.vector.mainClient.defaultMode) }}
-{{- else if $v.main.fileConfig.vectorClientMaterial.enabled }}
+{{- else if and .stored $v.main.fileConfig.vectorClientMaterial.enabled }}
 - name: vector-client-material
   {{- with $v.main.fileConfig.vectorClientMaterial.volume }}
   {{- toYaml . | nindent 2 }}
@@ -707,7 +722,8 @@ containers:
     env:
       {{- include "elitea.upgrade.env" (dict "ctx" $ctx "stored" .stored) | nindent 6 }}
     resources:
-      {{- toYaml $v.main.migrations.resources | nindent 6 }}
+      {{- /* The upgrade runs the conversion (8 units at once), the object copy, the row counts and a whole elitea-main for the self-check: not the DDL-only migrate job that main.migrations.resources was sized for. */}}
+      {{- toYaml (dig "resources" $v.main.migrations.resources ($v.upgrade | default dict)) | nindent 6 }}
     volumeMounts:
       {{- include "elitea.upgrade.volumeMounts" (dict "ctx" $ctx "stored" .stored) | nindent 6 }}
 volumes:

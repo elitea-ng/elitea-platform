@@ -245,6 +245,20 @@ for d in docs:
     if d["kind"] in ("Job", "CronJob") and d["metadata"]["name"] not in {w["metadata"]["name"] for w in workloads.values()}:
         check(not reads_master(d), f"{d['kind']}/{d['metadata']['name']} carries the vault master key")
 
+# The return, the watchdog, the open step and the clean-up convert nothing and
+# open no sealed secret: no master key, no key ring, no signing keys, no runtime
+# NATS identity and no vector client certificate.
+SECRET_ENV = {"SECRETS_MASTER_KEY", "ELITEA_VAULT_KEYRING_FILE", "ELITEA_KEYS_FILE", "ELITEA_RUNTIME_NATS_URL", "ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE", "ELITEA_VECTOR_GRPC_CLIENT_KEY_FILE"}
+SECRET_VOLUMES = {"vault-keyring", "signing-keys", "runtime-nats-client-tls", "vector-client-material"}
+for kname in ("open", "return", "watchdog", "cleanup"):
+    ps = pod_spec(workloads[kname])
+    got = {e["name"] for c in ps["containers"] for e in c.get("env", [])} & SECRET_ENV
+    check(not got, f"{kname}: carries {sorted(got)}, which only the upgrade Job needs")
+    vols = {v["name"] for v in ps.get("volumes", [])} & SECRET_VOLUMES
+    check(not vols, f"{kname}: mounts {sorted(vols)}, which only the upgrade Job needs")
+if mode == "all":
+    check(SECRET_ENV & {e["name"] for c in pod_spec(job)["containers"] for e in c.get("env", [])}, "the upgrade Job itself carries none of the key material")
+
 # ── the sidecar ──────────────────────────────────────────────────────────
 inits = pod_spec(job).get("initContainers") or []
 vec_dep = by("Deployment", "elitea-vector")
@@ -314,6 +328,10 @@ check(penv["ELITEA_UPGRADE_KEEP_DAYS"]["value"] == "14", "keep days default")
 check(penv["ELITEA_UPGRADE_RELEASE"]["value"] == "elitea", "release name")
 check(penv["ELITEA_UPGRADE_NAMESPACE"]["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.namespace", "namespace is not the pod's")
 
+# ── the size of the pod: not the DDL-only migrate Job's ──────────────────
+res = next(c for c in pod_spec(job)["containers"] if c["name"] == "elitea-upgrade")["resources"]
+check(res["limits"]["memory"] == "2Gi" and res["limits"]["cpu"] == "2", f"the upgrade container is sized like the migrate Job: {res}")
+
 # ── the CronJobs ─────────────────────────────────────────────────────────
 for k in ("watchdog", "cleanup"):
     s = workloads[k]["spec"]
@@ -378,13 +396,19 @@ assert opn >= max(x for x, _ in post), f"the open step is not the last post hook
 PY
 
 # ── failures ─────────────────────────────────────────────────────────────
-refuse "dbInit off without an administrator Secret" "upgrade.database.adminExistingSecret is required" --set dbInit.enabled=false --set dbInit.externallyManaged=true
+refuse "an administrator key without its Secret" "adminExistingSecret is not" --set dbInit.enabled=false --set dbInit.externallyManaged=true --set upgrade.database.adminKey=admin-url
 refuse "an administrator Secret without its key" "upgrade.database.adminKey is required" --set dbInit.enabled=false --set dbInit.externallyManaged=true --set upgrade.database.adminExistingSecret=admin-db
 refuse "network policy on, no API server address" "upgrade.kubernetesApi" --set upgrade.networkPolicy.enabled=true
 refuse "a window below the floor" "/upgrade/window/maxSeconds" --set upgrade.window.maxSeconds=60
 refuse "keepDays above the ceiling" "/upgrade/keepDays" --set upgrade.keepDays=99999
 refuse "a misspelled upgrade key" "additional properties" --set upgrade.windwo.maxSeconds=7200
 
+# No administrator Secret is not a render error: a new install and a converted
+# database need none, and step A1 refuses when a conversion needs it.
+if render dbinit_none --set dbInit.enabled=false --set dbInit.externallyManaged=true; then
+  got="$(yq e 'select(.kind=="Job" and .metadata.name=="elitea-main-upgrade") | .spec.template.spec.containers[0].env[] | select(.name=="ELITEA_UPGRADE_ADMIN_DATABASE_URL") | .name' "$WORK/dbinit_none.yaml" | grep -v '^---' || true)"
+  if [ -z "$got" ]; then pass "dbInit off, no administrator Secret: renders, no admin variable (step A1 refuses a conversion)"; else fail "dbInit off, no Secret: variable is '$got'"; fi
+else fail "dbInit off with no administrator Secret does not render"; fi
 if render dbinit_off --set dbInit.enabled=false --set dbInit.externallyManaged=true \
      --set upgrade.database.adminExistingSecret=admin-db --set upgrade.database.adminKey=admin-url; then
   got="$(yq e 'select(.kind=="Job" and .metadata.name=="elitea-main-upgrade") | .spec.template.spec.containers[0].env[] | select(.name=="ELITEA_UPGRADE_ADMIN_DATABASE_URL") | .valueFrom.secretKeyRef | .name + "/" + .key + "/" + (.optional | tostring)' "$WORK/dbinit_off.yaml" | grep -v '^---')"
@@ -437,6 +461,41 @@ fi
 if render pgb --set pgbouncer.enabled=true --set-string pgbouncer.postgresHost=postgres.example.invalid --set-string pgbouncer.database=elitea --set-string pgbouncer.credentialsSecretName=elitea-pgbouncer; then
   if yq e 'select(.kind=="NetworkPolicy" and (.metadata.name|test("pgbouncer")))' "$WORK/pgb.yaml" | grep -q "elitea-upgrade"; then pass "PgBouncer policy admits the upgrade pods"
   else fail "PgBouncer policy does not admit elitea-upgrade"; fi
+fi
+
+# ── the rules that the first upgrade needs, as hooks ─────────────────────
+# The NetworkPolicies of NATS and Qdrant are release objects, applied after the
+# pre-upgrade hook. On the first upgrade from an older chart the cluster holds the
+# old ones, which do not admit elitea-upgrade, so the hook would be cut off at
+# NATS. Additive policies are hooks, one weight before the Job.
+if render ingress --set networkPolicies.enabled=true --set nats.enabled=true --set nats.networkPolicy.enabled=true --set vector.enabled=true; then
+  python3 - "$WORK/ingress.yaml" <<'PY' && pass "ingress hooks: NATS and Qdrant admit the upgrade pods before the Job runs" || fail "ingress hooks"
+import re, sys, yaml
+docs = [d for d in (yaml.safe_load(c) for c in re.split(r"^---\s*$", open(sys.argv[1]).read(), flags=re.M)) if d]
+def a(d): return (d.get("metadata") or {}).get("annotations") or {}
+for suffix in ("nats", "qdrant"):
+    np = next((d for d in docs if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == f"elitea-main-upgrade-{suffix}"), None)
+    assert np is not None, f"no hook policy for {suffix}"
+    assert "pre-upgrade" in a(np)["helm.sh/hook"] and int(a(np)["helm.sh/hook-weight"]) < 0, a(np)
+    assert a(np).get("argocd.argoproj.io/hook") == "PreSync", a(np)
+    peers = [p for r in np["spec"]["ingress"] for p in r["from"]]
+    assert any(p["podSelector"]["matchLabels"]["app.kubernetes.io/name"] == "elitea-upgrade" for p in peers)
+PY
+fi
+if render egress_hook --set upgrade.networkPolicy.enabled=true --set 'upgrade.kubernetesApi.egress={10.0.0.2/32}' --set 'upgrade.kubernetesApi.ports={6443}'; then
+  python3 - "$WORK/egress_hook.yaml" <<'PY' && pass "the egress policy is a hook (a release object would come after the Job)" || fail "egress policy is not a hook"
+import re, sys, yaml
+docs = [d for d in (yaml.safe_load(c) for c in re.split(r"^---\s*$", open(sys.argv[1]).read(), flags=re.M)) if d]
+np = next(d for d in docs if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == "elitea-main-upgrade-egress")
+an = np["metadata"]["annotations"]
+assert "pre-upgrade" in an["helm.sh/hook"] and int(an["helm.sh/hook-weight"]) <= -11, an
+assert an["argocd.argoproj.io/hook"] == "PreSync", an
+PY
+fi
+# Keyless object store: the hook ServiceAccount carries the identity of elitea-main.
+if render wi --set-string 'main.serviceAccount.annotations.iam\.gke\.io/gcp-service-account=elitea-main@p.iam.gserviceaccount.com'; then
+  got="$(yq e 'select(.kind=="ServiceAccount" and .metadata.name=="elitea-main-upgrade") | .metadata.annotations["iam.gke.io/gcp-service-account"]' "$WORK/wi.yaml" | grep -v '^---' || true)"
+  if [ "$got" = "elitea-main@p.iam.gserviceaccount.com" ]; then pass "the upgrade ServiceAccount carries the workload identity of elitea-main"; else fail "the upgrade ServiceAccount has no workload identity: '$got'"; fi
 fi
 
 # ── KEDA, and the upgrade off ────────────────────────────────────────────
