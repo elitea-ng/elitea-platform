@@ -642,18 +642,20 @@ func TestConfigurationRefusesMultiTenantAliasesAndSecrets(t *testing.T) {
 		AllowedResourceScopes: []string{graphDefault}, Sessions: &sessionStore{}}
 	require.NoError(t, base.Validate())
 	for name, mutate := range map[string]func(*agentid.Config){
-		"common":          func(c *agentid.Config) { c.TenantID = "common" },
-		"organizations":   func(c *agentid.Config) { c.TenantID = "organizations" },
-		"consumers":       func(c *agentid.Config) { c.TenantID = "Consumers" },
-		"upper case":      func(c *agentid.Config) { c.TenantID = strings.ToUpper(tenant) },
-		"client secret":   func(c *agentid.Config) { c.ClientSecret = "s3cr3t" },
-		"certificate":     func(c *agentid.Config) { c.CertificateFile = "/etc/cert.pem" },
-		"no token file":   func(c *agentid.Config) { c.FederatedTokenFile = "" },
-		"no scopes":       func(c *agentid.Config) { c.AllowedResourceScopes = nil },
-		"bare scope":      func(c *agentid.Config) { c.AllowedResourceScopes = []string{"User.Read"} },
-		"http graph":      func(c *agentid.Config) { c.GraphBaseURL = "http://graph.microsoft.com" },
-		"authority path":  func(c *agentid.Config) { c.Authority = "https://login.microsoftonline.com/common" },
-		"bad sponsor":     func(c *agentid.Config) { c.SponsorGroups = map[objectids.ProjectID]string{objectids.ProjectIDFromTestNumber(1): "group"} },
+		"common":         func(c *agentid.Config) { c.TenantID = "common" },
+		"organizations":  func(c *agentid.Config) { c.TenantID = "organizations" },
+		"consumers":      func(c *agentid.Config) { c.TenantID = "Consumers" },
+		"upper case":     func(c *agentid.Config) { c.TenantID = strings.ToUpper(tenant) },
+		"client secret":  func(c *agentid.Config) { c.ClientSecret = "s3cr3t" },
+		"certificate":    func(c *agentid.Config) { c.CertificateFile = "/etc/cert.pem" },
+		"no token file":  func(c *agentid.Config) { c.FederatedTokenFile = "" },
+		"no scopes":      func(c *agentid.Config) { c.AllowedResourceScopes = nil },
+		"bare scope":     func(c *agentid.Config) { c.AllowedResourceScopes = []string{"User.Read"} },
+		"http graph":     func(c *agentid.Config) { c.GraphBaseURL = "http://graph.microsoft.com" },
+		"authority path": func(c *agentid.Config) { c.Authority = "https://login.microsoftonline.com/common" },
+		"bad sponsor": func(c *agentid.Config) {
+			c.SponsorGroups = map[objectids.ProjectID]string{objectids.ProjectIDFromTestNumber(1): "group"}
+		},
 		"bad blueprint":   func(c *agentid.Config) { c.BlueprintAppID = "blueprint" },
 		"negative limit":  func(c *agentid.Config) { c.IdentityLimit = -1 },
 		"no session read": func(c *agentid.Config) { c.Sessions = nil },
