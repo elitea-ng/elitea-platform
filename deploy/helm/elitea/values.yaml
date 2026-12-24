@@ -10235,6 +10235,18 @@ sandboxKubernetes:
     # The Worker's Python entries in worker.runtime.sandboxRuntimes follow this
     # setting; a hand-written revision that disagrees fails the render.
     pythonRuntime: pyodide
+    # JavaScript/TypeScript Code runtime: `deno` (default, upgrade safety #4387)
+    # or `node` (native Node.js 26: node-native-v1 and node-preparation-v1).
+    # Requires sandboxKubernetes.code.denoNative.enabled=true so JS/TS run on
+    # the dedicated native profile. With node the Deno permission layer no
+    # longer applies to JS/TS: the container, the no-egress network policy and
+    # the runtime class are what protect the node, and the kubelet must set
+    # podPidsLimit. Upgrade elitea-main, the Worker, and the
+    # elitea-code-runner image before enabling jsRuntime: node (an older
+    # elitea-main rejects kind: "node"). The Worker's JS/TS
+    # entries in worker.runtime.sandboxRuntimes follow this setting; a
+    # hand-written revision that disagrees fails the render.
+    jsRuntime: deno
     material:
       ca: client-ca.pem
       keyring: command-signing-keyring.json
