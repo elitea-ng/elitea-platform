@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -134,7 +135,8 @@ func TestGlobalProviderRouteChangesAppendOneAccessChangedEventEach(t *testing.T)
 		t.Fatalf("events = %+v, want the create, the endpoint edit and the delete", events)
 	}
 
-	report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, 0, 1)
+	// The platform partition of a chain that starts at the switch is the nil GUID.
+	report, err := securityaudit.VerifyPartitionAcknowledging(context.Background(), pool, securityaudit.SourceOutbox, objectids.ProjectID{}.String(), 1, nil)
 	if err != nil || report.Break != nil || report.Checked != 3 {
 		t.Fatalf("verify = %+v, %v", report, err)
 	}

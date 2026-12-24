@@ -179,7 +179,7 @@ func TestLLMModelCheck_ResolvedSelfReferentialCredentialIsRefused(t *testing.T) 
 
 func platformCredential() map[string]any {
 	resolved := resolvedOpenAICredential()
-	resolved["ai_credentials"].(map[string]any)["configuration_project_id"] = int32(1)
+	resolved["ai_credentials"].(map[string]any)["configuration_project_id"] = "00000000-0000-0000-0000-000000000001"
 	return resolved
 }
 

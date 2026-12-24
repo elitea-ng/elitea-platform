@@ -120,12 +120,12 @@ func TestDeletingAConfigurationKeepsAStillReferencedSecret(t *testing.T) {
 			case "configuration":
 				seedModel(t, pool, "copy", map[string]any{"token": reference}, false)
 			case "toolkit":
-				// 001_initial.sql creates p_N.elitea_tools.
+				// The tenant schema carries p_N.elitea_tools; owner_id is the project's GUID.
 				if _, err := pool.Exec(ctx, fmt.Sprintf(`
 					INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at, settings)
-					VALUES ('gh', 'github', 1, 1, (now() AT TIME ZONE 'UTC'),
+					VALUES ('gh', 'github', $2::uuid, 1, (now() AT TIME ZONE 'UTC'),
 						jsonb_build_object('access_token', $1::text))`,
-					schemaOf(storedCheckProject)), reference); err != nil {
+					schemaOf(storedCheckProject)), reference, storedCheckProject); err != nil {
 					t.Fatalf("seed the toolkit row: %v", err)
 				}
 			case "participant":
