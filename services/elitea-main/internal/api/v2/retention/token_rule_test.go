@@ -84,7 +84,7 @@ func platformStore(override *int) *fakeStore {
 func TestAScopedTokenIsRefusedAShorterRetentionOnly(t *testing.T) {
 	const (
 		platformPath = "/retention/policies/conversation"
-		overridePath = "/retention/policies/conversation/projects/1"
+		overridePath = "/retention/policies/conversation/projects/00000000-0000-0000-0000-000000000001"
 	)
 	for _, tc := range []struct {
 		name, method, target, body string

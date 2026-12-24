@@ -20,7 +20,6 @@ package webhook_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,13 +27,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const webhookDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
@@ -48,12 +48,6 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	bootstrap, err := os.ReadFile(webhookBootstrapSchema)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "read bootstrap schema: %v\n", err)
-		os.Exit(1)
-	}
-
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	adminPool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -61,10 +55,7 @@ func TestMain(m *testing.M) {
 		cancel()
 		os.Exit(1)
 	}
-	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files: platformmigrations.Files,
-		Seed:  string(bootstrap),
-	})
+	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	adminPool.Close()
 	cancel()
 	if err != nil {

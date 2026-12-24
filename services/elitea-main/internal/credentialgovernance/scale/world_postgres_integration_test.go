@@ -11,7 +11,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"os"
@@ -20,6 +19,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -43,7 +44,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secretstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -62,14 +62,12 @@ func newScaleDatabase(t *testing.T) *pgxpool.Config {
 	if databaseURL == "" {
 		t.Fatalf("%s is required for the governed scale run", scaleURLEnv)
 	}
-	bootstrap, err := os.ReadFile(scaleBootstrap)
-	require.NoError(t, err)
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	defer cancel()
 	admin, err := pgxpool.New(ctx, databaseURL)
 	require.NoError(t, err)
 	defer admin.Close()
-	template, err := dbtest.EnsureTemplate(ctx, admin, dbtest.Spec{Files: platformmigrations.Files, Seed: string(bootstrap)})
+	template, err := dbtest.EnsureTemplate(ctx, admin, dbtest.ConvertedSpec())
 	require.NoError(t, err)
 	name := fmt.Sprintf("elitea_governed_scale_%d_%d", os.Getpid(), time.Now().UnixNano())
 	require.NoError(t, dbtest.CreateFromTemplate(ctx, admin, template, name))

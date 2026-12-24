@@ -31,8 +31,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -41,6 +39,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
@@ -445,11 +445,6 @@ var (
 
 func signInProvisioningTemplateName(databaseURL string) (string, error) {
 	signInProvisioningTemplateOnce.Do(func() {
-		bootstrap, err := os.ReadFile(signInProvisioningBootstrap)
-		if err != nil {
-			signInProvisioningTemplateErr = fmt.Errorf("read bootstrap schema: %w", err)
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		adminPool, err := pgxpool.New(ctx, databaseURL)
@@ -459,11 +454,7 @@ func signInProvisioningTemplateName(databaseURL string) (string, error) {
 		}
 		defer adminPool.Close()
 		signInProvisioningTemplate, signInProvisioningTemplateErr = dbtest.EnsureTemplate(
-			ctx, adminPool, dbtest.Spec{
-				Files:   platformmigrations.Files,
-				Seed:    string(bootstrap),
-				Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
-			})
+			ctx, adminPool, dbtest.ConvertedSpec())
 	})
 	return signInProvisioningTemplate, signInProvisioningTemplateErr
 }

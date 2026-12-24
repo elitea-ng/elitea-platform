@@ -29,7 +29,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -48,10 +47,6 @@ func newPool(t *testing.T) *pgxpool.Pool {
 	if databaseURL == "" {
 		t.Skipf("set %s to run the raw audit writer integration tests", databaseURLEnv)
 	}
-	bootstrap, err := os.ReadFile(bootstrapSchema)
-	if err != nil {
-		t.Fatalf("read bootstrap schema: %v", err)
-	}
 	ctx, cancel := dbtest.BuildContext(context.Background())
 	defer cancel()
 	adminPool, err := pgxpool.New(ctx, databaseURL)
@@ -59,10 +54,7 @@ func newPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("open admin pool: %v", err)
 	}
 	defer adminPool.Close()
-	template, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-		Files: platformmigrations.Files,
-		Seed:  string(bootstrap),
-	})
+	template, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	if err != nil {
 		t.Fatalf("build the template: %v", err)
 	}

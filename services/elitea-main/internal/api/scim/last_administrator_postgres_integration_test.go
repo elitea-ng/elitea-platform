@@ -34,7 +34,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -63,14 +62,7 @@ func newCorpusPool(t *testing.T) *pgxpool.Pool {
 	}
 	defer adminPool.Close()
 	corpusTemplateOnce.Do(func() {
-		bootstrap, err := os.ReadFile(corpusBootstrap)
-		if err != nil {
-			corpusTemplateErr = err
-			return
-		}
-		corpusTemplate, corpusTemplateErr = dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-			Files: platformmigrations.Files, Seed: string(bootstrap),
-		})
+		corpusTemplate, corpusTemplateErr = dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	})
 	if corpusTemplateErr != nil {
 		t.Fatalf("build the corpus template: %v", corpusTemplateErr)

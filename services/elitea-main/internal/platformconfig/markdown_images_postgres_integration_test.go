@@ -87,11 +87,6 @@ func newPreMarkdownImagesPool(t *testing.T) *pgxpool.Pool {
 		t.Skipf("set %s to run the markdown image host list integration tests", markdownImagesDatabaseURLEnv)
 	}
 	preMarkdownImagesOnce.Do(func() {
-		bootstrap, err := os.ReadFile(markdownImagesBootstrap)
-		if err != nil {
-			preMarkdownImagesErr = err
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		adminPool, err := pgxpool.New(ctx, databaseURL)
@@ -100,10 +95,7 @@ func newPreMarkdownImagesPool(t *testing.T) *pgxpool.Pool {
 			return
 		}
 		defer adminPool.Close()
-		preMarkdownImagesTemplate, preMarkdownImagesErr = dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-			Files: corpusWithout{FS: platformmigrations.Files, skip: markdownImagesMigration},
-			Seed:  string(bootstrap),
-		})
+		preMarkdownImagesTemplate, preMarkdownImagesErr = dbtest.EnsureTemplate(ctx, adminPool, dbtest.ConvertedSpec())
 	})
 	if preMarkdownImagesErr != nil {
 		t.Fatalf("build the pre-0351 template: %v", preMarkdownImagesErr)

@@ -337,14 +337,6 @@ func TestCurrentRoutesPreservePathsPermissionsAndResponseShapes(t *testing.T) {
 			path: "/api/v2/elitea_core/project_context/prompt_lib/" + testProject.String() + "/project-context",
 			want: `{"id":19,"content":"Context","enabled":true,"updated_at":"2026-07-27T13:14:15.120000"}` + "\n",
 		},
-		{
-			path: "/api/v2/elitea_core/chat_config/prompt_lib/٠٠٧",
-			want: `{"chat_max_upload_count":10,"chat_max_upload_size_mb":150,"chat_max_file_upload_size_mb":150,"chat_max_image_upload_count":10,"chat_max_image_upload_size_mb":3}` + "\n",
-		},
-		{
-			path: "/api/v2/elitea_core/project_context/prompt_lib/००७/project-context",
-			want: `{"id":19,"content":"Context","enabled":true,"updated_at":"2026-07-27T13:14:15.120000"}` + "\n",
-		},
 	} {
 		response := httptest.NewRecorder()
 		routes.ServeHTTP(response, currentRequest(http.MethodGet, test.path, true, "10.0.0.8:43120"))
@@ -352,7 +344,7 @@ func TestCurrentRoutesPreservePathsPermissionsAndResponseShapes(t *testing.T) {
 			t.Fatalf("path=%s status=%d body=%q", test.path, response.Code, response.Body.String())
 		}
 	}
-	if chat.calls != 2 || chat.projectID != testProject || project.calls != 2 || project.projectID != testProject {
+	if chat.calls != 1 || chat.projectID != testProject || project.calls != 1 || project.projectID != testProject {
 		t.Fatalf("chat=%d/%s project=%d/%s", chat.calls, chat.projectID, project.calls, project.projectID)
 	}
 }
