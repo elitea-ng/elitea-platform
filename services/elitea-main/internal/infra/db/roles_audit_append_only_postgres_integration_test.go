@@ -56,6 +56,7 @@ func TestTheAuditTablesAreAppendOnlyForTheAppRole(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	migrateAsOwner(t, ctx, d)
+	retireTheSwitchPartition(t, ctx, d)
 
 	now := time.Now().UTC()
 	old := now.Add(-400 * 24 * time.Hour)
