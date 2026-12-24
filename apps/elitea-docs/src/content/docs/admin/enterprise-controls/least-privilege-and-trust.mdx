@@ -624,10 +624,10 @@ A governed run (one with a security context) always sends an assertion, whatever
 - MCP toolkits that the platform runs itself do not get an assertion.
 - If a governed run cannot get an assertion, the call is refused: the agent gets the tool error `agent_assertion_unavailable`, and the MCP server is not called. Any other run that cannot get an assertion logs a warning and calls without it.
 
-**Inbound.** The platform's MCP endpoint (`/app/<project id>/mcp…`) reads the `Elitea-Agent-Assertion` header after it has authenticated the caller:
+**Inbound.** The platform's MCP endpoint (`/app/<project GUID>/mcp…`) reads the `Elitea-Agent-Assertion` header after it has authenticated the caller:
 
 - The issuer (`iss`) must be on the trusted issuer list. The signature must verify against that issuer's JWKS. The header `typ` must be `elitea-delegation+jwt` (a federation assertion, `elitea-agent+jwt`, is refused), and `elitea_purpose` must be `delegation`. If the issuer's JWKS cannot be fetched (network, timeout, a `5xx` answer), the answer is `503` with `agent_assertion_unavailable`, not a signature refusal.
-- The audience (`aud`) must be this endpoint: this deployment's origin and the request path, for example `https://elitea.example.com/app/12/mcp`.
+- The audience (`aud`) must be this endpoint: this deployment's origin and the request path, for example `https://elitea.example.com/app/6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f/mcp`.
 - `exp` must be in the future, and `exp` must be at most 5 minutes after `iat`. A clock difference of 30 seconds is tolerated.
 - Each `jti` is recorded until the assertion expires, with a digest of the credential that first presented it. The same credential can send the same assertion again in one MCP session. A different credential that sends it is refused as a replay. After `exp`, the assertion is refused as expired.
 - When the assertion is valid, the toolkit list in its `elitea_scope` claim limits every tool that the caller calls through the endpoint. An agent (or one of its sub-agents) that uses a toolkit type outside the list, and a toolkit tool whose type is not in the list, are refused with `agent_invocation_scope_exceeded`, and the error names the toolkit. Platform tools that have no toolkit type (for example, the toolkit builder and the secret tools) are never in a scope, so a caller with an assertion cannot call them; the error names `elitea_internal`. Nothing runs.
@@ -649,7 +649,7 @@ A decoded example:
 {
   "iss": "https://elitea.example.com/agent-issuer",
   "sub": "agent:binding:6f2c1a9e-0d4b-4c1f-9a51-2b7e3c8d4f10",
-  "aud": "https://partner.example.com/app/12/mcp",
+  "aud": "https://partner.example.com/app/6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f/mcp",
   "iat": 1793000000,
   "nbf": 1793000000,
   "exp": 1793000300,
@@ -658,7 +658,7 @@ A decoded example:
   "elitea_purpose": "delegation",
   "agent_instance_id": "8d3e0b7a-2f61-4a9c-9e15-4b0c7d2a6e93:3",
   "elitea_tenant": "elitea.example.com",
-  "elitea_project": "42",
+  "elitea_project": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f",
   "elitea_run": "8d3e0b7a-2f61-4a9c-9e15-4b0c7d2a6e93",
   "elitea_user": {"sub": "user:17", "evidence": "asserted"},
   "elitea_mandate": "mandate-7",

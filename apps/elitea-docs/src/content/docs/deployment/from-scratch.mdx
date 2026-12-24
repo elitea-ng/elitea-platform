@@ -163,7 +163,7 @@ The platform needs one login role and **two databases**, both owned by that role
 
 | Database | Holds | Read by |
 |---|---|---|
-| `elitea_v2` (the platform database) | every platform schema (`centry`, `p_<id>` per project, `elitea_auth`, `elitea_runtime`, `gateway`, ...) | elitea-main, its migration Job, the scheduler, the LLM gateway, the workload-session Job |
+| `elitea_v2` (the platform database) | every platform schema (`centry`, `p_<GUID>` per project (the GUID of the project without dashes), `elitea_auth`, `elitea_runtime`, `gateway`, ...) | elitea-main, its migration Job, the scheduler, the LLM gateway, the workload-session Job |
 | `elitea_v2_agentstate` | agent sessions and graph checkpoints | the worker, the agent-state migration Job |
 
 The migration Job runs as the role and creates every schema itself, so the role needs **ownership** of the platform database and no superuser rights. Nothing is imported: the platform starts empty apart from what the migrations seed.
@@ -1066,7 +1066,7 @@ curl -si https://elitea.example.com/.well-known/elitea-client \
 <Step title="The web app and the MCP endpoint come through elitea-main">
 ```bash
 curl -si https://elitea.example.com/ | grep -i '^location'   # /app/
-curl -si -X POST https://elitea.example.com/app/1/mcp | head -5
+curl -si -X POST https://elitea.example.com/app/6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f/mcp | head -5
 # Expect a JSON 401 from elitea-main.
 # An HTML page means the edge sends /app to elitea-web; route / to elitea-main.
 ```

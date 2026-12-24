@@ -1260,7 +1260,7 @@ definition gives it a `toolkit_ref`; issue 1231) are the same kind of tool to
 the model: each selected tool is one tool named `<toolkit>_<tool>`, and a
 toolkit or server with every tool selected (`all_tools`) is one tool
 `<toolkit>_call` that takes `tool_name` and `arguments`. Every call goes to
-`executeRemoteToolkitTool` (a platform server's with toolkit id 0) with
+`executeRemoteToolkitTool` (a platform server's tools go to `executePlatformMcpTool`, which has no toolkit id) with
 its own `Idempotency-Key`, reused on each of its retries; the desktop never
 connects to an MCP server itself and holds no credential of one.
 

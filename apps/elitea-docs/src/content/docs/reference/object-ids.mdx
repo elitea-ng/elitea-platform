@@ -39,6 +39,8 @@ A number or other malformed text gets **the same answer as a GUID that does not 
 | In a query value or a filter | The same as an unknown GUID. A filter gives an **empty list**, not an error. |
 | In a JSON body | **`400`**, a malformed body. A number, other text and the all-zero GUID are refused. `null` means "no value". |
 
+Two kinds of route keep a typed `400` with the code `invalid_project_id` for a malformed project: the delegated MCP authorization routes (the project is in the address), and the creation of a personal token (the project is in the body). Handle both answers in a client that reads the project from user input.
+
 ## Client contract 2.0
 
 Client contract 2.0 is a new major version. It changes the type of an id, which is a breaking change for every client.

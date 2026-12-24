@@ -242,7 +242,7 @@ Each sink record has a filter, read at every pass, so a change applies from the 
 | `sources` | every source | `security_audit`, `admin_audit`, `run_step`, `security_signal` |
 | `minSeverity` | `low` | The lowest `signal.severity` (after overrides) a security signal must have. A new sink receives no `info` signal. |
 | `categories` | every category | Signal categories, for example `access` or `resource` |
-| `projects` | every project | Project ids whose events and signals the sink receives; the platform partition is project `0` |
+| `projects` | every project | Project GUIDs whose events and signals the sink receives. A list holds only project GUIDs: the platform partition cannot be named, and an empty list receives every project and the platform partition |
 | `types` | none | Signal types the sink receives whatever `minSeverity` and `categories` say |
 | `contentLevel` | `metadata` | `metadata`, `reference` or `excerpt`. A `reference` sink gets a signed reference token to the step content of each signal, when the platform ceiling allows it; an `excerpt` sink also gets a masked excerpt of at most 256 characters, when the ceiling and the signal's project allow it (see [Content levels](/admin/enterprise-controls/audit-evidence-and-retention#content-levels)). |
 
