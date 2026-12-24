@@ -56,7 +56,7 @@ export const ELEVATION_REVIEW_EXAMPLE = {
         route: '/api/v2/admin/gateway/providers/administration/{providerID}',
         status: 200,
         entity_type: 'provider',
-        entity_id: 7,
+        entity_id: '7',
         entity_name: 'primary',
         flagged: true,
       },
