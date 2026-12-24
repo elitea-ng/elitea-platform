@@ -108,6 +108,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/guidnames"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorguids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -204,6 +205,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == storageGUIDCopiesCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		code := runStorageGUIDCopies(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
+	// The status of the GUID keys in the vector store (vector_guid_keys.go,
+	// #4472): it runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == vectorGUIDKeysCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runVectorGUIDKeys(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
 	}
@@ -2859,7 +2869,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// elitea-main's own vector token and the vector ranker of an
 			// agent's memory recall (issue 1657); both nil when off.
 			VectorPlatformTokens: agentMemoryVectorsRoot.Tokens,
-			AgentMemoryRanker:    agentMemoryVectorsRoot.Ranker,
+			// The GUIDs of new points, read from the platform database (#4472).
+			VectorObjectGUIDs: vectorguids.NewResolver(pool),
+			AgentMemoryRanker: agentMemoryVectorsRoot.Ranker,
 			// elitea-vector's Delete for the registry (ADR-0031 decision 4);
 			// nil keeps the deferred hook and an idle sweeper.
 			IndexVectorDeleter:      indexVectorDeleter,
@@ -3713,6 +3725,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	startSkillBlobGC(ctx, pool, objectStore, logger)
 	startStorageGUIDCopies(ctx, pool, guidCopies, logger)
+	startVectorGUIDKeys(ctx, pool, vectorClient, logger)
 
 	credentialConsentHandler, err := withEntraReconsent(providerOAuthGoverned.Consent, entraGoverned,
 		credentialAuthorizationContinuer, os.Getenv("COOKIE_SECURE") != "false", logger)
@@ -4186,6 +4199,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				Logger:        logger,
 				// elitea-main's own platform token (issue 1657).
 				PlatformTokens: agentMemoryVectorsRoot.Tokens,
+				ObjectGUIDs:    vectorguids.NewResolver(pool),
 			})
 	})
 	if err != nil {

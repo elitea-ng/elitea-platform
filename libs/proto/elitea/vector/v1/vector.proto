@@ -87,6 +87,23 @@ service VectorService {
   // it, in every collection. Only an administrator caller can use it: a toolkit
   // delete.
   rpc DeleteMemoryToolkit(DeleteMemoryToolkitRequest) returns (DeleteMemoryToolkitResponse);
+  // ListGuidKeyWork lists the groups of points of one project, every group
+  // that holds a point (ADR-0068, story 12), with the number of points of each
+  // that lack a GUID key or hold a wrong one. A group is the points of one
+  // source and namespace (memory: one toolkit). It reads only. Only an
+  // administrator caller can use it.
+  rpc ListGuidKeyWork(ListGuidKeyWorkRequest) returns (ListGuidKeyWorkResponse);
+  // StampGuidKeys writes the GUID keys onto the points of one group. It sets
+  // keys only: no vector, text or other payload key changes, and nothing is
+  // embedded again. The caller derives the GUIDs from its database; the points
+  // are chosen by the project number and the namespace (or memory toolkit) at
+  // the moment of the write. Only an administrator caller can use it.
+  rpc StampGuidKeys(StampGuidKeysRequest) returns (StampGuidKeysResponse);
+  // ListUnstampedProjects lists the project numbers that hold points without a
+  // `project_guid`, with the number of points each. The caller compares them
+  // with its projects: a number that is no project any more is a point that
+  // will never get a GUID. Only an administrator caller can use it.
+  rpc ListUnstampedProjects(ListUnstampedProjectsRequest) returns (ListUnstampedProjectsResponse);
 }
 
 // Source names the consumer that owns a namespace (payload key `source`).
@@ -535,4 +552,73 @@ message DeleteMemoryUserResponse {
 message DeleteMemoryToolkitResponse {
   // collections is the number of collections the delete was applied to.
   uint32 collections = 1;
+}
+
+// GuidKeyGroup is the points of one project, source and namespace (or, for
+// memory, one memory toolkit).
+message GuidKeyGroup {
+  Source source = 1;
+  // namespace_id is set for every source but memory.
+  string namespace_id = 2;
+  // toolkit_id is the memory toolkit's number, set for memory only.
+  int64 toolkit_id = 3;
+  // points counts all points of the group.
+  uint64 points = 4;
+}
+
+message ListGuidKeyWorkRequest {
+  int64 project_id = 1;
+  // project_guid is the project's GUID as the caller's database holds it.
+  string project_guid = 2;
+}
+
+message ListGuidKeyWorkResponse {
+  repeated GuidKeyGroup groups = 1;
+  // truncated is true when the service stopped listing at its bound (10,000
+  // groups per collection and source). The list is then not the whole project:
+  // a caller must not treat it as complete.
+  bool truncated = 2;
+}
+
+message StampGuidKeysRequest {
+  int64 project_id = 1;
+  string project_guid = 2;
+  // group selects the points: source, and namespace_id or (memory) toolkit_id.
+  GuidKeyGroup group = 3;
+  // owner_guid is the GUID of the owner object of the group: the toolkit for
+  // toolkit_index, inventory and memory, the agent for agent_memory. It must be
+  // empty for deepwiki and when the owner no longer exists.
+  string owner_guid = 4;
+  // limit bounds the points one call changes; 0 means the service's default.
+  // The service lowers a larger value to its own bound.
+  uint32 limit = 5;
+  // check_only counts and writes nothing: the response holds only remaining and
+  // conflicts, so a caller can compare a group without changing it.
+  bool check_only = 6;
+}
+
+message StampGuidKeysResponse {
+  // stamped is the number of points the call selected and wrote.
+  uint64 stamped = 1;
+  // remaining is the number of points of the group that the call may write
+  // and that still lack a key or hold another owner GUID, after the call.
+  uint64 remaining = 2;
+  // conflicts is the number of points of the group that hold a project_guid
+  // other than the one sent. They are never overwritten: a number that was
+  // used by another project leaves such points, and they need a person.
+  uint64 conflicts = 3;
+}
+
+message ListUnstampedProjectsRequest {}
+
+message UnstampedProject {
+  int64 project_id = 1;
+  uint64 points = 2;
+}
+
+message ListUnstampedProjectsResponse {
+  repeated UnstampedProject projects = 1;
+  // truncated is true when the list stopped at the service's bound: a caller
+  // must then compare every project.
+  bool truncated = 2;
 }
