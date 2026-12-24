@@ -32,16 +32,15 @@ func newAgentTeamsPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	t.Cleanup(cancel)
 	for _, statement := range []string{
 		// The shared seed writes fixed ids; move the sequences past them.
-		`SELECT setval(pg_get_serial_sequence('p_1.chat_conversations', 'id'), (SELECT max(id) FROM p_1.chat_conversations))`,
-		`SELECT setval(pg_get_serial_sequence('p_1.chat_participants', 'id'), (SELECT max(id) FROM p_1.chat_participants))`,
-		`SELECT setval(pg_get_serial_sequence('p_1.chat_participant_mapping', 'id'), (SELECT max(id) FROM p_1.chat_participant_mapping))`,
-		`INSERT INTO p_1.applications (id, name, description, owner_id) VALUES
-		 (131, 'Mira', 'release notes', 7), (132, 'CI Doctor', 'fixes CI', 7)`,
-		`INSERT INTO p_1.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+		`SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participants', 'id'), (SELECT max(id) FROM p_00000000000000000000000000000001.chat_participants))`,
+		`SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participant_mapping', 'id'), (SELECT max(id) FROM p_00000000000000000000000000000001.chat_participant_mapping))`,
+		`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES
+		 ('00000000-0000-0000-0000-000000000131', 'Mira', 'release notes', '00000000-0000-0000-0000-000000000007'), ('00000000-0000-0000-0000-000000000132', 'CI Doctor', 'fixes CI', '00000000-0000-0000-0000-000000000007')`,
+		`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
 		 conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES
-		 (141, 131, 'base', 'draft', 7, '80000000-0000-4000-8000-000000000141', '{}'::jsonb, '', '[]'::json, '', 'agent',
+		 ('00000000-0000-0000-0000-000000000141', '00000000-0000-0000-0000-000000000131', 'base', 'draft', 7, '{}'::jsonb, '', '[]'::json, '', 'agent',
 		  '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-		 (142, 132, 'base', 'draft', 7, '80000000-0000-4000-8000-000000000142', '{}'::jsonb, '', '[]'::json, '', 'agent',
+		 ('00000000-0000-0000-0000-000000000142', '00000000-0000-0000-0000-000000000132', 'base', 'draft', 7, '{}'::jsonb, '', '[]'::json, '', 'agent',
 		  '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -64,7 +63,7 @@ func TestAgentTeamsCrudAndUniqueName(t *testing.T) {
 	store := NewAgentTeams(pool)
 
 	created, err := store.CreateTeam(ctx, objectids.ProjectIDFromTestNumber(1), teamActor, teamOfTwo("Release crew"))
-	if err != nil || created.ID == objectids.AgentTeamIDFromTestNumber(0) || created.CreatedBy != teamActor {
+	if err != nil || created.ID.IsZero() || created.CreatedBy != teamActor {
 		t.Fatalf("created=%+v err=%v", created, err)
 	}
 	if _, err := store.CreateTeam(ctx, objectids.ProjectIDFromTestNumber(1), teamActor, teamOfTwo("release CREW")); !errors.Is(err, agentteams.ErrNameTaken) {
@@ -154,28 +153,32 @@ func TestAConversationFromATeamRoundTrips(t *testing.T) {
 		t.Fatalf("floor=%+v err=%v meta=%v", floor, err, created.Meta)
 	}
 	var leadApplication string
-	if err := pool.QueryRow(ctx, `SELECT entity_meta ->> 'id' FROM p_1.chat_participants WHERE id = $1`,
-		floor.Lead).Scan(&leadApplication); err != nil || leadApplication != "132" {
-		t.Fatalf("the lead is participant of application %q err=%v, want 132", leadApplication, err)
+	if err := pool.QueryRow(ctx, `SELECT entity_meta ->> 'id' FROM p_00000000000000000000000000000001.chat_participants WHERE id = $1`,
+		floor.Lead).Scan(&leadApplication); err != nil || leadApplication != objectids.ApplicationIDFromTestNumber(132).String() {
+		t.Fatalf("the lead is participant of application %q err=%v, want %s", leadApplication, err, objectids.ApplicationIDFromTestNumber(132))
 	}
 
 	// Saving that conversation as a team gives the same roster and lead back.
-	members, lead, err := store.ConversationRoster(ctx, objectids.ProjectIDFromTestNumber(1), created.ID)
+	conversationID, err := objectids.ParseConversationID(created.ID)
+	if err != nil {
+		t.Fatalf("the new conversation id %q: %v", created.ID, err)
+	}
+	members, lead, err := store.ConversationRoster(ctx, objectids.ProjectIDFromTestNumber(1), conversationID)
 	if err != nil || lead != 2 || len(members) != 2 || members[0].ApplicationID != objectids.ApplicationIDFromTestNumber(131) || members[1].VersionID != objectids.ApplicationVersionIDFromTestNumber(142) {
 		t.Fatalf("members=%+v lead=%d err=%v", members, lead, err)
 	}
-	if _, _, err := store.ConversationRoster(ctx, objectids.ProjectIDFromTestNumber(1), "999999"); !errors.Is(err, agentteams.ErrNotFound) {
+	if _, _, err := store.ConversationRoster(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ConversationIDFromTestNumber(999999)); !errors.Is(err, agentteams.ErrNotFound) {
 		t.Fatalf("unknown conversation err = %v", err)
 	}
 
 	// A lead whose participant row has no stored version cannot be a member;
 	// dropping it would save the team with an addressed floor, so the roster
 	// refuses instead.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_participant_mapping SET entity_settings = entity_settings - 'version_id'
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET entity_settings = entity_settings - 'version_id'
 		WHERE participant_id = $1`, floor.Lead); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := store.ConversationRoster(ctx, objectids.ProjectIDFromTestNumber(1), created.ID); !errors.Is(err, agentteams.ErrInvalid) {
+	if _, _, err := store.ConversationRoster(ctx, objectids.ProjectIDFromTestNumber(1), conversationID); !errors.Is(err, agentteams.ErrInvalid) {
 		t.Fatalf("unpinned lead err = %v, want ErrInvalid", err)
 	}
 }

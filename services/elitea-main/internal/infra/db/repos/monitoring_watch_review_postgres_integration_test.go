@@ -41,13 +41,13 @@ func TestGrantAgainAfterThePlatformSwitchWasCycledWritesANewRow(t *testing.T) {
 }
 
 func (f *monitoringFixture) foldersDenying(viewer int, applicationIDs ...int) {
-	f.exec(`CREATE TABLE IF NOT EXISTS p_1.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
-CREATE TABLE IF NOT EXISTS p_1.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS p_1.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
-INSERT INTO p_1.entity_folders (id, entity_type) VALUES (91, 'agent');
-INSERT INTO p_1.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, ` + strconv.Itoa(viewer) + `, 'no_access');`)
+	f.exec(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id uuid NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type) VALUES (91, 'agent');
+INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, ` + strconv.Itoa(viewer) + `, 'no_access');`)
 	for i, id := range applicationIDs {
-		f.exec(`INSERT INTO p_1.social_folder_items (id, folder_id, entity, entity_id) VALUES ($1, 91, 'agent', $2)`, 900+i, id)
+		f.exec(`INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES ($1, 91, 'agent', $2)`, 900+i, objectids.ApplicationIDFromTestNumber(uint64(id)))
 	}
 }
 
@@ -57,7 +57,7 @@ INSERT INTO p_1.folder_access_overrides (id, folder_id, user_id, access_level) V
 func TestAgentInAFolderThatDeniesAPersonIsHiddenFromThem(t *testing.T) {
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
-	f.applications("p_1", 401, 402)
+	f.applications("p_00000000000000000000000000000001", 401, 402)
 	f.foldersDenying(8, 402)
 	// A project admin who sees both agents watches both.
 	for _, id := range []int64{401, 402} {
@@ -65,21 +65,21 @@ func TestAgentInAFolderThatDeniesAPersonIsHiddenFromThem(t *testing.T) {
 			t.Fatalf("admin 7 watches %d: %v", id, err)
 		}
 	}
-	names := func(viewer int64) []int64 {
+	names := func(viewer int64) []objectids.ApplicationID {
 		list, err := store.ListWatchedFor(t.Context(), objectids.ProjectIDFromTestNumber(1), viewer)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var ids []int64
+		var ids []objectids.ApplicationID
 		for _, w := range list {
-			ids = append(ids, w.ApplicationID.Int64())
+			ids = append(ids, w.ApplicationID)
 		}
 		return ids
 	}
 	if got := names(7); len(got) != 2 {
 		t.Fatalf("a person with no denial sees %v, want both", got)
 	}
-	if got := names(8); len(got) != 1 || got[0] != 401 {
+	if got := names(8); len(got) != 1 || got[0] != objectids.ApplicationIDFromTestNumber(401) {
 		t.Fatalf("a person denied the folder of agent 402 sees %v, want only 401", got)
 	}
 	// The server's own view (the run starter) lists both.
@@ -94,7 +94,7 @@ func TestAgentInAFolderThatDeniesAPersonIsHiddenFromThem(t *testing.T) {
 		t.Fatalf("a person denied the agent removed it: removed = %v err = %v", removed, err)
 	}
 	var mode string
-	f.scan(&mode, `SELECT mode FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = 1 AND application_id = 402`)
+	f.scan(&mode, `SELECT mode FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000402'`)
 	if mode != "live" {
 		t.Fatalf("the mode of the hidden agent changed to %q", mode)
 	}
@@ -124,7 +124,7 @@ func TestConsentRowsAreDeletedOnlyWithTheProjectTheTransactionNames(t *testing.T
 				t.Fatal(err)
 			}
 		}
-		if _, err := tx.Exec(t.Context(), `DELETE FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = 1`); err != nil {
+		if _, err := tx.Exec(t.Context(), `DELETE FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001'`); err != nil {
 			return err
 		}
 		return tx.Commit(t.Context())

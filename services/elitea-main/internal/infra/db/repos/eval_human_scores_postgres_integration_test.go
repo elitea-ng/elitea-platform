@@ -153,7 +153,7 @@ func TestEvalHumanScoreTurnsAPendingResultIntoAScoreAndRecomputesTheHeadline(t *
 	}
 
 	// The table refuses to change a score.
-	if _, err := fixture.pool.Exec(context.Background(), `UPDATE p_1.eval_human_scores SET native_score = 1`); err == nil {
+	if _, err := fixture.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.eval_human_scores SET native_score = 1`); err == nil {
 		t.Error("an UPDATE of a human score was accepted")
 	}
 }
@@ -178,7 +178,7 @@ func TestEvalHumanScoreRefusesAResultTheJudgeScoredAndAMissingOne(t *testing.T) 
 		t.Errorf("scoring a judge-scored result: code = %d, want 409: %s", response.Code, response.Body.String())
 	}
 	if _, err := fixture.pool.Exec(context.Background(),
-		`DELETE FROM p_1.eval_results WHERE run_id = $1 AND dataset_case_id = $2`, run.ID, fixture.caseIDs[1]); err != nil {
+		`DELETE FROM p_00000000000000000000000000000001.eval_results WHERE run_id = $1 AND dataset_case_id = $2`, run.ID, fixture.caseIDs[1]); err != nil {
 		t.Fatal(err)
 	}
 	if response := callEvalRoute(t, router, http.MethodPost, path,
@@ -246,7 +246,7 @@ func TestEvalSuiteRoundTripAndStartFreezesItsLimits(t *testing.T) {
 
 	// The table refuses what the handler would: a non-positive limit.
 	if _, err := fixture.pool.Exec(context.Background(),
-		`INSERT INTO p_1.eval_suites (name, token_limit_per_run) VALUES ('bad', 0)`); err == nil {
+		`INSERT INTO p_00000000000000000000000000000001.eval_suites (name, token_limit_per_run) VALUES ('bad', 0)`); err == nil {
 		t.Error("a zero limit was stored")
 	}
 

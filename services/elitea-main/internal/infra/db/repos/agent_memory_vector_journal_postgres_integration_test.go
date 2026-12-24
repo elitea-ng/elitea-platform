@@ -21,9 +21,9 @@ import (
 func TestAgentMemoryVectorJournal_TheTriggerJournalsEveryChangeTheIndexCanSee(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project, application int64 = 1, 990657
+	project, application := objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(990657)
 	cleanup := func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM p_1.agent_memory_entries WHERE application_id = $1`, application)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.agent_memory_entries WHERE application_id = $1`, application)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM centry.agent_memory_vector_journal WHERE application_id = $1`, application)
 	}
 	cleanup()
@@ -41,7 +41,7 @@ func TestAgentMemoryVectorJournal_TheTriggerJournalsEveryChangeTheIndexCanSee(t 
 	insert := func(kind, content, status string) int64 {
 		var id int64
 		require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO p_1.agent_memory_entries (application_id, kind, content, status, written_by_kind)
+INSERT INTO p_00000000000000000000000000000001.agent_memory_entries (application_id, kind, content, status, written_by_kind)
 VALUES ($1, $2, $3, $4, 'agent') RETURNING id`, application, kind, content, status).Scan(&id))
 		return id
 	}
@@ -65,8 +65,8 @@ VALUES ($1, $2, $3, $4, 'agent') RETURNING id`, application, kind, content, stat
 	require.NoError(t, err)
 	var mine []int64
 	for _, job := range jobs {
-		if job.ApplicationID.Int64() == application {
-			require.Equal(t, objectids.ProjectIDFromTestNumber(uint64(project)), job.ProjectID)
+		if job.ApplicationID == application {
+			require.Equal(t, project, job.ProjectID)
 			require.Equal(t, int64(1), job.Generation)
 			require.Equal(t, 1, job.Attempts)
 			mine = append(mine, job.EntryID)
@@ -82,22 +82,22 @@ VALUES ($1, $2, $3, $4, 'agent') RETURNING id`, application, kind, content, stat
 	}
 
 	// The entry as the index must hold it.
-	entries, err := journal.Entries(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), []int64{active, pending})
+	entries, err := journal.Entries(ctx, project, []int64{active, pending})
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	require.Equal(t, "deploys run on friday", entries[active].Content)
-	require.Equal(t, objectids.ApplicationIDFromTestNumber(uint64(application)), entries[active].ApplicationID)
+	require.Equal(t, application, entries[active].ApplicationID)
 
 	// An edit while the row is worked reopens it at a higher generation, and
 	// closing at the generation that was read leaves it open.
-	_, err = pool.Exec(ctx, `UPDATE p_1.agent_memory_entries SET content = 'deploys run on thursday', version = version + 1 WHERE id = $1`, active)
+	_, err = pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.agent_memory_entries SET content = 'deploys run on thursday', version = version + 1 WHERE id = $1`, active)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), generation(active))
 	require.NoError(t, journal.Complete(ctx, jobs))
 	require.Equal(t, 1, rowsFor(), "a row reopened by a later change must stay")
 
 	// A pin changes nothing the index holds: the generation does not move.
-	_, err = pool.Exec(ctx, `UPDATE p_1.agent_memory_entries SET pinned = true, updated_at = clock_timestamp() WHERE id = $1`, active)
+	_, err = pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.agent_memory_entries SET pinned = true, updated_at = clock_timestamp() WHERE id = $1`, active)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), generation(active))
 
@@ -119,33 +119,33 @@ SELECT last_error, next_attempt_at <= now() FROM centry.agent_memory_vector_jour
 
 	// Archiving takes the entry out of the active set and journals it, so its
 	// point is removed; deleting an archived entry journals nothing new.
-	_, err = pool.Exec(ctx, `UPDATE p_1.agent_memory_entries SET status = 'archived' WHERE id = $1`, active)
+	_, err = pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.agent_memory_entries SET status = 'archived' WHERE id = $1`, active)
 	require.NoError(t, err)
 	require.Equal(t, int64(3), generation(active))
-	entries, err = journal.Entries(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), []int64{active})
+	entries, err = journal.Entries(ctx, project, []int64{active})
 	require.NoError(t, err)
 	require.Empty(t, entries, "an archived entry must not be embedded")
-	_, err = pool.Exec(ctx, `DELETE FROM p_1.agent_memory_entries WHERE id = $1`, active)
+	_, err = pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.agent_memory_entries WHERE id = $1`, active)
 	require.NoError(t, err)
 	require.Equal(t, int64(3), generation(active))
 
 	// Deleting active entries (clear, opt-out, purge, forget) journals each.
 	first := insert("episode", "one", "active")
 	second := insert("preference", "two", "active")
-	_, err = pool.Exec(ctx, `DELETE FROM p_1.agent_memory_entries WHERE application_id = $1`, application)
+	_, err = pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.agent_memory_entries WHERE application_id = $1`, application)
 	require.NoError(t, err)
 	// The insert wrote generation 1 and the delete reopened it.
 	require.Equal(t, int64(2), generation(first))
 	require.Equal(t, int64(2), generation(second))
-	entries, err = journal.Entries(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), []int64{first, second})
+	entries, err = journal.Entries(ctx, project, []int64{first, second})
 	require.NoError(t, err)
 	require.Empty(t, entries, "a deleted entry is no entry")
 }
 
-func filterAgent(jobs []agentmemoryvector.Job, application int64) []agentmemoryvector.Job {
+func filterAgent(jobs []agentmemoryvector.Job, application objectids.ApplicationID) []agentmemoryvector.Job {
 	var out []agentmemoryvector.Job
 	for _, job := range jobs {
-		if job.ApplicationID.Int64() == application {
+		if job.ApplicationID == application {
 			out = append(out, job)
 		}
 	}
@@ -155,9 +155,9 @@ func filterAgent(jobs []agentmemoryvector.Job, application int64) []agentmemoryv
 func TestAgentMemoryVectorJournal_ANewModelQueuesTheProjectsEntriesAgain(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project, application int64 = 1, 990658
+	project, application := objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(990658)
 	cleanup := func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM p_1.agent_memory_entries WHERE application_id = $1`, application)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.agent_memory_entries WHERE application_id = $1`, application)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM centry.agent_memory_vector_journal WHERE application_id = $1`, application)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM centry.agent_memory_vector_models WHERE project_id = $1`, project)
 	}
@@ -168,22 +168,22 @@ func TestAgentMemoryVectorJournal_ANewModelQueuesTheProjectsEntriesAgain(t *test
 
 	var id int64
 	require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO p_1.agent_memory_entries (application_id, kind, content, status, written_by_kind)
+INSERT INTO p_00000000000000000000000000000001.agent_memory_entries (application_id, kind, content, status, written_by_kind)
 VALUES ($1, 'fact', 'one', 'active', 'agent') RETURNING id`, application).Scan(&id))
 	_, err = pool.Exec(ctx, `DELETE FROM centry.agent_memory_vector_journal WHERE entry_id = $1`, id)
 	require.NoError(t, err)
 
-	changed, err := journal.NoteModel(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), "model-a")
+	changed, err := journal.NoteModel(ctx, project, "model-a")
 	require.NoError(t, err)
 	require.False(t, changed, "the first record is not a change")
-	changed, err = journal.NoteModel(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), "model-a")
+	changed, err = journal.NoteModel(ctx, project, "model-a")
 	require.NoError(t, err)
 	require.False(t, changed)
-	changed, err = journal.NoteModel(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), "model-b")
+	changed, err = journal.NoteModel(ctx, project, "model-b")
 	require.NoError(t, err)
 	require.True(t, changed)
 
-	require.NoError(t, journal.Requeue(ctx, objectids.ProjectIDFromTestNumber(uint64(project))))
+	require.NoError(t, journal.Requeue(ctx, project))
 	var generation int64
 	require.NoError(t, pool.QueryRow(ctx,
 		`SELECT generation FROM centry.agent_memory_vector_journal WHERE project_id = $1 AND entry_id = $2`,

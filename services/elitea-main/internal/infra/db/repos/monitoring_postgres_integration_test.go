@@ -93,25 +93,25 @@ func (f *monitoringFixture) scan(into any, sql string, args ...any) {
 
 func (f *monitoringFixture) participant(kind, meta string) int {
 	var id int
-	f.scan(&id, `INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+	f.scan(&id, `INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id`, kind, meta)
 	return id
 }
 
 // conversation makes a conversation of the agent and one user.
-func (f *monitoringFixture) conversation(user int, source string) int {
-	var id int
-	f.scan(&id, `INSERT INTO p_1.chat_conversations (uuid, name, author_id, is_private, source, created_at)
-VALUES (gen_random_uuid(), 'c', $1, TRUE, $2, now() AT TIME ZONE 'UTC') RETURNING id`, user, source)
+func (f *monitoringFixture) conversation(user int, source string) objectids.ConversationID {
+	var id objectids.ConversationID
+	f.scan(&id, `INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, is_private, source, created_at)
+VALUES ('c', $1, TRUE, $2, now() AT TIME ZONE 'UTC') RETURNING id`, user, source)
 	for _, participant := range []int{f.agent, f.users[user]} {
-		f.exec(`INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+		f.exec(`INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, id, participant)
 	}
 	return id
 }
 
 type monitoringTurn struct {
-	conversation int
+	conversation objectids.ConversationID
 	user         int
 	version      any // nil: none recorded
 	release      any
@@ -124,12 +124,12 @@ type monitoringTurn struct {
 
 func (f *monitoringFixture) text(group int, kind, content string, order int) {
 	var item int
-	f.scan(&item, `INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+	f.scan(&item, `INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, kind, order, group)
 	if kind == "text_message" {
-		f.exec(`INSERT INTO p_1.chat_messages_text (id, content) VALUES ($1, $2)`, item, content)
+		f.exec(`INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, item, content)
 	} else {
-		f.exec(`INSERT INTO p_1.chat_messages_context (id, context_data, context_type) VALUES ($1, $2::jsonb, 'x')`,
+		f.exec(`INSERT INTO p_00000000000000000000000000000001.chat_messages_context (id, context_data, context_type) VALUES ($1, $2::jsonb, 'x')`,
 			item, fmt.Sprintf(`{"note": %q}`, content))
 	}
 }
@@ -137,11 +137,11 @@ VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, 
 // turn writes a question group and its response group.
 func (f *monitoringFixture) turn(spec monitoringTurn) (question, response int) {
 	f.t.Helper()
-	f.scan(&question, `INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, sent_to_id, is_streaming, created_at)
+	f.scan(&question, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, sent_to_id, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, FALSE, (now() AT TIME ZONE 'UTC') - make_interval(mins => $4 + 1)) RETURNING id`,
 		f.users[spec.user], spec.conversation, f.agent, spec.agoMinutes)
 	f.text(question, "text_message", spec.question, 0)
-	f.scan(&response, `INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming,
+	f.scan(&response, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming,
         created_at, answering_version_id, answering_release_id, meta)
 VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_interval(mins => $5), $6::int, $7::bigint,
         jsonb_build_object('is_error', $8::boolean)) RETURNING id`,
@@ -150,7 +150,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_int
 		f.text(response, "text_message", spec.answer, 0)
 	}
 	// Texts the reader must never take: a tool trace and a context item.
-	f.exec(`INSERT INTO p_1.chat_message_trace_step (message_group_id, kind, tool_output) VALUES ($1, 'tool', $2)`,
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.chat_message_trace_step (message_group_id, kind, tool_output) VALUES ($1, 'tool', $2)`,
 		response, "TOOL-OUTPUT-"+spec.answer)
 	f.text(response, "context_message", "CONTEXT-ITEM-"+spec.answer, 5)
 	return question, response
@@ -171,7 +171,7 @@ func (f *monitoringFixture) read(consent agentmonitoring.Consent, version int64,
 		f.t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1, public`); err != nil {
+	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001, public`); err != nil {
 		f.t.Fatal(err)
 	}
 	var log *slog.Logger
@@ -303,17 +303,17 @@ func TestSeededValuesNeverReachTheJudgeTheStoredRowsOrTheLog(t *testing.T) {
 	}
 
 	var ok, errored int
-	f.scan(&ok, `SELECT count(*) FROM p_1.monitoring_turn_results WHERE status = 'ok'`)
-	f.scan(&errored, `SELECT count(*) FROM p_1.monitoring_turn_results WHERE status = 'error' AND reason = 'monitoring.judge_unparseable' AND rationale IS NULL`)
+	f.scan(&ok, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_turn_results WHERE status = 'ok'`)
+	f.scan(&errored, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_turn_results WHERE status = 'error' AND reason = 'monitoring.judge_unparseable' AND rationale IS NULL`)
 	if ok != 1 || errored != 3 {
 		t.Fatalf("ok = %d, unparseable = %d", ok, errored)
 	}
 
 	// Every stored column of both tables, as one document per row.
 	var stored string
-	f.scan(&stored, `SELECT COALESCE(string_agg(to_jsonb(r)::text, E'\n'), '') FROM p_1.monitoring_runs r`)
+	f.scan(&stored, `SELECT COALESCE(string_agg(to_jsonb(r)::text, E'\n'), '') FROM p_00000000000000000000000000000001.monitoring_runs r`)
 	var storedResults string
-	f.scan(&storedResults, `SELECT COALESCE(string_agg(to_jsonb(r)::text, E'\n'), '') FROM p_1.monitoring_turn_results r`)
+	f.scan(&storedResults, `SELECT COALESCE(string_agg(to_jsonb(r)::text, E'\n'), '') FROM p_00000000000000000000000000000001.monitoring_turn_results r`)
 	for name, surface := range map[string]string{
 		"judge request": strings.Join(judge.prompts, "\n"), "runs": stored, "results": storedResults, "log": logs.String(),
 	} {
@@ -332,7 +332,7 @@ func TestMonitoringTablesHaveNoColumnForTurnTextOrModelAnswer(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	rows, err := pool.Query(t.Context(), `
 SELECT table_name, column_name FROM information_schema.columns
-WHERE table_schema = 'p_1' AND table_name IN ('monitoring_runs', 'monitoring_turn_results')`)
+WHERE table_schema = 'p_00000000000000000000000000000001' AND table_name IN ('monitoring_runs', 'monitoring_turn_results')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +363,7 @@ func TestAdmissionRecordsTheAnsweringVersion(t *testing.T) {
 	f := newTurnFixture(t)
 	answering := func(response string) (version, release *int64) {
 		f.t.Helper()
-		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_1.chat_message_group WHERE uuid = $1::uuid`, response)
+		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response)
 		return version, release
 	}
 
@@ -380,7 +380,7 @@ func TestAdmissionRecordsTheAnsweringVersion(t *testing.T) {
 	}
 
 	// A regeneration records the version that gives the new answer.
-	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
 	if err := f.regenerate(); err != nil {
 		t.Fatal(err)
 	}
@@ -404,12 +404,12 @@ func TestAdmissionRecordsTheAnsweringVersion(t *testing.T) {
 func TestAdmissionRecordsTheAnsweringRelease(t *testing.T) {
 	f := newTurnFixture(t)
 	for _, id := range []int{40, 42} {
-		f.exec(`INSERT INTO p_1.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, agent_type, created_at)
-VALUES ($1, 1, 'published', 'published', 7, gen_random_uuid(), '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`, id)
+		f.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, agent_type, created_at)
+VALUES ($1, '00000000-0000-0000-0000-000000000001', 'published', 'published', 7, gen_random_uuid(), '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`, id)
 	}
 	pair := func(response string) (version, release *int64) {
 		f.t.Helper()
-		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_1.chat_message_group WHERE uuid = $1::uuid`, response)
+		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response)
 		return version, release
 	}
 	f.answeredLater()
@@ -429,7 +429,7 @@ VALUES ($1, 1, 'published', 'published', 7, gen_random_uuid(), '{"model_name":"t
 		t.Fatalf("release turn: version %v, release %v", version, release)
 	}
 
-	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, ids.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, ids.response)
 	generation := f.uuid()
 	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: generation,
 		Release: &agentexecutionapp.ReleaseRun{ID: 502, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(42)},

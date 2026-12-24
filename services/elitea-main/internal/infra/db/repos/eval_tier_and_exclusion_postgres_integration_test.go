@@ -72,7 +72,7 @@ func TestEvalDimensionPromotionNeedsTheCreatePermission(t *testing.T) {
 	if rows := listEvalDimensions(t, router, ""); len(rows) != 0 {
 		t.Fatalf("the project library = %+v, want it empty", rows)
 	}
-	agentRows := listEvalDimensions(t, router, "?agent_id=77")
+	agentRows := listEvalDimensions(t, router, "?agent_id='00000000-0000-0000-0000-000000000077'")
 	if len(agentRows) != 1 || agentRows[0].Tier != evaluation.TierAgentAdhoc || agentRows[0].ApplicationID == nil {
 		t.Fatalf("agent 77's dimensions = %+v, want the row still scoped to it", agentRows)
 	}
@@ -372,10 +372,10 @@ func TestEvalDimensionUpdateCannotRebindTheAgent(t *testing.T) {
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: expected 200, got %d: %s", name, response.Code, response.Body.String())
 		}
-		if other := listEvalDimensions(t, router, "?agent_id=22"); len(other) != 0 {
+		if other := listEvalDimensions(t, router, "?agent_id='00000000-0000-0000-0000-000000000022'"); len(other) != 0 {
 			t.Fatalf("%s: the dimension moved to agent 22: %+v", name, other)
 		}
-		own := listEvalDimensions(t, router, "?agent_id=11")
+		own := listEvalDimensions(t, router, "?agent_id='00000000-0000-0000-0000-000000000011'")
 		if len(own) != 1 || own[0].Tier != evaluation.TierAgentAdhoc || own[0].ApplicationID == nil || *own[0].ApplicationID != objectids.ApplicationIDFromTestNumber(11) {
 			t.Fatalf("%s: agent 11's listing = %+v, want the dimension still bound to 11", name, own)
 		}

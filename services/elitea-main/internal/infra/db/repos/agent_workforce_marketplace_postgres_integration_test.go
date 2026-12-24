@@ -36,7 +36,7 @@ func insertProposal(pool *pgxpool.Pool, kind string, application, stage any, sou
 INSERT INTO elitea_lifecycle.agent_workforce_proposals
     (project_id, application_id, kind, stage, source, proposed_by_user_id, proposer_application_id, execution_id,
      rationale, evidence_digest, listing_id, listing_version_id)
-VALUES (1, $1, $2, $3, $4, $5, $6, $7, 'because', $8, $9, $9)`,
+VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, $4, $5, $6, $7, 'because', $8, $9, $9)`,
 		application, kind, stage, source, person, proposer, execution, strings.Repeat("b", 64), listing)
 	return err
 }
@@ -125,7 +125,7 @@ WHERE kind = 'hire_listing' AND listing_id = 56`); err != nil {
 	}
 
 	// The policy's new columns default off and to the ADR's numbers.
-	if _, err := pool.Exec(ctx, `INSERT INTO elitea_lifecycle.agent_workforce_policies (project_id) VALUES (91)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_lifecycle.agent_workforce_policies (project_id) VALUES ('00000000-0000-0000-0000-000000000091')`); err != nil {
 		t.Fatal(err)
 	}
 	var (
@@ -135,7 +135,7 @@ WHERE kind = 'hire_listing' AND listing_id = 56`); err != nil {
 	)
 	if err := pool.QueryRow(ctx, `
 SELECT auto_feedback_enabled, listing_min_reviews, listing_min_rating::float8, listing_max_dismissal_rate::float8
-FROM elitea_lifecycle.agent_workforce_policies WHERE project_id = 91`).Scan(&enabled, &reviews, &rating, &dismiss); err != nil ||
+FROM elitea_lifecycle.agent_workforce_policies WHERE project_id = '00000000-0000-0000-0000-000000000091'`).Scan(&enabled, &reviews, &rating, &dismiss); err != nil ||
 		enabled || reviews != 3 || rating != 4.0 || dismiss != 0.2 {
 		t.Fatalf("the policy defaults = %v %d %v %v (%v), want off, 3, 4.0, 0.2", enabled, reviews, rating, dismiss, err)
 	}

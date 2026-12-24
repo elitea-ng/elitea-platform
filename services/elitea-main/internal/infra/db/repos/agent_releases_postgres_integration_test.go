@@ -27,7 +27,7 @@ import (
 
 // releaseTestCatalogueProject is the catalogue project the start resolver
 // is built with; the test database has no such schema.
-const releaseTestCatalogueProject = 99
+var releaseTestCatalogueProject = objectids.ProjectIDFromTestNumber(99)
 
 // seedAgentReleaseFixture is the continuation fixture (project 1, agent 31,
 // draft version 41, conversation 1 with participant 21 on version 41) plus
@@ -37,16 +37,16 @@ func seedAgentReleaseFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	seedCurrentAgentContinuationSchema(t, pool)
 	if _, err := pool.Exec(t.Context(), `
-ALTER TABLE p_1.applications
+ALTER TABLE p_00000000000000000000000000000001.applications
     ADD COLUMN updated_at TIMESTAMP,
     ADD COLUMN IF NOT EXISTS meta JSONB NOT NULL DEFAULT '{}'::jsonb;
-UPDATE p_1.elitea_tools
+UPDATE p_00000000000000000000000000000001.elitea_tools
 SET settings = '{"selected_tools":["list_products","list_features"],"aha_configuration":{"elitea_title":"team-aha","private":false},"personal":{"elitea_title":"mine","private":true}}'::jsonb
 WHERE id = 51;
-INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-VALUES (51, 31, 41, 'agent', '["list_products"]'::jsonb);
-INSERT INTO p_1.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
-VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-7a6b5c4d3e2f', 1, 'Aha', 'team-aha', 'aha', 'credentials',
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
+VALUES ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', '["list_products"]'::jsonb);
+INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-7a6b5c4d3e2f', '00000000-0000-0000-0000-000000000001', 'Aha', 'team-aha', 'aha', 'credentials',
         '{"token":"plain-secret"}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
@@ -58,23 +58,23 @@ VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-7a6b5c4d3e2f', 1, 'Aha', 'team-aha', 'aha', 'cr
 func releaseTestPublish(t *testing.T, pool *pgxpool.Pool, store *AgentReleases, sourceID, cloneID int64, name string) agentrelease.Release {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_1.application_versions (
+INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, uuid, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 SELECT $2, application_id, $3, 'published', author_id, gen_random_uuid(), llm_settings, instructions,
        conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
-FROM p_1.application_versions WHERE id = $1`, sourceID, cloneID, name); err != nil {
+FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, sourceID, cloneID, name); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-SELECT tool_id, entity_id, $2, entity_type, selected_tools FROM p_1.entity_tool_mapping
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
+SELECT tool_id, entity_id, $2, entity_type, selected_tools FROM p_00000000000000000000000000000001.entity_tool_mapping
 WHERE entity_version_id = $1 ORDER BY id`, sourceID, cloneID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id)
-SELECT $2, entity_type, skill_id, skill_version_id FROM p_1.entity_skill_mapping
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id)
+SELECT $2, entity_type, skill_id, skill_version_id FROM p_00000000000000000000000000000001.entity_skill_mapping
 WHERE entity_version_id = $1 ORDER BY id`, sourceID, cloneID); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ WHERE entity_version_id = $1 ORDER BY id`, sourceID, cloneID); err != nil {
 func releaseTestUnpublish(t *testing.T, pool *pgxpool.Pool, store *AgentReleases, versionID int64) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.application_versions SET status = 'draft', name = name || '-withdrawn' WHERE id = $1`, versionID); err != nil {
+UPDATE p_00000000000000000000000000000001.application_versions SET status = 'draft', name = name || '-withdrawn' WHERE id = $1`, versionID); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.WithdrawVersions(t.Context(), objectids.ProjectIDFromTestNumber(1), []objectids.ApplicationVersionID{objectids.ApplicationVersionIDFromTestNumber(uint64(versionID))}, 11); err != nil {
@@ -112,9 +112,9 @@ func releaseTestSave(t *testing.T, repo *ApplicationsRepo, versionID string, ins
 func releaseTestPoint(t *testing.T, pool *pgxpool.Pool, versionID int64) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.chat_participant_mapping
+UPDATE p_00000000000000000000000000000001.chat_participant_mapping
 SET entity_settings = jsonb_set(entity_settings, '{version_id}', to_jsonb($1::int))
-WHERE conversation_id = 1 AND participant_id = 21`, versionID); err != nil {
+WHERE conversation_id = '00000000-0000-0000-0000-000000000001' AND participant_id = 21`, versionID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -316,7 +316,7 @@ func TestAgentReleases_RollbackAndDrift(t *testing.T) {
 	}
 	var cause, reason string
 	if err := pool.QueryRow(t.Context(), `
-SELECT cause, reason FROM elitea_lifecycle.application_release_heads WHERE tenant_project_id = 1 AND application_id = 31`).Scan(&cause, &reason); err != nil {
+SELECT cause, reason FROM elitea_lifecycle.application_release_heads WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031'`).Scan(&cause, &reason); err != nil {
 		t.Fatal(err)
 	}
 	if cause != "rollback" || reason != "B answers wrong" {
@@ -334,7 +334,7 @@ SELECT cause, reason FROM elitea_lifecycle.application_release_heads WHERE tenan
 
 	// The shared configuration changes: every release pinned it.
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.configuration SET data = '{"token":"rotated"}'::jsonb WHERE elitea_title = 'team-aha'`); err != nil {
+UPDATE p_00000000000000000000000000000001.configuration SET data = '{"token":"rotated"}'::jsonb WHERE elitea_title = 'team-aha'`); err != nil {
 		t.Fatal(err)
 	}
 	_, err = releaseTestResolve(t, resolver, b.ID)
@@ -354,8 +354,8 @@ UPDATE p_1.configuration SET data = '{"token":"rotated"}'::jsonb WHERE elitea_ti
 
 	// A toolkit settings edit is a drift of its own reason.
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.configuration SET data = '{"token":"plain-secret"}'::jsonb WHERE elitea_title = 'team-aha';
-UPDATE p_1.elitea_tools SET settings = settings || '{"base_url":"https://other.example"}'::jsonb WHERE id = 51;`); err != nil {
+UPDATE p_00000000000000000000000000000001.configuration SET data = '{"token":"plain-secret"}'::jsonb WHERE elitea_title = 'team-aha';
+UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = settings || '{"base_url":"https://other.example"}'::jsonb WHERE id = 51;`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := releaseTestResolve(t, resolver, a.ID); !errors.As(err, &drift) || drift.Reason != agentrelease.DriftToolkitSettingsChanged {
@@ -367,7 +367,7 @@ UPDATE p_1.elitea_tools SET settings = settings || '{"base_url":"https://other.e
 	releaseTestSave(t, repo, "41", "Release C")
 	c := releaseTestPublish(t, pool, store, 41, 143, "c")
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.elitea_tools SET settings = settings || '{"base_url":"https://third.example"}'::jsonb WHERE id = 51`); err != nil {
+UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = settings || '{"base_url":"https://third.example"}'::jsonb WHERE id = 51`); err != nil {
 		t.Fatal(err)
 	}
 	releaseTestPoint(t, pool, 143)
@@ -456,20 +456,20 @@ func TestAgentReleases_PinsAreVerifiedInBatches(t *testing.T) {
 	seedAgentReleaseFixture(t, pool)
 	store, resolver := newReleaseTestStores(t, pool)
 	if _, err := pool.Exec(t.Context(), `
-CREATE SCHEMA p_99;
-CREATE TABLE p_99.configuration (LIKE p_1.configuration INCLUDING DEFAULTS);
-INSERT INTO p_99.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
-VALUES ('0d4f1c2b-3a5e-4f60-8b7a-9c8d7e6f5a41', 99, 'Jira', 'catalogue-jira', 'jira', 'credentials',
+CREATE SCHEMA p_00000000000000000000000000000099;
+CREATE TABLE p_00000000000000000000000000000099.configuration (LIKE p_00000000000000000000000000000001.configuration INCLUDING DEFAULTS);
+INSERT INTO p_00000000000000000000000000000099.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+VALUES ('0d4f1c2b-3a5e-4f60-8b7a-9c8d7e6f5a41', '00000000-0000-0000-0000-000000000099', 'Jira', 'catalogue-jira', 'jira', 'credentials',
         '{"token":"catalogue"}'::jsonb, '{}'::jsonb, true, true, 'user', 11, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
-VALUES ('1e5a2d3c-4b6f-4071-9c8b-ad9e8f7a6b52', 1, 'Git', 'team-git', 'github', 'credentials',
+INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+VALUES ('1e5a2d3c-4b6f-4071-9c8b-ad9e8f7a6b52', '00000000-0000-0000-0000-000000000001', 'Git', 'team-git', 'github', 'credentials',
         '{"token":"git"}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
-    (52, 'jira', 'jira', '', '{"jira_configuration":{"elitea_title":"catalogue-jira","private":false}}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (53, 'github', 'git', '', '{"git_configuration":{"elitea_title":"team-git","private":false},"aha":{"elitea_title":"team-aha","private":false},"gone":{"elitea_title":"nowhere","private":false}}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (54, 'memory', 'mem', '', '{}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES
-    (52, 31, 41, 'agent'), (53, 31, 41, 'agent'), (54, 31, 41, 'agent');`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000052', 'jira', 'jira', '', '{"jira_configuration":{"elitea_title":"catalogue-jira","private":false}}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000053', 'github', 'git', '', '{"git_configuration":{"elitea_title":"team-git","private":false},"aha":{"elitea_title":"team-aha","private":false},"gone":{"elitea_title":"nowhere","private":false}}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000054', 'memory', 'mem', '', '{}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES
+    ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent'), ('00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent'), ('00000000-0000-0000-0000-000000000054', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent');`); err != nil {
 		t.Fatal(err)
 	}
 	release := releaseTestPublish(t, pool, store, 41, 141, "batch")
@@ -524,16 +524,16 @@ INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, enti
 	}
 
 	var drift *agentrelease.DriftError
-	if _, err := pool.Exec(t.Context(), `UPDATE p_99.configuration SET data = '{"token":"rotated"}'::jsonb`); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000099.configuration SET data = '{"token":"rotated"}'::jsonb`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := verify(); !errors.As(err, &drift) || drift.ToolkitID != objectids.ToolkitIDFromTestNumber(52) || drift.Reason != agentrelease.DriftConfigurationChanged {
 		t.Fatalf("catalogue configuration changed: %v", err)
 	}
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_99.configuration SET data = '{"token":"catalogue"}'::jsonb;
-INSERT INTO p_1.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
-VALUES ('2f6b3e4d-5c70-4182-ad9c-be0f9a8b7c63', 1, 'Now', 'nowhere', 'github', 'credentials',
+UPDATE p_00000000000000000000000000000099.configuration SET data = '{"token":"catalogue"}'::jsonb;
+INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+VALUES ('2f6b3e4d-5c70-4182-ad9c-be0f9a8b7c63', '00000000-0000-0000-0000-000000000001', 'Now', 'nowhere', 'github', 'credentials',
         '{}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
@@ -541,9 +541,9 @@ VALUES ('2f6b3e4d-5c70-4182-ad9c-be0f9a8b7c63', 1, 'Now', 'nowhere', 'github', '
 		t.Fatalf("a reference that resolved to none now resolves: %v", err)
 	}
 	if _, err := pool.Exec(t.Context(), `
-DELETE FROM p_1.configuration WHERE elitea_title = 'nowhere';
-DELETE FROM p_1.entity_tool_mapping WHERE tool_id = 54;
-DELETE FROM p_1.elitea_tools WHERE id = 54;`); err != nil {
+DELETE FROM p_00000000000000000000000000000001.configuration WHERE elitea_title = 'nowhere';
+DELETE FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE tool_id = '00000000-0000-0000-0000-000000000054';
+DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = 54;`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := verify(); !errors.As(err, &drift) || drift.ToolkitID != objectids.ToolkitIDFromTestNumber(54) || drift.Reason != agentrelease.DriftToolkitMissing {
@@ -561,14 +561,14 @@ func TestAgentReleases_WithdrawnReleaseWithRemovedSubAgentsIsRefused(t *testing.
 	seedAgentReleaseFixture(t, pool)
 	store, resolver := newReleaseTestStores(t, pool)
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_1.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
-VALUES (55, 'application', 'helper', '', '{"application_id":31,"application_version_id":41}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
+VALUES ('00000000-0000-0000-0000-000000000055', 'application', 'helper', '', '{"application_id":31,"application_version_id":41}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	release := releaseTestPublish(t, pool, store, 41, 141, "with-sub-agent")
 	// The publish linked the embedded copy onto the published row only.
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES (55, 31, 141, 'agent');`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES ('00000000-0000-0000-0000-000000000055', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000141', 'agent');`); err != nil {
 		t.Fatal(err)
 	}
 	release = releaseTestPublish(t, pool, store, 141, 142, "with-sub-agent-2")
@@ -582,8 +582,8 @@ INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, enti
 	}
 	// The unpublish's cleanup: the embedded copy's reference goes.
 	if _, err := pool.Exec(t.Context(), `
-DELETE FROM p_1.entity_tool_mapping WHERE tool_id = 55;
-DELETE FROM p_1.elitea_tools WHERE id = 55;`); err != nil {
+DELETE FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE tool_id = '00000000-0000-0000-0000-000000000055';
+DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = 55;`); err != nil {
 		t.Fatal(err)
 	}
 	_, err := releaseTestResolve(t, resolver, release.ID)

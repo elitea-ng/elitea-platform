@@ -17,7 +17,7 @@ func plantLedgerRow(t *testing.T, pool *pgxpool.Pool, executionID, model, operat
 INSERT INTO gateway.llm_usage_events
     (event_id, project_id, user_id, provider, model, prompt_tokens, completion_tokens, cost_usd,
      period_start, period_end, occurred_at, execution_id, operation)
-VALUES (gen_random_uuid(), 1, 7, 'openai', $1, $2, $3, $4::numeric, $5, $5::timestamptz + interval '1 day', $5, $6, $7)`,
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 7, 'openai', $1, $2, $3, $4::numeric, $5, $5::timestamptz + interval '1 day', $5, $6, $7)`,
 		model, prompt, completion, cost, at, executionID, operation)
 	require.NoError(t, err, "plant ledger row")
 }
@@ -45,7 +45,7 @@ func TestEvaluationRunSettlesFromTheLedger(t *testing.T) {
 	// The estimate is deliberately not the billed price.
 	plantModelPrice(t, pool, "openai", "gpt-4o", "1.00000000", "1.00000000")
 	seedEvalRun(t, pool, 1, 4001, at.Add(-time.Minute))
-	_, err := pool.Exec(ctx, `UPDATE p_1.eval_runs SET finished_at = $1 WHERE id = 1`, at.Add(time.Minute))
+	_, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.eval_runs SET finished_at = $1 WHERE id = 1`, at.Add(time.Minute))
 	require.NoError(t, err)
 	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "21", "exec-a", ""))
 
@@ -93,7 +93,7 @@ func TestEvaluationRunWithUnloggedCallsReadsUnknown(t *testing.T) {
 	ctx := context.Background()
 	at := time.Now().UTC().Add(-3 * time.Minute)
 	seedEvalRun(t, pool, 1, 4001, at.Add(-time.Minute))
-	_, err := pool.Exec(ctx, `UPDATE p_1.eval_runs SET finished_at = $1 WHERE id = 1`, at.Add(time.Minute))
+	_, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.eval_runs SET finished_at = $1 WHERE id = 1`, at.Add(time.Minute))
 	require.NoError(t, err)
 	require.NoError(t, (&EvalRunsRepo{pool: pool}).RecordCaseRun(ctx, "1", "1", "21", "exec-a", ""))
 	plantRunStep(t, pool, "exec-a", 1, "model_call", `{"input_tokens":100,"output_tokens":50}`, at)

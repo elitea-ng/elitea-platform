@@ -69,13 +69,13 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 		}
 		return id
 	}
-	conversation := one(`INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, is_private, meta, created_at)
+	conversation := one(`INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, is_private, meta, created_at)
 		VALUES (gen_random_uuid(), $1, 42, $2, $3, $4::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`,
 		name, turn.source, turn.private, turn.conversationMeta)
 	participant := func(entity, meta string) int {
-		id := one(`INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+		id := one(`INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
 			VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id`, entity, meta)
-		if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 			VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, conversation, id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
@@ -83,13 +83,13 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 	}
 	user, agent := participant("user", `{"id": 42}`), participant("application", turn.agentMeta)
 	message := func(author int, replyTo *int, meta string, streaming bool, text string) int {
-		group := one(`INSERT INTO p_1.chat_message_group
+		group := one(`INSERT INTO p_00000000000000000000000000000001.chat_message_group
 				(uuid, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at)
 			VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, $5, now() AT TIME ZONE 'UTC') RETURNING id`,
 			author, conversation, replyTo, meta, streaming)
-		item := one(`INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+		item := one(`INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
 			VALUES (gen_random_uuid(), 'text_message', 0, $1, now() AT TIME ZONE 'UTC') RETURNING id`, group)
-		if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_messages_text (id, content) VALUES ($1, $2)`, item, text); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, item, text); err != nil {
 			t.Fatalf("seed text: %v", err)
 		}
 		return group
@@ -97,7 +97,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 	question := message(user, nil, "{}", false, turn.question)
 	answer := message(agent, &question, turn.answerMeta, turn.streaming, turn.answer)
 	var id string
-	if err := pool.QueryRow(ctx, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, answer).Scan(&id); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, answer).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -151,7 +151,7 @@ func TestCaseTurnCopyFollowsTheChatAsItIsNow(t *testing.T) {
 	}
 	expectCases(1)
 
-	if _, err := pool.Exec(context.Background(), `UPDATE p_1.chat_conversations SET is_private = true`); err != nil {
+	if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = true`); err != nil {
 		t.Fatal(err)
 	}
 	if response := promote(t, router, "77", dataset.ID, message); response.Code != http.StatusNotFound {
@@ -167,8 +167,8 @@ func TestCaseTurnCopyFollowsTheChatAsItIsNow(t *testing.T) {
 	expectCases(2)
 
 	for _, statement := range []string{
-		`DELETE FROM p_1.chat_message_items WHERE message_group_id = (SELECT id FROM p_1.chat_message_group WHERE uuid = $1::uuid)`,
-		`DELETE FROM p_1.chat_message_group WHERE uuid = $1::uuid`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid)`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`,
 	} {
 		if _, err := pool.Exec(context.Background(), statement, message); err != nil {
 			t.Fatal(err)
@@ -260,7 +260,7 @@ func TestCaseTurnsDoNotOpenPrivateChatsToAdministrators(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `
 		CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL, name TEXT NOT NULL);
 		CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL);
-		WITH role AS (INSERT INTO public.auth_core__project_role (project_id, name) VALUES (1, 'admin') RETURNING id)
+		WITH role AS (INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'admin') RETURNING id)
 		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT 1, 77, id FROM role`); err != nil {
 		t.Fatalf("seed administrator: %v", err)
 	}

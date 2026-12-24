@@ -27,7 +27,7 @@ func digestsNow(t *testing.T, pool *pgxpool.Pool, question, response string) [32
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if _, err := tx.Exec(t.Context(), `SET LOCAL search_path TO p_1, public`); err != nil {
+	if _, err := tx.Exec(t.Context(), `SET LOCAL search_path TO p_00000000000000000000000000000001, public`); err != nil {
 		t.Fatal(err)
 	}
 	got, err := agentmonitoring.CurrentDigests(t.Context(), tx, []agentmonitoring.TurnRef{{QuestionUUID: question, ResponseUUID: response}})
@@ -75,11 +75,11 @@ func newStalenessFixture(t *testing.T) *stalenessFixture {
 	seedCurrentAgentContinuationSchema(t, pool)
 	commitAnsweredTurnForRegeneration(t, pool, "The old answer.")
 	f := &stalenessFixture{pool: pool}
-	if err := pool.QueryRow(t.Context(), `INSERT INTO p_1.monitoring_runs (application_id, application_version_id, mode, trigger, status)
-VALUES (31, 41, 'history', 'on_demand', 'running') RETURNING id`).Scan(&f.run); err != nil {
+	if err := pool.QueryRow(t.Context(), `INSERT INTO p_00000000000000000000000000000001.monitoring_runs (application_id, application_version_id, mode, trigger, status)
+VALUES ('00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'history', 'on_demand', 'running') RETURNING id`).Scan(&f.run); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(t.Context(), `SELECT id, uuid::text FROM p_1.chat_conversations WHERE uuid = $1::uuid`, regenCanvasConversation).
+	if err := pool.QueryRow(t.Context(), `SELECT id, uuid::text FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`, regenCanvasConversation).
 		Scan(&f.conversationID, &f.conversationUUID); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ VALUES (31, 41, 'history', 'on_demand', 'running') RETURNING id`).Scan(&f.run); 
 		var erased bool
 		var score float64
 		if err := pool.QueryRow(t.Context(), `SELECT rationale, rationale_erased_at IS NOT NULL, score
-FROM p_1.monitoring_turn_results WHERE run_id = $1`, f.run).Scan(&text, &erased, &score); err != nil {
+FROM p_00000000000000000000000000000001.monitoring_turn_results WHERE run_id = $1`, f.run).Scan(&text, &erased, &score); err != nil {
 			t.Fatal(err)
 		}
 		return text, erased, score
@@ -161,7 +161,7 @@ func TestARegenerateThatWaitsForAStoringResultErasesWhatItStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(t.Context(), `LOCK TABLE p_1.monitoring_turn_results IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+	if _, err := holder.Exec(t.Context(), `LOCK TABLE p_00000000000000000000000000000001.monitoring_turn_results IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 		t.Fatal(err)
 	}
 	stored := make(chan error, 1)
@@ -215,29 +215,29 @@ func TestAResultForAnEditedTurnKeepsNoTextAndAnUntouchedOneKeepsIt(t *testing.T)
 		conversation := f.conversation(7, "elitea")
 		tn.questionGroup, tn.responseGroup = f.turn(monitoringTurn{conversation: conversation, user: 7, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 		var cUUID, qUUID, rUUID string
-		f.scan(&cUUID, `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`, conversation)
-		f.scan(&qUUID, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, tn.questionGroup)
-		f.scan(&rUUID, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, tn.responseGroup)
+		f.scan(&cUUID, `SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, conversation)
+		f.scan(&qUUID, `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, tn.questionGroup)
+		f.scan(&rUUID, `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, tn.responseGroup)
 		score := 80.0
 		tn.result = agentmonitoring.TurnResult{
-			ConversationID: objectids.ConversationID(int64(conversation)), ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
+			ConversationID: conversation, ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
 			Digest: digestsNow(t, f.pool, qUUID, rUUID), AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: agentmonitoring.StatusOK,
 			Score: &score, DimensionScores: map[string]float64{"5": 80}, Rationale: "masked reading",
 		}
 		results = append(results, tn.result)
 	}
-	f.exec(`UPDATE p_1.chat_messages_text SET content = 'Q, edited' WHERE id IN (
-SELECT i.id FROM p_1.chat_message_items i WHERE i.message_group_id = $1 AND i.item_type = 'text_message')`, turns[0].questionGroup)
-	f.exec(`UPDATE p_1.chat_messages_text SET content = 'A, edited' WHERE id IN (
-SELECT i.id FROM p_1.chat_message_items i WHERE i.message_group_id = $1 AND i.item_type = 'text_message')`, turns[1].responseGroup)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_messages_text SET content = 'Q, edited' WHERE id IN (
+SELECT i.id FROM p_00000000000000000000000000000001.chat_message_items i WHERE i.message_group_id = $1 AND i.item_type = 'text_message')`, turns[0].questionGroup)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_messages_text SET content = 'A, edited' WHERE id IN (
+SELECT i.id FROM p_00000000000000000000000000000001.chat_message_items i WHERE i.message_group_id = $1 AND i.item_type = 'text_message')`, turns[1].responseGroup)
 	if err := runs.AddResults(t.Context(), objectids.ProjectIDFromTestNumber(1), row.ID, results); err != nil {
 		t.Fatal(err)
 	}
 	for _, tn := range turns {
 		var text *string
 		var score float64
-		f.scan(&text, `SELECT rationale FROM p_1.monitoring_turn_results WHERE response_group_uuid = $1::uuid`, tn.result.ResponseGroupUUID)
-		f.scan(&score, `SELECT score FROM p_1.monitoring_turn_results WHERE response_group_uuid = $1::uuid`, tn.result.ResponseGroupUUID)
+		f.scan(&text, `SELECT rationale FROM p_00000000000000000000000000000001.monitoring_turn_results WHERE response_group_uuid = $1::uuid`, tn.result.ResponseGroupUUID)
+		f.scan(&score, `SELECT score FROM p_00000000000000000000000000000001.monitoring_turn_results WHERE response_group_uuid = $1::uuid`, tn.result.ResponseGroupUUID)
 		if score != 80 || (text != nil) != tn.kept {
 			t.Fatalf("turn %+v: text %v score %v", tn.result.ResponseGroupUUID, text, score)
 		}

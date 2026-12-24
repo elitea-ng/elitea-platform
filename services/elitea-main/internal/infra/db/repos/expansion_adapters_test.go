@@ -71,7 +71,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleIsProviderNeutral(t *te
 func TestCurrentConfigurationsRepositoryFindByEliteaTitleEnforcesScopeAndAbsence(t *testing.T) {
 	tests := []struct {
 		name       string
-		projectID  int32
+		projectID  objectids.ProjectID
 		title      string
 		sharedOnly bool
 		row        sqlcgen.FindCurrentConfigurationByEliteaTitleRow
@@ -80,31 +80,31 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleEnforcesScopeAndAbsence
 		wantErr    bool
 	}{
 		{
-			name: "not found", projectID: 7, title: "missing", queryErr: pgx.ErrNoRows,
+			name: "not found", projectID: objectids.ProjectIDFromTestNumber(7), title: "missing", queryErr: pgx.ErrNoRows,
 		},
 		{
-			name: "wrong project row", projectID: 7, title: "credential", wantErr: true,
+			name: "wrong project row", projectID: objectids.ProjectIDFromTestNumber(7), title: "credential", wantErr: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
 				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: objectids.ProjectIDFromTestNumber(8),
 				Type: "github", Data: []byte(`{}`), Shared: true,
 			},
 		},
 		{
-			name: "non-shared row from shared query", projectID: 7, title: "credential", sharedOnly: true, wantErr: true,
+			name: "non-shared row from shared query", projectID: objectids.ProjectIDFromTestNumber(7), title: "credential", sharedOnly: true, wantErr: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
 				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				Type: "github", Data: []byte(`{}`), Shared: false,
 			},
 		},
 		{
-			name: "malformed provider data", projectID: 7, title: "credential", wantErr: true,
+			name: "malformed provider data", projectID: objectids.ProjectIDFromTestNumber(7), title: "credential", wantErr: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
 				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				Type: "github", Data: []byte(`{"token":"raw-sensitive-token"`), Shared: true,
 			},
 		},
 		{
-			name: "valid exact row", projectID: 7, title: "credential", wantFound: true,
+			name: "valid exact row", projectID: objectids.ProjectIDFromTestNumber(7), title: "credential", wantFound: true,
 			row: sqlcgen.FindCurrentConfigurationByEliteaTitleRow{
 				ConfigurationUuid: "11111111-1111-1111-1111-111111111111", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				Type: "github", Data: []byte(`{}`), Shared: false,
@@ -139,14 +139,14 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleValidatesBeforeDatabase
 	for _, test := range []struct {
 		name      string
 		ctx       context.Context
-		projectID int32
+		projectID objectids.ProjectID
 		title     string
 		want      error
 	}{
-		{name: "nil context", projectID: 7, title: "title", want: configurationapp.ErrInvalidCurrentExpansion},
-		{name: "invalid project", ctx: context.Background(), projectID: 0, title: "title", want: configurationapp.ErrInvalidCurrentExpansion},
-		{name: "empty title", ctx: context.Background(), projectID: 7, want: configurationapp.ErrInvalidCurrentExpansion},
-		{name: "long title", ctx: context.Background(), projectID: 7, title: strings.Repeat("x", configurationapp.MaxCurrentExpansionIdentifierLength+1), want: configurationapp.ErrInvalidCurrentExpansion},
+		{name: "nil context", projectID: objectids.ProjectIDFromTestNumber(7), title: "title", want: configurationapp.ErrInvalidCurrentExpansion},
+		{name: "invalid project", ctx: context.Background(), projectID: objectids.ProjectID{}, title: "title", want: configurationapp.ErrInvalidCurrentExpansion},
+		{name: "empty title", ctx: context.Background(), projectID: objectids.ProjectIDFromTestNumber(7), want: configurationapp.ErrInvalidCurrentExpansion},
+		{name: "long title", ctx: context.Background(), projectID: objectids.ProjectIDFromTestNumber(7), title: strings.Repeat("x", configurationapp.MaxCurrentExpansionIdentifierLength+1), want: configurationapp.ErrInvalidCurrentExpansion},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, _, err := repository.FindByEliteaTitle(test.ctx, test.projectID, test.title, false)

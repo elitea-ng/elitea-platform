@@ -222,7 +222,7 @@ INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens, execution_id,
      operation, units, unit, cost_usd)
-VALUES ($1, 1, 7, '/llm/v1/metered/settle', 'POST', 200, 40,
+VALUES ($1, '00000000-0000-0000-0000-000000000001', 7, '/llm/v1/metered/settle', 'POST', 200, 40,
         $2, 'web_search', 0, 0, 'exec_tool', 'tool', 1, 'credit', 0.008)`, now, provider)
 		require.NoError(t, err, "plant metered settlement")
 	}
@@ -409,7 +409,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
     role_id    integer NOT NULL
 );
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-VALUES (1, 7, 1), (1, 8, 1)`)
+VALUES ('00000000-0000-0000-0000-000000000001', 7, 1), ('00000000-0000-0000-0000-000000000001', 8, 1)`)
 	require.NoError(t, err, "seed project membership")
 
 	seedOriginExecution(t, pool, 1, "exec-cron-adoption", "schedule", now.Add(-time.Minute))
@@ -431,10 +431,10 @@ func seedEvalRun(t *testing.T, pool *pgxpool.Pool, runID, applicationID int, cre
 	backdateAttributionBoundary(t, pool)
 	ctx := context.Background()
 	_, err := pool.Exec(ctx, `
-INSERT INTO p_1.eval_datasets (id, name) VALUES (900, 'dataset') ON CONFLICT (id) DO NOTHING`)
+INSERT INTO p_00000000000000000000000000000001.eval_datasets (id, name) VALUES (900, 'dataset') ON CONFLICT (id) DO NOTHING`)
 	require.NoError(t, err, "seed dataset")
 	_, err = pool.Exec(ctx, `
-INSERT INTO p_1.eval_runs (id, dataset_id, application_id, application_version_id, created_by, status, created_at)
+INSERT INTO p_00000000000000000000000000000001.eval_runs (id, dataset_id, application_id, application_version_id, created_by, status, created_at)
 VALUES ($1, 900, $2, $2 + 1, 7, 'finished', $3)`, runID, applicationID, createdAt)
 	require.NoError(t, err, "seed evaluation run")
 }
@@ -462,7 +462,7 @@ func TestEvaluationRunAnalyticsSplitsAgentAndJudgePerCase(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.NotNil(t, result.ApplicationID)
-	require.Equal(t, objectids.ApplicationID(4001), *result.ApplicationID)
+	require.Equal(t, objectids.ApplicationIDFromTestNumber(4001), *result.ApplicationID)
 
 	require.EqualValues(t, 4, result.Totals.LLMCalls, "run 11's call must not leak into run 1")
 	require.EqualValues(t, 360, result.Totals.PromptTokens)
@@ -516,7 +516,7 @@ func TestCostEstimateReportsEvaluationSpend(t *testing.T) {
 	plantModelPrice(t, pool, "openai", "gpt-4o", "1.00000000", "1.00000000")
 	seedApplicationsTable(t, pool)
 	_, err := pool.Exec(context.Background(),
-		`INSERT INTO p_1.applications (id, name, owner_id) VALUES (4001, 'Graded Agent', 1)`)
+		`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000004001', 'Graded Agent', '00000000-0000-0000-0000-000000000001')`)
 	require.NoError(t, err)
 	seedEvalRun(t, pool, 1, 4001, now.Add(-time.Minute))
 	seedEvalRun(t, pool, 2, 4001, now.Add(-time.Minute))

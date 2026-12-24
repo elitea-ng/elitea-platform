@@ -55,7 +55,7 @@ func seedHireProposal(t *testing.T, pool *pgxpool.Pool, n int, tools []string, c
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_lifecycle.agent_proposals
     (project_id, proposer_application_id, proposed_for_user_id, execution_id, ephemeral_agent_id, spec_digest, rationale, draft)
-VALUES (1, $1, $2, $3, $4, $5, 'It works.', $6::jsonb) RETURNING id`,
+VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, $4, $5, 'It works.', $6::jsonb) RETURNING id`,
 		policyProposer, wfOwner, fmt.Sprintf("exec-hire-%d", n), fmt.Sprintf("a_%08x", n), digest, draft).Scan(&id); err != nil {
 		t.Fatalf("seed the proposal: %v", err)
 	}
@@ -68,7 +68,7 @@ VALUES (1, $1, $2, $3, $4, $5, 'It works.', $6::jsonb) RETURNING id`,
 INSERT INTO elitea_runtime.ephemeral_agents
     (execution_id, agent_id, command_id, generation, project_id, parent_application_id, parent_call_id, ordinal,
      profile_digest, status, started_at)
-VALUES ($1, $2, 'cmd', 1, 1, $3, 'call', 1, $4, $5, now())`,
+VALUES ($1, $2, 'cmd', 1, '00000000-0000-0000-0000-000000000001', $3, 'call', 1, $4, $5, now())`,
 			fmt.Sprintf("exec-spawn-%d-%d", n, i), fmt.Sprintf("a_%08x", i), policyProposer, digest, status)
 	}
 	return id
@@ -78,11 +78,11 @@ VALUES ($1, $2, 'cmd', 1, 1, $3, 'call', 1, $4, $5, now())`,
 // a probe of it: the policy retires through the ladder, which stops it.
 func seedHeartbeat(t *testing.T, pool *pgxpool.Pool, app int64) func() bool {
 	t.Helper()
-	wfExec(t, pool, `INSERT INTO p_1.agent_heartbeat_settings (application_id, enabled, owner_user_id) VALUES ($1, true, 4)`, app)
+	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id) VALUES ($1, true, 4)`, app)
 	return func() bool {
 		t.Helper()
 		var enabled bool
-		if err := pool.QueryRow(context.Background(), `SELECT enabled FROM p_1.agent_heartbeat_settings WHERE application_id = $1`, app).Scan(&enabled); err != nil {
+		if err := pool.QueryRow(context.Background(), `SELECT enabled FROM p_00000000000000000000000000000001.agent_heartbeat_settings WHERE application_id = $1`, app).Scan(&enabled); err != nil {
 			t.Fatal(err)
 		}
 		return enabled
@@ -101,16 +101,16 @@ func actionsOf(t *testing.T, store *AgentWorkforce, filter ActionFilter) []Autom
 func seedPolicyBase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	seedCurrentAgentContinuationSchema(t, pool)
-	wfExec(t, pool, `ALTER TABLE p_1.applications ADD COLUMN IF NOT EXISTS icon varchar,
+	wfExec(t, pool, `ALTER TABLE p_00000000000000000000000000000001.applications ADD COLUMN IF NOT EXISTS icon varchar,
     ADD COLUMN IF NOT EXISTS meta jsonb NOT NULL DEFAULT '{}'::jsonb,
     ADD COLUMN IF NOT EXISTS created_at timestamp NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     ADD COLUMN IF NOT EXISTS updated_at timestamp,
     ADD COLUMN IF NOT EXISTS uuid uuid DEFAULT gen_random_uuid()`)
 	// The hire writes through the create route's path (#1877), which writes
 	// the avatar pack column too.
-	wfExec(t, pool, `ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS soul jsonb,
+	wfExec(t, pool, `ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS soul jsonb,
     ADD COLUMN IF NOT EXISTS avatar_pack jsonb`)
-	wfExec(t, pool, `ALTER TABLE p_1.application_versions ALTER COLUMN uuid SET DEFAULT gen_random_uuid()`)
+	wfExec(t, pool, `ALTER TABLE p_00000000000000000000000000000001.application_versions ALTER COLUMN uuid SET DEFAULT gen_random_uuid()`)
 }
 
 func TestWorkforcePolicyIsOffByDefaultAndOnlyAManagerSetsIt(t *testing.T) {
@@ -130,7 +130,7 @@ func TestWorkforcePolicyIsOffByDefaultAndOnlyAManagerSetsIt(t *testing.T) {
 	seedHireProposal(t, pool, 1, []string{"github/read_file"}, 5, 0)
 	const app int64 = 991751
 	seedWorkforceAgent(t, pool, app, "low", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, breaker_trips_7d) VALUES (1, $1, current_date, 9)`, app)
+	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, breaker_trips_7d) VALUES ('00000000-0000-0000-0000-000000000001', $1, current_date, 9)`, app)
 	summary, err := store.WorkforcePolicyPass(ctx)
 	if err != nil || summary.Projects != 0 || summary.Hired != 0 || summary.Applied != 0 {
 		t.Fatalf("pass with no policy: %+v %v", summary, err)
@@ -153,7 +153,7 @@ func TestWorkforcePolicyIsOffByDefaultAndOnlyAManagerSetsIt(t *testing.T) {
 	// The table itself refuses a policy proposal of demote or delete.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_workforce_proposals (project_id, application_id, kind, stage, source, policy_rule, rationale, evidence_digest)
-VALUES (1, $1, 'demote', 'demote', 'policy', 'x', 'r', repeat('a', 64))`, app); err == nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'demote', 'demote', 'policy', 'x', 'r', repeat('a', 64))`, app); err == nil {
 		t.Fatal("the database stored a policy demotion")
 	}
 	saved := onPolicy(t, store, func(p *agentworkforce.Policy) { p.AutoHireEnabled = true })
@@ -215,12 +215,12 @@ func TestWorkforceAutoHireInvariantsProbationUndoAndMax(t *testing.T) {
 	var memoryWrite, soulName, avatarStill string
 	_ = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status <> 'draft'), count(*), max(meta->'memory'->>'write'), max(soul->>'display_name'),
        coalesce(max(avatar_pack->'slots'->'still'->>'url'), '')
-FROM p_1.application_versions WHERE application_id = $1`, hired).Scan(&published, &versions, &memoryWrite, &soulName, &avatarStill)
+FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`, hired).Scan(&published, &versions, &memoryWrite, &soulName, &avatarStill)
 	// #1949: the proposal's runtime avatar key is the hire's avatar pack.
 	if avatarStill != "default:fox" {
 		t.Fatalf("the hire's avatar pack still = %q, want default:fox", avatarStill)
 	}
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_1.entity_tool_mapping m JOIN p_1.application_versions v ON v.id = m.entity_version_id WHERE v.application_id = $1`, hired).Scan(&tools)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping m JOIN p_00000000000000000000000000000001.application_versions v ON v.id = m.entity_version_id WHERE v.application_id = $1`, hired).Scan(&tools)
 	if published != 0 || versions != 1 || tools != 0 || memoryWrite != "review" || soulName != "Ada" {
 		t.Fatalf("unpublished, no tools, memory review, soul: published=%d versions=%d tools=%d memory=%q soul=%q",
 			published, versions, tools, memoryWrite, soulName)
@@ -240,7 +240,7 @@ WHERE event->'data'->>'action' IN ('agent.workforce.auto_hired', 'agent.proposal
 	}
 	var hireAction, secondAction AutomaticAction
 	for _, a := range hires {
-		if a.ApplicationID.Int64() == hired {
+		if a.ApplicationID == objectids.ApplicationIDFromTestNumber(uint64(hired)) {
 			hireAction = a
 		} else {
 			secondAction = a
@@ -311,9 +311,9 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 		seedWorkforceAgent(t, pool, app, "medium", `{}`)
 	}
 	seedWorkforceAgent(t, pool, critical, "critical", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 1, $1, 'litigation', 1)`, held)
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', '00000000-0000-0000-0000-000000000001', $1, 'litigation', 1)`, held)
 	card := func(app int64, set string) {
-		wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES (1, $1, current_date, now())`, app)
+		wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, current_date, now())`, app)
 		wfExec(t, pool, `UPDATE elitea_lifecycle.agent_scorecards SET `+set+` WHERE application_id = $1`, app)
 	}
 	card(tripping, "breaker_trips_7d = 3")
@@ -423,7 +423,7 @@ WHERE application_id = $1 AND stage = 'retire' AND source = 'policy' AND status 
 	}
 	a, _ = store.Agent(ctx, objectids.ProjectIDFromTestNumber(uint64(wfProject)), objectids.ApplicationIDFromTestNumber(uint64(unused)))
 	var versions int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_1.application_versions WHERE application_id = $1`, unused).Scan(&versions)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`, unused).Scan(&versions)
 	if a.State != agentworkforce.StateRetired || versions == 0 {
 		t.Fatalf("past retire: %+v versions=%d", a, versions)
 	}
@@ -445,7 +445,7 @@ WHERE event_type = $1 AND event->'data'->>'action' = 'agent.workforce.policy_app
 	// Turning the policy off cancels the open notices.
 	const late int64 = 991766
 	seedWorkforceAgent(t, pool, late, "medium", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES (1, $1, $2::date, now() - interval '200 days')`, late, now)
+	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2::date, now() - interval '200 days')`, late, now)
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Noticed != 1 {
 		t.Fatalf("late notice: %+v %v", summary, err)
 	}
@@ -469,7 +469,7 @@ func TestWorkforceAutoHiredProbationFailureRetiresAndReinstateRestartsProbation(
 	}
 	var hired int64
 	_ = pool.QueryRow(ctx, `SELECT created_application_id FROM elitea_lifecycle.agent_proposals WHERE id = $1`, proposal).Scan(&hired)
-	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, guardrail_hits_30d, last_used_at) VALUES (1, $1, current_date, 3, now())`, hired)
+	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, guardrail_hits_30d, last_used_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, current_date, 3, now())`, hired)
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Noticed != 1 {
 		t.Fatalf("probation failed notice: %+v %v", summary, err)
 	}
@@ -520,9 +520,9 @@ func TestWorkforceOrphanIsFlaggedThenWatchedNeverRetired(t *testing.T) {
 	wfExec(t, pool, `
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL)`)
-	wfExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES (1, 'viewer')`)
+	wfExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'viewer')`)
 	wfExec(t, pool, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 1, 5, id FROM public.auth_core__project_role WHERE project_id = 1 AND name = 'viewer'`)
+SELECT 1, 5, id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'viewer'`)
 	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_registry SET business_owner_id = 5, technical_owner_id = 5 WHERE application_id = $1`, owned)
 
 	summary, err := store.WorkforcePolicyPass(ctx)
@@ -578,7 +578,7 @@ func TestWorkforceHeldNoticeFollowsTheInboxAndASuppressedRuleGivesWay(t *testing
 	onPolicy(t, store, func(p *agentworkforce.Policy) { p.AutoDismissEnabled = true; p.GraceDays = 1 })
 	const agent int64 = 991780
 	seedWorkforceAgent(t, pool, agent, "medium", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES (1, $1, current_date, now() - interval '120 days')`, agent)
+	wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, current_date, now() - interval '120 days')`, agent)
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Noticed != 1 {
 		t.Fatalf("notice: %+v %v", summary, err)
 	}

@@ -49,7 +49,7 @@ SET draft = draft || '{"welcome_message":"Hello.","conversation_starters":["Summ
 SELECT a.name, a.owner_id, a.updated_at IS NOT NULL, v.welcome_message, v.status, v.agent_type, v.author_id,
        ARRAY(SELECT jsonb_array_elements_text(v.conversation_starters::jsonb)), v.llm_settings::text,
        v.meta->'memory'->>'write', v.soul->>'display_name'
-FROM p_1.applications a JOIN p_1.application_versions v ON v.application_id = a.id WHERE a.id = $1`, app).Scan(
+FROM p_00000000000000000000000000000001.applications a JOIN p_00000000000000000000000000000001.application_versions v ON v.application_id = a.id WHERE a.id = $1`, app).Scan(
 		&name, &owner, &stamped, &welcome, &status, &agentType, &author, &starters, &llm, &memoryWrite, &soulName); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestWorkforceRulePassBatchedReadsKeepTheSkips(t *testing.T) {
 	}
 	card := func(app int64, day string, trips int) {
 		wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at, breaker_trips_7d)
-VALUES (1, $1, `+day+`, now(), $2)`, app, trips)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, `+day+`, now(), $2)`, app, trips)
 	}
 	card(stale, "current_date - 4", 9)
 	card(reviewing, "current_date", 9)
@@ -136,7 +136,7 @@ VALUES (1, $1, `+day+`, now(), $2)`, app, trips)
 	card(quiet, "current_date", 0)
 	propose(t, store, reviewing, agentworkforce.StageWatch, agentworkforce.Narrowing{})
 	wfExec(t, pool, `INSERT INTO elitea_runtime.execution_suspensions (scope, project_id, scope_key, reason, actor_id, source)
-VALUES ('agent', 1, $1, 'x', 7, 'manual')`, "991882")
+VALUES ('agent', '00000000-0000-0000-0000-000000000001', $1, 'x', 7, 'manual')`, "991882")
 
 	summary, err := store.WorkforcePolicyPass(ctx)
 	if err != nil || summary.Applied != 1 {
@@ -152,7 +152,7 @@ VALUES ('agent', 1, $1, 'x', 7, 'manual')`, "991882")
 	const late int64 = 991885
 	seedWorkforceAgent(t, pool, late, "medium", `{}`)
 	card(late, "current_date", 9)
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', 1, 'audit', 1)`)
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', '00000000-0000-0000-0000-000000000001', 'audit', 1)`)
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Applied != 0 {
 		t.Fatalf("under a project hold: %+v %v", summary, err)
 	}

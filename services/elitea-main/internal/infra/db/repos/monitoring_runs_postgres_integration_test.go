@@ -71,7 +71,7 @@ func monitoringRunRequest(trigger string) agentmonitoring.RunRequest {
 func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (3, 'Triage') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage') ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string {
 		return fmt.Sprintf("Write to maria.s%d@acme-corp.io or call +1 415 555 01%02d. Key ghp_abcdefghijklmnopqrstuvwxyz012345678%d", i, i, i)
 	})
@@ -83,7 +83,7 @@ func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 
 	count := func(table string) int {
 		var n int
-		f.scan(&n, `SELECT count(*) FROM p_1.`+table)
+		f.scan(&n, `SELECT count(*) FROM p_00000000000000000000000000000001.`+table)
 		return n
 	}
 	for _, trigger := range []string{agentmonitoring.TriggerScheduled, agentmonitoring.TriggerOnDemand} {
@@ -96,7 +96,7 @@ func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 		t.Fatalf("without consent: %d judge calls, %d runs, %d results", len(judge.prompts), count("monitoring_runs"), count("monitoring_turn_results"))
 	}
 	var reason string
-	f.scan(&reason, `SELECT not_evaluated_reason FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = 1 AND application_id = 3`)
+	f.scan(&reason, `SELECT not_evaluated_reason FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000003'`)
 	if reason != agentmonitoring.ReasonConsentMissing {
 		t.Fatalf("the reason recorded on the watch row = %q", reason)
 	}
@@ -118,9 +118,9 @@ func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 		}
 	}
 	var dump string
-	f.scan(&dump, `SELECT coalesce(string_agg(row_to_json(r)::text, ' '), '') FROM p_1.monitoring_runs r`)
+	f.scan(&dump, `SELECT coalesce(string_agg(row_to_json(r)::text, ' '), '') FROM p_00000000000000000000000000000001.monitoring_runs r`)
 	var results string
-	f.scan(&results, `SELECT coalesce(string_agg(row_to_json(r)::text, ' '), '') FROM p_1.monitoring_turn_results r`)
+	f.scan(&results, `SELECT coalesce(string_agg(row_to_json(r)::text, ' '), '') FROM p_00000000000000000000000000000001.monitoring_turn_results r`)
 	for _, text := range []string{dump, results} {
 		for _, seed := range []string{"acme-corp.io", "555 01", "ghp_", "Write to", "abcdefghijkl"} {
 			if strings.Contains(text, seed) {
@@ -130,9 +130,9 @@ func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 	}
 	var status, outcome string
 	var judgedCount int
-	f.scan(&status, `SELECT status FROM p_1.monitoring_runs`)
-	f.scan(&outcome, `SELECT outcome FROM p_1.monitoring_runs`)
-	f.scan(&judgedCount, `SELECT judged_count FROM p_1.monitoring_runs`)
+	f.scan(&status, `SELECT status FROM p_00000000000000000000000000000001.monitoring_runs`)
+	f.scan(&outcome, `SELECT outcome FROM p_00000000000000000000000000000001.monitoring_runs`)
+	f.scan(&judgedCount, `SELECT judged_count FROM p_00000000000000000000000000000001.monitoring_runs`)
 	if status != "finished" || outcome != "passed" || judgedCount != 4 || count("monitoring_turn_results") != 4 {
 		t.Fatalf("run row: %s %s judged %d, results %d", status, outcome, judgedCount, count("monitoring_turn_results"))
 	}
@@ -164,7 +164,7 @@ func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 func TestMonitoringRunStopsAtTheProjectsDailyCap(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (3, 'Triage') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage') ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string { return fmt.Sprintf("A%d", i) })
 	judge := &promptJudge{}
 	runner, watch, runs := runnerOverDatabase(t, f, judge, 50)
@@ -173,8 +173,8 @@ func TestMonitoringRunStopsAtTheProjectsDailyCap(t *testing.T) {
 	}
 	grantedBeforeTheTurns(f)
 	// The project already judged 47 turns today, in another agent's run.
-	f.exec(`INSERT INTO p_1.monitoring_runs (application_id, application_version_id, mode, status, judged_count, finished_at)
-VALUES (4, 9, 'history', 'finished', 47, now())`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.monitoring_runs (application_id, application_version_id, mode, status, judged_count, finished_at)
+VALUES ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000009', 'history', 'finished', 47, now())`)
 	second, err := runner.Run(t.Context(), monitoringRunRequest(agentmonitoring.TriggerScheduled))
 	if err != nil || second.Judged != 3 || second.Status != agentmonitoring.RunFinished || len(judge.prompts) != 3 {
 		t.Fatalf("three turns of room: %+v err = %v judge calls = %d", second, err, len(judge.prompts))
@@ -198,7 +198,7 @@ func TestMonitoringRunStoreReadsMissingTablesAsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.exec(`DROP TABLE p_1.monitoring_runs CASCADE`)
+	f.exec(`DROP TABLE p_00000000000000000000000000000001.monitoring_runs CASCADE`)
 	n, err := runs.JudgedSince(t.Context(), objectids.ProjectIDFromTestNumber(1), time.Now())
 	if err != nil || n != 0 {
 		t.Fatalf("judged = %d err = %v", n, err)
@@ -214,7 +214,7 @@ func TestMonitoringRunStoreReadsMissingTablesAsEmpty(t *testing.T) {
 // needs a consent older than them.
 func grantedBeforeTheTurns(f *monitoringFixture) {
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
-VALUES (1, 'granted', 7, now() - interval '1 hour')`)
+VALUES ('00000000-0000-0000-0000-000000000001', 'granted', 7, now() - interval '1 hour')`)
 }
 
 // hookJudge scores every turn and calls hook with the number of the call.
@@ -235,7 +235,7 @@ func (j *hookJudge) Complete(context.Context, string) (string, error) {
 func TestAFinishedRunKeepsAReasonRecordedSinceItStarted(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (3, 'Triage') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage') ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string { return fmt.Sprintf("Answer %d", i) })
 	judge := &hookJudge{}
 	runner, watch, _ := runnerOverDatabase(t, f, judge, 500)
@@ -270,7 +270,7 @@ func TestAFinishedRunKeepsAReasonRecordedSinceItStarted(t *testing.T) {
 func TestStartsAtTheSameTimeSpendTheCapOnceAndRunAnAgentOnce(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (3, 'A'), (4, 'B'), (5, 'C'), (6, 'D') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'A'), ('00000000-0000-0000-0000-000000000004', 'B'), ('00000000-0000-0000-0000-000000000005', 'C'), ('00000000-0000-0000-0000-000000000006', 'D') ON CONFLICT (id) DO NOTHING`)
 	runs, err := NewMonitoringRunStore(f.pool, newWatchStore(t, f))
 	if err != nil {
 		t.Fatal(err)
@@ -285,7 +285,7 @@ func TestStartsAtTheSameTimeSpendTheCapOnceAndRunAnAgentOnce(t *testing.T) {
 	// Four agents start at once, 40 turns each, a cap of 100: 40 + 40 + 20.
 	// Repeated, because a missing lock shows only when the starts overlap.
 	for round := range 25 {
-		f.exec(`DELETE FROM p_1.monitoring_runs`)
+		f.exec(`DELETE FROM p_00000000000000000000000000000001.monitoring_runs`)
 		type outcome struct {
 			run agentmonitoring.StartedRun
 			err error
@@ -319,7 +319,7 @@ func TestStartsAtTheSameTimeSpendTheCapOnceAndRunAnAgentOnce(t *testing.T) {
 	}
 
 	// The same agent twice at once: one run.
-	f.exec(`DELETE FROM p_1.monitoring_runs`)
+	f.exec(`DELETE FROM p_00000000000000000000000000000001.monitoring_runs`)
 	same := make(chan error, 3)
 	gate := make(chan struct{})
 	for range 3 {
@@ -352,7 +352,7 @@ func TestStartsAtTheSameTimeSpendTheCapOnceAndRunAnAgentOnce(t *testing.T) {
 func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (3, 'Triage') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage') ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string { return fmt.Sprintf("A%d", i) })
 	judge := &promptJudge{}
 	first, watch, runs := runnerOverDatabase(t, f, judge, 500)
@@ -374,21 +374,21 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	}
 	two, err := second.Run(t.Context(), request)
 	var rows int
-	f.scan(&rows, `SELECT count(*) FROM p_1.monitoring_runs`)
+	f.scan(&rows, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_runs`)
 	if err != nil || two.Status != agentmonitoring.RunRunning || rows != 1 || len(judge.prompts) != 4 {
 		t.Fatalf("second: %+v err = %v, %d runs, %d judge calls", two, err, rows, len(judge.prompts))
 	}
 	// A person's start is not held back by it (the five minutes since the last
 	// run of the agent are a rule of their own, tested below).
-	f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '10 minutes'`)
+	f.exec(`UPDATE p_00000000000000000000000000000001.monitoring_runs SET created_at = now() - interval '10 minutes'`)
 	manual, err := second.Run(t.Context(), monitoringRunRequest(agentmonitoring.TriggerOnDemand))
 	if err != nil || manual.Status != agentmonitoring.RunFinished {
 		t.Fatalf("manual: %+v err = %v", manual, err)
 	}
-	f.exec(`DELETE FROM p_1.monitoring_runs WHERE trigger = 'on_demand'`)
+	f.exec(`DELETE FROM p_00000000000000000000000000000001.monitoring_runs WHERE trigger = 'on_demand'`)
 
 	// The list's last saver is the actor of every agent of the project.
-	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (4, 'Other') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000004', 'Other') ON CONFLICT (id) DO NOTHING`)
 	if _, _, err := watch.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(4), agentmonitoring.ModeHistory, 8, 25); err != nil {
 		t.Fatal(err)
 	}
@@ -398,12 +398,12 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	}
 	// A watch row of a deleted agent is on no list anyone sees, and its saver
 	// is not the actor of the agents that are.
-	f.exec(`DELETE FROM p_1.applications WHERE id = 4`)
+	f.exec(`DELETE FROM p_00000000000000000000000000000001.applications WHERE id = 4`)
 	ghost, err := watch.Targets(t.Context())
 	if err != nil || len(ghost) != 1 || !reflect.DeepEqual(ghost[0], agentmonitoring.Target{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: "history", Actor: 7}) {
 		t.Fatalf("targets with a deleted agent's row = %+v err = %v", ghost, err)
 	}
-	f.exec(`DELETE FROM elitea_lifecycle.monitored_agents WHERE application_id = 4`)
+	f.exec(`DELETE FROM elitea_lifecycle.monitored_agents WHERE application_id = '00000000-0000-0000-0000-000000000004'`)
 	targets, err := watch.Targets(t.Context())
 	if err != nil || len(targets) != 1 || !reflect.DeepEqual(targets[0], agentmonitoring.Target{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: "history", Actor: 7}) {
 		t.Fatalf("targets = %+v err = %v", targets, err)
@@ -422,8 +422,8 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 func TestAPipelineCannotBeWatched(t *testing.T) {
 	f := newMonitoringFixture(t)
 	watch := newWatchStore(t, f)
-	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (3, 'Agent'), (6, 'Flow') ON CONFLICT (id) DO NOTHING`)
-	f.exec(`INSERT INTO p_1.application_versions (application_id, agent_type) VALUES (3, 'openai'), (6, 'pipeline')`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'Agent'), ('00000000-0000-0000-0000-000000000006', 'Flow') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, agent_type) VALUES ('00000000-0000-0000-0000-000000000003', 'openai'), ('00000000-0000-0000-0000-000000000006', 'pipeline')`)
 	if _, _, err := watch.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), agentmonitoring.ModeHistory, 7, 25); err != nil {
 		t.Fatalf("an agent: %v", err)
 	}
@@ -431,7 +431,7 @@ func TestAPipelineCannotBeWatched(t *testing.T) {
 		t.Fatalf("a pipeline: err = %v", err)
 	}
 	var n int
-	f.scan(&n, `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE application_id = 6`)
+	f.scan(&n, `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE application_id = '00000000-0000-0000-0000-000000000006'`)
 	if n != 0 {
 		t.Fatalf("a pipeline row was written")
 	}
@@ -469,9 +469,9 @@ func TestALiveMonitoringRunIsStartedLinkedAndSettled(t *testing.T) {
 		t.Fatal(err)
 	}
 	var fallback, reason, outcome string
-	f.scan(&fallback, `SELECT fallback FROM p_1.monitoring_runs WHERE id = $1`, row.ID)
-	f.scan(&reason, `SELECT reason FROM p_1.monitoring_runs WHERE id = $1`, row.ID)
-	f.scan(&outcome, `SELECT outcome FROM p_1.monitoring_runs WHERE id = $1`, row.ID)
+	f.scan(&fallback, `SELECT fallback FROM p_00000000000000000000000000000001.monitoring_runs WHERE id = $1`, row.ID)
+	f.scan(&reason, `SELECT reason FROM p_00000000000000000000000000000001.monitoring_runs WHERE id = $1`, row.ID)
+	f.scan(&outcome, `SELECT outcome FROM p_00000000000000000000000000000001.monitoring_runs WHERE id = $1`, row.ID)
 	if fallback != "live" || reason != agentmonitoring.ReasonConsentMissing || outcome != "passed" {
 		t.Fatalf("fallback %q reason %q outcome %q", fallback, reason, outcome)
 	}
@@ -479,7 +479,7 @@ func TestALiveMonitoringRunIsStartedLinkedAndSettled(t *testing.T) {
 		t.Fatalf("a settled run is still pending: %+v", pending)
 	}
 	// The list reads it as the agent's newest scored run.
-	f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '10 minutes'`)
+	f.exec(`UPDATE p_00000000000000000000000000000001.monitoring_runs SET created_at = now() - interval '10 minutes'`)
 	if _, err := runs.StartLive(t.Context(), agentmonitoring.NewLiveRun{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "live", Trigger: "on_demand"}); err != nil {
 		t.Fatalf("a Live agent's own run: %v", err)
 	}
@@ -501,11 +501,11 @@ func TestRunFiguresCarryNoTextAndTheTextIsReadOnlyThroughItsOwnAgent(t *testing.
 	}
 	const text = "masked reading of one turn"
 	// The run was made under consent 3; that is the consent that counts below.
-	f.exec(`UPDATE p_1.monitoring_runs SET consent_id = 3 WHERE id = $1`, row.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.monitoring_runs SET consent_id = 3 WHERE id = $1`, row.ID)
 	var turnID int64
-	f.scan(&turnID, `INSERT INTO p_1.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
+	f.scan(&turnID, `INSERT INTO p_00000000000000000000000000000001.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
   response_group_uuid, text_digest, answering_version_id, label, status, score, rationale)
-VALUES ($1, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), 9, 'User 1', 'ok', 80, $2) RETURNING id`, row.ID, text)
+VALUES ($1, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009', 'User 1', 'ok', 80, $2) RETURNING id`, row.ID, text)
 
 	detail, err := watch.RunDetail(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), row.ID)
 	if err != nil || len(detail.Turns) != 1 || !detail.Turns[0].HasText || detail.Turns[0].Label != "User 1" {
@@ -551,7 +551,7 @@ VALUES ($1, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(r
 		t.Fatalf("the text of a run under an earlier consent was served: err = %v", err)
 	}
 	// Erased text reads as nothing.
-	f.exec(`UPDATE p_1.monitoring_turn_results SET rationale = NULL, rationale_erased_at = now()`)
+	f.exec(`UPDATE p_00000000000000000000000000000001.monitoring_turn_results SET rationale = NULL, rationale_erased_at = now()`)
 	if got, err := watch.TurnText(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, 3); err != nil || got.Rationale != "" {
 		t.Fatalf("erased text = %+v err = %v", got, err)
 	}
@@ -576,33 +576,33 @@ func TestAResultForATurnDeletedMidRunIsStoredWithoutItsText(t *testing.T) {
 	}
 	conversations := NewConversationsRepo(f.pool)
 	var results []agentmonitoring.TurnResult
-	var ids []int
+	var ids []objectids.ConversationID
 	for i := 0; i < 2; i++ {
 		conversation := f.conversation(7, "elitea")
 		question, response := f.turn(monitoringTurn{conversation: conversation, user: 7, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 		var cUUID, qUUID, rUUID string
-		f.scan(&cUUID, `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`, conversation)
-		f.scan(&qUUID, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, question)
-		f.scan(&rUUID, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, response)
+		f.scan(&cUUID, `SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, conversation)
+		f.scan(&qUUID, `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, question)
+		f.scan(&rUUID, `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, response)
 		score := 80.0
 		results = append(results, agentmonitoring.TurnResult{
-			ConversationID: objectids.ConversationID(int64(conversation)), ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
+			ConversationID: conversation, ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
 			Digest: digestsNow(t, f.pool, qUUID, rUUID), AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: agentmonitoring.StatusOK, Score: &score,
 			DimensionScores: map[string]float64{"5": 80}, Rationale: "The answer named a person.",
 		})
 		ids = append(ids, conversation)
 	}
 	// The first conversation is deleted by its owner while the run judges.
-	if _, err := conversations.Delete(t.Context(), "1", fmt.Sprint(ids[0])); err != nil {
+	if _, err := conversations.Delete(t.Context(), objectids.ProjectIDFromTestNumber(1).String(), ids[0].String()); err != nil {
 		t.Fatal(err)
 	}
 	if err := runs.AddResults(t.Context(), objectids.ProjectIDFromTestNumber(1), row.ID, results); err != nil {
 		t.Fatal(err)
 	}
 	var kept, erased, total int
-	f.scan(&kept, `SELECT count(*) FROM p_1.monitoring_turn_results WHERE rationale IS NOT NULL`)
-	f.scan(&erased, `SELECT count(*) FROM p_1.monitoring_turn_results WHERE rationale IS NULL AND rationale_erased_at IS NOT NULL AND score = 80`)
-	f.scan(&total, `SELECT count(*) FROM p_1.monitoring_turn_results`)
+	f.scan(&kept, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_turn_results WHERE rationale IS NOT NULL`)
+	f.scan(&erased, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_turn_results WHERE rationale IS NULL AND rationale_erased_at IS NOT NULL AND score = 80`)
+	f.scan(&total, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_turn_results`)
 	if total != 2 || kept != 1 || erased != 1 {
 		t.Fatalf("results %d, with text %d, erased with their score kept %d", total, kept, erased)
 	}
@@ -625,9 +625,9 @@ func TestAnAbandonedRunIsEndedAndItsAgentCanRunAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.exec(`INSERT INTO p_1.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
   response_group_uuid, text_digest, answering_version_id, label, status, score)
-VALUES ($1, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), 9, 'User 1', 'ok', 80)`, started.ID)
+VALUES ($1, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009', 'User 1', 'ok', 80)`, started.ID)
 	if _, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", Want: 50, DailyCap: 500,
 		Day: time.Now().UTC().Truncate(24 * time.Hour), Min: 3,
@@ -638,20 +638,20 @@ VALUES ($1, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(r
 	if n, err := runs.SettleAbandoned(t.Context(), objectids.ProjectIDFromTestNumber(1), time.Now().Add(-agentmonitoring.AbandonedAfter)); err != nil || n != 0 {
 		t.Fatalf("a run that just started was settled: %d err = %v", n, err)
 	}
-	f.exec(`UPDATE p_1.monitoring_runs SET started_at = now() - interval '4 hours' WHERE id = $1`, started.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.monitoring_runs SET started_at = now() - interval '4 hours' WHERE id = $1`, started.ID)
 	if n, err := runs.SettleAbandoned(t.Context(), objectids.ProjectIDFromTestNumber(1), time.Now().Add(-agentmonitoring.AbandonedAfter)); err != nil || n != 1 {
 		t.Fatalf("the abandoned run: %d err = %v", n, err)
 	}
 	var status, code string
 	var judged int
-	f.scan(&status, `SELECT status FROM p_1.monitoring_runs WHERE id = $1`, started.ID)
-	f.scan(&code, `SELECT error_code FROM p_1.monitoring_runs WHERE id = $1`, started.ID)
-	f.scan(&judged, `SELECT judged_count FROM p_1.monitoring_runs WHERE id = $1`, started.ID)
+	f.scan(&status, `SELECT status FROM p_00000000000000000000000000000001.monitoring_runs WHERE id = $1`, started.ID)
+	f.scan(&code, `SELECT error_code FROM p_00000000000000000000000000000001.monitoring_runs WHERE id = $1`, started.ID)
+	f.scan(&judged, `SELECT judged_count FROM p_00000000000000000000000000000001.monitoring_runs WHERE id = $1`, started.ID)
 	if status != "errored" || code != agentmonitoring.ErrorRunAbandoned || judged != 1 {
 		t.Fatalf("status %q code %q judged %d", status, code, judged)
 	}
 	// The five-minute interval of Run now is its own rule: age the run past it.
-	f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '4 hours' WHERE id = $1`, started.ID)
+	f.exec(`UPDATE p_00000000000000000000000000000001.monitoring_runs SET created_at = now() - interval '4 hours' WHERE id = $1`, started.ID)
 	if _, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", Want: 50, DailyCap: 500,
 		Day: time.Now().UTC().Truncate(24 * time.Hour), Min: 3,
@@ -701,7 +701,7 @@ func TestRunNowHasAMinimumIntervalThatTheDatabaseKeeps(t *testing.T) {
 		return err
 	}
 	finish := func() {
-		f.exec(`UPDATE p_1.monitoring_runs SET status = 'finished', finished_at = now() WHERE status = 'running'`)
+		f.exec(`UPDATE p_00000000000000000000000000000001.monitoring_runs SET status = 'finished', finished_at = now() WHERE status = 'running'`)
 	}
 	refusal := func() error {
 		return runs.watch.RunNowRefusal(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3))
@@ -735,7 +735,7 @@ func TestRunNowHasAMinimumIntervalThatTheDatabaseKeeps(t *testing.T) {
 		t.Fatalf("a scheduled live run: %v", err)
 	}
 	finish()
-	f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '6 minutes'`)
+	f.exec(`UPDATE p_00000000000000000000000000000001.monitoring_runs SET created_at = now() - interval '6 minutes'`)
 	if err := refusal(); err != nil {
 		t.Fatalf("six minutes on: %v", err)
 	}
@@ -748,9 +748,9 @@ func TestRunNowHasAMinimumIntervalThatTheDatabaseKeeps(t *testing.T) {
 		t.Fatalf("after a fallback run: %v", err)
 	}
 	// Two presses at the same moment, a long time after: one run.
-	f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '1 hour'`)
+	f.exec(`UPDATE p_00000000000000000000000000000001.monitoring_runs SET created_at = now() - interval '1 hour'`)
 	for round := range 15 {
-		f.exec(`UPDATE p_1.monitoring_runs SET created_at = now() - interval '1 hour', status = 'finished'`)
+		f.exec(`UPDATE p_00000000000000000000000000000001.monitoring_runs SET created_at = now() - interval '1 hour', status = 'finished'`)
 		var wg sync.WaitGroup
 		var mu sync.Mutex
 		made := 0

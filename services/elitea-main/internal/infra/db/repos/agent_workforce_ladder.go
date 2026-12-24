@@ -869,8 +869,9 @@ RETURNING to_jsonb(a)::text`, schema), []any{projectID}, func(rows pgx.Rows) err
 	return twins, nil
 }
 
-// snapshotRowWithGUID is the snapshot row $1 with a new GUID where it has none.
-const snapshotRowWithGUID = `jsonb_build_object('uuid', gen_random_uuid()) || jsonb_strip_nulls(jsonb_build_object('uuid', $1::jsonb -> 'uuid')) || ($1::jsonb - 'uuid')`
+// snapshotRowWithGUID is the snapshot row $1 with a new GUID as its id where
+// it has none (a null or missing id): the id is the object's GUID now.
+const snapshotRowWithGUID = `jsonb_build_object('id', gen_random_uuid()) || jsonb_strip_nulls($1::jsonb)`
 
 // restorePublicTwins puts the catalogue twins a retirement removed back,
 // row for row (the twin carries no tool or skill attachments: see

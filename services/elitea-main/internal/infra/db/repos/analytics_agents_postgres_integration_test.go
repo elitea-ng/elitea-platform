@@ -2,7 +2,7 @@ package repos
 
 // GetAgentAnalytics against the real ledgered schema.
 //
-// It runs on the migrated template (shared history through 0101, tenant p_1),
+// It runs on the migrated template (shared history through 0101, tenant p_00000000000000000000000000000001),
 // so the columns migrations 0100 and 0101 add are exercised as DDL rather than
 // as strings in a Go file. It SKIPS without ELITEA_TEST_DATABASE_URL, and a
 // skipped Go test prints the same `ok` as a passing one — so each case below
@@ -21,7 +21,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 )
 
-const agentAnalyticsProject objectids.ProjectID = 1
+var agentAnalyticsProject = objectids.ProjectIDFromTestNumber(1)
 
 func agentAnalyticsWindow() analytics.QueryParams {
 	now := time.Now().UTC()
@@ -33,7 +33,7 @@ func agentAnalyticsWindow() analytics.QueryParams {
 	}
 }
 
-// seedApplicationsTable creates the columns of p_1.applications the read joins.
+// seedApplicationsTable creates the columns of p_00000000000000000000000000000001.applications the read joins.
 //
 // The table is created with the tenant schema itself
 // (internal/infra/db/migrations/001_initial.sql), not by the ledgered corpus
@@ -41,7 +41,7 @@ func agentAnalyticsWindow() analytics.QueryParams {
 func seedApplicationsTable(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(), `
-CREATE TABLE IF NOT EXISTS p_1.applications (
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (
     id       integer PRIMARY KEY,
     name     varchar NOT NULL,
     owner_id integer NOT NULL
@@ -80,26 +80,26 @@ INSERT INTO elitea_runtime.execution_jobs (
 
 	seedApplicationsTable(t, pool)
 	_, err = pool.Exec(ctx, `
-INSERT INTO p_1.applications (id, name, owner_id)
-VALUES ($1, $2, 1)
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id)
+VALUES ($1, $2, '00000000-0000-0000-0000-000000000001')
 ON CONFLICT (id) DO NOTHING`, applicationID, agentName)
 	require.NoError(t, err, "seed application")
 
 	_, err = pool.Exec(ctx, `
-INSERT INTO p_1.chat_conversations (id, uuid, name, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, uuid, name, author_id, created_at)
 VALUES ($1, gen_random_uuid(), 'conversation', 1, now() AT TIME ZONE 'UTC')
 ON CONFLICT (id) DO NOTHING`, applicationID)
 	require.NoError(t, err, "seed conversation")
 
 	_, err = pool.Exec(ctx, `
-INSERT INTO p_1.chat_participants (id, uuid, entity_name, entity_meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, uuid, entity_name, entity_meta)
 VALUES ($1, gen_random_uuid(), 'application',
         jsonb_build_object('id', $2::text, 'project_id', '1'))
 ON CONFLICT (id) DO NOTHING`, applicationID, strconv.Itoa(applicationID))
 	require.NoError(t, err, "seed participant")
 
 	_, err = pool.Exec(ctx, `
-INSERT INTO p_1.chat_message_group
+INSERT INTO p_00000000000000000000000000000001.chat_message_group
     (uuid, author_participant_id, conversation_id, task_id, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC')`, applicationID, applicationID, executionID)
 	require.NoError(t, err, "seed message group")
@@ -368,7 +368,7 @@ func TestGetAgentAnalytics_AnExecutionFromAnotherProjectDoesNotAttribute(t *test
 	// under project 1 that claims the id.
 	var otherProject int64
 	require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO centry.project (id) VALUES (9001) RETURNING id`).Scan(&otherProject))
+INSERT INTO centry.project (id) VALUES ('00000000-0000-0000-0000-000000009001') RETURNING id`).Scan(&otherProject))
 
 	_, err := pool.Exec(ctx, `
 UPDATE elitea_runtime.execution_jobs
@@ -425,7 +425,7 @@ func TestGetAgentAnalytics_KeepsAnAgentWhoseApplicationRowIsGone(t *testing.T) {
 
 	seedAgentExecution(t, pool, "exec-nameless", 4005, "Nameless Agent", 2, 0)
 
-	_, err := pool.Exec(context.Background(), `DELETE FROM p_1.applications WHERE id = 4005`)
+	_, err := pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.applications WHERE id = 4005`)
 	require.NoError(t, err)
 
 	breakdown, err := repo.GetAgentAnalytics(context.Background(), agentAnalyticsWindow())

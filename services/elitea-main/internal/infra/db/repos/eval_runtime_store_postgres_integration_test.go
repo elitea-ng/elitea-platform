@@ -10,7 +10,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-// The chat-side SQL of a runtime_plane evaluation case (tenant schema p_1)
+// The chat-side SQL of a runtime_plane evaluation case (tenant schema p_00000000000000000000000000000001)
 // against a REAL migrated database: the five rows a turn needs, the answer read
 // back the way the transcript reads it, and the step count the step limit uses.
 
@@ -42,9 +42,9 @@ func TestEvalRuntimeStorePreparesAConversationTheTurnResolverCanUse(t *testing.T
 	var source, entity, versionID string
 	require.NoError(t, store.pool.QueryRow(ctx, `
 SELECT c.source, p.entity_name, m.entity_settings ->> 'version_id'
-FROM p_1.chat_conversations c
-JOIN p_1.chat_participant_mapping m ON m.conversation_id = c.id
-JOIN p_1.chat_participants p ON p.id = m.participant_id
+FROM p_00000000000000000000000000000001.chat_conversations c
+JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.conversation_id = c.id
+JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = m.participant_id
 WHERE c.uuid = $1::uuid AND m.participant_id = $2`, conversation, participant).Scan(&source, &entity, &versionID))
 	require.Equal(t, EvalConversationSource, source)
 	require.Equal(t, "application", entity)
@@ -52,9 +52,9 @@ WHERE c.uuid = $1::uuid AND m.participant_id = $2`, conversation, participant).S
 
 	var users int
 	require.NoError(t, store.pool.QueryRow(ctx, `
-SELECT count(*) FROM p_1.chat_participant_mapping m
-JOIN p_1.chat_participants p ON p.id = m.participant_id
-JOIN p_1.chat_conversations c ON c.id = m.conversation_id
+SELECT count(*) FROM p_00000000000000000000000000000001.chat_participant_mapping m
+JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = m.participant_id
+JOIN p_00000000000000000000000000000001.chat_conversations c ON c.id = m.conversation_id
 WHERE c.uuid = $1::uuid AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = '7'`, conversation).Scan(&users))
 	require.Equal(t, 1, users)
 
@@ -67,7 +67,7 @@ WHERE c.uuid = $1::uuid AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = 
 	store.DiscardConversation(ctx, objectids.ProjectIDFromTestNumber(1), conversation)
 	var left int
 	require.NoError(t, store.pool.QueryRow(ctx,
-		`SELECT count(*) FROM p_1.chat_conversations WHERE uuid = $1::uuid`, conversation).Scan(&left))
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`, conversation).Scan(&left))
 	require.Zero(t, left)
 }
 
@@ -81,16 +81,16 @@ func TestEvalRuntimeStoreReadsTheProjectedTurn(t *testing.T) {
 		t.Helper()
 		var groupID int64
 		require.NoError(t, store.pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, conversation_id, author_participant_id, meta, is_streaming, created_at)
-VALUES ($1::uuid, (SELECT id FROM p_1.chat_conversations WHERE uuid = $2::uuid), $5, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, conversation_id, author_participant_id, meta, is_streaming, created_at)
+VALUES ($1::uuid, (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $2::uuid), $5, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
 RETURNING id`, uuid, conversation, meta, streaming, participant).Scan(&groupID))
 		for index, chunk := range chunks {
 			var itemID int64
 			require.NoError(t, store.pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
 VALUES (gen_random_uuid(), 'text_message', $1, '{}'::jsonb, $2, now() AT TIME ZONE 'UTC') RETURNING id`,
 				index, groupID).Scan(&itemID))
-			exec(`INSERT INTO p_1.chat_messages_text (id, content) VALUES ($1, $2)`, itemID, chunk)
+			exec(`INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, itemID, chunk)
 		}
 	}
 
@@ -138,7 +138,7 @@ func TestEvalRuntimeStoreCountsTheStepsTheLimitCounts(t *testing.T) {
 	store, exec := newCaseStore(t)
 	ctx := context.Background()
 
-	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ('exec-steps', 1), ('exec-other', 1)`)
+	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ('exec-steps', '00000000-0000-0000-0000-000000000001'), ('exec-other', '00000000-0000-0000-0000-000000000001')`)
 	hash := `decode(repeat('00', 32), 'hex')`
 	for index, kind := range []string{"model_call", "tool_call", "retrieval", "delegation", "approval", "output", "error", "cap"} {
 		exec(fmt.Sprintf(`
@@ -161,8 +161,8 @@ VALUES ('exec-other', 1, gen_random_uuid(), 1, 1, 'model_call', 'user:7', now(),
 func TestEvalRuntimeStoreStepsSettledOnceTheSettlementIsPrepared(t *testing.T) {
 	store, exec := newCaseStore(t)
 	ctx := context.Background()
-	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ('exec-open', 1)`)
-	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, anchor_requested_at) VALUES ('exec-done', 1, now())`)
+	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ('exec-open', '00000000-0000-0000-0000-000000000001')`)
+	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, anchor_requested_at) VALUES ('exec-done', '00000000-0000-0000-0000-000000000001', now())`)
 
 	open, err := store.StepsSettled(ctx, objectids.ProjectIDFromTestNumber(1), "exec-open")
 	require.NoError(t, err)

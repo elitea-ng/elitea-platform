@@ -53,7 +53,7 @@ func TestEvalSuiteRuntimePlaneControlsRoundTripAndAreRefusedOnPredictBlocking(t 
 		`{"name":"Wrong","step_limit_per_case":3}`)
 	require.Equal(t, http.StatusBadRequest, refused.Code, refused.Body.String())
 	_, err := fixture.pool.Exec(context.Background(),
-		`INSERT INTO p_1.eval_suites (name, step_limit_per_case) VALUES ('bypass', 3)`)
+		`INSERT INTO p_00000000000000000000000000000001.eval_suites (name, step_limit_per_case) VALUES ('bypass', 3)`)
 	require.Error(t, err, "the table stored a step limit on a predict_blocking suite")
 
 	// Switching a suite back to predict_blocking while keeping the controls is
@@ -176,7 +176,7 @@ func TestEvaluationUsageAttributesLinkedExecutionsOfTheCase(t *testing.T) {
 	_, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin,
   grant_id, grant_json, max_continuations, deadline, last_execution_id)
-VALUES ($1, 1, 7, gen_random_uuid(), 'cloud', gen_random_uuid(), '{}', 1, now() + interval '1 hour', $2)`, root, child)
+VALUES ($1, '00000000-0000-0000-0000-000000000001', 7, gen_random_uuid(), 'cloud', gen_random_uuid(), '{}', 1, now() + interval '1 hour', $2)`, root, child)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_chain_links (execution_id, root_execution_id, continuation_index, kind)

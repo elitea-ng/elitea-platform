@@ -24,33 +24,33 @@ import (
 func TestListMemory_RunsTheRealQueryWithEveryFilter(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project, application int64 = 1, 990161
-	_, err := pool.Exec(ctx, `DELETE FROM p_1.agent_memory_entries WHERE application_id = $1`, application)
+	project, application := objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(990161)
+	_, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.agent_memory_entries WHERE application_id = $1`, application)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
-INSERT INTO p_1.agent_memory_entries (application_id, kind, content, subject_user_id, status, written_by_kind)
+INSERT INTO p_00000000000000000000000000000001.agent_memory_entries (application_id, kind, content, subject_user_id, status, written_by_kind)
 VALUES ($1, 'preference', 'Prefers 100% short answers', 7, 'active', 'agent'),
        ($1, 'fact', 'Uses Go', NULL, 'pending', 'person')`, application)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM p_1.agent_memory_entries WHERE application_id = $1`, application)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.agent_memory_entries WHERE application_id = $1`, application)
 	})
 
 	store := &AgentMemory{pool: pool}
 	manager := AgentMemoryViewer{UserID: 1, Manager: true}
 
-	rows, total, err := store.ListMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(application)), manager, AgentMemoryFilter{})
+	rows, total, err := store.ListMemory(ctx, project, application, manager, AgentMemoryFilter{})
 	require.NoError(t, err)
 	require.Equal(t, 2, total)
 	require.Len(t, rows, 2)
 
 	// The search escapes its own wildcard: "100%" matches the text, not everything.
-	rows, total, err = store.ListMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(application)), manager, AgentMemoryFilter{Query: "100%"})
+	rows, total, err = store.ListMemory(ctx, project, application, manager, AgentMemoryFilter{Query: "100%"})
 	require.NoError(t, err)
 	require.Equal(t, 1, total)
 	require.Equal(t, "Prefers 100% short answers", rows[0].Content)
 
-	rows, _, err = store.ListMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(application)), manager, AgentMemoryFilter{
+	rows, _, err = store.ListMemory(ctx, project, application, manager, AgentMemoryFilter{
 		Source: "person", Status: "pending", Kind: "fact",
 		CreatedAfter: time.Now().Add(-time.Hour), CreatedBefore: time.Now().Add(time.Hour), Limit: 10,
 	})
@@ -59,7 +59,7 @@ VALUES ($1, 'preference', 'Prefers 100% short answers', 7, 'active', 'agent'),
 	require.Equal(t, "Uses Go", rows[0].Content)
 
 	// A person who is not a manager does not see a note about someone else.
-	_, total, err = store.ListMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(application)), AgentMemoryViewer{UserID: 3}, AgentMemoryFilter{})
+	_, total, err = store.ListMemory(ctx, project, application, AgentMemoryViewer{UserID: 3}, AgentMemoryFilter{})
 	require.NoError(t, err)
 	require.Equal(t, 1, total)
 }
@@ -70,18 +70,18 @@ VALUES ($1, 'preference', 'Prefers 100% short answers', 7, 'active', 'agent'),
 func TestCapAutoWriteDowngradesAboveTheLimitAtRunTime(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project objectids.ProjectID = 1
-	const application objectids.ApplicationID = 990185
+	project := objectids.ProjectIDFromTestNumber(1)
+	application := objectids.ApplicationIDFromTestNumber(990185)
 	store := &AgentMemory{pool: pool}
 	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = 1 AND application_id = $1`, application)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = $1`, application)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM centry.platform_config WHERE section = 'agent_lifecycle' AND key = 'memory_auto_max_tier'`)
 	})
 	auto := agentmemory.Settings{Enabled: true, Write: agentmemory.WriteAuto}
 	setTier := func(tier string) {
 		_, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier)
-VALUES (1, $1, $2)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)
 ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET risk_tier = $2`, application, tier)
 		require.NoError(t, err)
 	}
@@ -115,18 +115,18 @@ ON CONFLICT (section, key) DO UPDATE SET value = '"critical"'`)
 func TestPostgresCapAutoWriteForAgentsUsesMaxRiskTier(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project objectids.ProjectID = 1
-	const rootApp, nestedApp objectids.ApplicationID = 990186, 990187
+	project := objectids.ProjectIDFromTestNumber(1)
+	rootApp, nestedApp := objectids.ApplicationIDFromTestNumber(990186), objectids.ApplicationIDFromTestNumber(990187)
 	store := &AgentMemory{pool: pool}
 	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = 1 AND application_id IN ($1, $2)`, rootApp, nestedApp)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id IN ($1, $2)`, rootApp, nestedApp)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM centry.platform_config WHERE section = 'agent_lifecycle' AND key = 'memory_auto_max_tier'`)
 	})
 	auto := agentmemory.Settings{Enabled: true, Write: agentmemory.WriteAuto}
 	setTier := func(appID objectids.ApplicationID, tier string) {
 		_, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier)
-VALUES (1, $1, $2)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)
 ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET risk_tier = $2`, appID, tier)
 		require.NoError(t, err)
 	}
@@ -145,9 +145,9 @@ ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET risk_tier = $2`, a
 	require.Equal(t, agentmemory.WriteAutoAttended, store.capAutoWriteForAgents(ctx, project, []objectids.ApplicationID{rootApp, nestedApp}, auto).Write)
 
 	// FU353-02: low root -> high intermediate hop -> low nested -> downgraded to auto_attended.
-	const midApp objectids.ApplicationID = 990191
+	midApp := objectids.ApplicationIDFromTestNumber(990191)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = 1 AND application_id = $1`, midApp)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = $1`, midApp)
 	})
 	setTier(rootApp, "low")
 	setTier(midApp, "high")
@@ -158,17 +158,17 @@ ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET risk_tier = $2`, a
 func TestPostgresNestedAgentMemoryIsolationAndOptOut(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project, rootApp, nestedApp, siblingApp int64 = 1, 990188, 990189, 990190
+	project, rootApp, nestedApp, siblingApp := objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(990188), objectids.ApplicationIDFromTestNumber(990189), objectids.ApplicationIDFromTestNumber(990190)
 	store, err := ComposeAgentMemory(pool)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM p_1.agent_memory_entries WHERE application_id IN ($1, $2, $3)`, rootApp, nestedApp, siblingApp)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM p_1.agent_memory_subject_optouts WHERE application_id IN ($1, $2, $3)`, rootApp, nestedApp, siblingApp)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.agent_memory_entries WHERE application_id IN ($1, $2, $3)`, rootApp, nestedApp, siblingApp)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.agent_memory_subject_optouts WHERE application_id IN ($1, $2, $3)`, rootApp, nestedApp, siblingApp)
 	})
 	run := storage.AgentMemoryRun{
-		ProjectID:                  objectids.ProjectIDFromTestNumber(uint64(project)),
-		ApplicationID:              objectids.ApplicationIDFromTestNumber(uint64(nestedApp)),
-		DelegatedFromApplicationID: objectids.ApplicationIDFromTestNumber(uint64(rootApp)),
+		ProjectID:                  project,
+		ApplicationID:              nestedApp,
+		DelegatedFromApplicationID: rootApp,
 		ActorID:                    7,
 		ConversationUUID:           "11111111-1111-4111-8111-111111111111",
 		ExecutionID:                "exec-fu353-iso",
@@ -183,25 +183,25 @@ func TestPostgresNestedAgentMemoryIsolationAndOptOut(t *testing.T) {
 	require.Greater(t, id, int64(0))
 
 	// Only nestedApp sees the entry; rootApp and siblingApp see none.
-	nestedEntries, err := store.ActiveAgentMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(nestedApp)))
+	nestedEntries, err := store.ActiveAgentMemory(ctx, project, nestedApp)
 	require.NoError(t, err)
 	require.Len(t, nestedEntries, 1)
-	rootEntries, err := store.ActiveAgentMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(rootApp)))
+	rootEntries, err := store.ActiveAgentMemory(ctx, project, rootApp)
 	require.NoError(t, err)
 	require.Empty(t, rootEntries)
-	siblingEntries, err := store.ActiveAgentMemory(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), objectids.ApplicationIDFromTestNumber(uint64(siblingApp)))
+	siblingEntries, err := store.ActiveAgentMemory(ctx, project, siblingApp)
 	require.NoError(t, err)
 	require.Empty(t, siblingEntries)
 
 	// Root cannot forget nestedApp's entry.
 	rootRun := run
-	rootRun.ApplicationID = objectids.ApplicationIDFromTestNumber(uint64(rootApp))
+	rootRun.ApplicationID = rootApp
 	forgotten, err := store.ForgetAgentMemory(ctx, rootRun, id)
 	require.NoError(t, err)
 	require.False(t, forgotten)
 
 	// Opt-out on nestedApp blocks about_user writes to nestedApp.
-	_, err = pool.Exec(ctx, `INSERT INTO p_1.agent_memory_subject_optouts (application_id, user_id) VALUES ($1, $2)`, nestedApp, 7)
+	_, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.agent_memory_subject_optouts (application_id, user_id) VALUES ($1, $2)`, nestedApp, 7)
 	require.NoError(t, err)
 	_, err = store.InsertAgentMemory(ctx, run, storage.AgentMemoryWrite{
 		Kind: agentmemory.KindPreference, Content: "prefers yaml", SubjectUserID: 7, Status: agentmemory.StatusPending,

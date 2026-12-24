@@ -13,35 +13,33 @@ import (
 )
 
 // A restored catalogue twin keeps its GUID; one from a snapshot that has none
-// (the column was nullable before tenant 0266) gets one (issue 4470).
+// gets one (issue 4470). The id of the row is the GUID.
 func TestARestoredTwinAlwaysHasAGUID(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	schema, err := tenantschema.Quote(int64(publicproject.ID()).String())
+	schema, err := tenantschema.Quote(publicproject.ID().String())
 	require.NoError(t, err)
 	// This corpus has no legacy tables: the one a twin goes back to.
-	_, err = pool.Exec(ctx, fmt.Sprintf(`CREATE TABLE %s.applications (id integer PRIMARY KEY, name text NOT NULL, owner_id integer NOT NULL, uuid uuid NOT NULL UNIQUE)`, schema))
+	_, err = pool.Exec(ctx, fmt.Sprintf(`CREATE TABLE %s.applications (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, owner_id integer NOT NULL)`, schema))
 	require.NoError(t, err)
 	const kept = "44444444-4444-4444-8444-444444444444"
-	row := func(id int, change string) json.RawMessage {
-		_, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.applications (id, name, owner_id, uuid) VALUES ($1, 'twin', 1, gen_random_uuid())`, schema), id)
-		require.NoError(t, err)
+	row := func(change string) json.RawMessage {
 		var data []byte
-		require.NoError(t, pool.QueryRow(ctx, fmt.Sprintf(`DELETE FROM %s.applications AS a WHERE id = $1 RETURNING `+change, schema), id).Scan(&data))
+		require.NoError(t, pool.QueryRow(ctx, `SELECT `+change).Scan(&data))
 		return data
 	}
 	twins := snapshotTwins{Applications: []json.RawMessage{
-		row(9101, `to_jsonb(a) || '{"uuid": "`+kept+`"}'`),
-		row(9102, `to_jsonb(a) || '{"uuid": null}'`),
-		row(9103, `to_jsonb(a) - 'uuid'`),
+		row(`'{"id": "` + kept + `", "name": "twin", "owner_id": 1}'::jsonb`),
+		row(`'{"id": null, "name": "twin", "owner_id": 1}'::jsonb`),
+		row(`'{"name": "twin", "owner_id": 1}'::jsonb`),
 	}}
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(ctx) }()
 	require.NoError(t, restorePublicTwins(ctx, tx, twins))
-	var guid string
 	var restored int
-	require.NoError(t, tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*), max(uuid::text) FILTER (WHERE id = 9101) FROM %s.applications WHERE id BETWEEN 9101 AND 9103 AND uuid IS NOT NULL`, schema)).Scan(&restored, &guid))
+	var keptRows int
+	require.NoError(t, tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*), count(*) FILTER (WHERE id = $1) FROM %s.applications WHERE id IS NOT NULL`, schema), kept).Scan(&restored, &keptRows))
 	require.Equal(t, 3, restored)
-	require.Equal(t, kept, guid)
+	require.Equal(t, 1, keptRows)
 }

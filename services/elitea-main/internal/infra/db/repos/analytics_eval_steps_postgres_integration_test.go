@@ -25,7 +25,7 @@ func TestEvaluationRunTablesAddUpAndReadTheSteps(t *testing.T) {
 	}
 	plantModelPrice(t, pool, "openai", "gpt-4o", "1.00000000", "1.00000000")
 	seedEvalRun(t, pool, 1, 4001, at.Add(-time.Minute))
-	exec(`UPDATE p_1.eval_runs SET finished_at = $1 WHERE id = 1`, at.Add(time.Minute))
+	exec(`UPDATE p_00000000000000000000000000000001.eval_runs SET finished_at = $1 WHERE id = 1`, at.Add(time.Minute))
 	runs := &EvalRunsRepo{pool: pool}
 	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "21", "exec-a", ""))
 	require.NoError(t, runs.RecordCaseRun(ctx, "1", "1", "22", "exec-b", ""))
@@ -52,7 +52,7 @@ VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:7', 7, 'search', '7', $4::tim
 	step("exec-a", 2, "tool_call", `{"toolkit_name":"Docs","error":"refused"}`)
 	step("exec-a", 3, "retrieval", `{"error":""}`)
 	step("exec-other", 1, "tool_call", `{}`)
-	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ('exec-a', 1)`)
+	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ('exec-a', '00000000-0000-0000-0000-000000000001')`)
 
 	result, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "1", "1")
 	require.NoError(t, err)
@@ -99,7 +99,7 @@ VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:7', 7, 'search', '7', $4::tim
 	require.Equal(t, analytics.EvaluationEventFigures{EventType: "retrieval", Total: 1, AvgDurationMS: 200}, result.Health[3])
 
 	// A run the request log no longer covers keeps its tools.
-	exec(`UPDATE p_1.eval_runs SET created_at = now() - interval '200 days', finished_at = now() - interval '199 days' WHERE id = 1`)
+	exec(`UPDATE p_00000000000000000000000000000001.eval_runs SET created_at = now() - interval '200 days', finished_at = now() - interval '199 days' WHERE id = 1`)
 	exec(`UPDATE elitea_runtime.schema_migrations SET applied_at = now() - interval '300 days'`)
 	pruned, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "1", "1")
 	require.NoError(t, err)

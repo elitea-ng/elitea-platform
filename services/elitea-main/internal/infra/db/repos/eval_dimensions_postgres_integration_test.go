@@ -193,7 +193,7 @@ func TestEvalDimensionUpdateIsReadBackAndDoesNotChangeScope(t *testing.T) {
 		t.Fatalf("update: expected 200, got %d: %s", updated.Code, updated.Body.String())
 	}
 
-	rows := listEvalDimensions(t, router, "?agent_id=77")
+	rows := listEvalDimensions(t, router, "?agent_id='00000000-0000-0000-0000-000000000077'")
 	if len(rows) != 1 {
 		t.Fatalf("expected the edited dimension to be listed for its agent, got %d rows", len(rows))
 	}
@@ -230,7 +230,7 @@ func TestEvalDimensionAdhocScopeIsPerAgent(t *testing.T) {
 		}
 	}
 
-	rows := listEvalDimensions(t, router, "?agent_id=11")
+	rows := listEvalDimensions(t, router, "?agent_id='00000000-0000-0000-0000-000000000011'")
 	if len(rows) != 1 || rows[0].Name != "Rubric for 11" {
 		t.Fatalf("agent 11 must see exactly its own rubric, got %+v", rows)
 	}
@@ -262,7 +262,7 @@ func TestEvalDimensionCodeEngineExclusivityHoldsInTheDatabaseToo(t *testing.T) {
 
 	// The table, bypassing the handler entirely.
 	_, err := pool.Exec(t.Context(), `
-		INSERT INTO p_1.eval_dimensions
+		INSERT INTO p_00000000000000000000000000000001.eval_dimensions
 			(name, tier, allowed_engines, scale_type, scale_min, scale_max, polarity, code)
 		VALUES ('smuggled', 'project', ARRAY['ai','code']::text[], 'continuous', 0, 100, 'higher_better', 'x')`)
 	if err == nil {
@@ -274,7 +274,7 @@ func TestEvalDimensionCodeEngineExclusivityHoldsInTheDatabaseToo(t *testing.T) {
 
 	// And a code dimension with no code.
 	_, err = pool.Exec(t.Context(), `
-		INSERT INTO p_1.eval_dimensions
+		INSERT INTO p_00000000000000000000000000000001.eval_dimensions
 			(name, tier, allowed_engines, scale_type, scale_min, scale_max, polarity)
 		VALUES ('codeless', 'project', ARRAY['code']::text[], 'continuous', 0, 100, 'higher_better')`)
 	if err == nil {
@@ -341,7 +341,7 @@ func TestEvalDimensionDeleteIsReadBackAsGone(t *testing.T) {
 	}
 }
 
-// The library is ONE project's. A dimension authored in p_1 must not be visible
+// The library is ONE project's. A dimension authored in p_00000000000000000000000000000001 must not be visible
 // through another project's path segment — the schema is derived from that
 // segment, so this is really a check that nothing here reads a fixed schema.
 func TestEvalDimensionLibraryIsPerProject(t *testing.T) {
@@ -351,8 +351,8 @@ func TestEvalDimensionLibraryIsPerProject(t *testing.T) {
 		t.Fatalf("create: expected 201, got %d", code)
 	}
 
-	// p_2 does not exist in this template, so the read must FAIL rather than
-	// answer p_1's rows. Failing closed is the requirement; the status is
+	// p_00000000000000000000000000000002 does not exist in this template, so the read must FAIL rather than
+	// answer p_00000000000000000000000000000001's rows. Failing closed is the requirement; the status is
 	// whatever the missing relation produces.
 	other := callEvalRoute(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/2", "")
 	if other.Code == http.StatusOK && strings.Contains(other.Body.String(), "Faithfulness") {

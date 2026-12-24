@@ -275,7 +275,7 @@ func TestAgentBreaker_ToolStreakTripsACriticalAgentAndNeedsTwoPeople(t *testing.
 	// without an approval by another administrator.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_suspensions (scope, project_id, scope_key, reason, actor_id, source, resume_requires)
-VALUES ('agent', 1, '77', 'x', 0, 'breaker', 'two_person')`); err != nil {
+VALUES ('agent', '00000000-0000-0000-0000-000000000001', '77', 'x', 0, 'breaker', 'two_person')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -469,7 +469,7 @@ func TestAgentBreaker_SpendOverLimitSelectsOnlyAgentsOverTheirLimit(t *testing.T
 		if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
-VALUES (now(), 1, 7, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, id, usd); err != nil {
+VALUES (now(), '00000000-0000-0000-0000-000000000001', 7, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, id, usd); err != nil {
 			t.Fatalf("seed the spend of %d: %v", app, err)
 		}
 	}
@@ -526,7 +526,7 @@ WHERE execution_id IN ($1, $2)`, source, idle); err != nil {
 INSERT INTO elitea_runtime.agent_idle_compactions (project_id, conversation_uuid, participant_id,
     source_execution_id, source_generation, request_started_at, cache_ttl_seconds, due_at,
     idempotency_key, state, idle_execution_id)
-VALUES (1, gen_random_uuid(), 7, $1, 1, now() - interval '5 minutes', 300, now() - interval '1 minute',
+VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 7, $1, 1, now() - interval '5 minutes', 300, now() - interval '1 minute',
     'idle-compaction/' || $1, 'DONE', $2)`, source, idle); err != nil {
 		t.Fatal(err)
 	}
@@ -534,7 +534,7 @@ VALUES (1, gen_random_uuid(), 7, $1, 1, now() - interval '5 minutes', 300, now()
 		t.Fatal(err)
 	}
 	var copied []string
-	rows, err := pool.Query(ctx, `SELECT execution_id FROM elitea_runtime.agent_breaker_runs WHERE application_id = 33 ORDER BY 1`)
+	rows, err := pool.Query(ctx, `SELECT execution_id FROM elitea_runtime.agent_breaker_runs WHERE application_id = '00000000-0000-0000-0000-000000000033' ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -572,7 +572,7 @@ WHERE execution_id IN ($1, $2)`, own, idle); err != nil {
 		t.Fatal(err)
 	}
 	var copied []string
-	rows, err := pool.Query(ctx, `SELECT execution_id FROM elitea_runtime.agent_breaker_runs WHERE application_id = 33 ORDER BY 1`)
+	rows, err := pool.Query(ctx, `SELECT execution_id FROM elitea_runtime.agent_breaker_runs WHERE application_id = '00000000-0000-0000-0000-000000000033' ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -667,7 +667,7 @@ func seedVerdict(t *testing.T, pool *pgxpool.Pool, executionID, outcome string) 
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO gateway.guardrail_verdicts (project_id, user_id, execution_id, route, stage, row_name, detector,
        detector_type, action, outcome, fail_mode, labels)
-VALUES (1, 11, $1, '/llm/v1/chat/completions', 'input', 'row', 'd', 'regex', 'block', $2, 'closed', '{}')`,
+VALUES ('00000000-0000-0000-0000-000000000001', 11, $1, '/llm/v1/chat/completions', 'input', 'row', 'd', 'regex', 'block', $2, 'closed', '{}')`,
 		executionID, outcome); err != nil {
 		t.Fatalf("seed a %s verdict of %s: %v", outcome, executionID, err)
 	}

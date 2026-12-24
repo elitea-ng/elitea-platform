@@ -82,7 +82,7 @@ func TestEvalHumanScoreHeadlineFollowsTheRunsRule(t *testing.T) {
 	require.Equal(t, 75.0, *got, "weighted per case")
 
 	older := fixture.startTwoDimensionRun(t, heavy, light)
-	_, err := fixture.pool.Exec(ctx, `UPDATE p_1.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::int`, older.ID)
+	_, err := fixture.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::int`, older.ID)
 	require.NoError(t, err)
 	got = score(older)
 	require.NotNil(t, got)
@@ -118,7 +118,7 @@ func TestProjectBudgetExhaustedReadsTheEnforcedBudgetOfThisMonth(t *testing.T) {
 
 	_, err := fixture.pool.Exec(ctx, `
 INSERT INTO gateway.project_budget (project_id, is_unlimited, hard_limit_usd)
-VALUES (1, false, 0.11)
+VALUES ('00000000-0000-0000-0000-000000000001', false, 0.11)
 ON CONFLICT (project_id) DO UPDATE SET is_unlimited = false, hard_limit_usd = 0.11`)
 	require.NoError(t, err)
 	require.False(t, exhausted(), "an enforced budget with no spend is not used up")
@@ -128,7 +128,7 @@ ON CONFLICT (project_id) DO UPDATE SET is_unlimited = false, hard_limit_usd = 0.
 	accrue := func(start time.Time, cost string) {
 		_, err := fixture.pool.Exec(ctx, `
 INSERT INTO gateway.llm_budget_accumulators (project_id, scope, scope_id, period_start, period_end, accumulated_cost)
-VALUES (1, 'project', '1', $1::timestamptz, $1::timestamptz + interval '1 month', $2::numeric)
+VALUES ('00000000-0000-0000-0000-000000000001', 'project', '1', $1::timestamptz, $1::timestamptz + interval '1 month', $2::numeric)
 ON CONFLICT (scope, scope_id, period_start) DO UPDATE SET accumulated_cost = EXCLUDED.accumulated_cost`, start, cost)
 		require.NoError(t, err)
 	}
@@ -139,7 +139,7 @@ ON CONFLICT (scope, scope_id, period_start) DO UPDATE SET accumulated_cost = EXC
 	accrue(month, "0.2178")
 	require.True(t, exhausted(), "198% of an enforced $0.11 limit")
 
-	_, err = fixture.pool.Exec(ctx, `UPDATE gateway.project_budget SET is_unlimited = true WHERE project_id = 1`)
+	_, err = fixture.pool.Exec(ctx, `UPDATE gateway.project_budget SET is_unlimited = true WHERE project_id = '00000000-0000-0000-0000-000000000001'`)
 	require.NoError(t, err)
 	require.False(t, exhausted(), "an unlimited budget admits every call")
 }
@@ -180,7 +180,7 @@ func TestEvalFinishRunStoresTheHeadlineByTheRunsRule(t *testing.T) {
 	require.Equal(t, 75.0, *got, "a run started now finishes with the weighted headline")
 
 	older := start()
-	_, err := fixture.pool.Exec(ctx, `UPDATE p_1.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::int`, older.ID)
+	_, err := fixture.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::int`, older.ID)
 	require.NoError(t, err)
 	got = finish(older)
 	require.NotNil(t, got)

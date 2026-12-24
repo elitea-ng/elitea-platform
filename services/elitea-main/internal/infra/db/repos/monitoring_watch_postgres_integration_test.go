@@ -29,13 +29,13 @@ func (f *fixedSettings) PlatformSettings(context.Context) (agentmonitoring.Platf
 // legacyTables creates what the ledgered corpus does not own: the applications
 // of a project and the platform configuration table.
 func (f *monitoringFixture) legacyTables() {
-	f.exec(`CREATE TABLE IF NOT EXISTS p_1.applications (id integer PRIMARY KEY, name text NOT NULL)`)
-	f.exec(`CREATE TABLE IF NOT EXISTS p_1.application_versions (id serial PRIMARY KEY)`)
-	f.exec(`ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS application_id integer, ADD COLUMN IF NOT EXISTS agent_type text`)
-	f.exec(`CREATE SCHEMA IF NOT EXISTS p_2`)
-	f.exec(`CREATE TABLE IF NOT EXISTS p_2.applications (LIKE p_1.applications INCLUDING ALL)`)
-	f.exec(`CREATE TABLE IF NOT EXISTS p_2.application_versions (LIKE p_1.application_versions INCLUDING ALL)`)
-	f.exec(`CREATE TABLE IF NOT EXISTS p_2.monitoring_runs (LIKE p_1.monitoring_runs INCLUDING ALL)`)
+	f.exec(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id integer PRIMARY KEY, name text NOT NULL)`)
+	f.exec(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.application_versions (id serial PRIMARY KEY)`)
+	f.exec(`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS application_id integer, ADD COLUMN IF NOT EXISTS agent_type text`)
+	f.exec(`CREATE SCHEMA IF NOT EXISTS p_00000000000000000000000000000002`)
+	f.exec(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000002.applications (LIKE p_00000000000000000000000000000001.applications INCLUDING ALL)`)
+	f.exec(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000002.application_versions (LIKE p_00000000000000000000000000000001.application_versions INCLUDING ALL)`)
+	f.exec(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000002.monitoring_runs (LIKE p_00000000000000000000000000000001.monitoring_runs INCLUDING ALL)`)
 	f.exec(`CREATE SCHEMA IF NOT EXISTS centry`)
 	f.exec(`CREATE TABLE IF NOT EXISTS centry.platform_config (
     section VARCHAR(64) NOT NULL, key VARCHAR(128) NOT NULL, value JSONB NOT NULL,
@@ -55,7 +55,7 @@ func newWatchStore(t *testing.T, f *monitoringFixture) *MonitoringWatch {
 func (f *monitoringFixture) applications(project string, ids ...int) {
 	for _, id := range ids {
 		f.exec(fmt.Sprintf(`INSERT INTO %s.applications (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, project),
-			id, fmt.Sprintf("agent-%d", id))
+			objectids.ApplicationIDFromTestNumber(uint64(id)), fmt.Sprintf("agent-%d", id))
 	}
 }
 
@@ -68,7 +68,7 @@ func TestWatchListCapHoldsUnderConcurrentAdds(t *testing.T) {
 	for id := 100; id < 140; id++ {
 		ids = append(ids, id)
 	}
-	f.applications("p_1", ids...)
+	f.applications("p_00000000000000000000000000000001", ids...)
 
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -77,7 +77,7 @@ func TestWatchListCapHoldsUnderConcurrentAdds(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, made, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationID(int64(id)), "live", 7, 25)
+			_, made, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(id)), "live", 7, 25)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -92,15 +92,15 @@ func TestWatchListCapHoldsUnderConcurrentAdds(t *testing.T) {
 	}
 	wg.Wait()
 	var rows int
-	f.scan(&rows, `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = 1`)
+	f.scan(&rows, `SELECT count(*) FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001'`)
 	if rows != 25 || created != 25 || refused != 15 {
 		t.Fatalf("rows = %d, created = %d, refused = %d; want 25, 25, 15", rows, created, refused)
 	}
 
 	// Changing the mode of a watched agent is not an add: it works at the cap.
-	var watched int64
-	f.scan(&watched, `SELECT application_id FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = 1 LIMIT 1`)
-	if _, made, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(uint64(watched)), "history", 7, 25); err != nil || made {
+	var watched objectids.ApplicationID
+	f.scan(&watched, `SELECT application_id FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' LIMIT 1`)
+	if _, made, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), watched, "history", 7, 25); err != nil || made {
 		t.Fatalf("mode change at the cap: made = %v, err = %v", made, err)
 	}
 }
@@ -109,7 +109,7 @@ func TestWatchListCapHoldsUnderConcurrentAdds(t *testing.T) {
 func TestWatchListCapFollowsTheLoweredPlatformValueUnderTwoStartsAtOnce(t *testing.T) {
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
-	f.applications("p_1", 201, 202)
+	f.applications("p_00000000000000000000000000000001", 201, 202)
 	var wg sync.WaitGroup
 	results := make([]error, 2)
 	for i, id := range []int64{201, 202} {
@@ -138,8 +138,8 @@ func TestWatchListCapFollowsTheLoweredPlatformValueUnderTwoStartsAtOnce(t *testi
 func TestWatchListNeverShowsAnotherProjectsAgents(t *testing.T) {
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
-	f.applications("p_1", 301)
-	f.applications("p_2", 302)
+	f.applications("p_00000000000000000000000000000001", 301)
+	f.applications("p_00000000000000000000000000000002", 302)
 	if _, _, err := store.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(301), "live", 7, 25); err != nil {
 		t.Fatal(err)
 	}
@@ -152,15 +152,15 @@ func TestWatchListNeverShowsAnotherProjectsAgents(t *testing.T) {
 	}
 	// A watch row whose application id exists only in another project's schema
 	// reads as gone, not as that project's agent.
-	f.exec(`INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode) VALUES (1, 302, 'live')`)
-	f.exec(`INSERT INTO p_2.monitoring_runs (application_id, application_version_id, mode, status, outcome, headline_score, finished_at)
-VALUES (302, 5, 'history', 'finished', 'passed', 91, now())`)
+	f.exec(`INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000302', 'live')`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000002.monitoring_runs (application_id, application_version_id, mode, status, outcome, headline_score, finished_at)
+VALUES ('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000005', 'history', 'finished', 'passed', 91, now())`)
 	for project, want := range map[int64]int64{1: 301, 2: 302} {
 		list, err := store.ListWatched(t.Context(), objectids.ProjectIDFromTestNumber(uint64(project)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(list) != 1 || list[0].ApplicationID.Int64() != want {
+		if len(list) != 1 || list[0].ApplicationID != objectids.ApplicationIDFromTestNumber(uint64(want)) {
 			t.Fatalf("project %d lists %+v, want only agent %d", project, list, want)
 		}
 	}
@@ -235,7 +235,7 @@ func TestWithdrawingConsentStopsTheNextRead(t *testing.T) {
 	// A grant given long before the turns were written. A grant given now would
 	// leave every seeded turn before it, which the reader rightly skips.
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
-VALUES (1, 'granted', 7, now() - interval '3 hours')`)
+VALUES ('00000000-0000-0000-0000-000000000001', 'granted', 7, now() - interval '3 hours')`)
 
 	read := func() (int64, error) {
 		consent, _, err := gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
@@ -259,7 +259,7 @@ VALUES (1, 'granted', 7, now() - interval '3 hours')`)
 
 	// Granted again, then the platform switch goes off: nothing is read.
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
-VALUES (1, 'granted', 7, now() - interval '2 hours')`)
+VALUES ('00000000-0000-0000-0000-000000000001', 'granted', 7, now() - interval '2 hours')`)
 	if rows, err := read(); err != nil || rows == 0 {
 		t.Fatalf("granted again: rows = %d, err = %v", rows, err)
 	}
@@ -301,7 +301,7 @@ func TestGateIsOffWhenTheSettingOrTheConsentCannotBeRead(t *testing.T) {
 ('agent_monitoring', 'chat_history_enabled_since', '"2020-01-01T00:00:00Z"'::jsonb, now() AT TIME ZONE 'UTC', 'test'),
 ('agent_monitoring', 'max_turns_per_agent', '"many"'::jsonb, now() AT TIME ZONE 'UTC', 'test')`)
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
-VALUES (1, 'granted', 7, now() - interval '3 hours')`)
+VALUES ('00000000-0000-0000-0000-000000000001', 'granted', 7, now() - interval '3 hours')`)
 	consent, platform, err = gate.Open(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil || consent.Allows() != nil {
 		t.Fatalf("a valid switch and consent: %+v err = %v", consent, err)
@@ -316,7 +316,7 @@ VALUES (1, 'granted', 7, now() - interval '3 hours')`)
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1, public`); err != nil {
+	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001, public`); err != nil {
 		t.Fatal(err)
 	}
 	reader := agentmonitoring.NewReader(tx, nil)
@@ -335,7 +335,7 @@ func TestMissingTablesMeanOffNeverOpen(t *testing.T) {
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
-VALUES (1, 'granted', 7, now() - interval '3 hours')`)
+VALUES ('00000000-0000-0000-0000-000000000001', 'granted', 7, now() - interval '3 hours')`)
 	f.exec(`INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by) VALUES
 ('agent_monitoring', 'chat_history_enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC', 'test'),
 ('agent_monitoring', 'chat_history_enabled_since', '"2020-01-01T00:00:00Z"'::jsonb, now() AT TIME ZONE 'UTC', 'test')`)

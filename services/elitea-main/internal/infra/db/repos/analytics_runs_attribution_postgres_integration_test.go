@@ -143,7 +143,7 @@ func TestEvaluationRunWithUnsignedCallsIsUnavailable(t *testing.T) {
 	seedEvalRun(t, pool, 42, 4001, now.Add(-time.Minute))
 	// dimension_id is deliberately not a foreign key (tenant 0132).
 	_, err := pool.Exec(ctx, `
-INSERT INTO p_1.eval_results (run_id, dataset_case_id, dimension_id, status, native_score, normalized_score)
+INSERT INTO p_00000000000000000000000000000001.eval_results (run_id, dataset_case_id, dimension_id, status, native_score, normalized_score)
 VALUES (41, 21, 950, 'ok', 1, 100)`)
 	require.NoError(t, err, "seed result")
 

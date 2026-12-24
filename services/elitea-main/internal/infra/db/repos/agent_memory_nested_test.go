@@ -182,7 +182,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 	}
 	overSource := &stubNestedBatchSource{projectID: objectids.ProjectIDFromTestNumber(7), nodes: manyNodes}
 	if _, _, err := resolveReachableNestedVersion(ctx, overSource.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(1000), overLimitInput, storage.AgentMemoryTarget{
-		ApplicationID: maxNestedAgentMemoryVersions + 1, VersionID: maxNestedAgentMemoryVersions + 1,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(maxNestedAgentMemoryVersions + 1), VersionID: objectids.ApplicationVersionIDFromTestNumber(maxNestedAgentMemoryVersions + 1),
 	}, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
 		t.Fatalf("limit+1 target: want ErrContentUnauthorized, got %v", err)
 	}

@@ -119,10 +119,10 @@ INSERT INTO centry.project (
     id, name, owner_id, secrets_json, plugins, keycloak_groups,
     create_success, suspended
 ) VALUES
-    (7, 'team-seven', 100, '{}', ARRAY['configuration'], '{}', true, false),
-    (41, 'configured-public', 1, '{}', ARRAY['configuration'], '{}', true, false),
-    (73, 'project_user_100', 100, '{}', ARRAY['configuration'], '{}', true, false),
-    (74, 'project_user_101', 101, '{}', ARRAY['configuration'], '{}', true, false);
+    ('00000000-0000-0000-0000-000000000007', 'team-seven', 100, '{}', ARRAY['configuration'], '{}', true, false),
+    ('00000000-0000-0000-0000-000000000041', 'configured-public', 1, '{}', ARRAY['configuration'], '{}', true, false),
+    ('00000000-0000-0000-0000-000000000073', 'project_user_100', 100, '{}', ARRAY['configuration'], '{}', true, false),
+    ('00000000-0000-0000-0000-000000000074', 'project_user_101', 101, '{}', ARRAY['configuration'], '{}', true, false);
 
 INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
     (100, 'member@example.invalid', 'member', false),
@@ -133,12 +133,12 @@ INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
     (105, 'system_user_7@centryXuser', ':system:project:malformed:', false);
 
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (1, 73, 100, 10),
-	(2, 41, 103, 10),
-	(3, 73, 104, 10);
+    (1, '00000000-0000-0000-0000-000000000073', 100, 10),
+	(2, '00000000-0000-0000-0000-000000000041', 103, 10),
+	(3, '00000000-0000-0000-0000-000000000073', 104, 10);
 
-CREATE SCHEMA p_7;
-CREATE TABLE p_7.configuration (
+CREATE SCHEMA p_00000000000000000000000000000007;
+CREATE TABLE p_00000000000000000000000000000007.configuration (
     id SERIAL PRIMARY KEY,
     uuid UUID NOT NULL UNIQUE,
     project_id INTEGER NOT NULL,
@@ -156,25 +156,25 @@ CREATE TABLE p_7.configuration (
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP
 );
-INSERT INTO p_7.configuration (
+INSERT INTO p_00000000000000000000000000000007.configuration (
     uuid, project_id, elitea_title, type, section, data, meta, shared,
     status_ok, source
 , created_at) VALUES (
-    '00000000-0000-0000-0000-000000000701', 7, 'github_exact',
+    '00000000-0000-0000-0000-000000000701', '00000000-0000-0000-0000-000000000007', 'github_exact',
     'github', 'credentials', '{"large":9007199254740993}'::jsonb,
     '{}'::jsonb, false, true, 'test'
 , now() AT TIME ZONE 'UTC');
 
-CREATE SCHEMA p_41;
-CREATE TABLE p_41.configuration (LIKE p_7.configuration INCLUDING ALL);
-INSERT INTO p_41.configuration (
+CREATE SCHEMA p_00000000000000000000000000000041;
+CREATE TABLE p_00000000000000000000000000000041.configuration (LIKE p_00000000000000000000000000000007.configuration INCLUDING ALL);
+INSERT INTO p_00000000000000000000000000000041.configuration (
     uuid, project_id, elitea_title, type, section, data, meta, shared,
     status_ok, source
 , created_at) VALUES
-    ('00000000-0000-0000-0000-000000004101', 41, 'public_shared',
+    ('00000000-0000-0000-0000-000000004101', '00000000-0000-0000-0000-000000000041', 'public_shared',
      'openapi', 'credentials', '{"spec":"https://api.invalid"}'::jsonb,
      '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000004102', 41, 'public_private',
+    ('00000000-0000-0000-0000-000000004102', '00000000-0000-0000-0000-000000000041', 'public_private',
      'company_custom', 'credentials', '{}'::jsonb, '{}'::jsonb,
      false, true, 'test', now() AT TIME ZONE 'UTC');
 `); err != nil {

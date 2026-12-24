@@ -141,7 +141,7 @@ func TestAgentLifecycle_DatabaseRefusesSelfApproval(t *testing.T) {
 INSERT INTO elitea_lifecycle.change_requests
     (tenant_project_id, application_id, kind, state, risk_tier, candidate_version_id, version_name,
      summary, proposed_by, required_approvals)
-VALUES (1, 31, 'release', 'submitted', 'medium', 41, 'v2', 'A change.', 7, 1)
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'release', 'submitted', 'medium', '00000000-0000-0000-0000-000000000041', 'v2', 'A change.', 7, 1)
 RETURNING id`).Scan(&changeID); err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestAgentLifecycle_LapseSuspendRefusesRuns(t *testing.T) {
 UPDATE elitea_lifecycle.agent_registry
 SET certification_state = 'certified', certified_release_id = $1, risk_tier = 'medium',
     certified_at = clock_timestamp() - interval '400 days', recertify_by = clock_timestamp() - interval '1 day'
-WHERE tenant_project_id = 1 AND application_id = 31`, release.ID); err != nil {
+WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031'`, release.ID); err != nil {
 		t.Fatal(err)
 	}
 	suspensions, err := NewExecutionSuspensionRepository(pool)
@@ -314,7 +314,7 @@ func certifyForTest(t *testing.T, pool *pgxpool.Pool, releaseID int64, state str
 UPDATE elitea_lifecycle.agent_registry
 SET certification_state = $2, certified_release_id = $1,
     certified_at = clock_timestamp() - interval '400 days', recertify_by = clock_timestamp() + $3::interval
-WHERE tenant_project_id = 1 AND application_id = 31`, releaseID, state, recertifyIn.String()); err != nil {
+WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031'`, releaseID, state, recertifyIn.String()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -344,7 +344,7 @@ func TestAgentLifecycle_SuspendedEventForCoveredAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE elitea_lifecycle.agent_registry SET risk_tier = 'medium'
-WHERE tenant_project_id = 1 AND application_id = 31`); err != nil {
+WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031'`); err != nil {
 		t.Fatal(err)
 	}
 	certifyForTest(t, pool, release.ID, "certified", -24*time.Hour)
@@ -481,12 +481,12 @@ func (p *lifecycleTestPublisher) PrecheckCandidate(context.Context, agentlifecyc
 
 func (p *lifecycleTestPublisher) PublishCandidateTx(ctx context.Context, tx pgx.Tx, candidate agentlifecycle.PublishCandidate) (agentlifecycle.PublishedCandidate, error) {
 	if _, err := tx.Exec(ctx, `
-INSERT INTO p_1.application_versions (
+INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, uuid, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 SELECT 141, application_id, $2, 'published', author_id, gen_random_uuid(), llm_settings, instructions,
        conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
-FROM p_1.application_versions WHERE id = $1`, candidate.VersionID, candidate.VersionName); err != nil {
+FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, candidate.VersionID, candidate.VersionName); err != nil {
 		return agentlifecycle.PublishedCandidate{}, err
 	}
 	releaseID, err := p.releases.RecordPublishedTx(ctx, tx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(141), candidate.VersionID, candidate.VersionName, 7)
@@ -513,8 +513,8 @@ func raiseToMedium(t *testing.T, store *AgentLifecycle) {
 func editAttachment(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
-UPDATE p_1.entity_tool_mapping SET selected_tools = '["list_products","list_features"]'::jsonb
-WHERE entity_version_id = 41 AND tool_id = 51`); err != nil {
+UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET selected_tools = '["list_products","list_features"]'::jsonb
+WHERE entity_version_id = '00000000-0000-0000-0000-000000000041' AND tool_id = '00000000-0000-0000-0000-000000000051'`); err != nil {
 		t.Fatal(err)
 	}
 }

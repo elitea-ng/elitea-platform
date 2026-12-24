@@ -356,8 +356,8 @@ func TestEvalDatasetsArePerProject(t *testing.T) {
 	router := newEvalDatasetsRouter(t)
 	createEvalDataset(t, router, `{"name":"Project one only","description":"","application_id":null,"is_shared":false}`)
 
-	// p_2 does not exist in this template, so the read must FAIL rather than
-	// answer p_1's rows. Failing closed is the requirement; the status is
+	// p_00000000000000000000000000000002 does not exist in this template, so the read must FAIL rather than
+	// answer p_00000000000000000000000000000001's rows. Failing closed is the requirement; the status is
 	// whatever the missing relation produces.
 	other := callEvalRoute(t, router, http.MethodGet, "/eval_datasets/prompt_lib/2", "")
 	if other.Code == http.StatusOK && strings.Contains(other.Body.String(), "Project one only") {

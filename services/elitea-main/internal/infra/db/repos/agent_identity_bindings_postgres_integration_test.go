@@ -53,7 +53,7 @@ VALUES ($1, $2, $3, $4::jsonb, 'integration-test') ON CONFLICT (id) DO NOTHING`,
 INSERT INTO elitea_identity.external_agent_identities (
     id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state,
     created_by, last_transition_by)
-VALUES ($1::uuid, $2, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-' || $1, 'active', '100', '100')
+VALUES ($1::uuid, $2, '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-' || $1, 'active', '100', '100')
 ON CONFLICT (id) DO NOTHING`, id, tenant)
 		require.NoError(t, err)
 	}

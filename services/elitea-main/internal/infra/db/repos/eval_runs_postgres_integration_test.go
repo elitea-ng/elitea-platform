@@ -105,25 +105,25 @@ func newEvalRunFixture(t *testing.T) evalRunFixture {
 	// what this template proves.
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx,
-		`ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS instructions TEXT`); err != nil {
+		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS instructions TEXT`); err != nil {
 		t.Fatalf("widen application_versions: %v", err)
 	}
 	// The run start checks the agent is in the project and the version is its
 	// own (#3455), so the fixture has the agents the tests name (900 and 901), the platform's own application (902)
 	// and a version of agent 900.
 	for _, statement := range []string{
-		`CREATE TABLE IF NOT EXISTS p_1.applications (id INTEGER PRIMARY KEY)`,
-		`ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS application_id INTEGER`,
-		`ALTER TABLE p_1.applications ADD COLUMN IF NOT EXISTS meta JSONB`,
-		`INSERT INTO p_1.applications (id, meta) VALUES (900, NULL), (901, '{}'), (902, '{"system":"evaluation_code_scorer"}')`,
+		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id INTEGER PRIMARY KEY)`,
+		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS application_id INTEGER`,
+		`ALTER TABLE p_00000000000000000000000000000001.applications ADD COLUMN IF NOT EXISTS meta JSONB`,
+		`INSERT INTO p_00000000000000000000000000000001.applications (id, meta) VALUES ('00000000-0000-0000-0000-000000000900', NULL), ('00000000-0000-0000-0000-000000000901', '{}'), ('00000000-0000-0000-0000-000000000902', '{"system":"evaluation_code_scorer"}')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed agents: %v", err)
 		}
 	}
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.application_versions (instructions, llm_settings, application_id)
-		VALUES ('be helpful', '{"model_name":"qwen"}'::jsonb, 900)
+		INSERT INTO p_00000000000000000000000000000001.application_versions (instructions, llm_settings, application_id)
+		VALUES ('be helpful', '{"model_name":"qwen"}'::jsonb, '00000000-0000-0000-0000-000000000900')
 		RETURNING id`).Scan(&fixture.version); err != nil {
 		t.Fatalf("seed version: %v", err)
 	}
@@ -268,7 +268,7 @@ func TestEvalRunStartChecksTheVersionBelongsToTheAgent(t *testing.T) {
 		}
 	}
 	var runs int
-	if err := fixture.pool.QueryRow(t.Context(), `SELECT count(*) FROM p_1.eval_runs`).Scan(&runs); err != nil || runs != 1 {
+	if err := fixture.pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000001.eval_runs`).Scan(&runs); err != nil || runs != 1 {
 		t.Fatalf("stored runs = %d, %v; a refused start must store no run", runs, err)
 	}
 }
@@ -377,7 +377,7 @@ func TestEvalRunSweepRequeuesAnOrphanedRun(t *testing.T) {
 	}
 	// Age the heartbeat rather than sleeping: the TTL is ten minutes.
 	if _, err := fixture.pool.Exec(ctx,
-		`UPDATE p_1.eval_runs SET heartbeat_at = now() - interval '1 hour' WHERE id = $1`,
+		`UPDATE p_00000000000000000000000000000001.eval_runs SET heartbeat_at = now() - interval '1 hour' WHERE id = $1`,
 		run.ID); err != nil {
 		t.Fatalf("age the heartbeat: %v", err)
 	}
@@ -416,7 +416,7 @@ func TestEvalRunSweepRequeuesAnOrphanedRun(t *testing.T) {
 
 	// And PendingRuns finds what the sweep leaves behind.
 	if _, err := fixture.pool.Exec(ctx,
-		`UPDATE p_1.eval_runs SET status = 'created' WHERE id = $1`, run.ID); err != nil {
+		`UPDATE p_00000000000000000000000000000001.eval_runs SET status = 'created' WHERE id = $1`, run.ID); err != nil {
 		t.Fatalf("reset: %v", err)
 	}
 	pending, err := fixture.repo.PendingRuns(ctx, 10)
@@ -478,9 +478,9 @@ func TestEvalRunSweepFailsOnlyAbandonedOrphans(t *testing.T) {
 		sql string
 		id  string
 	}{
-		{`UPDATE p_1.eval_runs SET resume_count = 5, heartbeat_at = now() - interval '1 hour' WHERE id = $1`, abandoned.ID},
-		{`UPDATE p_1.eval_runs SET resume_count = 4, started_at = now() - interval '7 hours', heartbeat_at = now() - interval '1 hour' WHERE id = $1`, young.ID},
-		{`UPDATE p_1.eval_runs SET resume_count = 9, heartbeat_at = now() WHERE id = $1`, live.ID},
+		{`UPDATE p_00000000000000000000000000000001.eval_runs SET resume_count = 5, heartbeat_at = now() - interval '1 hour' WHERE id = $1`, abandoned.ID},
+		{`UPDATE p_00000000000000000000000000000001.eval_runs SET resume_count = 4, started_at = now() - interval '7 hours', heartbeat_at = now() - interval '1 hour' WHERE id = $1`, young.ID},
+		{`UPDATE p_00000000000000000000000000000001.eval_runs SET resume_count = 9, heartbeat_at = now() WHERE id = $1`, live.ID},
 	} {
 		if _, err := fixture.pool.Exec(ctx, statement.sql, statement.id); err != nil {
 			t.Fatalf("age run %s: %v", statement.id, err)
@@ -506,7 +506,7 @@ func TestEvalRunSweepFailsOnlyAbandonedOrphans(t *testing.T) {
 		t.Fatalf("requeue = %+v, %v; want only run %s", requeued, err, young.ID)
 	}
 	var resumes int
-	if err := fixture.pool.QueryRow(ctx, `SELECT resume_count FROM p_1.eval_runs WHERE id = $1`, young.ID).Scan(&resumes); err != nil || resumes != 5 {
+	if err := fixture.pool.QueryRow(ctx, `SELECT resume_count FROM p_00000000000000000000000000000001.eval_runs WHERE id = $1`, young.ID).Scan(&resumes); err != nil || resumes != 5 {
 		t.Fatalf("resume_count after requeue = %d, %v; want 5", resumes, err)
 	}
 	if got := fixture.readRun(t, live.ID).Status; got != evaluation.RunStatusRunning {
@@ -685,8 +685,8 @@ func TestEvalRunAgentVersionIsPerProject(t *testing.T) {
 		t.Fatalf("the agent turn would be built from %+v", version)
 	}
 
-	// p_2 does not exist in this template, so the read must FAIL rather than
-	// answer p_1's row. Failing closed is the requirement.
+	// p_00000000000000000000000000000002 does not exist in this template, so the read must FAIL rather than
+	// answer p_00000000000000000000000000000001's row. Failing closed is the requirement.
 	if _, err := fixture.repo.AgentVersion(ctx, "2", objectids.ApplicationVersionIDFromTestNumber(uint64(fixture.version))); err == nil {
 		t.Fatal("project 2 was served project 1's agent version")
 	}
@@ -756,7 +756,7 @@ func TestEvalRunListBeforeAndScoredOnly(t *testing.T) {
 	third := fixture.startRun(t, dimensionID)
 	// Only the first run finished with a score; the second finished with none.
 	if _, err := fixture.pool.Exec(context.Background(), `
-		UPDATE p_1.eval_runs SET status = 'finished',
+		UPDATE p_00000000000000000000000000000001.eval_runs SET status = 'finished',
 		       headline_score = CASE WHEN id = $1::int THEN 80 END
 		 WHERE id IN ($1::int, $2::int)`, first.ID, second.ID); err != nil {
 		t.Fatal(err)
