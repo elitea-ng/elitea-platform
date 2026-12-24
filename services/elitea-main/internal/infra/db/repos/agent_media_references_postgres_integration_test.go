@@ -15,10 +15,12 @@ func TestAgentMediaReferencesReadEveryPlaceAURLIsKept(t *testing.T) {
 	seedAgentReleaseFixture(t, pool)
 	ctx := context.Background()
 	file := func(c string) string { return strings.Repeat(c, 64) + ".png" }
-	url := func(project, f string) string { return "/api/v2/agent_media/" + project + "/" + f }
+	url := func(project uint64, f string) string {
+		return "/api/v2/agent_media/" + objectids.ProjectIDFromTestNumber(project).String() + "/" + f
+	}
 
-	pack := `{"schema":"elitea.avatar_pack/v1","slots":{"still":{"url":"` + url("1", file("a")) + `","media_type":"image/png"}}}`
-	icon := `{"icon_meta":{"url":"` + url("7", file("b")) + `"}}`
+	pack := `{"schema":"elitea.avatar_pack/v1","slots":{"still":{"url":"` + url(1, file("a")) + `","media_type":"image/png"}}}`
+	icon := `{"icon_meta":{"url":"` + url(7, file("b")) + `"}}`
 	if _, err := pool.Exec(ctx, `INSERT INTO p_1.applications (id, name, description, owner_id) VALUES (61, 'Avatar Agent', 'fixture', 11)`); err != nil {
 		t.Fatal(err)
 	}
@@ -47,12 +49,12 @@ VALUES (gen_random_uuid(), 'refs', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNI
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
     INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'application', '{"id": 61, "project_id": 1}'::jsonb)
+    VALUES (gen_random_uuid(), 'application', '{"id": 61, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 SELECT $1, participant.id, jsonb_build_object('icon_meta', jsonb_build_object('url', $2::text)), now() AT TIME ZONE 'UTC' FROM participant`,
-		conversationID, url("1", file("c"))); err != nil {
+		conversationID, url(1, file("c"))); err != nil {
 		t.Fatal(err)
 	}
 	// A revision snapshot that a restore would bring back.
@@ -60,7 +62,7 @@ SELECT $1, participant.id, jsonb_build_object('icon_meta', jsonb_build_object('u
 INSERT INTO elitea_lifecycle.version_revisions
 	(tenant_project_id, application_id, application_version_id, revision, kind, snapshot, diff)
 VALUES (1, 61, 71, 1, 'baseline', jsonb_build_object('avatar_pack', jsonb_build_object('slots', jsonb_build_object('still', jsonb_build_object('url', $1::text)))), '[]'::jsonb)`,
-		url("1", file("d"))); err != nil {
+		url(1, file("d"))); err != nil {
 		t.Fatal(err)
 	}
 
@@ -72,7 +74,7 @@ VALUES (1, 61, 71, 1, 'baseline', jsonb_build_object('avatar_pack', jsonb_build_
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(projects) == 0 || projects[0] != 1 {
+	if len(projects) == 0 || projects[0] != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("tenant projects = %v, want project 1 among them", projects)
 	}
 	referenced, err := repo.Referenced(ctx)

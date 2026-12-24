@@ -323,7 +323,7 @@ WHERE id = 1`); err != nil {
     INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
     VALUES (
         25, '70000000-0000-4000-8000-000000000039', 'toolkit',
-        '{"id":51,"project_id":1}'::jsonb
+        '{"id":51,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb
     )
     RETURNING id
 )
@@ -390,7 +390,7 @@ WHERE id = 41`,
     INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
     VALUES (
         25, '70000000-0000-4000-8000-000000000039', 'toolkit',
-        '{"id":999,"project_id":7}'::jsonb
+        '{"id":999,"project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb
     )
     RETURNING id
 )
@@ -588,11 +588,11 @@ INSERT INTO application_versions (
      '{"model_name":"test"}'::jsonb, 'Return the result', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
     (52, 'application', 'nested-orchestrator', NULL,
-     '{"application_id":32,"application_version_id":42}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+     '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     (53, 'application', 'nested-leaf', NULL,
-     '{"application_id":33,"application_version_id":43}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+     '{"application_id":"00000000-0000-0000-0000-000000000033","application_version_id":"00000000-0000-0000-0000-000000000043"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     (54, 'application', 'attached-leaf', NULL,
-     '{"application_id":35,"application_version_id":45}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+     '{"application_id":"00000000-0000-0000-0000-000000000035","application_version_id":"00000000-0000-0000-0000-000000000045"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
     tool_id, entity_id, entity_version_id, entity_type, selected_tools
 ) VALUES
@@ -600,11 +600,11 @@ INSERT INTO entity_tool_mapping (
     (53, 32, 42, 'agent', NULL),
     (54, 34, 44, 'agent', NULL);
 UPDATE chat_participants
-SET entity_meta = '{"id":34,"project_id":1}'::jsonb,
+SET entity_meta = '{"id":34,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
     meta = '{"name":"attached-orchestrator","description":"Nested child","agent_type":"agent"}'::json
 WHERE id = 30;
 UPDATE chat_participant_mapping
-SET entity_settings = '{"version_id":44,"variables":[],"agent_type":"agent"}'::jsonb
+SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000044","variables":[],"agent_type":"agent"}'::jsonb
 WHERE conversation_id = 2 AND participant_id = 30;`); err != nil {
 		t.Fatal(err)
 	}
@@ -706,7 +706,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 		t.Fatal(err)
 	}
 	if first.TargetParticipantID != 23 || first.Instructions != "Conversation instructions\n\nUser defaults" ||
-		first.LlmSettingsJson != `{"max_tokens": 1024, "model_name": "saved", "model_project_id": 1}` ||
+		first.LlmSettingsJson != `{"max_tokens": 1024, "model_name": "saved", "model_project_id": "00000000-0000-0000-0000-000000000001"}` ||
 		first.ChatHistoryJson != "[]" {
 		t.Fatalf("first target=%+v", first)
 	}
@@ -827,7 +827,7 @@ VALUES (
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta)
 VALUES (
     25, 'd0000000-0000-4000-8000-000000000032', 'toolkit',
-    '{"id":52,"project_id":1}'::jsonb, '{"name":"documentation-mcp","mcp":true}'::json
+    '{"id":52,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"documentation-mcp","mcp":true}'::json
 );
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 VALUES (2, 25, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
@@ -1139,7 +1139,7 @@ UPDATE chat_message_group
 SET meta = jsonb_set(
     COALESCE(meta, '{}'::jsonb),
     '{invoked_skills}',
-    '[{"skill_id": 91, "name": "Discarded skill", "icon_meta": null}]'::jsonb,
+    '[{"skill_id": "00000000-0000-0000-0000-000000000091", "name": "Discarded skill", "icon_meta": null}]'::jsonb,
     TRUE
 )
 WHERE uuid = $1`, response); err != nil {
@@ -2189,12 +2189,12 @@ INSERT INTO p_1.chat_conversations (
 , now() AT TIME ZONE 'UTC');
 INSERT INTO p_1.chat_participants (id, uuid, entity_name, entity_meta) VALUES
     (20, '90000000-0000-4000-8000-000000000031', 'user', '{"id":11}'::jsonb),
-    (21, 'a0000000-0000-4000-8000-000000000031', 'application', '{"id":31,"project_id":1}'::jsonb);
+    (21, 'a0000000-0000-4000-8000-000000000031', 'application', '{"id":31,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb);
 INSERT INTO p_1.chat_participant_mapping (
     conversation_id, participant_id, entity_settings
 , created_at) VALUES
     (1, 20, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (1, 21, '{"version_id":41,"variables":[]}'::jsonb, now() AT TIME ZONE 'UTC');
+    (1, 21, '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[]}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_1.elitea_tools (
     id, type, name, description, settings, author_id, meta
 , created_at) VALUES (
@@ -2218,16 +2218,16 @@ INSERT INTO p_1.chat_conversations (
 , now() AT TIME ZONE 'UTC');
 INSERT INTO p_1.chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
     (23, 'a0000000-0000-4000-8000-000000000032', 'dummy', '{}'::jsonb, '{"name":"EliteA"}'::json),
-    (24, 'b0000000-0000-4000-8000-000000000032', 'toolkit', '{"id":51,"project_id":1}'::jsonb, '{"name":"product"}'::json),
-    (30, 'c0000000-0000-4000-8000-000000000032', 'application', '{"id":31,"project_id":1}'::jsonb,
+    (24, 'b0000000-0000-4000-8000-000000000032', 'toolkit', '{"id":51,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"product"}'::json),
+    (30, 'c0000000-0000-4000-8000-000000000032', 'application', '{"id":31,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
      '{"name":"leaf-agent","description":"Read-only child agent","agent_type":"agent"}'::json);
 INSERT INTO p_1.chat_participant_mapping (
     conversation_id, participant_id, entity_settings
 , created_at) VALUES
     (2, 20, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (2, 23, '{"llm_settings":{"model_name":"saved","model_project_id":1,"max_tokens":1024}}'::jsonb, now() AT TIME ZONE 'UTC'),
+    (2, 23, '{"llm_settings":{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":1024}}'::jsonb, now() AT TIME ZONE 'UTC'),
     (2, 24, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (2, 30, '{"version_id":41,"variables":[],"agent_type":"agent"}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+    (2, 30, '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[],"agent_type":"agent"}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 }

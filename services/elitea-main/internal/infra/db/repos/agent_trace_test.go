@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ func TestDecodeCurrentAgentTraceDeltaPreservesCurrentPartialMessageContract(t *t
       "run-b":{"tool_name":"second","tool_run_id":"run-b"}
     },
     "thinking_steps":[{"tool_run_id":"think-1","text":"reasoning"}],
-    "invoked_skills":[{"skill_id":7,"name":"Release notes","icon_meta":{"name":"book"},"instructions":"worker only"}]
+    "invoked_skills":[{"skill_id":"00000000-0000-0000-0000-000000000007","name":"Release notes","icon_meta":{"name":"book"},"instructions":"worker only"}]
   }
 }`)
 
@@ -40,7 +41,7 @@ func TestDecodeCurrentAgentTraceDeltaPreservesCurrentPartialMessageContract(t *t
 		delta.toolCalls[1].key != "run-b" || len(delta.thinkingSteps) != 1 {
 		t.Fatalf("current ordered deltas changed: %#v", delta)
 	}
-	if string(delta.invokedSkills) != `[{"skill_id":7,"name":"Release notes","icon_meta":{"name":"book"}}]` {
+	if string(delta.invokedSkills) != `[{"skill_id":"00000000-0000-0000-0000-000000000007","name":"Release notes","icon_meta":{"name":"book"}}]` {
 		t.Fatalf("compact invoked skills changed: %s", delta.invokedSkills)
 	}
 }
@@ -514,7 +515,7 @@ func TestCurrentAgentToolCallAttrsCarryTheWorkersToolkitID(t *testing.T) {
 			wantID: objectids.ToolkitID{},
 		},
 		"a number is not an id": {
-			entry:  `{"metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":3}}`,
+			entry:  `{"metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":"00000000-0000-0000-0000-000000000003"}}`,
 			wantID: objectids.ToolkitID{},
 		},
 		"fractional id": {

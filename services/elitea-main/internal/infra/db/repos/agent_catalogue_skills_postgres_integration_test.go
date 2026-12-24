@@ -76,7 +76,7 @@ type catalogueSkill map[string]any
 
 func catalogueRunSkills(t *testing.T, pool *pgxpool.Pool, versionID int32) (runtime []catalogueSkill, source []catalogueSkill, raw string) {
 	t.Helper()
-	repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)
+	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(uint64(catalogueTurnCatalogueProject)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestPostgresCatalogueRunUsesTheSkillsOnceAcrossRepeatedReads(t *testing.T) 
 	seedCurrentAgentCatalogueSchemas(t, pool)
 	seedCataloguePublisherSkills(t, pool)
 
-	repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)
+	repository, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(uint64(catalogueTurnCatalogueProject)))
 	if err != nil {
 		t.Fatal(err)
 	}

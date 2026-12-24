@@ -20,7 +20,7 @@ func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
 	const generation = "30000000-0000-4000-8000-000000000071"
 	const other = "40000000-0000-4000-8000-000000000071"
 	want := &runtimev1.SummaryModelSnapshotV1{
-		LlmSettings:        []byte(`{"model_name":"summary","model_project_id":1,"max_tokens":4000,"openai_compatible":true,"temperature":null}`),
+		LlmSettings:        []byte(`{"model_name":"summary","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":4000,"openai_compatible":true,"temperature":null}`),
 		ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000},
 	}
 	admitPostgresAgentExecution(t, pool, conversation, response, generation, func(request *agentexecutionapp.SubmitRequest) {
@@ -28,11 +28,11 @@ func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
 		request.Input.ConversationId = proto.String(conversation)
 		request.Input.ContextSettings = []byte(`{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}`)
 		request.Input.SummaryModel = want
-		request.Input.Llm = []byte(`{"kwargs":{"model":"original-model","model_project_id":1}}`)
+		request.Input.Llm = []byte(`{"kwargs":{"model":"original-model","model_project_id":"00000000-0000-0000-0000-000000000001"}}`)
 	})
 	repository := NewCurrentAgentContextPolicyRepository(pool)
 	policy, err := repository.ContinuationContextPolicy(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, conversation, response, generation)
-	if err != nil || string(policy.Settings) != `{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}` || !proto.Equal(policy.SummaryModel, want) || string(policy.TaskLLM) != `{"kwargs":{"model":"original-model","model_project_id":1}}` {
+	if err != nil || string(policy.Settings) != `{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}` || !proto.Equal(policy.SummaryModel, want) || string(policy.TaskLLM) != `{"kwargs":{"model":"original-model","model_project_id":"00000000-0000-0000-0000-000000000001"}}` {
 		t.Fatalf("frozen policy changed: %+v, %v", policy, err)
 	}
 	for _, tc := range []struct {

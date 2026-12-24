@@ -339,7 +339,7 @@ func TestSavedChildCodeScopeFailsClosedOnTheProductionPathPostgres(t *testing.T)
 		{"a Parallel branch at the wrong ordinal", with(s.branchScope(), map[string]any{"fanout": map[string]any{"kind": "parallel_branch", "node_id": "gather", "ordinal": 1, "item_count": 2}}), "", validateCode, "saved_child_edge"},
 		{"a Parallel branch count that is not its declared count", with(s.branchScope(), map[string]any{"fanout": map[string]any{"kind": "parallel_branch", "node_id": "gather", "ordinal": 0, "item_count": 3}}), "", validateCode, "saved_child_edge"},
 		{"a root Agent node named as a fan-out member", with(item, map[string]any{"agent_node_id": "run_saved", "child_thread_id": "m1:item-1/run_saved"}), "", validateCode, "saved_child_edge"},
-		{"an unknown scope field", with(root, map[string]any{"project_id": 1}), "", validateCode, "source"},
+		{"an unknown scope field", with(root, map[string]any{"project_id": "00000000-0000-0000-0000-000000000001"}), "", validateCode, "source"},
 	}
 	for index, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

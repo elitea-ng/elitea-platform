@@ -90,7 +90,7 @@ JOIN elitea_runtime.agent_execution_jobs binding ON binding.client_message_id=re
 JOIN elitea_runtime.execution_jobs j USING(execution_id,generation)
 JOIN elitea_runtime.command_outbox command USING(execution_id,generation)
 JOIN centry.project project ON project.id=j.resource_project_id
-WHERE response.uuid=$1::uuid AND j.tenant_id=$2::integer::text
+WHERE response.uuid=$1::uuid AND j.tenant_id=$2::uuid::text
  AND j.resource_project_id=$2 AND j.projection_project_id=$2
  AND j.actor_id=$3::bigint::text AND j.capability_id=binding.capability_id
  AND j.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1')

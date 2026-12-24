@@ -1,6 +1,9 @@
 package repos
 
-import "testing"
+import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"testing"
+)
 
 // #946: the stored document's shapes, held against the SAME meanings the
 // settings screen's own read route gives them

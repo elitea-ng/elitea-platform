@@ -84,7 +84,7 @@ WHERE message_group.uuid::text = $1
 		fmt.Sprintf(`{
   "tool_calls":{"tool-run":{"tool_name":"child-agent","tool_run_id":"tool-run","run_id":"tool-run","tool_inputs":{"task":"inspect"},"tool_output":"done","finish_reason":"stop","metadata":{"parent_agent_name":"orchestrator","parent_agent_call_id":"outer-call","parent_agent_path":[{"name":"orchestrator","call_id":"outer-call"}]},"timestamp_start":%q,"timestamp_finish":%q}},
   "thinking_steps":[{"tool_run_id":"thinking-run","parent_agent_name":"child-agent","parent_agent_call_id":"outer-call","parent_agent_path":[{"name":"orchestrator","call_id":"outer-call"},{"name":"child-agent","call_id":"child-call","sibling_ordinal":1}],"type":"AIMessageChunk","text":"reasoning","thinking":"private reasoning","timestamp_start":%q,"timestamp_finish":%q,"message":{"response_metadata":{"model_name":"model-1","tool_name":"Thinking step"}}}],
-  "invoked_skills":[{"skill_id":51,"name":"Repository review","icon_meta":{"name":"search"},"instructions":"worker only"}]
+  "invoked_skills":[{"skill_id":"00000000-0000-0000-0000-000000000051","name":"Repository review","icon_meta":{"name":"search"},"instructions":"worker only"}]
 }`,
 			base.Format(time.RFC3339Nano),
 			completedAt.Format(time.RFC3339Nano),
@@ -137,7 +137,7 @@ FROM p_1.chat_message_group AS message_group
 WHERE message_group.uuid::text = $1`, responseID).Scan(&invokedSkills); err != nil {
 		t.Fatal(err)
 	}
-	if invokedSkills != `[{"name": "Repository review", "skill_id": 51, "icon_meta": {"name": "search"}}]` {
+	if invokedSkills != `[{"name": "Repository review", "skill_id": "00000000-0000-0000-0000-000000000051", "icon_meta": {"name": "search"}}]` {
 		t.Fatalf("persisted invoked skills = %s", invokedSkills)
 	}
 
@@ -246,7 +246,7 @@ func admitPostgresAgentExecutionIn(
 		ChatHistory:              []byte(`[]`),
 		UserInput:                []byte(`"hello"`),
 		Tools:                    []byte(`[]`),
-		Application:              []byte(`{"id":7,"version_id":9}`),
+		Application:              []byte(`{"id":7,"version_id":"00000000-0000-0000-0000-000000000009"}`),
 		InternalTools:            []byte(`[]`),
 		StepsLimit:               &steps,
 		McpTokens:                []byte(`{}`),
@@ -306,7 +306,7 @@ WITH conversation AS (
 participant AS (
     INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
     VALUES ('40000000-0000-4000-8000-000000000011', 'application',
-            '{"id":7,"project_id":1}'::jsonb)
+            '{"id":7,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_1.chat_message_group (
@@ -464,7 +464,7 @@ func TestPostgresCurrentAgentTraceRecordsTheWorkersToolkitID(t *testing.T) {
 	started := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339Nano)
 	projectCurrentAgentFrame(t, store, projector, currentAgentPartialFrame(
 		admitted.ExecutionID, conversationID, responseID, clientGeneration, fmt.Sprintf(`{
-  "tool_calls":{"tool-gh":{"tool_name":"get_commits","tool_run_id":"tool-gh","run_id":"tool-gh","tool_inputs":{},"metadata":{},"tool_meta":{"name":"get_commits","metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":17}},"timestamp_start":%q}},
+  "tool_calls":{"tool-gh":{"tool_name":"get_commits","tool_run_id":"tool-gh","run_id":"tool-gh","tool_inputs":{},"metadata":{},"tool_meta":{"name":"get_commits","metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":"00000000-0000-0000-0000-000000000017"}},"timestamp_start":%q}},
   "thinking_steps":[]
 }`, started)))
 

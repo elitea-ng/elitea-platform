@@ -53,7 +53,7 @@ INSERT INTO elitea_tools (
     id, type, name, description, settings, author_id, meta
 , created_at) VALUES (
     52, 'application', 'without_nesting', NULL,
-    '{"application_id":32,"application_version_id":42}'::jsonb, 11, '{}'::jsonb
+    '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, 11, '{}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
     id, tool_id, entity_id, entity_version_id, entity_type, selected_tools

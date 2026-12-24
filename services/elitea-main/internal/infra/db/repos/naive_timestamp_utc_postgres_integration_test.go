@@ -167,7 +167,7 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, groupID int64) {
 				withoutNaiveClockProbe(t, ctx, pool, func(tx pgx.Tx) error {
 					return persistCurrentAgentTraceInvokedSkills(ctx, pgxExecutor{queryer: tx}, "p_1", groupID,
-						json.RawMessage(`[{"skill_id":1,"name":"naive-utc-skill"}]`))
+						json.RawMessage(`[{"skill_id":"00000000-0000-0000-0000-000000000001","name":"naive-utc-skill"}]`))
 				})
 			},
 			read: `SELECT updated_at FROM p_1.chat_message_group WHERE id = $1`,

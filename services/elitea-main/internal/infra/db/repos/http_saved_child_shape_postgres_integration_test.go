@@ -128,7 +128,7 @@ nodes:
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
 		"id":                31,
-		"version_id":        41,
+		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{
 			"instructions":         fanoutHTTPYAML,
@@ -323,7 +323,7 @@ nodes:
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
 		"id":                31,
-		"version_id":        41,
+		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{
 			"instructions":         fanoutHTTPYAML,
@@ -525,7 +525,7 @@ nodes:
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
 		"id":                31,
-		"version_id":        41,
+		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{
 			"instructions":         fanoutHTTPYAML,

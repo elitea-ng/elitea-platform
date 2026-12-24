@@ -21,7 +21,7 @@ func TestAvatarPackRoundTripsAndReachesTheParticipantPersona(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedAgentReleaseFixture(t, pool)
 	ctx := context.Background()
-	still := "/api/v2/agent_media/1/" + strings.Repeat("ab", 32) + ".png"
+	still := "/api/v2/agent_media/" + objectids.ProjectIDFromTestNumber(1).String() + "/" + strings.Repeat("ab", 32) + ".png"
 	pack := `{"schema":"elitea.avatar_pack/v1","slots":{"still":{"url":"` + still + `","media_type":"image/png"}}}`
 
 	// The shared seed writes fixed ids; move the sequences past them.
@@ -67,11 +67,11 @@ VALUES (gen_random_uuid(), 'avatar', 7, 'agent', now() AT TIME ZONE 'UTC') RETUR
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
     INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'application', '{"id": 61, "project_id": 1}'::jsonb)
+    VALUES (gen_random_uuid(), 'application', '{"id": 61, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-SELECT $1, participant.id, '{"version_id": 71}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant`, conversationID); err != nil {
+SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071"}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant`, conversationID); err != nil {
 		t.Fatal(err)
 	}
 	// A participant of another project bound to the same version id is a
@@ -79,11 +79,11 @@ SELECT $1, participant.id, '{"version_id": 71}'::jsonb, now() AT TIME ZONE 'UTC'
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
     INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'application', '{"id": 61, "project_id": 2}'::jsonb)
+    VALUES (gen_random_uuid(), 'application', '{"id": 61, "project_id": "00000000-0000-0000-0000-000000000002"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-SELECT $1, participant.id, '{"version_id": 71}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant`, conversationID); err != nil {
+SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071"}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant`, conversationID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -96,11 +96,11 @@ SELECT $1, participant.id, '{"version_id": 71}'::jsonb, now() AT TIME ZONE 'UTC'
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
     INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'application', '{"id": 62, "project_id": 1}'::jsonb)
+    VALUES (gen_random_uuid(), 'application', '{"id": 62, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-SELECT $1, participant.id, '{"version_id": 71}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant`, conversationID); err != nil {
+SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071"}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant`, conversationID); err != nil {
 		t.Fatal(err)
 	}
 

@@ -41,12 +41,12 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		{name: "participant is not an agent", conversation: healthyConversation, actor: 11, target: 20, want: "is not an agent"},
 		{
 			name:         "agent of another project",
-			mutate:       `UPDATE p_1.chat_participants SET entity_meta = '{"id":31,"project_id":7}'::jsonb WHERE id = 21`,
+			mutate:       `UPDATE p_1.chat_participants SET entity_meta = '{"id":31,"project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 21`,
 			conversation: healthyConversation, actor: 11, target: 21, want: "belongs to another project",
 		},
 		{
 			name:         "saved version gone",
-			mutate:       `UPDATE p_1.chat_participant_mapping SET entity_settings = '{"version_id":999}'::jsonb WHERE participant_id = 21`,
+			mutate:       `UPDATE p_1.chat_participant_mapping SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000999"}'::jsonb WHERE participant_id = 21`,
 			conversation: healthyConversation, actor: 11, target: 21, want: "no longer exists",
 		},
 		{
@@ -74,7 +74,7 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		},
 		{
 			name:         "toolkit participant of another project",
-			mutate:       `UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":7}'::jsonb WHERE id = 24`,
+			mutate:       `UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`,
 			conversation: toolkitConversation, actor: 11, target: 30, want: "is not a toolkit of this project",
 		},
 		{name: "nothing failing", conversation: healthyConversation, actor: 11, target: 21, want: "could not be matched"},
@@ -255,7 +255,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		}
 		if _, err := tx.Exec(t.Context(), `
 			INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-			VALUES (2, 90, '{"model_project_id":1}'::jsonb, now() AT TIME ZONE 'UTC')
+			VALUES (2, 90, '{"model_project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, now() AT TIME ZONE 'UTC')
 		`); err != nil {
 			t.Fatal(err)
 		}

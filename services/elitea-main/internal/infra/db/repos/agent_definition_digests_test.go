@@ -53,7 +53,7 @@ func (s *versionReaderStub) ReadCurrentApplicationVersion(_ context.Context, pro
 // The digest is VersionDefinitionDigest of the stored projection; an
 // absent version is found=false, never an error; a read failure is an error.
 func TestAgentDefinitionDigestsDigestTheStoredVersion(t *testing.T) {
-	definition := []byte(`{"id":4,"application_id":3,"instructions":"x"}`)
+	definition := []byte(`{"id":4,"application_id":"00000000-0000-0000-0000-000000000003","instructions":"x"}`)
 	reader := &versionReaderStub{record: storage.CurrentApplicationVersionRecord{ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4), VersionDetails: definition}}
 	digests := &AgentDefinitionDigests{versions: reader}
 	got, found, err := digests.DefinitionDigest(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4))

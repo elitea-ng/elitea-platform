@@ -42,9 +42,9 @@ func newTurnFixture(t *testing.T) *turnFixture {
 	h.exec(`INSERT INTO p_1.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, agent_type, created_at)
 VALUES (41, 1, 'base', 'draft', 7, gen_random_uuid(), '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`)
 	f := &turnFixture{terminalHarness: h, key: h.raise(h.response, "fanout-interrupt-card-v1.json")}
-	f.scan(&f.application, `UPDATE p_1.chat_participants SET entity_meta = '{"id":1,"project_id":1}'::jsonb,
+	f.scan(&f.application, `UPDATE p_1.chat_participants SET entity_meta = '{"id":1,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
 meta = '{"name":"Agent"}'::json WHERE entity_name = 'application' RETURNING id`)
-	h.exec(`UPDATE p_1.chat_participant_mapping SET entity_settings = '{"version_id":41,"variables":[]}'::jsonb
+	h.exec(`UPDATE p_1.chat_participant_mapping SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[]}'::jsonb
 WHERE participant_id = $1`, f.application)
 	f.scan(&f.model, `INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'dummy', '{}'::jsonb, '{}'::json) RETURNING id`)

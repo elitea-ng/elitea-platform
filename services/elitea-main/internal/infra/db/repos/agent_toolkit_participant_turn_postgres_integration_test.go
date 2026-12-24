@@ -120,12 +120,12 @@ func TestPostgresCurrentApplicationTurnRefusesAnInvalidToolkitParticipant(t *tes
 		name   string
 		mutate string
 	}{
-		{name: "toolkit without an id", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"project_id":1}'::jsonb WHERE id = 24`},
+		{name: "toolkit without an id", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb WHERE id = 24`},
 		// The two conditions together: a deleted toolkit of another project is
 		// still a toolkit of another project.
-		{name: "deleted toolkit of another project", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"id":999,"project_id":7}'::jsonb WHERE id = 24`},
+		{name: "deleted toolkit of another project", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"id":999,"project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`},
 		{name: "toolkit without a project", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"id":999}'::jsonb WHERE id = 24`},
-		{name: "toolkit of another project", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":7}'::jsonb WHERE id = 24`},
+		{name: "toolkit of another project", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -175,7 +175,7 @@ func TestPostgresCurrentAdhocTurnSkipsOnlyADeletedToolkitParticipant(t *testing.
 		t.Fatalf("a deleted toolkit stopped the model turn: %v", err)
 	}
 
-	if _, err := pool.Exec(t.Context(), `UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":7}'::jsonb WHERE id = 24`); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`); err != nil {
 		t.Fatal(err)
 	}
 	_, err := toolkitTurnResolver(t, pool).ResolveCurrentAdhoc(t.Context(), request)

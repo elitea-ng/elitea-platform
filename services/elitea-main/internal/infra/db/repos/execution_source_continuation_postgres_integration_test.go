@@ -30,7 +30,7 @@ const (
 // scripted-store tests cannot see a column-type error in the lookup SQL.
 func seedOriginalRootTurn(t *testing.T, pool *pgxpool.Pool, project, actor int64) (*ExecutionChildScopesRepository, scope.SourceReference) {
 	t.Helper()
-	return seedOriginalRootTurnVersion(t, pool, project, actor, json.RawMessage(`{"id":145,"application_id":138,"agent_type":"pipeline","instructions":"entry_point: a\nnodes: []\n","tools":[{"type":"application","id":97,"agent_type":"agent","settings":{"application_id":137,"application_version_id":144}}]}`))
+	return seedOriginalRootTurnVersion(t, pool, project, actor, json.RawMessage(`{"id":145,"application_id":"00000000-0000-0000-0000-000000000138","agent_type":"pipeline","instructions":"entry_point: a\nnodes: []\n","tools":[{"type":"application","id":97,"agent_type":"agent","settings":{"application_id":"00000000-0000-0000-0000-000000000137","application_version_id":"00000000-0000-0000-0000-000000000144"}}]}`))
 }
 
 func seedOriginalRootTurnVersion(t *testing.T, pool *pgxpool.Pool, project, actor int64, version json.RawMessage) (*ExecutionChildScopesRepository, scope.SourceReference) {
@@ -43,7 +43,7 @@ func seedOriginalRootTurnVersion(t *testing.T, pool *pgxpool.Pool, project, acto
 	if err != nil {
 		t.Fatal(err)
 	}
-	application, _ := json.Marshal(map[string]any{"id": 138, "version_id": 145, "source_definition": ref, "version_details": json.RawMessage(version)})
+	application, _ := json.Marshal(map[string]any{"id": 138, "version_id": "00000000-0000-0000-0000-000000000145", "source_definition": ref, "version_details": json.RawMessage(version)})
 	input, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{Application: application, ExecutionGeneration: stringPointerSourceTest(continuationGeneration)})
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestPostgresOriginalRootContinuationReportsABrokenLookupAsUnavailable(t *te
 // integer/text lookup fixed by 350c87499 and proven above.
 func TestPostgresOriginalRootContinuationRestoresAToollessHITLPipeline(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	version := json.RawMessage(`{"id":145,"application_id":138,"agent_type":"pipeline","instructions":"entry_point: review\nnodes:\n- id: review\n  type: hitl\n","tools":[]}`)
+	version := json.RawMessage(`{"id":145,"application_id":"00000000-0000-0000-0000-000000000138","agent_type":"pipeline","instructions":"entry_point: review\nnodes:\n- id: review\n  type: hitl\n","tools":[]}`)
 	repo, ref := seedOriginalRootTurnVersion(t, pool, 1, 11, version)
 	restored, err := repo.RestoreOriginalRootContinuation(t.Context(), continuationRequest(1, 11))
 	if err != nil {

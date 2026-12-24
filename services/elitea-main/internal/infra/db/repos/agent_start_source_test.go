@@ -36,7 +36,7 @@ func (s *rootSourceProjectStore) WithinProjectTx(ctx context.Context, project ob
 	return fn(s.rootSourceVersionExecutor)
 }
 func rawRootVersionWithNestedSkill() json.RawMessage {
-	return json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","status":"published","instructions":"Authored source","meta":{},"tools":[{"id":null,"type":"application","name":"child","settings":{"application_id":101,"application_version_id":1}}]}`)
+	return json.RawMessage(`{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","status":"published","instructions":"Authored source","meta":{},"tools":[{"id":null,"type":"application","name":"child","settings":{"application_id":"00000000-0000-0000-0000-000000000101","application_version_id":"00000000-0000-0000-0000-000000000001"}}]}`)
 }
 func sourceVersionExecutor(t *testing.T) *rootSourceVersionExecutor {
 	t.Helper()
@@ -45,7 +45,7 @@ func sourceVersionExecutor(t *testing.T) *rootSourceVersionExecutor {
 	childReference.ToolName = &childName
 	root := currentApplicationNestingTestNode(t, 41, 31, "agent", childReference)
 	child := currentApplicationNestingTestNode(t, 1, 101, "agent")
-	child.SkillsJson = `[{"skill_id":7,"name":"Deploy","icon_meta":{"icon":"deploy"}}]`
+	child.SkillsJson = `[{"skill_id":"00000000-0000-0000-0000-000000000007","name":"Deploy","icon_meta":{"icon":"deploy"}}]`
 	return &rootSourceVersionExecutor{scriptedExecutor: &scriptedExecutor{}, currentApplicationNestingQuerierStub: &currentApplicationNestingQuerierStub{nodes: map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow{objectids.ApplicationVersionIDFromTestNumber(41): root, objectids.ApplicationVersionIDFromTestNumber(1): child}}, turn: sqlcgen.ResolveCurrentApplicationTurnRow{ApplicationID: objectids.PG(objectids.ApplicationIDFromTestNumber(31)), ApplicationProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(7)), ApplicationVersionID: objectids.PG(objectids.ApplicationVersionIDFromTestNumber(41)), ApplicationVariablesJson: "[]", ApplicationVersionDetailsJson: string(rawRootVersionWithNestedSkill()), ChatHistoryJson: "[]", ChatHistoryRefsJson: "[]", InternalToolsJson: "[]"}, version: sqlcgen.ResolveCurrentApplicationVersionDetailsRow{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationVersionDetailsJson: string(rawRootVersionWithNestedSkill())}}
 }
 func TestOriginalRootSourceResolverRetainsRawBeforeNestedSkills(t *testing.T) {
@@ -74,7 +74,7 @@ func TestOriginalRootCatalogueSourceRetainsExactAdmittedReadAndOldWrapper(t *tes
 	e := sourceVersionExecutor(t)
 	// The existing published catalogue admission forbids tool references.
 	e.nodes[objectids.ApplicationVersionIDFromTestNumber(41)] = currentApplicationNestingTestNode(t, 41, 31, "agent")
-	e.version.ApplicationVersionDetailsJson = `{"id":41,"application_id":31,"agent_type":"agent","status":"published","instructions":"Authored catalogue source","meta":{},"tools":[]}`
+	e.version.ApplicationVersionDetailsJson = `{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","status":"published","instructions":"Authored catalogue source","meta":{},"tools":[]}`
 	catalogueRaw := []byte(e.version.ApplicationVersionDetailsJson)
 	// FU-244: the catalogue start runs the same composition check (two resolves).
 	scriptRootComposition(e, 2)
