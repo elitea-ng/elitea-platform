@@ -57,7 +57,7 @@ func (h *terminalHarness) sweepAbandoned() []SettledAbandonedRun {
 func (h *terminalHarness) runRecord() string {
 	h.t.Helper()
 	var job, claims, answer, replay, settlements string
-	if err := h.pool.QueryRow(h.t.Context(), tq(`
+	if err := h.pool.QueryRow(h.t.Context(), h.sql(`
 SELECT (SELECT state || '/' || desired_state || '/' || COALESCE(settled_at::text, '') FROM elitea_runtime.execution_jobs WHERE execution_id = $1),
        COALESCE((SELECT string_agg(claim_id || ':' || COALESCE(released_at::text, '') || ':' || COALESCE(release_reason, ''), ',' ORDER BY claim_id)
                  FROM elitea_runtime.execution_claims WHERE execution_id = $1), ''),
@@ -73,7 +73,7 @@ SELECT (SELECT state || '/' || desired_state || '/' || COALESCE(settled_at::text
 // answerState reads the run's answer.
 func (h *terminalHarness) answerState() (streaming bool, isError bool, code, text string) {
 	h.t.Helper()
-	if err := h.pool.QueryRow(h.t.Context(), tq(`
+	if err := h.pool.QueryRow(h.t.Context(), h.sql(`
 SELECT is_streaming, COALESCE((meta->>'is_error')::boolean, false), COALESCE(meta->>'error_code', ''), COALESCE(meta->>'error', '')
 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), h.response).Scan(&streaming, &isError, &code, &text); err != nil {
 		h.t.Fatal(err)
