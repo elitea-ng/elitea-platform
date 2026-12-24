@@ -349,8 +349,11 @@ func (f FakeConverter) Prepare(_ context.Context, _ upgrade.Env, p upgrade.Place
 	return f.W.call("Converter.Prepare:" + placeName(p))
 }
 
-func (f FakeConverter) Convert(_ context.Context, _ upgrade.Env, p upgrade.Place) error {
-	return f.W.call("Converter.Convert:" + placeName(p))
+func (f FakeConverter) Convert(ctx context.Context, _ upgrade.Env, p upgrade.Place) error {
+	if err := f.W.call("Converter.Convert:" + placeName(p)); err != nil {
+		return err
+	}
+	return ctx.Err() // a stop ends the real conversion with an error
 }
 
 func (f FakeConverter) Verify(context.Context, upgrade.Env) error {

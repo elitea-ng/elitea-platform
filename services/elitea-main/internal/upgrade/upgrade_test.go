@@ -415,6 +415,9 @@ func TestASignalStopsWithoutAReturnAndTheNextInstanceResumes(t *testing.T) {
 		require.False(t, h.w.Called(call), "a signal must not start the return: %s", call)
 	}
 	require.Equal(t, upgrade.StateActive, h.latest().State)
+	for _, step := range h.latest().Steps {
+		require.NotEqual(t, "error", step.Outcome, "a signal is not an error of the step %s", step.Step)
+	}
 	h.w.With(func() { require.True(t, h.w.Names["app_guid_new"], "the copy stays") })
 
 	h.w.OnCall = nil

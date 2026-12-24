@@ -100,6 +100,10 @@ func (r *runner) beginTiming(name string) func(outcome string) {
 	now := r.o.d.Clock.Now()
 	_ = r.record(func(run *Run) { run.Steps = append(run.Steps, StepTiming{Step: name, Started: now}) })
 	return func(outcome string) {
+		if outcome == "error" && r.ctx.Err() != nil {
+			// A signal ended the step; the next instance runs it again.
+			outcome = "interrupted"
+		}
 		end := r.o.d.Clock.Now()
 		_ = r.record(func(run *Run) {
 			for i := len(run.Steps) - 1; i >= 0; i-- {
