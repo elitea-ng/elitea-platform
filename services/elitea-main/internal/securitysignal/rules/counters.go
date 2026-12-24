@@ -64,6 +64,15 @@ type counterStore interface {
 	countHistory(ctx context.Context, ruleID, group string, from, before time.Time) (int64, error)
 }
 
+// nullableProject is the project of a counter row: the platform (the zero id)
+// is NULL, as the switch stores it.
+func nullableProject(id objectids.ProjectID) *objectids.ProjectID {
+	if id.IsZero() {
+		return nil
+	}
+	return &id
+}
+
 // pgCounters is the counters in Postgres, in the ingest transaction.
 type pgCounters struct{ tx pgx.Tx }
 
@@ -72,7 +81,7 @@ func (p pgCounters) lock(ctx context.Context, ruleID, fireID string) error {
 }
 
 func (p pgCounters) record(ctx context.Context, m memberRow) error {
-	if _, err := p.tx.Exec(ctx, upsertCounterSQL, m.ruleID, m.group, m.member, m.projectID, m.at, m.eventID,
+	if _, err := p.tx.Exec(ctx, upsertCounterSQL, m.ruleID, m.group, m.member, nullableProject(m.projectID), m.at, m.eventID,
 		m.window.Microseconds(), m.server); err != nil {
 		return fmt.Errorf("security signal rule counter: %w", err)
 	}
@@ -84,10 +93,14 @@ func (p pgCounters) countGroup(ctx context.Context, q groupQuery) (bool, groupCo
 		c           groupCount
 		fired       bool
 		first, last *time.Time
+		project     *objectids.ProjectID
 	)
 	if err := p.tx.QueryRow(ctx, countGroupSQL, q.ruleID, q.keyDigest, q.fireID, q.since, q.now, q.start).
-		Scan(&fired, &c.members, &c.projects, &c.projectID, &first, &last, &c.contributing, &c.serverMembers); err != nil {
+		Scan(&fired, &c.members, &c.projects, &project, &first, &last, &c.contributing, &c.serverMembers); err != nil {
 		return false, groupCount{}, fmt.Errorf("security signal rule count: %w", err)
+	}
+	if project != nil {
+		c.projectID = *project
 	}
 	if first != nil {
 		c.firstSeen = *first
@@ -212,13 +225,15 @@ func (m *memCounters) countGroup(_ context.Context, q groupQuery) (bool, groupCo
 		}
 		return cmp.Compare(a.member, b.member)
 	})
-	projects := map[int64]bool{}
+	projects := map[objectids.ProjectID]bool{}
 	c.members = len(members)
 	c.projectID = members[0].row.projectID
 	c.firstSeen, c.lastSeen = members[0].row.firstSeen, members[0].row.lastSeen
 	for _, mm := range members {
-		projects[mm.row.projectID.Int64()] = true
-		c.projectID = min(c.projectID, mm.row.projectID)
+		projects[mm.row.projectID] = true
+		if mm.row.projectID.Compare(c.projectID) < 0 {
+			c.projectID = mm.row.projectID
+		}
 		if mm.row.firstSeen.Before(c.firstSeen) {
 			c.firstSeen = mm.row.firstSeen
 		}

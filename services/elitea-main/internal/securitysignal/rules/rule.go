@@ -48,7 +48,6 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -349,10 +348,10 @@ func MemberSignal(e securitysignal.Entry) (string, bool) {
 // MemberProject counts distinct projects (the owning project; never the
 // platform partition).
 func MemberProject(e securitysignal.Entry) (string, bool) {
-	if e.ProjectID <= 0 {
+	if !e.ProjectID.Valid() {
 		return "", false
 	}
-	return strconv.FormatInt(e.ProjectID.Int64(), 10), true
+	return e.ProjectID.String(), true
 }
 
 // MemberTarget counts distinct targets (type and id).

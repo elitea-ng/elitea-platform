@@ -506,7 +506,7 @@ func (r *Runner) event(
 	if annotation.ReasonCode == "" && !run.step.Plan {
 		annotation.ReasonCode, annotation.Reason = run.step.Reason.Code, run.step.Reason.Text
 	}
-	if annotation.ProjectID == nil && run.step.ProjectID > 0 {
+	if annotation.ProjectID == nil && run.step.ProjectID.Valid() {
 		id := run.step.ProjectID
 		annotation.ProjectID = &id
 	}

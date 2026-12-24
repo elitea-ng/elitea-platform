@@ -41,7 +41,7 @@ import (
 // between pages cannot shift the window (issue 1955).
 type ListCursor struct {
 	Name string
-	ID   int64
+	ID   objectids.AgentTeamID
 }
 
 // The permissions (shared 0233).
@@ -104,7 +104,7 @@ type Team struct {
 // Stored is a team as the store keeps it.
 type Stored struct {
 	Team
-	ID        int64
+	ID        objectids.AgentTeamID
 	ProjectID objectids.ProjectID
 	CreatedBy int64
 	CreatedAt time.Time

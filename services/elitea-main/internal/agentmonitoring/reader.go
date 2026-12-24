@@ -110,7 +110,7 @@ func (r *Reader) Read(ctx context.Context, consent Consent, req Request) (Sample
 	if err := req.Caps.Validate(); err != nil {
 		return Sample{}, err
 	}
-	if req.ApplicationID <= 0 || req.VersionID <= 0 || req.RunID <= 0 || req.Now.IsZero() {
+	if !req.ApplicationID.Valid() || !req.VersionID.Valid() || req.RunID <= 0 || req.Now.IsZero() {
 		return Sample{}, errors.New("agent monitoring: the request names no agent, version, run or time")
 	}
 
@@ -175,10 +175,10 @@ func (r *Reader) Read(ctx context.Context, consent Consent, req Request) (Sample
 	if counts.Unmaskable > 0 {
 		r.log.Warn("agent monitoring left turns out of the sample",
 			slog.String("code", string(faults.MonitoringTurnUnmaskable)),
-			slog.Int("unmaskable", counts.Unmaskable), slog.Int64("application_id", req.ApplicationID.Int64()))
+			slog.Int("unmaskable", counts.Unmaskable), slog.String("application_id", req.ApplicationID.String()))
 	}
 	r.log.Info("agent monitoring read a sample",
-		slog.Int64("application_id", req.ApplicationID.Int64()), slog.Int64("version_id", req.VersionID.Int64()),
+		slog.String("application_id", req.ApplicationID.String()), slog.String("version_id", req.VersionID.String()),
 		slog.Int("eligible", counts.Eligible), slog.Int("sampled", counts.Sampled), slog.Int("turns", len(turns)))
 
 	if len(turns) < req.Caps.MinTurns {
@@ -304,7 +304,7 @@ type pgSource struct{ q Querier }
 // no recorded version never matches. The text is not read here, only that a
 // text item exists.
 const candidatesSQL = `
-SELECT conv.id, conv.uuid::text, q.id, q.uuid::text, r.id, r.uuid::text, r.created_at,
+SELECT conv.id, conv.id::text, q.id, q.uuid::text, r.id, r.uuid::text, r.created_at,
        CASE WHEN asker.entity_meta ->> 'id' ~ '^[0-9]{1,18}$' THEN (asker.entity_meta ->> 'id')::bigint ELSE 0 END,
        r.answering_version_id, r.answering_release_id,
        COALESCE(r.meta ->> 'is_error', 'false') = 'true' AS is_error
@@ -313,12 +313,12 @@ JOIN chat_message_group AS q ON q.id = r.reply_to_id AND q.conversation_id = r.c
 JOIN chat_conversations AS conv ON conv.id = r.conversation_id
 JOIN chat_participants AS agent ON agent.id = r.author_participant_id
  AND agent.entity_name = 'application'
- AND agent.entity_meta ->> 'id' = $1::bigint::text
+ AND agent.entity_meta ->> 'id' = $1::uuid::text
 JOIN chat_participant_mapping AS agent_member
   ON agent_member.conversation_id = conv.id AND agent_member.participant_id = agent.id
 JOIN chat_participants AS asker ON asker.id = q.author_participant_id
  AND asker.entity_name = 'user'
-WHERE r.answering_version_id = $2::integer
+WHERE r.answering_version_id = $2::uuid
   AND NOT r.is_streaming AND NOT q.is_streaming
   AND r.visibility = 'all' AND q.visibility = 'all'
   AND r.created_at >= ($3::timestamptz AT TIME ZONE 'UTC')
@@ -343,15 +343,15 @@ func (s *pgSource) candidates(ctx context.Context, query candidateQuery) ([]cand
 	for rows.Next() {
 		var c candidate
 		var release *int64
-		var version *int32
+		var version *objectids.ApplicationVersionID
 		if err := rows.Scan(&c.conversationID, &c.conversationUUID, &c.questionGroupID, &c.questionUUID,
 			&c.responseGroupID, &c.responseUUID, &c.createdAt, &c.userKey, &version, &release, &c.isError); err != nil {
 			return nil, false, err
 		}
-		if version == nil || *version <= 0 {
+		if version == nil || !version.Valid() {
 			continue
 		}
-		c.versionID = objectids.ApplicationVersionIDFromInt64(int64(*version))
+		c.versionID = *version
 		if release != nil {
 			c.releaseID = *release
 		}
