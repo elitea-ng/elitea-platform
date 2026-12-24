@@ -111,20 +111,12 @@ func convert(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) error {
 	digestBefore, digestAfter := guidswitch.DigestSteps(guidswitch.DigestReaders{Old: guidswitch.LegacyVersionReader(pool)})
 	runtime := guidswitch.RuntimeOptions{CancelReason: repos.UpgradeCancelReason, AgentState: pool}
 	before := append(guidswitch.RuntimeSteps(runtime), digestBefore)
-<<<<<<< 3160b84c05829da20d407a7a5b83532aff7e60af
 	after := append(guidswitch.RuntimeAfterSteps(), secrets, digestAfter, guidswitch.ServiceAccountsStep{}, guidswitch.ProjectTitlesStep{},
 		guidswitch.CountersStep{Tolerance: int64(guidswitch.DefaultBudgetTolerance)})
 	after = append(after, guidswitch.AuditEvidenceSteps()...)
-||||||| a7e1cbcd3d
-	after := append([]guidswitch.Step{secrets, digestAfter, guidswitch.ServiceAccountsStep{}, guidswitch.ProjectTitlesStep{},
-		guidswitch.CountersStep{Tolerance: int64(guidswitch.DefaultBudgetTolerance)}}, guidswitch.AuditEvidenceSteps()...)
-=======
-	after := append([]guidswitch.Step{secrets, digestAfter, guidswitch.ServiceAccountsStep{}, guidswitch.ProjectTitlesStep{},
-		guidswitch.CountersStep{Tolerance: int64(guidswitch.DefaultBudgetTolerance)}}, guidswitch.AuditEvidenceSteps()...)
 	// The rules are the ones of the upgrade, with no addition: the check refuses
 	// a list that has no rule, so a rule that is missing is a failure here, as it
 	// is in the real upgrade.
->>>>>>> feat/guid-server
 	rules := guidswitch.DefaultRules()
 	summary, err := guidswitch.RunWithSummary(ctx, pool, list, guidswitch.Options{
 		Confirm:      true,

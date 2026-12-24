@@ -450,13 +450,8 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 		t.Fatalf("a taken name: %v", err)
 	}
 	// The stored form is not accepted back as a bare name.
-<<<<<<< 3160b84c05829da20d407a7a5b83532aff7e60af
-	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook(ProjectSinkStoredName(objectids.ProjectIDFromInt64(projectA), "x")+"_", rcv.URL()), h.actor()); err == nil {
-||||||| a7e1cbcd3d
-	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook(ProjectSinkStoredName(projectA, "x")+"_", rcv.URL()), h.actor()); err == nil {
-=======
-	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromTestNumber(uint64(projectA)), projectWebhook(ProjectSinkStoredName(projectA, "x")+"_", rcv.URL()), h.actor()); err == nil {
->>>>>>> feat/guid-server
+	id := objectids.ProjectIDFromTestNumber(uint64(projectA))
+	if _, err := h.projects.Create(ctx, id, projectWebhook(ProjectSinkStoredName(id, "x")+"_", rcv.URL()), h.actor()); err == nil {
 		// p9101_x_ is a valid bare name: its stored form is p9101_p9101_x_.
 		var name string
 		_ = h.pool.QueryRow(ctx, `SELECT name FROM elitea_runtime.audit_export_sinks WHERE name LIKE 'p9101_p9101%'`).Scan(&name)
