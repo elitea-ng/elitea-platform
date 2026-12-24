@@ -785,7 +785,7 @@ func estimateByAgent(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
 	}
 	estimate.AgentDimensionAvailable = true
 
-	schema := tenantschema.QuoteIntOrInvalid(projectID.Int64())
+	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	present, err := relationsPresent(ctx, tx, schema+".chat_message_group", schema+".chat_participants")
 	if err != nil {
 		return err

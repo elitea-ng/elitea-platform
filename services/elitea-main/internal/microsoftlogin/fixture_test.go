@@ -180,7 +180,7 @@ type fakeCredentials struct {
 func (c *fakeCredentials) Load(_ context.Context, project objectids.ProjectID, id string) (Credential, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	item, ok := c.items[fmt.Sprintf("%d/%s", project, id)]
+	item, ok := c.items[fmt.Sprintf("%s/%s", project, id)]
 	if !ok {
 		return Credential{}, ErrCredentialNotFound
 	}
@@ -192,13 +192,13 @@ func (c *fakeCredentials) Load(_ context.Context, project objectids.ProjectID, i
 	return item, nil
 }
 
-func (c *fakeCredentials) put(project int64, item Credential) {
+func (c *fakeCredentials) put(project objectids.ProjectID, item Credential) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.items == nil {
 		c.items = map[string]Credential{}
 	}
-	c.items[fmt.Sprintf("%d/%s", project, item.ID)] = item
+	c.items[fmt.Sprintf("%s/%s", project, item.ID)] = item
 }
 
 // fakeApps is the registry.

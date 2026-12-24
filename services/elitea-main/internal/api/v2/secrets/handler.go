@@ -18,7 +18,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -112,12 +111,12 @@ func (h *Handler) announceVaultChange(ctx context.Context, vaultID string) {
 	if !ok {
 		return
 	}
-	projectID, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || projectID <= 0 {
+	projectID, ok := objectids.Param[objectids.ProjectID](raw)
+	if !ok {
 		return
 	}
 	credentialchange.Notify(h.credentialChanges, func(n credentialchange.Notifier) {
-		n.VaultChanged(ctx, objectids.ProjectIDFromInt64(projectID))
+		n.VaultChanged(ctx, projectID)
 	})
 }
 

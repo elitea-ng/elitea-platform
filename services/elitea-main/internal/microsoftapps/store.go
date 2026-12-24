@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -156,11 +156,11 @@ SELECT app_id::text, tenant_project_id FROM elitea_identity.microsoft_oauth_app_
 	defer rows.Close()
 	for rows.Next() {
 		var id string
-		var project int64
+		var project objectids.ProjectID
 		if err := rows.Scan(&id, &project); err != nil {
 			return err
 		}
-		apps[index[id]].ProjectIDs = append(apps[index[id]].ProjectIDs, objectids.ProjectIDFromInt64(project))
+		apps[index[id]].ProjectIDs = append(apps[index[id]].ProjectIDs, project)
 	}
 	return rows.Err()
 }
@@ -455,7 +455,7 @@ func changedFields(current App, in Input) []string {
 	add("auto_refresh_token", current.AutoRefreshToken != in.AutoRefreshToken)
 	add("project_scope", current.ProjectScope != in.ProjectScope)
 	nowProjects := append([]objectids.ProjectID(nil), current.ProjectIDs...)
-	sort.Slice(nowProjects, func(i, j int) bool { return nowProjects[i] < nowProjects[j] })
+	slices.SortFunc(nowProjects, objectids.Compare[objectids.ProjectID])
 	add("project_ids", fmt.Sprint(nowProjects) != fmt.Sprint(in.ProjectIDs))
 	add("secret_expires_at", !sameTime(current.SecretExpiresAt, in.SecretExpiresAt))
 	return changed

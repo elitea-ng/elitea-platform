@@ -151,9 +151,9 @@ func TestTheHistoryListsAnAssignmentARemovalAndACentralOverrideInTimeOrder(t *te
 	})
 	recorder := audit.NewPostgresRecorder(h.pool, nil)
 	t.Cleanup(func() { _ = recorder.Close(t.Context()) })
-	actor, project := h.admin, int64(77)
+	actor, project := h.admin, objectids.ProjectIDFromTestNumber(77)
 	recorder.Record(t.Context(), audit.Event{
-		Timestamp: time.Now().UTC(), UserID: &actor, ProjectID: new(objectids.ProjectIDFromInt64(project)), EventType: "api", Action: "member.add",
+		Timestamp: time.Now().UTC(), UserID: &actor, ProjectID: new(project), EventType: "api", Action: "member.add",
 		HTTPMethod: "POST", HTTPRoute: "/api/v2/admin/project_members/{mode}/{projectID}",
 		CredentialKind: audit.CredentialKindSession, CentralOverride: true,
 		ReasonCode: "recovery", Reason: "OVERRIDE-REASON-TEXT",

@@ -583,7 +583,7 @@ func provisionalGrantViewOf(grant registry.ProvisionalGrant, people map[int64]Pe
 		ProjectRole: optionalString(grant.ProjectRoleName), GrantedAt: grant.CreatedAt,
 		ConfirmedAt: optionalTime(grant.ConfirmedAt),
 	}
-	if grant.ProjectID > 0 {
+	if grant.ProjectID.Valid() {
 		project := grant.ProjectID
 		view.ProjectID = &project
 	}

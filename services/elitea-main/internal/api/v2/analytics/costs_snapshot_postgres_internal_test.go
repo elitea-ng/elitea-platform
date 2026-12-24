@@ -21,6 +21,7 @@ package analytics
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"testing"
@@ -36,10 +37,10 @@ func TestCostReadsShareOneSnapshotAcrossTheAggregateAndTheListing(t *testing.T) 
 	pool := newSnapshotPool(t)
 	ctx := context.Background()
 
-	const projectID = 71
+	var projectID = objectids.ProjectIDFromTestNumber(71)
 	start := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
 	end := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
-	insertAccumulator(t, pool, projectID, "project", "71", start, end, "3.00000000")
+	insertAccumulator(t, pool, projectID, "project", projectID.String(), start, end, "3.00000000")
 
 	// The same transaction the handler opens.
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{
@@ -61,7 +62,7 @@ func TestCostReadsShareOneSnapshotAcrossTheAggregateAndTheListing(t *testing.T) 
 
 	// A committed write from OUTSIDE the transaction, landing between the two
 	// reads — what budgetwriteback does continuously.
-	insertAccumulator(t, pool, projectID, "user", "71:9", start, end, "1.00000000")
+	insertAccumulator(t, pool, projectID, "user", projectID.String()+":9", start, end, "1.00000000")
 
 	periods, truncated, err := periods(ctx, tx, projectID, start, end)
 	if err != nil {
@@ -93,7 +94,7 @@ func TestCostReadsShareOneSnapshotAcrossTheAggregateAndTheListing(t *testing.T) 
 }
 
 func insertAccumulator(
-	t *testing.T, pool *pgxpool.Pool, projectID int, scope, scopeID string,
+	t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, scope, scopeID string,
 	start, end time.Time, usd string,
 ) {
 	t.Helper()

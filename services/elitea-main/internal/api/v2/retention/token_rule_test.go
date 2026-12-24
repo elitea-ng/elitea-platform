@@ -76,8 +76,7 @@ func platformStore(override *int) *fakeStore {
 		hasPlatform: true,
 	}
 	if override != nil {
-		projectID := int64(1)
-		store.override = &retention.Policy{Class: retention.ClassConversation, ProjectID: new(objectids.ProjectIDFromInt64(projectID)), MaxAgeDays: override}
+		store.override = &retention.Policy{Class: retention.ClassConversation, ProjectID: new(objectids.ProjectIDFromTestNumber(1)), MaxAgeDays: override}
 	}
 	return store
 }

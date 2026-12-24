@@ -17,21 +17,23 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
+var p7 = objectids.ProjectIDFromTestNumber(7)
+
 type fakeStore struct {
 	err     error
 	set     bool
 	enabled bool
 	actor   int64
-	project int64
+	project objectids.ProjectID
 }
 
 func (f *fakeStore) Read(_ context.Context, id objectids.ProjectID) (signalconfig.ProjectContent, error) {
-	f.project = id.Int64()
+	f.project = id
 	return signalconfig.ProjectContent{ExcerptEnabled: true, ExcerptAvailable: false}, f.err
 }
 
 func (f *fakeStore) Set(_ context.Context, id objectids.ProjectID, actor int64, enabled bool) (signalconfig.ProjectContent, error) {
-	f.project, f.actor, f.enabled, f.set = id.Int64(), actor, enabled, true
+	f.project, f.actor, f.enabled, f.set = id, actor, enabled, true
 	return signalconfig.ProjectContent{ExcerptEnabled: enabled, ExcerptAvailable: true}, f.err
 }
 
@@ -59,18 +61,19 @@ func TestHandlerDecodesAndMapsErrors(t *testing.T) {
 		want             int
 		set              bool
 	}{
-		"get":           {http.MethodGet, "7", "", nil, http.StatusOK, false},
-		"put on":        {http.MethodPut, "7", `{"excerpt_enabled": true}`, nil, http.StatusOK, true},
-		"put off":       {http.MethodPut, "7", `{"excerpt_enabled": false}`, nil, http.StatusOK, true},
-		"null":          {http.MethodPut, "7", `{"excerpt_enabled": null}`, nil, http.StatusBadRequest, false},
-		"missing key":   {http.MethodPut, "7", `{}`, nil, http.StatusBadRequest, false},
-		"extra key":     {http.MethodPut, "7", `{"excerpt_enabled": true, "ceiling": "excerpt"}`, nil, http.StatusBadRequest, false},
-		"not a boolean": {http.MethodPut, "7", `{"excerpt_enabled": "yes"}`, nil, http.StatusBadRequest, false},
-		"not json":      {http.MethodPut, "7", `on`, nil, http.StatusBadRequest, false},
-		"bad id":        {http.MethodGet, "x", "", nil, http.StatusBadRequest, false},
-		"zero id":       {http.MethodGet, "0", "", nil, http.StatusBadRequest, false},
-		"store failure": {http.MethodPut, "7", `{"excerpt_enabled": true}`, errors.New("boom"), http.StatusInternalServerError, true},
-		"no excerpt":    {http.MethodPut, "7", `{"excerpt_enabled": true}`, signalconfig.ErrExcerptUnavailable, http.StatusConflict, true},
+		"get":           {http.MethodGet, p7.String(), "", nil, http.StatusOK, false},
+		"put on":        {http.MethodPut, p7.String(), `{"excerpt_enabled": true}`, nil, http.StatusOK, true},
+		"put off":       {http.MethodPut, p7.String(), `{"excerpt_enabled": false}`, nil, http.StatusOK, true},
+		"null":          {http.MethodPut, p7.String(), `{"excerpt_enabled": null}`, nil, http.StatusBadRequest, false},
+		"missing key":   {http.MethodPut, p7.String(), `{}`, nil, http.StatusBadRequest, false},
+		"extra key":     {http.MethodPut, p7.String(), `{"excerpt_enabled": true, "ceiling": "excerpt"}`, nil, http.StatusBadRequest, false},
+		"not a boolean": {http.MethodPut, p7.String(), `{"excerpt_enabled": "yes"}`, nil, http.StatusBadRequest, false},
+		"not json":      {http.MethodPut, p7.String(), `on`, nil, http.StatusBadRequest, false},
+		"bad id":        {http.MethodGet, "x", "", nil, http.StatusNotFound, false},
+		"number":        {http.MethodGet, p7.String(), "", nil, http.StatusNotFound, false},
+		"nil GUID":      {http.MethodGet, "00000000-0000-0000-0000-000000000000", "", nil, http.StatusNotFound, false},
+		"store failure": {http.MethodPut, p7.String(), `{"excerpt_enabled": true}`, errors.New("boom"), http.StatusInternalServerError, true},
+		"no excerpt":    {http.MethodPut, p7.String(), `{"excerpt_enabled": true}`, signalconfig.ErrExcerptUnavailable, http.StatusConflict, true},
 	} {
 		fake := &fakeStore{err: tc.err}
 		got := serve(NewHandler(fake), tc.method, tc.id, tc.body)
@@ -81,7 +84,7 @@ func TestHandlerDecodesAndMapsErrors(t *testing.T) {
 			t.Errorf("%s: the raw error reached the caller: %s", name, got.Body)
 		}
 	}
-	if got := serve(NewHandler(nil), http.MethodGet, "7", ""); got.Code != http.StatusServiceUnavailable {
+	if got := serve(NewHandler(nil), http.MethodGet, p7.String(), ""); got.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no store = %d, want 503", got.Code)
 	}
 }
@@ -91,8 +94,8 @@ func TestHandlerDecodesAndMapsErrors(t *testing.T) {
 // so a client does not take it for an expired session. Neither writes.
 func TestHandlerPassesTheActor(t *testing.T) {
 	fake := &fakeStore{}
-	if got := serve(NewHandler(fake), http.MethodPut, "7", `{"excerpt_enabled": true}`); got.Code != http.StatusOK || fake.actor != 41 || fake.project != 7 || !fake.enabled {
-		t.Fatalf("PUT = %d, actor %d project %d enabled %v", got.Code, fake.actor, fake.project, fake.enabled)
+	if got := serve(NewHandler(fake), http.MethodPut, p7.String(), `{"excerpt_enabled": true}`); got.Code != http.StatusOK || fake.actor != 41 || fake.project != p7 || !fake.enabled {
+		t.Fatalf("PUT = %d, actor %d project %s enabled %v", got.Code, fake.actor, fake.project, fake.enabled)
 	}
 	for name, tc := range map[string]struct {
 		user *auth.User
@@ -103,7 +106,7 @@ func TestHandlerPassesTheActor(t *testing.T) {
 		"id out of int32": {&auth.User{ID: "4294967296", UserID: "4294967296"}, http.StatusForbidden},
 	} {
 		fake := &fakeStore{}
-		if got := serveAs(NewHandler(fake), tc.user, http.MethodPut, "7", `{"excerpt_enabled": true}`); got.Code != tc.want || fake.set {
+		if got := serveAs(NewHandler(fake), tc.user, http.MethodPut, p7.String(), `{"excerpt_enabled": true}`); got.Code != tc.want || fake.set {
 			t.Errorf("%s: PUT = %d (set %v), want %d and no write", name, got.Code, fake.set, tc.want)
 		}
 	}

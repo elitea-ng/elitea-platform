@@ -149,6 +149,7 @@ type CentryAuditEvent struct {
 	UserID          *int32             `db:"user_id" json:"user_id"`
 	UserEmail       *string            `db:"user_email" json:"user_email"`
 	ProjectID       *int32             `db:"project_id" json:"project_id"`
+	ProjectGuid     pgtype.UUID        `db:"project_guid" json:"project_guid"`
 	Action          string             `db:"action" json:"action"`
 	HttpMethod      *string            `db:"http_method" json:"http_method"`
 	HttpRoute       *string            `db:"http_route" json:"http_route"`

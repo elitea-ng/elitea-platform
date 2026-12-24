@@ -23,7 +23,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -66,9 +65,10 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusServiceUnavailable, map[string]any{"error": "the Microsoft app registry is not available on this deployment"})
 		return
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
-	if err != nil || projectID <= 0 {
-		write(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		// Not a GUID answers as a GUID that no project has.
+		write(w, http.StatusNotFound, map[string]any{"error": "project not found"})
 		return
 	}
 	credentialType := r.URL.Query().Get("credential_type")
@@ -78,7 +78,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	offers, err := h.source.Offers(r.Context(), credentialType, objectids.ProjectIDFromInt64(projectID))
+	offers, err := h.source.Offers(r.Context(), credentialType, projectID)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "microsoft apps: the offers were not read", "error", err)
 		write(w, http.StatusServiceUnavailable, map[string]any{"error": "the Microsoft apps could not be read"})

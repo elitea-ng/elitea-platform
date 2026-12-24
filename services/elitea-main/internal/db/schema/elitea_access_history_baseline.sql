@@ -36,6 +36,7 @@ CREATE TABLE centry.audit_events (
     user_id          integer,
     user_email       varchar(256),
     project_id       integer,
+    project_guid     uuid,
     action           varchar(512)  NOT NULL,
     http_method      varchar(10),
     http_route       varchar(512),
