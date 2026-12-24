@@ -57,7 +57,7 @@ func TestViewerCanReachTheMCPAuthorizationProxies(t *testing.T) {
 		"/api/v2/elitea_core/mcp_oauth_proxy/00000000-0000-0000-0000-000000000007",
 		"/api/v2/elitea_core/mcp_dcr_proxy/00000000-0000-0000-0000-000000000007",
 		// FU-250: the fan-out card's challenge, the step before the proxies.
-		"/api/v2/elitea_core/mcp_authorization_challenge/prompt_lib/00000000-0000-0000-0000-000000000007/19",
+		"/api/v2/elitea_core/mcp_authorization_challenge/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000019",
 	} {
 		t.Run(path, func(t *testing.T) {
 			code := serveAsRole(t, viewerPermissions, http.MethodPost, path)
