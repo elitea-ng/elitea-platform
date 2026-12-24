@@ -105,7 +105,7 @@ describe('CopyToProjectButton', () => {
       http.get(EXPORT, () => HttpResponse.json({ ok: true, applications: [{ name: 'Mira' }], toolkits: [] })),
       http.post(FORK, ({ params }) => {
         forkedInto = String(params['projectId']);
-        return HttpResponse.json({ result: { agents: [{ id: '90', name: 'Mira' }], toolkits: [], skills: [] }, errors: { agents: [], toolkits: [], skills: [] } }, { status: 201 });
+        return HttpResponse.json({ result: { agents: [{ id: '00000090-0000-4000-8001-000000000000', name: 'Mira' }], toolkits: [], skills: [] }, errors: { agents: [], toolkits: [], skills: [] } }, { status: 201 });
       }),
       http.post(COPY, async ({ request, params }) => {
         copyPath = `${String(params['projectId'])}/${String(params['applicationId'])}`;
@@ -114,14 +114,14 @@ describe('CopyToProjectButton', () => {
       }),
     );
     const onCopied = vi.fn();
-    renderWithProviders(<CopyToProjectButton projectId={'00000003-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} agentName="Mira" projects={[{ id: '9', name: 'Team' }]} onCopied={onCopied} />);
+    renderWithProviders(<CopyToProjectButton projectId={'00000003-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} agentName="Mira" projects={[{ id: '00000009-0000-4000-8001-000000000000', name: 'Team' }]} onCopied={onCopied} />);
     await userEvent.click(screen.getByTestId('agent-copy-to-project'));
     await userEvent.click(await screen.findByTestId('agent-copy-entry-2'));
     await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
-    await waitFor(() => expect(onCopied).toHaveBeenCalledWith('9', 90, '00000001-0000-4000-8001-000000000000'));
-    expect(forkedInto).toBe('9');
-    expect(copyPath).toBe('9/90');
-    expect(copyBody).toEqual({ source_project_id: 3, source_application_id: 41, entry_ids: [2] });
+    await waitFor(() => expect(onCopied).toHaveBeenCalledWith('00000009-0000-4000-8001-000000000000', '00000090-0000-4000-8001-000000000000', 1));
+    expect(forkedInto).toBe('00000009-0000-4000-8001-000000000000');
+    expect(copyPath).toBe('00000009-0000-4000-8001-000000000000/00000090-0000-4000-8001-000000000000');
+    expect(copyBody).toEqual({ source_project_id: '00000003-0000-4000-8001-000000000000', source_application_id: '00000041-0000-4000-8001-000000000000', entry_ids: [2] });
   });
 
   it('is not offered without a team project to copy to', () => {

@@ -17,7 +17,8 @@ import { TeamAgentPicker } from './TeamAgentPicker';
 const BASE = '/api/v2';
 const APPLICATIONS = `${BASE}/elitea_core/applications/prompt_lib/:projectId`;
 
-const agent = (id: number, name: string) => ({ id: String(id), project_id: '00000001-0000-4000-8001-000000000000', name });
+const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+const agent = (id: number, name: string) => ({ id: guid(id), project_id: '00000001-0000-4000-8001-000000000000', name });
 
 beforeEach(() => configureGeneratedClient({ baseUrl: BASE }));
 afterEach(() => resetGeneratedClient());
@@ -37,8 +38,8 @@ describe('TeamAgentPicker', () => {
     renderWithQueryAndTheme(<TeamAgentPicker projectId={'00000001-0000-4000-8001-000000000000'} draft={draftOf(undefined)} disabled={false} onPick={onPick} />);
     expect(await screen.findByText('More agents match. Type to narrow the list.')).toBeInTheDocument();
     await userEvent.type(screen.getByTestId('agent-team-edit-add'), 'Zed');
-    await userEvent.click(await screen.findByTestId('agent-team-edit-add-250'));
-    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: '250', name: 'Zed' }));
+    await userEvent.click(await screen.findByTestId(`agent-team-edit-add-${guid(250)}`));
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: guid(250), name: 'Zed' }));
     expect(queries).toContain('Zed');
     await waitFor(() => expect(screen.getByTestId('agent-team-edit-add')).toHaveValue(''));
   });
@@ -48,8 +49,8 @@ describe('TeamAgentPicker', () => {
     const draft = { ...draftOf(undefined), members: [{ application_id: '00000001-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', version_id: '00000005-0000-4000-8001-000000000000', name: 'Alpha' }] };
     renderWithQueryAndTheme(<TeamAgentPicker projectId={'00000001-0000-4000-8001-000000000000'} draft={draft} disabled={false} onPick={vi.fn()} />);
     await userEvent.click(screen.getByTestId('agent-team-edit-add'));
-    expect(await screen.findByTestId('agent-team-edit-add-2')).toBeInTheDocument();
-    expect(screen.queryByTestId('agent-team-edit-add-00000001-0000-4000-8001-000000000000')).not.toBeInTheDocument();
+    expect(await screen.findByTestId(`agent-team-edit-add-${guid(2)}`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`agent-team-edit-add-${guid(1)}`)).not.toBeInTheDocument();
     expect(screen.queryByText(/Type to narrow the list/)).not.toBeInTheDocument();
   });
 
@@ -57,8 +58,8 @@ describe('TeamAgentPicker', () => {
     server.use(http.get(APPLICATIONS, () => HttpResponse.json({ rows: [agent(1, 'Reviewer'), agent(2, 'Reviewer')], total: 2 })));
     renderWithQueryAndTheme(<TeamAgentPicker projectId={'00000001-0000-4000-8001-000000000000'} draft={draftOf(undefined)} disabled={false} onPick={vi.fn()} />);
     await userEvent.click(screen.getByTestId('agent-team-edit-add'));
-    expect(await screen.findByTestId('agent-team-edit-add-00000001-0000-4000-8001-000000000000')).toHaveTextContent('Reviewer');
-    expect(screen.getByTestId('agent-team-edit-add-2')).toHaveTextContent('Reviewer');
+    expect(await screen.findByTestId(`agent-team-edit-add-${guid(1)}`)).toHaveTextContent('Reviewer');
+    expect(screen.getByTestId(`agent-team-edit-add-${guid(2)}`)).toHaveTextContent('Reviewer');
   });
 
   it('asks for room for the members it leaves out', async () => {

@@ -18,7 +18,9 @@ const BASE = '/api/v2';
 const PROJECT = '00000002-0000-4000-8001-000000000000';
 const VERSION = '00000011-0000-4000-8001-000000000000';
 
-let attached: { id: number; name: string }[] = [];
+const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
+let attached: { id: string; name: string }[] = [];
 let attachBodies: Record<string, unknown>[] = [];
 
 beforeEach(() => {
@@ -31,16 +33,16 @@ beforeEach(() => {
     ),
     http.get(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, ({ params }) =>
       HttpResponse.json({
-        id: Number(params['skillId']),
+        id: String(params['skillId']),
         name: 'Fresh skill',
-        versions: [{ id: '70', name: 'base', instructions: 'x', tags: [] }],
+        versions: [{ id: guid(70), name: 'base', instructions: 'x', tags: [] }],
       }),
     ),
     http.patch(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, async ({ request, params }) => {
       const body = (await request.json()) as Record<string, unknown>;
       attachBodies.push(body);
-      attached = [...attached, { id: Number(params['skillId']), name: 'Fresh skill' }];
-      return HttpResponse.json({ skill_id: Number(params['skillId']) }, { status: 201 });
+      attached = [...attached, { id: String(params['skillId']), name: 'Fresh skill' }];
+      return HttpResponse.json({ skill_id: String(params['skillId']) }, { status: 201 });
     }),
   );
 });
@@ -63,14 +65,14 @@ describe('AgentSkillsPanel — the skill "Create new" came back with (issue 3480
 
     await waitFor(() => expect(onHandled).toHaveBeenCalledTimes(1));
     expect(attachBodies).toEqual([
-      { has_relation: true, entity_version_id: '00000011-0000-4000-8001-000000000000', entity_type: 'agent', skill_version_id: 70 },
+      { has_relation: true, entity_version_id: '00000011-0000-4000-8001-000000000000', entity_type: 'agent', skill_version_id: guid(70) },
     ]);
     await waitFor(() => expect(screen.getByTestId('agent-skills-counter')).toHaveTextContent('1/50 skills added.'));
     expect(within(screen.getByTestId('agent-attached-skill')).getByText('Fresh skill')).toBeInTheDocument();
   });
 
   it('does not attach a skill that is already on this version, and still reports it handled', async () => {
-    attached = [{ id: 7, name: 'Fresh skill' }];
+    attached = [{ id: guid(7), name: 'Fresh skill' }];
     const onHandled = vi.fn();
     renderWithProviders(
       <AgentSkillsPanel
@@ -103,7 +105,7 @@ describe('AgentSkillsPanel — the skill "Create new" came back with (issue 3480
   });
 
   it('says so instead of attaching when the agent is at the skill cap', async () => {
-    attached = Array.from({ length: 50 }, (_, index) => ({ id: 100 + index, name: `Skill ${String(index)}` }));
+    attached = Array.from({ length: 50 }, (_, index) => ({ id: guid(100 + index), name: `Skill ${String(index)}` }));
     const onHandled = vi.fn();
     renderWithProviders(
       <AgentSkillsPanel

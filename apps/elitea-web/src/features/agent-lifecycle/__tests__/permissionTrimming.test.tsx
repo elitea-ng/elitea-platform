@@ -131,7 +131,7 @@ describe('GovernanceTrimmingTab', () => {
     const user = userEvent.setup();
     renderWithProviders(<GovernanceTrimmingTab projectId={'00000002-0000-4000-8001-000000000000'} applicationId={'00000007-0000-4000-8001-000000000000'} />);
     await user.click(await screen.findByTestId('permission-trimming-remove-tool-11/51/create_issue'));
-    await waitFor(() => expect(removals).toEqual([{ application_id: '00000007-0000-4000-8001-000000000000', kind: 'tool', key: '11/00000051-0000-4000-8001-000000000000/create_issue' }]));
+    await waitFor(() => expect(removals).toEqual([{ application_id: '00000007-0000-4000-8001-000000000000', kind: 'tool', key: '11/51/create_issue' }]));
     await waitFor(() =>
       expect(screen.queryByTestId('permission-trimming-row-tool-11/51/create_issue')).not.toBeInTheDocument(),
     );

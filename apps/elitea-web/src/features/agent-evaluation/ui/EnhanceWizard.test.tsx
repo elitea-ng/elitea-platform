@@ -180,7 +180,7 @@ function mockServer(
         return HttpResponse.json({ error: 'try again later' }, { status: 503 });
       if (options.versionStatus !== undefined)
         return HttpResponse.json({ error: 'version create is not permitted' }, { status: options.versionStatus });
-      return HttpResponse.json({ id: '8', application_id: '00000042-0000-4000-8001-000000000000', name: 'eval-fix-9', status: 'draft' }, { status: 201 });
+      return HttpResponse.json({ id: '00000008-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', name: 'eval-fix-9', status: 'draft' }, { status: 201 });
     }),
     http.put(`${LIFECYCLE}/version/prompt_lib/:projectId/:applicationId/:versionId`, async ({ request }) => {
       recorded.updates.push((await request.json()) as Record<string, unknown>);
@@ -246,7 +246,7 @@ describe('EnhanceWizard', () => {
       agent_type: 'openai',
       llm_settings: { model_name: 'qwen' },
       copy_skills_from_version_id: '00000007-0000-4000-8001-000000000000',
-      copy_tools_from_version_id: 7,
+      copy_tools_from_version_id: '00000007-0000-4000-8001-000000000000',
     });
     expect(recorded.versions[0]?.['name']).toMatch(/^eval-fix-9-[a-z0-9]+$/);
     // The dimension keeps its stored weight and scale; only rubric and target move.
@@ -325,8 +325,8 @@ describe('EnhanceWizard', () => {
     await user.click(await screen.findByTestId('enhance-request-publish'));
 
     const dialog = await screen.findByTestId('request-publish-dialog');
-    expect(Number(dialog.textContent)).toBeGreaterThan(0);
-    expect(asked.at(-1)?.versionId).toBe(Number(dialog.textContent));
+    expect(dialog.textContent).toBe('00000008-0000-4000-8001-000000000000');
+    expect(asked.at(-1)?.versionId).toBe('00000008-0000-4000-8001-000000000000');
     expect(recorded.publishCalls).toEqual([]);
   });
 

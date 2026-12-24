@@ -15,11 +15,11 @@ import { renderWithProviders } from './testUtils';
 
 const BASE = '/api/v2';
 let patches: Record<string, unknown>[] = [];
-let attachedVersion = { id: 30, name: 'base' };
+let attachedVersion = { id: '00000030-0000-4000-8001-000000000000', name: 'base' };
 
 beforeEach(() => {
   patches = [];
-  attachedVersion = { id: 30, name: 'base' };
+  attachedVersion = { id: '00000030-0000-4000-8001-000000000000', name: 'base' };
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
     http.get(`${BASE}/elitea_core/application_skills/prompt_lib/:projectId/:appVersionId`, () =>
@@ -35,8 +35,8 @@ beforeEach(() => {
         id: '00000003-0000-4000-8001-000000000000',
         name: 'Reviewer',
         versions: [
-          { id: '30', name: 'base' },
-          { id: '31', name: 'v2' },
+          { id: '00000030-0000-4000-8001-000000000000', name: 'base' },
+          { id: '00000031-0000-4000-8001-000000000000', name: 'v2' },
         ],
       }),
     ),
@@ -44,7 +44,7 @@ beforeEach(() => {
       const body = (await request.json()) as Record<string, unknown>;
       patches.push(body);
       if (body['has_relation'] === true) {
-        attachedVersion = body['skill_version_id'] === 31 ? { id: 31, name: 'v2' } : { id: 30, name: 'base' };
+        attachedVersion = body['skill_version_id'] === '00000031-0000-4000-8001-000000000000' ? { id: '00000031-0000-4000-8001-000000000000', name: 'v2' } : { id: '00000030-0000-4000-8001-000000000000', name: 'base' };
         return HttpResponse.json({ skill_id: '00000003-0000-4000-8001-000000000000', skill_version_id: body['skill_version_id'] }, { status: 201 });
       }
       return HttpResponse.json({ ok: true });
@@ -68,7 +68,7 @@ describe('attached skill version', () => {
 
     await waitFor(() => expect(patches).toHaveLength(2));
     expect(patches[0]).toMatchObject({ has_relation: false, entity_version_id: '00000011-0000-4000-8001-000000000000' });
-    expect(patches[1]).toMatchObject({ has_relation: true, entity_version_id: '00000011-0000-4000-8001-000000000000', skill_version_id: 31 });
+    expect(patches[1]).toMatchObject({ has_relation: true, entity_version_id: '00000011-0000-4000-8001-000000000000', skill_version_id: '00000031-0000-4000-8001-000000000000' });
     await waitFor(() => expect(screen.getByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000')).toHaveTextContent('v2'));
   });
 
@@ -84,7 +84,7 @@ describe('attached skill version', () => {
       http.patch(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         patches.push(body);
-        if (body['has_relation'] === true && body['skill_version_id'] === 31) {
+        if (body['has_relation'] === true && body['skill_version_id'] === '00000031-0000-4000-8001-000000000000') {
           return HttpResponse.json({ error: 'refused' }, { status: 409 });
         }
         return HttpResponse.json({ ok: true }, { status: body['has_relation'] === true ? 201 : 200 });
@@ -96,7 +96,7 @@ describe('attached skill version', () => {
 
     expect(await screen.findByTestId('agent-skill-switch-failed')).toHaveTextContent('could not be changed');
     // detach, the refused attach, then the restore of version 30.
-    expect(patches.map((body) => body['skill_version_id'])).toEqual([undefined, 31, 30]);
+    expect(patches.map((body) => body['skill_version_id'])).toEqual([undefined, '00000031-0000-4000-8001-000000000000', '00000030-0000-4000-8001-000000000000']);
   });
 
   // The server writes version ids as strings: the attached one must still read as the current one.
@@ -134,7 +134,7 @@ describe('attached skill version', () => {
       http.patch(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         patches.push(body);
-        if (body['has_relation'] === true && body['skill_version_id'] === 31) {
+        if (body['has_relation'] === true && body['skill_version_id'] === '00000031-0000-4000-8001-000000000000') {
           return HttpResponse.json({ error: 'refused' }, { status: 409 });
         }
         return HttpResponse.json({ ok: true }, { status: body['has_relation'] === true ? 201 : 200 });
