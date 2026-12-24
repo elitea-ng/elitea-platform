@@ -59,6 +59,12 @@ type idColumn struct {
 	Decision  string `json:"decision"`
 	OnDeleted string `json:"on_deleted"`
 	Provider  string `json:"provider"`
+	// WaitingFor marks a line of a kind that waits for epic #4672 (ADR-0068: every
+	// object has a GUID): the decision stays "stays" until the story of the kind
+	// does it. Internal marks a row that is not an object (a journal, an outbox, a
+	// join row, a counter); it names why, and the row gets no GUID.
+	WaitingFor string `json:"waiting_for"`
+	Internal   string `json:"internal"`
 }
 
 func (c idColumn) key() string { return c.Scope + " " + c.Table + "." + c.Column }
@@ -68,6 +74,7 @@ func (c idColumn) key() string { return c.Scope + " " + c.Table + "." + c.Column
 type catalogueColumn struct {
 	idColumn
 	Integer    bool
+	PrimaryKey bool // the only column of the primary key of its table
 	References []string
 }
 
@@ -216,15 +223,22 @@ func TestEveryJSONColumnSaysWhetherItHoldsIDs(t *testing.T) {
 	require.Empty(t, problems, "services/elitea-main/migrations/%s and %s", idColumnsPath, idStatementsPath)
 }
 
-// needsIDEntry reports whether the column holds the integer id of some object.
+// needsIDEntry reports whether the column holds the integer id of some object,
+// or a text that can hold one by its name.
 func needsIDEntry(column catalogueColumn) bool {
 	if !column.Integer {
-		return false
+		return isTextIDForm(column)
 	}
 	if strings.HasSuffix(column.Column, "_id") || strings.HasSuffix(column.Column, "_ids") {
 		return true
 	}
-	if column.Column == "id" && idObjects[column.Table] != "" {
+	// Every integer array can hold ids (addressed_to, floor_targets), whatever its name.
+	if strings.HasSuffix(column.Type, "[]") {
+		return true
+	}
+	// Every integer primary key named id is the id of an object, or the key of a
+	// row that is not an object and says so.
+	if column.Column == "id" && (column.PrimaryKey || idObjects[column.Table] != "") {
 		return true
 	}
 	for _, table := range column.References {
@@ -233,6 +247,79 @@ func needsIDEntry(column catalogueColumn) bool {
 		}
 	}
 	return false
+}
+
+// isTextIDForm finds a text column that holds an actor as "user:<number>" by its
+// name: the columns that end in _by, and the actor and owner references.
+func isTextIDForm(column catalogueColumn) bool {
+	if column.Type != "text" && !strings.HasPrefix(column.Type, "character varying") {
+		return false
+	}
+	switch column.Column {
+	case "actor", "actor_ref", "owner_ref":
+		return true
+	}
+	return strings.HasSuffix(column.Column, "_by")
+}
+
+// idFormsByRule are the places where an id hides in a JSON document or in a blob
+// and that no rule of a column name can find. A line for each must be in the
+// list. They are the forms of the users and of the chat that the survey of epic
+// #4672 found (the engine converts a JSON id by the path, so the path is the key).
+var idFormsByRule = []string{
+	"shared gateway.governance_config.data $.user_ids[*]",
+	"shared gateway.governance_config.data $.scope.user_ids[*]",
+	"shared elitea_auth.form_sessions.record $.user_id",
+	"project chat_message_group.meta $.mentioned_user_ids[*]",
+	"project chat_conversations.meta $.floor.lead_participant_id",
+	"project chat_participants.entity_meta $.id",
+	"project chat_conversations.meta $.single_participant.entity_meta.id",
+}
+
+// waitingObjects are the objects of the kinds that wait for epic #4672, with the
+// story that does them. A line of such an object keeps the decision "stays" and
+// says in waiting_for which story it waits for.
+var waitingObjects = map[string]string{
+	"user": "#4674", "role": "#4674", "project_role": "#4674", "scope": "#4674", "group": "#4674", "token": "#4674",
+}
+
+func TestIDColumnMarkersAreComplete(t *testing.T) {
+	raw, err := os.ReadFile(idColumnsPath)
+	require.NoError(t, err)
+	var entries []idColumn
+	require.NoError(t, json.Unmarshal(raw, &entries))
+	stories := map[string]bool{"#4674": true, "#4679": true, "#4680": true, "#4681": true, "#4682": true, "#4683": true}
+	var problems []string
+	listedForms := map[string]bool{}
+	for _, entry := range entries {
+		if entry.Path != "" {
+			listedForms[entry.Scope+" "+entry.Table+"."+entry.Column+" "+entry.Path] = true
+		}
+		if story, waiting := waitingObjects[entry.Object]; waiting && entry.Decision == "stays" && entry.WaitingFor == "" {
+			problems = append(problems, fmt.Sprintf("%s holds a %s and stays; add waiting_for %q", entry.key(), entry.Object, "epic #4672, story "+story))
+		}
+		if entry.WaitingFor != "" {
+			epic, story, ok := strings.Cut(entry.WaitingFor, ", story ")
+			switch {
+			case epic != "epic #4672" || !ok || !stories[story]:
+				problems = append(problems, fmt.Sprintf(`%s: waiting_for must be "epic #4672, story #<number of a story of the epic>", it is %q`, entry.key(), entry.WaitingFor))
+			case entry.Decision != "stays":
+				problems = append(problems, entry.key()+": a line that waits for epic #4672 keeps the decision stays; the story changes it")
+			case entry.Internal != "":
+				problems = append(problems, entry.key()+": a row is either waiting for a story or internal")
+			}
+		}
+		if entry.Internal != "" && (entry.Decision != "stays" || strings.TrimSpace(entry.Internal) == "") {
+			problems = append(problems, entry.key()+": an internal row stays and says why")
+		}
+	}
+	for _, form := range idFormsByRule {
+		if !listedForms[form] {
+			problems = append(problems, "no line in the list for the id form "+form)
+		}
+	}
+	sort.Strings(problems)
+	require.Empty(t, problems, "services/elitea-main/migrations/%s", idColumnsPath)
 }
 
 // readCatalogue reads every column of every table. Tables of project 1 get the
@@ -244,6 +331,7 @@ func readCatalogue(t *testing.T, ctx context.Context, pool *pgxpool.Pool, scope 
 	rows, err := pool.Query(ctx, `
 SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
        a.atttypid = ANY (ARRAY['int2', 'int4', 'int8', 'int2[]', 'int4[]', 'int8[]']::regtype[]),
+       EXISTS (SELECT 1 FROM pg_constraint pk WHERE pk.contype = 'p' AND pk.conrelid = c.oid AND pk.conkey = ARRAY[a.attnum]),
        ARRAY(SELECT CASE WHEN fn.nspname = $1 THEN fc.relname::text ELSE fn.nspname || '.' || fc.relname END
              FROM pg_constraint k
              JOIN pg_class fc ON fc.oid = k.confrelid
@@ -261,7 +349,7 @@ WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition
 	for rows.Next() {
 		var schema string
 		column := catalogueColumn{idColumn: idColumn{Scope: scope}}
-		require.NoError(t, rows.Scan(&schema, &column.Table, &column.Column, &column.Type, &column.Integer, &column.References))
+		require.NoError(t, rows.Scan(&schema, &column.Table, &column.Column, &column.Type, &column.Integer, &column.PrimaryKey, &column.References))
 		if schema == projectSchema {
 			column.Scope = idScopeProject
 		} else {
