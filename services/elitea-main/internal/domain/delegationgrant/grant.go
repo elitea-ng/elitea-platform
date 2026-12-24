@@ -72,8 +72,8 @@ func (o Origin) Valid() bool {
 
 // Edge names one composition edge.
 type Edge struct {
-	CallerEntityID int64
-	CalleeEntityID int64
+	CallerEntityID objectids.ApplicationID
+	CalleeEntityID objectids.ApplicationID
 	Kind           EdgeKind
 }
 
