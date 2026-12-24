@@ -126,6 +126,14 @@ function deployments() {
   return out;
 }
 
+/** The KEDA objects of the release that still hold the pause the fence put on (none when the CRD is absent or no object exists). */
+function pausedScaledObjects() {
+  const r = kn(["get", "scaledobjects.keda.sh", "-l", `app.kubernetes.io/instance=${RELEASE}`, "-o", "json"]);
+  return JSON.parse(r.out || '{"items":[]}').items
+    .filter((o) => Object.hasOwn(o.metadata?.annotations ?? {}, "autoscaling.keda.sh/paused-replicas"))
+    .map((o) => o.metadata.name);
+}
+
 function notReadyPods() {
   const r = kn(["get", "pods", "-o", "json"]);
   return JSON.parse(r.out || '{"items":[]}').items
@@ -367,6 +375,8 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
     () => report.pass(at("every pod is ready")),
     (e) => report.fail(at("every pod is ready"), `${e.message}; not ready: ${notReadyPods().join(", ")}`),
   );
+  const paused = pausedScaledObjects();
+  report.check(at("the KEDA objects are put back: none is still paused"), paused.length === 0, paused.join(", "));
   const d = deployments();
   const down = Object.entries(d).filter(([, v]) => v.replicas === 0).map(([k]) => k);
   report.check(at("no Deployment of the release is left at zero replicas"), down.length === 0, down.join(", "));
