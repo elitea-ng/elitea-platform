@@ -25,7 +25,9 @@ func TestIntFromAnyBounds(t *testing.T) {
 }
 
 func TestFrozenProjectIDReadsOnlyCanonicalGUIDText(t *testing.T) {
-	project := objectids.ProjectIDFromTestNumber(7)
+	// The test numbers are all digits, so upper case is a no-op for them: a
+	// GUID with hex letters is what tells a canonical text from an upper-case one.
+	project := objectids.ProjectID{0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x40, 0x00, 0x80, 0x00, 0xde, 0xad, 0xbe, 0xef, 0x00, 0x07}
 	for _, test := range []struct {
 		value any
 		want  objectids.ProjectID

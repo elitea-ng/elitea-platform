@@ -48,7 +48,7 @@ func seedGrantedCatalogueModels(t *testing.T, pool *pgxpool.Pool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.project (id) VALUES (3);
+INSERT INTO centry.project (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000000003', 'project 3', 1);
 CREATE SCHEMA p_00000000000000000000000000000003;
 CREATE TABLE p_00000000000000000000000000000003.configuration (LIKE p_00000000000000000000000000000002.configuration INCLUDING ALL);
 

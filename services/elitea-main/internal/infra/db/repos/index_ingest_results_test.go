@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -461,8 +462,8 @@ func testIndexIngestProjection(t *testing.T) (outputapp.IndexIngestFrame, output
 	frame := outputapp.IndexIngestFrame{
 		StreamID:            fence.ExecutionID + ":1",
 		TenantID:            "tenant-1",
-		ResourceProjectID:   "42",
-		ProjectionProjectID: "42",
+		ResourceProjectID:   objectids.ProjectIDFromTestNumber(42).String(),
+		ProjectionProjectID: objectids.ProjectIDFromTestNumber(42).String(),
 		WorkloadSessionID:   fence.WorkloadSessionID,
 		ProducerID:          fence.ProducerID,
 		EventID:             fence.CommandID + ":1",

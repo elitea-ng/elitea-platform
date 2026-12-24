@@ -402,7 +402,7 @@ func TestAnInventoryTurnIsFiledUnderItsSourceWithItsResult(t *testing.T) {
 	// own it), so the test creates the two columns the lookup reads.
 	if _, err := repo.pool.Exec(ctx, fmt.Sprintf(`
 CREATE TABLE p_%[1]d.elitea_tools (id bigint PRIMARY KEY, name varchar(128) NOT NULL);
-INSERT INTO p_%[1]d.elitea_tools (id, name) VALUES (91, 'Payments graph')`,
+INSERT INTO p_%[1]d.elitea_tools (id, name, created_at) VALUES (91, 'Payments graph', (now() AT TIME ZONE 'utc'))`,
 		wikiSchema)); err != nil {
 		t.Fatalf("seed the toolkit: %v", err)
 	}

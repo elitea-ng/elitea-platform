@@ -508,8 +508,8 @@ func postgresCurrentActivityNodeFrameWithBrowserData(
 func seedCurrentActivitySchemas(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO centry.project (id, create_success, suspended)
-VALUES (2, TRUE, FALSE);
+INSERT INTO centry.project (id, name, owner_id, create_success, suspended)
+VALUES ('00000000-0000-0000-0000-000000000002', 'project 2', 1, TRUE, FALSE);
 CREATE SCHEMA p_00000000000000000000000000000002;`); err != nil {
 		t.Fatal(err)
 	}

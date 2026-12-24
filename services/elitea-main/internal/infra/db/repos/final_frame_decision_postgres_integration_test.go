@@ -221,7 +221,7 @@ func TestADecisionAndAProgressFrameThatOverlapBothFinish(t *testing.T) {
 	second, raw := h.card("fanout-interrupt-card-v1.map-ask-user.json", nil)
 	h.overlap("elitea_runtime.execution_interrupts", h.decision(first, cardDecisions[0]), func() error {
 		return h.repo.shared.WithinTx(t.Context(), interruptWriteTx, func(tx sqlExecutor) error {
-			frame := outputapp.NodeEventFrame{TenantID: "1", Fence: h.fence}
+			frame := outputapp.NodeEventFrame{TenantID: objectids.ProjectIDFromTestNumber(1).String(), Fence: h.fence}
 			if ok, err := lockNodeEventAuthority(t.Context(), tx, frame, objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1)); err != nil || !ok {
 				return errors.Join(err, errors.New("the progress frame lost its claim"))
 			}

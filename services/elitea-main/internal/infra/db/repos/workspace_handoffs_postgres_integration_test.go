@@ -457,8 +457,8 @@ WHERE conversation_uuid = $1::uuid`, graced.thread.ConversationUUID); err != nil
 		{`UPDATE elitea_runtime.workspace_handoffs SET state_changed_at = clock_timestamp() - interval '31 days' WHERE conversation_uuid = $1::uuid`, idle.thread.ConversationUUID},
 		{`UPDATE elitea_runtime.workspace_handoffs SET state_changed_at = clock_timestamp() - interval '2 days' WHERE conversation_uuid = $1::uuid`, recent.thread.ConversationUUID},
 		{`UPDATE elitea_runtime.workspace_handoffs SET state_changed_at = clock_timestamp() - interval '28 days' WHERE conversation_uuid = $1::uuid`, expiringIdle.thread.ConversationUUID},
-		{`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid)`, orphan.thread.ConversationUUID},
-		{`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`, orphan.thread.ConversationUUID},
+		{`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid)`, orphan.thread.ConversationUUID},
+		{`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, orphan.thread.ConversationUUID},
 	} {
 		if _, err := pool.Exec(ctx, statement.sql, statement.uuid); err != nil {
 			t.Fatalf("%s: %v", statement.sql, err)

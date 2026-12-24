@@ -103,7 +103,7 @@ func setUpRunSteps(t *testing.T) (*pgxpool.Pool, *RunSteps, *runevidence.Service
 	for _, statement := range []string{
 		`CREATE SCHEMA IF NOT EXISTS p_00000000000000000000000000000003`,
 		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000003.elitea_tools (id integer PRIMARY KEY, settings jsonb)`,
-		`INSERT INTO p_00000000000000000000000000000003.elitea_tools (id, settings) VALUES (17, '{"evidence_fields":["id"]}'), (18, '{"evidence_fields":"id"}')
+		`INSERT INTO p_00000000000000000000000000000003.elitea_tools (id, settings, created_at) VALUES (17, '{"evidence_fields":["id"]}', (now() AT TIME ZONE 'utc')), (18, '{"evidence_fields":"id"}', (now() AT TIME ZONE 'utc'))
 		     ON CONFLICT (id) DO UPDATE SET settings = EXCLUDED.settings`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {

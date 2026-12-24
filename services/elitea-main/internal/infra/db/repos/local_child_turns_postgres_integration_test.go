@@ -42,7 +42,7 @@ func prepareChildForTest(t *testing.T, repo *LocalChildTurnsRepo, key string) lo
 func childConversationRows(t *testing.T, repo *LocalChildTurnsRepo, conversationUUID string) (conversations, mappings int) {
 	t.Helper()
 	if err := repo.pool.QueryRow(context.Background(), `
-SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid),
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid),
        (SELECT count(*) FROM p_00000000000000000000000000000001.chat_participant_mapping AS mapping
           JOIN p_00000000000000000000000000000001.chat_conversations AS conversation ON conversation.id = mapping.conversation_id
          WHERE conversation.id = $1::uuid)`, conversationUUID).Scan(&conversations, &mappings); err != nil {
@@ -89,7 +89,7 @@ func TestDiscardChildConversationKeepsATurnAndOtherSources(t *testing.T) {
 	conversation := prepareChildForTest(t, repo, "k1")
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-SELECT gen_random_uuid(), $2, id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`,
+SELECT gen_random_uuid(), $2, id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`,
 		conversation.ConversationUUID, conversation.ParticipantID); err != nil {
 		t.Fatalf("seed group: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestReadChildTurnFindsTheStampedResponseGroup(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at, task_id, is_streaming)
 SELECT gen_random_uuid(), $2, id, now() AT TIME ZONE 'UTC', 'child-exec-1', TRUE
-  FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid
+  FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid
 RETURNING uuid::text`, conversation.ConversationUUID, conversation.ParticipantID).Scan(&responseUUID); err != nil {
 		t.Fatalf("seed response group: %v", err)
 	}

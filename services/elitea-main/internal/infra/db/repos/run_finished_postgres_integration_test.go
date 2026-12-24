@@ -194,7 +194,7 @@ func TestPostgresRunFinishedDesktopCommit(t *testing.T) {
 	}
 	// The desktop thread id is the conversation's numeric id.
 	var thread string
-	if err := pool.QueryRow(ctx, tq(`SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`),
+	if err := pool.QueryRow(ctx, tq(`SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`),
 		conversation).Scan(&thread); err != nil || rows[0].ThreadID != thread {
 		t.Fatalf("thread_id = %q, want %q (%v)", rows[0].ThreadID, thread, err)
 	}

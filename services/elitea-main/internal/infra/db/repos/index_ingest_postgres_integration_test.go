@@ -471,8 +471,8 @@ func postgresIndexSubmitRequest(idempotencyKey, indexName string) indexingapp.Su
 	return indexingapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
 			TenantID:            "tenant-postgres",
-			ResourceProjectID:   "1",
-			ProjectionProjectID: "1",
+			ResourceProjectID:   objectids.ProjectIDFromTestNumber(1).String(),
+			ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(),
 			ActorID:             "7",
 		},
 		IdempotencyKey:  idempotencyKey,
@@ -483,7 +483,7 @@ func postgresIndexSubmitRequest(idempotencyKey, indexName string) indexingapp.Su
 		ToolkitID:       objectids.ToolkitIDFromTestNumber(19),
 		Initiator:       executiondomain.IndexIngestInitiatorUser,
 		Inputs: indexingapp.AuthoritativeInputs{
-			ToolkitConfiguration: json.RawMessage(`{"id":19,"type":"confluence","settings":{"token":"secret-ref://toolkit/19"}}`),
+			ToolkitConfiguration: json.RawMessage(fmt.Sprintf(`{"id":%q,"type":"confluence","settings":{"token":"secret-ref://toolkit/%s"}}`, objectids.ToolkitIDFromTestNumber(19), objectids.ToolkitIDFromTestNumber(19))),
 			ToolParameters:       json.RawMessage(fmt.Sprintf(`{"index_name":%q}`, indexName)),
 		},
 	}

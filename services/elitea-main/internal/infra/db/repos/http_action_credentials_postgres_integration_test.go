@@ -92,9 +92,15 @@ func TestHTTPCredentialsLiveAuthorityPostgres(t *testing.T) {
 	for name, change := range map[string]func(*httpWorld){
 		"actor lost the permission": func(w *httpWorld) { w.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id=11`) },
 		"actor suspended":           func(w *httpWorld) { w.exec(`UPDATE public.auth_core__user SET suspended=TRUE WHERE id=11`) },
-		"private to another user":   func(w *httpWorld) { w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id=12 WHERE id=$1`, httpWorldConfig) },
-		"not an openapi type":       func(w *httpWorld) { w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET type='github' WHERE id=$1`, httpWorldConfig) },
-		"missing configuration":     func(w *httpWorld) { w.exec(`DELETE FROM p_00000000000000000000000000000001.configuration WHERE id=$1`, httpWorldConfig) },
+		"private to another user": func(w *httpWorld) {
+			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id=12 WHERE id=$1`, httpWorldConfig)
+		},
+		"not an openapi type": func(w *httpWorld) {
+			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET type='github' WHERE id=$1`, httpWorldConfig)
+		},
+		"missing configuration": func(w *httpWorld) {
+			w.exec(`DELETE FROM p_00000000000000000000000000000001.configuration WHERE id=$1`, httpWorldConfig)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newHTTPWorld(t, "GET")

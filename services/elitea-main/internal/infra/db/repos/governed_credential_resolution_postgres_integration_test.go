@@ -84,29 +84,29 @@ func TestPostgresGovernedCredentialResolutionFreezesTheList(t *testing.T) {
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, 7, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-r', 'active', '100', '200')`, resolutionExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-r', 'active', '100', '200')`, resolutionExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, 7, 3, 4, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
 		resolutionBinding, bytes.Repeat([]byte{9}, 32), resolutionExternal, revision.ID)
 	exec(`INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity)
-VALUES ($1::uuid, 7, 'jira', 'https://jira.example.test'), ($2::uuid, 8, 'jira', 'https://jira.example.test')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'jira', 'https://jira.example.test'), ($2::uuid, '00000000-0000-0000-0000-000000000008', 'jira', 'https://jira.example.test')`,
 		resolutionTarget, resolutionForeignT)
 	exec(`
 INSERT INTO elitea_identity.credential_references
     (id, tenant_project_id, class, backend, locator, provider_type, target_binding_id, generation, state)
-VALUES ($1::uuid, 7, 'static_secret', 'pgvault', 'p7/jira', 'jira', $2::uuid, 3, 'active'),
-       ($3::uuid, 8, 'static_secret', 'pgvault', 'p8/jira', 'jira', $4::uuid, 1, 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'static_secret', 'pgvault', 'p7/jira', 'jira', $2::uuid, 3, 'active'),
+       ($3::uuid, '00000000-0000-0000-0000-000000000008', 'static_secret', 'pgvault', 'p8/jira', 'jira', $4::uuid, 1, 'active')`,
 		resolutionReference, resolutionTarget, resolutionForeignR, resolutionForeignT)
 	exec(`INSERT INTO elitea_identity.agent_toolkit_bindings (agent_binding_id, toolkit_id, tenant_project_id, toolkit_digest)
-VALUES ($1::uuid, 21, 7, $2)`, resolutionBinding, digest[:])
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000007', $2)`, resolutionBinding, digest[:])
 	exec(`
 INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, proposed_by, approved_by, last_transition_by)
-VALUES ($1::uuid, 7, $2::uuid, 21, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira.issue.read'], 'active', 1, '100', '200', '200')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, '00000000-0000-0000-0000-000000000021', $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira.issue.read'], 'active', 1, '100', '200', '200')`,
 		resolutionGrant, resolutionBinding, resolutionReference, resolutionTarget)
 
 	grants := NewCredentialGrants(pool, nil)
@@ -119,12 +119,12 @@ VALUES ($1::uuid, 7, $2::uuid, 21, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira
 	if err != nil {
 		t.Fatal(err)
 	}
-	submit := func(toolkitID int) agentexecutionapp.SubmitRequest {
+	submit := func(toolkitNumber uint64) agentexecutionapp.SubmitRequest {
 		application, _ := json.Marshal(map[string]any{"version_details": map[string]any{"tools": []any{
-			map[string]any{"id": toolkitID, "type": "jira", "settings": map[string]any{"jira_configuration": map[string]any{"base_url": "https://jira.example.test"}}},
+			map[string]any{"id": objectids.ToolkitIDFromTestNumber(toolkitNumber).String(), "type": "jira", "settings": map[string]any{"jira_configuration": map[string]any{"base_url": "https://jira.example.test"}}},
 		}}})
 		return agentexecutionapp.SubmitRequest{
-			Identity:     executionapp.AdmissionIdentity{TenantID: "t", ResourceProjectID: "7", ProjectionProjectID: "7", ActorID: "5"},
+			Identity:     executionapp.AdmissionIdentity{TenantID: "t", ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "5"},
 			CapabilityID: executiondomain.AgentApplicationCapability,
 			Input:        &runtimev1.AgentExecutionInputV1{Application: application},
 			CurrentTurn:  &agentexecutionapp.CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4)},

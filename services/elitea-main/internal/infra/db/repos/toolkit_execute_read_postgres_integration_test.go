@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -56,7 +57,7 @@ func TestPostgresToolkitExecuteReadMigrationAdmitsInputAndOutput(t *testing.T) {
 
 	outcome, err := service.Submit(context.Background(), toolkitexecutionapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "7",
+			TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "7",
 		},
 		IdempotencyKey: "toolkit-read-upgrade-proof",
 		Frozen: toolkitexecutionapp.FrozenCurrentReadTool{

@@ -107,8 +107,8 @@ INSERT INTO p_00000000000000000000000000000001.elitea_tools (type, settings, aut
     ('mcp', '{}'::jsonb, 1, '{"application":true}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('application', '{}'::jsonb, 1, '{"mcp":true}'::jsonb, now() AT TIME ZONE 'UTC');
 
-INSERT INTO centry.project (id, create_success, suspended)
-VALUES (2, TRUE, FALSE);
+INSERT INTO centry.project (id, name, owner_id, create_success, suspended)
+VALUES ('00000000-0000-0000-0000-000000000002', 'project 2', 1, TRUE, FALSE);
 CREATE SCHEMA p_00000000000000000000000000000002;
 CREATE TABLE p_00000000000000000000000000000002.elitea_tools (
     id SERIAL PRIMARY KEY,

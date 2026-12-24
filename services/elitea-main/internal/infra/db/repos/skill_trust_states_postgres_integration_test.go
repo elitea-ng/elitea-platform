@@ -101,10 +101,10 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 func seedListedSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions, meta string) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id) VALUES ($1, $2, 'd', 1, 1)`, id, name); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', 1, 1, (now() AT TIME ZONE 'utc'))`, id, name); err != nil {
 		t.Fatalf("seed skill %d: %v", id, err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, meta, author_id) VALUES ($1, 'base', $2, $3::jsonb, 1)`, id, instructions, meta); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, meta, author_id, created_at) VALUES ($1, 'base', $2, $3::jsonb, 1, (now() AT TIME ZONE 'utc'))`, id, instructions, meta); err != nil {
 		t.Fatalf("seed skill version %d: %v", id, err)
 	}
 }

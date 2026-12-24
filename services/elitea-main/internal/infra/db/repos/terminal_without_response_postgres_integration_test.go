@@ -111,7 +111,7 @@ func (h *terminalHarness) failureAt(sequence uint64) outputapp.RuntimeFailurePro
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		BrowserData:  []byte(`{"code":"INTERNAL","safe_message":"The runtime operation failed.","retryable":false}`),
 		Frame: outputapp.RuntimeFailureFrame{
-			StreamID: h.execution + ":1", TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1",
+			StreamID: h.execution + ":1", TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(),
 			WorkloadSessionID: h.fence.WorkloadSessionID, ProducerID: h.fence.ProducerID,
 			EventID: terminalEventID(h.fence, sequence), LogicalOutputID: "agent-execution:" + h.execution, Sequence: sequence,
 			OccurredAt: time.Now().UTC().Truncate(time.Millisecond), Fence: h.fence, PayloadDigest: digest,
@@ -154,14 +154,14 @@ SELECT $1, 1, 1, 1, $2, $3, $4, event.cursor FROM event`,
 		runtimev1.ExecutionOutcomeV1_EXECUTION_OUTCOME_V1_SUCCEEDED, digest)
 	return outputapp.AgentExecutionProjection{
 		Expected: outputapp.ExpectedAgentExecution{
-			TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1",
+			TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(),
 			CapabilityID: executiondomain.AgentApplicationCapability, CommandID: h.fence.CommandID,
 			ExecutionID: h.execution, Generation: 1, LogicalOutputID: "agent-execution:" + h.execution,
 			ClientStreamID: h.conversation, ClientMessageID: h.response,
 			ClientExecutionGeneration: h.generation, SIOEvent: "chat_predict",
 		},
 		Frame: outputapp.AgentExecutionFrame{
-			StreamID: h.execution + ":1", TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1",
+			StreamID: h.execution + ":1", TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(),
 			WorkloadSessionID: h.fence.WorkloadSessionID, ProducerID: h.fence.ProducerID,
 			EventID: terminalEventID(h.fence, 2), LogicalOutputID: "agent-execution:" + h.execution, Sequence: 2,
 			OccurredAt: time.Now().UTC().Truncate(time.Millisecond), Fence: h.fence, PayloadDigest: digest,
@@ -233,7 +233,7 @@ var answerDeletes = map[string]func(*terminalHarness) error{
 	},
 	"retention sweep": func(h *terminalHarness) error {
 		var id int64
-		if err := h.pool.QueryRow(h.t.Context(), `SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`,
+		if err := h.pool.QueryRow(h.t.Context(), `SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`,
 			h.conversation).Scan(&id); err != nil {
 			return err
 		}
@@ -488,7 +488,7 @@ WHERE task_id = $1 AND NOT is_streaming AND meta @> '{"is_error": true, "error":
 func TestARetentionSweepThatKeepsTheConversationKeepsItsRun(t *testing.T) {
 	h := newTerminalHarness(t)
 	var id int64
-	if err := h.pool.QueryRow(t.Context(), `SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`,
+	if err := h.pool.QueryRow(t.Context(), `SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`,
 		h.conversation).Scan(&id); err != nil {
 		t.Fatal(err)
 	}

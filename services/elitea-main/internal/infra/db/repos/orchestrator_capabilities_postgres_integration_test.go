@@ -94,9 +94,9 @@ CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_skill_mappi
 );
 
 INSERT INTO p_00000000000000000000000000000001.tags (id, name) VALUES (1, 'support');
-INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES
-    ('00000000-0000-0000-0000-000000000101', 'Support Agent', 'Handles support tickets', 1),
-    ('00000000-0000-0000-0000-000000000102', 'Triage Pipeline', 'Multi-step triage', 1);
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000101', 'Support Agent', 'Handles support tickets', 1, (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000102', 'Triage Pipeline', 'Multi-step triage', 1, (now() AT TIME ZONE 'utc'));
 INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions, agent_type, meta, created_at
 ) VALUES
@@ -117,15 +117,15 @@ INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, des
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools) VALUES
     ('00000000-0000-0000-0000-000000000401', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000201', 'agent', '["get_issue"]'::jsonb);
 
-INSERT INTO p_00000000000000000000000000000001.skills (id, name, description) VALUES
-    ('00000000-0000-0000-0000-000000000301', 'local-skill', 'Local skill'),
-    ('00000000-0000-0000-0000-000000000302', 'foreign-untrusted-skill', 'Foreign untrusted skill'),
-    ('00000000-0000-0000-0000-000000000303', 'foreign-trusted-skill', 'Foreign trusted skill'),
-    ('00000000-0000-0000-0000-000000000304', 'disabled-skill', 'Hidden from model invocation');
-INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta) VALUES
-    ('00000000-0000-0000-0000-000000000311', '00000000-0000-0000-0000-000000000301', 'base', 'local instructions', '{}'::jsonb),
-    ('00000000-0000-0000-0000-000000000312', '00000000-0000-0000-0000-000000000302', 'base', 'untrusted foreign instructions', '{"parent_project_id":"00000000-0000-0000-0000-000000000999"}'::jsonb),
-    ('00000000-0000-0000-0000-000000000314', '00000000-0000-0000-0000-000000000304', 'base', 'disabled', '{"disable_model_invocation":true}'::jsonb);
+INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000301', 'local-skill', 'Local skill', (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000302', 'foreign-untrusted-skill', 'Foreign untrusted skill', (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000303', 'foreign-trusted-skill', 'Foreign trusted skill', (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000304', 'disabled-skill', 'Hidden from model invocation', (now() AT TIME ZONE 'utc'));
+INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000311', '00000000-0000-0000-0000-000000000301', 'base', 'local instructions', '{}'::jsonb, (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000312', '00000000-0000-0000-0000-000000000302', 'base', 'untrusted foreign instructions', '{"parent_project_id":"00000000-0000-0000-0000-000000000999"}'::jsonb, (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000314', '00000000-0000-0000-0000-000000000304', 'base', 'disabled', '{"disable_model_invocation":true}'::jsonb, (now() AT TIME ZONE 'utc'));
 INSERT INTO p_00000000000000000000000000000001.skill_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000311', 1);
 
 INSERT INTO elitea_runtime.input_bundles (
@@ -165,8 +165,8 @@ INSERT INTO p_00000000000000000000000000000001.delegation_grants (
 		t.Fatalf("seed orchestrator capabilities fixture: %v", err)
 	}
 	if _, err := pool.Exec(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta)
-VALUES ('00000000-0000-0000-0000-000000000313', '00000000-0000-0000-0000-000000000303', 'base', $1, '{"parent_project_id":"00000000-0000-0000-0000-000000000999","argument_hint":"target"}'::jsonb)`),
+INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, created_at)
+VALUES ('00000000-0000-0000-0000-000000000313', '00000000-0000-0000-0000-000000000303', 'base', $1, '{"parent_project_id":"00000000-0000-0000-0000-000000000999","argument_hint":"target"}'::jsonb, (now() AT TIME ZONE 'utc'))`),
 		trustedInstr); err != nil {
 		t.Fatalf("seed trusted skill version: %v", err)
 	}

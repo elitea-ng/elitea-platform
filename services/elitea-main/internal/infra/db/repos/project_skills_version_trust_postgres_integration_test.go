@@ -29,8 +29,8 @@ func TestProjectSkillVersionTrustReadsTheAttachedVersion(t *testing.T) {
 	version := func(skillID int, name, instructions, meta string) objectids.SkillVersionID {
 		t.Helper()
 		var id objectids.SkillVersionID
-		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, meta)
-VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta).Scan(&id); err != nil {
+		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, meta, created_at)
+VALUES ($1, $2, $3, $4::jsonb, (now() AT TIME ZONE 'utc')) RETURNING id`, skillID, name, instructions, meta).Scan(&id); err != nil {
 			t.Fatalf("seed version %s of skill %d: %v", name, skillID, err)
 		}
 		return id

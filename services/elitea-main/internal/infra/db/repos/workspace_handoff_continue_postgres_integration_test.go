@@ -69,7 +69,7 @@ func (f handoffContinueFixture) submit(owner int64, sha string, chain *agentapp.
 	input.ExecutionGeneration = proto.String(question)
 	actor := strconv.FormatInt(owner, 10)
 	return agentapp.SubmitRequest{
-		Identity:       executionapp.AdmissionIdentity{TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: actor},
+		Identity:       executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: actor},
 		IdempotencyKey: question, CapabilityID: executiondomain.AgentAdhocCapability,
 		ClientStreamID: f.thread.thread.ConversationUUID, ClientMessageID: response, SIOEvent: "chat_predict", Input: input,
 		CurrentAdhocTurn: &agentapp.CurrentAdhocTurn{
@@ -156,7 +156,7 @@ func countTurnRows(t *testing.T, pool *pgxpool.Pool, conversationID objectids.Co
 	if err := pool.QueryRow(context.Background(), `
 SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND meta ->> 'workspace_event' IS NULL),
        (SELECT count(*) FROM elitea_runtime.agent_execution_jobs a
-        JOIN p_00000000000000000000000000000001.chat_conversations c ON c.uuid::text = a.client_stream_id WHERE c.id = $1)`,
+        JOIN p_00000000000000000000000000000001.chat_conversations c ON c.id::text = a.client_stream_id WHERE c.id = $1)`,
 		conversationID).Scan(&groups, &jobs); err != nil {
 		t.Fatal(err)
 	}

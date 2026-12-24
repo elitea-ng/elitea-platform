@@ -317,8 +317,8 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 	// The publish surface writes an ADDITIONAL version with status
 	// 'published'; the 'base' version stays a draft.
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, status)
-		VALUES ($1, 'v1.0-release', 'i', 1, 'published')`, created.ID); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, status, created_at)
+		VALUES ($1, 'v1.0-release', 'i', 1, 'published', (now() AT TIME ZONE 'utc'))`, created.ID); err != nil {
 		t.Fatalf("seed published version: %v", err)
 	}
 

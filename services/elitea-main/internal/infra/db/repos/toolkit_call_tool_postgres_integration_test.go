@@ -58,8 +58,8 @@ func toolRunSubmitRequest(idempotencyKey, arguments string) toolkitcalltoolapp.S
 	return toolkitcalltoolapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
 			TenantID:            "tenant-postgres",
-			ResourceProjectID:   "1",
-			ProjectionProjectID: "1",
+			ResourceProjectID:   objectids.ProjectIDFromTestNumber(1).String(),
+			ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(),
 			ActorID:             "7",
 		},
 		IdempotencyKey: idempotencyKey,

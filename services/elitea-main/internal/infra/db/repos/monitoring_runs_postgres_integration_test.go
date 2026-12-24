@@ -71,7 +71,7 @@ func monitoringRunRequest(trigger string) agentmonitoring.RunRequest {
 func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage', (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string {
 		return fmt.Sprintf("Write to maria.s%d@acme-corp.io or call +1 415 555 01%02d. Key ghp_abcdefghijklmnopqrstuvwxyz012345678%d", i, i, i)
 	})
@@ -164,7 +164,7 @@ func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 func TestMonitoringRunStopsAtTheProjectsDailyCap(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage', (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string { return fmt.Sprintf("A%d", i) })
 	judge := &promptJudge{}
 	runner, watch, runs := runnerOverDatabase(t, f, judge, 50)
@@ -235,7 +235,7 @@ func (j *hookJudge) Complete(context.Context, string) (string, error) {
 func TestAFinishedRunKeepsAReasonRecordedSinceItStarted(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage', (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string { return fmt.Sprintf("Answer %d", i) })
 	judge := &hookJudge{}
 	runner, watch, _ := runnerOverDatabase(t, f, judge, 500)
@@ -270,7 +270,7 @@ func TestAFinishedRunKeepsAReasonRecordedSinceItStarted(t *testing.T) {
 func TestStartsAtTheSameTimeSpendTheCapOnceAndRunAnAgentOnce(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'A'), ('00000000-0000-0000-0000-000000000004', 'B'), ('00000000-0000-0000-0000-000000000005', 'C'), ('00000000-0000-0000-0000-000000000006', 'D') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'A', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000004', 'B', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000005', 'C', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'D', (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	runs, err := NewMonitoringRunStore(f.pool, newWatchStore(t, f))
 	if err != nil {
 		t.Fatal(err)
@@ -352,7 +352,7 @@ func TestStartsAtTheSameTimeSpendTheCapOnceAndRunAnAgentOnce(t *testing.T) {
 func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage', (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string { return fmt.Sprintf("A%d", i) })
 	judge := &promptJudge{}
 	first, watch, runs := runnerOverDatabase(t, f, judge, 500)
@@ -388,7 +388,7 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	f.exec(`DELETE FROM p_00000000000000000000000000000001.monitoring_runs WHERE trigger = 'on_demand'`)
 
 	// The list's last saver is the actor of every agent of the project.
-	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000004', 'Other') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, created_at) VALUES ('00000000-0000-0000-0000-000000000004', 'Other', (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	if _, _, err := watch.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(4), agentmonitoring.ModeHistory, 8, 25); err != nil {
 		t.Fatal(err)
 	}
@@ -422,8 +422,8 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 func TestAPipelineCannotBeWatched(t *testing.T) {
 	f := newMonitoringFixture(t)
 	watch := newWatchStore(t, f)
-	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'Agent'), ('00000000-0000-0000-0000-000000000006', 'Flow') ON CONFLICT (id) DO NOTHING`)
-	f.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, agent_type) VALUES ('00000000-0000-0000-0000-000000000003', 'openai'), ('00000000-0000-0000-0000-000000000006', 'pipeline')`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Agent', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'Flow', (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, agent_type, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'openai', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'pipeline', (now() AT TIME ZONE 'utc'))`)
 	if _, _, err := watch.SaveAgent(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(3), agentmonitoring.ModeHistory, 7, 25); err != nil {
 		t.Fatalf("an agent: %v", err)
 	}

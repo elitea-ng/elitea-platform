@@ -76,7 +76,7 @@ func admitAndClaimAgentRun(t *testing.T, pool *pgxpool.Pool, suffix, capability 
 	service.WithHiddenMemoryToolkits(egressSources)
 	outcome, err := service.Submit(ctx, agentexecutionapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "42",
+			TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "42",
 		},
 		IdempotencyKey:  "m4-" + suffix,
 		CapabilityID:    capability,

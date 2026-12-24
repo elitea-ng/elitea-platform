@@ -59,14 +59,14 @@ CREATE TABLE p_00000000000000000000000000000007.elitea_tools (
 CREATE TABLE p_00000000000000000000000000000007.entity_tool_mapping (
     id SERIAL PRIMARY KEY, tool_id INTEGER NOT NULL, entity_id INTEGER NOT NULL,
     entity_version_id INTEGER NOT NULL, entity_type VARCHAR NOT NULL);
-INSERT INTO p_00000000000000000000000000000007.applications (id, name) VALUES (4, 'unreachable'), (5, 'root'), (6, 'specialist');
-INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, agent_type) VALUES
-    (9, 5, 'agent'), (10, 6, 'agent'), (11, 4, 'agent');
-INSERT INTO p_00000000000000000000000000000007.elitea_tools (id, type, name, settings) VALUES
-    (7, 'jira', 'Jira', '{}'), (8, 'github', 'Repo', '{}'), (9, 'confluence', 'Wiki', '{}'),
-    (99, 'slack', 'Chat', '{}'),
-    (55, 'application', 'specialist', '{"application_id":"6","application_version_id":"10"}'),
-    (56, 'application', 'root', '{"application_id":"5","application_version_id":"9"}');
+INSERT INTO p_00000000000000000000000000000007.applications (id, name, created_at) VALUES (4, 'unreachable', (now() AT TIME ZONE 'utc')), (5, 'root', (now() AT TIME ZONE 'utc')), (6, 'specialist', (now() AT TIME ZONE 'utc'));
+INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, agent_type, created_at) VALUES
+    (9, 5, 'agent', (now() AT TIME ZONE 'utc')), (10, 6, 'agent', (now() AT TIME ZONE 'utc')), (11, 4, 'agent', (now() AT TIME ZONE 'utc'));
+INSERT INTO p_00000000000000000000000000000007.elitea_tools (id, type, name, settings, created_at) VALUES
+    (7, 'jira', 'Jira', '{}', (now() AT TIME ZONE 'utc')), (8, 'github', 'Repo', '{}', (now() AT TIME ZONE 'utc')), (9, 'confluence', 'Wiki', '{}', (now() AT TIME ZONE 'utc')),
+    (99, 'slack', 'Chat', '{}', (now() AT TIME ZONE 'utc')),
+    (55, 'application', 'specialist', '{"application_id":"6","application_version_id":"10"}', (now() AT TIME ZONE 'utc')),
+    (56, 'application', 'root', '{"application_id":"5","application_version_id":"9"}', (now() AT TIME ZONE 'utc'));
 INSERT INTO p_00000000000000000000000000000007.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type) VALUES
     (7, 5, 9, 'agent'), (55, 5, 9, 'agent'),
     (8, 6, 10, 'agent'), (9, 6, 10, 'agent'), (56, 6, 10, 'agent'),

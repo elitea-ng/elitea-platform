@@ -45,14 +45,14 @@ func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
 		t.Fatalf("widen the tenant tables: %v", err)
 	}
 	if _, err := fixture.pool.Exec(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.applications (id, meta) VALUES ('00000000-0000-0000-0000-000000000003', jsonb_build_object('default_version_id', $1::text)), ('00000000-0000-0000-0000-000000000004', NULL)
+		INSERT INTO p_00000000000000000000000000000001.applications (id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000003', jsonb_build_object('default_version_id', $1::text), (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000004', NULL, (now() AT TIME ZONE 'utc'))
 		ON CONFLICT (id) DO UPDATE SET meta = EXCLUDED.meta`,
 		fixture.draft.String()); err != nil {
 		t.Fatalf("seed applications: %v", err)
 	}
 	if err := fixture.pool.QueryRow(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, instructions, llm_settings)
-		VALUES ('00000000-0000-0000-0000-000000000004', 'never published', '{"model_name":"qwen"}') RETURNING id`).Scan(&fixture.newAgent); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, instructions, llm_settings, created_at)
+		VALUES ('00000000-0000-0000-0000-000000000004', 'never published', '{"model_name":"qwen"}', (now() AT TIME ZONE 'utc')) RETURNING id`).Scan(&fixture.newAgent); err != nil {
 		t.Fatalf("seed version: %v", err)
 	}
 	if err := fixture.pool.QueryRow(ctx, `
@@ -175,8 +175,8 @@ func TestScheduledEvaluationScoresNewChangedAndStalePostgres(t *testing.T) {
 	// The default version moves to another version.
 	var next objectids.ApplicationVersionID
 	if err := f.pool.QueryRow(t.Context(), `
-		INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, instructions, llm_settings)
-		VALUES ('00000000-0000-0000-0000-000000000004', 'v2', 'second', '{"model_name":"qwen"}') RETURNING id`).Scan(&next); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, instructions, llm_settings, created_at)
+		VALUES ('00000000-0000-0000-0000-000000000004', 'v2', 'second', '{"model_name":"qwen"}', (now() AT TIME ZONE 'utc')) RETURNING id`).Scan(&next); err != nil {
 		t.Fatal(err)
 	}
 	if result := f.pass(t, time.Minute); result.CarriedForward != 1 {

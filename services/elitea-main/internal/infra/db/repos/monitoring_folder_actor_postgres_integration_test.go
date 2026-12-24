@@ -27,7 +27,7 @@ func (fixedPlanner) LastRun(context.Context, objectids.ProjectID, objectids.Appl
 func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(t *testing.T) {
 	f := newMonitoringFixture(t)
 	f.legacyTables()
-	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage') ON CONFLICT (id) DO NOTHING`)
+	f.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Triage', (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
 	f.seedEligible(func(i int) string { return "An answer " + string(rune('a'+i)) })
 	grantedBeforeTheTurns(f)
 	judge := &promptJudge{}

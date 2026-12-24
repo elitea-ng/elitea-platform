@@ -330,8 +330,8 @@ func testNodeEventFrame() outputapp.NodeEventFrame {
 	return outputapp.NodeEventFrame{
 		StreamID:            "execution-node-1:1",
 		TenantID:            "tenant-1",
-		ResourceProjectID:   "42",
-		ProjectionProjectID: "42",
+		ResourceProjectID:   objectids.ProjectIDFromTestNumber(42).String(),
+		ProjectionProjectID: objectids.ProjectIDFromTestNumber(42).String(),
 		WorkloadSessionID:   fence.WorkloadSessionID,
 		ProducerID:          fence.ProducerID,
 		EventID:             fence.CommandID + ":1",

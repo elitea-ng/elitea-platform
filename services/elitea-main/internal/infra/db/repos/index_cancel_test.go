@@ -37,22 +37,22 @@ func TestCurrentIndexCancellationRepositoryBindsExactActiveTarget(t *testing.T) 
 		t.Fatalf("query calls=%d want=1", len(database.calls))
 	}
 	call := database.calls[0]
-	wantArguments := []any{request.ExecutionID, int32(7), int32(9), request.IndexName}
+	wantArguments := []any{request.ExecutionID, request.ProjectID, request.ToolkitID, request.IndexName}
 	if !reflect.DeepEqual(call.args, wantArguments) {
 		t.Fatalf("query arguments=%#v want=%#v", call.args, wantArguments)
 	}
 	for _, predicate := range []string{
 		"job.execution_id = $1::text",
-		"job.tenant_id = ($2::integer)::text",
-		"job.resource_project_id = $2::integer",
-		"job.projection_project_id = $2::integer",
+		"job.tenant_id = job.resource_project_id::text",
+		"job.resource_project_id = $2",
+		"job.projection_project_id = $2",
 		"job.capability_id = 'index.ingest.v1'",
 		"job.desired_state = 'RUNNING'",
 		"job.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')",
 		"ingest.execution_id = job.execution_id",
 		"ingest.generation = job.generation",
 		"ingest.capability_id = job.capability_id",
-		"ingest.toolkit_id = $3::integer",
+		"ingest.toolkit_id = $3",
 		"ingest.index_name = $4::text",
 		"SET index_manual_stop_requested_at = clock_timestamp()",
 		"index_manual_cleanup_status = 'PENDING'",

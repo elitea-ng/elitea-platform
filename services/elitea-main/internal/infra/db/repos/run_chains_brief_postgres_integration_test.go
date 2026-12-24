@@ -182,7 +182,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_
 SELECT gen_random_uuid(), m.participant_id, c.id, '{}'::jsonb, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_conversations AS c
 JOIN p_00000000000000000000000000000001.chat_participant_mapping AS m ON m.conversation_id = c.id
-WHERE c.uuid = $1::uuid LIMIT 1
+WHERE c.id = $1::uuid LIMIT 1
 RETURNING uuid::text`), conversation).Scan(&response); err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestPostgresRunBriefTranscriptCarriesRedactedToolArguments(t *testing.T) {
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, c.id, $2, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_conversations AS c JOIN p_00000000000000000000000000000001.chat_participant_mapping AS m ON m.conversation_id = c.id
-WHERE c.uuid = $1::uuid LIMIT 1
+WHERE c.id = $1::uuid LIMIT 1
 RETURNING id, uuid::text`), conversation, reply).Scan(&id, &uuid); err != nil {
 			t.Fatal(err)
 		}

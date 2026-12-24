@@ -100,7 +100,7 @@ func seedPinFixtures(t *testing.T, pool *pgxpool.Pool) map[string]objectids.Obje
 	t.Helper()
 	ctx := context.Background()
 	for _, statement := range []string{
-		`INSERT INTO centry.project (id, create_success, suspended) VALUES ('00000000-0000-0000-0000-000000000002', TRUE, FALSE) ON CONFLICT DO NOTHING`,
+		`INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ('00000000-0000-0000-0000-000000000002', 'project 2', 1, TRUE, FALSE) ON CONFLICT DO NOTHING`,
 		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.elitea_tools (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar NOT NULL)`,
 	} {
@@ -110,9 +110,9 @@ func seedPinFixtures(t *testing.T, pool *pgxpool.Pool) map[string]objectids.Obje
 	}
 	ids := map[string]objectids.ObjectID{}
 	for entity, statement := range map[string]string{
-		"application": `INSERT INTO p_00000000000000000000000000000001.applications (name) VALUES ('pin-app') RETURNING id`,
-		"toolkit":     `INSERT INTO p_00000000000000000000000000000001.elitea_tools (name) VALUES ('pin-toolkit') RETURNING id`,
-		"skill":       `INSERT INTO p_00000000000000000000000000000001.skills (name, description) VALUES ('pin-skill', 'd') RETURNING id`,
+		"application": `INSERT INTO p_00000000000000000000000000000001.applications (name, created_at) VALUES ('pin-app', (now() AT TIME ZONE 'utc')) RETURNING id`,
+		"toolkit":     `INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, created_at) VALUES ('pin-toolkit', (now() AT TIME ZONE 'utc')) RETURNING id`,
+		"skill":       `INSERT INTO p_00000000000000000000000000000001.skills (name, description, created_at) VALUES ('pin-skill', 'd', (now() AT TIME ZONE 'utc')) RETURNING id`,
 		"configuration": `INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 			VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'pin-config', 'openapi', 'credentials', '{}', '{}', false, false, 'user', now() AT TIME ZONE 'UTC') RETURNING id`,
 	} {

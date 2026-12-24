@@ -54,7 +54,7 @@ func newWatchStore(t *testing.T, f *monitoringFixture) *MonitoringWatch {
 
 func (f *monitoringFixture) applications(project string, ids ...int) {
 	for _, id := range ids {
-		f.exec(fmt.Sprintf(`INSERT INTO %s.applications (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, project),
+		f.exec(fmt.Sprintf(`INSERT INTO %s.applications (id, name, created_at) VALUES ($1, $2, (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`, project),
 			objectids.ApplicationIDFromTestNumber(uint64(id)), fmt.Sprintf("agent-%d", id))
 	}
 }

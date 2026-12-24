@@ -38,7 +38,7 @@ func newTurnFixture(t *testing.T) *turnFixture {
 	t.Helper()
 	h := newTerminalHarness(t)
 	createCurrentAgentContinuationTables(t, h.pool)
-	h.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id) VALUES (1, 'Agent', 7)`)
+	h.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id, created_at) VALUES (1, 'Agent', 7, (now() AT TIME ZONE 'utc'))`)
 	h.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, agent_type, created_at)
 VALUES (41, 1, 'base', 'draft', 7, gen_random_uuid(), '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`)
 	f := &turnFixture{terminalHarness: h, key: h.raise(h.response, "fanout-interrupt-card-v1.json")}
@@ -76,7 +76,7 @@ func (f *turnFixture) uuid() (id string) {
 }
 
 func (f *turnFixture) submit(request agentexecutionapp.SubmitRequest, response, generation string, application bool) (executionapp.AdmissionOutcome, error) {
-	request.Identity = executionapp.AdmissionIdentity{TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "8"}
+	request.Identity = executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8"}
 	request.CapabilityID = executiondomain.AgentAdhocCapability
 	if application {
 		request.CapabilityID = executiondomain.AgentApplicationCapability
@@ -406,7 +406,7 @@ func TestANewTurnDoesNotWaitForACardRaisedAfterItsLocks(t *testing.T) {
 		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, f.response); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM chat_conversations WHERE uuid = $1::uuid FOR UPDATE`, f.conversation); err != nil {
+		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM chat_conversations WHERE id = $1::uuid FOR UPDATE`, f.conversation); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(t.Context(), `SET LOCAL lock_timeout = '5s'`); err != nil {

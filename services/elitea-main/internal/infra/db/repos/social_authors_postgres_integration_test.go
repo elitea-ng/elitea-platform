@@ -70,7 +70,7 @@ CREATE TABLE public.auth_core__user (
 );
 CREATE TABLE public.auth_core__project_user_role (
     id integer PRIMARY KEY,
-    project_id integer NOT NULL,
+    project_id uuid NOT NULL,
     user_id integer,
     role_id integer,
     UNIQUE (project_id, user_id, role_id)
@@ -86,14 +86,14 @@ CREATE TABLE centry.social_users (
 INSERT INTO public.auth_core__user (id, email, name, last_login, suspended) VALUES
     (1, 'member@example.test', 'Member', TIMESTAMP '2026-07-27 11:12:13', false),
     (2, NULL, NULL, NULL, true),
-    (3, 'system_user_7@centry.user', 'Project system', NULL, false),
+    (3, 'system_user_00000000-0000-0000-0000-000000000007@centry.user', 'Project system', NULL, false),
     (4, 'other-project@example.test', 'Other project', NULL, false);
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (11, 7, 1, 101),
-    (12, 7, 1, 102),
-    (13, 7, 2, 103),
-    (14, 7, 3, 104),
-    (15, 8, 4, 105);
+    (11, '00000000-0000-0000-0000-000000000007', 1, 101),
+    (12, '00000000-0000-0000-0000-000000000007', 1, 102),
+    (13, '00000000-0000-0000-0000-000000000007', 2, 103),
+    (14, '00000000-0000-0000-0000-000000000007', 3, 104),
+    (15, '00000000-0000-0000-0000-000000000008', 4, 105);
 INSERT INTO centry.social_users (id, user_id, avatar) VALUES
     (21, 1, 'avatar-data'),
     (22, 3, 'system-avatar'),

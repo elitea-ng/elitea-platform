@@ -79,7 +79,7 @@ func newStalenessFixture(t *testing.T) *stalenessFixture {
 VALUES ('00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'history', 'on_demand', 'running') RETURNING id`).Scan(&f.run); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(t.Context(), `SELECT id, uuid::text FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`, regenCanvasConversation).
+	if err := pool.QueryRow(t.Context(), `SELECT id, id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, regenCanvasConversation).
 		Scan(&f.conversationID, &f.conversationUUID); err != nil {
 		t.Fatal(err)
 	}

@@ -52,7 +52,7 @@ func newReleaseGateFixture(t *testing.T) releaseGateFixture {
 	// The run start checks the agent is a row of the project (#3455).
 	if _, err := pool.Exec(ctx, `
 		CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id uuid PRIMARY KEY);
-		INSERT INTO p_00000000000000000000000000000001.applications (id) VALUES ('00000000-0000-0000-0000-000000000003') ON CONFLICT DO NOTHING`); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.applications (id, created_at) VALUES ('00000000-0000-0000-0000-000000000003', (now() AT TIME ZONE 'utc')) ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
 	for _, target := range []struct {
@@ -60,8 +60,8 @@ func newReleaseGateFixture(t *testing.T) releaseGateFixture {
 		instructions string
 	}{{&fixture.draft, "draft instructions"}, {&fixture.released, "released instructions"}} {
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, instructions, llm_settings)
-			VALUES ('00000000-0000-0000-0000-000000000003', $1, '{"model_name":"qwen"}'::jsonb) RETURNING id`, target.instructions).Scan(target.id); err != nil {
+			INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, instructions, llm_settings, created_at)
+			VALUES ('00000000-0000-0000-0000-000000000003', $1, '{"model_name":"qwen"}'::jsonb, (now() AT TIME ZONE 'utc')) RETURNING id`, target.instructions).Scan(target.id); err != nil {
 			t.Fatalf("seed version: %v", err)
 		}
 	}

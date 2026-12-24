@@ -26,10 +26,10 @@ var trustProject = objectids.ProjectIDFromTestNumber(1)
 func seedTrustSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions, meta string) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description) VALUES ($1, $2, 'd')`, id, name); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, created_at) VALUES ($1, $2, 'd', (now() AT TIME ZONE 'utc'))`, id, name); err != nil {
 		t.Fatalf("seed skill %d: %v", id, err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, meta) VALUES ($1, 'base', $2, $3::jsonb)`,
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, meta, created_at) VALUES ($1, 'base', $2, $3::jsonb, (now() AT TIME ZONE 'utc'))`,
 		id, instructions, meta); err != nil {
 		t.Fatalf("seed skill version %d: %v", id, err)
 	}
