@@ -85,7 +85,35 @@ func newExportPool(t *testing.T) *pgxpool.Pool {
 // preSwitchExportTemplate).
 func newPreSwitchExportPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	return newExportPoolFrom(t, preSwitchExportTemplate)
+	pool := newExportPoolFrom(t, preSwitchExportTemplate)
+	retypeExportProjectColumns(t, pool)
+	return pool
+}
+
+// retypeExportProjectColumns gives the export tables the project columns of
+// the relay of this release (GUIDs), on a catalog that was built before the
+// switch: the tables are empty or hold no project, so the numbers go to NULL.
+// The tests on such a catalog are about the admin audit chain and the
+// positions, which do not name a project.
+func retypeExportProjectColumns(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	for _, c := range []struct{ table, column, from, to string }{
+		{"audit_export_sinks", "project_id", "bigint", "uuid"},
+		{"audit_export_sinks", "filter_projects", "bigint[]", "uuid[]"},
+		{"audit_export_dead_letters", "project_id", "bigint", "uuid"},
+	} {
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'elitea_runtime' AND table_name = '%[1]s'
+                AND column_name = '%[2]s' AND data_type = '%[3]s') THEN
+    ALTER TABLE elitea_runtime.%[1]s ALTER COLUMN %[2]s TYPE %[4]s USING NULL;
+  END IF;
+END $$`, c.table, c.column, map[string]string{"bigint": "bigint", "bigint[]": "ARRAY"}[c.from], c.to)); err != nil {
+			t.Fatalf("retype %s.%s: %v", c.table, c.column, err)
+		}
+	}
 }
 
 // newExportPoolFrom copies one template database into an isolated database.

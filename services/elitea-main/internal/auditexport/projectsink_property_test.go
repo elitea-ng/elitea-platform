@@ -24,6 +24,8 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	"github.com/google/uuid"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
@@ -161,7 +163,11 @@ func projectSinkScopingProperty(t *testing.T, seed uint64) {
 			t.Fatalf("seed %d: create %s in %d: %v", seed, name, p, err)
 		}
 		if len(projects) > 0 {
-			if _, err := h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET filter_projects = $2 WHERE id = $1::uuid`, created.ID, projects); err != nil {
+			guids := make([]uuid.UUID, len(projects))
+			for i, p := range projects {
+				guids[i] = uuid.UUID(p)
+			}
+			if _, err := h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET filter_projects = $2::uuid[] WHERE id = $1::uuid`, created.ID, guids); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -449,17 +449,15 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 	}
 	// The stored form is not accepted back as a bare name.
 	id := testProject(projectA)
-	if _, err := h.projects.Create(ctx, id, projectWebhook(ProjectSinkStoredName(id, "x")+"_", rcv.URL()), h.actor()); err == nil {
-		// p9101_x_ is a valid bare name: its stored form is p9101_p9101_x_.
-		var name string
-		_ = h.pool.QueryRow(ctx, `SELECT name FROM elitea_runtime.audit_export_sinks WHERE name LIKE 'p9101_p9101%'`).Scan(&name)
-		if name != "p9101_p9101_x_" {
-			t.Fatalf("a bare name of the stored form was stored as %q", name)
-		}
+	// The stored name of a GUID project (the prefix is 34 characters) is longer
+	// than a bare name may be, so it cannot be given back as a bare name.
+	bareOfStoredForm := ProjectSinkStoredName(id, "x") + "_"
+	if _, err := h.projects.Create(ctx, id, projectWebhook(bareOfStoredForm, rcv.URL()), h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrNameInvalid {
+		t.Fatalf("a bare name of the stored form: %v", err)
 	}
 	// An administrator sink cannot take a name of the project form, so it
 	// can never collide with or pass for a project's sink.
-	for _, name := range []string{"p9101_team", "p1_x", "p0_"} {
+	for _, name := range []string{ProjectSinkStoredName(testProject(projectA), "team"), "p1_x", "p0_"} {
 		if _, err := h.svc.Create(ctx, webhookInput(name, rcv.URL()), h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrNameInvalid {
 			t.Fatalf("an administrator sink named %q: %v", name, err)
 		}
@@ -486,11 +484,11 @@ func TestProjectSinkServiceNarrowingAndCeilings(t *testing.T) {
 		t.Fatalf("project B tests project A's sink: %v", err)
 	}
 	list, err := h.projects.List(ctx, testProject(projectA))
-	if err != nil || len(list) != 2 {
+	if err != nil || len(list) != 1 {
 		t.Fatalf("project A's list: %d %v", len(list), err)
 	}
 	for _, s := range list {
-		if IsProjectSinkName(s.Name) && s.Name != "p9101_x_" {
+		if IsProjectSinkName(s.Name) && s.Name != bareOfStoredForm {
 			t.Fatalf("project A's list shows the stored name %q", s.Name)
 		}
 	}
@@ -667,7 +665,7 @@ VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)
 			if err := json.Unmarshal(e.Details.(json.RawMessage), &d); err != nil {
 				t.Fatal(err)
 			}
-			delivery = delivery || d.Partition == "0" && d.HeadHash == "" && d.Length == nil && d.DeliverySeqHigh != nil
+			delivery = delivery || d.Partition == uuid.Nil.String() && d.HeadHash == "" && d.Length == nil && d.DeliverySeqHigh != nil
 		}
 	}
 	for _, b := range rcv.Batches() {
@@ -686,7 +684,7 @@ VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)
 		}
 	}
 	if !delivery {
-		t.Fatal("the project sink received no signed admin_audit delivery checkpoint of partition 0 without a head")
+		t.Fatal("the project sink received no signed admin_audit delivery checkpoint of the nil GUID partition without a head")
 	}
 	if len(rows) < 3 {
 		t.Fatalf("the project sink received %d admin_audit rows, want its project's 3", len(rows))
