@@ -77,7 +77,7 @@ func upload(t *testing.T, router http.Handler, bucket, key string, claimed bool)
 	}
 	_, _ = part.Write([]byte("data"))
 	_ = form.Close()
-	req := httptest.NewRequest(http.MethodPost, "/objects/1/"+bucket, &body)
+	req := httptest.NewRequest(http.MethodPost, "/objects/00000000-0000-0000-0000-000000000001/"+bucket, &body)
 	req.Header.Set("Content-Type", form.FormDataContentType())
 	req = withMember(req, turnActor)
 	if claimed {
@@ -108,10 +108,10 @@ func TestATurnReachesOnlyItsOwnConversationInASystemBucket(t *testing.T) {
 	if code := upload(t, router, attachments, ownConversation+"/report.xlsx", true); code != http.StatusCreated && code != http.StatusOK {
 		t.Fatalf("own-conversation write = %d", code)
 	}
-	if code := download(t, router, "/objects/1/"+attachments+"/"+ownConversation+"/report.xlsx", "claim-1"); code != http.StatusOK {
+	if code := download(t, router, "/objects/00000000-0000-0000-0000-000000000001/"+attachments+"/"+ownConversation+"/report.xlsx", "claim-1"); code != http.StatusOK {
 		t.Fatalf("own-conversation read = %d", code)
 	}
-	if code := download(t, router, "/objects/1/"+attachments+"?prefix="+ownConversation+"/", "claim-1"); code != http.StatusOK {
+	if code := download(t, router, "/objects/00000000-0000-0000-0000-000000000001/"+attachments+"?prefix="+ownConversation+"/", "claim-1"); code != http.StatusOK {
 		t.Fatalf("own-conversation listing = %d", code)
 	}
 
@@ -119,13 +119,13 @@ func TestATurnReachesOnlyItsOwnConversationInASystemBucket(t *testing.T) {
 	if code := upload(t, router, attachments, otherConversation+"/x.xlsx", true); code != http.StatusForbidden {
 		t.Fatalf("other-conversation write = %d, want 403", code)
 	}
-	if code := download(t, router, "/objects/1/"+attachments+"/"+otherConversation+"/x.xlsx", "claim-1"); code != http.StatusForbidden {
+	if code := download(t, router, "/objects/00000000-0000-0000-0000-000000000001/"+attachments+"/"+otherConversation+"/x.xlsx", "claim-1"); code != http.StatusForbidden {
 		t.Fatalf("other-conversation read = %d, want 403", code)
 	}
 	// An unscoped listing, another system bucket, a claim that is not live.
 	for path, claimID := range map[string]string{
-		"/objects/1/" + attachments: "claim-1",
-		"/objects/1/" + attachments + "/" + ownConversation + "/report.xlsx": "forged",
+		"/objects/00000000-0000-0000-0000-000000000001/" + attachments: "claim-1",
+		"/objects/00000000-0000-0000-0000-000000000001/" + attachments + "/" + ownConversation + "/report.xlsx": "forged",
 	} {
 		if code := download(t, router, path, claimID); code != http.StatusForbidden {
 			t.Fatalf("%s (%s) = %d, want 403", path, claimID, code)
@@ -133,7 +133,7 @@ func TestATurnReachesOnlyItsOwnConversationInASystemBucket(t *testing.T) {
 	}
 	// The index result bucket is internal (#2167): absent to every caller,
 	// claim or not, before the system-bucket rule is reached.
-	if code := download(t, router, "/objects/1/index-artifacts/"+ownConversation+"/result.json", "claim-1"); code != http.StatusNotFound {
+	if code := download(t, router, "/objects/00000000-0000-0000-0000-000000000001/index-artifacts/"+ownConversation+"/result.json", "claim-1"); code != http.StatusNotFound {
 		t.Fatalf("index-artifacts read = %d, want 404", code)
 	}
 	if code := upload(t, router, "index-artifacts", ownConversation+"/x.json", true); code != http.StatusNotFound {
@@ -145,7 +145,7 @@ func TestATurnReachesOnlyItsOwnConversationInASystemBucket(t *testing.T) {
 		t.Fatalf("user bucket write under a claim = %d", code)
 	}
 	// A person's own request (no claim named) is unaffected.
-	if code := download(t, router, "/objects/1/"+attachments+"/"+ownConversation+"/report.xlsx", ""); code != http.StatusOK {
+	if code := download(t, router, "/objects/00000000-0000-0000-0000-000000000001/"+attachments+"/"+ownConversation+"/report.xlsx", ""); code != http.StatusOK {
 		t.Fatalf("user session read = %d", code)
 	}
 }
@@ -159,13 +159,13 @@ func TestCreateBucketRefusesReservedNames(t *testing.T) {
 	router := newTestRouter(artifacts.NewHandler(repo, newFakeStore()))
 	for _, name := range []string{storage.DefaultAttachmentBucket, "index-artifacts", policyBucket} {
 		rr := httptest.NewRecorder()
-		router.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/buckets/1", strings.NewReader(`{"name":"`+name+`"}`)))
+		router.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/buckets/00000000-0000-0000-0000-000000000001", strings.NewReader(`{"name":"`+name+`"}`)))
 		if rr.Code != http.StatusConflict {
 			t.Fatalf("%s: %d %s", name, rr.Code, rr.Body.String())
 		}
 	}
 	rr := httptest.NewRecorder()
-	router.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/buckets/1", strings.NewReader(`{"name":"my-files"}`)))
+	router.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/buckets/00000000-0000-0000-0000-000000000001", strings.NewReader(`{"name":"my-files"}`)))
 	if rr.Code != http.StatusCreated && rr.Code != http.StatusOK {
 		t.Fatalf("an ordinary name: %d %s", rr.Code, rr.Body.String())
 	}
@@ -225,25 +225,25 @@ func TestEveryVerbIsJudgedUnderAClaim(t *testing.T) {
 	// the access list's for `reports`.
 	for _, verb := range []string{http.MethodGet, http.MethodPatch, http.MethodDelete} {
 		body := strings.NewReader(`{}`)
-		if rr := serve(router, claimed(httptest.NewRequest(verb, "/buckets/1/"+attachments, body))); rr.Code != http.StatusForbidden {
+		if rr := serve(router, claimed(httptest.NewRequest(verb, "/buckets/00000000-0000-0000-0000-000000000001/"+attachments, body))); rr.Code != http.StatusForbidden {
 			t.Fatalf("%s %s under a claim = %d, want 403", verb, attachments, rr.Code)
 		}
 	}
-	if rr := serve(router, claimed(httptest.NewRequest(http.MethodGet, "/buckets/1/reports", nil))); rr.Code != http.StatusOK {
+	if rr := serve(router, claimed(httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001/reports", nil))); rr.Code != http.StatusOK {
 		t.Fatalf("GET reports under a claim = %d, want 200", rr.Code)
 	}
 
 	// `?prefix=` scopes a LISTING only.
-	if rr := serve(router, claimed(httptest.NewRequest(http.MethodGet, "/objects/1/"+attachments+"?prefix="+ownConversation+"/", nil))); rr.Code != http.StatusOK {
+	if rr := serve(router, claimed(httptest.NewRequest(http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/"+attachments+"?prefix="+ownConversation+"/", nil))); rr.Code != http.StatusOK {
 		t.Fatalf("own-conversation listing = %d", rr.Code)
 	}
-	if rr := serve(router, claimed(httptest.NewRequest(http.MethodGet, "/buckets/1/"+attachments+"?prefix="+ownConversation+"/", nil))); rr.Code != http.StatusForbidden {
+	if rr := serve(router, claimed(httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001/"+attachments+"?prefix="+ownConversation+"/", nil))); rr.Code != http.StatusForbidden {
 		t.Fatalf("a bucket verb scoped by ?prefix= = %d, want 403", rr.Code)
 	}
 
 	// BatchDeleteObjects: every key.
 	batch := func(keys string) int {
-		req := httptest.NewRequest(http.MethodPost, "/objects/1/"+attachments+":batchDelete", strings.NewReader(`{"keys":`+keys+`}`))
+		req := httptest.NewRequest(http.MethodPost, "/objects/00000000-0000-0000-0000-000000000001/"+attachments+":batchDelete", strings.NewReader(`{"keys":`+keys+`}`))
 		return serve(router, claimed(req)).Code
 	}
 	if code := batch(`["` + own + `","` + other + `"]`); code != http.StatusForbidden {
@@ -256,7 +256,7 @@ func TestEveryVerbIsJudgedUnderAClaim(t *testing.T) {
 	// CreateTransferGrant reserves a server-derived key, never under the
 	// conversation: refused in the attachment bucket, the ACL's in `reports`.
 	grant := func(bucket string, claim bool) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/grants/1/"+bucket,
+		req := httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+bucket,
 			strings.NewReader(`{"method":"PUT","content_type":"application/octet-stream","max_bytes":104857601}`))
 		req.Header.Set("Content-Type", "application/json")
 		req = withMember(req, turnActor)
@@ -283,10 +283,10 @@ func TestEveryVerbIsJudgedUnderAClaim(t *testing.T) {
 	}
 	decodeJSON(t, started.Body, &issued)
 	for _, path := range []string{
-		"/grants/1/" + issued.GrantID + "/parts/1",
-		"/grants/1/" + issued.GrantID + ":completeMultipart",
-		"/grants/1/" + issued.GrantID + ":abortMultipart",
-		"/grants/1/" + issued.GrantID + ":commit",
+		"/grants/00000000-0000-0000-0000-000000000001/" + issued.GrantID + "/parts/1",
+		"/grants/00000000-0000-0000-0000-000000000001/" + issued.GrantID + ":completeMultipart",
+		"/grants/00000000-0000-0000-0000-000000000001/" + issued.GrantID + ":abortMultipart",
+		"/grants/00000000-0000-0000-0000-000000000001/" + issued.GrantID + ":commit",
 	} {
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"parts":[]}`))
 		if rr := serve(router, claimed(req)); rr.Code != http.StatusForbidden {
@@ -294,7 +294,7 @@ func TestEveryVerbIsJudgedUnderAClaim(t *testing.T) {
 		}
 	}
 	// Without a claim the person's own continuation still works.
-	if rr := serve(router, withMember(httptest.NewRequest(http.MethodPost, "/grants/1/"+issued.GrantID+"/parts/1", nil), turnActor)); rr.Code != http.StatusOK {
+	if rr := serve(router, withMember(httptest.NewRequest(http.MethodPost, "/grants/00000000-0000-0000-0000-000000000001/"+issued.GrantID+"/parts/1", nil), turnActor)); rr.Code != http.StatusOK {
 		t.Fatalf("the person's own part presign = %d: %s", rr.Code, rr.Body.String())
 	}
 
@@ -302,7 +302,7 @@ func TestEveryVerbIsJudgedUnderAClaim(t *testing.T) {
 	if code := upload(t, router, "reports", "q3/summary.xlsx", true); code != http.StatusCreated && code != http.StatusOK {
 		t.Fatalf("reports write under a claim = %d", code)
 	}
-	if code := download(t, router, "/objects/1/reports/q3/summary.xlsx", "claim-1"); code != http.StatusOK {
+	if code := download(t, router, "/objects/00000000-0000-0000-0000-000000000001/reports/q3/summary.xlsx", "claim-1"); code != http.StatusOK {
 		t.Fatalf("reports read under a claim = %d", code)
 	}
 }
@@ -314,7 +314,7 @@ func TestEveryVerbIsJudgedUnderAClaim(t *testing.T) {
 func TestAnExecutionTagAloneIsNotAClaim(t *testing.T) {
 	t.Parallel()
 	router := systemBucketFixture(t)
-	path := "/objects/1/" + storage.DefaultAttachmentBucket + "/" + otherConversation + "/report.pdf"
+	path := "/objects/00000000-0000-0000-0000-000000000001/" + storage.DefaultAttachmentBucket + "/" + otherConversation + "/report.pdf"
 	if code := upload(t, router, storage.DefaultAttachmentBucket, otherConversation+"/report.pdf", false); code != http.StatusCreated && code != http.StatusOK {
 		t.Fatalf("seed upload = %d", code)
 	}
@@ -375,7 +375,7 @@ func TestFreshProjectAutoProvisionsSystemAttachmentBucketUnderValidClaim(t *test
 	router := newObjectTestRouter(h)
 
 	key := ownConversation + "/skill-outputs/run1/chart.png"
-	if code := claimedUpload(t, router, "1", storage.DefaultAttachmentBucket, key, turnActor, "claim-1"); code != http.StatusCreated {
+	if code := claimedUpload(t, router, pidText(1), storage.DefaultAttachmentBucket, key, turnActor, "claim-1"); code != http.StatusCreated {
 		t.Fatalf("fresh project claimed upload = %d, want 201", code)
 	}
 
@@ -389,7 +389,7 @@ func TestFreshProjectAutoProvisionsSystemAttachmentBucketUnderValidClaim(t *test
 	if row.RetentionDays == nil || *row.RetentionDays <= 0 {
 		t.Fatalf("expected positive RetentionDays, got %v", row.RetentionDays)
 	}
-	if code := download(t, router, "/objects/1/"+storage.DefaultAttachmentBucket+"/"+key, "claim-1"); code != http.StatusOK {
+	if code := download(t, router, "/objects/00000000-0000-0000-0000-000000000001/"+storage.DefaultAttachmentBucket+"/"+key, "claim-1"); code != http.StatusOK {
 		t.Fatalf("claimed read after auto-provision = %d, want 200", code)
 	}
 }
@@ -403,14 +403,14 @@ func TestCustomPolicyAttachmentBucketAutoProvisionsAndRejectsDefault(t *testing.
 	router := newObjectTestRouter(h)
 
 	key := ownConversation + "/skill-outputs/run1/report.html"
-	if code := claimedUpload(t, router, "1", storage.DefaultAttachmentBucket, key, turnActor, "claim-1"); code != http.StatusNotFound {
+	if code := claimedUpload(t, router, pidText(1), storage.DefaultAttachmentBucket, key, turnActor, "claim-1"); code != http.StatusNotFound {
 		t.Fatalf("non-policy default bucket upload = %d, want 404", code)
 	}
 	if buckets, err := repo.ListBuckets(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil || len(buckets) != 0 {
 		t.Fatalf("expected zero buckets after non-policy rejection, got %v (err=%v)", buckets, err)
 	}
 
-	if code := claimedUpload(t, router, "1", policyBucket, key, turnActor, "claim-1"); code != http.StatusCreated {
+	if code := claimedUpload(t, router, pidText(1), policyBucket, key, turnActor, "claim-1"); code != http.StatusCreated {
 		t.Fatalf("policy attachment bucket claimed upload = %d, want 201", code)
 	}
 	row, err := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), policyBucket)
@@ -432,7 +432,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 	}{
 		{
 			name:      "claimless_user_upload",
-			projectID: "1",
+			projectID: pidText(1),
 			bucket:    storage.DefaultAttachmentBucket,
 			key:       ownConversation + "/a.txt",
 			actor:     turnActor,
@@ -441,7 +441,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 		},
 		{
 			name:      "forged_claim",
-			projectID: "1",
+			projectID: pidText(1),
 			bucket:    storage.DefaultAttachmentBucket,
 			key:       ownConversation + "/a.txt",
 			actor:     turnActor,
@@ -450,7 +450,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 		},
 		{
 			name:      "wrong_actor",
-			projectID: "1",
+			projectID: pidText(1),
 			bucket:    storage.DefaultAttachmentBucket,
 			key:       ownConversation + "/a.txt",
 			actor:     turnActor + 1,
@@ -459,7 +459,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 		},
 		{
 			name:      "foreign_project",
-			projectID: "2",
+			projectID: pidText(2),
 			bucket:    storage.DefaultAttachmentBucket,
 			key:       ownConversation + "/a.txt",
 			actor:     turnActor,
@@ -468,7 +468,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 		},
 		{
 			name:      "cross_conversation_key",
-			projectID: "1",
+			projectID: pidText(1),
 			bucket:    storage.DefaultAttachmentBucket,
 			key:       otherConversation + "/evil.txt",
 			actor:     turnActor,
@@ -477,7 +477,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 		},
 		{
 			name:      "non_attachment_reports",
-			projectID: "1",
+			projectID: pidText(1),
 			bucket:    "reports",
 			key:       ownConversation + "/a.txt",
 			actor:     turnActor,
@@ -486,7 +486,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 		},
 		{
 			name:      "non_attachment_index_artifacts",
-			projectID: "1",
+			projectID: pidText(1),
 			bucket:    "index-artifacts",
 			key:       ownConversation + "/a.txt",
 			actor:     turnActor,
@@ -495,7 +495,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 		},
 		{
 			name:      "non_attachment_agent_media",
-			projectID: "1",
+			projectID: pidText(1),
 			bucket:    "agent-media",
 			key:       ownConversation + "/a.txt",
 			actor:     turnActor,
@@ -554,7 +554,7 @@ func TestAutoProvisionConcurrentRaceHandlesSystemAndLocalBuckets(t *testing.T) {
 			h := artifacts.NewHandler(repo, newFakeStore()).WithRuntimeClaims(claimResolver{})
 			router := newObjectTestRouter(h)
 			key := ownConversation + "/skill-outputs/run1/out.txt"
-			if code := claimedUpload(t, router, "1", storage.DefaultAttachmentBucket, key, turnActor, "claim-1"); code != tc.wantCode {
+			if code := claimedUpload(t, router, pidText(1), storage.DefaultAttachmentBucket, key, turnActor, "claim-1"); code != tc.wantCode {
 				t.Fatalf("%s = %d, want %d", tc.name, code, tc.wantCode)
 			}
 		})

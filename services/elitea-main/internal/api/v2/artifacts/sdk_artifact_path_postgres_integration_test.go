@@ -182,11 +182,11 @@ func TestSDKArtifactPathReadsAPostgresBackedBucket(t *testing.T) {
 	pool := newSDKArtifactPool(t)
 	seedPostgresBucket(t, pool, 1, "reports")
 	handler, store := newPostgresArtifactHandler(t, pool)
-	store.seedContent("1", "reports", "run-12/summary.txt", []byte("attach me"), "")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "run-12/summary.txt", []byte("attach me"), "")
 
 	rr := httptest.NewRecorder()
 	sdkArtifactRouter(handler).ServeHTTP(rr,
-		httptest.NewRequest(http.MethodGet, "/artifact/default/1/reports/run-12/summary.txt", nil))
+		httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/run-12/summary.txt", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
@@ -196,7 +196,7 @@ func TestSDKArtifactPathReadsAPostgresBackedBucket(t *testing.T) {
 
 	absent := httptest.NewRecorder()
 	sdkArtifactRouter(handler).ServeHTTP(absent,
-		httptest.NewRequest(http.MethodGet, "/artifact/default/1/no-such-bucket/summary.txt", nil))
+		httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/no-such-bucket/summary.txt", nil))
 	if absent.Code != http.StatusNotFound {
 		t.Fatalf("absent bucket status = %d, want 404; body=%s", absent.Code, absent.Body.String())
 	}
@@ -208,7 +208,7 @@ func TestSDKArtifactPathHonoursTheStoredBucketAccessList(t *testing.T) {
 	pool := newSDKArtifactPool(t)
 	seedPostgresBucket(t, pool, 1, "reports")
 	handler, store := newPostgresArtifactHandler(t, pool)
-	store.seedContent("1", "reports", "a.txt", []byte("secret"), "")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a.txt", []byte("secret"), "")
 
 	permissions, err := repos.NewArtifactBucketPermissionsRepository(pool)
 	if err != nil {
@@ -223,14 +223,14 @@ func TestSDKArtifactPathHonoursTheStoredBucketAccessList(t *testing.T) {
 
 	blocked := httptest.NewRecorder()
 	sdkArtifactRouter(handler).ServeHTTP(blocked,
-		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/1/reports/a.txt", nil), 7))
+		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a.txt", nil), 7))
 	if blocked.Code != http.StatusForbidden {
 		t.Fatalf("blocked member status = %d, want 403; body=%s", blocked.Code, blocked.Body.String())
 	}
 
 	allowed := httptest.NewRecorder()
 	sdkArtifactRouter(handler).ServeHTTP(allowed,
-		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/1/reports/a.txt", nil), 8))
+		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a.txt", nil), 8))
 	if allowed.Code != http.StatusOK {
 		t.Fatalf("unlisted member status = %d, want 200; body=%s", allowed.Code, allowed.Body.String())
 	}

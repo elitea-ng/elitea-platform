@@ -35,12 +35,12 @@ func TestWorkspaceBucketIsAbsentBeforeTheAccessListInOneLookup(t *testing.T) {
 		method, path string
 		want         int
 	}{
-		{http.MethodGet, "/objects/1/elitea-workspaces-0a1b2c3d", http.StatusNotFound},
-		{http.MethodGet, "/objects/1/elitea-workspaces-0a1b2c3d/t/x.seg", http.StatusNotFound},
-		{http.MethodHead, "/objects/1/elitea-workspaces-0a1b2c3d/t/x.seg", http.StatusNotFound},
+		{http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/elitea-workspaces-0a1b2c3d", http.StatusNotFound},
+		{http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/elitea-workspaces-0a1b2c3d/t/x.seg", http.StatusNotFound},
+		{http.MethodHead, "/objects/00000000-0000-0000-0000-000000000001/elitea-workspaces-0a1b2c3d/t/x.seg", http.StatusNotFound},
 		// The same exception on an ordinary bucket is a 403: the 404 above
 		// is the workspace gate, not the access list.
-		{http.MethodGet, "/objects/1/reports", http.StatusForbidden},
+		{http.MethodGet, "/objects/00000000-0000-0000-0000-000000000001/reports", http.StatusForbidden},
 	} {
 		before := repo.gateCalls
 		rr := httptest.NewRecorder()

@@ -14,7 +14,7 @@ func TestMoveObjectMovesThePostgresMetadataRow(t *testing.T) {
 	pool := newSDKArtifactPool(t)
 	seedPostgresBucket(t, pool, 1, "reports")
 	handler, store := newPostgresArtifactHandler(t, pool)
-	store.seedContent("1", "reports", "a/old.pdf", []byte("pdf-bytes"), "application/pdf")
+	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", "a/old.pdf", []byte("pdf-bytes"), "application/pdf")
 
 	objects, err := repos.NewArtifactObjectsRepository(pool)
 	if err != nil {
