@@ -248,8 +248,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, owner_id, settings, author_id, meta, created_at) VALUES
     ('%[4]s', 'jira', 'later-id', '%[1]s', '{"configuration":{"elitea_title":"before","private":true}}', 1, '{}', now() AT TIME ZONE 'UTC'),
     ('%[5]s', 'github', 'earlier-id', '%[1]s', '{"configuration":{"elitea_title":"before","private":true}}', 1, '{}', now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id) VALUES
-    ('%[6]s', 'one', '%[1]s'), ('%[7]s', 'two', '%[1]s');
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('%[6]s', 'one', '%[1]s', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('%[7]s', 'two', '%[1]s', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, llm_settings,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES

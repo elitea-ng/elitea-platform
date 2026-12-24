@@ -93,14 +93,14 @@ func TestCodeDebugCommittedTraceRequiresExactGenerationScopedReceipt(t *testing.
 	a := storage.CodeDebugAdmission{OriginalVisit: code.OriginalVisitRef{VisitID: strings.Repeat("1", 64), Revision: 1, DigestSHA256: strings.Repeat("2", 64)}, Attempt: p.Attempt, SchemaVersion: storage.CodeDebugAdmissionSchema, NodeID: p.NodeID, GraphThreadID: "thread", GraphStep: "2", ActivationID: p.ActivationID, DefinitionSHA256: strings.Repeat("e", 64), YAMLSHA256: strings.Repeat("f", 64), ConfigurationJSON: `{"id":"Code_1","type":"code","language":"python","code":{"type":"fixed","value":"7"},"input":[],"output":[],"structured_output":false,"debug":true,"transition":null}`, RequestSHA256: p.RequestSHA256, SourceSHA256: strings.Repeat("3", 64), InputSHA256: strings.Repeat("4", 64), SnapshotSHA256: p.Artifact.SHA256, ByteLength: p.Artifact.ByteLength}
 	raw, _ := json.Marshal(a)
 	frame := codeTraceFrame()
-	frame.TenantID = "7"
-	frame.ResourceProjectID = "7"
+	frame.TenantID = objectids.ProjectIDFromTestNumber(7).String()
+	frame.ResourceProjectID = objectids.ProjectIDFromTestNumber(7).String()
 	tx := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{p.Artifact.Name, raw}}}}
 	if err := validateCurrentAgentCodeDebugDelta(context.Background(), tx, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{call}}, frame); err != nil {
 		t.Fatal(err)
 	}
 	args := tx.rowCalls[0].args
-	if len(args) != 7 || args[0] != "7" || args[1] != objectids.ProjectIDFromTestNumber(7) || args[2] != p.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(p.OriginalVisit.VisitID)) || args[5] != int64(p.OriginalVisit.Revision) || !bytes.Equal(args[6].([]byte), codeDebugBytes(p.OriginalVisit.DigestSHA256)) {
+	if len(args) != 7 || args[0] != objectids.ProjectIDFromTestNumber(7).String() || args[1] != objectids.ProjectIDFromTestNumber(7) || args[2] != p.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(p.OriginalVisit.VisitID)) || args[5] != int64(p.OriginalVisit.Revision) || !bytes.Equal(args[6].([]byte), codeDebugBytes(p.OriginalVisit.DigestSHA256)) {
 		t.Fatal("receipt lookup lost exact original generation/scope")
 	}
 	for name, row := range map[string]scriptedRow{"missing": {err: errors.New("absent")}, "other-key": {values: []any{strings.Repeat("e", 64) + ".json", raw}}, "corrupt": {values: []any{p.Artifact.Name, []byte("null")}}} {
@@ -154,8 +154,8 @@ func TestCodeDebugDistinctRetryKeepsHistoricalReferenceOutOfCurrentVisit(t *test
 			raw, _ := json.Marshal(a)
 			tx := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{first.Artifact.Name, raw}}}}
 			frame := codeTraceFrame()
-			frame.TenantID = "7"
-			frame.ResourceProjectID = "7"
+			frame.TenantID = objectids.ProjectIDFromTestNumber(7).String()
+			frame.ResourceProjectID = objectids.ProjectIDFromTestNumber(7).String()
 			if validateCurrentAgentCodeDebugDelta(context.Background(), tx, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{firstCall}}, frame) == nil {
 				t.Fatal("receipt from another visit/attempt accepted")
 			}

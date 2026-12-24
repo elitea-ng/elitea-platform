@@ -10,7 +10,6 @@ package repos
 
 import (
 	"context"
-	"strconv"
 	"testing"
 	"time"
 
@@ -33,27 +32,13 @@ func agentAnalyticsWindow() analytics.QueryParams {
 	}
 }
 
-// seedApplicationsTable creates the columns of p_00000000000000000000000000000001.applications the read joins.
-//
-// The table is created with the tenant schema itself
-// (internal/infra/db/migrations/001_initial.sql), not by the ledgered corpus
-// this template is built from, so the template does not carry it.
-func seedApplicationsTable(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	_, err := pool.Exec(context.Background(), `
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (
-    id       integer PRIMARY KEY,
-    name     varchar NOT NULL,
-    owner_id integer NOT NULL
-)`)
-	require.NoError(t, err, "seed the applications table")
-}
-
 // seedAgentExecution writes the whole chain one attributable request needs: an
 // input bundle, an agent execution_jobs row, the chat projection that names the
 // agent, and the log rows themselves.
 func seedAgentExecution(t *testing.T, pool *pgxpool.Pool, executionID string, applicationID int, agentName string, requests, errors int) {
 	t.Helper()
+	application := objectids.ApplicationIDFromTestNumber(uint64(applicationID))
+	conversation := objectids.ConversationIDFromTestNumber(uint64(applicationID))
 	ctx := context.Background()
 
 	_, err := pool.Exec(ctx, `
@@ -78,30 +63,28 @@ INSERT INTO elitea_runtime.execution_jobs (
 )`, executionID, agentAnalyticsProject, "bundle-"+executionID)
 	require.NoError(t, err, "seed execution job")
 
-	seedApplicationsTable(t, pool)
 	_, err = pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id)
-VALUES ($1, $2, '00000000-0000-0000-0000-000000000001')
-ON CONFLICT (id) DO NOTHING`, applicationID, agentName)
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+ON CONFLICT (id) DO NOTHING`, application, agentName)
 	require.NoError(t, err, "seed application")
 
 	_, err = pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, uuid, name, author_id, created_at)
-VALUES ($1, gen_random_uuid(), 'conversation', 1, now() AT TIME ZONE 'UTC')
-ON CONFLICT (id) DO NOTHING`, applicationID)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, created_at)
+VALUES ($1, 'conversation', 1, now() AT TIME ZONE 'UTC')
+ON CONFLICT (id) DO NOTHING`, conversation)
 	require.NoError(t, err, "seed conversation")
 
 	_, err = pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_participants (id, uuid, entity_name, entity_meta)
 VALUES ($1, gen_random_uuid(), 'application',
-        jsonb_build_object('id', $2::text, 'project_id', '1'))
-ON CONFLICT (id) DO NOTHING`, applicationID, strconv.Itoa(applicationID))
+        jsonb_build_object('id', $2::text, 'project_id', $3::text))
+ON CONFLICT (id) DO NOTHING`, applicationID, application.String(), agentAnalyticsProject.String())
 	require.NoError(t, err, "seed participant")
 
 	_, err = pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group
     (uuid, author_participant_id, conversation_id, task_id, created_at)
-VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC')`, applicationID, applicationID, executionID)
+VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC')`, applicationID, conversation, executionID)
 	require.NoError(t, err, "seed message group")
 
 	for i := 0; i < requests; i++ {
@@ -185,7 +168,7 @@ func TestGetAgentAnalytics_ResolvesTheAgentThroughExecutionJobs(t *testing.T) {
 
 	// Busiest first.
 	first := breakdown.Agents[0]
-	require.Equal(t, "4001", first.ApplicationID)
+	require.Equal(t, "00000000-0000-0000-0000-000000004001", first.ApplicationID)
 	require.Equal(t, "Research Agent", first.Name,
 		"the display name comes from the tenant applications table; an empty name means the join did not run")
 	require.EqualValues(t, 4, first.RunCount)
@@ -194,7 +177,7 @@ func TestGetAgentAnalytics_ResolvesTheAgentThroughExecutionJobs(t *testing.T) {
 	require.InDelta(t, 25.0, first.ErrorRate, 0.01, "1 failure in 4 requests is 25%")
 
 	second := breakdown.Agents[1]
-	require.Equal(t, "4002", second.ApplicationID)
+	require.Equal(t, "00000000-0000-0000-0000-000000004002", second.ApplicationID)
 	require.Equal(t, "Support Agent", second.Name)
 	require.EqualValues(t, 2, second.RunCount)
 	require.InDelta(t, 0.0, second.ErrorRate, 0.01)
@@ -433,7 +416,7 @@ func TestGetAgentAnalytics_KeepsAnAgentWhoseApplicationRowIsGone(t *testing.T) {
 	require.True(t, breakdown.Available)
 	require.EqualValues(t, 2, breakdown.AttributedCalls)
 	require.Len(t, breakdown.Agents, 1, "the row must survive; only its name is unavailable")
-	require.Equal(t, "4005", breakdown.Agents[0].ApplicationID)
+	require.Equal(t, "00000000-0000-0000-0000-000000004005", breakdown.Agents[0].ApplicationID)
 	require.Equal(t, "", breakdown.Agents[0].Name)
 	require.EqualValues(t, 2, breakdown.Agents[0].RunCount)
 }

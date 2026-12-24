@@ -94,9 +94,7 @@ func newWakeHarness(t *testing.T) *wakeHarness {
 		t.Fatal(err)
 	}
 	w := &wakeHarness{interruptHarness: h, jobs: jobs, admissions: admissions, admitter: admitter, logs: logs, generations: map[string]string{}}
-	if err := h.pool.QueryRow(t.Context(), `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, h.conversationID).Scan(&w.conversation); err != nil {
-		t.Fatal(err)
-	}
+	w.conversation = h.conversationID.String()
 	return w
 }
 

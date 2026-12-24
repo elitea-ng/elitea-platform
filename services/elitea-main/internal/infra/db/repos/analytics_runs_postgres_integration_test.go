@@ -400,14 +400,13 @@ func TestScheduledRunDoesNotCountTowardAdoption(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	// The membership table is legacy-owned and the ledgered template does not
-	// create it, so the test declares the columns projectAdoption reads.
+	// The converted catalog carries the membership tables; the test adds the
+	// two people and the one role.
 	_, err := pool.Exec(ctx, `
-CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
-    project_id integer NOT NULL,
-    user_id    integer NOT NULL,
-    role_id    integer NOT NULL
-);
+INSERT INTO public.auth_core__user (id, email, name) VALUES (7, 'u7@example.com', 'Seven'), (8, 'u8@example.com', 'Eight')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (1, '00000000-0000-0000-0000-000000000001', 'member')
+ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 VALUES ('00000000-0000-0000-0000-000000000001', 7, 1), ('00000000-0000-0000-0000-000000000001', 8, 1)`)
 	require.NoError(t, err, "seed project membership")
@@ -426,7 +425,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', 7, 1), ('00000000-0000-0000-0000
 
 /* ── one evaluation run ────────────────────────────────────────────────── */
 
-func seedEvalRun(t *testing.T, pool *pgxpool.Pool, runID, applicationID int, createdAt time.Time) {
+func seedEvalRun(t *testing.T, pool *pgxpool.Pool, runID int, applicationID int, createdAt time.Time) {
 	t.Helper()
 	backdateAttributionBoundary(t, pool)
 	ctx := context.Background()
@@ -435,7 +434,8 @@ INSERT INTO p_00000000000000000000000000000001.eval_datasets (id, name) VALUES (
 	require.NoError(t, err, "seed dataset")
 	_, err = pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.eval_runs (id, dataset_id, application_id, application_version_id, created_by, status, created_at)
-VALUES ($1, 900, $2, $2 + 1, 7, 'finished', $3)`, runID, applicationID, createdAt)
+VALUES ($1, 900, $2, $3, 7, 'finished', $4)`, runID, objectids.ApplicationIDFromTestNumber(uint64(applicationID)),
+		objectids.ApplicationVersionIDFromTestNumber(uint64(applicationID)+1), createdAt)
 	require.NoError(t, err, "seed evaluation run")
 }
 
@@ -514,9 +514,8 @@ func TestCostEstimateReportsEvaluationSpend(t *testing.T) {
 	router := costAttributionRouter(pool, now)
 
 	plantModelPrice(t, pool, "openai", "gpt-4o", "1.00000000", "1.00000000")
-	seedApplicationsTable(t, pool)
 	_, err := pool.Exec(context.Background(),
-		`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000004001', 'Graded Agent', '00000000-0000-0000-0000-000000000001')`)
+		`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000004001', 'Graded Agent', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`)
 	require.NoError(t, err)
 	seedEvalRun(t, pool, 1, 4001, now.Add(-time.Minute))
 	seedEvalRun(t, pool, 2, 4001, now.Add(-time.Minute))
@@ -548,7 +547,7 @@ func TestCostEstimateReportsEvaluationSpend(t *testing.T) {
 
 	byAgent := costAttributionRows(t, evaluation, "by_agent")
 	require.Len(t, byAgent, 1)
-	require.Equal(t, "4001", byAgent[0]["application_id"])
+	require.Equal(t, "00000000-0000-0000-0000-000000004001", byAgent[0]["application_id"])
 	require.Equal(t, "Graded Agent", byAgent[0]["name"])
 	wantCostAttributionNumber(t, byAgent[0], "runs", "2")
 	wantCostAttributionNumber(t, byAgent[0], "calls", "3")

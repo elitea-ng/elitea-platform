@@ -143,7 +143,7 @@ func TestApplicationDeleteRecordsTheMemoryOrphan(t *testing.T) {
 	}
 	cleanup()
 	t.Cleanup(cleanup)
-	_, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ($1, 'Doomed', 'fixture', '00000000-0000-0000-0000-000000000001')`, id)
+	_, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ($1, 'Doomed', 'fixture', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, id)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.agent_memory_entries (application_id, kind, content, status, written_by_kind)

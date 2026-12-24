@@ -220,7 +220,7 @@ func TestListParticipantsServesTheAgentsCurrentName(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("attach agent participant: %v", err)
 	}
-	if _, err := repo.pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ($1, 'Renamed agent')`, applicationID); err != nil {
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, created_at, updated_at) VALUES ($1, 'Renamed agent', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	t.Cleanup(func() {

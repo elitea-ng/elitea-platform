@@ -34,10 +34,7 @@ func newFloorHarness(t *testing.T) *floorHarness {
 		t.Fatal(err)
 	}
 	f := &floorHarness{interruptHarness: h, floors: floors}
-	if err := h.pool.QueryRow(t.Context(), tq(`SELECT uuid::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`),
-		h.conversationID).Scan(&f.conversation); err != nil {
-		t.Fatal(err)
-	}
+	f.conversation = h.conversationID.String()
 	if err := h.pool.QueryRow(t.Context(), tq(`
 SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
 JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1

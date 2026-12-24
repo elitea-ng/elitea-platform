@@ -190,7 +190,7 @@ func TestCheckHTTPActionOperationRefsTenantSchemaParsing(t *testing.T) {
 			"p_7",
 			"\"p_7\"",
 			"p_" + strings.Repeat("0", 32),
-			"p_" + strings.ToUpper(strings.ReplaceAll(objectids.ProjectIDFromTestNumber(1).String(), "-", "")),
+			"p_0192F5E27C3A7B1E8A9D2B4C6D8E0F22",
 			"p_" + objectids.ProjectIDFromTestNumber(1).String(),
 		}
 		for _, bad := range badSchemas {

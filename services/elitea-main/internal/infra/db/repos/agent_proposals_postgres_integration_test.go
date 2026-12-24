@@ -162,7 +162,6 @@ func TestAgentProposalsReadTheRunFromTheExecutionKernel(t *testing.T) {
 // spec is suppressed for 30 days and not after; Create links the agent.
 func TestAgentProposalsLimitsSuppressionAndDecisions(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	seedApplicationsTable(t, pool)
 	seedProposalApplications(t, pool)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -282,7 +281,6 @@ WHERE tenant_project_id = $1 AND application_id = $2`, proposalProject, proposal
 // never changes the other. An entry about a person and a cursor stay.
 func TestCopyMemoryMakesIndependentRows(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	seedApplicationsTable(t, pool)
 	seedProposalApplications(t, pool)
 	ctx := context.Background()
 	now := time.Now().UTC()

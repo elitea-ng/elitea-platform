@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -71,17 +72,17 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 			{objectids.ApplicationIDFromTestNumber(20), objectids.ApplicationVersionIDFromTestNumber(200)}: {
 				ApplicationID: objectids.ApplicationIDFromTestNumber(20), VersionID: objectids.ApplicationVersionIDFromTestNumber(200), AgentType: "agent",
 				Meta:  json.RawMessage(`{"memory":{"enabled":true,"write":"auto_attended"}}`),
-				Tools: json.RawMessage(`[{"type":"application","settings":{"application_id":30,"application_version_id":300}}]`),
+				Tools: json.RawMessage(`[{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000030","application_version_id":"00000000-0000-0000-0000-000000000300"}}]`),
 			},
 			{objectids.ApplicationIDFromTestNumber(30), objectids.ApplicationVersionIDFromTestNumber(300)}: {
 				ApplicationID: objectids.ApplicationIDFromTestNumber(30), VersionID: objectids.ApplicationVersionIDFromTestNumber(300), AgentType: "agent",
 				Meta:  json.RawMessage(`{"memory":{"enabled":true,"write":"off"}}`),
-				Tools: json.RawMessage(`[{"type":"application","settings":{"application_id":20,"application_version_id":200}}]`),
+				Tools: json.RawMessage(`[{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000020","application_version_id":"00000000-0000-0000-0000-000000000200"}}]`),
 			},
 			{objectids.ApplicationIDFromTestNumber(40), objectids.ApplicationVersionIDFromTestNumber(400)}: {
 				ApplicationID: objectids.ApplicationIDFromTestNumber(40), VersionID: objectids.ApplicationVersionIDFromTestNumber(400), AgentType: "pipeline",
 				Meta:  json.RawMessage(`{"memory":{"enabled":true,"write":"auto"}}`),
-				Tools: json.RawMessage(`[{"type":"application","settings":{"application_id":50,"application_version_id":500}}]`),
+				Tools: json.RawMessage(`[{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000050","application_version_id":"00000000-0000-0000-0000-000000000500"}}]`),
 			},
 			{objectids.ApplicationIDFromTestNumber(50), objectids.ApplicationVersionIDFromTestNumber(500)}: {
 				ApplicationID: objectids.ApplicationIDFromTestNumber(50), VersionID: objectids.ApplicationVersionIDFromTestNumber(500), AgentType: "agent",
@@ -94,11 +95,11 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 		},
 	}
 	rootInput := &runtimev1.AgentExecutionInputV1{
-		Application: []byte(`{"id":10,"version_id":100,"version_details":{"tools":[
-			{"type":"application","settings":{"application_id":20,"application_version_id":200}},
-			{"type":"application","settings":{"application_id":40,"application_version_id":400}},
-			{"type":"application","settings":{"project_id":8,"application_id":99,"application_version_id":999}},
-			{"type":"application","settings":{"project_id":"7","application_id":99,"application_version_id":999}}
+		Application: []byte(`{"id":"00000000-0000-0000-0000-000000000010","version_id":"00000000-0000-0000-0000-000000000100","version_details":{"tools":[
+			{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000020","application_version_id":"00000000-0000-0000-0000-000000000200"}},
+			{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000040","application_version_id":"00000000-0000-0000-0000-000000000400"}},
+			{"type":"application","settings":{"project_id":"00000000-0000-0000-0000-000000000008","application_id":"00000000-0000-0000-0000-000000000099","application_version_id":"00000000-0000-0000-0000-000000000999"}},
+			{"type":"application","settings":{"project_id":"7","application_id":"00000000-0000-0000-0000-000000000099","application_version_id":"00000000-0000-0000-0000-000000000999"}}
 		]}}`),
 	}
 
@@ -160,7 +161,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 	// Ad-hoc root with instructions-only Application JSON reads from input.Tools.
 	adhocInput := &runtimev1.AgentExecutionInputV1{
 		Application: []byte(`{"instructions":"be concise"}`),
-		Tools:       []byte(`[{"type":"application","project_id":7,"settings":{"application_id":20,"application_version_id":200}}]`),
+		Tools:       []byte(`[{"type":"application","project_id":"00000000-0000-0000-0000-000000000007","settings":{"application_id":"00000000-0000-0000-0000-000000000020","application_version_id":"00000000-0000-0000-0000-000000000200"}}]`),
 	}
 	if _, chain, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(0), adhocInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(20), VersionID: objectids.ApplicationVersionIDFromTestNumber(200)}, 4); err != nil || !slices.Equal(chain, []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(20)}) {
 		t.Fatalf("adhoc child reachable = %v, %v", chain, err)
@@ -178,7 +179,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 	}
 	rawMany, _ := json.Marshal(manyTools)
 	overLimitInput := &runtimev1.AgentExecutionInputV1{
-		Application: []byte(fmt.Sprintf(`{"id":1000,"version_id":1000,"version_details":{"tools":%s}}`, rawMany)),
+		Application: []byte(fmt.Sprintf(`{"id":"00000000-0000-0000-0000-000000001000","version_id":"00000000-0000-0000-0000-000000001000","version_details":{"tools":%s}}`, rawMany)),
 	}
 	overSource := &stubNestedBatchSource{projectID: objectids.ProjectIDFromTestNumber(7), nodes: manyNodes}
 	if _, _, err := resolveReachableNestedVersion(ctx, overSource.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(1000), overLimitInput, storage.AgentMemoryTarget{
@@ -196,7 +197,7 @@ func TestResolveReachableNestedVersionBlocksRetiredAndHiddenIntermediateHops(t *
 	nodes := map[nestedPair]nestedMemoryVersionNode{
 		{objectids.ApplicationIDFromTestNumber(20), objectids.ApplicationVersionIDFromTestNumber(200)}: {
 			ApplicationID: objectids.ApplicationIDFromTestNumber(20), VersionID: objectids.ApplicationVersionIDFromTestNumber(200), AgentType: "agent",
-			Tools: json.RawMessage(`[{"type":"application","settings":{"application_id":30,"application_version_id":300}}]`),
+			Tools: json.RawMessage(`[{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000030","application_version_id":"00000000-0000-0000-0000-000000000300"}}]`),
 		},
 		{objectids.ApplicationIDFromTestNumber(30), objectids.ApplicationVersionIDFromTestNumber(300)}: {
 			ApplicationID: objectids.ApplicationIDFromTestNumber(30), VersionID: objectids.ApplicationVersionIDFromTestNumber(300), AgentType: "agent",
@@ -204,7 +205,7 @@ func TestResolveReachableNestedVersionBlocksRetiredAndHiddenIntermediateHops(t *
 		},
 	}
 	rootInput := &runtimev1.AgentExecutionInputV1{
-		Application: []byte(`{"id":10,"version_id":100,"version_details":{"tools":[{"type":"application","settings":{"application_id":20,"application_version_id":200}}]}}`),
+		Application: []byte(`{"id":"00000000-0000-0000-0000-000000000010","version_id":"00000000-0000-0000-0000-000000000100","version_details":{"tools":[{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000020","application_version_id":"00000000-0000-0000-0000-000000000200"}}]}}`),
 	}
 	target := storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(30), VersionID: objectids.ApplicationVersionIDFromTestNumber(300)}
 
@@ -228,57 +229,89 @@ func TestResolveReachableNestedVersionBlocksRetiredAndHiddenIntermediateHops(t *
 }
 
 // FU353-01: ad-hoc and saved nested application project_id validation checks
-// BOTH top-level and settings keys with canonical positive integer parsing.
+// BOTH top-level and settings keys with canonical GUID text parsing: a number,
+// a float, upper case, padding and the nil GUID name no object.
 func TestNestedApplicationChildrenCanonicalProjectIDParity(t *testing.T) {
 	t.Parallel()
+	// A project whose text has letters, so that its upper-case spelling differs.
+	projectID, err := objectids.ParseProjectID("0192f5e2-7c3a-4b1e-8a9d-2b4c6d8e0f22")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := projectID.String()
+	other := objectids.ProjectIDFromTestNumber(8).String()
+	app20, ver200 := objectids.ApplicationIDFromTestNumber(20).String(), objectids.ApplicationVersionIDFromTestNumber(200).String()
+	app21, ver201 := objectids.ApplicationIDFromTestNumber(21).String(), objectids.ApplicationVersionIDFromTestNumber(201).String()
+	child := func(top, inSettings string) string {
+		raw := `[{"type":"application"`
+		if top != "" {
+			raw += `,"project_id":` + top
+		}
+		raw += `,"settings":{`
+		if inSettings != "" {
+			raw += `"project_id":` + inSettings + `,`
+		}
+		return raw + `"application_id":"` + app20 + `","application_version_id":"` + ver200 + `"}}]`
+	}
 	cases := []struct {
 		name string
 		raw  string
 		want []nestedPair
 	}{
 		{
-			name: "matching top-level and settings canonical int",
-			raw:  `[{"type":"application","project_id":7,"settings":{"project_id":7,"application_id":20,"application_version_id":200}}]`,
+			name: "matching top-level and settings canonical GUID",
+			raw:  child(`"`+project+`"`, `"`+project+`"`),
 			want: []nestedPair{{objectids.ApplicationIDFromTestNumber(20), objectids.ApplicationVersionIDFromTestNumber(200)}},
 		},
 		{
 			name: "top-level foreign project_id rejected even when settings omits it",
-			raw:  `[{"type":"application","project_id":8,"settings":{"application_id":20,"application_version_id":200}}]`,
+			raw:  child(`"`+other+`"`, ""),
 			want: nil,
 		},
 		{
 			name: "top-level and settings mismatch rejected",
-			raw:  `[{"type":"application","project_id":7,"settings":{"project_id":8,"application_id":20,"application_version_id":200}}]`,
+			raw:  child(`"`+project+`"`, `"`+other+`"`),
+			want: nil,
+		},
+		{
+			name: "a number project_id is no id",
+			raw:  child("7", ""),
 			want: nil,
 		},
 		{
 			name: "float project_id rejected",
-			raw:  `[{"type":"application","project_id":7.0,"settings":{"application_id":20,"application_version_id":200}}]`,
+			raw:  child("7.0", ""),
 			want: nil,
 		},
 		{
-			name: "string project_id rejected",
-			raw:  `[{"type":"application","project_id":"7","settings":{"application_id":20,"application_version_id":200}}]`,
+			name: "upper-case GUID text rejected",
+			raw:  child(`"`+strings.ToUpper(project)+`"`, ""),
 			want: nil,
 		},
 		{
 			name: "whitespace string settings project_id rejected",
-			raw:  `[{"type":"application","settings":{"project_id":" 7 ","application_id":20,"application_version_id":200}}]`,
+			raw:  child("", `" `+project+` "`),
 			want: nil,
 		},
 		{
-			name: "zero or negative project_id rejected",
-			raw:  `[{"type":"application","project_id":0,"settings":{"application_id":20,"application_version_id":200}},{"type":"application","project_id":-7,"settings":{"application_id":21,"application_version_id":201}}]`,
+			name: "the nil GUID and a negative number rejected",
+			raw: `[{"type":"application","project_id":"` + objectids.ProjectID{}.String() + `","settings":{"application_id":"` + app20 + `","application_version_id":"` + ver200 + `"}},` +
+				`{"type":"application","project_id":-7,"settings":{"application_id":"` + app21 + `","application_version_id":"` + ver201 + `"}}]`,
+			want: nil,
+		},
+		{
+			name: "a number application_id rejected",
+			raw:  `[{"type":"application","settings":{"application_id":20,"application_version_id":"` + ver200 + `"}}]`,
 			want: nil,
 		},
 		{
 			name: "float application_id rejected",
-			raw:  `[{"type":"application","settings":{"application_id":20.0,"application_version_id":200}}]`,
+			raw:  `[{"type":"application","settings":{"application_id":20.0,"application_version_id":"` + ver200 + `"}}]`,
 			want: nil,
 		},
 	}
 	for _, tc := range cases {
-		got := nestedApplicationChildren(json.RawMessage(tc.raw), objectids.ProjectIDFromTestNumber(7))
+		got := nestedApplicationChildren(json.RawMessage(tc.raw), projectID)
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
@@ -393,10 +426,10 @@ func TestDirectAgentMemoryTargetTypeAndReachabilityOpenAI(t *testing.T) {
 		},
 	}
 	rootInput := &runtimev1.AgentExecutionInputV1{
-		Application: []byte(`{"id":10,"version_id":100,"version_details":{"tools":[
-			{"type":"application","settings":{"application_id":20,"application_version_id":200}},
-			{"type":"application","settings":{"application_id":40,"application_version_id":400}},
-			{"type":"application","settings":{"application_id":41,"application_version_id":401}}
+		Application: []byte(`{"id":"00000000-0000-0000-0000-000000000010","version_id":"00000000-0000-0000-0000-000000000100","version_details":{"tools":[
+			{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000020","application_version_id":"00000000-0000-0000-0000-000000000200"}},
+			{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000040","application_version_id":"00000000-0000-0000-0000-000000000400"}},
+			{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000041","application_version_id":"00000000-0000-0000-0000-000000000401"}}
 		]}}`),
 	}
 	if _, chain, err := resolveReachableNestedVersion(ctx, source.deps(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ApplicationIDFromTestNumber(10), rootInput, storage.AgentMemoryTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(20), VersionID: objectids.ApplicationVersionIDFromTestNumber(200)}, 4); err != nil || !slices.Equal(chain, []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(10), objectids.ApplicationIDFromTestNumber(20)}) {
