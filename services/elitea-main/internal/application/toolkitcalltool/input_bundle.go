@@ -60,7 +60,7 @@ func (i AuthoritativeInputs) Clone() AuthoritativeInputs {
 }
 
 func (i AuthoritativeInputs) validate() error {
-	if i.ToolkitType == "" || i.ToolName == "" || i.ToolkitID <= 0 ||
+	if i.ToolkitType == "" || i.ToolName == "" || !i.ToolkitID.Valid() ||
 		len(i.ToolkitType) > executiondomain.MaxSafeCommandStringBytes ||
 		len(i.ToolName) > executiondomain.MaxSafeCommandStringBytes ||
 		len(i.ToolkitVersion) > executiondomain.MaxSafeCommandStringBytes {

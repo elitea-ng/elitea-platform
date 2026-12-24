@@ -29,7 +29,7 @@ func (r ResultRequest) Validate() error {
 		}
 		r.ExecutionID = r.RequestKey
 	}
-	if r.ProjectID <= 0 || r.ActorUserID <= 0 || r.ToolkitID <= 0 || r.ExecutionID == "" || len(r.ExecutionID) > 128 || !utf8.ValidString(r.ExecutionID) || strings.ContainsAny(r.ExecutionID, "\x00\r\n/") || strings.TrimSpace(r.ExecutionID) != r.ExecutionID {
+	if !r.ProjectID.Valid() || r.ActorUserID <= 0 || !r.ToolkitID.Valid() || r.ExecutionID == "" || len(r.ExecutionID) > 128 || !utf8.ValidString(r.ExecutionID) || strings.ContainsAny(r.ExecutionID, "\x00\r\n/") || strings.TrimSpace(r.ExecutionID) != r.ExecutionID {
 		return ErrInvalidToolRun
 	}
 	return nil
