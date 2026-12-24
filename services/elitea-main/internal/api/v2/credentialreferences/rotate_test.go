@@ -168,7 +168,7 @@ func TestRotatePGVaultWritesANewName(t *testing.T) {
 	}
 	sc, stage := backend.contexts[0], store.stages[0]
 	if sc.WorkloadScope != repos.CredentialReferenceStagingScope || sc.PolicyRevisionID != "rev-1" || sc.CredentialRefID != refID ||
-		sc.TenantProjectID != 7 || !uuidPattern.MatchString(sc.DecisionID) {
+		sc.TenantProjectID != objectids.ProjectIDFromTestNumber(7) || !uuidPattern.MatchString(sc.DecisionID) {
 		t.Fatalf("store context %+v", sc)
 	}
 	if stage.Locator != path || stage.Generation != 1 || stage.DecisionID != sc.DecisionID || stage.StagedBy != "100" {

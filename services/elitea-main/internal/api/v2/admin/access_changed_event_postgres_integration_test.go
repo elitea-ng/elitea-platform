@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strings"
@@ -109,7 +108,7 @@ func requireOneAccessEvent(t *testing.T, pool *pgxpool.Pool) accessEventRow {
 func requireChainsVerify(t *testing.T, pool *pgxpool.Pool, partitions ...int64) {
 	t.Helper()
 	for _, partition := range partitions {
-		report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, objectids.ProjectIDFromInt64(partition), 1)
+		report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, partition, 1)
 		if err != nil {
 			t.Fatalf("verify partition %d: %v", partition, err)
 		}

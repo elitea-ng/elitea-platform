@@ -146,7 +146,7 @@ func (s *splitSCIMClients) AccessTokenTTL() time.Duration       { return time.Ho
 type splitBindings struct{}
 
 func (splitBindings) ListGroups(context.Context, scimdirectory.Filter, int, int) ([]scimdirectory.Group, int, error) {
-	return []scimdirectory.Group{{ID: 1, DisplayName: "Team", ProjectID: 1, RoleName: "viewer"}}, 1, nil
+	return []scimdirectory.Group{{ID: 1, DisplayName: "Team", ProjectID: objectids.ProjectIDFromTestNumber(1), RoleName: "viewer"}}, 1, nil
 }
 
 func (splitBindings) ProjectRoleNames(context.Context, objectids.ProjectID) ([]string, error) {

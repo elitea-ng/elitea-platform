@@ -382,7 +382,7 @@ WHERE r.mode = 'administration' AND r.name = 'security_auditor'`) != 0 {
 	// Resolve: a high signal of medium confidence reaches them through the
 	// default route; one of low confidence matches no route.
 	resolved, err := store.Resolve(ctx, notify.SignalView{
-		Type: "prompt.injection", Category: "prompt", Severity: "high", Confidence: "medium", ProjectID: 3,
+		Type: "prompt.injection", Category: "prompt", Severity: "high", Confidence: "medium", ProjectID: objectids.ProjectIDFromTestNumber(3),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -391,7 +391,7 @@ WHERE r.mode = 'administration' AND r.name = 'security_auditor'`) != 0 {
 		t.Fatalf("Resolve = %+v", resolved)
 	}
 	resolved, err = store.Resolve(ctx, notify.SignalView{
-		Type: "prompt.injection", Category: "prompt", Severity: "high", Confidence: "low", ProjectID: 3,
+		Type: "prompt.injection", Category: "prompt", Severity: "high", Confidence: "low", ProjectID: objectids.ProjectIDFromTestNumber(3),
 	})
 	if err != nil || len(resolved) != 0 {
 		t.Fatalf("a high signal of low confidence resolved %+v (err %v)", resolved, err)
@@ -438,7 +438,7 @@ func TestRouteCRUDRoundTrips(t *testing.T) {
 	created, err := store.CreateRoute(ctx, notify.Route{
 		Name: "Prompt attacks, project 7", Enabled: true,
 		MinSeverity: securitysignal.SeverityMedium, MinConfidence: securitysignal.ConfidenceHigh,
-		Categories: []string{"prompt"}, ProjectIDs: []objectids.ProjectID{7},
+		Categories: []string{"prompt"}, ProjectIDs: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)},
 		Recipients:     notify.Recipients{Kind: notify.RecipientRoles, Roles: []string{"security_auditor"}},
 		Channels:       []notify.Channel{notify.ChannelWebPush},
 		RateCapPerHour: 5,
@@ -447,7 +447,7 @@ func TestRouteCRUDRoundTrips(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := store.GetRoute(ctx, created.ID)
-	if err != nil || got.Name != created.Name || !slices.Equal(got.ProjectIDs, []objectids.ProjectID{7}) || got.IsDefault {
+	if err != nil || got.Name != created.Name || !slices.Equal(got.ProjectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)}) || got.IsDefault {
 		t.Fatalf("GetRoute = %+v (err %v)", got, err)
 	}
 	got.RateCapPerHour, got.Enabled = 9, false

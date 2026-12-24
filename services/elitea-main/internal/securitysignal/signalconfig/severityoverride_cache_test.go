@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -66,7 +67,7 @@ func effective(t *testing.T, c *SeverityOverrideCache, s *fakeStore) (securitysi
 	if err != nil {
 		return "", err
 	}
-	return set.EffectiveSeverity(authzDenied, securitysignal.DispositionRejected, "", 0)
+	return set.EffectiveSeverity(authzDenied, securitysignal.DispositionRejected, "", objectids.ProjectID{})
 }
 
 // Path 1: the first read (Prime at start-up) serves every signal until the
@@ -130,7 +131,7 @@ func TestSeverityOverrideCacheFirstReadFailure(t *testing.T) {
 	if _, err := effective(t, cache, store); err == nil {
 		t.Fatal("a failed first read served a set")
 	}
-	_, _, err := cache.SeverityOverride(t.Context(), nil, 0, authzDenied, securitysignal.DispositionRejected, "")
+	_, _, err := cache.SeverityOverride(t.Context(), nil, objectids.ProjectID{}, authzDenied, securitysignal.DispositionRejected, "")
 	if !errors.Is(err, securitysignal.ErrSeverityOverridesUnavailable) {
 		t.Fatalf("SeverityOverride before any read: err = %v", err)
 	}
@@ -138,7 +139,7 @@ func TestSeverityOverrideCacheFirstReadFailure(t *testing.T) {
 	if got, err := effective(t, cache, store); err != nil || got != securitysignal.SeverityLow {
 		t.Fatalf("after a good read got %s, %v", got, err)
 	}
-	sev, ok, err := cache.SeverityOverride(t.Context(), nil, 0, authzDenied, securitysignal.DispositionRejected, "")
+	sev, ok, err := cache.SeverityOverride(t.Context(), nil, objectids.ProjectID{}, authzDenied, securitysignal.DispositionRejected, "")
 	if err != nil || ok || sev != securitysignal.SeverityLow {
 		t.Fatalf("held set: %s %v %v", sev, ok, err)
 	}
@@ -210,7 +211,7 @@ func TestSeverityOverrideCacheIgnoresAReadOlderThanTheSave(t *testing.T) {
 	if _, err := cache.refresh(t.Context(), before.run, started); err != nil { // ...and the old read lands.
 		t.Fatal(err)
 	}
-	if _, _, hit := cache.CachedSeverityOverride(0, authzDenied, securitysignal.DispositionRejected, ""); hit {
+	if _, _, hit := cache.CachedSeverityOverride(objectids.ProjectID{}, authzDenied, securitysignal.DispositionRejected, ""); hit {
 		t.Fatal("a set read before the save is served from memory")
 	}
 	after := &fakeStore{overrides: []string{authzDenied + "=critical"}}
@@ -233,7 +234,7 @@ func TestSeverityOverrideCacheRefreshesInTheBackground(t *testing.T) {
 	background.overrides = []string{authzDenied + "=critical"}
 	clock.now = clock.now.Add(time.Minute)
 	signalTx := &fakeStore{}
-	sev, _, hit := cache.CachedSeverityOverride(0, authzDenied, securitysignal.DispositionRejected, "")
+	sev, _, hit := cache.CachedSeverityOverride(objectids.ProjectID{}, authzDenied, securitysignal.DispositionRejected, "")
 	if !hit || sev != securitysignal.SeverityHigh {
 		t.Fatalf("stale set: %s hit %v, want the held high at once", sev, hit)
 	}

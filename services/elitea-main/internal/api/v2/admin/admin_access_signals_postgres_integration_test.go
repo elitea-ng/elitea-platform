@@ -9,6 +9,7 @@ package admin_test
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -88,8 +89,8 @@ SELECT id, $1 FROM public.auth_core__role WHERE mode = 'administration' AND name
 	expectStatus(t, adminDo(t, router, http.MethodPost, "/b/admin/invites_bulk/administration",
 		map[string]any{"users": []int{target}, "projects": []int{2}, "role": "viewer"}), http.StatusOK)
 	s := requireSignal(t, env.pool, securitysignal.TypeAdminMembershipGranted, securitysignal.SeverityHigh)
-	if s.ProjectID != 2 {
-		t.Fatalf("the membership signal is owned by project %d, want 2", s.ProjectID)
+	if s.ProjectID != objectids.ProjectIDFromTestNumber(2) {
+		t.Fatalf("the membership signal is owned by project %s, want %s", s.ProjectID, objectids.ProjectIDFromTestNumber(2))
 	}
 	if n := len(signaltest.Signals(t, env.pool)); n != 4 {
 		t.Fatalf("%d signals, want 4", n)

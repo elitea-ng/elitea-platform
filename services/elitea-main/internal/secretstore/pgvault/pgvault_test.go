@@ -65,7 +65,7 @@ type fakeSealer struct {
 	purged  []string
 	err     error
 	inTx    bool
-	project int64
+	project objectids.ProjectID
 }
 
 func (s *fakeSealer) SealProjectHiddenSecrets(_ context.Context, tx pgx.Tx, projectID objectids.ProjectID, mutations []configurationapp.HiddenSecretMutation) error {
@@ -208,10 +208,10 @@ func TestWriteCreatesVersionOneUnderTheLock(t *testing.T) {
 	if err != nil || version != 1 {
 		t.Fatalf("write = %d, %v", version, err)
 	}
-	if len(sealer.sealed) != 1 || sealer.sealed[0].Name != nameCanary || sealer.sealed[0].Value != valueCanary || !sealer.inTx || sealer.project != 7 {
+	if len(sealer.sealed) != 1 || sealer.sealed[0].Name != nameCanary || sealer.sealed[0].Value != valueCanary || !sealer.inTx || sealer.project != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("seal = %+v", sealer)
 	}
-	if len(db.txs) != 1 || !db.txs[0].committed || len(db.txs[0].locks) != 1 || db.txs[0].locks[0] != "elitea.secretstore.pgvault:project-7" {
+	if len(db.txs) != 1 || !db.txs[0].committed || len(db.txs[0].locks) != 1 || db.txs[0].locks[0] != "elitea.secretstore.pgvault:project-"+objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("tx = %+v", db.txs)
 	}
 }

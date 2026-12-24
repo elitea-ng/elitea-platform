@@ -74,7 +74,7 @@ func TestCreateStagesWithTheCallerAsStager(t *testing.T) {
 		t.Fatalf("staged %d, checks %d", len(store.staged), len(locators.checks))
 	}
 	staged, check := store.staged[0], locators.checks[0]
-	if staged.ID == "" || check.ReferenceID != staged.ID || check.TenantProjectID != 7 || staged.MigratedFrom != "" {
+	if staged.ID == "" || check.ReferenceID != staged.ID || check.TenantProjectID != objectids.ProjectIDFromTestNumber(7) || staged.MigratedFrom != "" {
 		t.Fatalf("staged %+v, check %+v", staged, check)
 	}
 	// The response never carries anything but the reference's fields.
@@ -209,7 +209,7 @@ func TestSecretStoreLocatorsReadMetadataOnly(t *testing.T) {
 	}
 	sc, ref := store.contexts[0], store.refs[0]
 	if sc.WorkloadScope != "credential-migration" || sc.CredentialRefID != refID || sc.PolicyRevisionID != "2026-10-r1" ||
-		sc.TenantProjectID != 7 || sc.DecisionID != "" || ref.Mount != "kv" || ref.Path != vaultLocator {
+		sc.TenantProjectID != objectids.ProjectIDFromTestNumber(7) || sc.DecisionID != "" || ref.Mount != "kv" || ref.Path != vaultLocator {
 		t.Fatalf("context %+v ref %+v", sc, ref)
 	}
 	if _, _, err := locators.Versions(t.Context(), LocatorCheck{TenantProjectID: objectids.ProjectIDFromTestNumber(7), ReferenceID: refID, Backend: "pgvault", Locator: "x"}); !errors.Is(err, ErrBackendNotConfigured) {

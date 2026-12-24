@@ -49,7 +49,7 @@ type mintCaller struct {
 	bearer string                        // the Authorization bearer, when the case needs one
 }
 
-func boundProject[T ~int64](id T) *T { return &id }
+func boundProject[T ~int64 | ~[16]byte](id T) *T { return &id }
 
 var (
 	browserCaller = mintCaller{

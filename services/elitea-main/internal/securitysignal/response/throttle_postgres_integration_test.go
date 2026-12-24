@@ -12,6 +12,7 @@ package response_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"testing"
 	"time"
@@ -179,7 +180,7 @@ func TestAffectedPersonIsNeverThrottled(t *testing.T) {
 	affected := uuid.NewString()
 	if err := pgx.BeginFunc(context.Background(), f.pool, func(tx pgx.Tx) error {
 		_, _, err := f.ing.WriteDerived(context.Background(), tx, securitysignal.Derived{
-			EventID: affected, Time: f.clock.Now(), Type: fixtureRule, ProjectID: 7,
+			EventID: affected, Time: f.clock.Now(), Type: fixtureRule, ProjectID: objectids.ProjectIDFromTestNumber(7),
 			SubjectType: "user", Subject: surrogate, SubjectAffected: true,
 			Count: 3, FirstSeen: f.clock.Now(), LastSeen: f.clock.Now(), Contributing: contributors,
 		})
@@ -342,7 +343,7 @@ func writeDerived(t *testing.T, f *fixture, userID int64, contributors []string)
 	s := surrogate(t, f, userID)
 	if err := pgx.BeginFunc(context.Background(), f.pool, func(tx pgx.Tx) error {
 		_, _, err := f.ing.WriteDerived(context.Background(), tx, securitysignal.Derived{
-			EventID: id, Time: f.clock.Now(), Type: fixtureRule, ProjectID: 7, SubjectType: "user", Subject: s,
+			EventID: id, Time: f.clock.Now(), Type: fixtureRule, ProjectID: objectids.ProjectIDFromTestNumber(7), SubjectType: "user", Subject: s,
 			Count: int64(len(contributors)), FirstSeen: f.clock.Now(), LastSeen: f.clock.Now(), Contributing: contributors,
 		})
 		if err != nil {

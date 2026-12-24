@@ -11,6 +11,7 @@ package response_test
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -235,7 +236,7 @@ ON CONFLICT (rule_id) DO UPDATE SET responses = EXCLUDED.responses`, fixtureRule
 func (f *fixture) denied(userID int64, origin, route string) string {
 	f.t.Helper()
 	in := securitysignal.Input{
-		EventID: uuid.NewString(), Time: f.clock.Now(), ProjectID: 7,
+		EventID: uuid.NewString(), Time: f.clock.Now(), ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Actor: securitysignal.InputActor{Type: "user", UserID: userID, Role: "subject"},
 		Type:  securitysignal.TypeAuthzDenied, Disposition: securitysignal.DispositionRejected,
 		API: route, Origin: origin,

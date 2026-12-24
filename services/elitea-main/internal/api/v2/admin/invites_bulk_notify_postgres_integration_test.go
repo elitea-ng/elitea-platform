@@ -5,6 +5,7 @@ package admin_test
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -52,7 +53,7 @@ WHERE role.project_id = 2 AND role.name = 'admin'`, second); err != nil {
 
 	// first is the caller (not told about their own action), second joined
 	// project 1 only, and the service account is refused.
-	want := notifications.UserAddedToProject{ProjectID: 1, RecipientUserID: second, ActorUserID: 1}
+	want := notifications.UserAddedToProject{ProjectID: objectids.ProjectIDFromTestNumber(1), RecipientUserID: second, ActorUserID: 1}
 	if len(notifier.project) != 1 || notifier.project[0] != want {
 		t.Fatalf("notifications = %+v, want only %+v", notifier.project, want)
 	}

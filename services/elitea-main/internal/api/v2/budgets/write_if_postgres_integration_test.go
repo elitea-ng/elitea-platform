@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +28,7 @@ func parse(t *testing.T, body string) handler.Write {
 
 func limitOf(t *testing.T, ctx context.Context, h *handler.Handler) string {
 	t.Helper()
-	row, err := h.AuthoredProject(ctx, budgetProjectID)
+	row, err := h.AuthoredProject(ctx, budgetProjectGUID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,13 +43,13 @@ func TestAConditionalWriteRefusesARowThatIsNotWhatTheCallerSaw(t *testing.T) {
 	h := handler.NewHandler(pool)
 	ctx := context.Background()
 	never := func(handler.Authored) bool { return false }
-	if err := h.SaveProjectIf(ctx, budgetProjectID, parse(t, `{"monthly_limit":10,"enabled":true}`), never); !errors.Is(err, handler.ErrChanged) {
+	if err := h.SaveProjectIf(ctx, budgetProjectGUID, parse(t, `{"monthly_limit":10,"enabled":true}`), never); !errors.Is(err, handler.ErrChanged) {
 		t.Fatalf("%v", err)
 	}
 	if got := limitOf(t, ctx, h); got != "none" {
 		t.Fatalf("a refused conditional write wrote %s", got)
 	}
-	if err := h.SaveProjectIf(ctx, budgetProjectID, parse(t, `{"monthly_limit":10,"enabled":true}`),
+	if err := h.SaveProjectIf(ctx, budgetProjectGUID, parse(t, `{"monthly_limit":10,"enabled":true}`),
 		func(row handler.Authored) bool { return !row.Exists }); err != nil {
 		t.Fatal(err)
 	}
@@ -56,10 +57,10 @@ func TestAConditionalWriteRefusesARowThatIsNotWhatTheCallerSaw(t *testing.T) {
 		t.Fatalf("limit %s", got)
 	}
 	// A member's budget, the same way.
-	if err := h.SaveMemberIf(ctx, budgetProjectID, budgetMemberUser, parse(t, `{"monthly_limit":2,"enabled":true}`), never); !errors.Is(err, handler.ErrChanged) {
+	if err := h.SaveMemberIf(ctx, budgetProjectGUID, budgetMemberUser, parse(t, `{"monthly_limit":2,"enabled":true}`), never); !errors.Is(err, handler.ErrChanged) {
 		t.Fatalf("%v", err)
 	}
-	if err := h.SaveMemberIf(ctx, budgetProjectID, budgetMemberUser, parse(t, `{"monthly_limit":2,"enabled":true}`),
+	if err := h.SaveMemberIf(ctx, budgetProjectGUID, budgetMemberUser, parse(t, `{"monthly_limit":2,"enabled":true}`),
 		func(row handler.Authored) bool { return !row.Exists }); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +72,7 @@ func TestAConditionalWriteWaitsForARouteWriteOnTheSameRowAndThenRefuses(t *testi
 	pool, _ := newBudgetsEnvironment(t)
 	h := handler.NewHandler(pool)
 	ctx := context.Background()
-	if err := h.SaveProjectIf(ctx, budgetProjectID, parse(t, `{"monthly_limit":10,"enabled":true}`), func(handler.Authored) bool { return true }); err != nil {
+	if err := h.SaveProjectIf(ctx, budgetProjectGUID, parse(t, `{"monthly_limit":10,"enabled":true}`), func(handler.Authored) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := pool.Begin(ctx)
@@ -79,12 +80,12 @@ func TestAConditionalWriteWaitsForARouteWriteOnTheSameRowAndThenRefuses(t *testi
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `UPDATE gateway.project_budget SET hard_limit_usd = 99 WHERE project_id = $1`, budgetProjectID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE gateway.project_budget SET hard_limit_usd = 99 WHERE project_id = $1`, budgetProjectGUID); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- h.SaveProjectIf(ctx, budgetProjectID, parse(t, `{"monthly_limit":5,"enabled":true}`),
+		done <- h.SaveProjectIf(ctx, budgetProjectGUID, parse(t, `{"monthly_limit":5,"enabled":true}`),
 			func(row handler.Authored) bool { return row.MonthlyLimit != nil && *row.MonthlyLimit == "10.00" })
 	}()
 	select {
@@ -118,7 +119,7 @@ func TestAConditionalWriteOnNoRowWaitsForARouteInsertAndThenRefuses(t *testing.T
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- h.SaveProjectIf(ctx, budgetProjectID, parse(t, `{"monthly_limit":5,"enabled":true}`),
+		done <- h.SaveProjectIf(ctx, budgetProjectGUID, parse(t, `{"monthly_limit":5,"enabled":true}`),
 			func(row handler.Authored) bool { return !row.Exists })
 	}()
 	select {
@@ -136,3 +137,8 @@ func TestAConditionalWriteOnNoRowWaitsForARouteInsertAndThenRefuses(t *testing.T
 		t.Fatalf("limit %s", got)
 	}
 }
+
+// budgetProjectGUID is the GUID of the fixture project. The seeds in
+// budgets_postgres_integration_test.go still insert the number 21: until they
+// are rewritten with GUIDs this file does not run against a database.
+var budgetProjectGUID = objectids.ProjectIDFromTestNumber(budgetProjectID)

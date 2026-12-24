@@ -8,7 +8,6 @@ package adminaccess_test
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 

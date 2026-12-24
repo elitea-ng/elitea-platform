@@ -107,7 +107,7 @@ func newVaultFixture(t *testing.T) vaultFixture {
 	return vaultFixture{pool: pool, loader: loader, writer: writer, store: store}
 }
 
-func (f vaultFixture) direct(t *testing.T, project int64, name string) (centrysecrets.Secret, error) {
+func (f vaultFixture) direct(t *testing.T, project objectids.ProjectID, name string) (centrysecrets.Secret, error) {
 	t.Helper()
 	vault, err := f.loader.LoadProjectVault(context.Background(), project)
 	if err != nil {
@@ -130,7 +130,7 @@ func TestPostgresPGVaultReadsAreByteIdenticalToTheDirectPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name := range values {
-		direct, err := f.direct(t, 7, name)
+		direct, err := f.direct(t, objectids.ProjectIDFromTestNumber(7), name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -152,7 +152,7 @@ func TestPostgresPGVaultWriteRetireLifecycle(t *testing.T) {
 	if err != nil || version != 1 {
 		t.Fatalf("write = %d, %v", version, err)
 	}
-	direct, err := f.direct(t, 7, "governed_secret")
+	direct, err := f.direct(t, objectids.ProjectIDFromTestNumber(7), "governed_secret")
 	if err != nil || direct.Value != value || !direct.Hidden {
 		t.Fatalf("direct after write = %+v, %v", direct, err)
 	}
@@ -162,7 +162,7 @@ func TestPostgresPGVaultWriteRetireLifecycle(t *testing.T) {
 	if err := f.store.Retire(ctx, sc(), ref("governed_secret"), 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.direct(t, 7, "governed_secret"); !errors.Is(err, centrysecrets.ErrSecretNotFound) {
+	if _, err := f.direct(t, objectids.ProjectIDFromTestNumber(7), "governed_secret"); !errors.Is(err, centrysecrets.ErrSecretNotFound) {
 		t.Fatalf("direct after retire = %v", err)
 	}
 	if _, err := f.store.Read(ctx, sc(), ref("governed_secret"), 1); !errors.Is(err, secretstore.ErrNotFound) {
@@ -208,7 +208,7 @@ func TestPostgresPGVaultCreatesAnAbsentProjectVault(t *testing.T) {
 	if _, err := f.store.Write(context.Background(), context8, ref("first_secret"), secretstore.NewRuntimeSecret([]byte("v")), 0); err != nil {
 		t.Fatal(err)
 	}
-	if direct, err := f.direct(t, 8, "first_secret"); err != nil || direct.Value != "v" {
+	if direct, err := f.direct(t, objectids.ProjectIDFromTestNumber(8), "first_secret"); err != nil || direct.Value != "v" {
 		t.Fatalf("direct = %+v, %v", direct, err)
 	}
 }
@@ -278,7 +278,7 @@ ALTER TABLE elitea_identity.secret_write_ledger ENABLE TRIGGER secret_write_ledg
 	if err != nil || result.Unretired != 1 || result.Abandoned != 0 || result.Deferred != 0 {
 		t.Fatalf("sweep = %+v, %v", result, err)
 	}
-	direct, err := f.direct(t, 7, "API_KEY")
+	direct, err := f.direct(t, objectids.ProjectIDFromTestNumber(7), "API_KEY")
 	if err != nil || direct.Value != existing {
 		t.Fatalf("the pre-existing secret must survive the sweep: %+v, %v", direct, err)
 	}

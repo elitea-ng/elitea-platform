@@ -234,7 +234,7 @@ func TestAdminBackgroundJobs_FiltersByKindStatusAndProject(t *testing.T) {
 		t.Fatalf("ListBackgroundJobs: %v", err)
 	}
 	for _, row := range byProject.Rows {
-		if row.ProjectID == nil || *row.ProjectID != 1 {
+		if row.ProjectID == nil || *row.ProjectID != objectids.ProjectIDFromTestNumber(1) {
 			t.Fatalf("the project filter let %+v through", row)
 		}
 	}
@@ -352,7 +352,7 @@ VALUES ($1, 'running', 42) RETURNING id`, datasetID).Scan(&runID); err != nil {
 	}
 	// The project HAS to travel with the row: a run id is unique only inside
 	// its own schema, so the cancel route cannot find it without this.
-	if row.ProjectID == nil || *row.ProjectID != 1 {
+	if row.ProjectID == nil || *row.ProjectID != objectids.ProjectIDFromTestNumber(1) {
 		t.Errorf("project = %v, want 1", row.ProjectID)
 	}
 	if !row.Cancellable {

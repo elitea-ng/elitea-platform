@@ -122,7 +122,7 @@ func seedProjects(t *testing.T, ctx context.Context, pool *pgxpool.Pool) []strin
 	var ids []string
 	for i := range projects {
 		// A project is a GUID: the vault row is named project-<GUID>.
-		project := objectids.V4FromTestNumber[objectids.ProjectID](100 + i).String()
+		project := objectids.V4FromTestNumber[objectids.ProjectID](uint64(100 + i)).String()
 		require.NoError(t, writer.StoreSecret(ctx, nil, project, "token", "value-"+project))
 		ids = append(ids, project)
 	}

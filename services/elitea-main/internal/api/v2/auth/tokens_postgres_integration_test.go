@@ -443,17 +443,17 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 		t.Fatal(err)
 	}
 
-	for name, projectID := range map[string]int64{
-		"non-member project": 6,
-		"suspended project":  8,
-		"unknown project":    999,
+	for name, projectID := range map[string]objectids.ProjectID{
+		"non-member project": objectids.ProjectIDFromTestNumber(6),
+		"suspended project":  objectids.ProjectIDFromTestNumber(8),
+		"unknown project":    objectids.ProjectIDFromTestNumber(999),
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := countTokens(ctx, t, pool)
 			if _, err := repository.Create(ctx, tokenCreateInput{
 				OwnerID:   7,
 				Name:      stringAddress("refused-token"),
-				ProjectID: new(objectids.ProjectIDFromInt64(int64(projectID))),
+				ProjectID: new(projectID),
 			}); !errors.Is(err, errTokenProjectForbidden) {
 				t.Fatalf("create error = %v, want errTokenProjectForbidden", err)
 			}

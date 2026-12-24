@@ -186,9 +186,9 @@ func TestTheStoresRefusalsAreNamedOnTheWire(t *testing.T) {
 		status   int
 		contains string
 	}{
-		{"unknown project", scimdirectory.UnknownProjectError{ProjectID: 42},
+		{"unknown project", scimdirectory.UnknownProjectError{ProjectID: objectids.ProjectIDFromTestNumber(42)},
 			http.StatusBadRequest, "42"},
-		{"missing role", scimdirectory.RoleMissingError{ProjectID: 7, RoleName: "auditor"},
+		{"missing role", scimdirectory.RoleMissingError{ProjectID: objectids.ProjectIDFromTestNumber(7), RoleName: "auditor"},
 			http.StatusBadRequest, "auditor"},
 		{"duplicate name", scimdirectory.ErrConflict, http.StatusConflict, "already uses"},
 	} {
@@ -205,7 +205,7 @@ func TestTheStoresRefusalsAreNamedOnTheWire(t *testing.T) {
 
 func TestAListingReportsWhoTheGroupGrantedAndWhoItMerelyFound(t *testing.T) {
 	store := &stubBindingStore{groups: []scimdirectory.Group{{
-		ID: 7, DisplayName: "Platform Team", ProjectID: 12, ProjectName: "Platform",
+		ID: 7, DisplayName: "Platform Team", ProjectID: objectids.ProjectIDFromTestNumber(12), ProjectName: "Platform",
 		RoleName: "editor",
 		Members: []scimdirectory.GroupMember{
 			{UserID: 1, UserName: "alice@corp.com", Granted: true},
@@ -297,7 +297,7 @@ func TestTheProjectRolesRouteRefusesAnUnusableProjectId(t *testing.T) {
 	}
 
 	unknown := NewHandler(nil, WithSCIMGroupBindings(
-		&stubBindingStore{err: scimdirectory.UnknownProjectError{ProjectID: 42}}))
+		&stubBindingStore{err: scimdirectory.UnknownProjectError{ProjectID: objectids.ProjectIDFromTestNumber(42)}}))
 	require.Equal(t, http.StatusNotFound,
 		serveBinding(t, unknown, http.MethodGet, "/bindings/project_roles/42", "").Code)
 }

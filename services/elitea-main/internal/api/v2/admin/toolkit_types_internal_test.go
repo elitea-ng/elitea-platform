@@ -108,7 +108,7 @@ func (s *recordingPolicyStore) DeleteGrant(_ context.Context, toolkitType string
 	if s.writeErr != nil {
 		return s.writeErr
 	}
-	if projectID == 4242 {
+	if projectID == objectids.ProjectIDFromTestNumber(4242) {
 		return toolkitcatalogue.ErrPolicyNotFound
 	}
 	s.deletedGrants = append(s.deletedGrants, toolkitType)
@@ -159,7 +159,7 @@ func TestToolkitTypeRoutesRefuseWhenUnwired(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		call(recorder, toolkitTypeRequest(http.MethodPut, "/toolkit_types/administration/github",
 			`{"availability":"disabled","reason":"x"}`,
-			map[string]string{"type": "github", "projectID": "1"}))
+			map[string]string{"type": "github", "projectID": objectids.ProjectIDFromTestNumber(1).String()}))
 		require.Equal(t, http.StatusServiceUnavailable, recorder.Code, "route %s", name)
 		require.Contains(t, recorder.Body.String(), "not configured", "route %s", name)
 	}
@@ -184,7 +184,7 @@ func TestToolkitTypeListJoinsRegistryPolicyAndCapability(t *testing.T) {
 			Reason: "per contract", DecidedBy: "operator@example.com", DecidedAt: time.Unix(0, 0).UTC(),
 		}},
 		grants: []toolkitcatalogue.Grant{{
-			ToolkitType: "sql", ProjectID: 7, Availability: toolkitcatalogue.AvailabilityEnabled,
+			ToolkitType: "sql", ProjectID: objectids.ProjectIDFromTestNumber(7), Availability: toolkitcatalogue.AvailabilityEnabled,
 			Reason: "contract 4471", GrantedBy: "operator@example.com", GrantedAt: time.Unix(0, 0).UTC(),
 		}},
 	}
@@ -374,15 +374,15 @@ func TestToolkitTypeGrantAndRevoke(t *testing.T) {
 	handler.ToolkitTypeGrantSave(recorder, toolkitTypeRequest(
 		http.MethodPut, "/toolkit_types/administration/sql/projects/7",
 		`{"availability":"enabled","reason":"contract 4471"}`,
-		map[string]string{"type": "sql", "projectID": "7"}))
+		map[string]string{"type": "sql", "projectID": objectids.ProjectIDFromTestNumber(7).String()}))
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Len(t, store.savedGrants, 1)
-	require.EqualValues(t, 7, store.savedGrants[0].ProjectID)
+	require.Equal(t, objectids.ProjectIDFromTestNumber(7), store.savedGrants[0].ProjectID)
 
 	recorder = httptest.NewRecorder()
 	handler.ToolkitTypeGrantDelete(recorder, toolkitTypeRequest(
 		http.MethodDelete, "/toolkit_types/administration/sql/projects/7", "",
-		map[string]string{"type": "sql", "projectID": "7"}))
+		map[string]string{"type": "sql", "projectID": objectids.ProjectIDFromTestNumber(7).String()}))
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, []string{"sql"}, store.deletedGrants)
 }
@@ -395,21 +395,23 @@ func TestGrantWithNoDecisionAnswersConflict(t *testing.T) {
 	handler.ToolkitTypeGrantSave(recorder, toolkitTypeRequest(
 		http.MethodPut, "/toolkit_types/administration/sql/projects/7",
 		`{"availability":"enabled","reason":"x"}`,
-		map[string]string{"type": "sql", "projectID": "7"}))
+		map[string]string{"type": "sql", "projectID": objectids.ProjectIDFromTestNumber(7).String()}))
 	require.Equal(t, http.StatusConflict, recorder.Code)
 	require.Contains(t, recorder.Body.String(), "decide about this toolkit type first")
 }
 
-func TestGrantRefusesABadProjectID(t *testing.T) {
+// A number, upper case, the nil GUID or other text names no project, as a GUID
+// nobody has does: 404, never a separate 400.
+func TestGrantAnswersNotFoundForABadProjectID(t *testing.T) {
 	store := &recordingPolicyStore{}
 	handler := NewHandler(nil, WithToolkitTypePolicy(store))
-	for _, projectID := range []string{"", "0", "-3", "seven"} {
+	for _, projectID := range []string{"", "0", "-3", "seven", "7", strings.ToUpper(objectids.ProjectIDFromTestNumber(7).String()), "00000000-0000-0000-0000-000000000000"} {
 		recorder := httptest.NewRecorder()
 		handler.ToolkitTypeGrantSave(recorder, toolkitTypeRequest(
 			http.MethodPut, "/toolkit_types/administration/sql/projects/x",
 			`{"availability":"enabled","reason":"x"}`,
 			map[string]string{"type": "sql", "projectID": projectID}))
-		require.Equal(t, http.StatusBadRequest, recorder.Code, "project id %q", projectID)
+		require.Equal(t, http.StatusNotFound, recorder.Code, "project id %q", projectID)
 	}
 	require.Empty(t, store.savedGrants)
 }
@@ -419,7 +421,7 @@ func TestRevokingAGrantThatIsNotThereAnswersNotFound(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.ToolkitTypeGrantDelete(recorder, toolkitTypeRequest(
 		http.MethodDelete, "/toolkit_types/administration/sql/projects/4242", "",
-		map[string]string{"type": "sql", "projectID": "4242"}))
+		map[string]string{"type": "sql", "projectID": objectids.ProjectIDFromTestNumber(4242).String()}))
 	require.Equal(t, http.StatusNotFound, recorder.Code)
 }
 

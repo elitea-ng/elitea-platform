@@ -78,7 +78,7 @@ func TestEveryMintIsBoundAndExpiring(t *testing.T) {
 		t.Fatalf("created %d rows", len(repository.created))
 	}
 	input := repository.created[0]
-	if input.ProjectID == nil || *input.ProjectID != 7 {
+	if input.ProjectID == nil || *input.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("project binding %v", input.ProjectID)
 	}
 	if input.Expires == nil {

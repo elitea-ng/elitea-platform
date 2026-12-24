@@ -306,7 +306,7 @@ func TestEntitlements_SCIMGroups(t *testing.T) {
 		t.Fatalf("groups: %d %+v", total, groups)
 	}
 	admin := groups[0]
-	if admin.ID != "project-role-301" || admin.ProjectID != 201 || len(admin.Members) != 1 || admin.Members[0].UserID != 101 ||
+	if admin.ID != "project-role-301" || admin.ProjectID != objectids.ProjectIDFromTestNumber(201) || len(admin.Members) != 1 || admin.Members[0].UserID != 101 ||
 		!slices.Equal(admin.Capabilities, []string{"approve_change_requests", "edit_agent_registry", "override_release_gates", "publish_agents"}) ||
 		!slices.Equal(admin.Permissions, []string{"models.applications.governance", "models.applications.publish.post", "models.chat.messages.list"}) {
 		t.Fatalf("admin group: %+v", admin)

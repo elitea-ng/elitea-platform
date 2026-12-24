@@ -129,7 +129,7 @@ func TestTheDefaultRouteCannotBeDeletedOrNarrowedBelowTheFloorTypes(t *testing.T
 	for name, f := range map[string]func(*notify.Route){
 		"floor types off": func(r *notify.Route) { r.IncludeFloorTypes = false },
 		"switched off":    func(r *notify.Route) { r.Enabled = false },
-		"one project":     func(r *notify.Route) { r.ProjectIDs = []objectids.ProjectID{4} },
+		"one project":     func(r *notify.Route) { r.ProjectIDs = []objectids.ProjectID{objectids.ProjectIDFromTestNumber(4)} },
 		"one category":    func(r *notify.Route) { r.Categories = []string{"access"} },
 	} {
 		after := def

@@ -364,17 +364,17 @@ func TestTokenCreateRefusesMalformedProjectID(t *testing.T) {
 // Without this, a bound key is indistinguishable from an unbound one.
 func TestTokenReadsReportProjectBinding(t *testing.T) {
 	const tokenUUID = "8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"
-	bound := int64(42)
+	bound := objectids.ProjectIDFromTestNumber(42)
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
 			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
 				return []tokenRecord{
-					{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(objectids.ProjectIDFromInt64(int64(bound)))},
+					{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)},
 					{ID: 12, UUID: stringAddress(tokenUUID), UserID: ownerID},
 				}, nil
 			},
 			getFunc: func(_ context.Context, ownerID int64, _ string) (tokenRecord, error) {
-				return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(objectids.ProjectIDFromInt64(int64(bound)))}, nil
+				return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)}, nil
 			},
 		},
 	}

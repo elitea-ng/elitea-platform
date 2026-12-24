@@ -31,6 +31,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"math/big"
 	"net/http"
@@ -461,7 +462,7 @@ func signInProvisioningTemplateName(databaseURL string) (string, error) {
 			ctx, adminPool, dbtest.Spec{
 				Files:   platformmigrations.Files,
 				Seed:    string(bootstrap),
-				Tenants: []int64{1},
+				Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
 			})
 	})
 	return signInProvisioningTemplate, signInProvisioningTemplateErr
