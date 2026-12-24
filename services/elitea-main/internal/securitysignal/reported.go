@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -59,18 +60,18 @@ func (i *Ingester) IngestReported(ctx context.Context, tx pgx.Tx, inputs []Input
 	if tx == nil {
 		return ErrNoTransaction
 	}
-	known := map[int64]bool{}
+	known := map[objectids.ProjectID]bool{}
 	var refused error
 	for _, in := range inputs {
-		if in.ProjectID <= 0 {
+		if in.ProjectID.IsZero() {
 			continue
 		}
-		exists, checked := known[in.ProjectID.Int64()]
+		exists, checked := known[in.ProjectID]
 		if !checked {
 			if err := tx.QueryRow(ctx, projectExistsSQL, in.ProjectID).Scan(&exists); err != nil {
 				return fmt.Errorf("security signal project check: %w", err)
 			}
-			known[in.ProjectID.Int64()] = exists
+			known[in.ProjectID] = exists
 		}
 		if !exists {
 			err := reject(ReasonProject, ErrUnknownProject)

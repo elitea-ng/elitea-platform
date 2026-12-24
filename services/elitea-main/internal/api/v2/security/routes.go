@@ -150,18 +150,6 @@ type RouteList struct {
 	FloorTypes []string `json:"floor_types"`
 }
 
-// convertIDs changes the type of every id in s. It returns nil for nil.
-func convertIDs[To, From ~int64](s []From) []To {
-	if s == nil {
-		return nil
-	}
-	out := make([]To, len(s))
-	for i, id := range s {
-		out[i] = To(id)
-	}
-	return out
-}
-
 func orNone[T any](s []T) []T {
 	if s == nil {
 		return []T{}
@@ -173,7 +161,7 @@ func routeView(r notify.Route) RouteView {
 	v := RouteView{
 		ID: r.ID, Name: r.Name, Enabled: r.Enabled, IsDefault: r.IsDefault,
 		MinSeverity: string(r.MinSeverity), MinConfidence: string(r.MinConfidence),
-		Categories: orNone(r.Categories), ProjectIDs: orNone(convertIDs[objectids.ProjectID](r.ProjectIDs)),
+		Categories: orNone(r.Categories), ProjectIDs: orNone(r.ProjectIDs),
 		IncludeFloorTypes: r.IncludeFloorTypes, IncludeDerived: r.IncludeDerived,
 		Recipients: RouteRecipients{
 			Kind: string(r.Recipients.Kind), Roles: orNone(r.Recipients.Roles), UserIDs: orNone(r.Recipients.UserIDs),
@@ -222,7 +210,7 @@ func (b routeBody) route() (notify.Route, string) {
 	r := notify.Route{
 		Name: strings.TrimSpace(*b.Name), Enabled: *b.Enabled,
 		MinSeverity: securitysignal.Severity(b.MinSeverity), MinConfidence: securitysignal.Confidence(b.MinConfidence),
-		Categories: orNone(b.Categories), ProjectIDs: orNone(convertIDs[objectids.ProjectID](b.ProjectIDs)),
+		Categories: orNone(b.Categories), ProjectIDs: orNone(b.ProjectIDs),
 		IncludeFloorTypes: b.IncludeFloorTypes, IncludeDerived: b.IncludeDerived,
 		Recipients: notify.Recipients{
 			Kind: notify.RecipientKind(b.Recipients.Kind), Roles: orNone(b.Recipients.Roles), UserIDs: orNone(b.Recipients.UserIDs),

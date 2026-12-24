@@ -43,6 +43,7 @@ package securitysignal
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -127,7 +128,7 @@ func markMissing(in Input, author *resolvedAuthor) bool {
 func (i *Ingester) recordAuthor(ctx context.Context, tx pgx.Tx, in Input) (authorRef, bool) {
 	projectID := in.ProjectID
 	if in.SpansProjects {
-		projectID = 0
+		projectID = objectids.ProjectID{}
 	}
 	return i.authorOf(ctx, tx, prepared{in: in, projectID: projectID})
 }

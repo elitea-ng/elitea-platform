@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/google/uuid"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -41,8 +41,8 @@ func NewReidentifyPostgresStore(pool *pgxpool.Pool, appender securityaudit.Appen
 
 // signalSubjectsSQL reads a row's hold key surrogates (shared 0308), which
 // Main fills from the chained form at insert and the verifier checks.
-const signalSubjectsSQL = `
-SELECT s.id, s.event_id::text, s.project_id,
+var signalSubjectsSQL = `
+SELECT s.id, s.event_id::text, ` + securitysignal.RowProjectSQL("s") + `,
        coalesce(s.actor_surrogate::text, ''), coalesce(s.target_surrogate::text, ''),
        coalesce(s.author_surrogate::text, '')
   FROM elitea_runtime.security_signals AS s
@@ -136,13 +136,12 @@ func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 		resource = strconv.FormatInt(rec.Signal.ID, 10)
 	}
 	return securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeSubjectReidentified,
-		TenantProjectID: objectids.ProjectIDFromInt64((max(rec.Signal.ProjectID, 0)).Int64()),
-		Action:          ActionReidentifyResolve,
-		Effect:          effect,
-		Reasons:         reasons,
-		PrincipalRef:    "user:" + strconv.FormatInt(rec.ResolverID, 10),
-		ResourceType:    "security_signal",
-		ResourceID:      resource,
-	}
+		Type:         securityaudit.TypeSubjectReidentified,
+		Action:       ActionReidentifyResolve,
+		Effect:       effect,
+		Reasons:      reasons,
+		PrincipalRef: "user:" + strconv.FormatInt(rec.ResolverID, 10),
+		ResourceType: "security_signal",
+		ResourceID:   resource,
+	}.InProject(uuid.UUID(rec.Signal.ProjectID))
 }

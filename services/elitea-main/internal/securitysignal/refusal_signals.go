@@ -166,8 +166,8 @@ func DeriveDelegationRefusedSignal(r delegationnotice.Refusal) (Input, bool) {
 		return Input{}, false
 	}
 	actor := InputActor{Type: "agent", Role: "subject"}
-	if n.Edge.CallerID > 0 {
-		actor.ID = strconv.FormatInt(n.Edge.CallerID, 10)
+	if n.Edge.CallerID.Valid() {
+		actor.ID = n.Edge.CallerID.String()
 	} else {
 		actor.Type = "unknown"
 	}
@@ -182,7 +182,7 @@ func DeriveDelegationRefusedSignal(r delegationnotice.Refusal) (Input, bool) {
 	return Input{
 		EventID:     refusalEventID("delegation_notice:"+r.ExecutionID+"\x00"+n.ID, TypeDelegationRefused),
 		Time:        at,
-		ProjectID:   max(r.ProjectID, 0),
+		ProjectID:   r.ProjectID,
 		Actor:       actor,
 		ExecutionID: r.ExecutionID,
 		Type:        TypeDelegationRefused,
@@ -256,7 +256,7 @@ func DeriveRemoteAgentRefusalSignal(r RemoteAgentRefusal) (Input, bool) {
 	return Input{
 		EventID:     refusalEventID("remote_agent:"+r.RefusalID, TypeDelegationRefused),
 		Time:        at,
-		ProjectID:   max(r.ProjectID, 0),
+		ProjectID:   r.ProjectID,
 		Actor:       actor,
 		TraceID:     traceIDOf(r.TraceID),
 		Type:        TypeDelegationRefused,

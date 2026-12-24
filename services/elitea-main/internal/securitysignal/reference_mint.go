@@ -39,7 +39,7 @@ const (
 // is of the platform partition: such a signal has no reference (a direct
 // /llm call, a desktop local turn, the caller's own turn).
 func StepReferenceKey(projectID objectids.ProjectID, runID, stepRef string) (StepKey, bool) {
-	if projectID <= 0 || runID == "" {
+	if !projectID.Valid() || runID == "" {
 		return StepKey{}, false
 	}
 	step, side, ok := ParseStepRef(stepRef)

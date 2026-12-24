@@ -116,10 +116,10 @@ type gatewayWire struct {
 	Confidence    string                  `json:"confidence"`
 	Detector      *gatewayWireDetector    `json:"detector"`
 	Labels        []string                `json:"labels"`
-	ProjectID     objectids.ProjectID     `json:"project_id"`
+	ProjectID     objectids.ProjectID     `json:"project_id,omitzero"`
 	UserID        int64                   `json:"user_id"`
 	ExecutionID   string                  `json:"execution_id"`
-	ApplicationID objectids.ApplicationID `json:"application_id"`
+	ApplicationID objectids.ApplicationID `json:"application_id,omitzero"`
 	Stage         string                  `json:"stage"`
 	Route         string                  `json:"route"`
 	Time          time.Time               `json:"time"`
@@ -236,7 +236,7 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		return bad("provenance")
 	case w.Time.IsZero():
 		return bad("time")
-	case w.ProjectID < 0 || w.UserID < 0 || w.ApplicationID < 0:
+	case w.UserID < 0:
 		return bad("id")
 	case len(w.Labels) > maxLabels:
 		return bad("labels")
@@ -294,8 +294,8 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 	// routine's wire value has the label and no provenance: unverifiable.
 	in.authorClaim = w.Type == gatewayTypeJailbreak && w.Origin == OriginServer &&
 		(selfSuppliedOnly(w.Labels) || w.Provenance != nil && w.Provenance.SelfSupplied)
-	if w.ApplicationID > 0 {
-		in.Target = &Target{Type: "application", ID: formatID(w.ApplicationID.Int64())}
+	if w.ApplicationID.Valid() {
+		in.Target = &Target{Type: "application", ID: w.ApplicationID.String()}
 	}
 	if d := w.Detector; d != nil {
 		in.Detector = &SignalDetector{Component: d.Component, Name: d.Name, Type: d.Type}

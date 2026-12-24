@@ -85,7 +85,7 @@ const TypeEvidenceRead = "access.evidence_read"
 // text.
 func EvidenceReadSignal(eventID string, at time.Time, projectID objectids.ProjectID, userID int64, reasonCode string) Input {
 	in := Input{
-		EventID: eventID, Time: at.UTC(), ProjectID: max(projectID, 0), Type: TypeEvidenceRead, Disposition: DispositionObserved,
+		EventID: eventID, Time: at.UTC(), ProjectID: projectID, Type: TypeEvidenceRead, Disposition: DispositionObserved,
 		Actor:  InputActor{Type: "user", UserID: userID, Role: "subject"},
 		Labels: []string{LabelReason + reasonCode},
 	}

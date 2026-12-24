@@ -337,7 +337,7 @@ func (h *ReviewHandler) suspend(w http.ResponseWriter, r *http.Request, signal R
 		apierr.WriteStatus(w, http.StatusForbidden, "suspending an agent also needs the safety.suspend permission")
 		return 0, false
 	}
-	if signal.AgentID <= 0 || signal.ProjectID <= 0 {
+	if signal.AgentID.IsZero() || signal.ProjectID.IsZero() {
 		apierr.WriteStatus(w, http.StatusConflict, "the security signal names no agent")
 		return 0, false
 	}
@@ -478,7 +478,7 @@ func annotateReview(ctx context.Context, action string, signal ReviewedSignal, s
 	if stored.ReasonCode != nil {
 		annotation.ReasonCode = *stored.ReasonCode
 	}
-	if signal.ProjectID > 0 {
+	if signal.ProjectID.Valid() {
 		project := signal.ProjectID
 		annotation.ProjectID = &project
 	}
