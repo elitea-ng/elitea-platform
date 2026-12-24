@@ -164,7 +164,7 @@ func (o *Orchestrator) Upgrade(ctx context.Context) error {
 			return exit(ExitFailed, fmt.Errorf("read the run record: %w", err))
 		}
 		if run == nil || !run.State.Resumable() {
-			return exit(ExitFailed, errors.New("the main database does not exist and no run explains it"))
+			return exit(ExitFailed, errors.New("the main database does not exist or refuses connections, and no run explains it"))
 		}
 		return o.window(ctx)
 	case ModeLegacy:

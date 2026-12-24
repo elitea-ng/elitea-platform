@@ -26,7 +26,9 @@ func init() {
 type pgMode struct{ dsn string }
 
 // Detect:
-//   - the database does not exist: ModeMissing (the middle of a swap);
+//   - the database does not exist (3D000), or refuses connections (55000, the
+//     guard of the window: ALLOW_CONNECTIONS false): ModeMissing. Both are the
+//     middle of a run, and only the run record can explain them;
 //   - the finished marker of the switch is there: ModeConverted;
 //   - no migration history and no project: ModeFresh. The compose bootstrap and
 //     the legacy-era base schema make an empty centry.project before the first
@@ -43,7 +45,10 @@ func (m pgMode) Detect(ctx context.Context) (upgrade.Mode, error) {
 	err = pool.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.schema_migrations') IS NOT NULL, to_regclass('centry.project') IS NOT NULL`).
 		Scan(&hasLedger, &hasProject)
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "3D000" { // the database does not exist
+	// 3D000: the database does not exist (the middle of a swap). 55000: it
+	// refuses connections, which is the guard of an open window. A job that was
+	// killed in the window finds its original like that.
+	if errors.As(err, &pgErr) && (pgErr.Code == "3D000" || pgErr.Code == "55000") {
 		return upgrade.ModeMissing, nil
 	}
 	if err != nil {

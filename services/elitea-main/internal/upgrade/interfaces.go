@@ -245,8 +245,9 @@ const (
 	ModeConverted Mode = "converted"
 	// ModeLegacy: a database of an older release. The window is needed.
 	ModeLegacy Mode = "legacy"
-	// ModeMissing: the main database does not exist under its name. It happens
-	// in the middle of a swap, and only a run record can explain it.
+	// ModeMissing: the main database does not exist under its name, or refuses
+	// connections (the guard of an open window). It happens in the middle of a
+	// run, and only a run record can explain it.
 	ModeMissing Mode = "missing"
 )
 

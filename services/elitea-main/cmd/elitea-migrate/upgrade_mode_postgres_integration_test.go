@@ -100,6 +100,14 @@ func TestModeIsReadFromTheDatabase(t *testing.T) {
 		`INSERT INTO elitea_switch.progress (step, unit) VALUES ('convert', 'p_1')`)
 	require.Equal(t, upgrade.ModeLegacy, detect(started), "a switch that started and did not finish is not converted")
 
+	guarded, guardedName := newUpgradeDatabase(t)
+	admin, err := pgx.Connect(ctx, upgradeTestDSN(t))
+	require.NoError(t, err)
+	_, err = admin.Exec(ctx, "ALTER DATABASE "+guardedName+" WITH ALLOW_CONNECTIONS false")
+	require.NoError(t, err)
+	require.NoError(t, admin.Close(ctx))
+	require.Equal(t, upgrade.ModeMissing, detect(guarded), "a window that was killed leaves the original refusing connections; only the run record explains it")
+
 	missing := withDatabase(t, upgradeTestDSN(t), "elitea_upg_does_not_exist")
 	require.Equal(t, upgrade.ModeMissing, detect(missing), "the middle of a swap")
 }
