@@ -149,7 +149,7 @@ tools:
         path: { mode: administration }
         arguments:
           - { name: user_id, in: query, type: integer, summary: One person's id. }
-          - { name: project_id, in: query, type: integer, summary: One project's id. }
+          - { name: project_id, in: query, type: string, max_length: 36, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', summary: One project's id (a GUID). }
           - { name: is_error, in: query, type: boolean, summary: Only failed requests. }
           - { name: date_from, in: query, type: string, max_length: 40, pattern: '^[0-9T:.+Z-]{8,40}$', summary: Start of the period (ISO date and time). }
           - { name: date_to, in: query, type: string, max_length: 40, pattern: '^[0-9T:.+Z-]{8,40}$', summary: End of the period (ISO date and time). }

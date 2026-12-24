@@ -58,10 +58,11 @@ func newFreshWorld(t *testing.T) *freshWorld {
 	_, err = conn.Exec(ctx, `
 CREATE SCHEMA centry;
 CREATE TABLE centry.project (id bigint PRIMARY KEY, name text NOT NULL, uuid uuid NOT NULL DEFAULT gen_random_uuid());
-INSERT INTO centry.project (id, name, uuid) VALUES (1, 'Default Project', $1);
 CREATE TABLE centry.platform_config (
     section VARCHAR(64) NOT NULL, key VARCHAR(128) NOT NULL, value JSONB NOT NULL,
-    updated_at TIMESTAMP NOT NULL DEFAULT now(), updated_by VARCHAR(255), PRIMARY KEY (section, key))`, freshRandom)
+    updated_at TIMESTAMP NOT NULL DEFAULT now(), updated_by VARCHAR(255), PRIMARY KEY (section, key))`)
+	require.NoError(t, err)
+	_, err = conn.Exec(ctx, `INSERT INTO centry.project (id, name, uuid) VALUES (1, 'Default Project', $1)`, freshRandom)
 	require.NoError(t, err)
 	return &freshWorld{t: t, dsn: u.String(), conn: conn, log: &bytes.Buffer{},
 		run: upgrade.Run{ID: "0123456789ab", Databases: []upgrade.Database{{Role: upgrade.RoleMain, Name: name}}}}
@@ -87,8 +88,9 @@ func (w *freshWorld) converted() string {
 	require.NoError(w.t, w.conn.QueryRow(ctx, `SELECT uuid::text FROM centry.project WHERE id = 1`).Scan(&guid))
 	_, err := w.conn.Exec(ctx, `
 CREATE SCHEMA elitea_audit;
-CREATE TABLE elitea_audit.guid_number_map (kind text NOT NULL, old_project_number bigint NOT NULL, old_number bigint NOT NULL, guid uuid NOT NULL);
-INSERT INTO elitea_audit.guid_number_map VALUES ('project', 1, 1, $1)`, guid)
+CREATE TABLE elitea_audit.guid_number_map (kind text NOT NULL, old_project_number bigint NOT NULL, old_number bigint NOT NULL, guid uuid NOT NULL)`)
+	require.NoError(w.t, err)
+	_, err = w.conn.Exec(ctx, `INSERT INTO elitea_audit.guid_number_map VALUES ('project', 1, 1, $1)`, guid)
 	require.NoError(w.t, err)
 	return guid
 }
