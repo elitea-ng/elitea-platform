@@ -129,6 +129,10 @@ The chart issues each NATS client (elitea-main, the LLM gateway, the scheduler, 
 `helm install --wait` waits for workloads that wait for the streams the bootstrap hook creates, and that hook runs only after the wait. Leave `--wait` off the first install; later upgrades may use it.
 </Warning>
 
+<Warning title="Upgrading an older deployment to GUIDs">
+The first upgrade of a deployment that still has numeric ids runs [the GUID upgrade](/deployment/guid-upgrade) in the pre-upgrade hook. It stops the servers, so plan downtime. Give `helm upgrade` a `--timeout` that fits the window (the log of the job prints one), and do not use `--atomic` or `--rollback-on-failure`. The cluster needs Kubernetes 1.29 or later. With network policies on, set `upgrade.kubernetesApi.egress`.
+</Warning>
+
 For three NATS nodes, add `-f values-nats-ha.yaml` (it raises the bootstrap's replica count too). To use a NATS you run yourself, set `nats.enabled=false` and point `natsClient.*` at it. Under ArgoCD the same chart orders itself with sync waves — see [GitOps with ArgoCD](/deployment/argocd).
 
 <Check title="Prove it renders first">
