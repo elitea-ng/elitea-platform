@@ -54,7 +54,7 @@ type Requirement struct {
 }
 
 func (r Requirement) valid() bool {
-	return r.TenantProjectID > 0 && r.ActorUserID > 0 && isUUID(r.ConversationUUID) &&
+	return r.TenantProjectID.Valid() && r.ActorUserID > 0 && isUUID(r.ConversationUUID) &&
 		isUUID(r.ResponseMessageID) && validText(r.ExecutionID) && len(r.ExecutionID) <= 128 &&
 		validText(r.ExecutionGeneration) && len(r.ExecutionGeneration) <= 128 && isUUID(r.DelegationID) &&
 		len(r.Scopes) > 0 && validScopes(r.Scopes) && len(r.Claims) <= maxClaimsChallengeBytes &&
@@ -180,7 +180,7 @@ type queryRower interface {
 }
 
 func (s *Store) readRequirement(ctx context.Context, q queryRower, reference string, tenantProjectID objectids.ProjectID, actorUserID int64, lock bool) (Requirement, error) {
-	if reference == "" || len(reference) > 128 || tenantProjectID <= 0 || actorUserID <= 0 {
+	if reference == "" || len(reference) > 128 || !tenantProjectID.Valid() || actorUserID <= 0 {
 		return Requirement{}, ErrRequirementNotFound
 	}
 	sql := `

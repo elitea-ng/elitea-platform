@@ -12,11 +12,13 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -137,7 +139,7 @@ func signInFor(session string) SignIn {
 
 func delegateFor(session string) DelegateRequest {
 	return DelegateRequest{
-		SessionID: session, UserID: 42, TenantProjectID: 7, AgentBindingID: custodyBinding,
+		SessionID: session, UserID: 42, TenantProjectID: objectids.ProjectIDFromTestNumber(7), AgentBindingID: custodyBinding,
 		Audience: middleTier, Scopes: []string{"https://graph.microsoft.com/Sites.Selected"},
 	}
 }
@@ -170,7 +172,7 @@ func TestSignInAssertionBecomesALoadableDelegation(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, countAudit(t, pool, "delegation.create", delegation.ID))
 
-	assertion, loaded, err := store.Load(ctx, LoadRequest{DelegationID: delegation.ID, TenantProjectID: 7, AgentBindingID: custodyBinding})
+	assertion, loaded, err := store.Load(ctx, LoadRequest{DelegationID: delegation.ID, TenantProjectID: objectids.ProjectIDFromTestNumber(7), AgentBindingID: custodyBinding})
 	require.NoError(t, err)
 	require.Equal(t, signIn.Token, assertion.Token)
 	require.Equal(t, custodyTenant, assertion.TenantID)
@@ -179,9 +181,9 @@ func TestSignInAssertionBecomesALoadableDelegation(t *testing.T) {
 	require.Equal(t, delegation.ID, loaded.ID)
 
 	// Out of scope: another binding or tenant project sees nothing.
-	_, _, err = store.Load(ctx, LoadRequest{DelegationID: delegation.ID, TenantProjectID: 7, AgentBindingID: otherBinding})
+	_, _, err = store.Load(ctx, LoadRequest{DelegationID: delegation.ID, TenantProjectID: objectids.ProjectIDFromTestNumber(7), AgentBindingID: otherBinding})
 	require.ErrorIs(t, err, ErrDelegationNotFound)
-	_, _, err = store.Load(ctx, LoadRequest{DelegationID: delegation.ID, TenantProjectID: 8, AgentBindingID: custodyBinding})
+	_, _, err = store.Load(ctx, LoadRequest{DelegationID: delegation.ID, TenantProjectID: objectids.ProjectIDFromTestNumber(8), AgentBindingID: custodyBinding})
 	require.ErrorIs(t, err, ErrDelegationNotFound)
 
 	// Another session, user or audience has no assertion to delegate.
@@ -236,7 +238,7 @@ FROM elitea_identity.delegations WHERE id = $1::uuid`, delegation.ID).
 			require.ErrorIs(t, err, ErrCustodyIntegrity)
 		})
 	}
-	_, _, err = store.Load(ctx, LoadRequest{DelegationID: delegation.ID, TenantProjectID: 7, AgentBindingID: custodyBinding})
+	_, _, err = store.Load(ctx, LoadRequest{DelegationID: delegation.ID, TenantProjectID: objectids.ProjectIDFromTestNumber(7), AgentBindingID: custodyBinding})
 	require.NoError(t, err, "the rolled-back edits left the row intact")
 }
 
@@ -281,7 +283,7 @@ SELECT state, revocation_epoch, assertion_ciphertext IS NULL FROM elitea_identit
 	got, err = store.Revoke(ctx, delegation.ID, "100")
 	require.NoError(t, err)
 	require.EqualValues(t, 1, got)
-	_, _, err = store.Load(ctx, LoadRequest{DelegationID: delegation.ID, TenantProjectID: 7, AgentBindingID: custodyBinding})
+	_, _, err = store.Load(ctx, LoadRequest{DelegationID: delegation.ID, TenantProjectID: objectids.ProjectIDFromTestNumber(7), AgentBindingID: custodyBinding})
 	require.ErrorIs(t, err, ErrDelegationNotUsable)
 
 	// The table refuses a revoked row that still holds ciphertext.
@@ -336,9 +338,9 @@ func TestLogoutRevokesWhatTheSessionCreated(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, revoked)
 
-	_, _, err = store.Load(ctx, LoadRequest{DelegationID: mine.ID, TenantProjectID: 7, AgentBindingID: custodyBinding})
+	_, _, err = store.Load(ctx, LoadRequest{DelegationID: mine.ID, TenantProjectID: objectids.ProjectIDFromTestNumber(7), AgentBindingID: custodyBinding})
 	require.ErrorIs(t, err, ErrDelegationNotUsable)
-	_, _, err = store.Load(ctx, LoadRequest{DelegationID: theirs.ID, TenantProjectID: 7, AgentBindingID: custodyBinding})
+	_, _, err = store.Load(ctx, LoadRequest{DelegationID: theirs.ID, TenantProjectID: objectids.ProjectIDFromTestNumber(7), AgentBindingID: custodyBinding})
 	require.NoError(t, err, "another session's delegation is untouched")
 	_, err = store.Delegate(ctx, delegateFor("session-1"))
 	require.ErrorIs(t, err, ErrNoSignInAssertion, "the session's sign-in assertion is revoked too")
@@ -358,7 +360,7 @@ func TestDelegateNeedsAnActiveBindingInTheTenantProject(t *testing.T) {
 	_, err := store.RetainSignIn(ctx, signInFor("session-1"))
 	require.NoError(t, err)
 	other := delegateFor("session-1")
-	other.TenantProjectID = 8
+	other.TenantProjectID = objectids.ProjectIDFromTestNumber(8)
 	_, err = store.Delegate(ctx, other)
 	require.ErrorIs(t, err, ErrBindingNotActive)
 	_, err = pool.Exec(ctx, `UPDATE elitea_identity.agent_identity_bindings SET state = 'suspended' WHERE id = $1::uuid`, custodyBinding)
@@ -380,7 +382,7 @@ func TestAuthorizationRequirementRoundTrip(t *testing.T) {
 	answer, err := store.Delegate(ctx, delegateFor("session-2"))
 	require.NoError(t, err)
 	requirement := Requirement{
-		TenantProjectID: 7, ActorUserID: 42,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 42,
 		ConversationUUID: "0192f5e2-7c3a-7b1e-8a9d-0000000000c1", ResponseMessageID: "0192f5e2-7c3a-7b1e-8a9d-0000000000c2",
 		ExecutionID: "exec-1", ExecutionGeneration: "3", DelegationID: paused.ID,
 		Scopes: []string{"https://graph.microsoft.com/Sites.Selected"}, Reason: ReasonClaimsChallenge,
@@ -390,24 +392,24 @@ func TestAuthorizationRequirementRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, recorded.Reference)
 
-	_, err = store.RequirementFor(ctx, recorded.Reference, 7, 43)
+	_, err = store.RequirementFor(ctx, recorded.Reference, objectids.ProjectIDFromTestNumber(7), 43)
 	require.ErrorIs(t, err, ErrRequirementNotFound, "another user cannot read it")
 
 	// A delegation that does not exist, or no longer authorizes, is no answer.
-	_, err = store.ResolveRequirement(ctx, recorded.Reference, 7, 42, "0192f5e2-7c3a-7b1e-8a9d-0000000000d9")
+	_, err = store.ResolveRequirement(ctx, recorded.Reference, objectids.ProjectIDFromTestNumber(7), 42, "0192f5e2-7c3a-7b1e-8a9d-0000000000d9")
 	require.ErrorIs(t, err, ErrInvalid)
 	_, err = store.RevokeSession(ctx, "session-1")
 	require.NoError(t, err)
-	_, err = store.ResolveRequirement(ctx, recorded.Reference, 7, 42, paused.ID)
+	_, err = store.ResolveRequirement(ctx, recorded.Reference, objectids.ProjectIDFromTestNumber(7), 42, paused.ID)
 	require.ErrorIs(t, err, ErrInvalid, "a revoked delegation does not resolve the pause")
 
-	resolved, err := store.ResolveRequirement(ctx, recorded.Reference, 7, 42, answer.ID)
+	resolved, err := store.ResolveRequirement(ctx, recorded.Reference, objectids.ProjectIDFromTestNumber(7), 42, answer.ID)
 	require.NoError(t, err)
 	require.True(t, resolved.Resolved)
 	// A retry of the same answer (its continuation failed) resolves again.
-	again, err := store.ResolveRequirement(ctx, recorded.Reference, 7, 42, answer.ID)
+	again, err := store.ResolveRequirement(ctx, recorded.Reference, objectids.ProjectIDFromTestNumber(7), 42, answer.ID)
 	require.NoError(t, err)
 	require.Equal(t, answer.ID, again.ResolvedDelegationID)
-	_, err = store.ResolveRequirement(ctx, recorded.Reference, 7, 42, paused.ID)
+	_, err = store.ResolveRequirement(ctx, recorded.Reference, objectids.ProjectIDFromTestNumber(7), 42, paused.ID)
 	require.True(t, errors.Is(err, ErrRequirementResolved), "a second, different answer is refused")
 }

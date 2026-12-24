@@ -75,7 +75,7 @@ func (c *custody) Load(_ context.Context, r delegationstore.LoadRequest) (obo.As
 	if c.err != nil {
 		return obo.Assertion{}, delegationstore.Delegation{}, c.err
 	}
-	if r.DelegationID != delegationID || r.AgentBindingID != bindingID || r.TenantProjectID != 7 {
+	if r.DelegationID != delegationID || r.AgentBindingID != bindingID || r.TenantProjectID != objectids.ProjectIDFromTestNumber(7) {
 		return obo.Assertion{}, delegationstore.Delegation{}, delegationstore.ErrDelegationNotFound
 	}
 	return c.assertion, delegationstore.Delegation{ID: delegationID}, nil
@@ -130,13 +130,13 @@ func (h *harness) session(delegation string) string {
 	id := uuid.NewString()
 	h.sessions.mu.Lock()
 	defer h.sessions.mu.Unlock()
-	h.sessions.sessions[id] = agentidentity.AgentSession{ID: id, TenantProjectID: 7, ExecutionID: execution,
+	h.sessions.sessions[id] = agentidentity.AgentSession{ID: id, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: execution,
 		Generation: generation, AgentBindingID: bindingID, DelegationID: delegation}
 	return id
 }
 
 func provisionSpec(record string, application objectids.ApplicationID) agentidentity.ProvisionSpec {
-	return agentidentity.ProvisionSpec{ExternalAgentIdentityID: record, TenantProjectID: 7, ApplicationID: application,
+	return agentidentity.ProvisionSpec{ExternalAgentIdentityID: record, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: application,
 		Mode: identity.IdentityModeDedicatedAgent, ProviderTenant: tenant}
 }
 
@@ -186,7 +186,7 @@ func TestProvisionCreatesADisabledIdentityAndIsIdempotent(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	record := uuid.NewString()
-	first, err := h.provider.Provision(ctx, provisionSpec(record, 41))
+	first, err := h.provider.Provision(ctx, provisionSpec(record, objectids.ApplicationIDFromTestNumber(41)))
 	require.NoError(t, err)
 	require.Equal(t, agentid.ProviderName, first.Ref.Provider)
 	require.Equal(t, agentid.RefKind, first.Ref.Kind)
@@ -202,7 +202,7 @@ func TestProvisionCreatesADisabledIdentityAndIsIdempotent(t *testing.T) {
 	require.Contains(t, object.Tags, "elitea:managed")
 	require.Equal(t, []string{h.mock.URL + "/v1.0/groups/" + sponsorGroup}, object.Sponsors)
 
-	again, err := h.provider.Provision(ctx, provisionSpec(record, 41))
+	again, err := h.provider.Provision(ctx, provisionSpec(record, objectids.ApplicationIDFromTestNumber(41)))
 	require.NoError(t, err)
 	require.Equal(t, first.Ref, again.Ref)
 	require.Len(t, h.mock.Agents(), 1)
@@ -212,7 +212,7 @@ func TestProvisionCreatesADisabledIdentityAndIsIdempotent(t *testing.T) {
 	adoptedRecord := uuid.NewString()
 	pre := h.mock.AddAgent(entratest.AgentIdentity{DisplayName: "pre-created", AccountEnabled: true,
 		Tags: []string{"elitea:managed", "elitea:record:" + adoptedRecord}})
-	adopted, err := h.provider.Provision(ctx, provisionSpec(adoptedRecord, 42))
+	adopted, err := h.provider.Provision(ctx, provisionSpec(adoptedRecord, objectids.ApplicationIDFromTestNumber(42)))
 	require.NoError(t, err)
 	require.Equal(t, pre.ID, adopted.Ref.ID)
 	object, _ = h.mock.Agent(pre.ID)
@@ -223,23 +223,23 @@ func TestProvisionRefusesAtTheIdentityLimitAndWithoutASponsor(t *testing.T) {
 	h := newHarness(t, func(c *agentid.Config) { c.IdentityLimit = 2 })
 	ctx := context.Background()
 	record := uuid.NewString()
-	_, err := h.provider.Provision(ctx, provisionSpec(record, 1))
+	_, err := h.provider.Provision(ctx, provisionSpec(record, objectids.ApplicationIDFromTestNumber(1)))
 	require.NoError(t, err)
-	_, err = h.provider.Provision(ctx, provisionSpec(uuid.NewString(), 2))
+	_, err = h.provider.Provision(ctx, provisionSpec(uuid.NewString(), objectids.ApplicationIDFromTestNumber(2)))
 	require.NoError(t, err)
-	_, err = h.provider.Provision(ctx, provisionSpec(uuid.NewString(), 3))
+	_, err = h.provider.Provision(ctx, provisionSpec(uuid.NewString(), objectids.ApplicationIDFromTestNumber(3)))
 	require.ErrorIs(t, err, agentid.ErrIdentityLimit)
 	require.Len(t, h.mock.Agents(), 2)
 	// A repeat of an existing record is not a creation.
-	_, err = h.provider.Provision(ctx, provisionSpec(record, 1))
+	_, err = h.provider.Provision(ctx, provisionSpec(record, objectids.ApplicationIDFromTestNumber(1)))
 	require.NoError(t, err)
 	require.Equal(t, 2, h.provider.Capabilities().IdentityLimit)
 
 	unsponsored := newHarness(t, func(c *agentid.Config) {
 		c.DefaultSponsorGroupID = ""
-		c.SponsorGroups = map[int64]string{9: sponsorGroup}
+		c.SponsorGroups = map[objectids.ProjectID]string{objectids.ProjectIDFromTestNumber(9): sponsorGroup}
 	})
-	_, err = unsponsored.provider.Provision(ctx, provisionSpec(uuid.NewString(), 1))
+	_, err = unsponsored.provider.Provision(ctx, provisionSpec(uuid.NewString(), objectids.ApplicationIDFromTestNumber(1)))
 	require.ErrorIs(t, err, agentid.ErrNoSponsor)
 	require.Zero(t, unsponsored.mock.Calls())
 }
@@ -248,7 +248,7 @@ func TestProvisionRefusesAtTheIdentityLimitAndWithoutASponsor(t *testing.T) {
 // xms_par_app_azp = the blueprint.
 func TestAppOnlyTokenIsIssuedToTheAgent(t *testing.T) {
 	h := newHarness(t)
-	ref := h.activeAgent(t, 1)
+	ref := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(1))
 	object, _ := h.mock.Agent(ref.ID)
 
 	credential, err := h.provider.AssumeApp(context.Background(), h.appSpec(ref))
@@ -284,11 +284,11 @@ func TestAppOnlyTokenIsIssuedToTheAgent(t *testing.T) {
 func TestTheFederatedTokenIsReReadOnEveryRequest(t *testing.T) {
 	h := newHarness(t)
 	require.NoError(t, os.WriteFile(h.tokenFile, []byte("stale"), 0o600))
-	_, err := h.provider.Provision(context.Background(), provisionSpec(uuid.NewString(), 1))
+	_, err := h.provider.Provision(context.Background(), provisionSpec(uuid.NewString(), objectids.ApplicationIDFromTestNumber(1)))
 	require.ErrorIs(t, err, agentid.ErrRejected)
 	h.mock.SetBlueprintAssertion("rotated-projected-token")
 	require.NoError(t, os.WriteFile(h.tokenFile, []byte("rotated-projected-token"), 0o600))
-	_, err = h.provider.Provision(context.Background(), provisionSpec(uuid.NewString(), 1))
+	_, err = h.provider.Provision(context.Background(), provisionSpec(uuid.NewString(), objectids.ApplicationIDFromTestNumber(1)))
 	require.NoError(t, err)
 }
 
@@ -296,7 +296,7 @@ func TestTheFederatedTokenIsReReadOnEveryRequest(t *testing.T) {
 // middle-tier aud is refused before the exchange.
 func TestAgentOBOThroughTheExchanger(t *testing.T) {
 	h := newHarness(t)
-	ref := h.activeAgent(t, 1)
+	ref := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(1))
 	object, _ := h.mock.Agent(ref.ID)
 
 	credential, err := h.provider.AssumeOnBehalfOf(context.Background(), h.oboSpec(ref, h.mock.BlueprintAudience))
@@ -331,7 +331,7 @@ func TestAgentOBOThroughTheExchanger(t *testing.T) {
 
 func TestAgentOBOMapsCustodyAndEntraErrors(t *testing.T) {
 	h := newHarness(t)
-	ref := h.activeAgent(t, 1)
+	ref := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(1))
 	ctx := context.Background()
 
 	h.custody.err = delegationstore.ErrDelegationNotUsable
@@ -382,7 +382,7 @@ func TestAssertedEvidenceIsRefusedBeforeAnyCall(t *testing.T) {
 // is refused before any Entra call.
 func TestScopesOutsideTheCeilingOrTheAllowListAreRefusedBeforeAnyCall(t *testing.T) {
 	h := newHarness(t)
-	ref := h.activeAgent(t, 1)
+	ref := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(1))
 	before := h.mock.Calls()
 	for name, spec := range map[string]agentidentity.AssumeSpec{
 		"not allowed":         h.appSpec(ref, "https://graph.microsoft.com/Mail.Read"),
@@ -406,7 +406,7 @@ func TestScopesOutsideTheCeilingOrTheAllowListAreRefusedBeforeAnyCall(t *testing
 func TestSuspendedIdentityGetsNoTokensAndAgentBIsUnaffected(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	a, b := h.activeAgent(t, 1), h.activeAgent(t, 2)
+	a, b := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(1)), h.activeAgent(t, objectids.ApplicationIDFromTestNumber(2))
 	_, err := h.provider.AssumeApp(ctx, h.appSpec(a))
 	require.NoError(t, err)
 	_, err = h.provider.AssumeApp(ctx, h.appSpec(b))
@@ -443,7 +443,7 @@ func TestSuspendedIdentityGetsNoTokensAndAgentBIsUnaffected(t *testing.T) {
 func TestReplacedObjectYieldsErrIdentityReplaced(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	ref := h.activeAgent(t, 1)
+	ref := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(1))
 	resolved, err := h.provider.Resolve(ctx, ref)
 	require.NoError(t, err)
 	require.True(t, resolved.Enabled)
@@ -458,7 +458,7 @@ func TestReplacedObjectYieldsErrIdentityReplaced(t *testing.T) {
 	require.Error(t, err)
 
 	// Recreated by hand without Elitea's tags, under the same name.
-	untagged := h.activeAgent(t, 2)
+	untagged := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(2))
 	object, _ := h.mock.Agent(untagged.ID)
 	require.True(t, h.mock.DeleteAgent(untagged.ID))
 	h.mock.AddAgent(entratest.AgentIdentity{DisplayName: object.DisplayName})
@@ -466,7 +466,7 @@ func TestReplacedObjectYieldsErrIdentityReplaced(t *testing.T) {
 	require.ErrorIs(t, err, agentidentity.ErrIdentityReplaced)
 
 	// Deleted with no successor: not found.
-	gone := h.activeAgent(t, 3)
+	gone := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(3))
 	require.True(t, h.mock.DeleteAgent(gone.ID))
 	_, err = h.provider.Resolve(ctx, gone)
 	require.ErrorIs(t, err, agentidentity.ErrIdentityNotFound)
@@ -480,7 +480,7 @@ func TestReplacedObjectYieldsErrIdentityReplaced(t *testing.T) {
 	require.ErrorIs(t, err, agentidentity.ErrIdentityReplaced)
 
 	// Revoke soft-deletes, and is idempotent.
-	revoked := h.activeAgent(t, 4)
+	revoked := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(4))
 	require.NoError(t, h.provider.Revoke(ctx, agentidentity.RevokeSpec{Ref: revoked, Reason: "retired"}))
 	_, ok = h.mock.Agent(revoked.ID)
 	require.False(t, ok)
@@ -527,7 +527,7 @@ func TestListPagesTheBlueprintsTaggedIdentities(t *testing.T) {
 
 func TestIssuedTokensAreValidatedBeforeReturn(t *testing.T) {
 	h := newHarness(t)
-	ref := h.activeAgent(t, 1)
+	ref := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(1))
 	object, _ := h.mock.Agent(ref.ID)
 	_, err := h.provider.AssumeApp(context.Background(), h.appSpec(ref)) // caches T1
 	require.NoError(t, err)
@@ -552,7 +552,7 @@ func TestTheAssertionSourceServesOnlyThisBlueprintsAgents(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	source := h.provider.AssertionSource()
-	ref := h.activeAgent(t, 1)
+	ref := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(1))
 	object, _ := h.mock.Agent(ref.ID)
 	untagged := h.mock.AddAgent(entratest.AgentIdentity{DisplayName: "hand made", AccountEnabled: true})
 
@@ -588,7 +588,7 @@ func TestT1NeverLeavesThePackage(t *testing.T) {
 		}
 	}
 
-	a, b := h.activeAgent(t, 1), h.activeAgent(t, 2)
+	a, b := h.activeAgent(t, objectids.ApplicationIDFromTestNumber(1)), h.activeAgent(t, objectids.ApplicationIDFromTestNumber(2))
 	app, err := h.provider.AssumeApp(ctx, h.appSpec(a))
 	require.NoError(t, err)
 	delegated, err := h.provider.AssumeOnBehalfOf(ctx, h.oboSpec(a, h.mock.BlueprintAudience))

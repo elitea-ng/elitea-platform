@@ -101,8 +101,8 @@ type Spec struct {
 	// schemas that the tenant history alters live here.
 	Seed string
 	// Tenants lists the project IDs whose tenant history must be applied. The
-	// seed must create the matching centry.project rows and p_<id> schemas.
-	Tenants []int64
+	// seed must create the matching centry.project rows and p_<32 hex digits> schemas.
+	Tenants []objectids.ProjectID
 	// WithoutNaiveClockProbe leaves out NaiveClockProbeSQL, the trigger that
 	// refuses a naive timestamp written in the session's local time. Every
 	// template has it unless a test needs to write such a value on purpose.
@@ -149,11 +149,11 @@ func (s Spec) fingerprintMaterial() (string, error) {
 		}
 	}
 
-	tenants := append([]int64(nil), s.Tenants...)
-	sort.Slice(tenants, func(i, j int) bool { return tenants[i] < tenants[j] })
+	tenants := append([]objectids.ProjectID(nil), s.Tenants...)
+	sort.Slice(tenants, func(i, j int) bool { return objectids.Compare(tenants[i], tenants[j]) < 0 })
 	write("tenants %d\n", len(tenants))
 	for _, tenant := range tenants {
-		write("tenant %d\n", tenant)
+		write("tenant %s\n", tenant)
 	}
 
 	write("seed %d\n", len(s.Seed))
@@ -303,16 +303,16 @@ func applySchema(ctx context.Context, adminPool *pgxpool.Pool, scratchName strin
 		return fmt.Errorf("dbtest: apply embedded shared migrations: %w", err)
 	}
 	for _, tenant := range spec.Tenants {
-		if err := runner.ApplyTenant(ctx, objectids.ProjectID(tenant)); err != nil {
-			return fmt.Errorf("dbtest: apply embedded tenant migrations for project %d: %w", tenant, err)
+		if err := runner.ApplyTenant(ctx, tenant); err != nil {
+			return fmt.Errorf("dbtest: apply embedded tenant migrations for project %s: %w", tenant, err)
 		}
 	}
 	if err := runner.CheckHead(ctx, migrate.ScopeShared, "platform"); err != nil {
 		return fmt.Errorf("dbtest: verify shared migration head: %w", err)
 	}
 	for _, tenant := range spec.Tenants {
-		if err := runner.CheckHead(ctx, migrate.ScopeTenant, strconv.FormatInt(tenant, 10)); err != nil {
-			return fmt.Errorf("dbtest: verify tenant migration head for project %d: %w", tenant, err)
+		if err := runner.CheckHead(ctx, migrate.ScopeTenant, tenant.String()); err != nil {
+			return fmt.Errorf("dbtest: verify tenant migration head for project %s: %w", tenant, err)
 		}
 	}
 	if !spec.WithoutNaiveClockProbe {

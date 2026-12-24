@@ -32,8 +32,6 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -49,13 +47,16 @@ const (
 // pgx cannot parse. The message never carries the URL: it holds a password.
 var ErrInvalidAdminURL = errors.New("legacypgvector: the admin URL is not a usable PostgreSQL URL")
 
-// DatabaseName is the project's legacy database, "project_<id>".
-func DatabaseName(projectID objectids.ProjectID) string {
-	return databasePrefix + strconv.FormatInt(projectID.Int64(), 10)
+// DatabaseName is the legacy database of the project that had this number,
+// "project_<number>". These databases come from before the platform moved every
+// vector to Qdrant and name a project by its old number, the only place the
+// number is still read (ADR-0068): the name belongs to the legacy server.
+func DatabaseName(number int64) string {
+	return databasePrefix + strconv.FormatInt(number, 10)
 }
 
 // RoleName is the project's legacy login role, "project_<id>_user".
-func RoleName(projectID objectids.ProjectID) string { return DatabaseName(projectID) + roleSuffix }
+func RoleName(number int64) string { return DatabaseName(number) + roleSuffix }
 
 // ParseDatabaseName returns the id when name is exactly "project_<id>" in
 // canonical form (no sign, no leading zero) and the id fits centry.project's
@@ -76,7 +77,7 @@ func parseName(name, suffix string) (int64, bool) {
 	}
 	// ParseInt accepts a sign and leading zeros; "project_007" is not project
 	// 7's database. The round trip rejects both.
-	if DatabaseName(objectids.ProjectIDFromInt64(id))+suffix != name {
+	if DatabaseName(id)+suffix != name {
 		return 0, false
 	}
 	return id, true
@@ -168,7 +169,7 @@ func (d Dropped) Summary() string {
 // role to itself when pg_has_role says it lacks USAGE. CONNECT is revoked from
 // PUBLIC so nothing else reconnects, then DROP DATABASE ... WITH (FORCE)
 // disconnects whatever is left, and the role goes last, once it owns nothing.
-func (d *Dropper) Drop(ctx context.Context, projectID objectids.ProjectID) (Dropped, error) {
+func (d *Dropper) Drop(ctx context.Context, projectID int64) (Dropped, error) {
 	if projectID <= 0 || projectID > math.MaxInt32 {
 		return Dropped{}, fmt.Errorf("legacypgvector: project id %d is out of range", projectID)
 	}
@@ -220,7 +221,7 @@ func (d *Dropper) Drop(ctx context.Context, projectID objectids.ProjectID) (Drop
 
 // DropProjectDatabase is Drop for the project delete's journal step
 // (projectprovisioning.LegacyVectorDatabases): the summary is the step's note.
-func (d *Dropper) DropProjectDatabase(ctx context.Context, projectID objectids.ProjectID) (string, error) {
+func (d *Dropper) DropProjectDatabase(ctx context.Context, projectID int64) (string, error) {
 	dropped, err := d.Drop(ctx, projectID)
 	if err != nil {
 		return "", err
@@ -229,7 +230,7 @@ func (d *Dropper) DropProjectDatabase(ctx context.Context, projectID objectids.P
 }
 
 // Exists reports whether project_<id> or project_<id>_user is on the server.
-func (d *Dropper) Exists(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
+func (d *Dropper) Exists(ctx context.Context, projectID int64) (bool, error) {
 	conn, err := pgx.ConnectConfig(ctx, d.config)
 	if err != nil {
 		return false, fmt.Errorf("legacypgvector: connect to the admin database: %w", err)
@@ -250,7 +251,7 @@ type Querier interface {
 // server with it (no admin URL needed to read the catalogue): a deployment
 // whose old store shared that server is caught even when nothing configures
 // the admin URL.
-func ExistsOn(ctx context.Context, q Querier, projectID objectids.ProjectID) (bool, error) {
+func ExistsOn(ctx context.Context, q Querier, projectID int64) (bool, error) {
 	databaseExists, roleExists, err := exists(ctx, q, DatabaseName(projectID), RoleName(projectID))
 	return databaseExists || roleExists, err
 }
@@ -267,7 +268,7 @@ SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1),
 
 // Leftover is one project id with a legacy database and/or role on the server.
 type Leftover struct {
-	ProjectID objectids.ProjectID
+	ProjectID int64
 	Database  string // empty when the database is gone
 	Role      string // empty when the role is gone
 }
@@ -312,7 +313,7 @@ SELECT rolname::text, true FROM pg_catalog.pg_roles WHERE rolname LIKE 'project\
 		}
 		leftover := byID[id]
 		if leftover == nil {
-			leftover = &Leftover{ProjectID: objectids.ProjectIDFromInt64(id)}
+			leftover = &Leftover{ProjectID: id}
 			byID[id] = leftover
 			ids = append(ids, id)
 		}

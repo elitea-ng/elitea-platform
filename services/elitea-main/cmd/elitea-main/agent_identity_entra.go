@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentidentitycore "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	identity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
@@ -209,12 +210,12 @@ func (b entraAgentIDBlock) config() (agentid.Config, error) {
 			cfg.DefaultSponsorGroupID = group
 			continue
 		}
-		project, err := strconv.ParseInt(key, 10, 64)
-		if err != nil {
-			return agentid.Config{}, fmt.Errorf("sponsor group key %q must be \"default\" or a project id", key)
+		project, ok := objectids.Param[objectids.ProjectID](key)
+		if !ok {
+			return agentid.Config{}, fmt.Errorf("sponsor group key %q must be \"default\" or a project GUID", key)
 		}
 		if cfg.SponsorGroups == nil {
-			cfg.SponsorGroups = map[int64]string{}
+			cfg.SponsorGroups = map[objectids.ProjectID]string{}
 		}
 		cfg.SponsorGroups[project] = group
 	}

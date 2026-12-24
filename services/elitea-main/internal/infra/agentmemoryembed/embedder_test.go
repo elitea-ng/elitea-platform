@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentmemoryvector"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
@@ -54,11 +55,11 @@ func ptr(value string) *string { return &value }
 func TestEmbedCallsTheProjectsDefaultModelAndOrdersTheVectors(t *testing.T) {
 	gateway := &fakeGateway{status: http.StatusOK, body: `{"data":[{"index":1,"embedding":[0,1]},{"index":0,"embedding":[1,0]}]}`}
 	catalog := &fakeCatalog{name: ptr("embed-small")}
-	embedder, err := New(gateway, catalog, 1)
+	embedder, err := New(gateway, catalog, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := embedder.Embed(context.Background(), 7, []string{"a", "b"})
+	got, err := embedder.Embed(context.Background(), objectids.ProjectIDFromTestNumber(7), []string{"a", "b"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,12 +73,12 @@ func TestEmbedCallsTheProjectsDefaultModelAndOrdersTheVectors(t *testing.T) {
 		t.Fatalf("catalogue query %+v", catalog.query)
 	}
 	// The model is cached: a second call does not read the catalogue again.
-	if _, err := embedder.Embed(context.Background(), 7, []string{"a", "b"}); err != nil || catalog.calls != 1 {
+	if _, err := embedder.Embed(context.Background(), objectids.ProjectIDFromTestNumber(7), []string{"a", "b"}); err != nil || catalog.calls != 1 {
 		t.Fatalf("catalogue calls %d, err %v", catalog.calls, err)
 	}
 	// ...until the cache expires.
 	embedder.now = func() time.Time { return time.Now().Add(time.Hour) }
-	if _, err := embedder.Embed(context.Background(), 7, []string{"a", "b"}); err != nil || catalog.calls != 2 {
+	if _, err := embedder.Embed(context.Background(), objectids.ProjectIDFromTestNumber(7), []string{"a", "b"}); err != nil || catalog.calls != 2 {
 		t.Fatalf("catalogue calls %d, err %v", catalog.calls, err)
 	}
 }
@@ -105,7 +106,7 @@ func TestEmbedFailsClosedOnEveryOutage(t *testing.T) {
 		},
 	} {
 		gateway, catalog := build()
-		embedder, err := New(gateway, catalog, 1)
+		embedder, err := New(gateway, catalog, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,40 +114,40 @@ func TestEmbedFailsClosedOnEveryOutage(t *testing.T) {
 		if name == "a repeated index" {
 			inputs = []string{"a", "b"}
 		}
-		if got, err := embedder.Embed(context.Background(), 7, inputs); err == nil {
+		if got, err := embedder.Embed(context.Background(), objectids.ProjectIDFromTestNumber(7), inputs); err == nil {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }
 
 func TestNewRefusesMissingDependencies(t *testing.T) {
-	if _, err := New(nil, &fakeCatalog{}, 1); err == nil {
+	if _, err := New(nil, &fakeCatalog{}, objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Fatal("nil gateway")
 	}
-	if _, err := New(&fakeGateway{}, nil, 1); err == nil {
+	if _, err := New(&fakeGateway{}, nil, objectids.ProjectIDFromTestNumber(1)); err == nil {
 		t.Fatal("nil catalogue")
 	}
-	if _, err := New(&fakeGateway{}, &fakeCatalog{}, 0); err == nil {
+	if _, err := New(&fakeGateway{}, &fakeCatalog{}, objectids.ProjectID{}); err == nil {
 		t.Fatal("no public project")
 	}
 }
 
 func TestTheGatewaysRefusalIsProjectScopedButItsOutageIsNot(t *testing.T) {
 	for status, scoped := range map[int]bool{400: true, 402: true, 403: true, 404: true, 429: false, 500: false, 503: false} {
-		embedder, err := New(&fakeGateway{status: status}, &fakeCatalog{name: ptr("m")}, 1)
+		embedder, err := New(&fakeGateway{status: status}, &fakeCatalog{name: ptr("m")}, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = embedder.Embed(context.Background(), 7, []string{"a"})
+		_, err = embedder.Embed(context.Background(), objectids.ProjectIDFromTestNumber(7), []string{"a"})
 		if err == nil || errors.Is(err, agentmemoryvector.ErrProjectScoped) != scoped {
 			t.Errorf("status %d: scoped=%v err=%v", status, scoped, err)
 		}
 	}
-	embedder, err := New(&fakeGateway{}, &fakeCatalog{}, 1)
+	embedder, err := New(&fakeGateway{}, &fakeCatalog{}, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := embedder.Embed(context.Background(), 7, []string{"a"}); !errors.Is(err, agentmemoryvector.ErrProjectScoped) {
+	if _, err := embedder.Embed(context.Background(), objectids.ProjectIDFromTestNumber(7), []string{"a"}); !errors.Is(err, agentmemoryvector.ErrProjectScoped) {
 		t.Fatalf("no model: %v", err)
 	}
 }

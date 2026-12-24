@@ -182,7 +182,7 @@ type Delegation struct {
 
 // Delegate creates a delegation from the session's sign-in assertion.
 func (s *Store) Delegate(ctx context.Context, r DelegateRequest) (Delegation, error) {
-	if r.SessionID == "" || r.UserID <= 0 || r.TenantProjectID <= 0 || !isUUID(r.AgentBindingID) ||
+	if r.SessionID == "" || r.UserID <= 0 || !r.TenantProjectID.Valid() || !isUUID(r.AgentBindingID) ||
 		!validText(r.Audience) || !validScopes(r.Scopes) {
 		return Delegation{}, ErrInvalid
 	}
@@ -278,7 +278,7 @@ type LoadRequest struct {
 
 // Load opens the assertion of an active delegation.
 func (s *Store) Load(ctx context.Context, r LoadRequest) (obo.Assertion, Delegation, error) {
-	if !isUUID(r.DelegationID) || r.TenantProjectID <= 0 || !isUUID(r.AgentBindingID) {
+	if !isUUID(r.DelegationID) || !r.TenantProjectID.Valid() || !isUUID(r.AgentBindingID) {
 		return obo.Assertion{}, Delegation{}, ErrInvalid
 	}
 	var (

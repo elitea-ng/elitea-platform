@@ -2,9 +2,11 @@ package delegationstore
 
 import (
 	"bytes"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 
 	"github.com/stretchr/testify/require"
 )
@@ -25,7 +27,7 @@ func TestTheCustodyKeyNeedsThirtyTwoBytes(t *testing.T) {
 func TestDelegationCiphertextDoesNotOpenWhenAnyAADFieldChanges(t *testing.T) {
 	s := testSealer(t)
 	base := DelegationAAD{
-		TenantProjectID: 7,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7),
 		DelegationID:    "0192f5e2-7c3a-7b1e-8a9d-000000000001",
 		TenantID:        "aaaaaaaa-0000-4000-8000-000000000001",
 		ObjectID:        "cccccccc-0000-4000-8000-000000000003",
@@ -40,7 +42,7 @@ func TestDelegationCiphertextDoesNotOpenWhenAnyAADFieldChanges(t *testing.T) {
 	require.NotContains(t, string(ciphertext), "user-assertion")
 
 	mutations := map[string]func(a *DelegationAAD){
-		"tenant_project_id": func(a *DelegationAAD) { a.TenantProjectID = 8 },
+		"tenant_project_id": func(a *DelegationAAD) { a.TenantProjectID = objectids.ProjectIDFromTestNumber(8) },
 		"delegation_id":     func(a *DelegationAAD) { a.DelegationID = "0192f5e2-7c3a-7b1e-8a9d-0000000000ff" },
 		"tid":               func(a *DelegationAAD) { a.TenantID = "bbbbbbbb-0000-4000-8000-000000000002" },
 		"oid":               func(a *DelegationAAD) { a.ObjectID = "dddddddd-0000-4000-8000-000000000004" },
@@ -93,7 +95,7 @@ func TestSignInCiphertextDoesNotOpenWhenAnyAADFieldChanges(t *testing.T) {
 }
 
 func TestAnotherMasterKeyDoesNotOpenTheCiphertext(t *testing.T) {
-	aad := DelegationAAD{TenantProjectID: 1, DelegationID: "d"}
+	aad := DelegationAAD{TenantProjectID: objectids.ProjectIDFromTestNumber(1), DelegationID: "d"}
 	ciphertext := testSealer(t).seal("x", aad)
 	other, err := newSealer(vaultsealtest.Ring(bytes.Repeat([]byte{8}, 32)))
 	require.NoError(t, err)
