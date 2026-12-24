@@ -48,10 +48,10 @@ prototype shortcuts into new code merely to preserve current behavior.
   kind, a PR must not raise the count.
 - Check 10 also counts in folders where `.oxlintrc.json` turns a style rule
   off, and it counts a value under an `oxlint-disable` or `eslint-disable`
-  comment. Do not add such a comment for a rule that check 10 runs. The
-  legal exceptions are the `overrides` of
-  `scripts/style-ratchet.oxlintrc.json`; a new one needs the approval of the
-  ADR-0062 decision owner.
+  comment. Do not add such a comment for a rule that check 10 runs, except in
+  a place on the list of legal exceptions: the `overrides` of
+  `scripts/style-ratchet.oxlintrc.json`. A new entry needs the approval of
+  the ADR-0062 decision owner.
 - Without `--base <tree>`, check 10 only prints the counts. CI writes the
   base tree with `scripts/style-ratchet-base.mjs` on a pull request.
 - Take colours from the colour roles, `theme.vars.palette.role.*`. Write

@@ -11,6 +11,9 @@
  * A percentage is a literal or a conditional of literals
  * (`${isOver ? '14%' : '6%'}`). A colour that comes through a local variable or
  * a function call is not legal: the rule cannot see where it comes from.
+ *
+ * The check reads the shape of the code, not its types: `data.vars.x` of an
+ * object that is not the theme passes too. Review holds it.
  */
 import { isStringLiteral } from './ast.mjs';
 

@@ -20,6 +20,10 @@ import { withoutThemeMixes } from '../lib/theme-color-mix.mjs';
  *     ../lib/theme-color-mix.mjs for what counts as a theme colour;
  *   - `#fff` as the value of a CSS mask (item 4): a mask reads only the alpha
  *     channel, so it is geometry.
+ *
+ * One string or template part gives one finding, also when it holds more raw
+ * colours. So the style ratchet does not see a second colour added to such a
+ * string: review holds it.
  */
 
 const HEX_RE = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
