@@ -60,7 +60,7 @@ INSERT INTO elitea_runtime.input_bundles
      manifest_digest, manifest_size, manifest_bytes, created_by)
 VALUES ($1, 'admission:'||$1, $2, 'application/x-protobuf',
         decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')
-ON CONFLICT DO NOTHING`, "bundle-"+executionID, projectID)
+ON CONFLICT DO NOTHING`, "bundle-"+executionID, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 	require.NoError(t, err, "seed input bundle")
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_jobs (
@@ -69,11 +69,11 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at, trigger_origin, settled_at
 ) VALUES (
-    $1, 1, 'cmd-'||$1, $2::bigint::text, $2::integer, $2::integer, $6, $6,
+    $1, 1, 'cmd-'||$1, $2::uuid::text, $2::uuid, $2::uuid, $6, $6,
     'agent.execute.application.v1', 'v1', $3,
     decode(repeat('61', 32), 'hex'), 'scope-'||$1, 'key-'||$1, 'SUCCEEDED', 'RUNNING',
     $4, $5, $7
-)`, executionID, projectID, "bundle-"+executionID, admittedAt, origin, actor, settledAt)
+)`, executionID, objectids.ProjectIDFromTestNumber(uint64(projectID)), "bundle-"+executionID, admittedAt, origin, actor, settledAt)
 	require.NoError(t, err, "seed execution job")
 }
 
@@ -104,7 +104,7 @@ INSERT INTO gateway.llm_request_logs
      provider, model, prompt_tokens, completion_tokens, execution_id, error_code)
 VALUES ($1, $2, $3, $10, 'POST', $4::smallint, 200,
         'openai', $5, $6, $7, $8, $9)`,
-		at, projectID, userID, status, model, prompt, completion, execution, errorCode, route)
+		at, objectids.ProjectIDFromTestNumber(uint64(projectID)), userID, status, model, prompt, completion, execution, errorCode, route)
 	require.NoError(t, err, "plant request log row")
 }
 
