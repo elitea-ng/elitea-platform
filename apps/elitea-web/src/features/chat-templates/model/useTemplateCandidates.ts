@@ -12,6 +12,7 @@ import { useParticipants } from '@/entities/participant';
 import type { ChatTemplateParticipant } from '@/entities/chat-template';
 import { listSkills } from '@/shared/api/generated/skills/skills';
 import { unwrapListPage } from '@/shared/api/unwrap';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 export type TemplateKind = ChatTemplateParticipant['kind'];
 
@@ -49,8 +50,6 @@ function fromParticipants(kind: TemplateKind, items: readonly ParticipantEntityI
   return items.filter(wanted).flatMap((item) => toCandidate(kind, item.data, item.label) ?? []);
 }
 
-const PUBLIC_PROJECT_ID = String(import.meta.env?.VITE_PUBLIC_PROJECT_ID ?? '');
-
 export interface TemplateCandidates {
   readonly items: readonly TemplateCandidate[];
   readonly isLoading: boolean;
@@ -76,9 +75,10 @@ function useSkillCandidates(projectId: string, query: string, enabled: boolean):
 
 export function useTemplateCandidates(projectId: string, kind: TemplateKind, query: string): TemplateCandidates {
   const entities = kind !== 'skill';
+  const publicProjectId = usePublicProjectId();
   const browse = useParticipants({
     projectId,
-    publicProjectId: PUBLIC_PROJECT_ID,
+    publicProjectId,
     canListPublicAgents: false,
     query,
     types: kind === 'agent' || kind === 'pipeline' ? ['application'] : ['toolkit'],
