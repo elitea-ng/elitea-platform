@@ -31,14 +31,15 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // pagedConversation is one row as the rail reads it.
 type pagedConversation struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
+	ID   objectids.ConversationID `json:"id"`
+	Name string                   `json:"name"`
 }
 
 // pagedBucket is a date group or a folder: both carry the same three fields,
@@ -74,7 +75,7 @@ func callFolders(t *testing.T, pool *pgxpool.Pool, folders []handler.Folder, que
 		r.Mount("/", h.Routes())
 	})
 
-	request := httptest.NewRequest(http.MethodGet, "/api/v2/projects/1/folders/"+query, nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/projects/"+pinnedProjectPath+"/folders/"+query, nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -129,19 +130,19 @@ func bucketNamed(t *testing.T, buckets []pagedBucket, name string) pagedBucket {
 // So anchor at local noon, the middle of the local "Today" window, expressed
 // in UTC, and spread the rows up to n minutes before it. Every row stays
 // inside "Today" at any hour, on any host zone.
-func seedTodayConversations(t *testing.T, pool *pgxpool.Pool, prefix string, n int) []int {
+func seedTodayConversations(t *testing.T, pool *pgxpool.Pool, prefix string, n int) []objectids.ConversationID {
 	t.Helper()
 	now := time.Now()
 	localMidnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	anchor := localMidnight.Add(12 * time.Hour).UTC()
 	base := anchor.Add(-time.Duration(n) * time.Minute)
-	ids := make([]int, 0, n)
+	ids := make([]objectids.ConversationID, 0, n)
 	for i := range n {
 		id := seedPinnedListingConversationAt(t, pool, fmt.Sprintf("%s_%02d", prefix, i), base.Add(time.Duration(i)*time.Minute), nil)
 		ids = append(ids, id)
 	}
 	// Newest first.
-	newestFirst := make([]int, 0, n)
+	newestFirst := make([]objectids.ConversationID, 0, n)
 	for i := len(ids) - 1; i >= 0; i-- {
 		newestFirst = append(newestFirst, ids[i])
 	}
@@ -166,7 +167,7 @@ func TestGroupedListingPagesADateBucketAndReportsTheRemainder(t *testing.T) {
 	}
 	for i, conversation := range today.Conversations {
 		if conversation.ID != newestFirst[i] {
-			t.Fatalf("row %d is conversation %d, want %d — the page must be the newest ten, in order", i, conversation.ID, newestFirst[i])
+			t.Fatalf("row %d is conversation %s, want %s — the page must be the newest ten, in order", i, conversation.ID, newestFirst[i])
 		}
 	}
 }
@@ -187,16 +188,16 @@ func TestDateGroupSecondPageReturnsTheRemainderWithNoOverlap(t *testing.T) {
 	if len(page.Conversations) != 4 {
 		t.Fatalf("the second page carried %d rows, want the remaining 4", len(page.Conversations))
 	}
-	seen := map[int]bool{}
+	seen := map[objectids.ConversationID]bool{}
 	for _, conversation := range today.Conversations {
 		seen[conversation.ID] = true
 	}
 	for i, conversation := range page.Conversations {
 		if seen[conversation.ID] {
-			t.Errorf("conversation %d was served on both pages", conversation.ID)
+			t.Errorf("conversation %s was served on both pages", conversation.ID)
 		}
 		if conversation.ID != newestFirst[10+i] {
-			t.Errorf("second-page row %d is conversation %d, want %d", i, conversation.ID, newestFirst[10+i])
+			t.Errorf("second-page row %d is conversation %s, want %s", i, conversation.ID, newestFirst[10+i])
 		}
 		seen[conversation.ID] = true
 	}
@@ -253,11 +254,11 @@ func TestGroupedListingPagesAFolderAndReportsTheRemainder(t *testing.T) {
 	ids := seedTodayConversations(t, pool, "autotest_folder", 14)
 	for _, id := range ids {
 		if _, err := pool.Exec(context.Background(),
-			`UPDATE p_1.chat_conversations SET folder_id = 5 WHERE id = $1`, id); err != nil {
-			t.Fatalf("move conversation %d into the folder: %v", id, err)
+			`UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = 5 WHERE id = $1`, id); err != nil {
+			t.Fatalf("move conversation %s into the folder: %v", id, err)
 		}
 	}
-	folders := []handler.Folder{{ID: "5", ProjectID: "1", Name: "autotest_folder_bucket"}}
+	folders := []handler.Folder{{ID: "5", ProjectID: pinnedProjectPath, Name: "autotest_folder_bucket"}}
 
 	listing := readPagedListing(t, pool, folders, "?grouped=true")
 	folder := bucketNamed(t, listing.Folders, "autotest_folder_bucket")
@@ -283,7 +284,7 @@ func TestGroupedListingKeepsLocalWorkThreadsBehindTheirFilter(t *testing.T) {
 	pool := newPinnedListingPool(t)
 	ids := seedTodayConversations(t, pool, "autotest_lw", 3)
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE p_1.chat_conversations SET source = 'local_work' WHERE id = $1`, ids[0]); err != nil {
+		`UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1`, ids[0]); err != nil {
 		t.Fatal(err)
 	}
 
@@ -293,7 +294,7 @@ func TestGroupedListingKeepsLocalWorkThreadsBehindTheirFilter(t *testing.T) {
 	}
 	for _, c := range today.Conversations {
 		if c.ID == ids[0] {
-			t.Fatalf("the local work thread %d is on the default rail", c.ID)
+			t.Fatalf("the local work thread %s is on the default rail", c.ID)
 		}
 	}
 
@@ -310,15 +311,15 @@ func TestGroupedListingKeepsLocalWorkThreadsBehindTheirFilter(t *testing.T) {
 	var searched struct {
 		DateGroups []struct {
 			Conversations []struct {
-				ID     int    `json:"id"`
-				Source string `json:"source"`
+				ID     objectids.ConversationID `json:"id"`
+				Source string                   `json:"source"`
 			} `json:"conversations"`
 		} `json:"date_groups"`
 	}
 	if err := json.Unmarshal(callFolders(t, pool, nil, "?grouped=true&query=autotest_lw"), &searched); err != nil {
 		t.Fatal(err)
 	}
-	sources := map[int]string{}
+	sources := map[objectids.ConversationID]string{}
 	for _, group := range searched.DateGroups {
 		for _, c := range group.Conversations {
 			sources[c.ID] = c.Source
@@ -340,7 +341,7 @@ func TestGroupedListingLeavesOutToolkitRunConversations(t *testing.T) {
 	sources := []string{"toolkits", "agent", "pipeline", "mcp", "deepwiki"}
 	for i, source := range sources {
 		if _, err := pool.Exec(context.Background(),
-			`UPDATE p_1.chat_conversations SET source = $1 WHERE id = $2`, source, ids[i]); err != nil {
+			`UPDATE p_00000000000000000000000000000001.chat_conversations SET source = $1 WHERE id = $2`, source, ids[i]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -352,7 +353,7 @@ func TestGroupedListingLeavesOutToolkitRunConversations(t *testing.T) {
 	}
 	for _, c := range today.Conversations {
 		if c.ID == toolkitRun {
-			t.Fatalf("the toolkit run conversation %d is on the Chats rail", c.ID)
+			t.Fatalf("the toolkit run conversation %s is on the Chats rail", c.ID)
 		}
 	}
 
@@ -364,7 +365,7 @@ func TestGroupedListingLeavesOutToolkitRunConversations(t *testing.T) {
 	var searched struct {
 		DateGroups []struct {
 			Conversations []struct {
-				ID int `json:"id"`
+				ID objectids.ConversationID `json:"id"`
 			} `json:"conversations"`
 		} `json:"date_groups"`
 	}
@@ -375,7 +376,7 @@ func TestGroupedListingLeavesOutToolkitRunConversations(t *testing.T) {
 	for _, group := range searched.DateGroups {
 		for _, c := range group.Conversations {
 			if c.ID == toolkitRun {
-				t.Fatalf("a search surfaced the toolkit run conversation %d", c.ID)
+				t.Fatalf("a search surfaced the toolkit run conversation %s", c.ID)
 			}
 			found++
 		}
@@ -392,7 +393,7 @@ func TestGroupedListingLeavesOutToolkitRunConversations(t *testing.T) {
 // three items were disabled even for the folder's own creator.
 func TestGroupedListingNamesEachFoldersOwner(t *testing.T) {
 	pool := newPinnedListingPool(t)
-	folders := []handler.Folder{{ID: "5", ProjectID: "1", Name: "autotest_owned_folder", OwnerID: "7"}}
+	folders := []handler.Folder{{ID: "5", ProjectID: pinnedProjectPath, Name: "autotest_owned_folder", OwnerID: "7"}}
 
 	var listing struct {
 		Folders []struct {
