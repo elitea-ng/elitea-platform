@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,16 +29,16 @@ func TestCurrentConfigurationLifecycleCompositionRejectsPartialGraph(t *testing.
 			models: complete.models, expander: complete.expander, unsecreter: complete.unsecreter,
 		}},
 		{name: "model catalog", pool: pool, configurations: &CurrentConfigurationsRuntime{
-			publicProjectID: 1, expander: complete.expander, unsecreter: complete.unsecreter,
+			publicProjectID: objectids.ProjectIDFromTestNumber(1), expander: complete.expander, unsecreter: complete.unsecreter,
 		}},
 		// The resolution graph is what gates status_ok now, so a Configurations
 		// runtime without it must not compose a lifecycle that would mark every
 		// provider row usable without ever resolving it.
 		{name: "expander", pool: pool, configurations: &CurrentConfigurationsRuntime{
-			publicProjectID: 1, models: complete.models, unsecreter: complete.unsecreter,
+			publicProjectID: objectids.ProjectIDFromTestNumber(1), models: complete.models, unsecreter: complete.unsecreter,
 		}},
 		{name: "unsecreter", pool: pool, configurations: &CurrentConfigurationsRuntime{
-			publicProjectID: 1, models: complete.models, expander: complete.expander,
+			publicProjectID: objectids.ProjectIDFromTestNumber(1), models: complete.models, expander: complete.expander,
 		}},
 	}
 	for _, test := range tests {
@@ -103,7 +104,7 @@ func TestRuntimeCompositionHasNoLiteLLMDataPlane(t *testing.T) {
 
 func currentConfigurationLifecycleCompositionRuntime() *CurrentConfigurationsRuntime {
 	return &CurrentConfigurationsRuntime{
-		publicProjectID: 1,
+		publicProjectID: objectids.ProjectIDFromTestNumber(1),
 		models:          &configurationapp.CurrentModelCatalogService{},
 		expander:        &configurationapp.CurrentExpansionService{},
 		unsecreter:      &storage.CurrentVaultUnsecreter{},

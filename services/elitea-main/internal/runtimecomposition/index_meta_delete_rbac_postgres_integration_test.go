@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	publicapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -105,9 +106,9 @@ func TestCurrentIndexMetaDeleteRoutePostgresPermissionMatrix(t *testing.T) {
 			}
 			if test.wantCalls == 1 &&
 				deleter.request != (indexmetaapp.DeleteRequest{
-					ProjectID:   1,
+					ProjectID:   objectids.ProjectIDFromTestNumber(1),
 					ActorUserID: test.actorID,
-					ToolkitID:   9,
+					ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 					IndexMetaID: "meta-1",
 				}) {
 				t.Fatalf("request=%+v", deleter.request)

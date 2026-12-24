@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	toolkitexecution "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 )
@@ -97,7 +97,7 @@ func TestClaimModeRedeemsASealedMCPClientSecret(t *testing.T) {
 		resolved, err := mcpSecretResolver(t, vault).Resolve(context.Background(), configurationapp.CurrentToolkitSettingsRequest{
 			ToolkitType: toolkitType,
 			Settings:    map[string]any{"url": "https://mcp.example.test/mcp", "client_id": "app", "client_secret": mcpSecretTestReference},
-			ProjectID:   7, UserID: 11,
+			ProjectID:   objectids.ProjectIDFromTestNumber(7), UserID: 11,
 			Mode: configurationapp.CurrentToolkitSettingsClaimMode,
 		})
 		if err != nil {
@@ -127,7 +127,7 @@ func TestReferenceModeKeepsTheMCPClientSecretSealed(t *testing.T) {
 		request := configurationapp.CurrentToolkitSettingsRequest{
 			ToolkitType: toolkitType,
 			Settings:    map[string]any{"url": "https://mcp.example.test/mcp", "client_secret": mcpSecretTestReference},
-			ProjectID:   7, UserID: 11,
+			ProjectID:   objectids.ProjectIDFromTestNumber(7), UserID: 11,
 			Mode: configurationapp.CurrentToolkitSettingsReferenceMode,
 		}
 		resolved, err := resolver.Resolve(context.Background(), request)
@@ -165,7 +165,7 @@ func TestTheOAuthExchangeReaderReceivesTheMCPClientSecret(t *testing.T) {
 	t.Parallel()
 	vault := &mcpSecretVaultStub{}
 	reader := mcpSecretToolkitReader{snapshot: toolkitexecution.CurrentMCPToolkitSnapshot{
-		ID: 5, Type: "mcp", Name: "remote",
+		ID: objectids.ToolkitIDFromTestNumber(5), Type: "mcp", Name: "remote",
 		Settings: map[string]any{"url": "https://mcp.example.test/mcp", "client_id": "app", "client_secret": mcpSecretTestReference},
 	}}
 	settings, err := toolkitexecution.NewCurrentDelegatedAuthToolkitSettings(reader, mcpSecretResolver(t, vault))
@@ -173,7 +173,7 @@ func TestTheOAuthExchangeReaderReceivesTheMCPClientSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings.WithProjectOwnedToolkitSettings(mcpSecretResolver(t, &mcpSecretVaultStub{}))
-	resolved, found, err := settings.ResolveDelegatedAuthToolkitSettings(context.Background(), 7, 11, 5)
+	resolved, found, err := settings.ResolveDelegatedAuthToolkitSettings(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, objectids.ToolkitIDFromTestNumber(5))
 	if err != nil || !found {
 		t.Fatalf("found=%t err=%v", found, err)
 	}

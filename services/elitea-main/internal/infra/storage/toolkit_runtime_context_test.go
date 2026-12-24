@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 
@@ -46,7 +46,7 @@ func TestToolkitContextRedeemsOnlyExactClaimAuthorization(t *testing.T) {
 		{executiondomain.ToolkitAvailableToolsCapability, "toolkit.available_tools.runtime_context"},
 	} {
 		t.Run(scope.capability, func(t *testing.T) {
-			loader := &toolkitTokenLoader{want: mcpoauth.TokenBinding{ProjectID: 7, ActorID: 42, ToolkitID: 19, Resource: "https://mcp.example.test/"}, revision: 1}
+			loader := &toolkitTokenLoader{want: mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: "https://mcp.example.test/"}, revision: 1}
 			materializer := newCurrentConfigurationsMaterializerForTest(t, &currentMaterializationUnsecreterStub{})
 			materializer.toolkitTokens = loader
 			source := []byte(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{}},"mcp_token_reference":{"reference":"` + strings.Repeat("a", 43) + `","revision":1,"toolkit_id":19,"resource":"https://mcp.example.test/"}}`)
@@ -137,7 +137,7 @@ func TestAgentWakeReferencesResolveForTheClaimActorOnly(t *testing.T) {
 	}
 
 	// The claim's own project and actor, the entry's toolkit and resource.
-	loader := &toolkitTokenLoader{want: mcpoauth.TokenBinding{ProjectID: 7, ActorID: 42, ToolkitID: 19, Resource: resource}, revision: 1}
+	loader := &toolkitTokenLoader{want: mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: resource}, revision: 1}
 	input, raw, err := materialize(loader, wake(entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 1)))
 	if err != nil {
 		t.Fatal(err)
@@ -151,8 +151,8 @@ func TestAgentWakeReferencesResolveForTheClaimActorOnly(t *testing.T) {
 	// Another actor's grant (the binding does not match) and a revoked one
 	// are dropped, never projected.
 	for _, loader := range []*toolkitTokenLoader{
-		{want: mcpoauth.TokenBinding{ProjectID: 7, ActorID: 43, ToolkitID: 19, Resource: resource}, revision: 1},
-		{want: mcpoauth.TokenBinding{ProjectID: 7, ActorID: 42, ToolkitID: 19, Resource: resource}, revision: 1, revoked: true},
+		{want: mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 43, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: resource}, revision: 1},
+		{want: mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ToolkitID: objectids.ToolkitIDFromTestNumber(19), Resource: resource}, revision: 1, revoked: true},
 	} {
 		input, raw, err := materialize(loader, wake(entry(resource, objectids.ToolkitIDFromTestNumber(19).String(), 1)))
 		if err != nil {

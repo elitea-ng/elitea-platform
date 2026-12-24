@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 )
@@ -76,7 +77,7 @@ func TestCurrentAgentPrebuiltMCPExposesOnlyEnabledDynamicDefinitions(t *testing.
 	}
 	schema, found, err := source.FindCurrentActorVisibleToolkitSchema(
 		context.Background(),
-		7,
+		objectids.ProjectIDFromTestNumber(7),
 		11,
 		"mcp_release_intelligence",
 	)
@@ -92,20 +93,20 @@ func TestCurrentAgentPrebuiltMCPExposesOnlyEnabledDynamicDefinitions(t *testing.
 
 	store.entry.Enabled = false
 	if _, found, err := source.FindCurrentActorVisibleToolkitSchema(
-		context.Background(), 7, 11, "mcp_release_intelligence",
+		context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "mcp_release_intelligence",
 	); err != nil || found {
 		t.Fatalf("disabled found=%v error=%v", found, err)
 	}
 	store.err = mcpregistry.ErrPrebuiltNotFound
 	if _, found, err := source.FindCurrentActorVisibleToolkitSchema(
-		context.Background(), 7, 11, "mcp_missing",
+		context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "mcp_missing",
 	); err != nil || found {
 		t.Fatalf("missing found=%v error=%v", found, err)
 	}
 
 	before := store.calls
 	if _, found, err := source.FindCurrentActorVisibleToolkitSchema(
-		context.Background(), 7, 11, "provider_dynamic",
+		context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "provider_dynamic",
 	); err != nil || found || store.calls != before {
 		t.Fatalf("unrelated found=%v error=%v calls=%d", found, err, store.calls)
 	}
@@ -119,21 +120,21 @@ func TestCurrentAgentPrebuiltMCPSchemaLookupValidatesDependencies(t *testing.T) 
 		t.Fatal(err)
 	}
 	if _, _, err := source.FindCurrentActorVisibleToolkitSchema(
-		context.Background(), 7, 11, "mcp_release_intelligence",
+		context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "mcp_release_intelligence",
 	); !errors.Is(err, dependency) {
 		t.Fatalf("dependency error=%v", err)
 	}
 
 	var nilContext context.Context
 	if _, _, err := source.FindCurrentActorVisibleToolkitSchema(
-		nilContext, 7, 11, "mcp_release_intelligence",
+		nilContext, objectids.ProjectIDFromTestNumber(7), 11, "mcp_release_intelligence",
 	); !errors.Is(err, ErrCurrentToolkitSchemaLookupInvalid) {
 		t.Fatalf("nil context error=%v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, _, err := source.FindCurrentActorVisibleToolkitSchema(
-		ctx, 7, 11, "mcp_release_intelligence",
+		ctx, objectids.ProjectIDFromTestNumber(7), 11, "mcp_release_intelligence",
 	); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled context error=%v", err)
 	}
@@ -159,7 +160,7 @@ func TestCurrentAgentPrebuiltMCPResolvesFixedHTTPAuthority(t *testing.T) {
 	}
 	resolved, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
 		context.Background(),
-		0,
+		objectids.ProjectID{},
 		0,
 		"mcp_config",
 		settings,
@@ -206,7 +207,7 @@ func TestCurrentAgentPrebuiltMCPMaterializesDeclaredProjectParameters(t *testing
 	var admitted map[string]any
 	resolved, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
 		context.Background(),
-		0,
+		objectids.ProjectID{},
 		0,
 		"mcp_release_intelligence",
 		map[string]any{
@@ -263,7 +264,7 @@ func TestCurrentAgentPrebuiltMCPInjectsActorPATOnlyIntoTrustedInternalOrigin(t *
 	}
 
 	resolved, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
-		context.Background(), 7, 42, "mcp_elitea_applications", map[string]any{}, identityPrebuiltMaterializer,
+		context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "mcp_elitea_applications", map[string]any{}, identityPrebuiltMaterializer,
 	)
 	if err != nil || !found {
 		t.Fatalf("found=%v error=%v", found, err)
@@ -294,7 +295,7 @@ func TestCurrentAgentPrebuiltMCPNeverSendsActorPATToAnotherOrigin(t *testing.T) 
 	}
 
 	if _, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
-		context.Background(), 7, 42, "mcp_external", map[string]any{}, identityPrebuiltMaterializer,
+		context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "mcp_external", map[string]any{}, identityPrebuiltMaterializer,
 	); !errors.Is(err, mcpregistry.ErrInvalidPrebuiltParameters) || found {
 		t.Fatalf("found=%v error=%v", found, err)
 	}
@@ -310,7 +311,7 @@ func TestCurrentAgentPrebuiltMCPRejectsUnknownOrDisabledResolution(t *testing.T)
 		t.Fatal(err)
 	}
 	if _, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
-		context.Background(), 0, 0, "mcp_missing", map[string]any{}, identityPrebuiltMaterializer,
+		context.Background(), objectids.ProjectID{}, 0, "mcp_missing", map[string]any{}, identityPrebuiltMaterializer,
 	); err != nil || found {
 		t.Fatalf("missing found=%v error=%v", found, err)
 	}
@@ -318,12 +319,12 @@ func TestCurrentAgentPrebuiltMCPRejectsUnknownOrDisabledResolution(t *testing.T)
 	store.entry = enabledPrebuiltMCPEntry()
 	store.entry.Enabled = false
 	if _, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
-		context.Background(), 0, 0, "mcp_release_intelligence", map[string]any{}, identityPrebuiltMaterializer,
+		context.Background(), objectids.ProjectID{}, 0, "mcp_release_intelligence", map[string]any{}, identityPrebuiltMaterializer,
 	); err != nil || found {
 		t.Fatalf("disabled found=%v error=%v", found, err)
 	}
 	if _, found, err := resolver.ResolveCurrentAgentPrebuiltMCP(
-		context.Background(), 0, 0, "mcp_config", map[string]any{}, identityPrebuiltMaterializer,
+		context.Background(), objectids.ProjectID{}, 0, "mcp_config", map[string]any{}, identityPrebuiltMaterializer,
 	); err != nil || found {
 		t.Fatalf("missing selector found=%v error=%v", found, err)
 	}
@@ -351,7 +352,7 @@ func TestCurrentAgentPrebuiltMCPAdmissionKeepsOnlySelectorAndFilters(t *testing.
 	request := configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: "mcp_config",
 		Settings:    map[string]any{"server_name": "mcp_release_intelligence"},
-		ProjectID:   7,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		UserID:      11,
 		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
 	}

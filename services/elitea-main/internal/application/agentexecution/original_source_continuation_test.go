@@ -5,8 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type continuationActualFreezer struct {
@@ -133,7 +134,7 @@ func TestOriginalSourceContinuationRefusesDriftedOriginalHandlesBeforeFreezer(t 
 			target, handles := continuationSourceTools(t)
 			resolver.target = target
 			owner := &originalSourceOwnerFixture{}
-			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, 31, 41, target.SourceVersionDetails}); err != nil {
+			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), target.SourceVersionDetails}); err != nil {
 				t.Fatal(err)
 			}
 			var entries []map[string]any

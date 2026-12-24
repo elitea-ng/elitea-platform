@@ -235,8 +235,8 @@ func TestAReportedSignalReachesTheLedgerOnce(t *testing.T) {
 	if err := json.Unmarshal(canonical, &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.ProjectID != objectids.ProjectIDFromTestNumber(reportedProject) || c.Actor.ID == "" || c.Actor.ID == strconv.Itoa(reportedUser) {
-		t.Fatalf("stored project %s actor %+v", c.ProjectID, c.Actor)
+	if c.ProjectGUID != objectids.ProjectIDFromTestNumber(reportedProject).String() || c.Actor.ID == "" || c.Actor.ID == strconv.Itoa(reportedUser) {
+		t.Fatalf("stored project %s actor %+v", c.ProjectGUID, c.Actor)
 	}
 	if clientKey == nil || *clientKey != "203.0.113.9" {
 		t.Fatalf("stored client key %v", clientKey)

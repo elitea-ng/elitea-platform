@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -39,7 +40,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 	applyCurrentArtifactsConfigurationMigrations(t, pool)
 	prepareCurrentArtifactsConfigurationVault(t, pool)
 
-	runtime, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, 1, nil)
+	runtime, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, objectids.ProjectIDFromTestNumber(1), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +55,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 
 	t.Run("s3 credentials persist", func(t *testing.T) {
 		created, err := service.Create(ctx, configurationapp.CurrentConfigurationCreateRequest{
-			ProjectID:   1,
+			ProjectID:   objectids.ProjectIDFromTestNumber(1),
 			AuthorID:    42,
 			EliteaTitle: "primary-bucket-credentials",
 			Type:        "s3",
@@ -91,7 +92,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 
 	t.Run("s3_api_credentials with bucket_permissions persist", func(t *testing.T) {
 		created, err := service.Create(ctx, configurationapp.CurrentConfigurationCreateRequest{
-			ProjectID:   1,
+			ProjectID:   objectids.ProjectIDFromTestNumber(1),
 			AuthorID:    42,
 			EliteaTitle: "scoped-bucket-grant",
 			Type:        "s3_api_credentials",
@@ -128,7 +129,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 
 	t.Run("invalid s3_api_credentials rejected before any write", func(t *testing.T) {
 		_, err := service.Create(ctx, configurationapp.CurrentConfigurationCreateRequest{
-			ProjectID:   1,
+			ProjectID:   objectids.ProjectIDFromTestNumber(1),
 			AuthorID:    42,
 			EliteaTitle: "invalid-grant",
 			Type:        "s3_api_credentials",
@@ -300,7 +301,7 @@ CREATE TABLE p_1.configuration (
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("apply embedded shared migrations: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
+	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("apply embedded tenant migrations: %v", err)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	indexregistryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexregistry"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -82,7 +83,7 @@ func TestRemoveIndexVerifiesTheClaimAndHandsItToTheRemover(t *testing.T) {
 				t.Fatalf("claim = %+v", claim)
 			}
 			request := remover.requests[0]
-			if request.ToolkitID != 19 || request.IndexName != "docs" || request.IndexID != "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b" {
+			if request.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || request.IndexName != "docs" || request.IndexID != "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b" {
 				t.Fatalf("request = %+v", request)
 			}
 		})

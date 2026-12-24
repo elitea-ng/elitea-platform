@@ -3,10 +3,10 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/protobuf/proto"
 
@@ -80,14 +80,14 @@ func TestAFreezeWithoutLLMSettingsReadsNoCatalogue(t *testing.T) {
 func TestSelectableCatalogModelsMatchesTheScan(t *testing.T) {
 	compatible := true
 	items := []configurationapp.CurrentModelCatalogItem{
-		{Name: "a", ProjectID: 1, MaxOutputTokens: ptrModelLimit(1)},
-		{Name: "a", ProjectID: 7, MaxOutputTokens: ptrModelLimit(2)},
-		{Name: "a", ProjectID: 7, MaxOutputTokens: ptrModelLimit(3)},
-		{Name: "b", ProjectID: 1, Shared: true, MaxOutputTokens: ptrModelLimit(4)},
-		{Name: "b", ProjectID: 1, Shared: true, MaxOutputTokens: ptrModelLimit(5)},
-		{Name: "b-unshared", ProjectID: 1, Shared: false, MaxOutputTokens: ptrModelLimit(6)},
-		{Name: "c", ProjectID: 9, OpenAICompatible: &compatible},
-		{Name: "", ProjectID: 7},
+		{Name: "a", ProjectID: objectids.ProjectIDFromTestNumber(1), MaxOutputTokens: ptrModelLimit(1)},
+		{Name: "a", ProjectID: objectids.ProjectIDFromTestNumber(7), MaxOutputTokens: ptrModelLimit(2)},
+		{Name: "a", ProjectID: objectids.ProjectIDFromTestNumber(7), MaxOutputTokens: ptrModelLimit(3)},
+		{Name: "b", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, MaxOutputTokens: ptrModelLimit(4)},
+		{Name: "b", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, MaxOutputTokens: ptrModelLimit(5)},
+		{Name: "b-unshared", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: false, MaxOutputTokens: ptrModelLimit(6)},
+		{Name: "c", ProjectID: objectids.ProjectIDFromTestNumber(9), OpenAICompatible: &compatible},
+		{Name: "", ProjectID: objectids.ProjectIDFromTestNumber(7)},
 	}
 	selectable := selectableCatalogModels(items, objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1))
 	for _, name := range []string{"a", "b", "b-unshared", "c", "", "missing"} {

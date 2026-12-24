@@ -3,13 +3,14 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // idleGovernedSubmit is governedSubmit as an idle compaction of the same
 // agent version (issue 1776).
-func idleGovernedSubmit(t *testing.T, toolkitIDs ...int64) SubmitRequest {
+func idleGovernedSubmit(t *testing.T, toolkitIDs ...objectids.ToolkitID) SubmitRequest {
 	t.Helper()
 	request := governedSubmit(t, toolkitIDs...)
 	turn := request.CurrentTurn
@@ -26,15 +27,15 @@ func idleGovernedSubmit(t *testing.T, toolkitIDs ...int64) SubmitRequest {
 // credential, so a toolkit whose reference would refuse a real run (title
 // only, here) does not drop the summary.
 func TestGovernedFreezeOfAnIdleCompactionResolvesNoToolkit(t *testing.T) {
-	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false})}
-	credentials, resolver, _ := governedWorld(t, stored, 21)
+	stored := fakeGovernedToolkits{objectids.ToolkitIDFromTestNumber(21): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false})}
+	credentials, resolver, _ := governedWorld(t, stored, objectids.ToolkitIDFromTestNumber(21))
 
-	if _, _, err := credentials.Freeze(context.Background(), governedSubmit(t, 21)); err == nil {
+	if _, _, err := credentials.Freeze(context.Background(), governedSubmit(t, objectids.ToolkitIDFromTestNumber(21))); err == nil {
 		t.Fatal("the same toolkit did not refuse a real run")
 	}
 	resolver.governed = nil
 
-	request := idleGovernedSubmit(t, 21)
+	request := idleGovernedSubmit(t, objectids.ToolkitIDFromTestNumber(21))
 	input, freeze, err := credentials.Freeze(context.Background(), request)
 	if err != nil {
 		t.Fatalf("idle compaction freeze: %v", err)
@@ -54,7 +55,7 @@ func TestGovernedFreezeOfAnIdleCompactionResolvesNoToolkit(t *testing.T) {
 // #1920: an idle compaction of a version edited since its source ran binds
 // no identity and writes no definition-mismatch audit event.
 func TestGovernedFreezeOfAMismatchingIdleCompactionAuditsNothing(t *testing.T) {
-	credentials, _, bindings, _, definitions := governedWorldWithDefinitions(t, fakeGovernedToolkits{}, 21)
+	credentials, _, bindings, _, definitions := governedWorldWithDefinitions(t, fakeGovernedToolkits{}, objectids.ToolkitIDFromTestNumber(21))
 	bindings.digest = [32]byte{0x99}
 	_, freeze, err := credentials.Freeze(context.Background(), idleGovernedSubmit(t))
 	if err != nil {
@@ -69,9 +70,9 @@ func TestGovernedFreezeOfAMismatchingIdleCompactionAuditsNothing(t *testing.T) {
 // governed freeze, the one path that re-encodes a frozen application,
 // keeps it, so an idle compaction can read the version its source ran.
 func TestGovernedFreezeKeepsTheFrozenVersionID(t *testing.T) {
-	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
-	credentials, _, _ := governedWorld(t, stored, 21)
-	request := governedSubmit(t, 21)
+	stored := fakeGovernedToolkits{objectids.ToolkitIDFromTestNumber(21): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
+	credentials, _, _ := governedWorld(t, stored, objectids.ToolkitIDFromTestNumber(21))
+	request := governedSubmit(t, objectids.ToolkitIDFromTestNumber(21))
 	var application map[string]json.RawMessage
 	if err := json.Unmarshal(request.Input.GetApplication(), &application); err != nil {
 		t.Fatal(err)

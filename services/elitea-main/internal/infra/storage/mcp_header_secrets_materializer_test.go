@@ -3,10 +3,10 @@ package storage
 import (
 	"context"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
 
@@ -23,12 +23,12 @@ import (
 func TestMCPHeaderSecretReferencesResolveForTheRunAndItsDiscovery(t *testing.T) {
 	const sealed = "0123456789abcdef0123456789abcdef"
 	loader := &fakeSecretVaultLoader{
-		projects: map[int64]SecretVault{7: &fakeSecretVault{
+		projects: map[objectids.ProjectID]SecretVault{objectids.ProjectIDFromTestNumber(7): &fakeSecretVault{
 			regular: map[string]string{"user_token": "test-user-token"},
 			hidden:  map[string]string{sealed: "Bearer test-sealed-token"},
 		}},
 		admin:        &fakeSecretVault{regular: map[string]string{"global_token": "test-global-token"}},
-		projectLoads: map[int64]int{},
+		projectLoads: map[objectids.ProjectID]int{},
 	}
 	unsecreter, err := NewCurrentVaultUnsecreter(loader)
 	if err != nil {
@@ -79,7 +79,7 @@ func TestMCPHeaderSecretReferencesResolveForTheRunAndItsDiscovery(t *testing.T) 
 // An unsecreter that cannot leave the admin vault out refuses a header that
 // names a secret rather than redeeming it with the fallback.
 func TestMCPHeaderSecretReferencesFailClosedWithoutAProjectOnlyReader(t *testing.T) {
-	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{7: {"TOKEN": "redeemed"}}}
+	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{objectids.ProjectIDFromTestNumber(7): {"TOKEN": "redeemed"}}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, vault)
 	call := ContentAuthorization{ResourceProjectID: "7", ActorID: "42",
 		CapabilityID: executiondomain.ToolkitCallToolCapability, SemanticRole: executiondomain.ToolkitCallToolSettingsRole}

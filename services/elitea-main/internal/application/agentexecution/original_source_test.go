@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 )
 
@@ -30,11 +31,11 @@ func (owner *originalSourceOwnerFixture) CaptureOriginalRootSource(_ context.Con
 	if owner.err != nil {
 		return scope.SourceReference{}, owner.err
 	}
-	wire, err := scope.NewSourceWire(request.ProjectID.Int64(), request.ActorID, uint64(request.ApplicationID), uint64(request.VersionID), request.VersionDetails)
+	wire, err := scope.NewSourceWire(request.ProjectID, request.ActorID, request.ApplicationID, request.VersionID, request.VersionDetails)
 	if err != nil {
 		return scope.SourceReference{}, err
 	}
-	owner.source, err = scope.DecodeSourceWire(wire.CanonicalBytes(), request.VersionDetails, wire.Reference(), request.ProjectID.Int64(), request.ActorID)
+	owner.source, err = scope.DecodeSourceWire(wire.CanonicalBytes(), request.VersionDetails, wire.Reference(), request.ProjectID, request.ActorID)
 	return wire.Reference(), err
 }
 func (owner *originalSourceOwnerFixture) RestoreOriginalRootSource(_ context.Context, request RootSourceRestoreRequest) (scope.SourceDefinition, error) {
@@ -79,7 +80,7 @@ func (freezer *sourceRecordingFreezer) FreezeCurrentApplicationVersion(_ context
 func rootSourceTarget() CurrentApplicationTarget {
 	raw := json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"Original declaration","llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},"meta":{},"tools":[],"skills":[]}`)
 	runtime := bytes.Replace(raw, []byte("Original declaration"), []byte("Original declaration with nested runtime skills"), 1)
-	return CurrentApplicationTarget{ApplicationID: 31, ApplicationVersionID: 41, Variables: json.RawMessage(`[]`), VersionDetails: runtime, SourceVersionDetails: raw, ChatHistory: json.RawMessage(`[]`)}
+	return CurrentApplicationTarget{ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Variables: json.RawMessage(`[]`), VersionDetails: runtime, SourceVersionDetails: raw, ChatHistory: json.RawMessage(`[]`)}
 }
 func sourceService(t *testing.T, resolver *currentApplicationResolverStub, owner OriginalRootSourceOwner, freezer CurrentApplicationVersionFreezer) (*CurrentApplicationStartService, *currentApplicationAdmissionStub) {
 	t.Helper()
@@ -114,7 +115,7 @@ func TestOriginalSourceStartCapturesAdmittedRawBeforeFreezeAndRuntimeAdditions(t
 	if len(owner.captures) != 1 || len(admissions.requests) != 1 || len(events) != 2 || events[0] != "capture" || events[1] != "freeze" {
 		t.Fatalf("events=%v admissions=%d", events, len(admissions.requests))
 	}
-	if !bytes.Equal(owner.captures[0].VersionDetails, target.SourceVersionDetails) || owner.captures[0].ProjectID != 7 || owner.captures[0].ActorID != 11 {
+	if !bytes.Equal(owner.captures[0].VersionDetails, target.SourceVersionDetails) || owner.captures[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || owner.captures[0].ActorID != 11 {
 		t.Fatal("raw admitted source was replaced by runtime projection")
 	}
 	ref, fields := submittedSource(t, admissions.requests[0].Input)
@@ -134,7 +135,7 @@ func TestOriginalSourceStartCapturesAdmittedRawBeforeFreezeAndRuntimeAdditions(t
 }
 func TestOriginalSourceNilOwnerPreservesInputAndOverwritesForgedMarker(t *testing.T) {
 	target := rootSourceTarget()
-	forged := scope.SourceReference{SchemaVersion: scope.SourceSchema, SourceID: scope.Digest([]byte("forged")), Revision: 1, DigestSHA256: scope.Digest([]byte("fake")), SourceDefinitionSHA256: scope.Digest([]byte("fake-source")), YAMLSHA256: scope.Digest([]byte("fake-yaml")), ApplicationID: 31, VersionID: 41, Kind: "saved_application"}
+	forged := scope.SourceReference{SchemaVersion: scope.SourceSchema, SourceID: scope.Digest([]byte("forged")), Revision: 1, DigestSHA256: scope.Digest([]byte("fake")), SourceDefinitionSHA256: scope.Digest([]byte("fake-source")), YAMLSHA256: scope.Digest([]byte("fake-yaml")), ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(41), Kind: "saved_application"}
 	run := func(marker *scope.SourceReference) []byte {
 		copy := target
 		copy.OriginalSource = marker
@@ -176,20 +177,20 @@ func TestOriginalSourceEphemeralAdhocStartCapturesMainResolvedDeclaration(t *tes
 		t.Fatal(err)
 	}
 	ref, _ := submittedSource(t, admissions.requests[0].Input)
-	if ref.Kind != "ephemeral_definition" || ref.ApplicationID != 0 || ref.VersionID != 0 || owner.source.Instructions != resolver.adhocTarget.Instructions || bytes.Contains(owner.source.PreRedemptionVersion, []byte("runtime_provider_materialized")) {
+	if ref.Kind != "ephemeral_definition" || !ref.ApplicationID.IsZero() || !ref.VersionID.IsZero() || owner.source.Instructions != resolver.adhocTarget.Instructions || bytes.Contains(owner.source.PreRedemptionVersion, []byte("runtime_provider_materialized")) {
 		t.Fatal("ephemeral source was not the Main-resolved declaration")
 	}
 	// This exercises the admitted ad hoc producer, not an unsaved editor UI route.
 }
 func sourceContinueFixture() (*currentApplicationResolverStub, CurrentContinuationRequest) {
 	resolver := &currentApplicationResolverStub{target: rootSourceTarget(), continuationTarget: CurrentContinuationTarget{Kind: CurrentRegenerationApplication, TargetParticipantID: 21, QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original question", ThreadID: "thread-original-source", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010", InterruptID: "source-review", AvailableActions: []string{"approve"}, HITLInterrupts: []CurrentHITLInterrupt{{InterruptID: "source-review", AvailableActions: []string{"approve"}}}}}
-	request := CurrentContinuationRequest{ProjectID: 7, ActorUserID: 11, ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ThreadID: "thread-original-source", Action: "approve"}
+	request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ThreadID: "thread-original-source", Action: "approve"}
 	return resolver, request
 }
 func TestOriginalSourceContinueRestoresExactOriginalAndRegenerateCapturesNewSource(t *testing.T) {
 	resolver, request := sourceContinueFixture()
 	owner := &originalSourceOwnerFixture{}
-	if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{7, 11, 31, 41, resolver.target.SourceVersionDetails}); err != nil {
+	if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), resolver.target.SourceVersionDetails}); err != nil {
 		t.Fatal(err)
 	}
 	original := owner.source
@@ -220,14 +221,14 @@ func TestOriginalSourceContinueRefusesForeignActorProjectReferenceAndDrift(t *te
 		t.Run(name, func(t *testing.T) {
 			resolver, request := sourceContinueFixture()
 			owner := &originalSourceOwnerFixture{}
-			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{7, 11, 31, 41, resolver.target.SourceVersionDetails}); err != nil {
+			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), resolver.target.SourceVersionDetails}); err != nil {
 				t.Fatal(err)
 			}
 			switch name {
 			case "actor":
 				owner.source.ActorID = 12
 			case "project":
-				owner.source.ResourceProjectID = 8
+				owner.source.ResourceProjectID = objectids.ProjectIDFromTestNumber(8)
 			case "reference":
 				owner.source.Reference.SourceID = scope.Digest([]byte("other"))
 			case "bytes":

@@ -3,9 +3,10 @@ package agentexecution
 import (
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The captured source keeps the agent_type the platform stores for a direct
@@ -167,7 +168,7 @@ func TestOriginalSourceContinueRefusalNamesItsSite(t *testing.T) {
 	}
 	entries[0]["settings"].(map[string]any)["application_version_id"] = 99
 	owner := &originalSourceOwnerFixture{}
-	if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, 31, 41, target.SourceVersionDetails}); err != nil {
+	if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), target.SourceVersionDetails}); err != nil {
 		t.Fatal(err)
 	}
 	owner.applicationTools, _ = json.Marshal(entries)

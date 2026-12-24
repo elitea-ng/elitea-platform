@@ -3,9 +3,9 @@ package runtimecomposition
 import (
 	"context"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexing "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	toolkitexecution "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 )
@@ -24,7 +24,7 @@ func (s *actorReaderStub) GetCurrentMCPToolkit(_ context.Context, project object
 	s.project = project
 	s.actor = actor
 	s.toolkit = toolkit
-	return toolkitexecution.CurrentMCPToolkitSnapshot{ID: int32(toolkit.Int64()), Type: "github", Name: "saved", Settings: map[string]any{}}, s.visible, nil
+	return toolkitexecution.CurrentMCPToolkitSnapshot{ID: toolkit, Type: "github", Name: "saved", Settings: map[string]any{}}, s.visible, nil
 }
 func TestActorToolkitReaderUsesFolderScopedRead(t *testing.T) {
 	for _, visible := range []bool{true, false} {
@@ -33,11 +33,11 @@ func TestActorToolkitReaderUsesFolderScopedRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		result, found, err := reader.GetCurrentToolkit(context.Background(), 7, 42, 19)
-		if err != nil || found != visible || stub.project != 7 || stub.actor != 42 || stub.toolkit != 19 {
+		result, found, err := reader.GetCurrentToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, objectids.ToolkitIDFromTestNumber(19))
+		if err != nil || found != visible || stub.project != objectids.ProjectIDFromTestNumber(7) || stub.actor != 42 || stub.toolkit != objectids.ToolkitIDFromTestNumber(19) {
 			t.Fatal("actor scope changed")
 		}
-		if visible && result.ID != 19 {
+		if visible && result.ID != objectids.ToolkitIDFromTestNumber(19) {
 			t.Fatal("saved identity changed")
 		}
 	}

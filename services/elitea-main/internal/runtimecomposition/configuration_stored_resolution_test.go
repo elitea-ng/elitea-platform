@@ -13,10 +13,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
@@ -29,7 +29,7 @@ func TestCurrentStoredConfigurationResolutionUnsecretsTheOwnerThenExpands(t *tes
 		data map[string]any,
 	) (map[string]any, error) {
 		callOrder = append(callOrder, "unsecret")
-		if projectID != 7 || data["api_key"] != "{{secret.key}}" {
+		if projectID != objectids.ProjectIDFromTestNumber(7) || data["api_key"] != "{{secret.key}}" {
 			t.Fatalf("project=%d data=%#v", projectID, data)
 		}
 		return map[string]any{"api_key": "redeemed", "api_base": "https://api.openai.com/v1"}, nil
@@ -43,7 +43,7 @@ func TestCurrentStoredConfigurationResolutionUnsecretsTheOwnerThenExpands(t *tes
 		// redeemed through that configuration's project vault, and the author
 		// must travel with the request or a `private: true` reference cannot
 		// resolve.
-		if request.CurrentProjectID != 7 || !request.Unsecret ||
+		if request.CurrentProjectID != objectids.ProjectIDFromTestNumber(7) || !request.Unsecret ||
 			request.UserID == nil || *request.UserID != 13 ||
 			request.Payload["api_key"] != "redeemed" {
 			t.Fatalf("request=%#v", request)
@@ -57,7 +57,7 @@ func TestCurrentStoredConfigurationResolutionUnsecretsTheOwnerThenExpands(t *tes
 
 	resolved, err := resolution.ResolveStoredConfiguration(
 		context.Background(),
-		configurationapi.StoredConfigurationResolution{ProjectID: 7, AuthorID: &author, Data: stored},
+		configurationapi.StoredConfigurationResolution{ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: &author, Data: stored},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +121,7 @@ func TestCurrentStoredConfigurationResolutionReportsOneOpaqueFailure(t *testing.
 			resolved, err := resolution.ResolveStoredConfiguration(
 				context.Background(),
 				configurationapi.StoredConfigurationResolution{
-					ProjectID: 7, Data: map[string]any{"api_key": "{{secret.key}}"},
+					ProjectID: objectids.ProjectIDFromTestNumber(7), Data: map[string]any{"api_key": "{{secret.key}}"},
 				},
 			)
 			if resolved != nil {
@@ -156,7 +156,7 @@ func TestCurrentStoredConfigurationResolutionReturnsContextFailuresUnchanged(t *
 
 	if _, err := resolution.ResolveStoredConfiguration(
 		ctx,
-		configurationapi.StoredConfigurationResolution{ProjectID: 7, Data: map[string]any{}},
+		configurationapi.StoredConfigurationResolution{ProjectID: objectids.ProjectIDFromTestNumber(7), Data: map[string]any{}},
 	); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
@@ -183,7 +183,7 @@ func TestATypedNilStoredResolverAnswersInsteadOfPanicking(t *testing.T) {
 	}()
 	resolved, err := resolver.ResolveStoredConfiguration(
 		context.Background(),
-		configurationapi.StoredConfigurationResolution{ProjectID: 7, Data: map[string]any{}},
+		configurationapi.StoredConfigurationResolution{ProjectID: objectids.ProjectIDFromTestNumber(7), Data: map[string]any{}},
 	)
 	if resolved != nil || err == nil {
 		t.Fatalf("resolved=%#v err=%v, want no payload and an error", resolved, err)

@@ -60,10 +60,10 @@ func TestRuntimeContextServesTheProjectSecretsHeaderToAWorkerThatAsks(t *testing
 	t.Parallel()
 
 	const value = "Yk9tZS1yYW5kb20tcHJvamVjdC12YWx1ZQ"
-	readProjects := []int64{}
+	readProjects := []objectids.ProjectID{}
 	service := newSecretsHeaderTokenService(t, projectSecretsHeaderReaderFunc(
 		func(_ context.Context, projectID objectids.ProjectID) (string, error) {
-			readProjects = append(readProjects, projectID.Int64())
+			readProjects = append(readProjects, projectID)
 			return value, nil
 		}))
 	server := newIndexRuntimeContextTestServer(t, service)
@@ -73,7 +73,7 @@ func TestRuntimeContextServesTheProjectSecretsHeaderToAWorkerThatAsks(t *testing
 
 	require.Equal(t, codes.OK, response.Code)
 	// The value is read for the CLAIM's project, not for one the request named.
-	require.Equal(t, []int64{42}, readProjects)
+	require.Equal(t, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(42)}, readProjects)
 
 	keys := responseKeys(t, response.Body)
 	require.Contains(t, keys, "secrets_header_value")

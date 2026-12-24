@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -413,7 +413,7 @@ func TestIdleCompactionInputRevalidatesRetiredSummaryModelAgainstCatalog(t *test
 	target.UserDefaultSummary = map[string]any{"model_name": "global.openai.gpt-6-luna", "model_project_id": "00000000-0000-0000-0000-000000000001"}
 	target.ModelCatalog = &configurationapp.CurrentModelCatalogResponse{
 		Items: []configurationapp.CurrentModelCatalogItem{{
-			Name: "global.openai.gpt-6-luna", ProjectID: 1, Shared: true, LowTier: &lowTier,
+			Name: "global.openai.gpt-6-luna", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, LowTier: &lowTier,
 			ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
 		}},
 	}
@@ -456,7 +456,7 @@ func TestIdleCompactionAdmitterSweepRevalidatesRetiredSummaryModel(t *testing.T)
 	catalogStub := &currentAgentModelCatalogStub{
 		response: configurationapp.CurrentModelCatalogResponse{
 			Items: []configurationapp.CurrentModelCatalogItem{{
-				Name: "global.openai.gpt-5-mini", ProjectID: 1, Shared: true, LowTier: &lowTier,
+				Name: "global.openai.gpt-5-mini", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, LowTier: &lowTier,
 				ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
 			}},
 		},
@@ -474,7 +474,7 @@ func TestIdleCompactionAdmitterSweepRevalidatesRetiredSummaryModel(t *testing.T)
 	if created != 1 || len(submit.requests) != 1 {
 		t.Fatalf("created=%d requests=%d, want 1", created, len(submit.requests))
 	}
-	if len(catalogStub.queries) != 1 || catalogStub.queries[0].ProjectID != 1 || catalogStub.queries[0].PublicProjectID != 1 || !catalogStub.queries[0].IncludeShared {
+	if len(catalogStub.queries) != 1 || catalogStub.queries[0].ProjectID != objectids.ProjectIDFromTestNumber(1) || catalogStub.queries[0].PublicProjectID != objectids.ProjectIDFromTestNumber(1) || !catalogStub.queries[0].IncludeShared {
 		t.Fatalf("unexpected catalog queries: %+v", catalogStub.queries)
 	}
 	var settings map[string]any

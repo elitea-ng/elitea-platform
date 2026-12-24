@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -74,13 +74,13 @@ func (s *currentMaterializationUnsecreterStub) Unsecret(
 
 func TestCurrentConfigurationsMaterializerRedeemsFrozenConfigurationOwnersWithoutLookup(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {
+		objectids.ProjectIDFromTestNumber(7): {
 			"PROJECT_NOTE": "project-note",
 		},
-		1: {
+		objectids.ProjectIDFromTestNumber(1): {
 			"CONFLUENCE_TOKEN": "confluence-secret",
 		},
-		700: {
+		objectids.ProjectIDFromTestNumber(700): {
 			"PGVECTOR_CONN": "postgresql://personal-vectorstore",
 		},
 	}}
@@ -114,7 +114,7 @@ func TestCurrentConfigurationsMaterializerRedeemsFrozenConfigurationOwnersWithou
 		settings["note"] != "project-note" || settings["integer_id"] != json.Number("9007199254740993") {
 		t.Fatalf("unexpected materialized settings: %#v", settings)
 	}
-	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{700, 1, 7}) {
+	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(700), objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(7)}) {
 		t.Fatalf("unsecret project ownership=%v, want [700 1 7]", unsecreter.projects)
 	}
 	if encoded, marshalErr := json.Marshal(unsecreter.inputs[1]); marshalErr != nil || strings.Contains(string(encoded), "PGVECTOR_CONN") {
@@ -134,8 +134,8 @@ func TestCurrentConfigurationsMaterializerRedeemsFrozenConfigurationOwnersWithou
 
 func TestCurrentConfigurationsMaterializerRedeemsConfiguredAgentToolsAtClaimTime(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {"PROJECT_NOTE": "project-note"},
-		1: {"SHAREPOINT_TOKEN": "sharepoint-secret"},
+		objectids.ProjectIDFromTestNumber(7): {"PROJECT_NOTE": "project-note"},
+		objectids.ProjectIDFromTestNumber(1): {"SHAREPOINT_TOKEN": "sharepoint-secret"},
 	}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
 	application := []byte(`{"id":3,"version_id":4,"version_details":{"id":4,"tools":[{"id":2,"type":"sharepoint","settings":{"sharepoint_configuration":{"configuration_uuid":"configuration-sharepoint","configuration_project_id":1,"configuration_type":"sharepoint","__elitea_frozen_configuration_v1":true,"token":"{{secret.SHAREPOINT_TOKEN}}"},"note":"{{secret.PROJECT_NOTE}}"}}]}}`)
@@ -188,7 +188,7 @@ func TestCurrentConfigurationsMaterializerRedeemsConfiguredAgentToolsAtClaimTime
 		strings.Contains(string(result), configurationapp.CurrentFrozenConfigurationMarker) {
 		t.Fatalf("materialized settings=%#v", settings)
 	}
-	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{1, 7}) {
+	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(7)}) {
 		t.Fatalf("unsecret project ownership=%v, want [1 7]", unsecreter.projects)
 	}
 	if strings.Contains(string(source), "sharepoint-secret") {
@@ -198,8 +198,8 @@ func TestCurrentConfigurationsMaterializerRedeemsConfiguredAgentToolsAtClaimTime
 
 func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {"PROJECT_NOTE": "project-note"},
-		1: {"AHA_TOKEN": "aha-secret"},
+		objectids.ProjectIDFromTestNumber(7): {"PROJECT_NOTE": "project-note"},
+		objectids.ProjectIDFromTestNumber(1): {"AHA_TOKEN": "aha-secret"},
 	}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
 	request := &runtimev1.AgentExecutionInputV1{
@@ -264,7 +264,7 @@ func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *t
 		strings.Contains(string(result), configurationapp.CurrentFrozenConfigurationMarker) {
 		t.Fatalf("materialized settings=%#v", settings)
 	}
-	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{1, 7}) {
+	if !reflect.DeepEqual(unsecreter.projects, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(7)}) {
 		t.Fatalf("unsecret project ownership=%v, want [1 7]", unsecreter.projects)
 	}
 	if strings.Contains(string(source), "aha-secret") {
@@ -274,7 +274,7 @@ func TestCurrentConfigurationsMaterializerRedeemsAdhocAgentToolsAtClaimTime(t *t
 
 func TestCurrentConfigurationsMaterializerRedeemsDirectToolkitAtClaimTime(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {"GITHUB_TOKEN": "plain-token"},
+		objectids.ProjectIDFromTestNumber(7): {"GITHUB_TOKEN": "plain-token"},
 	}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
 	request := &runtimev1.ToolkitExecuteReadInputV1{
@@ -323,7 +323,7 @@ func TestCurrentConfigurationsMaterializerRedeemsDirectToolkitAtClaimTime(t *tes
 
 func TestCurrentAgentMaterializerUsesOnlyResolvedPrebuiltMCPAuthority(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {"CALLER_SECRET": "must-not-be-redeemed"},
+		objectids.ProjectIDFromTestNumber(7): {"CALLER_SECRET": "must-not-be-redeemed"},
 	}}
 	resolver := &currentAgentPrebuiltMCPResolverStub{
 		found: true,
@@ -466,7 +466,7 @@ func TestCurrentConfigurationsMaterializerRejectsIncompleteFrozenConfigurationMe
 
 func TestCurrentConfigurationsMaterializerUnsecretsProjectInvocationObjects(t *testing.T) {
 	unsecreter := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{
-		7: {"QUERY": "resolved-query"},
+		objectids.ProjectIDFromTestNumber(7): {"QUERY": "resolved-query"},
 	}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
 

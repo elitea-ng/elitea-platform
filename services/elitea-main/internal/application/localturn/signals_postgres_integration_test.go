@@ -487,7 +487,7 @@ func TestPostgresDeviceSecureFieldRefusedAfterTheCommit(t *testing.T) {
 	for _, s := range signals {
 		if s.Signal.Type != securitysignal.TypeDeviceSecureFieldRefused || s.Signal.Severity != securitysignal.SeverityMedium ||
 			s.Signal.Origin != securitysignal.OriginClient || s.Signal.Disposition != securitysignal.DispositionBlocked ||
-			s.ProjectID != objectids.ProjectIDFromTestNumber(1) {
+			s.ProjectGUID != objectids.ProjectIDFromTestNumber(1).String() {
 			t.Fatalf("signal = %+v", s)
 		}
 		if s.Actor.Type != "user" || s.Actor.ID == "" || s.Actor.ID == strconv.FormatInt(deviceUser, 10) || s.Actor.Role != "subject" {

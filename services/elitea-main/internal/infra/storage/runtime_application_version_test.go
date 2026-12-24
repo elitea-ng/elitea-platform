@@ -78,7 +78,7 @@ func (stub *nestedVersionModelCatalogStub) Get(
 	reasoning := false
 	return configurationapp.CurrentModelCatalogResponse{
 		Items: []configurationapp.CurrentModelCatalogItem{{
-			Name: "model", ProjectID: 90106,
+			Name: "model", ProjectID: objectids.ProjectIDFromTestNumber(90106),
 			OpenAICompatible: &compatible, SupportsReasoning: &reasoning,
 		}},
 	}, nil

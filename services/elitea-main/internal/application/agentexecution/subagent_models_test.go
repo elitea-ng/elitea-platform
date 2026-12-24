@@ -3,9 +3,9 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/protobuf/proto"
 
@@ -22,15 +22,15 @@ func subagentFreezer(t *testing.T) *CurrentApplicationToolSnapshotService {
 	compatible := true
 	models.response.Items = append(models.response.Items,
 		configurationapp.CurrentModelCatalogItem{
-			Name: "small", ProjectID: 7, OpenAICompatible: &compatible,
+			Name: "small", ProjectID: objectids.ProjectIDFromTestNumber(7), OpenAICompatible: &compatible,
 			ContextWindow: ptrModelLimit(32000), MaxOutputTokens: ptrModelLimit(4000),
 		},
 		configurationapp.CurrentModelCatalogItem{
-			Name: "small", ProjectID: 1, Shared: true, OpenAICompatible: &compatible,
+			Name: "small", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, OpenAICompatible: &compatible,
 			ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(16000),
 		},
 		configurationapp.CurrentModelCatalogItem{
-			Name: "public-large", ProjectID: 1, Shared: true, OpenAICompatible: &compatible,
+			Name: "public-large", ProjectID: objectids.ProjectIDFromTestNumber(1), Shared: true, OpenAICompatible: &compatible,
 			ContextWindow: ptrModelLimit(200000), MaxOutputTokens: ptrModelLimit(32000),
 		},
 	)

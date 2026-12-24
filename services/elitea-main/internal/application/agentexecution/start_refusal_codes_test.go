@@ -3,7 +3,6 @@ package agentexecution
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -11,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 )
 
@@ -21,7 +21,7 @@ func TestOriginalSourceCaptureKeepsARefusalAndAStoreFailureApart(t *testing.T) {
 	cause := errors.New("store failed")
 	captures := map[string]func(*CurrentApplicationStartService) error{
 		"chat without an agent": func(service *CurrentApplicationStartService) error {
-			return service.captureAdhocSource(t.Context(), 7, 11, &CurrentAdhocTarget{}, []byte(`{"tools":[]}`))
+			return service.captureAdhocSource(t.Context(), objectids.ProjectIDFromTestNumber(7), 11, &CurrentAdhocTarget{}, []byte(`{"tools":[]}`))
 		},
 		"chat with an agent": func(service *CurrentApplicationStartService) error {
 			target := rootSourceTarget()

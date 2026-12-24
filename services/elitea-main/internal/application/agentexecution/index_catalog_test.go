@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/indexcatalog"
 )
 
@@ -16,13 +16,13 @@ type indexCatalogStub struct {
 	catalog []map[string]any
 	err     error
 	// seen records each call: the project, then the toolkit ids asked.
-	seen [][]int32
+	seen [][]string
 }
 
 func (s *indexCatalogStub) ToolkitIndexCatalogs(_ context.Context, projectID objectids.ProjectID, toolkitIDs []objectids.ToolkitID) (map[objectids.ToolkitID][]map[string]any, error) {
-	seen := []int32{int32(projectID.Int64())}
+	seen := []string{projectID.String()}
 	for _, id := range toolkitIDs {
-		seen = append(seen, int32(id.Int64()))
+		seen = append(seen, id.String())
 	}
 	s.seen = append(s.seen, seen)
 	if s.err != nil {
@@ -40,7 +40,7 @@ func freezeOneGithubToolkit(t *testing.T, service *CurrentApplicationToolSnapsho
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "id":41,
   "agent_type":"agent",
@@ -77,7 +77,7 @@ func newGithubFreezer(t *testing.T) *CurrentApplicationToolSnapshotService {
 	names := &currentAgentNameResolverStub{result: "repo"}
 	service, err := NewCurrentApplicationToolSnapshotService(
 		settings, names, currentAgentModelCatalogForTest(true),
-		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestCurrentApplicationToolSnapshotFreezesTheIndexCatalogOfAnIndexingFamily(
 	if dimension, _ := positiveCurrentAgentJSONInteger(entry["embedding_dimension"]); dimension != 1536 {
 		t.Fatalf("dimension = %#v", entry["embedding_dimension"])
 	}
-	if !reflect.DeepEqual(catalog.seen, [][]int32{{7, 19}}) {
+	if !reflect.DeepEqual(catalog.seen, [][]string{{objectids.ProjectIDFromTestNumber(7).String(), objectids.ToolkitIDFromTestNumber(19).String()}}) {
 		t.Fatalf("catalog asked for %v, want the request's project and the tool's id", catalog.seen)
 	}
 }
@@ -130,7 +130,7 @@ func TestCurrentApplicationToolSnapshotFreezesEveryIndexCatalogInOneRead(t *test
 	names := &currentAgentNameResolverStub{result: "repo"}
 	service, err := NewCurrentApplicationToolSnapshotService(
 		settings, names, currentAgentModelCatalogForTest(true),
-		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestCurrentApplicationToolSnapshotFreezesEveryIndexCatalogInOneRead(t *test
 	result, err := service.WithIndexCatalog(catalog).FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "id":41,
   "agent_type":"agent",
@@ -158,7 +158,7 @@ func TestCurrentApplicationToolSnapshotFreezesEveryIndexCatalogInOneRead(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(catalog.seen, [][]int32{{7, 19, 29}}) {
+	if !reflect.DeepEqual(catalog.seen, [][]string{{objectids.ProjectIDFromTestNumber(7).String(), objectids.ToolkitIDFromTestNumber(19).String(), objectids.ToolkitIDFromTestNumber(29).String()}}) {
 		t.Fatalf("catalog asked %v, want one read naming both indexing toolkits", catalog.seen)
 	}
 	tools := version["tools"].([]any)
@@ -193,7 +193,7 @@ func TestCurrentApplicationToolSnapshotLeavesNonIndexingFamiliesAlone(t *testing
 	names := &currentAgentNameResolverStub{result: "team_docs"}
 	service, err := NewCurrentApplicationToolSnapshotService(
 		settings, names, currentAgentModelCatalogForTest(true),
-		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, objectids.ProjectIDFromTestNumber(1),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestCurrentApplicationToolSnapshotLeavesNonIndexingFamiliesAlone(t *testing
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "id":41,
   "agent_type":"agent",
@@ -236,7 +236,7 @@ func TestCurrentApplicationToolSnapshotFreezesAnEmptyCatalogWhenTheRegistryFails
 	result, err := service.FreezeCurrentApplicationVersion(
 		context.Background(),
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: 7, ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
 			VersionDetails: json.RawMessage(`{
   "id":41,
   "agent_type":"agent",

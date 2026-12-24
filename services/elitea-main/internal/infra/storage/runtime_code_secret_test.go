@@ -13,12 +13,12 @@ import (
 
 type codeSecretAuthorizer struct {
 	actor   int64
-	project int64
+	project objectids.ProjectID
 	err     error
 }
 
 func (a *codeSecretAuthorizer) AuthorizeAgentRuntimeContext(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-	return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectID(a.project), ActorID: strconv.FormatInt(a.actor, 10)}, a.err
+	return RuntimeContextAuthorization{ResourceProjectID: a.project, ActorID: strconv.FormatInt(a.actor, 10)}, a.err
 }
 
 type codeSecretPermissions struct {
@@ -27,7 +27,7 @@ type codeSecretPermissions struct {
 }
 
 func (p codeSecretPermissions) ResolvePermissions(_ context.Context, u auth.User, mode, project string) (auth.PermissionResolution, error) {
-	if mode != auth.PermissionModeDefault || project != "9" {
+	if mode != auth.PermissionModeDefault || project != objectids.ProjectIDFromTestNumber(9).String() {
 		return auth.PermissionResolution{}, errors.New("wrong permission scope")
 	}
 	actor, _ := strconv.ParseInt(u.UserID, 10, 64)
@@ -41,7 +41,7 @@ func (p codeSecretPermissions) ResolvePermissions(_ context.Context, u auth.User
 type codeSecretScope struct{ err error }
 
 func (s codeSecretScope) PersonalProjectID(_ context.Context, actor int32) (objectids.ProjectID, error) {
-	return objectids.ProjectID(actor) + 100, s.err
+	return objectids.ProjectIDFromTestNumber(uint64(actor) + 100), s.err
 }
 
 type codeSecretVault struct {
@@ -62,18 +62,18 @@ func (v *codeSecretVault) Lookup(string) (centrysecrets.Secret, error) {
 }
 
 type codeSecretVaults struct {
-	projects map[int64]*codeSecretVault
-	reads    []int64
+	projects map[objectids.ProjectID]*codeSecretVault
+	reads    []objectids.ProjectID
 	admin    int
 	err      error
 }
 
 func (v *codeSecretVaults) LoadProjectVault(_ context.Context, project objectids.ProjectID) (SecretVault, error) {
-	v.reads = append(v.reads, project.Int64())
+	v.reads = append(v.reads, project)
 	if v.err != nil {
 		return nil, v.err
 	}
-	vault := v.projects[project.Int64()]
+	vault := v.projects[project]
 	if vault == nil {
 		return nil, errors.New("vault unavailable")
 	}
@@ -89,8 +89,8 @@ type codeSecretPolicy bool
 func (p codeSecretPolicy) AllowCodeSecret(context.Context, string) (bool, error) { return bool(p), nil }
 
 func TestCodePersonalSecretSelectsExecutingUsersWithoutSameNameFallback(t *testing.T) {
-	a := &codeSecretAuthorizer{actor: 1, project: 9}
-	vaults := &codeSecretVaults{projects: map[int64]*codeSecretVault{101: {value: "user-one", shared: true}, 102: {value: "user-two", shared: true}, 9: {value: "shared-project", shared: true}}}
+	a := &codeSecretAuthorizer{actor: 1, project: objectids.ProjectIDFromTestNumber(9)}
+	vaults := &codeSecretVaults{projects: map[objectids.ProjectID]*codeSecretVault{objectids.ProjectIDFromTestNumber(101): {value: "user-one", shared: true}, objectids.ProjectIDFromTestNumber(102): {value: "user-two", shared: true}, objectids.ProjectIDFromTestNumber(9): {value: "shared-project", shared: true}}}
 	service, err := NewRuntimeCodeSecretService(a, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
 	if err != nil {
 		t.Fatal(err)
@@ -102,15 +102,15 @@ func TestCodePersonalSecretSelectsExecutingUsersWithoutSameNameFallback(t *testi
 		}
 		a.actor++
 	}
-	if len(vaults.reads) != 2 || vaults.reads[0] != 101 || vaults.reads[1] != 102 || vaults.admin != 0 {
+	if len(vaults.reads) != 2 || vaults.reads[0] != objectids.ProjectIDFromTestNumber(101) || vaults.reads[1] != objectids.ProjectIDFromTestNumber(102) || vaults.admin != 0 {
 		t.Fatalf("unexpected scopes %#v", vaults.reads)
 	}
 }
 func TestCodePersonalSecretChecksSharingBeforeExistence(t *testing.T) {
 	for _, missing := range []bool{false, true} {
 		vault := &codeSecretVault{value: "private", missing: missing}
-		vaults := &codeSecretVaults{projects: map[int64]*codeSecretVault{101: vault}}
-		service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, 9, nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
+		vaults := &codeSecretVaults{projects: map[objectids.ProjectID]*codeSecretVault{objectids.ProjectIDFromTestNumber(101): vault}}
+		service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, objectids.ProjectIDFromTestNumber(9), nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
 		if _, err := service.Read(t.Context(), ContentClaim{}, "personal", "same"); !errors.Is(err, ErrCodeSecretSharingDenied) {
 			t.Fatalf("err=%v", err)
 		}
@@ -121,8 +121,8 @@ func TestCodePersonalSecretChecksSharingBeforeExistence(t *testing.T) {
 }
 func TestCodeSecretOnlyAuthorizedVaultMissIsNotFound(t *testing.T) {
 	missing := &codeSecretVault{shared: true, missing: true}
-	vaults := &codeSecretVaults{projects: map[int64]*codeSecretVault{101: missing}}
-	service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, 9, nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
+	vaults := &codeSecretVaults{projects: map[objectids.ProjectID]*codeSecretVault{objectids.ProjectIDFromTestNumber(101): missing}}
+	service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, objectids.ProjectIDFromTestNumber(9), nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
 	if _, err := service.Read(t.Context(), ContentClaim{}, "personal", "same"); !errors.Is(err, ErrCodeSecretNotFound) {
 		t.Fatalf("err=%v", err)
 	}
@@ -134,7 +134,7 @@ func TestCodeSecretOnlyAuthorizedVaultMissIsNotFound(t *testing.T) {
 func TestCodeSecretDenialsAndMalformedNamesDoNotReadVault(t *testing.T) {
 	for _, name := range []string{"same\n", "../same", "same-name", ""} {
 		vaults := &codeSecretVaults{}
-		service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, 9, nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
+		service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, objectids.ProjectIDFromTestNumber(9), nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
 		if _, err := service.Read(t.Context(), ContentClaim{}, "personal", name); err == nil {
 			t.Fatal("accepted malformed name")
 		}
@@ -144,7 +144,7 @@ func TestCodeSecretDenialsAndMalformedNamesDoNotReadVault(t *testing.T) {
 	}
 	for _, denied := range []bool{true, false} {
 		vaults := &codeSecretVaults{}
-		service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, 9, nil}, codeSecretPermissions{deny: denied}, codeSecretScope{}, vaults, codeSecretPolicy(denied))
+		service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, objectids.ProjectIDFromTestNumber(9), nil}, codeSecretPermissions{deny: denied}, codeSecretScope{}, vaults, codeSecretPolicy(denied))
 		if _, err := service.Read(t.Context(), ContentClaim{}, "personal", "same"); err == nil {
 			t.Fatal("accepted denial")
 		}
@@ -156,8 +156,8 @@ func TestCodeSecretDenialsAndMalformedNamesDoNotReadVault(t *testing.T) {
 
 func TestCodeCommittedSecretAuthorizationRechecksSharingWithoutLookup(t *testing.T) {
 	vault := &codeSecretVault{value: "original", shared: true}
-	vaults := &codeSecretVaults{projects: map[int64]*codeSecretVault{101: vault}}
-	service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, 9, nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
+	vaults := &codeSecretVaults{projects: map[objectids.ProjectID]*codeSecretVault{objectids.ProjectIDFromTestNumber(101): vault}}
+	service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, objectids.ProjectIDFromTestNumber(9), nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
 	if _, err := service.Read(t.Context(), ContentClaim{}, "personal", "same"); err != nil {
 		t.Fatal(err)
 	}

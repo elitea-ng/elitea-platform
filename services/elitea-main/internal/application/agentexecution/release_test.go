@@ -2,8 +2,9 @@ package agentexecution
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // A release run (ADR-0040 decision 2) binds the binding of the release's
@@ -11,9 +12,9 @@ import (
 // participant's version (5 here, after a rollback to the release of
 // version 4) is not read, and no live definition digest is computed.
 func TestGovernedFreezeOfAReleaseRunBindsTheReleaseVersion(t *testing.T) {
-	stored := fakeGovernedToolkits{21: jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
-	credentials, _, _, _, definitions := governedWorldWithDefinitions(t, stored, 21)
-	request := governedSubmit(t, 21)
+	stored := fakeGovernedToolkits{objectids.ToolkitIDFromTestNumber(21): jiraRef(map[string]any{"elitea_title": "jira-prod", "private": false, "credential_reference_id": frozenReference})}
+	credentials, _, _, _, definitions := governedWorldWithDefinitions(t, stored, objectids.ToolkitIDFromTestNumber(21))
+	request := governedSubmit(t, objectids.ToolkitIDFromTestNumber(21))
 	request.CurrentTurn.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(5)
 	request.Release = &ReleaseRun{ID: 41, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), DefinitionDigest: frozenDefinitionDigest}
 	_, freeze, err := credentials.Freeze(context.Background(), request)

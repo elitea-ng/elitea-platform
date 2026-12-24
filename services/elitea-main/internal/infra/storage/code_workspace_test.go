@@ -171,7 +171,7 @@ type workspaceTestSettings struct {
 }
 
 func (s *workspaceTestSettings) Resolve(_ context.Context, r configurationapp.CurrentToolkitSettingsRequest) (map[string]any, error) {
-	if r.ProjectID != 7 || r.UserID != 9 {
+	if r.ProjectID != objectids.ProjectIDFromTestNumber(7) || r.UserID != 9 {
 		return nil, ErrContentUnauthorized
 	}
 	if r.Mode == configurationapp.CurrentToolkitSettingsClaimMode {
@@ -244,7 +244,7 @@ type workspaceTestHarness struct {
 func newWorkspaceTestHarness(t *testing.T) workspaceTestHarness {
 	t.Helper()
 	authorizer := &workspaceTestAuthorizer{}
-	toolkit := &workspaceTestToolkit{row: toolkitexecution.CurrentMCPToolkitSnapshot{ID: 12, Type: "github", Name: "saved repository", Settings: map[string]any{}, Meta: map[string]any{}}}
+	toolkit := &workspaceTestToolkit{row: toolkitexecution.CurrentMCPToolkitSnapshot{ID: objectids.ToolkitIDFromTestNumber(12), Type: "github", Name: "saved repository", Settings: map[string]any{}, Meta: map[string]any{}}}
 	settings := &workspaceTestSettings{references: map[string]any{"selected_tools": []any{"read_file"}}}
 	capability := &workspaceTestCapability{files: []CodeRepositoryFile{{workspaceFilesFixture()[0], []byte("hello")}}}
 	objects := &workspaceTestObjects{files: map[string][]byte{}}

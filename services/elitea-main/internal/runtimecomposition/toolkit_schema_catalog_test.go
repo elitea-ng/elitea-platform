@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/rustonly"
 )
@@ -57,7 +57,7 @@ func TestPinnedCurrentToolkitSchemaSnapshotMatchesAdmittedSDKProjection(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	schema, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), 7, 11, "github")
+	schema, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "github")
 	if err != nil || !found {
 		t.Fatalf("github schema found=%t err=%v", found, err)
 	}
@@ -71,7 +71,7 @@ func TestPinnedCurrentToolkitSchemaSnapshotMatchesAdmittedSDKProjection(t *testi
 	}
 	// Callers cannot mutate the immutable built-in snapshot through a result.
 	types[0] = "caller-corruption"
-	again, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), 7, 11, "github")
+	again, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "github")
 	if err != nil || !found {
 		t.Fatalf("second github lookup found=%t err=%v", found, err)
 	}
@@ -80,7 +80,7 @@ func TestPinnedCurrentToolkitSchemaSnapshotMatchesAdmittedSDKProjection(t *testi
 		t.Fatalf("snapshot was mutated: %#v", againTypes)
 	}
 
-	aha, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), 7, 11, "aha")
+	aha, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "aha")
 	if err != nil || !found {
 		t.Fatalf("aha schema found=%t err=%v", found, err)
 	}
@@ -262,7 +262,7 @@ func TestCurrentToolkitSchemaCatalogUsesBuiltInBeforeActorVisibleOverlay(t *test
 		t.Fatal(err)
 	}
 
-	schema, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), 7, 11, "same_type")
+	schema, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "same_type")
 	if err != nil || !found || dynamic.calls != 0 {
 		t.Fatalf("found=%t err=%v dynamic calls=%d", found, err, dynamic.calls)
 	}
@@ -286,11 +286,11 @@ func TestCurrentToolkitSchemaCatalogDelegatesMissingTypeWithActorScope(t *testin
 		t.Fatal(err)
 	}
 
-	schema, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), 7, 11, "provider_dynamic")
+	schema, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "provider_dynamic")
 	if err != nil || !found {
 		t.Fatalf("dynamic schema found=%t err=%v", found, err)
 	}
-	if dynamic.calls != 1 || dynamic.projectID != 7 || dynamic.userID != 11 || dynamic.typeName != "provider_dynamic" {
+	if dynamic.calls != 1 || dynamic.projectID != objectids.ProjectIDFromTestNumber(7) || dynamic.userID != 11 || dynamic.typeName != "provider_dynamic" {
 		t.Fatalf("dynamic scope calls=%d project=%d user=%d type=%q", dynamic.calls, dynamic.projectID, dynamic.userID, dynamic.typeName)
 	}
 	field := schema.Properties["toolkit_configuration_token"].(map[string]any)
@@ -308,7 +308,7 @@ func TestCurrentToolkitSchemaCatalogFailsClosedWithoutDynamicOwnership(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), 7, 11, "provider_dynamic")
+	_, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "provider_dynamic")
 	if found || !errors.Is(err, ErrCurrentDynamicToolkitSchemasUnavailable) {
 		t.Fatalf("found=%t err=%v", found, err)
 	}
@@ -326,14 +326,14 @@ func TestCurrentToolkitSchemaCatalogRejectsInvalidRequestsAndDynamicSchemas(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := catalog.FindEffectiveToolkitSchema(context.Background(), 7, 11, "dynamic"); !errors.Is(err, ErrCurrentDynamicToolkitSchemaInvalid) {
+	if _, _, err := catalog.FindEffectiveToolkitSchema(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "dynamic"); !errors.Is(err, ErrCurrentDynamicToolkitSchemaInvalid) {
 		t.Fatalf("invalid dynamic schema error=%v", err)
 	}
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 	before := dynamic.calls
-	if _, _, err := catalog.FindEffectiveToolkitSchema(canceled, 7, 11, "dynamic"); !errors.Is(err, context.Canceled) {
+	if _, _, err := catalog.FindEffectiveToolkitSchema(canceled, objectids.ProjectIDFromTestNumber(7), 11, "dynamic"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled lookup error=%v", err)
 	}
 	if dynamic.calls != before {
@@ -345,10 +345,10 @@ func TestCurrentToolkitSchemaCatalogRejectsInvalidRequestsAndDynamicSchemas(t *t
 		userID    int32
 		typeName  string
 	}{
-		{ctx: nil, projectID: 7, userID: 11, typeName: "dynamic"},
-		{ctx: context.Background(), projectID: 0, userID: 11, typeName: "dynamic"},
-		{ctx: context.Background(), projectID: 7, userID: 0, typeName: "dynamic"},
-		{ctx: context.Background(), projectID: 7, userID: 11, typeName: "bad\nname"},
+		{ctx: nil, projectID: objectids.ProjectIDFromTestNumber(7), userID: 11, typeName: "dynamic"},
+		{ctx: context.Background(), projectID: objectids.ProjectID{}, userID: 11, typeName: "dynamic"},
+		{ctx: context.Background(), projectID: objectids.ProjectIDFromTestNumber(7), userID: 0, typeName: "dynamic"},
+		{ctx: context.Background(), projectID: objectids.ProjectIDFromTestNumber(7), userID: 11, typeName: "bad\nname"},
 	} {
 		if _, _, err := catalog.FindEffectiveToolkitSchema(request.ctx, request.projectID, request.userID, request.typeName); !errors.Is(err, ErrCurrentToolkitSchemaLookupInvalid) {
 			t.Fatalf("request=%#v error=%v", request, err)
@@ -410,33 +410,33 @@ func TestCurrentBuiltInToolkitNameDeriverMatchesCurrentSanitizationAndFallback(t
 	stored := "stored fallback.v2"
 
 	name, err := deriver.DeriveCurrentToolkitName(context.Background(), CurrentToolkitNameInput{
-		ProjectID: 7, UserID: 11, ToolkitType: "named", StoredName: &stored,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, ToolkitType: "named", StoredName: &stored,
 		Settings: map[string]any{"url": "https://my.host/x"},
 	})
 	if err != nil || name != "https" {
 		t.Fatalf("derived name=%q err=%v", name, err)
 	}
 	name, err = deriver.DeriveCurrentToolkitName(context.Background(), CurrentToolkitNameInput{
-		ProjectID: 7, UserID: 11, ToolkitType: "named", StoredName: &stored, Settings: map[string]any{},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, ToolkitType: "named", StoredName: &stored, Settings: map[string]any{},
 	})
 	if err != nil || name != "store" {
 		t.Fatalf("truncated fallback name=%q err=%v", name, err)
 	}
 	name, err = deriver.DeriveCurrentToolkitName(context.Background(), CurrentToolkitNameInput{
-		ProjectID: 7, UserID: 11, ToolkitType: "dynamic_only", StoredName: &stored, Settings: map[string]any{},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, ToolkitType: "dynamic_only", StoredName: &stored, Settings: map[string]any{},
 	})
 	if err != nil || name != "storedfallback_v2" {
 		t.Fatalf("dynamic-only fallback name=%q err=%v", name, err)
 	}
 	name, err = deriver.DeriveCurrentToolkitName(context.Background(), CurrentToolkitNameInput{
-		ProjectID: 7, UserID: 11, ToolkitType: "named", StoredName: &stored,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, ToolkitType: "named", StoredName: &stored,
 		Settings: map[string]any{"url": true},
 	})
 	if err != nil || name != "True" {
 		t.Fatalf("Python boolean rendering name=%q err=%v", name, err)
 	}
 	name, err = deriver.DeriveCurrentToolkitName(context.Background(), CurrentToolkitNameInput{
-		ProjectID: 7, UserID: 11, ToolkitType: "named", StoredName: &stored,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, ToolkitType: "named", StoredName: &stored,
 		Settings: map[string]any{"url": ""},
 	})
 	if err != nil || name != "" {
@@ -450,7 +450,7 @@ func TestCurrentBuiltInToolkitNameDeriverFailsClosedForInvalidRows(t *testing.T)
 		t.Fatal(err)
 	}
 	if _, err := deriver.DeriveCurrentToolkitName(context.Background(), CurrentToolkitNameInput{
-		ProjectID: 7, UserID: 11, ToolkitType: "built_in", Settings: map[string]any{
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, ToolkitType: "built_in", Settings: map[string]any{
 			"name": map[string]any{"corrupt": true},
 		},
 	}); !errors.Is(err, ErrCurrentToolkitNameInputInvalid) {
@@ -459,7 +459,7 @@ func TestCurrentBuiltInToolkitNameDeriverFailsClosedForInvalidRows(t *testing.T)
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := deriver.DeriveCurrentToolkitName(canceled, CurrentToolkitNameInput{
-		ProjectID: 7, UserID: 11, ToolkitType: "built_in", Settings: map[string]any{},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, ToolkitType: "built_in", Settings: map[string]any{},
 	}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled name derivation error=%v", err)
 	}
@@ -509,7 +509,7 @@ func TestCurrentToolkitSchemaSnapshotRetainsExactJSONNumbers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	schema, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), 7, 11, "numeric")
+	schema, found, err := catalog.FindEffectiveToolkitSchema(context.Background(), objectids.ProjectIDFromTestNumber(7), 11, "numeric")
 	if err != nil || !found {
 		t.Fatalf("numeric schema found=%t err=%v", found, err)
 	}

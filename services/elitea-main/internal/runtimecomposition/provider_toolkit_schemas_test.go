@@ -49,7 +49,7 @@ func TestTheRunsCatalogueResolvesAProviderToolkitType(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	schema, found, err := catalogue.FindEffectiveToolkitSchema(ctx, 7, 3, "wikis_query")
+	schema, found, err := catalogue.FindEffectiveToolkitSchema(ctx, objectids.ProjectIDFromTestNumber(7), 3, "wikis_query")
 	if err != nil || !found {
 		t.Fatalf("wikis_query must resolve: found=%v err=%v", found, err)
 	}
@@ -57,14 +57,14 @@ func TestTheRunsCatalogueResolvesAProviderToolkitType(t *testing.T) {
 		t.Errorf("properties %v", schema.Properties)
 	}
 	// The pre-built MCP overlay is asked first and keeps its own types.
-	if _, found, err := catalogue.FindEffectiveToolkitSchema(ctx, 7, 3, "mcp_github"); !found || err != nil {
+	if _, found, err := catalogue.FindEffectiveToolkitSchema(ctx, objectids.ProjectIDFromTestNumber(7), 3, "mcp_github"); !found || err != nil {
 		t.Errorf("mcp_github: found=%v err=%v", found, err)
 	}
 	if len(asked) == 0 || asked[0] != "wikis_query" {
 		t.Errorf("the pre-built overlay must be asked before the provider hub: %v", asked)
 	}
 	// A type no source knows is still unknown.
-	if _, found, err := catalogue.FindEffectiveToolkitSchema(ctx, 7, 3, "made_up_type"); found || err != nil {
+	if _, found, err := catalogue.FindEffectiveToolkitSchema(ctx, objectids.ProjectIDFromTestNumber(7), 3, "made_up_type"); found || err != nil {
 		t.Errorf("made_up_type: found=%v err=%v", found, err)
 	}
 }
@@ -79,13 +79,13 @@ func TestAnUnreadableSchemaSourceStopsTheChain(t *testing.T) {
 			return map[string]any{}, true, nil
 		}},
 	}
-	if _, _, err := chain.FindCurrentActorVisibleToolkitSchema(context.Background(), 7, 3, "wikis_query"); !errors.Is(err, broken) {
+	if _, _, err := chain.FindCurrentActorVisibleToolkitSchema(context.Background(), objectids.ProjectIDFromTestNumber(7), 3, "wikis_query"); !errors.Is(err, broken) {
 		t.Fatalf("err %v", err)
 	}
 	if called {
 		t.Error("a later source must not answer for one that could not be read")
 	}
-	if _, _, err := (currentProviderToolkitSchemas{}).FindCurrentActorVisibleToolkitSchema(context.Background(), 0, 3, "wikis_query"); !errors.Is(err, ErrCurrentToolkitSchemaLookupInvalid) {
+	if _, _, err := (currentProviderToolkitSchemas{}).FindCurrentActorVisibleToolkitSchema(context.Background(), objectids.ProjectID{}, 3, "wikis_query"); !errors.Is(err, ErrCurrentToolkitSchemaLookupInvalid) {
 		t.Errorf("invalid project: %v", err)
 	}
 }

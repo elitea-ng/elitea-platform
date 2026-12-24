@@ -3,16 +3,14 @@ package storage
 import (
 	"context"
 	"encoding/json"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
 
 func TestToolkitCallToolMaterializesSettingsAndPreservesOtherInputs(t *testing.T) {
-	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{7: {"TOKEN": "redeemed"}}}
+	vault := &currentMaterializationUnsecreterStub{values: map[objectids.ProjectID]map[string]string{objectids.ProjectIDFromTestNumber(7): {"TOKEN": "redeemed"}}}
 	materializer := newCurrentConfigurationsMaterializerForTest(t, vault)
 	authorization := ContentAuthorization{ResourceProjectID: "7", ActorID: "42", CapabilityID: executiondomain.ToolkitCallToolCapability, SemanticRole: executiondomain.ToolkitCallToolSettingsRole}
 	source := []byte(`{"id":19,"type":"github","toolkit_name":"saved","settings":{"token":"{{secret.TOKEN}}","large":9007199254740993}}`)
