@@ -14,11 +14,11 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -53,12 +53,18 @@ type projectMembers struct {
 }
 
 func (m *projectMembers) QueryRow(_ context.Context, _ string, args ...any) pgx.Row {
-	// The query takes the user, then the project.
-	user, _ := args[0].(int32)
-	projectID, _ := args[1].(objectids.ProjectID)
+	// The query takes the project, then the user (projectaccess.Membership(1, 2)).
+	if len(args) != 2 {
+		panic(fmt.Sprintf("the membership query takes the project and the user, got %d arguments: %v", len(args), args))
+	}
+	projectID, ok := args[0].(objectids.ProjectID)
+	user, isInt := args[1].(int)
+	if !ok || !isInt {
+		panic(fmt.Sprintf("the membership query's arguments are %T and %T, want a project GUID and a user number", args[0], args[1]))
+	}
 	project := numberOfProject(projectID)
-	m.asked = append(m.asked, [2]int{project, int(user)})
-	return membershipRow{allowed: m.members[[2]int{project, int(user)}]}
+	m.asked = append(m.asked, [2]int{project, user})
+	return membershipRow{allowed: m.members[[2]int{project, user}]}
 }
 
 // tokenTable accepts a fixed set of bearer tokens, each naming one principal.

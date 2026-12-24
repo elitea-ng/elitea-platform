@@ -120,9 +120,9 @@ func TestRunTokenArtifactRoutesStayInTheRunsProject(t *testing.T) {
 			continue
 		}
 		t.Run(sc.desc, func(t *testing.T) {
-			other := strings.Replace(sc.path, "/1/", "/2/", 1)
+			other := strings.Replace(sc.path, projectOf(1).String(), projectOf(2).String(), 1)
 			if other == sc.path {
-				other = strings.Replace(sc.path, "/1", "/2", 1)
+				t.Fatalf("the path %s does not name project 1 by its GUID", sc.path)
 			}
 			if response := serveRunTokenCase(router, t, token, sc, other); response.Code != http.StatusForbidden {
 				t.Fatalf("%s: status = %d, want 403; body=%s", other, response.Code, response.Body.String())
