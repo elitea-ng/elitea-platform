@@ -28,7 +28,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest/legacyshape"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade"
 )
@@ -60,15 +59,17 @@ func TestTheUpgradeOfAFilledLegacyDatabaseGivesTheCatalogOfTheTemplate(t *testin
 	f := newConvertFixture(t)
 	ctx := context.Background()
 
-	// The legacy-built shape first, as the legacy runtime left it (with its own
-	// rows), then the migrations of this release, then rows of the old form.
+	// The legacy-era schema first, then the migrations of this release, then
+	// rows of the old form. The shape the legacy runtime built (legacyshape) is
+	// not used: it lacks tables and columns on purpose and keeps another column
+	// order, so its catalog can never equal the template's; the upgrade of that
+	// shape is proven by its own tests (the repair migrations and the comparison
+	// of the converter).
 	pool := f.copyPool()
-	for _, sql := range []string{bootstrapschema.Initial, legacyshape.BuiltSQL} {
-		_, err := pool.Exec(ctx, sql)
-		require.NoError(t, err)
-	}
+	_, err := pool.Exec(ctx, bootstrapschema.Initial)
+	require.NoError(t, err)
 	require.NoError(t, f.c.Migrate(ctx, f.env, upgrade.OnCopy))
-	_, err := pool.Exec(ctx, filledLegacyRows)
+	_, err = pool.Exec(ctx, filledLegacyRows)
 	require.NoError(t, err, "the rows of the old form")
 	// The template names its one project by the GUID of test number 1, and so
 	// do the schema and the objects that carry it. The real upgrade makes a GUID

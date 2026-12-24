@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"testing"
 	"time"
@@ -59,7 +60,12 @@ func withDatabase(t *testing.T, dsn, name string) string {
 	t.Helper()
 	cfg, err := pgx.ParseConfig(dsn)
 	require.NoError(t, err)
-	return fmt.Sprintf("postgres://%s@%s:%d/%s?sslmode=disable", cfg.User, cfg.Host, cfg.Port, name)
+	// The password travels too: a server that asks for one (CI's) refuses the URL otherwise.
+	user := url.UserPassword(cfg.User, cfg.Password)
+	if cfg.Password == "" {
+		user = url.User(cfg.User)
+	}
+	return fmt.Sprintf("postgres://%s@%s:%d/%s?sslmode=disable", user.String(), cfg.Host, cfg.Port, name)
 }
 
 func TestModeIsReadFromTheDatabase(t *testing.T) {

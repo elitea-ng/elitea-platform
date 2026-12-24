@@ -82,6 +82,27 @@ func ReadSignature(ctx context.Context, pool *pgxpool.Pool) (Signature, error) {
 	return signature, nil
 }
 
+// deadLegacyTenantTables are the two tenant tables that Main never reads or
+// writes (it keeps pins and feedback in centry) and that the legacy runtime
+// never built. A fresh install still declares them in create_tenant_schema, and
+// migration 0164 leaves them out on purpose, so a database that came from the
+// legacy runtime does not have them and must not be refused for it.
+var deadLegacyTenantTables = map[string]bool{"p_*.social_pins": true, "p_*.social_feedbacks": true}
+
+// deadLegacyTenantTable says whether a signature key (kind and the rest of it)
+// belongs to one of those tables or to a column, key, index or trigger on them.
+func deadLegacyTenantTable(kind, rest string) bool {
+	if kind == "table" {
+		return deadLegacyTenantTables[rest]
+	}
+	switch kind {
+	case "column", "constraint", "index", "trigger":
+		table, _, _ := cutLast(rest, ".")
+		return deadLegacyTenantTables[table]
+	}
+	return false
+}
+
 // Compare says how the converted database differs from a fresh install, after
 // the differences that the list allows. An empty result means they are equal.
 //
@@ -130,6 +151,9 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 	}
 	allowedGone := func(key string) bool {
 		kind, rest, _ := strings.Cut(key, " ")
+		if deadLegacyTenantTable(kind, rest) {
+			return true
+		}
 		switch kind {
 		case "column":
 			table, column, _ := cutLast(rest, ".")

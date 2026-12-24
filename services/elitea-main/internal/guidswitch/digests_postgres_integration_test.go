@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	osexec "os/exec"
-	"strings"
 	"testing"
 	"time"
 
@@ -300,7 +299,7 @@ func killDigestsAt(t *testing.T, killAt string) {
 	child.Env = append(os.Environ(), childEnv+"="+parsed.String(), digestKillEnv+"="+killAt)
 	stdout, err := child.StdoutPipe()
 	require.NoError(t, err)
-	var childErr strings.Builder
+	var childErr lockedBuffer
 	child.Stderr = &childErr
 	require.NoError(t, child.Start())
 	stalled := false
