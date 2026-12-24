@@ -12,7 +12,6 @@ package signaltest
 import (
 	"context"
 	"fmt"
-	"github.com/google/uuid"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
