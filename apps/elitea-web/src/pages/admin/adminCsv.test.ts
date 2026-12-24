@@ -71,8 +71,8 @@ describe('buildAdminProjectsCsv', () => {
       'Name,ID,Owner,Admins,Status',
       // The joined admin list contains a comma, so the CELL must be quoted —
       // unquoted it would shift Status into a column of its own.
-      'Alpha,7,Ada Admin,"Bo Blocked, Cy Coder",Active',
-      '"Beta, Ltd",8,,,Suspended',
+      'Alpha,00000007-0000-4000-8001-000000000000,Ada Admin,"Bo Blocked, Cy Coder",Active',
+      '"Beta, Ltd",00000008-0000-4000-8001-000000000000,,,Suspended',
     ]);
   });
 

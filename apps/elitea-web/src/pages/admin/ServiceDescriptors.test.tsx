@@ -434,7 +434,7 @@ describe('AdminServiceDescriptors activation (migration 0109)', () => {
     await waitFor(() => {
       expect(writes).toHaveLength(1);
     });
-    expect(writes[0]?.url).toContain('/register_descriptor/41/activate');
+    expect(writes[0]?.url).toContain('/register_descriptor/00000041-0000-4000-8001-000000000000/activate');
     expect(writes[0]?.url).toContain('provider_name=wikis');
     expect(writes[0]?.body.expected_digest).toBe('a'.repeat(64));
     expect(writes[0]?.body.reason).toBe('reviewed the wikis toolkit');

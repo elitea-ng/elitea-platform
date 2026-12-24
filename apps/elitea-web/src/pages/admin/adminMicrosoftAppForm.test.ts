@@ -112,7 +112,7 @@ describe('microsoftAppRequest', () => {
     });
   });
 
-  it('refuses a project id that is not a positive integer before any request is sent', () => {
+  it('refuses a project id that is not a GUID before any request is sent', () => {
     const refusal = microsoftAppRequest({ ...microsoftAppFormOf(APP, TYPES), projectIds: '00000003-0000-4000-8001-000000000000, abc' });
     expect(isFormRefusal(refusal)).toBe(true);
     // With the scope on all, the ids are not read at all.
@@ -142,11 +142,12 @@ describe('microsoftAppFormOf', () => {
 
 describe('helpers', () => {
   it('parses project ids strictly', () => {
-    expect(parseProjectIds('1, 2 3')).toEqual([1, 2, '00000003-0000-4000-8001-000000000000']);
+    const [a, b, c] = ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000', '00000003-0000-4000-8001-000000000000'];
+    expect(parseProjectIds(`${a}, ${b} ${c.toUpperCase()}`)).toEqual([a, b, c]);
     expect(parseProjectIds('')).toEqual([]);
     expect(parseProjectIds('0')).toBeUndefined();
-    expect(parseProjectIds('1.5')).toBeUndefined();
-    expect(parseProjectIds('-2')).toBeUndefined();
+    expect(parseProjectIds('1')).toBeUndefined();
+    expect(parseProjectIds('00000000-0000-4000')).toBeUndefined();
   });
 
   it('toggles a name and keeps the offered order', () => {

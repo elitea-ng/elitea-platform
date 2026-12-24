@@ -155,7 +155,7 @@ function useBindingHandlers(
     // The project picker's sources. They are separate permissions from the
     // binding surface, which is why the dialog has a fallback for their absence.
     http.get("*/admin/projects/administration", () =>
-      HttpResponse.json({ rows: [{ id: 12, name: "Platform" }], total: 1 }),
+      HttpResponse.json({ rows: [{ id: "00000012-0000-4000-8001-000000000000", name: "Platform" }], total: 1 }),
     ),
     // The GENERAL role listing, which answers a hardcoded admin/editor/viewer
     // for a project with no roles. It is stubbed with a set this screen must
@@ -188,7 +188,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     renderAdminRoute(<AdminScimGroupBindingsEditor />);
 
     expect(await screen.findByText("Platform Team")).toBeInTheDocument();
-    expect(screen.getByText("Platform (#12)")).toBeInTheDocument();
+    expect(screen.getByText("Platform (#00000012-0000-4000-8001-000000000000)")).toBeInTheDocument();
     expect(screen.getByText("editor")).toBeInTheDocument();
   });
 
@@ -238,7 +238,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.type(screen.getByTestId("admin-scim-binding-name"), "Finance");
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#12)", { selector: "li" }),
+      await screen.findByText("Platform (#00000012-0000-4000-8001-000000000000)", { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
     await user.click(await screen.findByRole("option", { name: "viewer" }));
@@ -339,7 +339,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#12)", { selector: "li" }),
+      await screen.findByText("Platform (#00000012-0000-4000-8001-000000000000)", { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
 
@@ -362,7 +362,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText("Platform (#12)", { selector: "li" }),
+      await screen.findByText("Platform (#00000012-0000-4000-8001-000000000000)", { selector: "li" }),
     );
 
     // A control that offered a role here would offer a value its own save

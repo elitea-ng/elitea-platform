@@ -65,7 +65,7 @@ const SEALED_OPENAI = {
   updated_at: '2026-08-01T00:00:00Z',
 };
 
-function useProviders(items: unknown[], publicProjectID = 1, providerTypes: readonly string[] = PROVIDER_TYPES): void {
+function useProviders(items: unknown[], publicProjectID = '00000001-0000-4000-8001-000000000000', providerTypes: readonly string[] = PROVIDER_TYPES): void {
   server.use(
     http.get('*/admin/gateway/providers', () =>
       HttpResponse.json({
@@ -114,7 +114,7 @@ afterEach(() => {
 
 describe('LlmProxyProvidersPanel', () => {
   it('lists the platform providers and names the shared project', async () => {
-    useProviders([SEALED_OPENAI], 7);
+    useProviders([SEALED_OPENAI], '00000007-0000-4000-8001-000000000000');
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
     expect(await screen.findByTestId('llm-providers-table')).toHaveTextContent('platform-openai');
@@ -465,18 +465,18 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
 
 describe('LlmProxyProvidersPanel — the gateway shared scope', () => {
   it('warns when the gateway reads a different project', async () => {
-    useProviders([SEALED_OPENAI], 1);
-    useGatewayScope('7');
+    useProviders([SEALED_OPENAI], '00000001-0000-4000-8001-000000000000');
+    useGatewayScope('00000007-0000-4000-8001-000000000000');
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
     const warning = await screen.findByTestId('llm-providers-scope-mismatch');
-    // Both numbers, because fixing it means making one match the other.
-    expect(warning).toHaveTextContent('project 7');
-    expect(warning).toHaveTextContent('project 1');
+    // Both ids, because fixing it means making one match the other.
+    expect(warning).toHaveTextContent('project 00000007-0000-4000-8001-000000000000');
+    expect(warning).toHaveTextContent('project 00000001-0000-4000-8001-000000000000');
   });
 
   it('warns when the gateway is not reading the shared scope at all', async () => {
-    useProviders([SEALED_OPENAI], 1);
+    useProviders([SEALED_OPENAI], '00000001-0000-4000-8001-000000000000');
     useGatewayScope('');
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
@@ -486,7 +486,7 @@ describe('LlmProxyProvidersPanel — the gateway shared scope', () => {
   });
 
   it('says nothing when the two agree', async () => {
-    useProviders([SEALED_OPENAI], 1);
+    useProviders([SEALED_OPENAI], '00000001-0000-4000-8001-000000000000');
     useGatewayScope('00000001-0000-4000-8001-000000000000');
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
@@ -498,7 +498,7 @@ describe('LlmProxyProvidersPanel — the gateway shared scope', () => {
   // did not answer, must not raise an alarm about a mismatch nobody can see —
   // an unreachable gateway is already reported on the Status tab.
   it('says nothing when the gateway does not report the field', async () => {
-    useProviders([SEALED_OPENAI], 1);
+    useProviders([SEALED_OPENAI], '00000001-0000-4000-8001-000000000000');
     useGatewayScope(undefined);
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
@@ -507,7 +507,7 @@ describe('LlmProxyProvidersPanel — the gateway shared scope', () => {
   });
 
   it('says nothing when the gateway did not answer', async () => {
-    useProviders([SEALED_OPENAI], 1);
+    useProviders([SEALED_OPENAI], '00000001-0000-4000-8001-000000000000');
     server.use(
       http.get('*/admin/gateway/status', () =>
         HttpResponse.json({ reachable: false, error: 'dial tcp: connection refused' }),
@@ -530,7 +530,7 @@ describe('LlmProxyProvidersPanel — the offered provider types', () => {
   // nine: with the full list this case could not tell "follows the server" from
   // "draws everything it knows".
   it('offers only the types the server admits', async () => {
-    useProviders([], 1, NARROWED_PROVIDER_TYPES);
+    useProviders([], '00000001-0000-4000-8001-000000000000', NARROWED_PROVIDER_TYPES);
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
     await userEvent.click(await screen.findByTestId('llm-providers-add'));

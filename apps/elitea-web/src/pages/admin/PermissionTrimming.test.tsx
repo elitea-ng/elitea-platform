@@ -96,7 +96,7 @@ describe('AdminPermissionTrimming', () => {
     renderAdminRoute(<AdminPermissionTrimming />);
     await user.click(await screen.findByTestId('permission-trimming-remove-toolkit-11/51'));
     await waitFor(() =>
-      expect(removals).toEqual([{ project_id: '00000012-0000-4000-8001-000000000000', application_id: '00000031-0000-4000-8001-000000000000', kind: 'toolkit', key: '11/00000051-0000-4000-8001-000000000000' }]),
+      expect(removals).toEqual([{ project_id: '00000012-0000-4000-8001-000000000000', application_id: '00000031-0000-4000-8001-000000000000', kind: 'toolkit', key: '11/51' }]),
     );
   });
 });

@@ -181,7 +181,7 @@ describe('AdminTasks', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Stop job' }));
 
     await waitFor(() => {
-      expect(search).toContain('project_id=7');
+      expect(search).toContain('project_id=00000007-0000-4000-8001-000000000000');
     });
   });
 

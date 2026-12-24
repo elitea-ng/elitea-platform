@@ -154,7 +154,7 @@ describe('AdminRetention - policies', () => {
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.method).toBe('DELETE');
     expect(recorded[0]!.body).toEqual({ reasonCode: 'incident' });
-    expect(recorded[0]!.url).toMatch(/\/admin\/retention\/policies\/conversation\/projects\/4$/);
+    expect(recorded[0]!.url).toMatch(/\/admin\/retention\/policies\/conversation\/projects\/00000004-0000-4000-8001-000000000000$/);
   });
 });
 

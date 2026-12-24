@@ -160,7 +160,7 @@ afterEach(() => {
 /** Opens the project edit dialog and waits for the per-project read to land. */
 async function openProjectDialog(): Promise<void> {
   await screen.findByText('alpha-team');
-  await userEvent.click(await screen.findByTestId('admin-budgets-edit-21'));
+  await userEvent.click(await screen.findByTestId('admin-budgets-edit-00000021-0000-4000-8001-000000000000'));
   // The dialog opens BEFORE the policy read resolves. Waiting for the seeded
   // value is what proves the form is not still showing its blanks.
   await waitFor(() => {
@@ -398,7 +398,7 @@ describe('what reaches the wire', () => {
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    await userEvent.click(await screen.findByTestId('admin-budgets-members-21'));
+    await userEvent.click(await screen.findByTestId('admin-budgets-members-00000021-0000-4000-8001-000000000000'));
     await userEvent.click(await screen.findByTestId('admin-budgets-member-edit-502'));
 
     await waitFor(() => {
@@ -422,7 +422,7 @@ describe('what reaches the wire', () => {
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    await userEvent.click(await screen.findByTestId('admin-budgets-members-21'));
+    await userEvent.click(await screen.findByTestId('admin-budgets-members-00000021-0000-4000-8001-000000000000'));
     await userEvent.click(await screen.findByTestId('admin-budgets-member-edit-502'));
 
     await screen.findByTestId('admin-budget-limit');
@@ -462,8 +462,8 @@ describe('personal projects have no member-budget action (issue 6079, issue 6008
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('ada-personal');
-    expect(screen.getByTestId('admin-budgets-edit-22')).toBeInTheDocument();
-    expect(screen.queryByTestId('admin-budgets-members-22')).toBeNull();
+    expect(screen.getByTestId('admin-budgets-edit-00000022-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-budgets-members-00000022-0000-4000-8001-000000000000')).toBeNull();
   });
 
   it('still offers "Member budgets" for a team project row', async () => {
@@ -471,7 +471,7 @@ describe('personal projects have no member-budget action (issue 6079, issue 6008
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    expect(screen.getByTestId('admin-budgets-members-21')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-budgets-members-00000021-0000-4000-8001-000000000000')).toBeInTheDocument();
   });
 });
 
@@ -520,11 +520,11 @@ describe('the clear action', () => {
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    await userEvent.click(await screen.findByTestId('admin-budgets-clear-21'));
+    await userEvent.click(await screen.findByTestId('admin-budgets-clear-00000021-0000-4000-8001-000000000000'));
 
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]?.method).toBe('DELETE');
-    expect(recorded[0]?.url).toContain('/project_budget/administration/21/budget');
+    expect(recorded[0]?.url).toContain('/project_budget/administration/00000021-0000-4000-8001-000000000000/budget');
   });
 });
 
@@ -576,12 +576,12 @@ describe('view only (R3.4a, issue 2534)', () => {
     // A role that only reads the page is not one that can change it.
     expect(roles).not.toHaveTextContent('budget_reader');
 
-    await waitFor(() => expect(screen.getByTestId('admin-budgets-edit-21')).toBeDisabled());
-    expect(screen.getByTestId('admin-budgets-clear-21')).toBeDisabled();
+    await waitFor(() => expect(screen.getByTestId('admin-budgets-edit-00000021-0000-4000-8001-000000000000')).toBeDisabled());
+    expect(screen.getByTestId('admin-budgets-clear-00000021-0000-4000-8001-000000000000')).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
 
     // Reading is still reading: the member drawer opens, and its writes are disabled too.
-    await userEvent.click(screen.getByTestId('admin-budgets-members-21'));
+    await userEvent.click(screen.getByTestId('admin-budgets-members-00000021-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('admin-budgets-member-edit-502')).toBeDisabled();
     expect(screen.getByTestId('admin-budgets-member-clear-502')).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
@@ -604,7 +604,7 @@ describe('view only (R3.4a, issue 2534)', () => {
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    await waitFor(() => expect(screen.getByTestId('admin-budgets-edit-21')).toBeEnabled());
+    await waitFor(() => expect(screen.getByTestId('admin-budgets-edit-00000021-0000-4000-8001-000000000000')).toBeEnabled());
     expect(screen.queryByTestId('admin-view-only')).toBeNull();
   });
 
@@ -616,7 +616,7 @@ describe('view only (R3.4a, issue 2534)', () => {
     renderAdminRoute(<AdminBudgets />);
 
     await screen.findByText('alpha-team');
-    expect(screen.getByTestId('admin-budgets-edit-21')).toBeEnabled();
+    expect(screen.getByTestId('admin-budgets-edit-00000021-0000-4000-8001-000000000000')).toBeEnabled();
     expect(screen.queryByTestId('admin-view-only')).toBeNull();
   });
 });

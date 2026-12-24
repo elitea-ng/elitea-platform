@@ -87,13 +87,15 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
+const G = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
 describe('AdminKillSwitch', () => {
   it('lists the active suspensions and resumes one', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminKillSwitch refetchInterval={false} />);
 
     const row = await screen.findByTestId('kill-switch-row-12');
-    expect(row).toHaveTextContent('Project 7, agent 31');
+    expect(row).toHaveTextContent(`Project ${G(7)}, agent ${G(31)}`);
     expect(row).toHaveTextContent('Any administrator');
     await user.click(within(row).getByRole('button', { name: 'Resume' }));
 

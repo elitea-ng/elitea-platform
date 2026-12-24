@@ -103,6 +103,8 @@ afterEach(() => {
   signInAs(undefined);
 });
 
+const G = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
 describe('AdminCredentialGovernanceOverview', () => {
   it('shows the mode, the revision, the counts, the history and the would-deny events', async () => {
     serve(state());
@@ -113,7 +115,7 @@ describe('AdminCredentialGovernanceOverview', () => {
     expect(await screen.findByTestId('credential-governance-history-row-chg-1')).toHaveTextContent(
       'Audit only to Enforce',
     );
-    expect(await screen.findByText('Version 4, project 7')).toBeInTheDocument();
+    expect(await screen.findByText(`Version ${G(4)}, project ${G(7)}`)).toBeInTheDocument();
   }, 30_000);
 
   it('shows what Enforce would refuse before the person goes on, and asks for the count', async () => {

@@ -83,7 +83,7 @@ describe('BulkInviteResults', () => {
     // the chip beside it states.
     const table = within(screen.getByTestId('bulk-invite-results'));
     expect(table.getByText('id 4242')).toBeInTheDocument();
-    expect(table.getByText('id 9191')).toBeInTheDocument();
+    expect(table.getByText('id 00009191-0000-4000-8001-000000000000')).toBeInTheDocument();
   });
 
   it('renders nothing at all for an empty report, rather than an empty table', () => {

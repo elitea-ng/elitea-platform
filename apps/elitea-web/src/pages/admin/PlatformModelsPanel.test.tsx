@@ -654,7 +654,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
   it('sends the projects an operator picked, and will not save until one is picked', async () => {
     useModels([]);
     useProjects([
-      { id: 90500, name: 'autotest-alpha' },
+      { id: '00090500-0000-4000-8001-000000000000', name: 'autotest-alpha' },
       { id: 42, name: 'autotest-beta' },
     ]);
     const bodies: unknown[] = [];
@@ -680,12 +680,12 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     const sent = (bodies[0] as { data: Record<string, unknown> }).data;
     expect(sent['share_scope']).toBe('projects');
-    expect(sent['shared_with']).toEqual([90500]);
+    expect(sent['shared_with']).toEqual(['00090500-0000-4000-8001-000000000000']);
   });
 
   it('opens an edit on the grant the stored model already has, and keeps it', async () => {
-    useModels([{ ...GPT4O, share_scope: 'projects', shared_with: [90500] }]);
-    useProjects([{ id: 90500, name: 'autotest-alpha' }]);
+    useModels([{ ...GPT4O, share_scope: 'projects', shared_with: ['00090500-0000-4000-8001-000000000000'] }]);
+    useProjects([{ id: '00090500-0000-4000-8001-000000000000', name: 'autotest-alpha' }]);
     const bodies: unknown[] = [];
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
@@ -706,12 +706,12 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     const sent = (bodies[0] as { data: Record<string, unknown> }).data;
     expect(sent['share_scope']).toBe('projects');
-    expect(sent['shared_with']).toEqual([90500]);
+    expect(sent['shared_with']).toEqual(['00090500-0000-4000-8001-000000000000']);
   });
 
   it('clears the project list when the grant is withdrawn', async () => {
-    useModels([{ ...GPT4O, share_scope: 'projects', shared_with: [90500] }]);
-    useProjects([{ id: 90500, name: 'autotest-alpha' }]);
+    useModels([{ ...GPT4O, share_scope: 'projects', shared_with: ['00090500-0000-4000-8001-000000000000'] }]);
+    useProjects([{ id: '00090500-0000-4000-8001-000000000000', name: 'autotest-alpha' }]);
     const bodies: unknown[] = [];
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
@@ -738,7 +738,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     useModels([
       { ...GPT4O, id: 1, elitea_title: 'to-all', share_scope: 'all' },
       { ...GPT4O, id: 2, elitea_title: 'to-none', share_scope: 'none' },
-      { ...GPT4O, id: 3, elitea_title: 'to-two', share_scope: 'projects', shared_with: [1, 2] },
+      { ...GPT4O, id: 3, elitea_title: 'to-two', share_scope: 'projects', shared_with: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] },
       // A server that predates the field sends neither. Every such model is
       // offered to every project, so the chip must say so — a blank there reads
       // as "granted to nobody" for the whole deployment.

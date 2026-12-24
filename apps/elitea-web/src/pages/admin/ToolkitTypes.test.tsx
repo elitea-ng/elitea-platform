@@ -319,7 +319,7 @@ describe('AdminToolkitTypes project exceptions', () => {
       'contract 4471',
     );
 
-    await user.type(within(dialog).getByLabelText(/Project ID/), '9');
+    await user.type(within(dialog).getByLabelText(/Project ID/), '00000009-0000-4000-8001-000000000000');
     await user.type(within(dialog).getByLabelText(/Reason/), 'the second client bought it');
     await user.click(within(dialog).getByRole('button', { name: 'Add exception' }));
 
@@ -327,7 +327,7 @@ describe('AdminToolkitTypes project exceptions', () => {
       expect(writes).toHaveLength(1);
     });
     expect(writes[0]!.method).toBe('PUT');
-    expect(writes[0]!.url).toContain('/admin/toolkit_types/administration/sql/projects/9');
+    expect(writes[0]!.url).toContain('/admin/toolkit_types/administration/sql/projects/00000009-0000-4000-8001-000000000000');
     expect(writes[0]!.body).toEqual({
       availability: 'enabled',
       reason: 'the second client bought it',
@@ -338,7 +338,7 @@ describe('AdminToolkitTypes project exceptions', () => {
       expect(writes).toHaveLength(2);
     });
     expect(writes[1]!.method).toBe('DELETE');
-    expect(writes[1]!.url).toContain('/admin/toolkit_types/administration/sql/projects/7');
+    expect(writes[1]!.url).toContain('/admin/toolkit_types/administration/sql/projects/00000007-0000-4000-8001-000000000000');
   });
 
   it('refuses an exception with no project id and reports a refused write', async () => {
@@ -356,7 +356,7 @@ describe('AdminToolkitTypes project exceptions', () => {
     const add = within(dialog).getByRole('button', { name: 'Add exception' });
     expect(add).toBeDisabled();
 
-    await user.type(within(dialog).getByLabelText(/Project ID/), '9');
+    await user.type(within(dialog).getByLabelText(/Project ID/), '00000009-0000-4000-8001-000000000000');
     await user.type(within(dialog).getByLabelText(/Reason/), 'a reason');
     await user.click(add);
 

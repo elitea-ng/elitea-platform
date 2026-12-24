@@ -22,6 +22,7 @@ import {
 import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
+const G = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
 const LIST = '*/admin/agent_identities';
 const EXTERNAL = '*/admin/external_agent_identities';
 const row = (): Promise<HTMLElement> => screen.findByTestId(`agent-identities-row-${BINDING_ID}`);
@@ -43,7 +44,7 @@ describe('AdminAgentIdentities', () => {
     const reads = serveList(LIST, [BINDING]);
     renderAdminRoute(<AdminAgentIdentities />);
     const line = await row();
-    expect(line).toHaveTextContent('Agent 31, version 4');
+    expect(line).toHaveTextContent(`Agent ${G(31)}, version ${G(4)}`);
     expect(line).toHaveTextContent('Awaiting approval');
     expect(line).toHaveTextContent('Proposed by user 12');
     expect(screen.getByTestId(`agent-identities-agent-${BINDING_ID}`)).toHaveAttribute('href', '/app/00000007-0000-4000-8001-000000000000/agents/all/00000031-0000-4000-8001-000000000000');
@@ -57,14 +58,14 @@ describe('AdminAgentIdentities', () => {
     await screen.findByTestId('agent-identities-empty');
     setField('agent-identities-filter-project', 'seven');
     expect(screen.getByTestId('agent-identities-filter-show')).toBeDisabled();
-    setField('agent-identities-filter-project', '7');
+    setField('agent-identities-filter-project', G(7));
     await userEvent.click(screen.getByTestId('agent-identities-filter-show'));
-    await waitFor(() => expect(reads.at(-1)?.get('tenant_project_id')).toBe('7'));
+    await waitFor(() => expect(reads.at(-1)?.get('tenant_project_id')).toBe(G(7)));
     // A state change takes the typed project with it, without Show.
-    setField('agent-identities-filter-project', '9');
+    setField('agent-identities-filter-project', G(9));
     setField('agent-identities-filter-state', 'active');
     await waitFor(() => expect(reads.at(-1)?.get('state')).toBe('active'));
-    expect(reads.at(-1)?.get('tenant_project_id')).toBe('9');
+    expect(reads.at(-1)?.get('tenant_project_id')).toBe(G(9));
   });
 
   it('says when the list is cut at the most rows one call returns', async () => {
@@ -154,9 +155,9 @@ describe('AdminAgentIdentities', () => {
     await userEvent.click(screen.getByTestId('agent-identities-create'));
     const dialog = await screen.findByTestId('agent-identity-create');
     const send = within(dialog).getByRole('button', { name: 'Send for approval' });
-    setField('agent-identity-project', '7');
-    setField('agent-identity-agent', '31');
-    setField('agent-identity-version', '4');
+    setField('agent-identity-project', G(7));
+    setField('agent-identity-agent', G(31));
+    setField('agent-identity-version', G(4));
     setField('agent-identity-digest', '0'.repeat(64));
     expect(send).toBeDisabled();
     setField('agent-identity-digest', DIGEST.toUpperCase());
@@ -169,9 +170,9 @@ describe('AdminAgentIdentities', () => {
     await userEvent.click(send);
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.body).toEqual({
-      tenant_project_id: 7,
-      application_id: '00000031-0000-4000-8001-000000000000',
-      application_version_id: '00000004-0000-4000-8001-000000000000',
+      tenant_project_id: G(7),
+      application_id: G(31),
+      application_version_id: G(4),
       definition_digest: DIGEST,
       mode: 'dedicated_agent',
       external_agent_identity_id: EXTERNAL_ID,
@@ -190,9 +191,9 @@ describe('AdminAgentIdentities', () => {
     await userEvent.click(screen.getByTestId('agent-identities-create'));
     const dialog = await screen.findByTestId('agent-identity-create');
     const send = within(dialog).getByRole('button', { name: 'Send for approval' });
-    setField('agent-identity-project', '7');
-    setField('agent-identity-agent', '31');
-    setField('agent-identity-version', '4');
+    setField('agent-identity-project', G(7));
+    setField('agent-identity-agent', G(31));
+    setField('agent-identity-version', G(4));
     setField('agent-identity-digest', DIGEST);
     setField('agent-identity-mode', 'runtime_domain_binding');
     await userEvent.click(within(dialog).getByRole('combobox', { name: /External identity/ }));
