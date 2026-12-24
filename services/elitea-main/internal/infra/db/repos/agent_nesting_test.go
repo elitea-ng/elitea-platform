@@ -13,12 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func nv(n uint64) objectids.ApplicationVersionID {
-	return objectids.ApplicationVersionIDFromTestNumber(n)
-}
-
-func na(n uint64) objectids.ApplicationID { return objectids.ApplicationIDFromTestNumber(n) }
-
 type currentApplicationNestingQuerierStub struct {
 	nodes map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow
 	err   error

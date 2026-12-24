@@ -9,8 +9,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 )
 
-func tk(n uint64) objectids.ToolkitID { return objectids.ToolkitIDFromTestNumber(n) }
-
 type fakePermissions map[string]bool
 
 func (f fakePermissions) HasProjectPermission(_ context.Context, _ int64, _ objectids.ProjectID, permission string) (bool, error) {
@@ -56,7 +54,7 @@ func accessOf(t *testing.T, permissions fakePermissions, visibility *fakeVisibil
 
 func TestDelegationAccessIsPerToolkit(t *testing.T) {
 	both := fakePermissions{DelegationToolkitPermission: true, credentialgrant.PermissionUse: true}
-	access := accessOf(t, both, &fakeVisibility{hidden: []objectids.ToolkitID{tk(8)}}, false)
+	access := accessOf(t, both, &fakeVisibility{hidden: []objectids.ToolkitID{tn(8)}}, false)
 	if !access.HoldsToolkit("toolkit:00000000-0000-4000-8000-000000000007") {
 		t.Error("an open toolkit must be held")
 	}
@@ -88,14 +86,14 @@ func TestDelegationAccessIsPerCredential(t *testing.T) {
 	both := fakePermissions{DelegationToolkitPermission: true, credentialgrant.PermissionUse: true}
 
 	// Outside the governed profile the credential permission decides.
-	open := accessOf(t, both, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: tk(7), Reference: "ref-a"}}}, false)
+	open := accessOf(t, both, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: tn(7), Reference: "ref-a"}}}, false)
 	if !open.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000007", "ref-a") || !open.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000007", "ref-b") {
 		t.Error("ungoverned: the credential permission alone decides")
 	}
 
 	// Under it a reference no active use grant covers is not held, even with the
 	// permission: nobody can stand behind a reference that can never be used.
-	governed := accessOf(t, both, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: tk(7), Reference: "ref-a"}, {ToolkitID: tk(8), Reference: "0192F5E2-7C3A"}}}, true)
+	governed := accessOf(t, both, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: tn(7), Reference: "ref-a"}, {ToolkitID: tn(8), Reference: "0192F5E2-7C3A"}}}, true)
 	if !governed.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000007", "ref-a") {
 		t.Error("governed: a covered reference must be held")
 	}
@@ -114,7 +112,7 @@ func TestDelegationAccessIsPerCredential(t *testing.T) {
 	}
 
 	// And the permission is still required.
-	denied := accessOf(t, fakePermissions{DelegationToolkitPermission: true}, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: tk(7), Reference: "ref-a"}}}, true)
+	denied := accessOf(t, fakePermissions{DelegationToolkitPermission: true}, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: tn(7), Reference: "ref-a"}}}, true)
 	if denied.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000007", "ref-a") {
 		t.Error("no credential permission: nothing is held")
 	}
