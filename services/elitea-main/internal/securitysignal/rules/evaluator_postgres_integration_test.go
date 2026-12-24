@@ -61,8 +61,8 @@ func TestTenSignalsOfOneRunAreOneMemberAndTheRuleFiresOnceListingTheRuns(t *test
 	if sig.Actor.Type != "user" || sig.Actor.ID != surrogateOf(t, pool, 11) || sig.Actor.Role != "subject" {
 		t.Fatalf("derived actor %+v, want the subject's surrogate", sig.Actor)
 	}
-	if got[0].ProjectID != 7 || sig.Signal.Severity != securitysignal.SeverityHigh {
-		t.Fatalf("derived signal in project %d at %s, want project 7 high", got[0].ProjectID, sig.Signal.Severity)
+	if got[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || sig.Signal.Severity != securitysignal.SeverityHigh {
+		t.Fatalf("derived signal in project %s at %s, want project 7 high", got[0].ProjectID, sig.Signal.Severity)
 	}
 	// More runs in the same window: one fire per group per window.
 	for _, run := range []string{"run-d", "run-e", "run-f", "run-g"} {
@@ -368,7 +368,7 @@ func TestMembersAcrossProjectsPutTheDerivedSignalInThePlatformPartition(t *testi
 	ingest(t, pool, r, a)
 	ingest(t, pool, r, b)
 	got := derivedSignals(t, pool, fixtureRunBurst)
-	if len(got) != 1 || got[0].ProjectID != 0 {
+	if len(got) != 1 || !got[0].ProjectID.IsZero() {
 		t.Fatalf("derived %+v: want one in the platform partition", got)
 	}
 }
@@ -436,7 +436,7 @@ func TestARuleFromAnotherPackageCountsOnTheSameCountersAndFiresOncePerActor(t *t
 		t.Fatalf("%d derived signals, want one per actor and window", len(got))
 	}
 	sig := got[0]
-	if sig.ProjectID != 0 || sig.Canonical.Actor.ID != surrogateOf(t, pool, 21) || sig.Canonical.Signal.Count < 6 {
+	if !sig.ProjectID.IsZero() || sig.Canonical.Actor.ID != surrogateOf(t, pool, 21) || sig.Canonical.Signal.Count < 6 {
 		t.Fatalf("derived %+v: want the platform partition, actor 21, at least six projects", sig)
 	}
 }

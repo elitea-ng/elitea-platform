@@ -15,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -78,7 +77,7 @@ func TestTheAggregatesNeverCountAnEpochLink(t *testing.T) {
 	if series != 2 || got.OpenHighSeverity != 2 {
 		t.Fatalf("series %d, open high %d: want the 2 signals and not the link", series, got.OpenHighSeverity)
 	}
-	if len(got.TopProjects) != 1 || got.TopProjects[0].ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) || got.TopProjects[0].Count != 2 {
+	if len(got.TopProjects) != 1 || got.TopProjects[0].ProjectID != uuid.Nil || got.TopProjects[0].Count != 2 {
 		t.Fatalf("top projects %+v, want the platform partition with 2", got.TopProjects)
 	}
 }

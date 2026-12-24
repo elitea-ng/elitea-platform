@@ -264,14 +264,14 @@ func ingest(t *testing.T, pool *pgxpool.Pool, r replica, in securitysignal.Input
 
 // derived is one stored derived signal, decoded.
 type derived struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Canonical securitysignal.Canonical
 }
 
 func derivedSignals(t *testing.T, pool *pgxpool.Pool, signalType string) []derived {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
-		`SELECT project_id, canonical FROM elitea_runtime.security_signals WHERE signal_type = $1 ORDER BY id`, signalType)
+		`SELECT project_guid, canonical FROM elitea_runtime.security_signals WHERE signal_type = $1 ORDER BY id`, signalType)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,11 +279,15 @@ func derivedSignals(t *testing.T, pool *pgxpool.Pool, signalType string) []deriv
 	var out []derived
 	for rows.Next() {
 		var (
-			d   derived
-			raw []byte
+			d           derived
+			raw         []byte
+			projectGUID *objectids.ProjectID
 		)
-		if err := rows.Scan(&d.ProjectID, &raw); err != nil {
+		if err := rows.Scan(&projectGUID, &raw); err != nil {
 			t.Fatal(err)
+		}
+		if projectGUID != nil {
+			d.ProjectID = *projectGUID
 		}
 		if err := json.Unmarshal(raw, &d.Canonical); err != nil {
 			t.Fatal(err)

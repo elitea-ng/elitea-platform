@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	transport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
@@ -220,8 +221,8 @@ func TestADigestCarriesNoSignalOfARevokedProject(t *testing.T) {
 	}
 
 	// Before the digest hour, both lose the view of project 9.
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = 9 AND user_id = ANY($1::bigint[])`,
-		[]int64{a, b}); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = $2 AND user_id = ANY($1::bigint[])`,
+		[]int64{a, b}, objectids.ProjectIDFromTestNumber(9)); err != nil {
 		t.Fatal(err)
 	}
 	c.Set(time.Date(2026, 12, 7, 8, 5, 0, 0, time.UTC))

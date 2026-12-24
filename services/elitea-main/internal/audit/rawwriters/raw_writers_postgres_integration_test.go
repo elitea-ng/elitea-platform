@@ -138,7 +138,8 @@ VALUES ($1, 1, 'person@example.com', 'oidc', now() - interval '1 hour', now() - 
 		t.Fatalf("lifecycle pass: %v", err)
 	}
 
-	rows, err := pool.Query(ctx, `SELECT event_type, action, trace_id, span_id FROM centry.audit_events ORDER BY id`)
+	rows, err := pool.Query(ctx, `SELECT event_type, action, trace_id, span_id FROM centry.audit_events
+ WHERE entity_type IS DISTINCT FROM 'audit_chain' ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,11 +191,17 @@ SELECT coalesce(array_agg(actor_label ORDER BY id), '{}') FROM centry.audit_even
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	report, err := audit.VerifyChain(ctx, tx, 0, 0)
+	// The database is converted: the old chain holds the closing event of the
+	// switch, and the chain it was closed to holds the opening event and the
+	// seven rows of the writers above.
+	series, err := audit.VerifyChainSeries(ctx, tx, 0, nil)
 	if err != nil {
-		t.Fatalf("VerifyChain: %v", err)
+		t.Fatalf("VerifyChainSeries: %v", err)
 	}
-	if report.Break != nil || report.Checked != 7 || report.Unchained != 0 {
-		t.Fatalf("chain report %+v, break %+v; want 7 rows verified", report, report.Break)
+	if series.Break != nil || !series.Linked || len(series.Reports) != 2 {
+		t.Fatalf("chain series %+v, break %+v; want the two chains linked", series, series.Break)
+	}
+	if old, next := series.Reports[0], series.Reports[1]; old.Checked != 1 || next.Checked != 8 || next.Unchained != 0 || old.Unchained != 0 {
+		t.Fatalf("old chain %+v, new chain %+v; want the closing event, then the opening event and 7 rows", old, next)
 	}
 }

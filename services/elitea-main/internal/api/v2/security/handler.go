@@ -152,7 +152,11 @@ func (h *Handler) ready(w http.ResponseWriter) bool {
 func (h *Handler) list(w http.ResponseWriter, r *http.Request, q Query) {
 	pageSize := q.Limit
 	q.Limit = pageSize + 1
-	records, err := h.store.List(r.Context(), q)
+	var records []Record
+	var err error
+	if !q.NoMatch {
+		records, err = h.store.List(r.Context(), q)
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "security signal list failed", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "could not read the security signals")
@@ -211,7 +215,8 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request, projectID *obje
 func pathProject(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
 	if err != nil || projectID.IsZero() {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
+		// A number, or the nil GUID, answers like an unknown project.
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return objectids.ProjectID{}, false
 	}
 	return projectID, true
@@ -234,11 +239,12 @@ func parseQuery(w http.ResponseWriter, r *http.Request, central bool) (Query, bo
 		if !central {
 			return fail("project_id is not a filter of a project's signals")
 		}
-		id, err := objectids.ParseProjectID(raw)
-		if err != nil {
-			return fail("project_id must be a project id, or the nil GUID for the platform partition")
+		// A value that is not a GUID answers like an unknown project: an empty list.
+		if id, err := objectids.ParseProjectID(raw); err != nil {
+			q.NoMatch = true
+		} else {
+			q.ProjectID = &id
 		}
-		q.ProjectID = &id
 	}
 	for name, target := range map[string]**time.Time{"since": &q.Since, "until": &q.Until} {
 		if raw := values.Get(name); raw != "" {
@@ -276,11 +282,11 @@ func parseQuery(w http.ResponseWriter, r *http.Request, central bool) (Query, bo
 		q.MinConfidence = &rank
 	}
 	if raw := values.Get("agent_id"); raw != "" {
-		id, err := objectids.ParseApplicationID(raw)
-		if err != nil || id.IsZero() {
-			return fail("agent_id must be an agent id")
+		if id, err := objectids.ParseApplicationID(raw); err != nil || id.IsZero() {
+			q.NoMatch = true
+		} else {
+			q.AgentID = &id
 		}
-		q.AgentID = &id
 	}
 	switch q.ActorRole = values.Get("actor_role"); q.ActorRole {
 	case "", ActorRoleSubject, ActorRoleAffected:

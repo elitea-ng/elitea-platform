@@ -876,7 +876,7 @@ SELECT count(*) FROM elitea_runtime.security_signals
 			out = append(out, fmt.Sprintf("%s: counts %d signals, the partition holds %d", c, total, want))
 		}
 		for _, p := range agg.TopProjects {
-			if numberOfTestProject(p.ProjectID) != *scope {
+			if numberOfTestProject(objectids.ProjectID(p.ProjectID)) != *scope {
 				out = append(out, fmt.Sprintf("%s: top projects name partition %d", c, p.ProjectID))
 			}
 		}

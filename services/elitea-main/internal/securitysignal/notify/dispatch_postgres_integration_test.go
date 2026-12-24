@@ -100,7 +100,7 @@ func appendSignal(t *testing.T, pool *pgxpool.Pool, s signalSpec) string {
 // bellRow is one stored security_signal notification.
 type bellRow struct {
 	userID    int64
-	projectID *int64
+	projectID *objectids.ProjectID
 	meta      map[string]any
 	raw       string
 }
@@ -108,7 +108,7 @@ type bellRow struct {
 func bellRows(t *testing.T, pool *pgxpool.Pool, where string, args ...any) []bellRow {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT user_id::bigint, project_id::bigint, meta::text FROM centry.notifications
+SELECT user_id::bigint, project_id, meta::text FROM centry.notifications
  WHERE event_type = 'security_signal' AND `+where+` ORDER BY id`, args...)
 	if err != nil {
 		t.Fatal(err)
@@ -179,12 +179,12 @@ WHERE r.mode = 'administration' AND r.name = 'security_auditor'`) != 0 {
 		t.Fatalf("the high signal reached %v, want each of %v once", got, want)
 	}
 	for _, r := range rows {
-		if r.projectID == nil || *r.projectID != 7 {
+		if r.projectID == nil || *r.projectID != objectids.ProjectIDFromTestNumber(7) {
 			t.Fatalf("row of a project 7 signal has project_id %v", r.projectID)
 		}
 		m := r.meta
 		if m["kind"] != notify.MetaKindSignal || m["signal_type"] != "content.prompt_injection" || m["severity"] != "high" ||
-			m["confidence"] != "medium" || m["category"] != "content" || m["project_id"] != float64(7) || m["scope"] != notify.ScopeCentral {
+			m["confidence"] != "medium" || m["category"] != "content" || m["project_id"] != objectids.ProjectIDFromTestNumber(7).String() || m["scope"] != notify.ScopeCentral {
 			t.Fatalf("meta %s", r.raw)
 		}
 		if m["link"] != "/security/signals/"+high+"?scope=central" {

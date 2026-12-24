@@ -153,7 +153,7 @@ func TestADetailCarriesAReferenceForAnEvidenceReader(t *testing.T) {
 // and the stored ref is never passed through.
 func TestAViewOnlyCallerGetsNoReference(t *testing.T) {
 	w := newRefWorld(t)
-	for _, path := range []string{"/admin/security_signals/", "/elitea_core/security_signals/prompt_lib/7/"} {
+	for _, path := range []string{"/admin/security_signals/", "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"} {
 		d := w.detail(t, path+w.row.EventID)
 		if refOf(d) != "" {
 			t.Fatalf("%s: a view-only caller got a reference", path)
@@ -172,14 +172,14 @@ func TestAViewOnlyCallerGetsNoReference(t *testing.T) {
 func TestEachSurfaceChecksItsOwnScope(t *testing.T) {
 	w := newRefWorld(t)
 	w.central.held = true
-	if refOf(w.detail(t, "/elitea_core/security_signals/prompt_lib/7/"+w.row.EventID)) != "" {
+	if refOf(w.detail(t, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"+w.row.EventID)) != "" {
 		t.Fatal("a central evidence reader got a reference on the project surface without the project grant")
 	}
 	if len(w.project.asked) != 1 || w.project.asked[0] != "7" || len(w.central.asked) != 0 {
 		t.Fatalf("project surface asked central %v, project %v", w.central.asked, w.project.asked)
 	}
 	w.central.held, w.project.held = false, true
-	if refOf(w.detail(t, "/elitea_core/security_signals/prompt_lib/7/"+w.row.EventID)) == "" {
+	if refOf(w.detail(t, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"+w.row.EventID)) == "" {
 		t.Fatal("a project evidence reader got no reference on the project surface")
 	}
 	if refOf(w.detail(t, "/admin/security_signals/"+w.row.EventID)) != "" {

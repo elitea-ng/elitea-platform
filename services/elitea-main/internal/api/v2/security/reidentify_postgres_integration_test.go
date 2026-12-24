@@ -66,7 +66,7 @@ func ingestNaming(t *testing.T, pool *pgxpool.Pool, actor, target int64) string 
 	ctx := context.Background()
 	ing := securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: signaltest.Keys(), Now: time.Now})
 	in := securitysignal.Input{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](7),
 		Actor: securitysignal.InputActor{Type: "user", UserID: actor, Role: "subject"},
 		Type:  securitysignal.TypeAdminMembershipGranted, Disposition: securitysignal.DispositionObserved,
 		AttributeValue: securitysignal.RatingDefault, TargetUserID: target,
