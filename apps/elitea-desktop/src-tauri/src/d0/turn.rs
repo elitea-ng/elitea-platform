@@ -1484,11 +1484,12 @@ pub fn splice_memory(instructions: &str, recall: &str) -> String {
     }
 }
 
-/// What a model request's shared `model_project_id` field holds on this path. The field is a
-/// number in the shared runtime that the worker also uses (it moves with the worker's own
-/// story); the desktop's gateway call never reads it. The turn's project (a GUID) goes in the
-/// request header ([`super::model::GatewayTransport::project_id`]).
-const MODEL_PROJECT_NOT_USED: u32 = 0;
+/// What a model request's shared `model_project_id` field holds on this path: the nil value,
+/// because the desktop's gateway call never reads it. The turn's project goes in the request
+/// header ([`super::model::GatewayTransport::project_id`]).
+fn model_project_not_used() -> ProjectId {
+    ProjectId::default()
+}
 
 fn conversation_key(value: &Value) -> Result<String, TurnError> {
     match value {
@@ -5476,7 +5477,7 @@ impl AgentHost {
             }
         });
         let model_request = ModelRequest {
-            model_project_id: MODEL_PROJECT_NOT_USED,
+            model_project_id: model_project_not_used(),
             model_name: admitted.model.model_name.clone(),
             system_instruction: instruction,
             max_tokens,

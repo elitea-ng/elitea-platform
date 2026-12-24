@@ -1801,7 +1801,7 @@ mod tests {
 
     fn model_request() -> ModelRequest {
         ModelRequest {
-            model_project_id: 1,
+            model_project_id: crate::testutil::guid(1),
             model_name: "gpt-x".into(),
             system_instruction: "Be brief.\n\nMemory: likes tea".into(),
             max_tokens: Some(100),
