@@ -77,6 +77,18 @@ func TestTheMappingIsKeptInATableThatOnlyTheOwnerReads(t *testing.T) {
 	require.Equal(t, sum, hex.EncodeToString(digest[:]))
 	require.True(t, strings.HasPrefix(out.String(), strings.Join(guidswitch.MappingHeader, ",")))
 
+	// A role that the command was never told about, and that holds a right on the
+	// table, loses it too: the table's own list of rights is what counts.
+	stranger := role + "_x"
+	exec(t, pool, `DROP ROLE IF EXISTS `+stranger)
+	exec(t, pool, `CREATE ROLE `+stranger)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DROP OWNED BY `+stranger+`; DROP ROLE IF EXISTS `+stranger) })
+	exec(t, pool, `GRANT SELECT ON elitea_audit.guid_number_map TO `+stranger)
+	require.True(t, scalar[bool](t, pool, `SELECT has_table_privilege($1, 'elitea_audit.guid_number_map', 'SELECT')`, stranger))
+	require.NoError(t, guidswitch.RevokeMappingTable(ctx, pool, []string{role}))
+	require.False(t, scalar[bool](t, pool, `SELECT has_table_privilege($1, 'elitea_audit.guid_number_map', 'SELECT')`, stranger),
+		"a role that nobody named has no right on the table")
+
 	// The comparison with a fresh install does not see the table.
 	signature, err := guidswitch.ReadSignature(ctx, pool)
 	require.NoError(t, err)

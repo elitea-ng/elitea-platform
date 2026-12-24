@@ -201,7 +201,8 @@ SELECT q.kind, q.project_id, q.old_id, q.guid::uuid, NULLIF(decode(q.old_digest,
 }
 
 // RevokeMappingTable takes every right on the mapping table from PUBLIC and from
-// each role in roles that exists. The command calls it after every migration,
+// each role in roles that exists, and then from every other role that the table's
+// own list of rights shows (only the owner keeps a right). The command calls it after every migration,
 // because the grants of the app roles (a function that runs on each migrate)
 // cover every table that the owner owns. A database with no such table is left
 // alone.
@@ -229,6 +230,24 @@ func RevokeMappingTable(ctx context.Context, db interface {
 		}
 		if _, err := db.Exec(ctx, `REVOKE ALL ON TABLE `+MappingQualified+` FROM `+pgx.Identifier{role}.Sanitize()); err != nil {
 			return fmt.Errorf("take the rights on the mapping table from a role: %w", err)
+		}
+	}
+	// A role that nobody named can hold a right too: the default privileges of any
+	// role of the deployment (a reporting role, a role of another team) cover a
+	// new table of the owner. Read the table's own list of rights and take every
+	// one that is not the owner's.
+	var others []string
+	if err := db.QueryRow(ctx, `
+SELECT COALESCE(array_agg(DISTINCT r.rolname::text), '{}')
+  FROM pg_class AS c
+ CROSS JOIN LATERAL aclexplode(c.relacl) AS a
+  JOIN pg_roles AS r ON r.oid = a.grantee
+ WHERE c.oid = to_regclass($1) AND a.grantee <> c.relowner`, MappingQualified).Scan(&others); err != nil {
+		return fmt.Errorf("read who holds a right on the mapping table: %w", err)
+	}
+	for _, role := range others {
+		if _, err := db.Exec(ctx, `REVOKE ALL ON TABLE `+MappingQualified+` FROM `+pgx.Identifier{role}.Sanitize()); err != nil {
+			return fmt.Errorf("take the rights on the mapping table from a role that was not named: %w", err)
 		}
 	}
 	return nil
