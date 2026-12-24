@@ -52,9 +52,9 @@ export const BulkInviteRequest = zod
       .min(1)
       .describe("Platform user ids, from the admin user listing."),
     projects: zod
-      .array(zod.int())
+      .array(zod.uuid())
       .min(1)
-      .describe("Project ids, from the admin project listing."),
+      .describe("Project GUIDs, from the admin project listing."),
     role: zod
       .string()
       .describe(

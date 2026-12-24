@@ -74,9 +74,8 @@ export interface BulkInviteReport {
 }
 
 /**
- * The request body with the project ids as GUIDs, as every other admin project id is. The generated
- * `BulkInviteRequest` still lists them as integers (`v2.yaml` has not been changed for this route), so the body is
- * typed here and sent through the same fetch the generated caller uses.
+ * The request body with the project ids typed as project GUIDs. The generated `BulkInviteRequest` lists them as plain
+ * GUID strings; the branded `ProjectId` keeps a user id or a name from slipping in.
  */
 type BulkInviteBody = Omit<BulkInviteRequest, 'projects'> & { readonly projects: readonly ProjectId[] };
 

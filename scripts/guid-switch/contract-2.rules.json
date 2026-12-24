@@ -340,9 +340,9 @@
     },
     {
       "name": "entity_id",
-      "pointer": "^#/components/schemas/(CanvasPresence|ModerationRequestRow|ElevationReviewChange)/",
+      "pointer": "^#/components/schemas/(CanvasPresence|ModerationRequestRow|ElevationReviewChange|AuditSpan)/",
       "decision": "stay",
-      "why": "a canvas, a catalogue key or an audited object of any kind"
+      "why": "a canvas, a catalogue key or an audited object of any kind: a GUID, or a number as text"
     },
     {
       "name": "entity_id",

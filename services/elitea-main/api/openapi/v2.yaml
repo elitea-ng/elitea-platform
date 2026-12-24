@@ -10931,6 +10931,11 @@ components:
         duration_ms: { type: number, format: double, nullable: true }
         is_error: { type: boolean }
         entity_name: { type: string, nullable: true }
+        entity_type: { type: string, nullable: true, description: The kind of the entity the row names. }
+        entity_id:
+          type: string
+          nullable: true
+          description: The GUID of the entity of the row, or its number as text for a kind that keeps its number (a user, a proposal). Null when the row names none.
         tool_name: { type: string, nullable: true, description: No current writer fills it. }
         model_name: { type: string, nullable: true, description: No current writer fills it. }
         trace_id: { type: string, nullable: true }
@@ -26147,7 +26152,10 @@ components:
         route: { type: string }
         status: { type: integer }
         entity_type: { type: string, nullable: true }
-        entity_id: { type: integer, format: int64, nullable: true }
+        entity_id:
+          type: string
+          nullable: true
+          description: The GUID of the entity of the row, or its number as text for a kind that keeps its number (a user, a proposal). Null when the row names none.
         entity_name: { type: string, nullable: true }
         flagged:
           type: boolean
@@ -30347,8 +30355,8 @@ components:
         projects:
           type: array
           minItems: 1
-          items: { type: integer, format: int64 }
-          description: Project ids, from the admin project listing.
+          items: { type: string, format: uuid }
+          description: Project GUIDs, from the admin project listing.
         role:
           type: string
           description: >

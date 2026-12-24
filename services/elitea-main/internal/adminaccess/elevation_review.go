@@ -488,7 +488,9 @@ type ElevationAuditRow struct {
 	Route      string
 	Status     int
 	EntityType string
-	EntityID   int64
+	// EntityID is the GUID of the entity of the row, or its number as text for a
+	// kind that keeps its number. Empty when the row names none.
+	EntityID   string
 	EntityName string
 	Flagged    bool
 }
@@ -502,7 +504,7 @@ func ElevationAuditRows(ctx context.Context, q Querier, id uuid.UUID, limit, off
 	}
 	rows, err := q.Query(ctx, `
 SELECT id, timestamp, COALESCE(user_id, 0), action, COALESCE(http_method, ''), COALESCE(http_route, ''),
-       COALESCE(status_code, 0), COALESCE(entity_type, ''), COALESCE(entity_id, 0), COALESCE(entity_name, ''),
+       COALESCE(status_code, 0), COALESCE(entity_type, ''), COALESCE(entity_guid::text, entity_id::text, ''), COALESCE(entity_name, ''),
        COALESCE(elevation_flagged, false), count(*) OVER ()
 FROM centry.audit_events
 WHERE elevation_id = $1
@@ -515,11 +517,10 @@ LIMIT $2 OFFSET $3`, id, limit, offset)
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ElevationAuditRow, error) {
 		var r ElevationAuditRow
 		var status int16
-		var entityID int32
 		var userID int32
-		err := row.Scan(&r.ID, &r.At, &userID, &r.Action, &r.Method, &r.Route, &status, &r.EntityType, &entityID,
+		err := row.Scan(&r.ID, &r.At, &userID, &r.Action, &r.Method, &r.Route, &status, &r.EntityType, &r.EntityID,
 			&r.EntityName, &r.Flagged, &total)
-		r.At, r.Status, r.EntityID, r.UserID = r.At.UTC(), int(status), int64(entityID), int64(userID)
+		r.At, r.Status, r.UserID = r.At.UTC(), int(status), int64(userID)
 		return r, err
 	})
 	if err != nil {
@@ -554,7 +555,7 @@ func RevertList(ctx context.Context, q Querier, open bool, limit, offset int) ([
 SELECT `+reviewItemColumns+`, elevation.user_id,
        COALESCE(change.timestamp, item.created_at), COALESCE(change.user_id, 0), COALESCE(change.http_method, ''),
        COALESCE(change.http_route, ''), COALESCE(change.status_code, 0), COALESCE(change.entity_type, ''),
-       COALESCE(change.entity_id, 0), COALESCE(change.entity_name, ''), count(*) OVER ()
+       COALESCE(change.entity_guid::text, change.entity_id::text, ''), COALESCE(change.entity_name, ''), count(*) OVER ()
 FROM elitea_auth.admin_elevation_items item
 JOIN elitea_auth.admin_elevations elevation ON elevation.id = item.elevation_id
 LEFT JOIN centry.audit_events change ON change.id = item.audit_event_id
@@ -569,17 +570,17 @@ LIMIT $2 OFFSET $3`, open, limit, offset)
 		var e RevertEntry
 		var handled *time.Time
 		var status int16
-		var entityID, userID int32
+		var userID int32
 		err := row.Scan(&e.ID, &e.ElevationID, &e.Kind, &e.UserID, &e.ActorUserID, &e.Action, &e.Outcome, &e.Note,
 			&e.ReplacementIssued, &e.AuditEventID, &e.CreatedAt, &handled, &e.HandledBy, &e.HolderUserID,
-			&e.Change.At, &userID, &e.Change.Method, &e.Change.Route, &status, &e.Change.EntityType, &entityID,
+			&e.Change.At, &userID, &e.Change.Method, &e.Change.Route, &status, &e.Change.EntityType, &e.Change.EntityID,
 			&e.Change.EntityName, &total)
 		e.CreatedAt, e.Change.At = e.CreatedAt.UTC(), e.Change.At.UTC()
 		if handled != nil {
 			e.HandledAt = handled.UTC()
 		}
 		e.Change.ID, e.Change.Action, e.Change.Flagged = e.AuditEventID, e.Action, true
-		e.Change.Status, e.Change.EntityID, e.Change.UserID = int(status), int64(entityID), int64(userID)
+		e.Change.Status, e.Change.UserID = int(status), int64(userID)
 		return e, err
 	})
 	if err != nil {
