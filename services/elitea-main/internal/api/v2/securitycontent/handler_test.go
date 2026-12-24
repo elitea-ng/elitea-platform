@@ -17,7 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
-var p7 = objectids.ProjectIDFromTestNumber(7)
+var p7 = objectids.V4FromTestNumber[objectids.ProjectID](7)
 
 type fakeStore struct {
 	err     error

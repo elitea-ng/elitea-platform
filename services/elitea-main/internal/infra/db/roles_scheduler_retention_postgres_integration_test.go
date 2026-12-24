@@ -76,6 +76,7 @@ func TestTheAppRoleCannotShortenAuditRetentionOrRunTheSweep(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	migrateAsOwner(t, ctx, d)
+	retireTheSwitchPartition(t, ctx, d)
 
 	if !canRunSweep(t, ctx, d.owner, d.appRole) {
 		t.Fatal("before a scheduler role is granted the app role should run the sweep (0381)")

@@ -28,8 +28,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -67,10 +67,6 @@ func newTwoRoleDatabase(t *testing.T) twoRoleDatabase {
 	for _, statement := range []string{
 		"CREATE ROLE " + pgx.Identifier{ownerRole}.Sanitize() + " LOGIN PASSWORD '" + password + "'",
 		"CREATE ROLE " + pgx.Identifier{appRole}.Sanitize() + " LOGIN PASSWORD '" + password + "'",
-		"CREATE DATABASE " + pgx.Identifier{name}.Sanitize() + " OWNER " + pgx.Identifier{ownerRole}.Sanitize(),
-		// What dbInit does for a database it manages: the app role may
-		// connect, and PUBLIC may not create in the database.
-		"REVOKE ALL ON DATABASE " + pgx.Identifier{name}.Sanitize() + " FROM PUBLIC",
 	} {
 		if _, err := admin.Exec(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
@@ -83,6 +79,22 @@ func newTwoRoleDatabase(t *testing.T) twoRoleDatabase {
 		_, _ = admin.Exec(dropCtx, "DROP ROLE IF EXISTS "+pgx.Identifier{appRole}.Sanitize())
 		_, _ = admin.Exec(dropCtx, "DROP ROLE IF EXISTS "+pgx.Identifier{ownerRole}.Sanitize())
 	})
+	// The converted catalogue, owned by the owner role: what elitea-migrate
+	// leaves when it runs as that role.
+	buildCtx, buildCancel := dbtest.BuildContext(context.Background())
+	defer buildCancel()
+	if err := dbtest.CreateOwnedBy(buildCtx, admin, name, ownerRole); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		// What dbInit does for a database it manages: the app role may
+		// connect, and PUBLIC may not create in the database.
+		"REVOKE ALL ON DATABASE " + pgx.Identifier{name}.Sanitize() + " FROM PUBLIC",
+	} {
+		if _, err := admin.Exec(ctx, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
 
 	open := func(role string, appSetting string) *pgxpool.Pool {
 		config, err := pgxpool.ParseConfig(databaseURL)
@@ -110,20 +122,44 @@ func newTwoRoleDatabase(t *testing.T) twoRoleDatabase {
 	}
 }
 
-// migrateAsOwner runs elitea-migrate's steps: the legacy-era schema, the
-// shared history, the tenant history of project 1, and the app grant.
+// retireTheSwitchPartition ages the two rows that the conversion wrote to close the
+// old audit chain and open the new one, and prunes the old chain to its end. The
+// retention function prunes the old partition first and the new one only after
+// that, so in a database that was converted a moment ago no row of the new chain
+// can expire; a deployment gets there when the closing rows are older than its
+// retention window. The tests of the retention sweep start from that state.
+func retireTheSwitchPartition(t *testing.T, ctx context.Context, d twoRoleDatabase) {
+	t.Helper()
+	for _, statement := range []string{
+		`ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only`,
+		`UPDATE centry.audit_events SET timestamp = now() - interval '2000 days' WHERE action IN ('audit.chain.closed', 'audit.chain.opened')`,
+		`ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`,
+	} {
+		if _, err := d.owner.Exec(ctx, statement); err != nil {
+			t.Fatalf("age the closing rows of the audit chain: %s: %v", statement, err)
+		}
+	}
+	for range 5 {
+		var done bool
+		if err := d.owner.QueryRow(ctx, `SELECT coalesce(bool_or(closed_to IS NOT NULL AND pruned_seq >= last_seq), false)
+  FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = '0'`).Scan(&done); err != nil {
+			t.Fatalf("read the old chain head: %v", err)
+		}
+		if done {
+			return
+		}
+		if _, err := d.owner.Exec(ctx, `SELECT * FROM elitea_runtime.audit_events_retention_batch(now() - interval '1500 days', 100, NULL, NULL, NULL)`); err != nil {
+			t.Fatalf("prune the old audit chain: %v", err)
+		}
+	}
+	t.Fatal("the old audit chain was not pruned to its end in five batches")
+}
+
+// migrateAsOwner is the app grant of elitea-migrate on the converted catalogue:
+// the legacy-era schema, the shared and the tenant histories are in the copy
+// the database was made from, owned by the owner role.
 func migrateAsOwner(t *testing.T, ctx context.Context, d twoRoleDatabase) {
 	t.Helper()
-	if _, err := migrate.Bootstrap(ctx, d.owner, bootstrapschema.Initial); err != nil {
-		t.Fatalf("bootstrap: %v", err)
-	}
-	runner := migrate.New(d.owner, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared: %v", err)
-	}
-	if err := runner.ApplyTenantProject(ctx, "1"); err != nil {
-		t.Fatalf("apply tenant 1: %v", err)
-	}
 	if _, err := migrate.GrantAppRole(ctx, d.owner, d.appRole); err != nil {
 		t.Fatalf("grant app role: %v", err)
 	}
@@ -152,7 +188,7 @@ func TestTheAppRoleHasDMLAndNoDDL(t *testing.T) {
 	migrateAsOwner(t, ctx, d)
 
 	t.Run("reads and writes a shared table", func(t *testing.T) {
-		requireAllowed(t, ctx, d.app, `INSERT INTO centry.platform_config (section, key, value) VALUES ('roles_test', 'k', '1'::jsonb)`)
+		requireAllowed(t, ctx, d.app, `INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ('roles_test', 'k', '1'::jsonb, now() AT TIME ZONE 'UTC')`)
 		requireAllowed(t, ctx, d.app, `UPDATE centry.platform_config SET value = '2'::jsonb WHERE section = 'roles_test'`)
 		requireAllowed(t, ctx, d.app, `DELETE FROM centry.platform_config WHERE section = 'roles_test'`)
 		// A serial column: the sequence grant is part of an INSERT.
@@ -164,13 +200,13 @@ func TestTheAppRoleHasDMLAndNoDDL(t *testing.T) {
 	})
 
 	t.Run("reads and writes a tenant table", func(t *testing.T) {
-		requireAllowed(t, ctx, d.app, `INSERT INTO p_1.tags (name) VALUES ('roles-test')`)
-		requireAllowed(t, ctx, d.app, `UPDATE p_1.tags SET data = '{}'::jsonb WHERE name = 'roles-test'`)
-		requireAllowed(t, ctx, d.app, `DELETE FROM p_1.tags WHERE name = 'roles-test'`)
+		requireAllowed(t, ctx, d.app, `INSERT INTO p_00000000000000000000000000000001.tags (name) VALUES ('roles-test')`)
+		requireAllowed(t, ctx, d.app, `UPDATE p_00000000000000000000000000000001.tags SET data = '{}'::jsonb WHERE name = 'roles-test'`)
+		requireAllowed(t, ctx, d.app, `DELETE FROM p_00000000000000000000000000000001.tags WHERE name = 'roles-test'`)
 	})
 
 	t.Run("cannot create a table", func(t *testing.T) {
-		for _, schema := range []string{"public", "centry", "elitea_runtime", "p_1"} {
+		for _, schema := range []string{"public", "centry", "elitea_runtime", "p_00000000000000000000000000000001"} {
 			requireRefused(t, ctx, d.app, "CREATE TABLE "+schema+".roles_test_table (id int)")
 		}
 		requireRefused(t, ctx, d.app, "CREATE SCHEMA roles_test_schema")
@@ -180,10 +216,10 @@ func TestTheAppRoleHasDMLAndNoDDL(t *testing.T) {
 		for _, statement := range []string{
 			"ALTER TABLE centry.audit_events ADD COLUMN roles_test int",
 			"ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only",
-			"ALTER TABLE p_1.tags ADD COLUMN roles_test int",
-			"DROP TABLE p_1.tags",
+			"ALTER TABLE p_00000000000000000000000000000001.tags ADD COLUMN roles_test int",
+			"DROP TABLE p_00000000000000000000000000000001.tags",
 			"DROP TABLE centry.platform_config",
-			"DROP SCHEMA p_1 CASCADE",
+			"DROP SCHEMA p_00000000000000000000000000000001 CASCADE",
 			"DROP FUNCTION create_tenant_schema(text)",
 			"TRUNCATE centry.audit_events",
 			"CREATE INDEX roles_test_index ON centry.platform_config (key)",
@@ -265,7 +301,7 @@ INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test'
 	}
 	requireAllowed(t, ctx, d.app, "INSERT INTO "+schema+".tags (name) VALUES ('fresh')")
 	requireAllowed(t, ctx, d.app, "UPDATE "+schema+".tags SET data = '{}'::jsonb")
-	requireAllowed(t, ctx, d.app, "INSERT INTO "+schema+".applications (name, owner_id) VALUES ('agent', 1)")
+	requireAllowed(t, ctx, d.app, "INSERT INTO "+schema+".applications (name, owner_id, created_at, updated_at) VALUES ('agent', '"+projectID.String()+"', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')")
 	requireAllowed(t, ctx, d.app, "DELETE FROM "+schema+".tags")
 	requireRefused(t, ctx, d.app, "CREATE TABLE "+schema+".roles_test_table (id int)")
 	requireRefused(t, ctx, d.app, "DROP TABLE "+schema+".tags")

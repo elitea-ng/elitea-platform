@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
 )
 
 // newLedgerPool is the converted catalogue (the tenant project of a ledger row is
