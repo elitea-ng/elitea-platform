@@ -34,7 +34,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -62,7 +61,7 @@ const (
 // name (the pattern carries no id, and the name of a webhook can change). The
 // entity stays the version the webhook runs, as the entries of the trigger
 // and schedule routes have it; those routes keep using annotate.
-func (h *Handler) annotateWebhook(r *http.Request, action string, hook webhookRow, projectID int64) {
+func (h *Handler) annotateWebhook(r *http.Request, action string, hook webhookRow, projectID objectids.ProjectID) {
 	versionID := hook.VersionID.Int64()
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     action,
@@ -76,7 +75,7 @@ func (h *Handler) annotateWebhook(r *http.Request, action string, hook webhookRo
 // webhookRoute is the project of a route and its schema.
 type webhookRoute struct {
 	schema    string
-	projectID int64
+	projectID objectids.ProjectID
 }
 
 // routeProject reads the project of the path. It answers the refusal itself.
@@ -85,12 +84,12 @@ func (h *Handler) routeProject(w http.ResponseWriter, r *http.Request) (webhookR
 		writeError(w, http.StatusServiceUnavailable, "webhooks are not available on this deployment")
 		return webhookRoute{}, false
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
-	if err != nil || projectID <= 0 {
+	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
+	if err != nil || !projectID.Valid() {
 		writeError(w, http.StatusBadRequest, "invalid project id")
 		return webhookRoute{}, false
 	}
-	schema, err := tenantschema.QuoteInt(projectID)
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid project id")
 		return webhookRoute{}, false
@@ -99,9 +98,9 @@ func (h *Handler) routeProject(w http.ResponseWriter, r *http.Request) (webhookR
 }
 
 // routeVersion reads the version of the path.
-func routeVersion(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	versionID, err := strconv.ParseInt(chi.URLParam(r, "versionID"), 10, 64)
-	if err != nil || versionID <= 0 {
+func routeVersion(w http.ResponseWriter, r *http.Request) (objectids.ApplicationVersionID, bool) {
+	versionID, err := objectids.ParseApplicationVersionID(chi.URLParam(r, "versionID"))
+	if err != nil || !versionID.Valid() {
 		writeError(w, http.StatusBadRequest, "invalid version id")
 		return 0, false
 	}
@@ -241,7 +240,7 @@ func (h *Handler) ListVersionWebhooks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) writeWebhookList(
-	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID, ownerID int64, mayIncludeRevoked bool,
+	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID objectids.ApplicationVersionID, ownerID int64, mayIncludeRevoked bool,
 ) {
 	// Only the version list declares include_revoked; the project list never
 	// shows a revoked webhook, as its contract says.
@@ -327,7 +326,7 @@ func (h *Handler) CreateWebhook(w http.ResponseWriter, r *http.Request) {
 // parseWebhookCreate reads the body of a create and resolves the version. It
 // answers the refusal itself.
 func (h *Handler) parseWebhookCreate(
-	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID int64, raw []byte,
+	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID objectids.ApplicationVersionID, raw []byte,
 ) (webhookInput, runTarget, bool) {
 	body, err := parseCreateWebhookBody(raw)
 	if err != nil {
@@ -380,9 +379,9 @@ func (h *Handler) parseWebhookCreate(
 		return webhookInput{}, runTarget{}, false
 	}
 	return webhookInput{
-		ProjectID:              objectids.ProjectIDFromInt64(route.projectID),
-		ApplicationID:          objectids.ApplicationIDFromInt64(target.ApplicationID),
-		VersionID:              objectids.ApplicationVersionIDFromInt64(versionID),
+		ProjectID:              route.projectID,
+		ApplicationID:          target.ApplicationID,
+		VersionID:              versionID,
 		Name:                   body.Name,
 		Description:            body.Description,
 		TargetKind:             kind,
@@ -590,7 +589,7 @@ func (h *Handler) MoveWebhookToVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := readSettingsBody(r)
 	var body moveWebhookBody
-	if err != nil || json.Unmarshal(raw, &body) != nil || body.VersionID <= 0 {
+	if err != nil || json.Unmarshal(raw, &body) != nil || !body.VersionID.Valid() {
 		writeError(w, http.StatusBadRequest, "`version_id` is required")
 		return
 	}
@@ -598,7 +597,7 @@ func (h *Handler) MoveWebhookToVersion(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if hook.VersionID.Int64() == target.VersionID {
+	if hook.VersionID == target.VersionID {
 		h.writeWebhook(w, r, http.StatusOK, hook)
 		return
 	}
@@ -627,7 +626,7 @@ func (h *Handler) MoveWebhookToVersion(w http.ResponseWriter, r *http.Request) {
 // moveTarget resolves the version a webhook moves to and checks that it is
 // the same kind, of the same agent or pipeline. It answers the refusal itself.
 func (h *Handler) moveTarget(
-	w http.ResponseWriter, r *http.Request, route webhookRoute, hook webhookRow, versionID int64,
+	w http.ResponseWriter, r *http.Request, route webhookRoute, hook webhookRow, versionID objectids.ApplicationVersionID,
 ) (runTarget, bool) {
 	target, err := h.resolveRunTarget(r.Context(), route.schema, versionID, pipelinesAndAgents)
 	switch {
@@ -644,7 +643,7 @@ func (h *Handler) moveTarget(
 			"the chosen version is not the same kind as the webhook was made for")
 		return runTarget{}, false
 	}
-	if target.ApplicationID != hook.ApplicationID.Int64() {
+	if target.ApplicationID != hook.ApplicationID {
 		writeCodedError(w, http.StatusUnprocessableEntity, codeVersionOtherApp,
 			"a webhook can only move to another version of the same agent or pipeline")
 		return runTarget{}, false
@@ -659,7 +658,7 @@ func (h *Handler) moveTarget(
 // address, which ends at the switch; it is answered 409 and points to the
 // routes that make a webhook. It reports whether the request goes on.
 func (h *Handler) legacyCreateAllowed(
-	w http.ResponseWriter, r *http.Request, schema string, projectID, versionID int64,
+	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID,
 ) bool {
 	if legacyCreateOpen {
 		return true
@@ -673,8 +672,8 @@ func (h *Handler) legacyCreateAllowed(
 			"error": "a new webhook is made with the webhook routes of the version; " +
 				"this route only rotates the secret of an old trigger that is still live",
 			"code": codeLegacyCreateRefused,
-			"webhooks_url": "/api/v2/projects/" + strconv.FormatInt(projectID, 10) +
-				"/application_versions/" + strconv.FormatInt(versionID, 10) + "/inbound_webhooks",
+			"webhooks_url": "/api/v2/projects/" + projectID.String() +
+				"/application_versions/" + versionID.String() + "/inbound_webhooks",
 		})
 		return false
 	default:

@@ -31,6 +31,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -81,12 +82,12 @@ type webhookSeed struct {
 	authMode           string
 	kind               string
 	onApprovalRequired string
-	version            int64 // 0 seeds a new pipeline version
+	version            objectids.ApplicationVersionID // 0 seeds a new pipeline version
 }
 
 type seededWebhook struct {
 	id, secret string
-	version    int64
+	version    objectids.ApplicationVersionID
 }
 
 func (h *harness) seedWebhook(t *testing.T, seed webhookSeed) seededWebhook {
@@ -98,9 +99,9 @@ func (h *harness) seedWebhook(t *testing.T, seed webhookSeed) seededWebhook {
 		seed.owner = ownerUserID
 	}
 	if seed.version == 0 {
-		seed.version = seedPipeline(t, h.pool, homeSchema, "Report "+uuid.NewString(), seed.owner)
+		seed.version = seedPipelineVersion(t, h.pool, homeSchema, "Report "+uuid.NewString(), seed.owner)
 	}
-	var application int64
+	var application objectids.ApplicationID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT application_id FROM %s.application_versions WHERE id = $1`, homeSchema), seed.version).Scan(&application); err != nil {
 		t.Fatalf("read the application of the version: %v", err)
@@ -408,7 +409,7 @@ SELECT outcome, http_status, signature_result, body_bytes, sender_delivery_id, e
 
 func TestAnAgentWebhookRunsAnAgentAndAWebhookIsCountedByItsUUID(t *testing.T) {
 	h := newWebhookHarness(t)
-	agentVersion := seedAgent(t, h.pool, homeSchema, "Reader", ownerUserID)
+	agentVersion := seedAgentVersion(t, h.pool, homeSchema, "Reader", ownerUserID)
 	hook := h.seedWebhook(t, webhookSeed{kind: "agent", version: agentVersion})
 
 	for i := 0; i < 4; i++ {
@@ -804,4 +805,16 @@ func TestALargeBodyWithoutTheSecretIsRefusedLikeAnUnknownAddress(t *testing.T) {
 	if withSecret.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("with the secret: %d, want 413", withSecret.Code)
 	}
+}
+
+// seedPipelineVersion is seedPipeline with the version as the typed id.
+func seedPipelineVersion(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64) objectids.ApplicationVersionID {
+	t.Helper()
+	return objectids.ApplicationVersionIDFromInt64(seedPipeline(t, pool, schema, name, owner))
+}
+
+// seedAgentVersion is seedAgent with the version as the typed id.
+func seedAgentVersion(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64) objectids.ApplicationVersionID {
+	t.Helper()
+	return objectids.ApplicationVersionIDFromInt64(seedAgent(t, pool, schema, name, owner))
 }

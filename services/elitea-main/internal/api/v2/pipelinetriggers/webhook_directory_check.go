@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -70,7 +71,7 @@ func (h *Handler) CheckWebhookDirectory(ctx context.Context) error {
 	}
 	seen := map[string]bool{}
 	for _, project := range schemas {
-		quoted, err := tenantschema.QuoteInt(project)
+		quoted, err := tenantschema.QuoteInt(project.Int64())
 		if err != nil {
 			return err
 		}
@@ -99,17 +100,17 @@ func (h *Handler) CheckWebhookDirectory(ctx context.Context) error {
 }
 
 // readWebhookDirectory reads the whole directory: webhook id to project.
-func (h *Handler) readWebhookDirectory(ctx context.Context) (map[string]int64, error) {
+func (h *Handler) readWebhookDirectory(ctx context.Context) (map[string]objectids.ProjectID, error) {
 	rows, err := h.pool.Query(ctx,
 		`SELECT webhook_id::text, project_id FROM elitea_runtime.inbound_webhook_directory`)
 	if err != nil {
 		return nil, fmt.Errorf("pipelinetriggers: read the webhook directory: %w", err)
 	}
 	defer rows.Close()
-	directory := map[string]int64{}
+	directory := map[string]objectids.ProjectID{}
 	for rows.Next() {
 		var id string
-		var project int64
+		var project objectids.ProjectID
 		if err := rows.Scan(&id, &project); err != nil {
 			return nil, fmt.Errorf("pipelinetriggers: read the webhook directory: %w", err)
 		}
@@ -122,7 +123,7 @@ func (h *Handler) readWebhookDirectory(ctx context.Context) (map[string]int64, e
 }
 
 // webhookSchemas lists the projects whose tenant schema has the webhook table.
-func (h *Handler) webhookSchemas(ctx context.Context) ([]int64, error) {
+func (h *Handler) webhookSchemas(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := h.pool.Query(ctx, `
 SELECT namespace.nspname
   FROM pg_namespace AS namespace
@@ -133,7 +134,7 @@ SELECT namespace.nspname
 		return nil, fmt.Errorf("pipelinetriggers: list the webhook schemas: %w", err)
 	}
 	defer rows.Close()
-	var projects []int64
+	var projects []objectids.ProjectID
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
@@ -145,7 +146,7 @@ SELECT namespace.nspname
 			// it, so nothing here checks it.
 			continue
 		}
-		projects = append(projects, project)
+		projects = append(projects, objectids.ProjectIDFromInt64(project))
 	}
 	return projects, rows.Err()
 }

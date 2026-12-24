@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The codes of the webhook routes. The registry holds them dotted
@@ -46,15 +47,15 @@ const (
 
 // webhookView is one webhook as the routes show it.
 type webhookView struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Description     string `json:"description"`
-	ApplicationID   int64  `json:"application_id"`
-	VersionID       int64  `json:"version_id"`
-	TargetKind      string `json:"target_kind"`
-	State           string `json:"state"`
-	SuspendedReason string `json:"suspended_reason,omitempty"`
-	OwnerID         int64  `json:"owner_id"`
+	ID              string                         `json:"id"`
+	Name            string                         `json:"name"`
+	Description     string                         `json:"description"`
+	ApplicationID   objectids.ApplicationID        `json:"application_id"`
+	VersionID       objectids.ApplicationVersionID `json:"version_id"`
+	TargetKind      string                         `json:"target_kind"`
+	State           string                         `json:"state"`
+	SuspendedReason string                         `json:"suspended_reason,omitempty"`
+	OwnerID         int64                          `json:"owner_id"`
 	// Address is the path a sender calls. It is not a secret.
 	Address         string `json:"address"`
 	AuthMode        string `json:"auth_mode"`
@@ -101,7 +102,7 @@ func (h *Handler) webhookViewOf(ctx context.Context, hook webhookRow, now time.T
 	}
 	view := webhookView{
 		ID: hook.ID.String(), Name: hook.Name, Description: hook.Description,
-		ApplicationID: hook.ApplicationID.Int64(), VersionID: hook.VersionID.Int64(),
+		ApplicationID: hook.ApplicationID, VersionID: hook.VersionID,
 		TargetKind: hook.TargetKind, State: hook.State, OwnerID: hook.OwnerID,
 		Address: webhookAddressOf(hook), AuthMode: hook.AuthMode, Provider: hook.Provider,
 		SignatureHeader: hook.SignatureHeader, Events: hook.EventFilter,
@@ -192,7 +193,7 @@ type patchWebhookBody struct {
 
 // moveWebhookBody is the body of Move to version.
 type moveWebhookBody struct {
-	VersionID int64 `json:"version_id"`
+	VersionID objectids.ApplicationVersionID `json:"version_id"`
 }
 
 // rotateWebhookBody is the body of rotate and regenerate.

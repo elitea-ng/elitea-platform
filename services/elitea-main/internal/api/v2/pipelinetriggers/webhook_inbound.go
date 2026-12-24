@@ -69,7 +69,7 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	entityType := TargetKindPipeline
 	var note *webhookDeliveryNote
-	record := func(status int, projectID, userID, versionID int64, reason string) {
+	record := func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string) {
 		h.recordInbound(r, started, WebhookPath, status, entityType, projectID, userID, versionID, reason)
 		note.written(r.Context(), status, reason)
 	}
@@ -122,13 +122,13 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 		// row without its webhook is a fault of this deployment. The sender
 		// gets the single refusal and the operator gets the log and the signal.
 		h.log().Error("pipelinetriggers: a webhook directory row has no webhook", "project_id", project.Int64())
-		record(http.StatusUnauthorized, project.Int64(), 0, 0, "directory row without a webhook")
+		record(http.StatusUnauthorized, project, 0, 0, "directory row without a webhook")
 		signalRefusalPresented(r, SignalReasonWebhookDirectoryOrphan)
 		writeError(w, http.StatusUnauthorized, webhookRefusal)
 		return
 	case err != nil:
 		h.log().Error("pipelinetriggers: inbound webhook lookup failed", "err", err)
-		record(http.StatusServiceUnavailable, project.Int64(), 0, 0, "webhook lookup failed")
+		record(http.StatusServiceUnavailable, project, 0, 0, "webhook lookup failed")
 		writeError(w, http.StatusServiceUnavailable, "this webhook could not be checked")
 		return
 	}
@@ -136,7 +136,7 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 	note = &webhookDeliveryNote{handler: h, schema: schema, id: id}
 
 	h.serveInbound(w, r, inboundCall{
-		schema: schema, projectID: project.Int64(), trigger: hook.asTrigger(), raw: raw, body: body,
+		schema: schema, projectID: project, trigger: hook.asTrigger(), raw: raw, body: body,
 		record: record, refusalText: webhookRefusal, note: note,
 	})
 }
@@ -161,7 +161,7 @@ func (h *Handler) webhookOwnerMayRun(w http.ResponseWriter, r *http.Request, cal
 	if allowed {
 		return true
 	}
-	h.suspendWebhookForOwner(r.Context(), call.schema, objectids.ProjectIDFromInt64(call.projectID), trigger)
+	h.suspendWebhookForOwner(r.Context(), call.schema, call.projectID, trigger)
 	call.note.ownerAccess()
 	call.record(http.StatusUnauthorized, call.projectID, trigger.CreatedBy, trigger.VersionID, reasonOwnerAccess)
 	signalRefusal(r, call.projectID, SignalReasonOwnerAccessLost)

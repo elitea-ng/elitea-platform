@@ -14,9 +14,9 @@ import (
 
 // WebhookForTest is a webhook to create.
 type WebhookForTest struct {
-	ProjectID     int64
-	ApplicationID int64
-	VersionID     int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	Name          string
 	TargetKind    string
 	OwnerID       int64
@@ -50,9 +50,9 @@ func (h *Handler) CreateWebhookForTest(ctx context.Context, in WebhookForTest) (
 		kind = TargetKindPipeline
 	}
 	created, err := h.createWebhook(ctx, webhookInput{
-		ProjectID:          objectids.ProjectIDFromInt64(in.ProjectID),
-		ApplicationID:      objectids.ApplicationIDFromInt64(in.ApplicationID),
-		VersionID:          objectids.ApplicationVersionIDFromInt64(in.VersionID),
+		ProjectID:          in.ProjectID,
+		ApplicationID:      in.ApplicationID,
+		VersionID:          in.VersionID,
 		Name:               in.Name,
 		TargetKind:         kind,
 		OwnerID:            in.OwnerID,
@@ -83,12 +83,12 @@ var ErrWebhookNameTakenForTest = ErrWebhookNameTaken
 
 // RecordDeliveriesForTest writes n rows of the delivery list of a webhook, as
 // the route does for each authenticated call.
-func (h *Handler) RecordDeliveriesForTest(ctx context.Context, project int64, webhookID string, n int) error {
+func (h *Handler) RecordDeliveriesForTest(ctx context.Context, project objectids.ProjectID, webhookID string, n int) error {
 	id, ok := parseWebhookID(webhookID)
 	if !ok {
 		return ErrNotFound
 	}
-	schema, err := tenantschema.QuoteInt(project)
+	schema, err := tenantschema.QuoteInt(project.Int64())
 	if err != nil {
 		return err
 	}

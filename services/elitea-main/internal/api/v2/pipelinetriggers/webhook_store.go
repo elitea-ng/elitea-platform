@@ -117,9 +117,8 @@ const webhookColumns = `id::text, name, description, application_id, version_id,
 func scanWebhook(row pgx.Row) (webhookRow, error) {
 	var hook webhookRow
 	var idText string
-	var application, version int64
 	if err := row.Scan(
-		&idText, &hook.Name, &hook.Description, &application, &version, &hook.TargetKind,
+		&idText, &hook.Name, &hook.Description, &hook.ApplicationID, &hook.VersionID, &hook.TargetKind,
 		&hook.Target.ConversationUUID, &hook.Target.Prompt, &hook.Target.Grant, &hook.OwnerID, &hook.State,
 		&hook.AuthMode, &hook.Provider, &hook.SignatureHeader, &hook.SecretName, &hook.SecretHash,
 		&hook.EventFilter, &hook.AllowVariableOverrides, &hook.MandateID, &hook.OnApprovalRequired,
@@ -136,8 +135,6 @@ func scanWebhook(row pgx.Row) (webhookRow, error) {
 		return webhookRow{}, fmt.Errorf("pipelinetriggers: read a webhook id: %w", err)
 	}
 	hook.ID = id
-	hook.ApplicationID = objectids.ApplicationIDFromInt64(application)
-	hook.VersionID = objectids.ApplicationVersionIDFromInt64(version)
 	return hook, nil
 }
 
@@ -147,8 +144,8 @@ func scanWebhook(row pgx.Row) (webhookRow, error) {
 // code that takes the number of a legacy trigger may mistake it for one.
 func (hook webhookRow) asTrigger() triggerRow {
 	trigger := triggerRow{
-		ApplicationID:          hook.ApplicationID.Int64(),
-		VersionID:              hook.VersionID.Int64(),
+		ApplicationID:          hook.ApplicationID,
+		VersionID:              hook.VersionID,
 		TokenID:                hook.ID.String(),
 		TokenHash:              hook.SecretHash,
 		SecretName:             hook.SecretName,
@@ -185,7 +182,7 @@ func (hook webhookRow) asTrigger() triggerRow {
 // webhookProject reads the directory: which project owns the webhook.
 // ErrNotFound is a webhook with no directory row.
 func (h *Handler) webhookProject(ctx context.Context, id uuid.UUID) (objectids.ProjectID, error) {
-	var project int64
+	var project objectids.ProjectID
 	err := h.pool.QueryRow(ctx,
 		`SELECT project_id FROM elitea_runtime.inbound_webhook_directory WHERE webhook_id = $1::uuid`, id.String(),
 	).Scan(&project)
@@ -195,7 +192,7 @@ func (h *Handler) webhookProject(ctx context.Context, id uuid.UUID) (objectids.P
 	case err != nil:
 		return 0, fmt.Errorf("pipelinetriggers: read the webhook directory: %w", err)
 	}
-	return objectids.ProjectIDFromInt64(project), nil
+	return project, nil
 }
 
 // webhookByID reads the webhook in the schema the directory named.
@@ -388,8 +385,8 @@ func notifyWebhookSuspended(
 		"message":        "The webhook " + name + " is suspended: its owner has no access to the project.",
 		"webhook_id":     id.String(),
 		"webhook_name":   name,
-		"application_id": hook.ApplicationID,
-		"version_id":     hook.VersionID,
+		"application_id": hook.ApplicationID.Int64(),
+		"version_id":     hook.VersionID.Int64(),
 		"reason":         webhookSuspendedOwnerAccess,
 	})
 	if err != nil {

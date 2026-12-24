@@ -27,6 +27,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 )
 
@@ -46,8 +47,8 @@ func mountWebhookRoutes(router *chi.Mux, handler *pipelinetriggers.Handler) {
 	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:regenerate", handler.RegenerateWebhook)
 }
 
-func versionHooksPath(versionID int64) string {
-	return fmt.Sprintf("/api/v2/projects/%s/application_versions/%d/inbound_webhooks", homeProject, versionID)
+func versionHooksPath(versionID objectids.ApplicationVersionID) string {
+	return fmt.Sprintf("/api/v2/projects/%s/application_versions/%d/inbound_webhooks", homeProject, versionID.Int64())
 }
 
 func hookPath(id string) string {
@@ -57,18 +58,18 @@ func hookPath(id string) string {
 // fakeConnections answers the connection check.
 type fakeConnections struct {
 	problems []pipelinetriggers.ConnectionProblem
-	calls    []int64
+	calls    []objectids.ApplicationVersionID
 }
 
 func (f *fakeConnections) CheckWebhookConnections(
-	_ context.Context, _, versionID, _ int64,
+	_ context.Context, _ objectids.ProjectID, versionID objectids.ApplicationVersionID, _ int64,
 ) ([]pipelinetriggers.ConnectionProblem, error) {
 	f.calls = append(f.calls, versionID)
 	return f.problems, nil
 }
 
 // createHook makes a webhook through the route and returns the answer.
-func (h *harness) createHook(t *testing.T, versionID int64, body string) map[string]any {
+func (h *harness) createHook(t *testing.T, versionID objectids.ApplicationVersionID, body string) map[string]any {
 	t.Helper()
 	response := h.do(t, http.MethodPost, versionHooksPath(versionID), body, nil)
 	if response.Code != http.StatusCreated {
@@ -84,10 +85,10 @@ func (h *harness) callHook(t *testing.T, id, secret string) int {
 }
 
 // seedSecondVersion adds another version to the application of a version.
-func (h *harness) seedSecondVersion(t *testing.T, versionID int64) int64 {
+func (h *harness) seedSecondVersion(t *testing.T, versionID objectids.ApplicationVersionID) objectids.ApplicationVersionID {
 	t.Helper()
 	h.versions++
-	var second int64
+	var second objectids.ApplicationVersionID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(`
 INSERT INTO %[1]s.application_versions (application_id, name, status, author_id, agent_type, llm_settings, created_at)
 SELECT application_id, 'second-' || $2::int::text, 'published', author_id, agent_type, '{}'::jsonb, now() AT TIME ZONE 'UTC'
@@ -99,9 +100,9 @@ RETURNING id`, homeSchema), versionID, h.versions).Scan(&second); err != nil {
 }
 
 // seedTool maps a tool to a version, with the tools selected from it.
-func (h *harness) seedTool(t *testing.T, versionID int64, selected string) {
+func (h *harness) seedTool(t *testing.T, versionID objectids.ApplicationVersionID, selected string) {
 	t.Helper()
-	var tool int64
+	var tool objectids.ToolkitID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
 		`INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('files', 'artifact', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id`, homeSchema),
 	).Scan(&tool); err != nil {
@@ -116,7 +117,7 @@ func (h *harness) seedTool(t *testing.T, versionID int64, selected string) {
 
 func TestAVersionHoldsTwoWebhooksAndTheSecretIsShownOnce(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
 
 	first := h.createHook(t, version, `{"name":"Alerts","description":"from the monitor"}`)
 	second := h.createHook(t, version, `{"name":"Deploys"}`)
@@ -165,7 +166,7 @@ func TestAVersionHoldsTwoWebhooksAndTheSecretIsShownOnce(t *testing.T) {
 
 func TestACreateWithNoNameOrAnUnknownVersionIsRefused(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
 	for name, body := range map[string]string{
 		"no name":          `{}`,
 		"blank name":       `{"name":"   "}`,
@@ -190,7 +191,7 @@ func TestTheOldCreateRouteAnswersATypedConflictAndStillRotatesALiveTrigger(t *te
 	pipelinetriggers.SetLegacyCreateForTest(t, false)
 
 	// A version with no old trigger: a new old-style trigger is refused.
-	fresh := seedPipeline(t, h.pool, homeSchema, "Fresh", ownerUserID)
+	fresh := seedPipelineVersion(t, h.pool, homeSchema, "Fresh", ownerUserID)
 	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, fresh)
 	response := h.do(t, http.MethodPost, target, "", nil)
 	body := decode(t, response)
@@ -229,7 +230,8 @@ func TestTheOldCreateRouteAnswersATypedConflictAndStillRotatesALiveTrigger(t *te
 
 func TestARevokeThroughTheOldRouteStopsTheOldAddressAndLeavesWebhooksAlone(t *testing.T) {
 	h := newWebhookHarness(t)
-	version, tokenID, oldSecret := h.mintTrigger(t, homeProject, homeSchema, "Both", ownerUserID)
+	oldVersion, tokenID, oldSecret := h.mintTrigger(t, homeProject, homeSchema, "Both", ownerUserID)
+	version := objectids.ApplicationVersionIDFromInt64(oldVersion)
 	created := h.createHook(t, version, `{"name":"New"}`)
 	id, secret := created["id"].(string), created["secret"].(string)
 
@@ -251,7 +253,7 @@ func TestARevokeThroughTheOldRouteStopsTheOldAddressAndLeavesWebhooksAlone(t *te
 
 func TestDeleteIsARevokeTheRowStaysAndTheAddressAnswersLikeAnUnknownOne(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
 	created := h.createHook(t, version, `{"name":"Alerts"}`)
 	id, secret := created["id"].(string), created["secret"].(string)
 
@@ -286,7 +288,7 @@ func TestDeleteIsARevokeTheRowStaysAndTheAddressAnswersLikeAnUnknownOne(t *testi
 
 func TestPauseStopsTheAddressAndResumeStartsIt(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
 	created := h.createHook(t, version, `{"name":"Alerts"}`)
 	id, secret := created["id"].(string), created["secret"].(string)
 
@@ -356,7 +358,7 @@ func TestOnlyTheOwnerChangesAWebhookAndAnotherProjectSeesNothing(t *testing.T) {
 
 func TestAChangeKeepsTheAddressAndRefusesWhatCannotChange(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
 	first := h.createHook(t, version, `{"name":"Alerts"}`)
 	h.createHook(t, version, `{"name":"Deploys"}`)
 	id := first["id"].(string)
@@ -395,7 +397,7 @@ func TestMoveToVersionKeepsAddressAndSecretAndAsksAgainWhenTheToolsDiffer(t *tes
 	h := newWebhookHarness(t)
 	connections := &fakeConnections{}
 	h.handler.UseConnectionChecker(connections)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
 	same := h.seedSecondVersion(t, version)
 	different := h.seedSecondVersion(t, version)
 	h.seedTool(t, different, `["read"]`)
@@ -422,10 +424,10 @@ func TestMoveToVersionKeepsAddressAndSecretAndAsksAgainWhenTheToolsDiffer(t *tes
 
 func TestMoveToVersionRefusesAnotherAgentAnotherKindAndBadConnections(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
 	created := h.createHook(t, version, `{"name":"Alerts"}`)
 	id := created["id"].(string)
-	foreign := seedPipeline(t, h.pool, homeSchema, "Other", ownerUserID)
+	foreign := seedPipelineVersion(t, h.pool, homeSchema, "Other", ownerUserID)
 	if response := h.do(t, http.MethodPost, hookPath(id)+":move_to_version", fmt.Sprintf(`{"version_id":%d}`, foreign), nil); response.Code != http.StatusUnprocessableEntity ||
 		decode(t, response)["code"] != "webhook_version_other_application" {
 		t.Fatalf("move to another agent: %d %s", response.Code, response.Body.String())
@@ -453,7 +455,7 @@ func TestMoveToVersionRefusesAnotherAgentAnotherKindAndBadConnections(t *testing
 
 func TestTheConnectionsAreCheckedAtCreateAndARefusalWritesNothing(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
 	h.handler.UseConnectionChecker(&fakeConnections{problems: []pipelinetriggers.ConnectionProblem{
 		{ToolID: 3, ToolkitType: "mcp", Reason: pipelinetriggers.ConnectionSignInNeeded, Message: "This toolkit needs a person to sign in."},
 	}})

@@ -46,7 +46,7 @@ func (h *harness) annotated(t *testing.T, method, target, body string) audit.Ann
 
 func TestEveryWebhookRouteNamesTheActionAndTheWebhookInItsAuditRow(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
 	other := h.seedSecondVersion(t, version)
 
 	create := h.annotated(t, http.MethodPost, versionHooksPath(version), `{"name":"Alerts"}`)
@@ -83,7 +83,7 @@ func TestEveryWebhookRouteNamesTheActionAndTheWebhookInItsAuditRow(t *testing.T)
 
 func TestTheAuditRowsOfTheOldTriggerRoutesKeepTheirEntries(t *testing.T) {
 	h := newHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
 	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, version)
 	for _, method := range []string{http.MethodPost, http.MethodDelete} {
 		got := h.annotated(t, method, target, "")
@@ -99,7 +99,7 @@ func TestTheAuditRowsOfTheOldTriggerRoutesKeepTheirEntries(t *testing.T) {
 // Both lists stop at 500 rows and say so.
 func TestTheWebhookListsSayWhenTheyStoppedAt500(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
 	var last seededWebhook
 	for i := range 501 {
 		last = h.seedWebhook(t, webhookSeed{name: fmt.Sprintf("hook %d", i), version: version})

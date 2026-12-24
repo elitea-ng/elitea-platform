@@ -33,6 +33,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	schedulingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/scheduling"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -396,9 +397,9 @@ func (h *Handler) SweepWebhookOverlaps(ctx context.Context) (int, error) {
 		}
 		return 0, fmt.Errorf("pipelinetriggers: list the projects with webhooks: %w", err)
 	}
-	var projects []int64
+	var projects []objectids.ProjectID
 	for rows.Next() {
-		var project int64
+		var project objectids.ProjectID
 		if err := rows.Scan(&project); err != nil {
 			rows.Close()
 			return 0, err
@@ -424,8 +425,8 @@ func (h *Handler) SweepWebhookOverlaps(ctx context.Context) (int, error) {
 }
 
 // sweepProjectOverlaps ends the overlaps of one project.
-func (h *Handler) sweepProjectOverlaps(ctx context.Context, projectID int64) (int, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (h *Handler) sweepProjectOverlaps(ctx context.Context, projectID objectids.ProjectID) (int, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return 0, err
 	}

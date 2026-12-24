@@ -7,6 +7,7 @@ package api
 import (
 	"context"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2core "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2pipelinetriggers "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 )
@@ -16,7 +17,7 @@ import (
 type webhookConnections struct{ core *v2core.Handler }
 
 func (c webhookConnections) CheckWebhookConnections(
-	ctx context.Context, projectID, versionID, ownerID int64,
+	ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID int64,
 ) ([]v2pipelinetriggers.ConnectionProblem, error) {
 	found, err := c.core.VersionConnectionProblems(ctx, projectID, versionID, ownerID)
 	if err != nil {

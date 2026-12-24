@@ -16,9 +16,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -32,7 +32,7 @@ const (
 // ConnectionProblem is one connection of a version that a run without a person
 // cannot use. It holds no value of any credential.
 type ConnectionProblem struct {
-	ToolID      int64
+	ToolID      objectids.ToolkitID
 	ToolkitType string
 	Reason      string
 	Message     string
@@ -46,36 +46,36 @@ const signInNeededMessage = "This toolkit needs a person to sign in, and a webho
 // out and a check this deployment cannot run report nothing, because absence
 // of a verdict is not a failure.
 func (h *Handler) VersionConnectionProblems(
-	ctx context.Context, projectID, versionID, ownerID int64,
+	ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID int64,
 ) ([]ConnectionProblem, error) {
 	if h == nil || h.pool == nil {
 		return nil, errors.New("eliteacore: no database to check the connections with")
 	}
-	schema, err := tenantschema.QuoteInt(projectID)
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return nil, err
 	}
-	toolkits, err := h.loadVersionToolkits(ctx, schema, strconv.FormatInt(versionID, 10))
+	toolkits, err := h.loadVersionToolkits(ctx, schema, versionID.String())
 	if err != nil {
 		return nil, fmt.Errorf("read the toolkits of the version: %w", err)
 	}
-	types := make(map[int64]string, len(toolkits))
+	types := make(map[objectids.ToolkitID]string, len(toolkits))
 	problems := make([]ConnectionProblem, 0)
 	for _, toolkit := range toolkits {
-		types[int64(toolkit.id)] = toolkit.toolType
+		types[objectids.ToolkitIDFromInt64(int64(toolkit.id))] = toolkit.toolType
 		if isMCPToolkit(toolkit) && mcpNeedsSignIn(toolkit) {
 			problems = append(problems, ConnectionProblem{
-				ToolID: int64(toolkit.id), ToolkitType: toolkit.toolType,
+				ToolID: objectids.ToolkitIDFromInt64(int64(toolkit.id)), ToolkitType: toolkit.toolType,
 				Reason: ConnectionSignInNeeded, Message: signInNeededMessage,
 			})
 		}
 	}
-	if h.toolkitCredentials == nil || projectID <= 0 || projectID > math.MaxInt32 ||
+	if h.toolkitCredentials == nil || !projectID.Valid() || projectID.Int64() > math.MaxInt32 ||
 		ownerID <= 0 || ownerID > math.MaxInt32 {
 		return problems, nil
 	}
 	owner := int32(ownerID)
-	for _, entry := range toolkitCredentialErrors(ctx, h.toolkitCredentials, int32(projectID), &owner, toolkits) {
+	for _, entry := range toolkitCredentialErrors(ctx, h.toolkitCredentials, projectID, &owner, toolkits) {
 		toolID, ok := toolIDOfError(entry)
 		if !ok || alreadyReported(problems, toolID) {
 			continue
@@ -93,16 +93,16 @@ func (h *Handler) VersionConnectionProblems(
 }
 
 // toolIDOfError reads the tool id out of the `loc` of a toolkit error.
-func toolIDOfError(entry map[string]any) (int64, bool) {
+func toolIDOfError(entry map[string]any) (objectids.ToolkitID, bool) {
 	loc, _ := entry["loc"].([]any)
 	if len(loc) < 2 {
 		return 0, false
 	}
 	id, ok := loc[1].(int)
-	return int64(id), ok
+	return objectids.ToolkitIDFromInt64(int64(id)), ok
 }
 
-func alreadyReported(problems []ConnectionProblem, toolID int64) bool {
+func alreadyReported(problems []ConnectionProblem, toolID objectids.ToolkitID) bool {
 	for _, problem := range problems {
 		if problem.ToolID == toolID {
 			return true

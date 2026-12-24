@@ -230,11 +230,11 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 // apart in what they admit or in how they refuse.
 type inboundCall struct {
 	schema    string
-	projectID int64
+	projectID objectids.ProjectID
 	trigger   triggerRow
 	raw       []byte
 	body      inboundBody
-	record    func(status int, projectID, userID, versionID int64, reason string)
+	record    func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string)
 	// refusalText is the body of the single refusal: the route's own sentence.
 	refusalText string
 	// note is the list of deliveries of a webhook; nil for a legacy trigger.

@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -34,13 +35,13 @@ func (e errWebhookState) Error() string {
 // says it belongs to the project of the path. A webhook of another project
 // is "not found", the same as an id that does not exist.
 func (h *Handler) webhookForRoute(
-	ctx context.Context, schema string, projectID int64, id uuid.UUID,
+	ctx context.Context, schema string, projectID objectids.ProjectID, id uuid.UUID,
 ) (webhookRow, error) {
 	owner, err := h.webhookProject(ctx, id)
 	if err != nil {
 		return webhookRow{}, err
 	}
-	if owner.Int64() != projectID {
+	if owner != projectID {
 		return webhookRow{}, ErrNotFound
 	}
 	return h.webhookByID(ctx, schema, id)
@@ -54,7 +55,7 @@ const webhookListLimit = 500
 // webhookListLimit of them; the second result is true when there were more.
 // `versionID` 0 means every version, `ownerID` 0 means every owner.
 func (h *Handler) listWebhooks(
-	ctx context.Context, schema string, versionID, ownerID int64, includeRevoked bool,
+	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, ownerID int64, includeRevoked bool,
 ) ([]webhookRow, bool, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 SELECT %s FROM %s.inbound_webhooks
@@ -198,7 +199,7 @@ RETURNING %s`, schema, webhookColumns), id.String(), actorID))
 // webhookToolSet is a fingerprint of what a version can call: its tools by
 // id and type, each with the tools selected from it. Two versions with the
 // same fingerprint hold the same tool set; any other pair differs.
-func (h *Handler) webhookToolSet(ctx context.Context, schema string, versionID int64) (string, error) {
+func (h *Handler) webhookToolSet(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) (string, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 SELECT tool.id, tool.type, COALESCE(mapping.selected_tools, 'null'::jsonb)::text
   FROM %[1]s.entity_tool_mapping AS mapping
@@ -214,12 +215,12 @@ SELECT tool.id, tool.type, COALESCE(mapping.selected_tools, 'null'::jsonb)::text
 	defer rows.Close()
 	var set strings.Builder
 	for rows.Next() {
-		var id int64
+		var id objectids.ToolkitID
 		var toolType, selected string
 		if err := rows.Scan(&id, &toolType, &selected); err != nil {
 			return "", err
 		}
-		fmt.Fprintf(&set, "%d|%s|%s\n", id, toolType, canonicalSelection(selected))
+		fmt.Fprintf(&set, "%d|%s|%s\n", id.Int64(), toolType, canonicalSelection(selected))
 	}
 	return set.String(), rows.Err()
 }
@@ -258,7 +259,7 @@ func (h *Handler) moveWebhookToVersion(
 		if before.State == webhookStateRevoked {
 			return errWebhookState{state: before.State}
 		}
-		oldSet, err := h.webhookToolSet(ctx, schema, before.VersionID.Int64())
+		oldSet, err := h.webhookToolSet(ctx, schema, before.VersionID)
 		if err != nil {
 			return err
 		}

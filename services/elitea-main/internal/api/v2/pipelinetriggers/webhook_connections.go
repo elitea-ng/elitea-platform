@@ -12,6 +12,8 @@ package pipelinetriggers
 import (
 	"context"
 	"net/http"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The reasons a connection is refused.
@@ -28,16 +30,16 @@ const (
 // ConnectionProblem is one connection of a version that a run without a person
 // cannot use. It carries no value of any credential.
 type ConnectionProblem struct {
-	ToolID      int64  `json:"tool_id"`
-	ToolkitType string `json:"toolkit_type"`
-	Reason      string `json:"reason"`
-	Message     string `json:"message"`
+	ToolID      objectids.ToolkitID `json:"tool_id"`
+	ToolkitType string              `json:"toolkit_type"`
+	Reason      string              `json:"reason"`
+	Message     string              `json:"message"`
 }
 
 // ConnectionChecker answers for one version and one owner. An empty answer
 // means every connection works. An error means the check could not be made.
 type ConnectionChecker interface {
-	CheckWebhookConnections(ctx context.Context, projectID, versionID, ownerID int64) ([]ConnectionProblem, error)
+	CheckWebhookConnections(ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID int64) ([]ConnectionProblem, error)
 }
 
 // UseConnectionChecker wires the connection check. It is called once while
@@ -52,7 +54,7 @@ func (h *Handler) UseConnectionChecker(checker ConnectionChecker) {
 // ready. It reports whether the request is finished. With no checker composed
 // there is no verdict, and no verdict is not a refusal.
 func (h *Handler) connectionsRefused(
-	w http.ResponseWriter, r *http.Request, projectID, versionID, ownerID int64,
+	w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID int64,
 ) bool {
 	if h.connections == nil {
 		return false
