@@ -973,7 +973,7 @@ async fn an_artifact_toolkit_without_an_artifact_authority_still_serves_its_inde
     .await
     .expect("result");
     let recorded = host.calls.lock().expect("calls").clone();
-    assert_eq!(recorded[0].1, 9);
+    assert_eq!(recorded[0].1, ToolkitId::from_test_number(9));
     assert_eq!(recorded[0].2, "document");
     // Without a catalog the artifact family on such a path is skipped as
     // before (#906): no authority, no family, nothing to serve.
