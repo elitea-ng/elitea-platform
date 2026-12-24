@@ -99,7 +99,7 @@ spec:
         - values-standalone.yaml
       parameters:
         - name: platform.aiProjectId
-          value: "1"
+          value: "<GUID of the public project>"
 ```
 
 Keep one `Application` manifest per environment (a `staging/elitea.yaml`, a `prod/elitea.yaml`, or separate branches/paths per ArgoCD `Application`'s `targetRevision`) rather than templating the Application itself — the file is already the full statement of what an environment installs.
