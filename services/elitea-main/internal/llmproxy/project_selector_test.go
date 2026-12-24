@@ -22,7 +22,8 @@ import (
 // is honoured (the personal-project selection trap).
 var (
 	edgePersonalProject = pid(7)
-	edgeTeamProject     = pid(4321)
+	// A team project whose GUID has letters, so its upper-case form differs.
+	edgeTeamProject = mustProject("0000abcd-0000-4000-8000-0000000004ab")
 )
 
 // stubPersonalResolver returns a fixed personal project for any user.

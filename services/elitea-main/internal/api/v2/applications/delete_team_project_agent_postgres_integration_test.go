@@ -15,7 +15,7 @@ package applications_test
 // hired agent was deleted, its sub-agent copies stayed in the list for good
 // and every Delete on them failed.
 //
-// The cases run in a team project (p_1, "Default Project", not a personal
+// The cases run in a team project (p_00000000000000000000000000000001, "Default Project", not a personal
 // `project_user_<id>` project) against the production migration chain, and
 // the parent carries what a working agent carries: two versions, a folder,
 // a saved team, a toolkit attachment.
@@ -24,9 +24,9 @@ package applications_test
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,32 +36,32 @@ import (
 
 // seedEmbeddedCopy writes one sub-agent copy the way a hire or a publish does:
 // an application with one `embedded` version.
-func seedEmbeddedCopy(t *testing.T, pool *pgxpool.Pool, name string) (int64, int64) {
+func seedEmbeddedCopy(t *testing.T, pool *pgxpool.Pool, name string) (objectids.ApplicationID, objectids.ApplicationVersionID) {
 	t.Helper()
 	applicationID, versionID := seedChildAgent(t, pool, name)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET status = 'embedded' WHERE id = $1`, versionID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'embedded' WHERE id = $1`, versionID); err != nil {
 		t.Fatalf("mark the copy embedded: %v", err)
 	}
 	return applicationID, versionID
 }
 
-func deleteAgent(t *testing.T, router http.Handler, applicationID int64) *httptest.ResponseRecorder {
+func deleteAgent(t *testing.T, router http.Handler, applicationID objectids.ApplicationID) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodDelete,
-		"/application/prompt_lib/1/"+strconv.FormatInt(applicationID, 10), nil)
+		"/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID.String(), nil)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
 }
 
-func applicationExists(t *testing.T, pool *pgxpool.Pool, applicationID int64) bool {
+func applicationExists(t *testing.T, pool *pgxpool.Pool, applicationID objectids.ApplicationID) bool {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.applications WHERE id = $1`, applicationID).Scan(&n); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE id = $1`, applicationID).Scan(&n); err != nil {
 		t.Fatalf("read the application: %v", err)
 	}
 	return n == 1
@@ -69,12 +69,12 @@ func applicationExists(t *testing.T, pool *pgxpool.Pool, applicationID int64) bo
 
 // seedWorkingAgentContext gives the fixture's agent a second version, a
 // folder, a saved team and a toolkit: none of them may block its delete.
-func seedWorkingAgentContext(t *testing.T, pool *pgxpool.Pool, applicationID, versionID int64) {
+func seedWorkingAgentContext(t *testing.T, pool *pgxpool.Pool, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var projectName string
-	if err := pool.QueryRow(ctx, `SELECT name FROM centry.project WHERE id = 1`).Scan(&projectName); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT name FROM centry.project WHERE id = '00000000-0000-0000-0000-000000000001'`).Scan(&projectName); err != nil {
 		t.Fatalf("read the project: %v", err)
 	}
 	if strings.HasPrefix(projectName, "project_user_") {
@@ -84,17 +84,17 @@ func seedWorkingAgentContext(t *testing.T, pool *pgxpool.Pool, applicationID, ve
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO p_1.application_versions (application_id, name, status, author_id, agent_type, instructions, created_at)
-		  VALUES ($1, 'second', 'draft', 7, 'openai', 'Second version.', now() AT TIME ZONE 'UTC')`, []any{applicationID}},
-		{`INSERT INTO p_1.project_folders (id, entity_kind, name) VALUES (901, 'agent', 'Dogfooding')`, nil},
-		{`INSERT INTO p_1.project_folder_items (entity_kind, entity_id, folder_id) VALUES ('agent', $1, 901)`, []any{applicationID}},
-		{`INSERT INTO elitea_chat.agent_teams (id, project_id, name, created_by) VALUES (901, 1, 'Dev team', 7)`, nil},
+		{`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, agent_type, instructions, created_at)
+		  VALUES (gen_random_uuid(), $1, 'second', 'draft', 7, 'openai', 'Second version.', now() AT TIME ZONE 'UTC')`, []any{applicationID}},
+		{`INSERT INTO p_00000000000000000000000000000001.project_folders (id, entity_kind, name) VALUES (901, 'agent', 'Dogfooding')`, nil},
+		{`INSERT INTO p_00000000000000000000000000000001.project_folder_items (entity_kind, entity_id, folder_id) VALUES ('agent', $1, 901)`, []any{applicationID}},
+		{`INSERT INTO elitea_chat.agent_teams (id, project_id, name, created_by) VALUES ('00000000-0000-0000-0000-000000000901', '00000000-0000-0000-0000-000000000001', 'Dev team', 7)`, nil},
 		{`INSERT INTO elitea_chat.agent_team_members (team_id, position, application_id, agent_project_id, version_id, name)
-		  VALUES (901, 1, $1, 1, $2, 'expanded-fixture')`, []any{applicationID, versionID}},
-		{`INSERT INTO p_1.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
-		  VALUES (901, 'a github toolkit', 'github', '', '{}'::jsonb, '{}'::jsonb, 1, 7, now() AT TIME ZONE 'UTC')`, nil},
-		{`INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
-		  VALUES ($1, 'agent', 901, $2, now() AT TIME ZONE 'UTC')`, []any{versionID, applicationID}},
+		  VALUES ('00000000-0000-0000-0000-000000000901', 1, $1, '00000000-0000-0000-0000-000000000001', $2, 'expanded-fixture')`, []any{applicationID, versionID}},
+		{`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
+		  VALUES ('00000000-0000-0000-0000-000000000901', 'a github toolkit', 'github', '', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')`, nil},
+		{`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
+		  VALUES ($1, 'agent', '00000000-0000-0000-0000-000000000901', $2, now() AT TIME ZONE 'UTC')`, []any{versionID, applicationID}},
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement.sql, statement.args...); err != nil {
@@ -139,7 +139,7 @@ func TestDeletingAnAgentTakesItsEmbeddedSubAgentCopies(t *testing.T) {
 	if recorder := deleteAgent(t, fixture.router, fixture.applicationID); recorder.Code != http.StatusNoContent {
 		t.Fatalf("delete the parent: got %d: %s", recorder.Code, recorder.Body.String())
 	}
-	for label, id := range map[string]int64{"parent": fixture.applicationID, "copy": copyID, "copy of the copy": grandchildID} {
+	for label, id := range map[string]objectids.ApplicationID{"parent": fixture.applicationID, "copy": copyID, "copy of the copy": grandchildID} {
 		if applicationExists(t, fixture.pool, id) {
 			t.Errorf("the %s survived the parent's delete", label)
 		}
@@ -166,7 +166,7 @@ func TestAPublishedAgentIsRefusedWithAReason(t *testing.T) {
 	fixture := newExpandedFixture(t, "openai")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if _, err := fixture.pool.Exec(ctx, `UPDATE p_1.application_versions SET status = 'published' WHERE id = $1`, fixture.versionID); err != nil {
+	if _, err := fixture.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'published' WHERE id = $1`, fixture.versionID); err != nil {
 		t.Fatalf("publish the fixture: %v", err)
 	}
 	recorder := deleteAgent(t, fixture.router, fixture.applicationID)

@@ -36,14 +36,14 @@ func TestHandlerPostgres_PipelineMetaContractIsRefused(t *testing.T) {
 
 	// A new version whose body names no agent_type: the stored base version
 	// says pipeline.
-	recorder, body := do(t, f.router, http.MethodPost, "/versions/prompt_lib/1/"+appID, metaContractBody("v2"))
+	recorder, body := do(t, f.router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID, metaContractBody("v2"))
 	requirePipelineContractRefusal(t, "create version", recorder, body)
 
 	// An update of the stored pipeline version, again without agent_type.
-	recorder, body = do(t, f.router, http.MethodPut, "/version/prompt_lib/1/"+appID+"/"+versionID, metaContractBody("base"))
+	recorder, body = do(t, f.router, http.MethodPut, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID+"/"+versionID, metaContractBody("base"))
 	requirePipelineContractRefusal(t, "update version", recorder, body)
 
-	if n := f.count(t, `SELECT COUNT(*) FROM p_1.application_versions WHERE application_id = $1`, mustAtoi(t, appID)); n != 1 {
+	if n := f.count(t, `SELECT COUNT(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`, mustAtoi(t, appID)); n != 1 {
 		t.Fatalf("versions = %d, want 1: the refused create wrote a row", n)
 	}
 
@@ -53,11 +53,11 @@ func TestHandlerPostgres_PipelineMetaContractIsRefused(t *testing.T) {
 		"versions": []any{map[string]any{"name": "base", "agent_type": "agent", "instructions": "Answer in JSON.",
 			"meta": map[string]any{"step_limit": float64(25)}}},
 	}
-	recorder, agent := do(t, f.router, http.MethodPost, "/applications/prompt_lib/1", created)
+	recorder, agent := do(t, f.router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", created)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("seed agent: %d %v", recorder.Code, agent)
 	}
-	recorder, body = do(t, f.router, http.MethodPost, "/versions/prompt_lib/1/"+agent["id"].(string), metaContractBody("v2"))
+	recorder, body = do(t, f.router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+agent["id"].(string), metaContractBody("v2"))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("agent version with a contract: %d %v", recorder.Code, body)
 	}

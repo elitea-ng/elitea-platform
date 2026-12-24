@@ -5,11 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,10 +16,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -33,61 +32,15 @@ import (
 // reaches application_versions.author_id (#533), and whether the version SQL
 // matches the actual DDL.
 
+// homeProjectText is the GUID text of the project every test starts with.
+var homeProjectText = dbtest.DefaultProject.String()
+
 const postgresIntegrationDatabaseURL = "ELITEA_TEST_DATABASE_URL"
 
 func newHandlerTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(postgresIntegrationDatabaseURL))
-	if databaseURL == "" && os.Getenv("ELITEA_TEST_USE_SERVICE_DATABASE_URL") == "1" {
-		databaseURL = testpg.DSN(os.Getenv("DATABASE_URL"))
-	}
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", postgresIntegrationDatabaseURL)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", postgresIntegrationDatabaseURL, err)
-	}
-	adminConfig.MaxConns = 4
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	databaseName := fmt.Sprintf("elitea_apps_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated database: %v", err)
-	}
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 8
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quoted+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
-	applyTenantPinsTables(ctx, t, pool)
+	pool := dbtest.New(t).Pool
+	applyTenantPinsTables(context.Background(), t, pool)
 	return pool
 }
 
@@ -101,7 +54,7 @@ func applyTenantPinsTables(ctx context.Context, t *testing.T, pool *pgxpool.Pool
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err = tx.Exec(ctx, `SET LOCAL search_path TO p_1`); err != nil {
+	if _, err = tx.Exec(ctx, `SET LOCAL search_path TO `+dbtest.On(pool).Schema(dbtest.DefaultProject)); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"tenant/0247_project_entity_folders.sql", "tenant/0249_project_folder_item_order_and_pins.sql"} {
@@ -215,7 +168,7 @@ func TestHandlerPostgres_CreateStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t 
 	seedHandlerUser(t, pool, 42, "fortytwo@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "42", UserID: "42", Email: "fortytwo@elitea.ai"})
 
-	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("owned"))
+	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("owned"))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -223,21 +176,22 @@ func TestHandlerPostgres_CreateStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t 
 	if applicationID == "" {
 		t.Fatalf("response carries no application id: %s", recorder.Body.String())
 	}
-	if created["owner_id"] != "1" {
-		t.Errorf("response owner_id = %v, want the project of the route \"1\"", created["owner_id"])
+	if created["owner_id"] != dbtest.DefaultProject.String() {
+		t.Errorf("response owner_id = %v, want the project of the route", created["owner_id"])
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	var ownerID, authorID int64
+	var ownerID objectids.ProjectID
+	var authorID int64
 	if err := pool.QueryRow(ctx, `
 		SELECT a.owner_id, v.author_id
-		FROM p_1.applications a JOIN p_1.application_versions v ON v.application_id = a.id
+		FROM p_00000000000000000000000000000001.applications a JOIN p_00000000000000000000000000000001.application_versions v ON v.application_id = a.id
 		WHERE a.id = $1`, applicationID).Scan(&ownerID, &authorID); err != nil {
 		t.Fatalf("read back: %v", err)
 	}
-	if ownerID != 1 {
-		t.Errorf("applications.owner_id = %d, want the project of schema p_1, which is 1", ownerID)
+	if ownerID != dbtest.DefaultProject {
+		t.Errorf("applications.owner_id = %s, want the project of schema p_00000000000000000000000000000001", ownerID)
 	}
 	if authorID != 42 {
 		t.Errorf("application_versions.author_id = %d, want the principal 42 — not the hardcoded user 1", authorID)
@@ -248,7 +202,7 @@ func TestHandlerPostgres_CreateWithoutAPrincipalIsRefused(t *testing.T) {
 	pool := newHandlerTestPool(t)
 	router := newHandlerTestServer(t, pool, auth.User{})
 
-	recorder, _ := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("anonymous"))
+	recorder, _ := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("anonymous"))
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401; body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -256,7 +210,7 @@ func TestHandlerPostgres_CreateWithoutAPrincipalIsRefused(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var count int
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_1.applications`).Scan(&count); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_00000000000000000000000000000001.applications`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 0 {
@@ -273,7 +227,7 @@ func TestHandlerPostgres_CreateThenReadBackIsWhatJourney14Asserts(t *testing.T) 
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("autotest-e2e-agent"))
+	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("autotest-e2e-agent"))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -293,7 +247,7 @@ func TestHandlerPostgres_CreateThenReadBackIsWhatJourney14Asserts(t *testing.T) 
 	// The agent editor immediately re-reads the application by the id it was
 	// handed. A create that returned the wrong identifier, or that skipped
 	// the version row, does not survive this.
-	recorder, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/1/"+applicationID, nil)
+	recorder, fetched := do(t, router, http.MethodGet, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("get status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -309,7 +263,7 @@ func TestHandlerPostgres_CreateThenReadBackIsWhatJourney14Asserts(t *testing.T) 
 	}
 
 	// And the agent list the journey returns to must contain it.
-	recorder, listed := do(t, router, http.MethodGet, "/applications/prompt_lib/1?limit=20&offset=0", nil)
+	recorder, listed := do(t, router, http.MethodGet, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001?limit=20&offset=0", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("list status = %d", recorder.Code)
 	}
@@ -330,12 +284,12 @@ func TestHandlerPostgres_UpdateVersionPersists(t *testing.T) {
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("editable"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("editable"))
 	applicationID := created["id"].(string)
 	versionID := created["version_details"].(map[string]any)["id"].(string)
 
 	recorder, updated := do(t, router, http.MethodPut,
-		fmt.Sprintf("/version/prompt_lib/1/%s/%s", applicationID, versionID),
+		fmt.Sprintf("/version/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", applicationID, versionID),
 		map[string]any{
 			"instructions":    "Revised brief.",
 			"welcome_message": "hey",
@@ -352,7 +306,7 @@ func TestHandlerPostgres_UpdateVersionPersists(t *testing.T) {
 	defer cancel()
 	var instructions, welcome, llm string
 	if err := pool.QueryRow(ctx,
-		`SELECT instructions, welcome_message, llm_settings::text FROM p_1.application_versions WHERE id = $1`,
+		`SELECT instructions, welcome_message, llm_settings::text FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`,
 		versionID).Scan(&instructions, &welcome, &llm); err != nil {
 		t.Fatalf("read back: %v", err)
 	}
@@ -370,17 +324,17 @@ func TestHandlerPostgres_InstalledAgentDefinitionIsReadOnly(t *testing.T) {
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("installed-agent"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("installed-agent"))
 	applicationID := created["id"].(string)
 	versionID := created["version_details"].(map[string]any)["id"].(string)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.application_versions SET instructions = 'pinned text',
+UPDATE p_00000000000000000000000000000001.application_versions SET instructions = 'pinned text',
     meta = COALESCE(meta, '{}'::jsonb) || '{"origin_kind": "installed"}'::jsonb WHERE id = $1`, versionID); err != nil {
 		t.Fatalf("mark the agent installed: %v", err)
 	}
-	target := fmt.Sprintf("/version/prompt_lib/1/%s/%s", applicationID, versionID)
+	target := fmt.Sprintf("/version/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", applicationID, versionID)
 
 	recorder, body := do(t, router, http.MethodPut, target, map[string]any{"instructions": "changed text"})
 	if recorder.Code != http.StatusConflict || body["error"] != "installed_definition_read_only" {
@@ -390,7 +344,7 @@ UPDATE p_1.application_versions SET instructions = 'pinned text',
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("a save that repeats the stored definition = %d %s, want 201", recorder.Code, recorder.Body.String())
 	}
-	recorder, body = do(t, router, http.MethodPost, fmt.Sprintf("/versions/prompt_lib/1/%s", applicationID), map[string]any{"name": "second"})
+	recorder, body = do(t, router, http.MethodPost, fmt.Sprintf("/versions/prompt_lib/00000000-0000-0000-0000-000000000001/%s", applicationID), map[string]any{"name": "second"})
 	if recorder.Code != http.StatusConflict || body["error"] != "installed_definition_read_only" {
 		t.Fatalf("a new version of an installed agent = %d %s, want 409", recorder.Code, recorder.Body.String())
 	}
@@ -421,33 +375,33 @@ func TestHandlerPostgres_DeletingAHiredAgentRecordsTheDismissal(t *testing.T) {
 		}
 	}
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("hired-agent"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("hired-agent"))
 	applicationID := created["id"].(string)
 	var listing int64
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, name)
-VALUES ('agent', 2, 1, 'L') RETURNING id`).Scan(&listing); err != nil {
+VALUES ('agent', $1, $2, 'L') RETURNING id`, objectids.ProjectIDFromTestNumber(2), objectids.ApplicationIDFromTestNumber(1)).Scan(&listing); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition)
-VALUES ($1, 100, 'v1', decode(repeat('ab', 32), 'hex'), '{}'::jsonb)`, listing); err != nil {
+VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), '{}'::jsonb)`, listing, objectids.ApplicationVersionIDFromTestNumber(100)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_marketplace.installs (project_id, entity_kind, entity_id, listing_id, version_id, digest, mode, installed_by)
-VALUES (1, 'agent', $1::bigint, $2, 100, decode(repeat('ab', 32), 'hex'), 'install', 1)`, applicationID, listing); err != nil {
+VALUES ($3, 'agent', $1::uuid, $2, $4, decode(repeat('ab', 32), 'hex'), 'install', 1)`, applicationID, listing, dbtest.DefaultProject, objectids.ApplicationVersionIDFromTestNumber(100)); err != nil {
 		t.Fatal(err)
 	}
 
-	recorder, _ := do(t, router, http.MethodDelete, "/application/prompt_lib/1/"+applicationID, nil)
+	recorder, _ := do(t, router, http.MethodDelete, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, nil)
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d %s, want 204", recorder.Code, recorder.Body.String())
 	}
 	var dismissed bool
 	var by *int64
 	if err := pool.QueryRow(ctx, `SELECT dismissed_at IS NOT NULL, dismissed_by FROM elitea_marketplace.installs
-WHERE project_id = 1 AND entity_id = $1::bigint`, applicationID).Scan(&dismissed, &by); err != nil {
+WHERE project_id = $2 AND entity_id = $1::uuid`, applicationID, dbtest.DefaultProject).Scan(&dismissed, &by); err != nil {
 		t.Fatal(err)
 	}
 	if !dismissed || by == nil || *by != 1 {
@@ -465,7 +419,7 @@ func TestHandlerPostgres_UpdateVersionPersistsVariables(t *testing.T) {
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("variable-editor"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("variable-editor"))
 	applicationID := created["id"].(string)
 	versionDetails := created["version_details"].(map[string]any)
 	versionID := versionDetails["id"].(string)
@@ -478,7 +432,7 @@ func TestHandlerPostgres_UpdateVersionPersistsVariables(t *testing.T) {
 		storedMeta = map[string]any{}
 	}
 	recorder, updated := do(t, router, http.MethodPut,
-		fmt.Sprintf("/version/prompt_lib/1/%s/%s", applicationID, versionID),
+		fmt.Sprintf("/version/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", applicationID, versionID),
 		map[string]any{
 			"name": "base",
 			"meta": storedMeta,
@@ -499,7 +453,7 @@ func TestHandlerPostgres_UpdateVersionPersistsVariables(t *testing.T) {
 	defer cancel()
 	var meta string
 	if err := pool.QueryRow(ctx,
-		`SELECT meta::text FROM p_1.application_versions WHERE id = $1`, versionID).Scan(&meta); err != nil {
+		`SELECT meta::text FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, versionID).Scan(&meta); err != nil {
 		t.Fatalf("read back: %v", err)
 	}
 	if !strings.Contains(meta, "region") || !strings.Contains(meta, "emea") {
@@ -513,7 +467,7 @@ func TestHandlerPostgres_UpdateVersionPersistsVariables(t *testing.T) {
 	}
 
 	_, reread := do(t, router, http.MethodGet,
-		fmt.Sprintf("/version/prompt_lib/1/%s/%s", applicationID, versionID), nil)
+		fmt.Sprintf("/version/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", applicationID, versionID), nil)
 	rereadVariables, _ := reread["variables"].([]any)
 	if len(rereadVariables) != 2 {
 		t.Errorf("GET after save returned variables = %v, want the 2 saved variables", reread["variables"])
@@ -540,7 +494,7 @@ func TestHandlerPostgres_CreatePersistsVariables(t *testing.T) {
 		// must not be stored, and must not fail the create either.
 		map[string]any{"name": "", "value": ""},
 	}
-	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", body)
+	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -551,7 +505,7 @@ func TestHandlerPostgres_CreatePersistsVariables(t *testing.T) {
 
 	// The reload the agent editor performs the instant it opens the new agent.
 	getRecorder, fetched := do(t, router, http.MethodGet,
-		fmt.Sprintf("/version/prompt_lib/1/%s/%s", applicationID, versionID), nil)
+		fmt.Sprintf("/version/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", applicationID, versionID), nil)
 	if getRecorder.Code != http.StatusOK {
 		t.Fatalf("get status = %d, body = %s", getRecorder.Code, getRecorder.Body.String())
 	}
@@ -566,10 +520,10 @@ func TestHandlerPostgres_CreateVersionPersistsVariables(t *testing.T) {
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("version-source"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("version-source"))
 	applicationID := created["id"].(string)
 
-	recorder, second := do(t, router, http.MethodPost, "/versions/prompt_lib/1/"+applicationID,
+	recorder, second := do(t, router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID,
 		map[string]any{
 			"name":       "v2",
 			"agent_type": "openai",
@@ -585,7 +539,7 @@ func TestHandlerPostgres_CreateVersionPersistsVariables(t *testing.T) {
 	assertStoredVariables(t, pool, secondID, map[string]string{"channel": "slack"})
 
 	getRecorder, fetched := do(t, router, http.MethodGet,
-		fmt.Sprintf("/version/prompt_lib/1/%s/%s", applicationID, secondID), nil)
+		fmt.Sprintf("/version/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", applicationID, secondID), nil)
 	if getRecorder.Code != http.StatusOK {
 		t.Fatalf("get status = %d, body = %s", getRecorder.Code, getRecorder.Body.String())
 	}
@@ -602,7 +556,7 @@ func assertStoredVariables(t *testing.T, pool *pgxpool.Pool, versionID string, w
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	rows, err := pool.Query(ctx,
-		`SELECT name, COALESCE(value, '') FROM p_1.application_variables WHERE application_version_id = $1`, versionID)
+		`SELECT name, COALESCE(value, '') FROM p_00000000000000000000000000000001.application_variables WHERE application_version_id = $1`, versionID)
 	if err != nil {
 		t.Fatalf("read application_variables: %v", err)
 	}
@@ -664,30 +618,30 @@ func TestHandlerPostgres_UpdateReportsTheRowOwner(t *testing.T) {
 	seedHandlerUser(t, pool, 12, "twelve@elitea.ai")
 
 	owner := newHandlerTestServer(t, pool, auth.User{ID: "11", UserID: "11", Email: "eleven@elitea.ai"})
-	_, created := do(t, owner, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("owned-by-eleven"))
+	_, created := do(t, owner, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("owned-by-eleven"))
 	applicationID, _ := created["id"].(string)
 	if applicationID == "" {
 		t.Fatalf("create failed: %v", created)
 	}
 
 	editor := newHandlerTestServer(t, pool, auth.User{ID: "12", UserID: "12", Email: "twelve@elitea.ai"})
-	recorder, updated := do(t, editor, http.MethodPut, "/application/prompt_lib/1/"+applicationID,
+	recorder, updated := do(t, editor, http.MethodPut, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID,
 		map[string]any{"name": "renamed-by-twelve"})
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("update status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
-	if updated["owner_id"] != "1" {
-		t.Errorf("update response owner_id = %v, want the row's owning project \"1\"", updated["owner_id"])
+	if updated["owner_id"] != dbtest.DefaultProject.String() {
+		t.Errorf("update response owner_id = %v, want the row's owning project", updated["owner_id"])
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	var ownerID int64
-	if err := pool.QueryRow(ctx, `SELECT owner_id FROM p_1.applications WHERE id = $1`, applicationID).Scan(&ownerID); err != nil {
+	var ownerID objectids.ProjectID
+	if err := pool.QueryRow(ctx, `SELECT owner_id FROM p_00000000000000000000000000000001.applications WHERE id = $1`, applicationID).Scan(&ownerID); err != nil {
 		t.Fatal(err)
 	}
-	if ownerID != 1 {
-		t.Errorf("applications.owner_id = %d after an edit by user 12, want the project 1", ownerID)
+	if ownerID != dbtest.DefaultProject {
+		t.Errorf("applications.owner_id = %s after an edit by user 12, want the home project", ownerID)
 	}
 }
 
@@ -696,10 +650,10 @@ func TestHandlerPostgres_SetAndGetDefaultVersion(t *testing.T) {
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("defaults"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("defaults"))
 	applicationID := created["id"].(string)
 
-	recorder, second := do(t, router, http.MethodPost, "/versions/prompt_lib/1/"+applicationID,
+	recorder, second := do(t, router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID,
 		map[string]any{"name": "v2", "agent_type": "openai"})
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create version status = %d, body = %s", recorder.Code, recorder.Body.String())
@@ -708,18 +662,18 @@ func TestHandlerPostgres_SetAndGetDefaultVersion(t *testing.T) {
 
 	// Before any default is set, the resolution falls back to the version
 	// named "base" — the same rule the UI's selectDefaultVersion applies.
-	_, fallback := do(t, router, http.MethodGet, "/default_version/prompt_lib/1/"+applicationID, nil)
+	_, fallback := do(t, router, http.MethodGet, "/default_version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, nil)
 	if fallback["name"] != "base" {
 		t.Errorf("fallback default version = %v, want the version named base", fallback["name"])
 	}
 
 	recorder, _ = do(t, router, http.MethodPatch,
-		fmt.Sprintf("/default_version/prompt_lib/1/%s/%s", applicationID, secondID), nil)
+		fmt.Sprintf("/default_version/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", applicationID, secondID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("set default status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
 
-	_, resolved := do(t, router, http.MethodGet, "/default_version/prompt_lib/1/"+applicationID, nil)
+	_, resolved := do(t, router, http.MethodGet, "/default_version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID, nil)
 	if resolved["id"] != secondID {
 		t.Errorf("default version = %v, want %q", resolved["id"], secondID)
 	}
@@ -735,7 +689,7 @@ func TestHandlerPostgres_NonNumericProjectIDIsRejectedWithoutReachingSQL(t *test
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `CREATE TABLE p_1.handler_canary (id int)`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.handler_canary (id int)`); err != nil {
 		t.Fatalf("create canary: %v", err)
 	}
 
@@ -745,12 +699,17 @@ func TestHandlerPostgres_NonNumericProjectIDIsRejectedWithoutReachingSQL(t *test
 	// chi routes on the raw path, so a handler receives the project id still
 	// percent-encoded. Both shapes are covered: the long encoded injection
 	// attempt, and short non-numeric ids that no length bound would catch.
+	// The ids after the project name no row: the project is what is under test.
+	unknownGUID := "00000000-0000-0000-0000-000000000999"
 	projectIDs := []string{
-		url.PathEscape(`1"."applications"; DROP TABLE p_1.handler_canary; SELECT * FROM "p_1"."applications`),
+		url.PathEscape(`00000000-0000-0000-0000-000000000001"."applications"; DROP TABLE p_00000000000000000000000000000001.handler_canary; SELECT * FROM "p_00000000000000000000000000000001"."applications`),
 		"abc",
 		"1a",
 		"-1",
 		"1.0",
+		"7",
+		strings.ToUpper("0000000a-0000-4000-8000-00000000000a"),
+		"00000000-0000-0000-0000-000000000000",
 	}
 
 	for _, projectID := range projectIDs {
@@ -761,16 +720,16 @@ func TestHandlerPostgres_NonNumericProjectIDIsRejectedWithoutReachingSQL(t *test
 		}{
 			{http.MethodGet, "/applications/prompt_lib/" + projectID, nil},
 			{http.MethodPost, "/applications/prompt_lib/" + projectID, j14CreateBody("x")},
-			{http.MethodGet, "/application/prompt_lib/" + projectID + "/1", nil},
-			{http.MethodPut, "/application/prompt_lib/" + projectID + "/1", map[string]any{"name": "x"}},
-			{http.MethodDelete, "/application/prompt_lib/" + projectID + "/1", nil},
-			{http.MethodGet, "/versions/prompt_lib/" + projectID + "/1", nil},
-			{http.MethodPost, "/versions/prompt_lib/" + projectID + "/1", map[string]any{"name": "v"}},
-			{http.MethodGet, "/version/prompt_lib/" + projectID + "/1/1", nil},
-			{http.MethodPut, "/version/prompt_lib/" + projectID + "/1/1", map[string]any{"name": "v"}},
-			{http.MethodDelete, "/version/prompt_lib/" + projectID + "/1/1", nil},
-			{http.MethodGet, "/default_version/prompt_lib/" + projectID + "/1", nil},
-			{http.MethodPatch, "/default_version/prompt_lib/" + projectID + "/1/1", nil},
+			{http.MethodGet, "/application/prompt_lib/" + projectID + "/" + unknownGUID, nil},
+			{http.MethodPut, "/application/prompt_lib/" + projectID + "/" + unknownGUID, map[string]any{"name": "x"}},
+			{http.MethodDelete, "/application/prompt_lib/" + projectID + "/" + unknownGUID, nil},
+			{http.MethodGet, "/versions/prompt_lib/" + projectID + "/" + unknownGUID, nil},
+			{http.MethodPost, "/versions/prompt_lib/" + projectID + "/" + unknownGUID, map[string]any{"name": "v"}},
+			{http.MethodGet, "/version/prompt_lib/" + projectID + "/" + unknownGUID + "/" + unknownGUID, nil},
+			{http.MethodPut, "/version/prompt_lib/" + projectID + "/" + unknownGUID + "/" + unknownGUID, map[string]any{"name": "v"}},
+			{http.MethodDelete, "/version/prompt_lib/" + projectID + "/" + unknownGUID + "/" + unknownGUID, nil},
+			{http.MethodGet, "/default_version/prompt_lib/" + projectID + "/" + unknownGUID, nil},
+			{http.MethodPatch, "/default_version/prompt_lib/" + projectID + "/" + unknownGUID + "/" + unknownGUID, nil},
 		} {
 			name := fmt.Sprintf("%s %s %s", projectID[:min(len(projectID), 12)],
 				request.method, strings.SplitN(request.path, "/", 3)[1])
@@ -788,7 +747,7 @@ func TestHandlerPostgres_NonNumericProjectIDIsRejectedWithoutReachingSQL(t *test
 
 	var canaryAlive bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (
-		SELECT 1 FROM information_schema.tables WHERE table_schema='p_1' AND table_name='handler_canary')`,
+		SELECT 1 FROM information_schema.tables WHERE table_schema='p_00000000000000000000000000000001' AND table_name='handler_canary')`,
 	).Scan(&canaryAlive); err != nil {
 		t.Fatal(err)
 	}
@@ -806,13 +765,13 @@ func TestHandlerPostgres_UpdateVersionPersistsPipelineSettings(t *testing.T) {
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
 
-	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("graph-owner"))
+	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("graph-owner"))
 	applicationID := created["id"].(string)
 	versionID := created["version_details"].(map[string]any)["id"].(string)
 
 	graphYAML := "nodes:\n  - id: Agent 1\n    type: llm\nentry_point: Agent 1\n"
 	recorder, _ := do(t, router, http.MethodPut,
-		fmt.Sprintf("/version/prompt_lib/1/%s/%s", applicationID, versionID),
+		fmt.Sprintf("/version/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", applicationID, versionID),
 		map[string]any{
 			"name":         "base",
 			"agent_type":   "pipeline",
@@ -832,7 +791,7 @@ func TestHandlerPostgres_UpdateVersionPersistsPipelineSettings(t *testing.T) {
 	defer cancel()
 	var instructions, pipelineSettings string
 	if err := pool.QueryRow(ctx,
-		`SELECT instructions, pipeline_settings::text FROM p_1.application_versions WHERE id = $1`,
+		`SELECT instructions, pipeline_settings::text FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`,
 		versionID).Scan(&instructions, &pipelineSettings); err != nil {
 		t.Fatalf("read back: %v", err)
 	}
@@ -856,7 +815,7 @@ func TestHandlerPostgres_UpdateVersionPersistsPipelineSettings(t *testing.T) {
 
 	// The GET the editor reloads through must hand the same graph back.
 	getRecorder, fetched := do(t, router, http.MethodGet,
-		fmt.Sprintf("/version/prompt_lib/1/%s/%s", applicationID, versionID), nil)
+		fmt.Sprintf("/version/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", applicationID, versionID), nil)
 	if getRecorder.Code != http.StatusOK {
 		t.Fatalf("get status = %d, body = %s", getRecorder.Code, getRecorder.Body.String())
 	}
@@ -879,7 +838,7 @@ func TestHandlerPostgres_CreatePathsPersistPipelineSettingsAndTags(t *testing.T)
 	initial["agent_type"] = "pipeline"
 	initial["pipeline_settings"] = map[string]any{"trigger": "manual", "nodes": []any{}}
 	initial["tags"] = []any{map[string]any{"name": "created-tag", "data": map[string]any{"color": "blue"}}}
-	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", createBody)
+	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", createBody)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create application status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -898,7 +857,7 @@ func TestHandlerPostgres_CreatePathsPersistPipelineSettingsAndTags(t *testing.T)
 		"tags":              []any{map[string]any{"name": "second-tag"}},
 	}
 	recorder, second := do(t, router, http.MethodPost,
-		fmt.Sprintf("/versions/prompt_lib/1/%s", applicationID), versionBody)
+		fmt.Sprintf("/versions/prompt_lib/00000000-0000-0000-0000-000000000001/%s", applicationID), versionBody)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create version status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -910,7 +869,7 @@ func TestHandlerPostgres_CreatePathsPersistPipelineSettingsAndTags(t *testing.T)
 	} {
 		var settingsText string
 		if err := pool.QueryRow(context.Background(), `
-			SELECT pipeline_settings::text FROM p_1.application_versions WHERE id = $1`, versionID).Scan(&settingsText); err != nil {
+			SELECT pipeline_settings::text FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, versionID).Scan(&settingsText); err != nil {
 			t.Fatalf("read pipeline settings for %s: %v", versionID, err)
 		}
 		var settings map[string]any
@@ -939,8 +898,8 @@ func storedVersionTagNames(t *testing.T, pool *pgxpool.Pool, versionID string) [
 	defer cancel()
 	rows, err := pool.Query(ctx, `
 		SELECT t.name
-		FROM p_1.application_version_tag_association a
-		JOIN p_1.tags t ON t.id = a.tag_id
+		FROM p_00000000000000000000000000000001.application_version_tag_association a
+		JOIN p_00000000000000000000000000000001.tags t ON t.id = a.tag_id
 		WHERE a.version_id = $1
 		ORDER BY t.name`, versionID)
 	if err != nil {
@@ -1002,7 +961,7 @@ func TestHandlerPostgres_UpdateVersionPersistsTags(t *testing.T) {
 	seedHandlerUser(t, pool, 7, "seven@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "7", UserID: "7", Email: "seven@elitea.ai"})
 
-	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("tagged"))
+	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("tagged"))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -1012,7 +971,7 @@ func TestHandlerPostgres_UpdateVersionPersistsTags(t *testing.T) {
 	if applicationID == "" || versionID == "" {
 		t.Fatalf("create response carries no ids: %s", recorder.Body.String())
 	}
-	versionPath := fmt.Sprintf("/version/prompt_lib/1/%s/%s", applicationID, versionID)
+	versionPath := fmt.Sprintf("/version/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", applicationID, versionID)
 
 	// 1. A save that carries tags writes the association rows.
 	recorder, saved := do(t, router, http.MethodPut, versionPath, map[string]any{
@@ -1076,11 +1035,11 @@ func TestHandlerPostgres_UpdateVersionPersistsTags(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var betaCount int
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_1.tags WHERE name = 'beta'`).Scan(&betaCount); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_00000000000000000000000000000001.tags WHERE name = 'beta'`).Scan(&betaCount); err != nil {
 		t.Fatalf("read the tags table: %v", err)
 	}
 	if betaCount != 1 {
-		t.Errorf("p_1.tags rows named beta = %d, want 1 — the tag itself is shared, only the association goes", betaCount)
+		t.Errorf("p_00000000000000000000000000000001.tags rows named beta = %d, want 1 — the tag itself is shared, only the association goes", betaCount)
 	}
 
 	// 5. An empty list removes every association row: "I deleted my last
@@ -1104,14 +1063,14 @@ func TestHandlerPostgres_ExpandedVersionDetailCarriesTheStoredTags(t *testing.T)
 	seedHandlerUser(t, pool, 8, "eight@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "8", UserID: "8", Email: "eight@elitea.ai"})
 
-	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/1", j14CreateBody("expanded-tags"))
+	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("expanded-tags"))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
 	applicationID, _ := created["id"].(string)
 	versionDetails, _ := created["version_details"].(map[string]any)
 	versionID, _ := versionDetails["id"].(string)
-	versionPath := fmt.Sprintf("/version/prompt_lib/1/%s/%s", applicationID, versionID)
+	versionPath := fmt.Sprintf("/version/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", applicationID, versionID)
 
 	recorder, _ = do(t, router, http.MethodPut, versionPath, map[string]any{
 		"tags": []any{map[string]any{"name": "support"}},
@@ -1128,7 +1087,7 @@ func TestHandlerPostgres_ExpandedVersionDetailCarriesTheStoredTags(t *testing.T)
 	storeContext, cancelStore := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancelStore()
 	if err := secrets.NewHandler(pool).StoreSecret(
-		storeContext, nil, "1", "secrets_header_value", headerValue,
+		storeContext, nil, dbtest.DefaultProject.String(), "secrets_header_value", headerValue,
 	); err != nil {
 		t.Fatalf("store the project secrets_header_value: %v", err)
 	}

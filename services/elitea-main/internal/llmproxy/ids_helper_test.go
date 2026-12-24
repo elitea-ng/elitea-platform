@@ -9,3 +9,11 @@ func pid(n uint64) objectids.ProjectID {
 	}
 	return objectids.ProjectIDFromTestNumber(n)
 }
+
+func mustProject(text string) objectids.ProjectID {
+	id, err := objectids.ParseProjectID(text)
+	if err != nil {
+		panic(err)
+	}
+	return id
+}

@@ -24,7 +24,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 	"time"
 
@@ -45,12 +44,12 @@ import (
 type expandedFixture struct {
 	pool          *pgxpool.Pool
 	router        *chi.Mux
-	applicationID int64
-	versionID     int64
+	applicationID objectids.ApplicationID
+	versionID     objectids.ApplicationVersionID
 }
 
 const (
-	expandedProjectID   = "1"
+	expandedProjectID   = "00000000-0000-0000-0000-000000000001"
 	expandedHeaderValue = "fixture-header-secret"
 )
 
@@ -80,33 +79,34 @@ func newExpandedFixtureWithHeaderValue(t *testing.T, agentType, headerValue stri
 		t.Fatalf("apply shared migrations: %v", err)
 	}
 	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
-		t.Fatalf("apply tenant migrations to p_1: %v", err)
+		t.Fatalf("apply tenant migrations to p_00000000000000000000000000000001: %v", err)
 	}
 	seedHandlerUser(t, pool, 7, "expanded@example.com")
 
-	// `applications.owner_id` is the owning PROJECT and this row lives in p_1,
+	// `applications.owner_id` is the owning PROJECT and this row lives in p_00000000000000000000000000000001,
 	// so it holds 1 (#533). User 7 is the version AUTHOR, below. The seed used
 	// to put the user in both columns, which tenant/0131 refuses with a foreign
 	// key to centry.project.
-	var applicationID, versionID int64
+	var applicationID objectids.ApplicationID
+	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.applications (name, description, owner_id, created_at, updated_at)
-		VALUES ('expanded-fixture', '', 1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&applicationID); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at)
+		VALUES (gen_random_uuid(), 'expanded-fixture', '', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&applicationID); err != nil {
 		t.Fatalf("insert fixture application: %v", err)
 	}
 	// meta carries BOTH fork markers (is_forked must be true) and an icon.
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.application_versions
-			(application_id, name, status, author_id, agent_type, instructions, llm_settings, meta, created_at)
-		VALUES ($1, 'base', 'draft', 7, $2, 'Use ~Alpha when the caller asks.',
+		INSERT INTO p_00000000000000000000000000000001.application_versions
+			(id, application_id, name, status, author_id, agent_type, instructions, llm_settings, meta, created_at)
+		VALUES (gen_random_uuid(), $1, 'base', 'draft', 7, $2, 'Use ~Alpha when the caller asks.',
 			'{"model_name":"gpt-4o","temperature":0.5}'::jsonb,
-			'{"parent_entity_id": 4, "parent_project_id": 9, "icon_meta": {"color": "teal"}}'::jsonb, now() AT TIME ZONE 'UTC')
+			'{"parent_entity_id": "00000000-0000-0000-0000-000000000004", "parent_project_id": "00000000-0000-0000-0000-000000000009", "icon_meta": {"color": "teal"}}'::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, applicationID, agentType).Scan(&versionID); err != nil {
 		t.Fatalf("insert fixture version: %v", err)
 	}
 
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.application_variables (application_version_id, name, value, created_at)
+		INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at)
 		VALUES ($1, 'region', 'eu-west-1', now() AT TIME ZONE 'UTC'), ($1, 'retries', '3', now() AT TIME ZONE 'UTC')`, versionID); err != nil {
 		t.Fatalf("insert fixture variables: %v", err)
 	}
@@ -132,25 +132,26 @@ func newExpandedFixtureWithHeaderValue(t *testing.T, agentType, headerValue stri
 	return &expandedFixture{pool: pool, router: router, applicationID: applicationID, versionID: versionID}
 }
 
-func seedExpandedSkill(t *testing.T, pool *pgxpool.Pool, versionID int64, name, description, instructions string) {
+func seedExpandedSkill(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, name, description, instructions string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	var skillID, skillVersionID int64
+	var skillID objectids.SkillID
+	var skillVersionID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at)
-		VALUES ($1, $2, 1, 7, now() AT TIME ZONE 'UTC') RETURNING id`, name, description).Scan(&skillID); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at)
+		VALUES (gen_random_uuid(), $1, $2, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC') RETURNING id`, name, description).Scan(&skillID); err != nil {
 		t.Fatalf("insert skill %q: %v", name, err)
 	}
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, meta, created_at)
-		VALUES ($1, 'base', $2, 7, '{"icon_meta": {"glyph": "star"}}'::jsonb, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, author_id, meta, created_at)
+		VALUES (gen_random_uuid(), $1, 'base', $2, 7, '{"icon_meta": {"glyph": "star"}}'::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, skillID, instructions).Scan(&skillVersionID); err != nil {
 		t.Fatalf("insert skill version for %q: %v", name, err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+		INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 		VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, versionID, skillID, skillVersionID); err != nil {
 		t.Fatalf("insert skill mapping for %q: %v", name, err)
 	}
@@ -161,7 +162,7 @@ func seedExpandedSkill(t *testing.T, pool *pgxpool.Pool, versionID int64, name, 
 func (f *expandedFixture) patchVersion(t *testing.T, secretHeader string) *httptest.ResponseRecorder {
 	t.Helper()
 	path := "/version/prompt_lib/" + expandedProjectID + "/" +
-		strconv.FormatInt(f.applicationID, 10) + "/" + strconv.FormatInt(f.versionID, 10)
+		f.applicationID.String() + "/" + f.versionID.String()
 	request := httptest.NewRequest(http.MethodPatch, path, nil)
 	if secretHeader != "" {
 		request.Header.Set("X-SECRET", secretHeader)

@@ -17,15 +17,17 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+var skillProject = objectids.ProjectIDFromTestNumber(7).String()
+
 type draftVersionReader struct {
 	project string
-	skill   objectids.SkillID
-	version objectids.SkillVersionID
+	skill   string
+	version string
 	calls   int
 	err     error
 }
 
-func (r *draftVersionReader) GetVersion(_ context.Context, project string, skill objectids.SkillID, version objectids.SkillVersionID) (skillsapi.Skill, error) {
+func (r *draftVersionReader) GetVersion(_ context.Context, project, skill, version string) (skillsapi.Skill, error) {
 	r.project, r.skill, r.version = project, skill, version
 	r.calls++
 	return skillsapi.Skill{Name: "stored-name", Description: "Stored description", Instructions: "Selected version rules", Tags: []string{"selected"}}, r.err
@@ -39,8 +41,8 @@ func TestSkillEditUsesScopedSelectedVersionAndSourceContract(t *testing.T) {
 	mux.Use(draftActor)
 	mux.Post("/draft/{projectID}", h.GenerateSkillDraft)
 	response := httptest.NewRecorder()
-	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/draft/7", strings.NewReader(`{"user_description":"Improve clarity", "skill_id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000012"}`)))
-	if response.Code != http.StatusOK || reader.project != "7" || reader.skill != objectids.SkillIDFromTestNumber(3) || reader.version != objectids.SkillVersionIDFromTestNumber(12) {
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/draft/"+skillProject, strings.NewReader(`{"user_description":"Improve clarity", "skill_id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000012"}`)))
+	if response.Code != http.StatusOK || reader.project != skillProject || reader.skill != objectids.SkillIDFromTestNumber(3).String() || reader.version != objectids.SkillVersionIDFromTestNumber(12).String() {
 		t.Fatalf("response=%d reader=%+v", response.Code, reader)
 	}
 	prompt := completer.got.Messages[0].Content
@@ -77,7 +79,7 @@ func TestSkillEditValidationAndSafeReadFailures(t *testing.T) {
 			mux.Use(draftActor)
 			mux.Post("/draft/{projectID}", h.GenerateSkillDraft)
 			response := httptest.NewRecorder()
-			mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/draft/7", strings.NewReader(`{"user_description":"Improve",`+tc.ids+`}`)))
+			mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/draft/"+skillProject, strings.NewReader(`{"user_description":"Improve",`+tc.ids+`}`)))
 			if response.Code != tc.status || reader.calls != tc.reads || completer.called != 0 {
 				t.Fatalf("status=%d reads=%d completions=%d", response.Code, reader.calls, completer.called)
 			}
@@ -110,7 +112,7 @@ func TestSkillEditRefusesCreateOnlyCallerBeforeStoredRead(t *testing.T) {
 	mux.Use(draftActor)
 	mux.Post("/draft/{projectID}", h.GenerateSkillDraft)
 	response := httptest.NewRecorder()
-	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/draft/7", strings.NewReader(`{"user_description":"Show rules","skill_id":3,"version_id":12}`)))
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/draft/"+skillProject, strings.NewReader(`{"user_description":"Show rules","skill_id":"00000000-0000-0000-0000-000000000003","version_id":"00000000-0000-0000-0000-000000000012"}`)))
 	if response.Code != 403 || reader.calls != 0 || completer.called != 0 {
 		t.Fatalf("status=%d reads=%d completions=%d", response.Code, reader.calls, completer.called)
 	}

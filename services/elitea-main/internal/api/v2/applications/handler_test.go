@@ -162,7 +162,7 @@ func TestList_Success(t *testing.T) {
 	}
 	r := setupRouter(repo)
 
-	req := httptest.NewRequest("GET", "/api/v2/projects/1/applications?page=1&page_size=20", nil)
+	req := httptest.NewRequest("GET", "/api/v2/projects/00000000-0000-0000-0000-000000000001/applications?page=1&page_size=20", nil)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 
@@ -194,7 +194,7 @@ func TestGet_NotFound(t *testing.T) {
 	repo := &mockRepo{apps: nil}
 	r := setupRouter(repo)
 
-	req := httptest.NewRequest("GET", "/api/v2/projects/1/applications/nonexistent", nil)
+	req := httptest.NewRequest("GET", "/api/v2/projects/00000000-0000-0000-0000-000000000001/applications/00000000-0000-0000-0000-000000000002", nil)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 
@@ -208,7 +208,7 @@ func TestCreate_Success(t *testing.T) {
 	r := setupRouter(repo)
 
 	body, _ := json.Marshal(map[string]string{"name": "New Agent", "type": "chat"})
-	req := httptest.NewRequest("POST", "/api/v2/projects/1/applications", bytes.NewReader(body))
+	req := httptest.NewRequest("POST", "/api/v2/projects/00000000-0000-0000-0000-000000000001/applications", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -228,7 +228,7 @@ func TestCreate_InvalidBody(t *testing.T) {
 	repo := &mockRepo{}
 	r := setupRouter(repo)
 
-	req := httptest.NewRequest("POST", "/api/v2/projects/1/applications", bytes.NewReader([]byte("not json")))
+	req := httptest.NewRequest("POST", "/api/v2/projects/00000000-0000-0000-0000-000000000001/applications", bytes.NewReader([]byte("not json")))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -242,7 +242,7 @@ func TestDelete_Success(t *testing.T) {
 	repo := &mockRepo{}
 	r := setupRouter(repo)
 
-	req := httptest.NewRequest("DELETE", "/api/v2/projects/1/applications/app-1", nil)
+	req := httptest.NewRequest("DELETE", "/api/v2/projects/00000000-0000-0000-0000-000000000001/applications/00000000-0000-0000-0000-000000000002", nil)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 
@@ -261,7 +261,7 @@ func TestUpdate_Success(t *testing.T) {
 	r := setupRouter(repo)
 
 	body, _ := json.Marshal(map[string]*string{"name": &name})
-	req := httptest.NewRequest("PUT", "/api/v2/projects/1/applications/app-1", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/api/v2/projects/00000000-0000-0000-0000-000000000001/applications/00000000-0000-0000-0000-000000000002", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -327,13 +327,13 @@ func TestUpdate_VersionWriteErrorIsNotCreated(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &versionFailRepo{
 				mockRepo: mockRepo{
-					apps:     []applications.Application{{ID: "1", Name: "Original"}},
-					versions: []applications.Version{{ID: "7", Name: "v1"}},
+					apps:     []applications.Application{{ID: "00000000-0000-0000-0000-000000000002", Name: "Original"}},
+					versions: []applications.Version{{ID: "00000000-0000-0000-0000-000000000003", Name: "v1"}},
 				},
 				writeErr: tc.err,
 			}
-			body := `{"name":"Renamed","version":{"id":"7","application_id":"1","instructions":"x"}}`
-			req := httptest.NewRequest("PUT", "/api/v2/projects/1/applications/1", bytes.NewReader([]byte(body)))
+			body := `{"name":"Renamed","version":{"id":"00000000-0000-0000-0000-000000000003","application_id":"00000000-0000-0000-0000-000000000002","instructions":"x"}}`
+			req := httptest.NewRequest("PUT", "/api/v2/projects/00000000-0000-0000-0000-000000000001/applications/00000000-0000-0000-0000-000000000002", bytes.NewReader([]byte(body)))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			setupRouter(repo).ServeHTTP(rec, req)
@@ -373,7 +373,7 @@ func TestUpdateVersion_ForwardsPipelineSettings(t *testing.T) {
 			"layout_version": "1.0",
 		},
 	})
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -408,7 +408,7 @@ func TestUpdateVersion_ExplicitEmptyStringsAreMarkedPresent(t *testing.T) {
 		"instructions":    "",
 		"welcome_message": "",
 	})
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -434,7 +434,7 @@ func TestUpdateVersion_OmittedStringsAreNotPresent(t *testing.T) {
 	r := setupVersionRouter(repo)
 
 	body, _ := json.Marshal(map[string]any{"name": "base"})
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -462,7 +462,7 @@ func TestUpdateVersion_EmptyNameAndAgentTypeAreRefused(t *testing.T) {
 			r := setupVersionRouter(repo)
 
 			body, _ := json.Marshal(map[string]any{field: ""})
-			req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+			req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			r.ServeHTTP(rec, req)
@@ -481,7 +481,7 @@ func TestUpdateVersion_OmittedPipelineSettingsStaysNil(t *testing.T) {
 	r := setupVersionRouter(repo)
 
 	body, _ := json.Marshal(map[string]any{"name": "base"})
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -516,7 +516,7 @@ func TestUpdateVersion_ForwardsVariablesIntoMeta(t *testing.T) {
 			map[string]any{"name": "tier", "value": "gold"},
 		},
 	})
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -553,7 +553,7 @@ func TestUpdateVersion_ClearsVariablesWhenEmptyListSent(t *testing.T) {
 		"meta":      map[string]any{"variables": []any{map[string]any{"name": "gone", "value": "x"}}},
 		"variables": []any{},
 	})
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -575,7 +575,7 @@ func TestUpdateVersion_OmittedVariablesLeavesMetaAlone(t *testing.T) {
 	r := setupVersionRouter(repo)
 
 	body, _ := json.Marshal(map[string]any{"name": "base"})
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -603,7 +603,7 @@ func TestUpdateVersion_ConversationStartersRejectsNonStringEntries(t *testing.T)
 	body, _ := json.Marshal(map[string]any{
 		"conversation_starters": []any{"Hello", nil, 42, map[string]any{"bad": true}, "Hi there"},
 	})
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -627,7 +627,7 @@ func TestUpdateVersion_ConversationStartersAllNonStringIsRejected(t *testing.T) 
 	body, _ := json.Marshal(map[string]any{
 		"conversation_starters": []any{nil, 42},
 	})
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -653,7 +653,7 @@ func TestUpdateVersion_DropsTheCodeSandboxWhereThereIsNone(t *testing.T) {
 		"name": "base",
 		"meta": map[string]any{"step_limit": 25, "internal_tools": []any{"planner", "pyodide"}},
 	})
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -675,7 +675,7 @@ func TestUpdateVersion_KeepsTheCodeSandboxWhereThereIsOne(t *testing.T) {
 		"name": "base",
 		"meta": map[string]any{"internal_tools": []any{"pyodide"}},
 	})
-	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-000000000003", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)

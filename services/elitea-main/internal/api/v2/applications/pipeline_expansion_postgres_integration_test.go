@@ -51,14 +51,14 @@ func TestHandlerPostgres_PipelineExpansionBudgetOnCreateAndUpdate(t *testing.T) 
 	}
 
 	// Create: at the budget saves, past it refuses and stores nothing.
-	recorder, _ := do(t, f.router, http.MethodPost, "/applications/prompt_lib/1", pipelineCreateBody("at-expansion", "pipeline", atNodes))
+	recorder, _ := do(t, f.router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", pipelineCreateBody("at-expansion", "pipeline", atNodes))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("at the budget: %d %s", recorder.Code, truncateForLog(recorder.Body.String()))
 	}
 	for name, doc := range refused {
-		recorder, _ := do(t, f.router, http.MethodPost, "/applications/prompt_lib/1", pipelineCreateBody("over-"+name, "pipeline", doc))
+		recorder, _ := do(t, f.router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", pipelineCreateBody("over-"+name, "pipeline", doc))
 		requireLimitRefusal(t, "create "+name, recorder.Code, recorder.Body.String(), expansionRefusalText)
-		if n := f.count(t, `SELECT count(*) FROM p_1.applications WHERE name = $1`, "over-"+name); n != 0 {
+		if n := f.count(t, `SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE name = $1`, "over-"+name); n != 0 {
 			t.Errorf("refused create %q left %d application rows", name, n)
 		}
 	}
@@ -66,26 +66,26 @@ func TestHandlerPostgres_PipelineExpansionBudgetOnCreateAndUpdate(t *testing.T) 
 	// Create version and update version, with the stored type and with the
 	// type in the body.
 	appID, versionID := f.createPipeline(t, "expansion-updates", "pipeline")
-	before := f.count(t, `SELECT count(*) FROM p_1.application_versions WHERE application_id = $1`, mustAtoi(t, appID))
+	before := f.count(t, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`, mustAtoi(t, appID))
 	for name, doc := range refused {
-		recorder, _ := do(t, f.router, http.MethodPost, "/versions/prompt_lib/1/"+appID,
+		recorder, _ := do(t, f.router, http.MethodPost, "/versions/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID,
 			map[string]any{"name": "v-over", "agent_type": "pipeline", "instructions": doc})
 		requireLimitRefusal(t, "create version "+name, recorder.Code, recorder.Body.String(), expansionRefusalText)
 		for _, body := range []map[string]any{
 			{"instructions": doc},
 			{"agent_type": "pipeline", "instructions": doc, "name": "renamed"},
 		} {
-			recorder, _ := do(t, f.router, http.MethodPut, "/version/prompt_lib/1/"+appID+"/"+versionID, body)
+			recorder, _ := do(t, f.router, http.MethodPut, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID+"/"+versionID, body)
 			requireLimitRefusal(t, "update version "+name, recorder.Code, recorder.Body.String(), expansionRefusalText)
 		}
 	}
-	if n := f.count(t, `SELECT count(*) FROM p_1.application_versions WHERE application_id = $1`, mustAtoi(t, appID)); n != before {
+	if n := f.count(t, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`, mustAtoi(t, appID)); n != before {
 		t.Errorf("versions = %d after refused writes, want the unchanged %d", n, before)
 	}
-	if n := f.count(t, `SELECT count(*) FROM p_1.application_versions WHERE id = $1 AND name = 'renamed'`, mustAtoi(t, versionID)); n != 0 {
+	if n := f.count(t, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE id = $1 AND name = 'renamed'`, mustAtoi(t, versionID)); n != 0 {
 		t.Error("a refused update still applied its other fields")
 	}
-	recorder, _ = do(t, f.router, http.MethodPut, "/version/prompt_lib/1/"+appID+"/"+versionID, map[string]any{"instructions": atNodes})
+	recorder, _ = do(t, f.router, http.MethodPut, "/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID+"/"+versionID, map[string]any{"instructions": atNodes})
 	if recorder.Code != http.StatusOK && recorder.Code != http.StatusCreated {
 		t.Fatalf("update at the budget: %d %s", recorder.Code, truncateForLog(recorder.Body.String()))
 	}

@@ -30,106 +30,25 @@ package drafts_test
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	v2drafts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/drafts"
 	v2toolkits "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
-const suggestionsDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
-
-func newSuggestionsPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv(suggestionsDatabaseURLEnv))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the draft-suggestions integration test", suggestionsDatabaseURLEnv)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatalf("open PostgreSQL: %v", err)
-	}
-	name := fmt.Sprintf("elitea_draft_suggest_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{name}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create database: %v", err)
-	}
-
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.ConnConfig.Database = name
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		adminPool.Close()
-		t.Fatalf("open %s: %v", name, err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, cancelDrop := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancelDrop()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop %s: %v", name, err)
-		}
-		adminPool.Close()
-	})
-
-	if _, err := pool.Exec(ctx, `
-CREATE SCHEMA p_1;
-CREATE TABLE p_1.elitea_tools (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(128) NOT NULL,
-    type VARCHAR(64) NOT NULL,
-    description TEXT,
-    owner_id INTEGER NOT NULL,
-    author_id INTEGER NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    uuid UUID UNIQUE DEFAULT gen_random_uuid(),
-    meta JSONB DEFAULT '{}'::jsonb,
-    settings JSONB DEFAULT '{}'::jsonb,
-    env_vars JSONB DEFAULT '{}'::jsonb
-);
-`); err != nil {
-		t.Fatalf("create schema/table: %v", err)
-	}
-
-	return pool
-}
-
 func TestGenerateApplicationDraftSuggestsASeededToolkit(t *testing.T) {
-	pool := newSuggestionsPool(t)
-	ctx := context.Background()
+	db := dbtest.New(t)
+	pool := db.Pool
 
-	var jiraToolkitID int
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.elitea_tools (name, type, description, owner_id, author_id, created_at)
-VALUES ('Jira', 'jira', 'Track and triage Jira issues', 1, 1, now() AT TIME ZONE 'UTC')
-RETURNING id`).Scan(&jiraToolkitID); err != nil {
-		t.Fatalf("seed the Jira toolkit: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.elitea_tools (name, type, description, owner_id, author_id, created_at)
-VALUES ('Weather', 'artifact', 'Forecasts upcoming conditions', 1, 1, now() AT TIME ZONE 'UTC')`); err != nil {
-		t.Fatalf("seed the unrelated toolkit: %v", err)
-	}
+	jiraToolkitID := db.SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{Name: "Jira", Type: "jira", Description: "Track and triage Jira issues"})
+	db.SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{Name: "Weather", Type: "artifact", Description: "Forecasts upcoming conditions"})
 
 	toolkitsRepo := v2toolkits.NewPostgresRepository(pool)
 
@@ -147,7 +66,7 @@ VALUES ('Weather', 'artifact', 'Forecasts upcoming conditions', 1, 1, now() AT T
 	mux := chi.NewRouter()
 	mux.Post("/generate_application_draft/prompt_lib/{projectID}", handler.GenerateApplicationDraft)
 
-	request := httptest.NewRequest(http.MethodPost, "/generate_application_draft/prompt_lib/1",
+	request := httptest.NewRequest(http.MethodPost, "/generate_application_draft/prompt_lib/"+dbtest.DefaultProject.String(),
 		strings.NewReader(`{"user_description":"an agent that triages incidents by filing Jira issues"}`))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -165,8 +84,8 @@ VALUES ('Weather', 'artifact', 'Forecasts upcoming conditions', 1, 1, now() AT T
 	if len(draft.SuggestedToolkits) != 1 {
 		t.Fatalf("SuggestedToolkits = %+v, want exactly the seeded Jira toolkit", draft.SuggestedToolkits)
 	}
-	if draft.SuggestedToolkits[0].ID != fmt.Sprint(jiraToolkitID) {
-		t.Errorf("SuggestedToolkits[0].ID = %q, want %d (the seeded Jira toolkit, not the Weather one)",
+	if draft.SuggestedToolkits[0].ID != jiraToolkitID.String() {
+		t.Errorf("SuggestedToolkits[0].ID = %q, want %s (the seeded Jira toolkit, not the Weather one)",
 			draft.SuggestedToolkits[0].ID, jiraToolkitID)
 	}
 	if draft.SuggestedToolkits[0].Name != "Jira" {
