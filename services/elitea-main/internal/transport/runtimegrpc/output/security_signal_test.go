@@ -27,6 +27,13 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
+// signalProject and signalAgent are the project and the agent of the seeded signal runs. They are
+// version 4 GUIDs: the signal ledger refuses a project GUID of another version.
+var (
+	signalProject = objectids.V4FromTestNumber[objectids.ProjectID](7)
+	signalAgent   = objectids.V4FromTestNumber[objectids.ApplicationID](42)
+)
+
 const testSignalExecution = "0123456789abcdef0123456789abcdef"
 
 type signalStoreStub struct {
@@ -107,7 +114,7 @@ func testSignalFrame(t *testing.T, seq uint64, payload *runtimev1.SecuritySignal
 		OutputSchemaRevision: "elitea.runtime.execution-output.v1",
 		StreamId:             SecuritySignalStreamID(testSignalExecution, 1),
 		Identity: &runtimev1.ExecutionIdentityV1{
-			TenantId: "1", ResourceProjectId: "7", ProjectionProjectId: "7", CommandId: "cmd-1",
+			TenantId: "1", ResourceProjectId: signalProject.String(), ProjectionProjectId: signalProject.String(), CommandId: "cmd-1",
 			ExecutionId: testSignalExecution, Generation: 1,
 		},
 		Fence: &runtimev1.ExecutionFenceV1{

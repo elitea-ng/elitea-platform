@@ -4,86 +4,37 @@ package credentialgrpc
 // the production row reader, the production vault loader over a project key
 // wrapped under the vault key ring, and the production grant. It writes the
 // vaults through the secrets handler (the one minter of key rows) and the
-// rows over the bootstrap schema and the shared corpus.
+// rows over the converted catalog.
 //
 // Runs when ELITEA_TEST_DATABASE_URL is set; skips otherwise.
 
 import (
 	"context"
 	"fmt"
-	"os"
-	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-var credentialDatabaseSeq atomic.Uint64
-
-func newCredentialDatabase(t *testing.T) *pgxpool.Pool {
+// newCredentialDatabase is a private database of the converted catalog (the
+// tables a fresh install has); the default project (1) exists in it.
+func newCredentialDatabase(t *testing.T) *dbtest.Database {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
-	if databaseURL == "" {
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the provider credential PostgreSQL test")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	admin, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer admin.Close()
-	name := fmt.Sprintf("elitea_credential_%d_%d_%d", os.Getpid(), time.Now().UnixNano(), credentialDatabaseSeq.Add(1))
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
-		t.Fatal(err)
-	}
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.ConnConfig.Database = name
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer dropCancel()
-		dropPool, dropErr := pgxpool.New(dropCtx, databaseURL)
-		if dropErr != nil {
-			return
-		}
-		defer dropPool.Close()
-		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
-	})
-	if _, err := migrate.Bootstrap(ctx, pool, bootstrapschema.Initial); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	if err := migrate.New(pool, platformmigrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply the shared corpus: %v", err)
-	}
-	return pool
+	return dbtest.New(t)
 }
 
 func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
-	pool := newCredentialDatabase(t)
+	database := newCredentialDatabase(t)
+	pool := database.Pool
 	ctx := context.Background()
 	caller, public := objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1)
 	callerSchema, publicSchema := schemaOf(t, caller), schemaOf(t, public)
@@ -93,11 +44,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	}
 	t.Cleanup(ring.Destroy)
 
-	for _, project := range []objectids.ProjectID{caller, public} {
-		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, schemaOf(t, project)); err != nil {
-			t.Fatalf("create project schema %s: %v", project, err)
-		}
-	}
+	database.CreateProject(t, caller, "caller")
 	// The vaults, wrapped under the ring's active key.
 	writer := v2secrets.NewHandler(pool, v2secrets.WithVaultKeyRing(ring))
 	for project, secrets := range map[objectids.ProjectID]map[string]string{
@@ -114,8 +61,8 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 		t.Helper()
 		var id string
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.configuration
-			(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
-			VALUES ($1::uuid, $2, 'open_ai', 'ai_credentials', $3::jsonb, '{}'::jsonb, $4, true, 'user')
+			(project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+			VALUES ($1::uuid, $2, 'open_ai', 'ai_credentials', $3::jsonb, '{}'::jsonb, $4, true, 'user', now() AT TIME ZONE 'utc')
 			RETURNING uuid::text`, schemaOf(t, project)), project.String(), title, data, shared).Scan(&id); err != nil {
 			t.Fatalf("insert %s: %v", title, err)
 		}
@@ -223,8 +170,8 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 		return response.GetCredentials()[0].GetRefusal()
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO `+publicSchema+`.configuration
-		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
-		VALUES ($2::uuid, 'model-elsewhere', 'llm_model', 'llm', $1::jsonb, '{}'::jsonb, true, true, 'user')`,
+		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+		VALUES ($2::uuid, 'model-elsewhere', 'llm_model', 'llm', $1::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'utc')`,
 		`{"share_scope":"projects","shared_with":["`+objectids.ProjectIDFromTestNumber(8).String()+`"],"ai_credentials":{"elitea_title":"private-platform","private":false}}`, public.String()); err != nil {
 		t.Fatal(err)
 	}
@@ -232,8 +179,8 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 		t.Fatalf("linked by a model granted elsewhere = %v", got)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO `+publicSchema+`.configuration
-		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
-		VALUES ($2::uuid, 'model-for-caller', 'llm_model', 'llm', $1::jsonb, '{}'::jsonb, true, true, 'user')`,
+		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+		VALUES ($2::uuid, 'model-for-caller', 'llm_model', 'llm', $1::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'utc')`,
 		fmt.Sprintf(`{"share_scope":"projects","shared_with":["%s"],"ai_credentials":{"elitea_title":"private-platform","private":false}}`, caller), public.String()); err != nil {
 		t.Fatal(err)
 	}
@@ -279,8 +226,8 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 		return out
 	}
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.configuration
-		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
-		VALUES ($1::uuid, 'own-model', 'llm_model', 'llm', $2::jsonb, '{}'::jsonb, false, true, 'user')`, callerSchema),
+		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+		VALUES ($1::uuid, 'own-model', 'llm_model', 'llm', $2::jsonb, '{}'::jsonb, false, true, 'user', now() AT TIME ZONE 'utc')`, callerSchema),
 		caller.String(), `{"name":"gpt-own","ai_credentials":{"elitea_title":"own","private":false}}`); err != nil {
 		t.Fatal(err)
 	}
@@ -309,8 +256,8 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	// A routing rule for the caller that targets openai lends every openai
 	// row of the project to a matched model.
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.configuration
-		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
-		VALUES ($1::uuid, 'bare-model', 'llm_model', 'llm', '{"name":"bare"}'::jsonb, '{}'::jsonb, false, true, 'user')`, callerSchema),
+		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+		VALUES ($1::uuid, 'bare-model', 'llm_model', 'llm', '{"name":"bare"}'::jsonb, '{}'::jsonb, false, true, 'user', now() AT TIME ZONE 'utc')`, callerSchema),
 		caller.String()); err != nil {
 		t.Fatal(err)
 	}

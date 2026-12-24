@@ -10,11 +10,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -32,16 +33,16 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
-	epochsURLEnv    = "ELITEA_TEST_DATABASE_URL"
-	epochsBootstrap = "../../../infra/db/migrations/001_initial.sql"
-	epochsRevision  = "rev-1121"
-	epochsTenant    = int64(7)
-	epochsExternal  = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1121"
+	epochsURLEnv   = "ELITEA_TEST_DATABASE_URL"
+	epochsRevision = "rev-1121"
+	epochsExternal = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1121"
 )
+
+// epochsTenant is the project of the identities: a version 4 GUID, as every real project id is.
+var epochsTenant = objectids.V4FromTestNumber[objectids.ProjectID](7)
 
 var (
 	epochsTemplateOnce sync.Once
@@ -56,11 +57,6 @@ func newEpochsPool(t *testing.T) *pgxpool.Pool {
 		t.Skipf("set %s to run the governed epoch integration test", epochsURLEnv)
 	}
 	epochsTemplateOnce.Do(func() {
-		bootstrap, err := os.ReadFile(epochsBootstrap)
-		if err != nil {
-			epochsTemplateErr = err
-			return
-		}
 		ctx, cancel := dbtest.BuildContext(context.Background())
 		defer cancel()
 		admin, err := pgxpool.New(ctx, databaseURL)
@@ -69,9 +65,7 @@ func newEpochsPool(t *testing.T) *pgxpool.Pool {
 			return
 		}
 		defer admin.Close()
-		epochsTemplate, epochsTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.Spec{
-			Files: platformmigrations.Files, Seed: string(bootstrap),
-		})
+		epochsTemplate, epochsTemplateErr = dbtest.EnsureTemplate(ctx, admin, dbtest.ConvertedSpec())
 	})
 	require.NoError(t, epochsTemplateErr)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -97,6 +91,7 @@ func newEpochsPool(t *testing.T) *pgxpool.Pool {
 		defer dropPool.Close()
 		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
 	})
+	dbtest.On(pool).CreateProject(t, epochsTenant, "epochs")
 	return pool
 }
 
@@ -133,8 +128,8 @@ VALUES ($1, $2, $3, $4::jsonb, 'integration-test')`, epochsRevision, digest[:], 
 INSERT INTO elitea_identity.external_agent_identities (
     id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state,
     created_by, last_transition_by)
-VALUES ($1::uuid, $2, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-1121', 'active', '100', '100')`,
-		epochsExternal, epochsTenant)
+VALUES ($1::uuid, $2, $3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-1121', 'active', '100', '100')`,
+		epochsExternal, epochsTenant, objectids.ApplicationIDFromTestNumber(3))
 	require.NoError(t, err)
 
 	audit, err := securityaudit.NewPostgresAppender("elitea-main/integration-test")
@@ -148,7 +143,7 @@ VALUES ($1::uuid, $2, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-112
 
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	proposed, err := agentidentity.NewBinding("0192f5e2-7c3a-7b1e-8a9d-000000001121", agentidentity.Proposal{
-		TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(epochsTenant)), ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(11),
+		TenantProjectID: epochsTenant, ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(11),
 		DefinitionDigest: [32]byte{11}, Mode: agentidentity.IdentityModeDedicatedAgent,
 		ExternalAgentIdentityID: epochsExternal,
 	}, epochsAllowModes{}, epochsRevision, "100", now)
@@ -162,7 +157,7 @@ VALUES ($1::uuid, $2, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-112
 	<-w.changes // the approval's own signal
 
 	m, err := mandate.New("0192f5e2-7c3a-7b1e-8a9d-000000002121", mandate.Request{
-		TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(epochsTenant)), Kind: mandate.KindAutonomous, AgentBindingID: w.binding.ID,
+		TenantProjectID: epochsTenant, Kind: mandate.KindAutonomous, AgentBindingID: w.binding.ID,
 		OperationScopes: []string{"github.issues.read"}, ExpiresAt: now.Add(time.Hour),
 	}, epochsTTL{}, epochsRevision, "100", now)
 	require.NoError(t, err)
@@ -187,7 +182,7 @@ func (w *epochsWorld) storeContext(t *testing.T, executionID string) {
 	ctx := context.Background()
 	encoded, ref, err := securitycontext.Context{
 		PolicyRevisionID: epochsRevision, PolicyDigest: runtimedomain.SHA256([]byte("policy")),
-		TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(epochsTenant)), SubjectPrincipalRef: "",
+		TenantProjectID: epochsTenant, SubjectPrincipalRef: "",
 		AgentBindingID: w.binding.ID, AgentBindingEpoch: w.binding.RevocationEpoch,
 		MandateID: w.mandate.ID, MandateEpoch: w.mandate.RevocationEpoch,
 		DefinitionDigest: runtimedomain.Digest{11}, IssuedAt: time.Now().UTC().Truncate(time.Millisecond),
@@ -201,7 +196,7 @@ VALUES ($1, $2, $3, $4, $5)`, executionID, ref.ContentID, ref.SchemaRevision, re
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by
-) VALUES ($1, '1', 'application/x-protobuf', 1, sha256('m'::bytea), 1, '\x00'::bytea, 'test')`, "bundle-"+executionID)
+) VALUES ($1, '1', 'application/x-protobuf', $2, sha256('m'::bytea), 1, '\x00'::bytea, 'test')`, "bundle-"+executionID, epochsTenant)
 	require.NoError(t, err)
 	_, err = w.pool.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_jobs (
@@ -209,9 +204,9 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
-) VALUES ($1, 1, 'cmd-' || $1, '1', 1, 1, '42', 'user:42', 'index.ingest.v1',
+) VALUES ($1, 1, 'cmd-' || $1, '1', $3, $3, '42', 'user:42', 'index.ingest.v1',
           '1', $2, sha256('r'::bytea), 'scope', 'key-' || $1, 'RUNNING', 'RUNNING', now())`,
-		executionID, "bundle-"+executionID)
+		executionID, "bundle-"+executionID, epochsTenant)
 	require.NoError(t, err)
 }
 
