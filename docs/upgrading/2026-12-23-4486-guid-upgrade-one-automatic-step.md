@@ -32,12 +32,12 @@ The platform is **down** from the first server stop to the end of the open step.
 ## Decided by rule, not by a question
 
 - **The public project:** the configured one, else the project that holds the most published copies, else the one with the lowest number. The choice is logged.
-- **An old number in a setting** (`ELITEA_AI_PROJECT_ID` and its aliases, `SUPPORT_PROJECT_ID`): the upgrade translates it with the mapping and stores the GUID in the database. The new server uses that and logs that the variable can be removed. You do not have to edit a setting for the upgrade to work.
+- **An old number in a setting** (`ELITEA_AI_PROJECT_ID` and its aliases, `SUPPORT_PROJECT_ID`): the upgrade can translate it with the mapping and store the GUID in the database, but this build of the server reads these two settings only as a number. So the upgrade **refuses in its first step, before anything is stopped**, while one of them is set. Remove the variable: the platform then uses the public project that the upgrade chooses (see above). Set it again when the build that serves the setting as a GUID is released.
 - **A reference to an object that no longer exists:** the rule that the list of id columns gives for that column.
 
 ## When the upgrade stops
 
-A stop is a clear log line before the swap, and everything is as it was. Only these cases need a person, because no rule can settle them without losing data: a stored secret that does not open; two objects that store the same GUID elsewhere; a required reference to an object that does not exist where no rule is given; an audit export that stays behind because its receiver is dead; a valid definition digest (a governed agent) until the server query for it is in your build; DeepWiki or Inventory with a database of their own.
+A stop is a clear log line before the swap, and everything is as it was. Only these cases need a person, because no rule can settle them without losing data: a stored secret that does not open; two objects that store the same GUID elsewhere; a required reference to an object that does not exist where no rule is given; an audit export that stays behind because its receiver is dead; a valid definition digest (a governed agent) until the server query for it is in your build; DeepWiki or Inventory with a database of their own; `ELITEA_AI_PROJECT_ID` or `SUPPORT_PROJECT_ID` set (see above).
 
 ## What each outside person must do
 
@@ -59,7 +59,7 @@ The platform cannot tell these systems. Send this part of the note to them **bef
 | Paused and running runs | The job waits `upgrade.drain.runsSeconds` for open runs. Every run that is still open or paused is ended with the reason `platform_upgrade`. A paused run is not resumed. Open approvals and waits end with it. In the chat it reads "Run ended by an upgrade" and the person can start it again. | Finish runs before the upgrade. |
 | Budget counters | The job moves every counter of the gateway (`GATEWAY_BUDGET`) to the subject with the GUID of the project, after it waited until each counter equals its ledger row. The old subjects stay for the keep time. | Nothing. A counter that does not settle returns the platform to the old state, and the log names it. |
 | Rules of the security signals | The counters of the rules start from zero, because their keys were made of numbers. A rule that counts over a long time has fewer events to count at first. | Nothing to change. Expect a short period with fewer alerts of the counting rules. |
-| Agent worker sessions and the agent-state database | The sessions of the agent worker are deleted, and the project columns of the agent-state database become GUIDs. | Nothing. The next turn builds the session again from the chat messages. Set `AGENTSTATE_DATABASE_URL` if you use one. |
+| Agent worker sessions and the agent-state database | The sessions of the agent worker are deleted, and the project columns of the agent-state database become GUIDs. | Nothing. The next turn builds the session again from the chat messages. Set `AGENTSTATE_DATABASE_URL` if you use a database of its own for it: without the URL the job logs a warning and cannot convert that database. |
 | Database operators | The names of project schemas change from `p_7` to `p_` and 32 hexadecimal digits. The platform database is a copy that was renamed. | The schema of a project is `p_` and its GUID without hyphens. Look up a number in the mapping. Update your own queries and monitors. The new database has the grants and the settings of the original. |
 
 Nothing in the part for outside people needs action until the upgrade is announced.
