@@ -88,12 +88,13 @@ pub(super) fn child_thread_id(
         ))
     })?;
     let generation = generation.to_be_bytes();
-    let resource = authority.resource_project_id.to_be_bytes();
-    let projection = authority.projection_project_id.to_be_bytes();
+    // The canonical GUID text: the same bytes on every side that derives this id.
+    let resource = authority.resource_project_id.to_string();
+    let projection = authority.projection_project_id.to_string();
     let scope: [&[u8]; 5] = [
         authority.tenant_id.as_bytes(),
-        &resource,
-        &projection,
+        resource.as_bytes(),
+        projection.as_bytes(),
         authority.capability_id.as_bytes(),
         authority.definition_digest.as_slice(),
     ];

@@ -39,12 +39,14 @@ fn db_session_journal_thread_id(
     authority: &CheckpointWriterAuthority,
     key: &DbSessionKey,
 ) -> Result<String, DbActionError> {
+    let resource = authority.resource_project_id.to_string();
+    let projection = authority.projection_project_id.to_string();
     let mut hash = digest::Context::new(&digest::SHA256);
     hash.update(DB_SESSION_JOURNAL_DOMAIN);
     for field in [
         authority.tenant_id.as_bytes(),
-        &authority.resource_project_id.to_be_bytes(),
-        &authority.projection_project_id.to_be_bytes(),
+        resource.as_bytes(),
+        projection.as_bytes(),
         authority.capability_id.as_bytes(),
         &authority.definition_digest,
         authority.execution_id.as_bytes(),
@@ -243,14 +245,16 @@ fn activation_id_for_domain(
     activation: &NodeAttemptActivation,
     policy: &NodeRecoveryPolicy,
 ) -> Result<[u8; 32], adk_rust::graph::GraphError> {
+    let resource = authority.resource_project_id.to_string();
+    let projection = authority.projection_project_id.to_string();
     let mut hash = digest::Context::new(&digest::SHA256);
     hash.update(domain);
     let encoded_policy = serde_json::to_vec(policy)
         .map_err(|_| recovery_error("pipeline.node_recovery.invalid_policy"))?;
     for field in [
         authority.tenant_id.as_bytes(),
-        &authority.resource_project_id.to_be_bytes(),
-        &authority.projection_project_id.to_be_bytes(),
+        resource.as_bytes(),
+        projection.as_bytes(),
         authority.capability_id.as_bytes(),
         &authority.definition_digest,
         authority.execution_id.as_bytes(),

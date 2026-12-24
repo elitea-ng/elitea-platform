@@ -99,8 +99,8 @@ ORDER BY save_ordinal DESC LIMIT 1
 ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
@@ -151,8 +151,8 @@ LEFT JOIN LATERAL (
 ",
         )
         .bind(&self.scope.authority.tenant_id)
-        .bind(self.scope.authority.resource_project_id)
-        .bind(self.scope.authority.projection_project_id)
+        .bind(self.scope.authority.resource_project_id.as_uuid())
+        .bind(self.scope.authority.projection_project_id.as_uuid())
         .bind(self.scope.authority.capability_id)
         .bind(CHECKPOINT_FAMILY)
         .bind(self.scope.authority.definition_digest.as_slice())
