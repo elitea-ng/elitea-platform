@@ -29,11 +29,13 @@ interface Pin {
   pinned_at: string;
 }
 
+const skillGuid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
 function pin(id: number, name: string, overrides: Partial<Pin> = {}): Pin {
   return {
     id,
     kind: 'project',
-    skill_id: '00000100-0000-4000-8001-000000000000' + id,
+    skill_id: skillGuid(100 + id),
     name,
     description: '',
     trust: { state: 'trusted' },
@@ -82,9 +84,9 @@ function mockBackend(initial: Pin[], overrides: Partial<Backend> = {}): Backend 
     http.get('/api/v2/elitea_core/skills/prompt_lib/:projectId', () =>
       HttpResponse.json({
         rows: [
-          { id: 101, name: 'Triage' },
+          { id: skillGuid(101), name: 'Triage' },
           { id: '00000200-0000-4000-8001-000000000000', name: 'Release notes' },
-          { id: 201, name: 'Changelog' },
+          { id: skillGuid(201), name: 'Changelog' },
         ],
         total: 3,
       }),
@@ -229,7 +231,7 @@ describe('ConversationSkillsSection', () => {
 
     backend.pinStatus = 404;
     await user.click(screen.getByTestId('conversation-skills-add'));
-    await user.click(await screen.findByTestId('conversation-skills-option-201'));
+    await user.click(await screen.findByTestId('conversation-skills-option-00000201-0000-4000-8001-000000000000'));
     await waitFor(() =>
       expect(screen.getByTestId('conversation-skills-refusal')).toHaveTextContent('That skill is not available to you.'),
     );

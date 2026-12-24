@@ -172,7 +172,7 @@ describe('DeepWikiAsk', () => {
       ),
       http.get(`${BASE}/elitea_core/conversations/prompt_lib/:projectId`, () => {
         listings += 1;
-        const key = window.localStorage.getItem('el.deepwiki.chat.conversation.7.42') ?? '';
+        const key = window.localStorage.getItem('el.deepwiki.chat.conversation.00000007-0000-4000-8001-000000000000.00000042-0000-4000-8001-000000000000') ?? '';
         // Before the question and right after the answer: nothing filed yet.
         const rows = listings <= 2 ? [] : [{ id: '00000095-0000-4000-8001-000000000000', name: 'Fresh', meta: { wiki_chat_key: key } }];
         return HttpResponse.json({ total: rows.length, rows });

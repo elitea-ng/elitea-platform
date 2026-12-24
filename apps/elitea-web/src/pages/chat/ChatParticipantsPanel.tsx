@@ -28,7 +28,7 @@ import { useAgentLeadSlot } from './ChatAgentLead';
 import { usePresenceSlot } from './ChatPresenceSlot';
 import { ConversationSkillsSection } from './ConversationSkillsSection';
 import { withInvitedPeople, type InvitedPeople } from './invitedPeople';
-import type { ChatId } from '@elitea/client-core/ids';
+import { idOrNone, type ChatId } from '@elitea/client-core/ids';
 
 /**
  * Baseline `rightPanelWidth` (`NewChat.jsx:187`). `ParticipantsWrapper`'s own
@@ -140,10 +140,9 @@ function PanelSkills({ projectId, activeConversation }: { readonly projectId: st
   );
 }
 
-/** The conversation's id as the pin routes take it: its uuid when it has one, else its numeric id. */
+/** The conversation's id as the pin routes take it: its GUID, or nothing for a conversation that is not saved. */
 export function activeConversationId(conversation: NonNullable<ActiveConversation>): string | undefined {
-  if (conversation.uuid !== undefined && conversation.uuid !== '') return conversation.uuid;
-  return conversation.id === undefined || conversation.id === '' ? undefined : String(conversation.id);
+  return idOrNone(conversation.id);
 }
 
 /** Names of the people in the conversation by user id, for "Pinned by ...". */

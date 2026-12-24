@@ -188,7 +188,7 @@ describe('the Inventory page under the router', () => {
       await router.navigate({ to: '/inventory/$toolkitId', params: { toolkitId: '00000043-0000-4000-8001-000000000000' }, search: { tab: 'sources' } });
     });
     await waitFor(() => {
-      expect(screen.getByTestId('inventory-header-name')).toHaveTextContent('Inventory 43');
+      expect(screen.getByTestId('inventory-header-name')).toHaveTextContent('Inventory 00000043-0000-4000-8001-000000000000');
     });
     // The half-typed question belonged to toolkit 42.
     expect(screen.queryByTestId('inventory-ask-input')).toBeNull();

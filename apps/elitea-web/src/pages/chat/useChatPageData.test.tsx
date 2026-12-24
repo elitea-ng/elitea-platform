@@ -110,7 +110,7 @@ describe('useChatPageData', () => {
       authorHandler(),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () => {
         detailsServed += 1;
-        return HttpResponse.json({ id: CONVERSATION, name: 'A conversation', participants: [{ id: 'p1', entity_settings: { version_id: detailsServed } }] });
+        return HttpResponse.json({ id: CONVERSATION, name: 'A conversation', participants: [{ id: 'p1', entity_settings: { served: detailsServed } }] });
       }),
       http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () => {
         messagesServed += 1;
@@ -127,7 +127,7 @@ describe('useChatPageData', () => {
     // What an agent's version switch does (participantApi: invalidate the details only).
     await client.invalidateQueries({ queryKey: ['conversation', 'details', PROJECT, CONVERSATION] });
 
-    await waitFor(() => expect(result.current.activeConversation?.participants).toStrictEqual([{ id: 'p1', entity_settings: { version_id: '00000002-0000-4000-8001-000000000000' } }]));
+    await waitFor(() => expect(result.current.activeConversation?.participants).toStrictEqual([{ id: 'p1', entity_settings: { served: 2 } }]));
     expect(messagesServed).toBe(1);
     expect(result.current.activeConversation?.message_groups).toBe(before);
   });
