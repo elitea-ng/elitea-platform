@@ -47,7 +47,7 @@ func (c *Client) DeleteInventoryGraph(ctx context.Context, projectID objectids.P
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
 	if !projectID.Valid() || !toolkitID.Valid() {
-		return fmt.Errorf("%w: project %s and toolkit %s must be positive", platformops.ErrConfig, projectID, toolkitID)
+		return fmt.Errorf("%w: project %s and toolkit %s must be GUIDs", platformops.ErrConfig, projectID, toolkitID)
 	}
 	namespace := InventoryGraphNamespace(projectID, toolkitID)
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)

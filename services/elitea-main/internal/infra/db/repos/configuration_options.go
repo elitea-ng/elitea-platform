@@ -22,7 +22,7 @@ func (r *CurrentConfigurationsRepository) ListCurrentConfigurationOptionCandidat
 	items := make([]configurationapp.CurrentConfigurationOption, 0)
 	projectItems, err := r.listCurrentConfigurationOptionScope(
 		ctx,
-		int64(query.ProjectID),
+		query.ProjectID,
 		false,
 		query.Types,
 		query.Sections,
@@ -44,7 +44,7 @@ func (r *CurrentConfigurationsRepository) ListCurrentConfigurationOptionCandidat
 
 	publicItems, err := r.listCurrentConfigurationOptionScope(
 		ctx,
-		int64(query.PublicProjectID),
+		query.PublicProjectID,
 		true,
 		query.Types,
 		query.Sections,
@@ -102,7 +102,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 				Type:        row.Type,
 				Section:     row.Section,
 				Shared:      row.Shared,
-				ProjectID:   objectids.ProjectIDFromInt64(int64(row.ProjectID)),
+				ProjectID:   row.ProjectID,
 			})
 		}
 		return nil
@@ -118,8 +118,8 @@ func validateCurrentConfigurationOptionCandidatesQuery(
 	query configurationapp.CurrentConfigurationOptionCandidatesQuery,
 ) error {
 	if ctx == nil ||
-		query.ProjectID <= 0 ||
-		query.PublicProjectID <= 0 ||
+		!query.ProjectID.Valid() ||
+		!query.PublicProjectID.Valid() ||
 		query.MaxRows <= 0 ||
 		query.MaxRows > configurationapp.MaxCurrentConfigurationOptionCandidates+1 ||
 		len(query.Types)+len(query.Sections) == 0 ||

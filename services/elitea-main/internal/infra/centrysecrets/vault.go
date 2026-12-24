@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -29,7 +31,7 @@ const (
 	fernetHeaderBytes = 1 + 8 + aes.BlockSize
 	fernetMACBytes    = sha256.Size
 	fernetMinimumRaw  = fernetHeaderBytes + aes.BlockSize + fernetMACBytes
-	maxProjectIDBytes = 10
+	maxProjectIDBytes = 36
 	maxProjectIDJSON  = 64
 	// Python 3.12 defaults sys.int_info.default_max_str_digits to 4300.
 	pythonDefaultMaxStringDigits = 4300
@@ -144,7 +146,8 @@ func (v *Vault) LookupRegular(name string) (Secret, error) {
 
 // LookupProjectID is the narrow compatibility accessor for current default-
 // model project IDs. Those values have been persisted as either JSON strings
-// or JSON integers. It returns canonical positive int32 decimal text while
+// or JSON integers; since the switch to GUIDs a project is its canonical GUID
+// text, and a number from before reads as no project. It returns the GUID text while
 // preserving regular-over-hidden precedence. Ordinary credential reads must
 // continue to use Lookup so a numeric value cannot become a credential.
 func (v *Vault) LookupProjectID(name string) (Secret, error) {
@@ -325,16 +328,17 @@ func decodeProjectID(raw json.RawMessage) (string, bool) {
 	if len(value) == 0 || len(value) > maxProjectIDBytes {
 		return "", false
 	}
+	if _, ok := objectids.Param[objectids.ProjectID](value); ok {
+		return value, true
+	}
+	// A project number written before the switch to GUIDs names no project now:
+	// it reads as "no project", so the default it belonged to is not used.
 	for index := 0; index < len(value); index++ {
 		if value[index] < '0' || value[index] > '9' {
 			return "", false
 		}
 	}
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	if err != nil || parsed <= 0 {
-		return "", false
-	}
-	return strconv.FormatInt(parsed, 10), true
+	return "", true
 }
 
 func decodeInteger(raw json.RawMessage) (string, bool) {

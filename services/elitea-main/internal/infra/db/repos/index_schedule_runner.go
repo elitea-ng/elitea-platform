@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"sort"
 	"strconv"
 	"time"
@@ -27,7 +26,7 @@ type currentIndexScheduleSharedQueries interface {
 	ListCurrentIndexScheduleProjects(
 		context.Context,
 		sqlcgen.ListCurrentIndexScheduleProjectsParams,
-	) ([]int32, error)
+	) ([]objectids.ProjectID, error)
 }
 
 type currentIndexScheduleProjectQueries interface {
@@ -35,7 +34,7 @@ type currentIndexScheduleProjectQueries interface {
 		context.Context,
 		sqlcgen.ListCurrentIndexScheduleToolkitsParams,
 	) ([]sqlcgen.ListCurrentIndexScheduleToolkitsRow, error)
-	LockCurrentIndexScheduleToolkitMeta(context.Context, int32) ([]byte, error)
+	LockCurrentIndexScheduleToolkitMeta(context.Context, objectids.ToolkitID) ([]byte, error)
 	UpdateCurrentIndexScheduleToolkitMeta(
 		context.Context,
 		sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams,
@@ -100,7 +99,6 @@ func (catalog *CurrentIndexScheduleCatalog) ListProjectPage(
 	limit int,
 ) ([]objectids.ProjectID, error) {
 	if catalog == nil || catalog.shared == nil || ctx == nil ||
-		afterProjectID < 0 || afterProjectID > math.MaxInt32 ||
 		limit <= 0 || limit > maxCurrentIndexSchedulePageRows {
 		return nil, indexscheduleapp.ErrInvalidRequest
 	}
@@ -110,7 +108,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListProjectPage(
 	projectIDs, err := catalog.shared.ListCurrentIndexScheduleProjects(
 		ctx,
 		sqlcgen.ListCurrentIndexScheduleProjectsParams{
-			AfterProjectID: int32(afterProjectID.Int64()),
+			AfterProjectID: afterProjectID,
 			PageLimit:      int32(limit),
 		},
 	)
@@ -121,8 +119,8 @@ func (catalog *CurrentIndexScheduleCatalog) ListProjectPage(
 	result := make([]objectids.ProjectID, 0, limit)
 	previous := afterProjectID
 	for _, storedProjectID := range projectIDs {
-		projectID := objectids.ProjectIDFromInt64(int64(storedProjectID))
-		if projectID <= previous || projectID > math.MaxInt32 ||
+		projectID := storedProjectID
+		if projectID.Compare(previous) <= 0 ||
 			len(result) >= limit {
 			return nil, indexscheduleapp.ErrScheduleDependency
 		}
@@ -140,7 +138,6 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 ) ([]indexscheduleapp.ToolkitSchedules, error) {
 	if catalog == nil || catalog.projects == nil || ctx == nil ||
 		!projectID.Valid() ||
-		afterToolkitID < 0 || afterToolkitID > math.MaxInt32 ||
 		limit <= 0 || limit > maxCurrentIndexSchedulePageRows {
 		return nil, indexscheduleapp.ErrInvalidRequest
 	}
@@ -161,7 +158,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 			rows, err := queries.ListCurrentIndexScheduleToolkits(
 				ctx,
 				sqlcgen.ListCurrentIndexScheduleToolkitsParams{
-					AfterToolkitID: int32(afterToolkitID.Int64()),
+					AfterToolkitID: afterToolkitID,
 					PageLimit:      int32(limit),
 				},
 			)
@@ -171,8 +168,8 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 
 			previous := afterToolkitID
 			for _, row := range rows {
-				toolkitID := objectids.ToolkitID(row.ID)
-				if toolkitID <= previous ||
+				toolkitID := row.ID
+				if toolkitID.Compare(previous) <= 0 ||
 					row.Type == "" ||
 					len(row.Type) > indexscheduleapp.MaxCredentialTitleBytes ||
 					len(row.IndexesMeta) == 0 ||

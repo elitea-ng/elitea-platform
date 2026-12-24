@@ -150,7 +150,7 @@ target AS MATERIALIZED (
            admitted.execution_id
     FROM admitted
     JOIN %s AS conversation
-      ON conversation.uuid::text = admitted.client_stream_id
+      ON conversation.id::text = admitted.client_stream_id
      AND conversation.source = 'toolkit'
      AND conversation.author_id::text = admitted.actor_id
     JOIN %s AS mapping
@@ -349,7 +349,7 @@ target AS MATERIALIZED (
            admitted.execution_id
     FROM admitted
     JOIN %s AS conversation
-      ON conversation.uuid::text = admitted.client_stream_id
+      ON conversation.id::text = admitted.client_stream_id
      AND conversation.source = 'toolkit'
      AND conversation.author_id::text = admitted.actor_id
     JOIN %s AS mapping

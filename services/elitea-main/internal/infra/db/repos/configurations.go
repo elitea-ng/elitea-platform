@@ -83,7 +83,7 @@ func (r *CurrentConfigurationsRepository) FindCurrentEmbeddingConfiguration(
 		}
 		configuration = indexingapp.CurrentEmbeddingConfiguration{
 			UUID:      row.ConfigurationUuid,
-			ProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectID)),
+			ProjectID: row.ProjectID,
 			Type:      row.Type,
 			Section:   row.Section,
 			Data:      append(json.RawMessage(nil), row.Data...),
@@ -129,7 +129,7 @@ func (r *CurrentConfigurationsRepository) FindByEliteaTitle(
 			return err
 		}
 		row, err := queries.FindCurrentConfigurationByEliteaTitle(ctx, sqlcgen.FindCurrentConfigurationByEliteaTitleParams{
-			ProjectID:   int32(projectID.Int64()),
+			ProjectID:   projectID,
 			EliteaTitle: eliteaTitle,
 			SharedOnly:  sharedOnly,
 		})
@@ -139,7 +139,7 @@ func (r *CurrentConfigurationsRepository) FindByEliteaTitle(
 		if err != nil {
 			return fmt.Errorf("find current configuration row by title: %w", err)
 		}
-		if row.ProjectID != int32(projectID.Int64()) || (sharedOnly && !row.Shared) {
+		if row.ProjectID != projectID || (sharedOnly && !row.Shared) {
 			return errors.New("current configuration title lookup returned a row outside its authorized scope")
 		}
 		data, err := decodeCurrentConfigurationJSON(row.Data, "expansion data")
@@ -148,7 +148,7 @@ func (r *CurrentConfigurationsRepository) FindByEliteaTitle(
 		}
 		configuration = configurationapp.CurrentExpansionConfiguration{
 			UUID:      row.ConfigurationUuid,
-			ProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectID)),
+			ProjectID: row.ProjectID,
 			Type:      row.Type,
 			Data:      data,
 		}
@@ -207,7 +207,7 @@ func (r *CurrentConfigurationsRepository) FindByType(
 		}
 		configuration = configurationapp.CurrentExpansionConfiguration{
 			UUID:      row.ConfigurationUuid,
-			ProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectID)),
+			ProjectID: row.ProjectID,
 			Type:      row.Type,
 			Data:      data,
 		}
@@ -257,7 +257,7 @@ func (r *CurrentConfigurationsRepository) ListDistinctTypes(
 	ctx context.Context,
 	filter configurationapp.CurrentConfigurationTypesFilter,
 ) ([]string, error) {
-	if ctx == nil || filter.ProjectID <= 0 ||
+	if ctx == nil || !filter.ProjectID.Valid() ||
 		len(filter.Section) > configurationapp.MaxCurrentConfigurationTypeLength ||
 		filter.MaxRows <= 0 || filter.MaxRows > configurationapp.MaxCurrentConfigurationTypes+1 {
 		return nil, configurationapp.ErrInvalidCurrentConfigurationTypesRequest
@@ -267,7 +267,7 @@ func (r *CurrentConfigurationsRepository) ListDistinctTypes(
 	}
 
 	types := []string{}
-	err := r.projects.WithinProjectTx(ctx, int64(filter.ProjectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, filter.ProjectID, pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -276,7 +276,7 @@ func (r *CurrentConfigurationsRepository) ListDistinctTypes(
 			return err
 		}
 		types, err = queries.ListCurrentConfigurationTypes(ctx, sqlcgen.ListCurrentConfigurationTypesParams{
-			ProjectID: int32(filter.ProjectID.Int64()),
+			ProjectID: filter.ProjectID,
 			Section:   filter.Section,
 			LimitRows: int32(filter.MaxRows),
 		})
@@ -295,12 +295,12 @@ func (r *CurrentConfigurationsRepository) ListDistinctTypes(
 }
 
 func (r *CurrentConfigurationsRepository) Count(ctx context.Context, filter configurationapp.CurrentConfigurationListFilter) (int64, error) {
-	if err := validateCurrentConfigurationRepositoryContext(ctx, int64(filter.ProjectID)); err != nil {
+	if err := validateCurrentConfigurationRepositoryContext(ctx, filter.ProjectID); err != nil {
 		return 0, err
 	}
 
 	var total int64
-	err := r.projects.WithinProjectTx(ctx, int64(filter.ProjectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
+	err := r.projects.WithinProjectTx(ctx, filter.ProjectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		queries, err := r.queries(tx)
 		if err != nil {
 			return err
@@ -308,14 +308,14 @@ func (r *CurrentConfigurationsRepository) Count(ctx context.Context, filter conf
 		if filter.SharedOnly {
 			total, err = queries.CountCurrentSharedConfigurations(ctx, sqlcgen.CountCurrentSharedConfigurationsParams{
 				Ids:       append([]int32(nil), filter.IDs...),
-				ProjectID: int32(filter.ProjectID.Int64()),
+				ProjectID: filter.ProjectID,
 				Types:     append([]string(nil), filter.Types...),
 				Sections:  append([]string(nil), filter.Sections...),
 			})
 		} else {
 			total, err = queries.CountCurrentConfigurations(ctx, sqlcgen.CountCurrentConfigurationsParams{
 				Ids:        append([]int32(nil), filter.IDs...),
-				ProjectID:  int32(filter.ProjectID.Int64()),
+				ProjectID:  filter.ProjectID,
 				Types:      append([]string(nil), filter.Types...),
 				Sections:   append([]string(nil), filter.Sections...),
 				LabelQuery: filter.LabelQuery,
@@ -334,7 +334,7 @@ func (r *CurrentConfigurationsRepository) Count(ctx context.Context, filter conf
 }
 
 func (r *CurrentConfigurationsRepository) List(ctx context.Context, filter configurationapp.CurrentConfigurationListFilter) ([]configurationapp.CurrentConfiguration, error) {
-	if err := validateCurrentConfigurationRepositoryContext(ctx, int64(filter.ProjectID)); err != nil {
+	if err := validateCurrentConfigurationRepositoryContext(ctx, filter.ProjectID); err != nil {
 		return nil, err
 	}
 	offset, limit, err := currentConfigurationPageBounds(filter)
@@ -343,7 +343,7 @@ func (r *CurrentConfigurationsRepository) List(ctx context.Context, filter confi
 	}
 
 	items := []configurationapp.CurrentConfiguration{}
-	err = r.projects.WithinProjectTx(ctx, int64(filter.ProjectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, filter.ProjectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		queries, err := r.queries(tx)
 		if err != nil {
 			return err
@@ -352,7 +352,7 @@ func (r *CurrentConfigurationsRepository) List(ctx context.Context, filter confi
 		if filter.SharedOnly {
 			rows, err := queries.ListCurrentSharedConfigurations(ctx, sqlcgen.ListCurrentSharedConfigurationsParams{
 				Ids:        append([]int32(nil), filter.IDs...),
-				ProjectID:  int32(filter.ProjectID.Int64()),
+				ProjectID:  filter.ProjectID,
 				Types:      append([]string(nil), filter.Types...),
 				Sections:   append([]string(nil), filter.Sections...),
 				SortOrder:  filter.SortOrder,
@@ -376,7 +376,7 @@ func (r *CurrentConfigurationsRepository) List(ctx context.Context, filter confi
 
 		rows, err := queries.ListCurrentConfigurations(ctx, sqlcgen.ListCurrentConfigurationsParams{
 			Ids:        append([]int32(nil), filter.IDs...),
-			ProjectID:  int32(filter.ProjectID.Int64()),
+			ProjectID:  &filter.ProjectID,
 			Types:      append([]string(nil), filter.Types...),
 			Sections:   append([]string(nil), filter.Sections...),
 			LabelQuery: filter.LabelQuery,
@@ -421,7 +421,7 @@ func (r *CurrentConfigurationsRepository) Get(ctx context.Context, projectID obj
 		}
 		row, err := queries.GetCurrentConfiguration(ctx, sqlcgen.GetCurrentConfigurationParams{
 			ConfigurationID: configurationID,
-			ProjectID:       projectID,
+			ProjectID:       &projectID,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return configurationapp.ErrCurrentConfigurationNotFound
@@ -439,7 +439,7 @@ func (r *CurrentConfigurationsRepository) Get(ctx context.Context, projectID obj
 }
 
 func (r *CurrentConfigurationsRepository) Create(ctx context.Context, input configurationapp.CurrentConfigurationCreate) (configurationapp.CurrentConfiguration, error) {
-	if err := validateCurrentConfigurationRepositoryContext(ctx, int64(input.ProjectID)); err != nil {
+	if err := validateCurrentConfigurationRepositoryContext(ctx, input.ProjectID); err != nil {
 		return configurationapp.CurrentConfiguration{}, err
 	}
 	data, meta, err := encodeCurrentConfigurationJSON(input.Data, input.Meta)
@@ -448,14 +448,14 @@ func (r *CurrentConfigurationsRepository) Create(ctx context.Context, input conf
 	}
 
 	var configuration configurationapp.CurrentConfiguration
-	err = r.projects.WithinProjectTx(ctx, int64(input.ProjectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, input.ProjectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		queries, err := r.queries(tx)
 		if err != nil {
 			return err
 		}
 		row, err := queries.InsertCurrentConfiguration(ctx, sqlcgen.InsertCurrentConfigurationParams{
 			ConfigurationUuid: input.UUID,
-			ProjectID:         int32(input.ProjectID.Int64()),
+			ProjectID:         input.ProjectID,
 			Label:             input.Label,
 			EliteaTitle:       input.EliteaTitle,
 			ConfigurationType: input.Type,
@@ -481,7 +481,7 @@ func (r *CurrentConfigurationsRepository) Create(ctx context.Context, input conf
 }
 
 func (r *CurrentConfigurationsRepository) Replace(ctx context.Context, input configurationapp.CurrentConfigurationReplace) (configurationapp.CurrentConfiguration, error) {
-	if err := validateCurrentConfigurationRepositoryContext(ctx, int64(input.ProjectID)); err != nil {
+	if err := validateCurrentConfigurationRepositoryContext(ctx, input.ProjectID); err != nil {
 		return configurationapp.CurrentConfiguration{}, err
 	}
 	if input.ConfigurationID <= 0 {
@@ -493,7 +493,7 @@ func (r *CurrentConfigurationsRepository) Replace(ctx context.Context, input con
 	}
 
 	var configuration configurationapp.CurrentConfiguration
-	err = r.projects.WithinProjectTx(ctx, int64(input.ProjectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, input.ProjectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		queries, err := r.queries(tx)
 		if err != nil {
 			return err
@@ -507,7 +507,7 @@ func (r *CurrentConfigurationsRepository) Replace(ctx context.Context, input con
 			StatusOk:        input.StatusOK,
 			StatusLogs:      input.StatusLogs,
 			ConfigurationID: input.ConfigurationID,
-			ProjectID:       int32(input.ProjectID.Int64()),
+			ProjectID:       input.ProjectID,
 		})
 		if err := currentConfigurationMutationError(err, true, "replace current configuration row"); err != nil {
 			return err
@@ -535,7 +535,7 @@ func (r *CurrentConfigurationsRepository) Delete(ctx context.Context, projectID 
 		}
 		_, err = queries.DeleteCurrentConfiguration(ctx, sqlcgen.DeleteCurrentConfigurationParams{
 			ConfigurationID: configurationID,
-			ProjectID:       int32(projectID.Int64()),
+			ProjectID:       projectID,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return configurationapp.ErrCurrentConfigurationNotFound
@@ -548,7 +548,7 @@ func (r *CurrentConfigurationsRepository) Delete(ctx context.Context, projectID 
 }
 
 func currentConfigurationPageBounds(filter configurationapp.CurrentConfigurationListFilter) (int32, int32, error) {
-	if filter.ProjectID <= 0 || filter.Offset < 0 || filter.Limit <= 0 || filter.Offset > math.MaxInt32 || filter.Limit > math.MaxInt32 {
+	if !filter.ProjectID.Valid() || filter.Offset < 0 || filter.Limit <= 0 || filter.Offset > math.MaxInt32 || filter.Limit > math.MaxInt32 {
 		return 0, 0, configurationapp.ErrInvalidCurrentConfigurationRequest
 	}
 	return int32(filter.Offset), int32(filter.Limit), nil
@@ -617,7 +617,7 @@ func mapCurrentConfiguration(row sqlcgen.GetCurrentConfigurationRow) (configurat
 	return configurationapp.CurrentConfiguration{
 		ID:          row.ID,
 		UUID:        row.ConfigurationUuid,
-		ProjectID:   objectids.ProjectIDFromInt64(int64(row.ProjectID)),
+		ProjectID:   row.ProjectID,
 		Label:       row.Label,
 		EliteaTitle: row.EliteaTitle,
 		Type:        row.Type,

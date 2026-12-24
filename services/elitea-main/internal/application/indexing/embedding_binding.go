@@ -9,7 +9,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -141,8 +140,8 @@ func (b EmbeddingBinding) MarshalCanonical() ([]byte, error) {
 		ModelName              string              `json:"model_name"`
 		ResolvedModelGroup     string              `json:"resolved_model_group"`
 		Route                  string              `json:"route"`
-		ModelProjectID         objectids.ProjectID `json:"model_project_id,omitempty"`
-		ConfigurationProjectID objectids.ProjectID `json:"configuration_project_id,omitempty"`
+		ModelProjectID         objectids.ProjectID `json:"model_project_id,omitzero"`
+		ConfigurationProjectID objectids.ProjectID `json:"configuration_project_id,omitzero"`
 		ConfigurationUUID      string              `json:"configuration_uuid,omitempty"`
 		ConfigurationDigest    string              `json:"configuration_digest,omitempty"`
 	}{
@@ -492,11 +491,6 @@ func validPrefixedEmbeddingGroup(group, model string) bool {
 		return false
 	}
 	prefix := group[:len(group)-len(suffix)]
-	for _, character := range prefix {
-		if character < '0' || character > '9' {
-			return false
-		}
-	}
-	projectID, err := strconv.ParseInt(prefix, 10, 32)
-	return err == nil && projectID > 0
+	_, ok := objectids.Param[objectids.ProjectID](prefix)
+	return ok
 }

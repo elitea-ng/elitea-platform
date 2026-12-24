@@ -23,7 +23,7 @@ type currentConfigurationLifecycleEffectsProjectQueries interface {
 }
 
 type currentConfigurationLifecycleEffectsSharedQueries interface {
-	ListActiveCurrentProjectIDs(context.Context, int32) ([]int32, error)
+	ListActiveCurrentProjectIDs(context.Context, int32) ([]objectids.ProjectID, error)
 }
 
 type currentConfigurationLifecycleEffectsProjectQueryFactory func(sqlExecutor) (currentConfigurationLifecycleEffectsProjectQueries, error)
@@ -80,7 +80,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) SetCurrentConfiguration
 	target configurationapp.CurrentConfigurationLifecycleStatusTarget,
 ) (bool, error) {
 	if !validCurrentConfigurationLifecycleEffectsContext(r, ctx) ||
-		target.ProjectID <= 0 || target.ConfigurationID <= 0 ||
+		!target.ProjectID.Valid() || target.ConfigurationID <= 0 ||
 		!validCurrentPersistenceUUID(target.ConfigurationUUID, false) {
 		return false, configurationapp.ErrInvalidCurrentConfigurationLifecycleInternalEffect
 	}
@@ -89,7 +89,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) SetCurrentConfiguration
 	}
 
 	var affected int64
-	err := r.projects.WithinProjectTx(ctx, int64(target.ProjectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, target.ProjectID, pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadWrite,
 	}, func(tx sqlExecutor) error {
@@ -101,7 +101,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) SetCurrentConfiguration
 			ctx,
 			sqlcgen.SetCurrentConfigurationLifecycleStatusParams{
 				StatusOk:          target.StatusOK,
-				ProjectID:         int32(target.ProjectID.Int64()),
+				ProjectID:         target.ProjectID,
 				ConfigurationID:   target.ConfigurationID,
 				ConfigurationUuid: target.ConfigurationUUID,
 			},
@@ -159,10 +159,10 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ListCurrentConfiguratio
 	}
 
 	toolkits := make([]configurationapp.CurrentConfigurationRenameToolkit, 0, len(rows))
-	var previousID int32
+	var previousID objectids.ToolkitID
 	var materializedBytes int64
 	for _, row := range rows {
-		if row.ID <= previousID || !validCurrentConfigurationSettingsVersion(row.SettingsVersion) ||
+		if row.ID.Compare(previousID) <= 0 || !validCurrentConfigurationSettingsVersion(row.SettingsVersion) ||
 			row.SettingsBytes <= 0 || row.TotalBytes < row.SettingsBytes ||
 			row.SettingsBytes > int64(limits.MaxSettingsBytes) ||
 			row.TotalBytes > int64(limits.MaxTotalBytes) || len(row.Settings) == 0 {
@@ -177,7 +177,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ListCurrentConfiguratio
 			return nil, configurationapp.ErrCurrentConfigurationLifecycleInternalLimit
 		}
 		toolkits = append(toolkits, configurationapp.CurrentConfigurationRenameToolkit{
-			ToolkitID: objectids.ToolkitIDFromInt64(int64(row.ID)),
+			ToolkitID: row.ID,
 			Version:   row.SettingsVersion,
 			Settings:  append(json.RawMessage(nil), row.Settings...),
 		})
@@ -213,7 +213,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) GetCurrentConfiguration
 			ctx,
 			sqlcgen.GetCurrentConfigurationRenameToolkitParams{
 				MaxSettingsBytes: configurationapp.MaxCurrentConfigurationRenameSettingsBytes,
-				ToolkitID:        int32(toolkitID.Int64()),
+				ToolkitID:        toolkitID,
 			},
 		)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -229,7 +229,8 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) GetCurrentConfiguration
 	if !found {
 		return configurationapp.CurrentConfigurationRenameToolkit{}, false, nil
 	}
-	if row.ID != int32(toolkitID.Int64()) || !validCurrentConfigurationSettingsVersion(row.SettingsVersion) ||
+	rowToolkitID, rowIDOK := objectids.FromPG[objectids.ToolkitID](row.ID)
+	if !rowIDOK || rowToolkitID != toolkitID || !validCurrentConfigurationSettingsVersion(row.SettingsVersion) ||
 		row.SettingsBytes <= 0 {
 		return configurationapp.CurrentConfigurationRenameToolkit{}, false,
 			configurationapp.ErrCurrentConfigurationLifecycleInternalUnavailable
@@ -240,7 +241,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) GetCurrentConfiguration
 			configurationapp.ErrCurrentConfigurationLifecycleInternalLimit
 	}
 	return configurationapp.CurrentConfigurationRenameToolkit{
-		ToolkitID: objectids.ToolkitIDFromInt64(int64(row.ID)),
+		ToolkitID: rowToolkitID,
 		Version:   row.SettingsVersion,
 		Settings:  append(json.RawMessage(nil), row.Settings...),
 	}, true, nil
@@ -250,8 +251,8 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) CompareAndSwapCurrentCo
 	ctx context.Context,
 	update configurationapp.CurrentConfigurationRenameToolkitUpdate,
 ) (bool, error) {
-	if !validCurrentConfigurationLifecycleEffectsContext(r, ctx) || update.ProjectID <= 0 ||
-		update.ToolkitID <= 0 || !validCurrentConfigurationSettingsVersion(update.ExpectedVersion) ||
+	if !validCurrentConfigurationLifecycleEffectsContext(r, ctx) || !update.ProjectID.Valid() ||
+		!update.ToolkitID.Valid() || !validCurrentConfigurationSettingsVersion(update.ExpectedVersion) ||
 		len(update.Settings) == 0 || len(update.Settings) > configurationapp.MaxCurrentConfigurationRenameSettingsBytes ||
 		!json.Valid(update.Settings) {
 		return false, configurationapp.ErrInvalidCurrentConfigurationLifecycleInternalEffect
@@ -261,7 +262,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) CompareAndSwapCurrentCo
 	}
 
 	var affected int64
-	err := r.projects.WithinProjectTx(ctx, int64(update.ProjectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, update.ProjectID, pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadWrite,
 	}, func(tx sqlExecutor) error {
@@ -273,7 +274,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) CompareAndSwapCurrentCo
 			ctx,
 			sqlcgen.CompareAndSwapCurrentConfigurationRenameToolkitParams{
 				Settings:        append([]byte(nil), update.Settings...),
-				ToolkitID:       int32(update.ToolkitID.Int64()),
+				ToolkitID:       update.ToolkitID,
 				ExpectedVersion: update.ExpectedVersion,
 			},
 		)
@@ -308,13 +309,13 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ListActiveCurrentProjec
 		return nil, configurationapp.ErrCurrentConfigurationLifecycleInternalUnavailable
 	}
 	for index, projectID := range projectIDs {
-		if projectID <= 0 || (index > 0 && projectID <= projectIDs[index-1]) {
+		if !projectID.Valid() || (index > 0 && projectID.Compare(projectIDs[index-1]) <= 0) {
 			return nil, configurationapp.ErrCurrentConfigurationLifecycleInternalUnavailable
 		}
 	}
 	result := make([]objectids.ProjectID, len(projectIDs))
 	for index, projectID := range projectIDs {
-		result[index] = objectids.ProjectIDFromInt64(int64(projectID))
+		result[index] = projectID
 	}
 	return result, nil
 }
@@ -326,7 +327,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ReplaceCurrentDeletedLL
 	if !validCurrentConfigurationLifecycleEffectsContext(r, ctx) ||
 		!validCurrentConfigurationLifecycleModelName(replacement.DeletedModelName) ||
 		!validCurrentConfigurationLifecycleModelName(replacement.DefaultModelName) ||
-		replacement.ProjectID <= 0 || replacement.DefaultModelProjectID <= 0 ||
+		!replacement.ProjectID.Valid() || !replacement.DefaultModelProjectID.Valid() ||
 		replacement.MaxRows <= 0 || replacement.MaxRows > configurationapp.MaxCurrentDeletedLLMApplicationVersions {
 		return 0, configurationapp.ErrInvalidCurrentConfigurationLifecycleInternalEffect
 	}
@@ -335,7 +336,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ReplaceCurrentDeletedLL
 	}
 
 	var result sqlcgen.ReplaceCurrentDeletedLLMApplicationReferencesRow
-	err := r.projects.WithinProjectTx(ctx, int64(replacement.ProjectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, replacement.ProjectID, pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadWrite,
 	}, func(tx sqlExecutor) error {
@@ -350,7 +351,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ReplaceCurrentDeletedLL
 				ScanLimit:             int32(replacement.MaxRows + 1),
 				MaxRows:               int32(replacement.MaxRows),
 				DefaultModelName:      replacement.DefaultModelName,
-				DefaultModelProjectID: int32(replacement.DefaultModelProjectID.Int64()),
+				DefaultModelProjectID: objectids.PG(replacement.DefaultModelProjectID),
 			},
 		)
 		return err

@@ -383,7 +383,7 @@ func mapCurrentModelCandidate(
 
 	item := configurationapp.CurrentModelCatalogItem{
 		RowID:     row.ID,
-		ProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectID)),
+		ProjectID: row.ProjectID,
 		Shared:    row.Shared,
 	}
 	// The GRANT is read for the cross-project read alone.

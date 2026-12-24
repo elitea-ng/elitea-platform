@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -57,12 +56,7 @@ func (r *CurrentIndexCancellationRepository) RequestCurrentIndexCancellation(
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	projectID, ok := currentIndexCancellationDatabaseID(request.ProjectID.Int64())
-	if !ok {
-		return false, indexingapp.ErrInvalidCurrentIndexCancel
-	}
-	toolkitID, ok := currentIndexCancellationDatabaseID(request.ToolkitID.Int64())
-	if !ok {
+	if !request.ProjectID.Valid() || !request.ToolkitID.Valid() {
 		return false, indexingapp.ErrInvalidCurrentIndexCancel
 	}
 
@@ -70,8 +64,8 @@ func (r *CurrentIndexCancellationRepository) RequestCurrentIndexCancellation(
 		ctx,
 		sqlcgen.RequestCurrentIndexIngestCancellationParams{
 			ExecutionID:       request.ExecutionID,
-			ResourceProjectID: projectID,
-			ToolkitID:         toolkitID,
+			ResourceProjectID: request.ProjectID,
+			ToolkitID:         request.ToolkitID,
 			IndexName:         request.IndexName,
 		},
 	)
@@ -82,13 +76,6 @@ func (r *CurrentIndexCancellationRepository) RequestCurrentIndexCancellation(
 		return false, fmt.Errorf("request current index cancellation: %w", err)
 	}
 	return transitioned, nil
-}
-
-func currentIndexCancellationDatabaseID(value int64) (int32, bool) {
-	if value <= 0 || value > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(value), true
 }
 
 var _ indexingapp.CurrentIndexCancellationStore = (*CurrentIndexCancellationRepository)(nil)

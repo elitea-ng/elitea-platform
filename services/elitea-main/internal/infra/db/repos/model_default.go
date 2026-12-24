@@ -3,7 +3,6 @@ package repos
 import (
 	"context"
 	"errors"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -18,18 +17,17 @@ func (r *CurrentSecretVaultRepository) SetCurrentModelDefault(
 	ctx context.Context,
 	selection configurationapp.CurrentModelDefaultSelection,
 ) error {
-	target64 := selection.TargetProjectID.Int64()
 	prefix := "default_" + selection.Section + "_model_"
-	return r.MutateProject(ctx, int64(selection.ProjectID), []centrysecrets.Mutation{
+	return r.MutateProject(ctx, selection.ProjectID, []centrysecrets.Mutation{
 		{
 			Collection: centrysecrets.RegularSecrets,
 			Name:       prefix + "name",
 			Value:      selection.Name,
 		},
 		{
-			Collection:   centrysecrets.RegularSecrets,
-			Name:         prefix + "project_id",
-			IntegerValue: &target64,
+			Collection: centrysecrets.RegularSecrets,
+			Name:       prefix + "project_id",
+			Value:      selection.TargetProjectID.String(),
 		},
 	})
 }
@@ -56,7 +54,7 @@ func (r *CurrentSecretVaultRepository) ClearCurrentModelDefault(
 		return false, ErrCurrentVaultUnavailable
 	}
 	if ctx == nil || !configurationapp.IsCurrentModelDefaultKey(request.Section) ||
-		(!request.Admin && request.ProjectID <= 0) {
+		(!request.Admin && !request.ProjectID.Valid()) {
 		return false, ErrInvalidCurrentVaultMutation
 	}
 	if err := ctx.Err(); err != nil {
@@ -64,7 +62,7 @@ func (r *CurrentSecretVaultRepository) ClearCurrentModelDefault(
 	}
 	vaultID := idforms.AdminVaultRowID
 	if !request.Admin {
-		vaultID = idforms.ProjectVaultRowID(strconv.FormatInt(int64(request.ProjectID), 10))
+		vaultID = idforms.ProjectVaultRowID(request.ProjectID.String())
 	}
 	prefix := "default_" + request.Section + "_model_"
 	nameKey, projectIDKey := prefix+"name", prefix+"project_id"
