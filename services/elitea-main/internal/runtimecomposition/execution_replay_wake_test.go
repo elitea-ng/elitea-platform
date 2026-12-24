@@ -85,18 +85,18 @@ func TestExecutionReplayWakeTargetsExactExecutionAndRetainsHighWater(t *testing.
 
 	matching := make(chan error, 1)
 	go func() {
-		_, err := bus.Wait(context.Background(), "42", "execution-1", 6)
+		_, err := bus.Wait(context.Background(), "00000000-0000-4000-8000-000000000042", "execution-1", 6)
 		matching <- err
 	}()
 	nonMatchingContext, cancelNonMatching := context.WithCancel(context.Background())
 	nonMatching := make(chan error, 1)
 	go func() {
-		_, err := bus.Wait(nonMatchingContext, "42", "execution-2", 6)
+		_, err := bus.Wait(nonMatchingContext, "00000000-0000-4000-8000-000000000042", "execution-2", 6)
 		nonMatching <- err
 	}()
 
 	waitForReplayWaiters(t, bus, 2)
-	bus.Notify("42", "execution-1", 7)
+	bus.Notify("00000000-0000-4000-8000-000000000042", "execution-1", 7)
 	select {
 	case err := <-matching:
 		if err != nil {
@@ -116,7 +116,7 @@ func TestExecutionReplayWakeTargetsExactExecutionAndRetainsHighWater(t *testing.
 	}
 
 	started := time.Now()
-	if heartbeat, err := bus.Wait(context.Background(), "42", "execution-1", 6); err != nil || heartbeat {
+	if heartbeat, err := bus.Wait(context.Background(), "00000000-0000-4000-8000-000000000042", "execution-1", 6); err != nil || heartbeat {
 		t.Fatalf("retained wake = heartbeat %t, err %v", heartbeat, err)
 	}
 	if time.Since(started) > 25*time.Millisecond {
@@ -137,11 +137,11 @@ func TestExecutionReplayWakeCrossReplicaSignal(t *testing.T) {
 
 	woken := make(chan error, 1)
 	go func() {
-		_, err := second.Wait(context.Background(), "42", "execution-1", 6)
+		_, err := second.Wait(context.Background(), "00000000-0000-4000-8000-000000000042", "execution-1", 6)
 		woken <- err
 	}()
 	waitForReplayWaiters(t, second, 1)
-	first.Notify("42", "execution-1", 7)
+	first.Notify("00000000-0000-4000-8000-000000000042", "execution-1", 7)
 	select {
 	case err := <-woken:
 		if err != nil {
@@ -166,7 +166,7 @@ func TestExecutionReplayWakePublisherDrainsWhenSubscriptionIsUnavailable(t *test
 
 	for cursor := uint64(1); cursor <= executionReplayWakeQueueSize; cursor++ {
 		bus.notify <- executionReplayWake{
-			ProjectID:   "42",
+			ProjectID:   "00000000-0000-4000-8000-000000000042",
 			ExecutionID: "execution-1",
 			Cursor:      cursor,
 		}
@@ -188,14 +188,14 @@ func TestWakingNodeEventIngestorDefersTerminalUntilAgentProjection(t *testing.T)
 		wake: bus,
 	}
 	frame := outputapp.NodeEventFrame{
-		ProjectionProjectID: "42",
+		ProjectionProjectID: "00000000-0000-4000-8000-000000000042",
 		BrowserData:         []byte(`{"type":"full_message"}`),
 	}
 	frame.Fence.ExecutionID = "execution-1"
 	if _, err := ingestor.IngestNodeEvent(context.Background(), frame); err != nil {
 		t.Fatal(err)
 	}
-	if got := replayWakeHighWater(bus, "42", "execution-1"); got != 0 {
+	if got := replayWakeHighWater(bus, "00000000-0000-4000-8000-000000000042", "execution-1"); got != 0 {
 		t.Fatalf("terminal node event woke SSE before projection: %d", got)
 	}
 
@@ -203,14 +203,14 @@ func TestWakingNodeEventIngestorDefersTerminalUntilAgentProjection(t *testing.T)
 	if _, err := ingestor.IngestNodeEvent(context.Background(), frame); err != nil {
 		t.Fatal(err)
 	}
-	if got := replayWakeHighWater(bus, "42", "execution-1"); got != 7 {
+	if got := replayWakeHighWater(bus, "00000000-0000-4000-8000-000000000042", "execution-1"); got != 7 {
 		t.Fatalf("nonterminal node event wake = %d", got)
 	}
 }
 
 func TestWakingAgentExecutionIngestorSignalsOnlyCommittedProjection(t *testing.T) {
 	bus := newTestReplayWakeBus(t, &fakeWakeBroker{})
-	frame := outputapp.AgentExecutionFrame{ProjectionProjectID: "42"}
+	frame := outputapp.AgentExecutionFrame{ProjectionProjectID: "00000000-0000-4000-8000-000000000042"}
 	frame.Fence.ExecutionID = "execution-1"
 
 	success := wakingAgentExecutionIngestor{
@@ -220,7 +220,7 @@ func TestWakingAgentExecutionIngestorSignalsOnlyCommittedProjection(t *testing.T
 	if _, err := success.IngestAgent(context.Background(), frame); err != nil {
 		t.Fatal(err)
 	}
-	if got := replayWakeHighWater(bus, "42", "execution-1"); got != 9 {
+	if got := replayWakeHighWater(bus, "00000000-0000-4000-8000-000000000042", "execution-1"); got != 9 {
 		t.Fatalf("committed terminal projection wake = %d", got)
 	}
 
@@ -232,7 +232,7 @@ func TestWakingAgentExecutionIngestorSignalsOnlyCommittedProjection(t *testing.T
 	if _, err := failure.IngestAgent(context.Background(), frame); err == nil {
 		t.Fatal("failed projection unexpectedly succeeded")
 	}
-	if got := replayWakeHighWater(bus, "42", "execution-2"); got != 0 {
+	if got := replayWakeHighWater(bus, "00000000-0000-4000-8000-000000000042", "execution-2"); got != 0 {
 		t.Fatalf("failed projection woke SSE: %d", got)
 	}
 }

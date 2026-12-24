@@ -567,7 +567,7 @@ func (s *suite) minClientVersion(t *testing.T) {
 	}
 
 	s.setMinimumVersion(t, "")
-	s.main.api = s.main.api.WithVersion("1.0.0")
+	s.main.api = s.main.api.WithVersion(clientVersion)
 	if response := need(t)(s.main.api.Get(ctx, client.DevicesPath)); response.Status != http.StatusOK {
 		t.Errorf("after the minimum is cleared: %s", response)
 	}

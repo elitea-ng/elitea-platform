@@ -27,8 +27,8 @@ func (s *suite) contract14(t *testing.T) {
 	project := s.projectID
 
 	discovery := mustJSON(t, need(t)(api.Get(ctx, "/.well-known/elitea-client")), http.StatusOK)
-	if !speaksAtLeast(discovery["client_contract"], 1, 4) {
-		t.Fatalf("discovery client_contract = %v, want 1.4 or later", discovery["client_contract"])
+	if !speaksAtLeast(discovery["client_contract"], 2, 0) {
+		t.Fatalf("discovery client_contract = %v, want 2.0 or later", discovery["client_contract"])
 	}
 
 	list := client.ConversationPath(project)

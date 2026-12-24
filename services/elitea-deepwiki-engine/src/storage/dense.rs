@@ -1040,7 +1040,7 @@ mod tests {
     }
 
     /// The same project and wiki are pinned in Go
-    /// (`TestTheNamespacesNowArePinned`, vectorguids/namespaces_test.go): elitea-main
+    /// (`TestTheNamespacesNowArePinned`, `vectorguids/namespaces_test.go`): elitea-main
     /// moves old points to this namespace, so the two must agree to the byte.
     #[test]
     fn the_namespace_is_the_one_elitea_main_computes() {
