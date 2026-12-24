@@ -127,11 +127,26 @@ func (p *Project) Target(source vectorv1.Source, oldNamespace string) (target Ta
 // Resolver reads the objects of a project from the platform database.
 type Resolver struct {
 	pool *pgxpool.Pool
+	// wikiPool is the database of DeepWiki when the service keeps its tables apart.
+	// Nil means that the tables are in pool, if DeepWiki is installed at all.
+	wikiPool *pgxpool.Pool
 }
 
 // NewResolver reads from pool, which sees the shared schemas, the project
 // schemas and, when DeepWiki shares the database, the DeepWiki tables.
 func NewResolver(pool *pgxpool.Pool) *Resolver { return &Resolver{pool: pool} }
+
+// WithWikiPool reads the wiki ids from the database of DeepWiki, which keeps its
+// tables apart from the platform database. A table that is missing there is an
+// error: the database was named, so the wikis must be readable, and a wiki whose
+// id is not known would lose its points without a message.
+func (r *Resolver) WithWikiPool(pool *pgxpool.Pool) *Resolver {
+	r.wikiPool = pool
+	return r
+}
+
+// ErrNoWikiTable says that the named database of DeepWiki has no table of wikis.
+var ErrNoWikiTable = errors.New("vector guids: the DeepWiki database has no table public.wikis")
 
 // Project reads one project. ok is false when the project does not exist.
 func (r *Resolver) Project(ctx context.Context, number int64) (p *Project, ok bool, err error) {
@@ -225,16 +240,23 @@ func (r *Resolver) agents(ctx context.Context, project int64) ([]Agent, error) {
 	return out, nil
 }
 
-// wikis reads the wiki ids of the project from the DeepWiki table, when it is in
-// this database. A deployment whose DeepWiki has its own database has no table
-// here, and its wiki points are reported as not resolved: that database is
-// converted by the upgrade of the database it lives in.
+// wikis reads the wiki ids of the project from the DeepWiki table. The table is
+// in the platform database when DeepWiki shares it, and in the DeepWiki database
+// when the service keeps its own (WithWikiPool). A platform database without the
+// table has no wikis; a DeepWiki database without it is an error.
 func (r *Resolver) wikis(ctx context.Context, project int64) ([]string, error) {
+	pool, own := r.pool, r.wikiPool != nil
+	if own {
+		pool = r.wikiPool
+	}
 	// Compared as text, so a table that was converted already finds nothing
 	// instead of failing.
-	rows, err := r.pool.Query(ctx, `SELECT DISTINCT wiki_id FROM public.wikis WHERE project_id::text = $1`, fmt.Sprint(project))
+	rows, err := pool.Query(ctx, `SELECT DISTINCT wiki_id FROM public.wikis WHERE project_id::text = $1`, fmt.Sprint(project))
 	if err != nil {
 		if isMissing(err) {
+			if own {
+				return nil, ErrNoWikiTable
+			}
 			return nil, nil
 		}
 		return nil, fmt.Errorf("vector guids: read the wikis of project %d: %w", project, err)

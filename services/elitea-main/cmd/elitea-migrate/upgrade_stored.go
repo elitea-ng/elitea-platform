@@ -51,7 +51,10 @@ func (s *storedPart) Run(ctx context.Context, env upgrade.Env, in upgrade.Stored
 	if !ok {
 		return errors.New("stored objects: the run has no main database")
 	}
-	res, err := openStored(ctx, s.env.Lookup, env.Log, main.Physical(upgrade.OnCopy), true)
+	// A DeepWiki with a database of its own keeps the ids of its wikis there; the
+	// pass reads them from the copy of that database (nothing is converted yet).
+	wikiDatabase := deepWikiDatabase(env.Run, upgrade.OnCopy)
+	res, err := openStored(ctx, s.env.Lookup, env.Log, main.Physical(upgrade.OnCopy), wikiDatabase, true)
 	if err != nil {
 		return err
 	}
@@ -60,6 +63,17 @@ func (s *storedPart) Run(ctx context.Context, env upgrade.Env, in upgrade.Stored
 	// No object store means no object to copy and no upload address to wait for.
 	r.NoObjectStore = !artifactsEnabled(s.env.Lookup)
 	return r.Run(ctx, env, in)
+}
+
+// deepWikiDatabase is the database of DeepWiki when the service keeps its tables
+// apart from the main database, and empty when it shares it.
+func deepWikiDatabase(run upgrade.Run, place upgrade.Place) string {
+	for _, d := range run.Databases {
+		if d.Role == upgrade.RoleDeepWiki {
+			return d.Physical(place)
+		}
+	}
+	return ""
 }
 
 // storedResources are the connections of one call.
@@ -82,9 +96,12 @@ func (r *storedResources) close() {
 // target is set, the vector client. copies is true for the pass: every physical
 // store is wrapped, in the mode that copies. Without it the stores are not
 // wrapped (a count, or the clean-up).
-func openStored(ctx context.Context, lookup func(string) (string, bool), log *slog.Logger, database string, copies bool) (*storedResources, error) {
+//
+// wikiDatabase is the database of DeepWiki when the service keeps its tables
+// apart; it is empty when DeepWiki shares the main database.
+func openStored(ctx context.Context, lookup func(string) (string, bool), log *slog.Logger, database, wikiDatabase string, copies bool) (*storedResources, error) {
 	r := &storedResources{log: log}
-	pool, err := openPool(ctx, lookup, database)
+	pool, err := openPool(ctx, lookup, upgrade.EnvMainDatabaseURL, database)
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +130,15 @@ func openStored(ctx context.Context, lookup func(string) (string, bool), log *sl
 		r.vectors = client
 		r.closers = append(r.closers, func() { _ = client.Close() })
 		r.job = vectorguids.New(pool, client.Vectors(), log)
+		if wikiDatabase != "" {
+			wikiPool, err := openPool(ctx, lookup, upgrade.EnvDeepWikiDatabaseURL, wikiDatabase)
+			if err != nil {
+				r.close()
+				return nil, err
+			}
+			r.closers = append(r.closers, wikiPool.Close)
+			r.job.WithWikiPool(wikiPool)
+		}
 	}
 	return r, nil
 }
@@ -125,16 +151,16 @@ func artifactsEnabled(lookup func(string) (string, bool)) bool {
 	return strings.TrimSpace(v) != "false"
 }
 
-// openPool opens a pool on the named database with the role of DATABASE_URL.
-// The error never holds the DSN.
-func openPool(ctx context.Context, lookup func(string) (string, bool), database string) (*pgxpool.Pool, error) {
-	dsn, ok := lookup(upgrade.EnvMainDatabaseURL)
+// openPool opens a pool on the named database with the role of the URL in the
+// setting. The error never holds the DSN.
+func openPool(ctx context.Context, lookup func(string) (string, bool), setting, database string) (*pgxpool.Pool, error) {
+	dsn, ok := lookup(setting)
 	if !ok || dsn == "" {
-		return nil, fmt.Errorf("%w: %s is required", upgrade.ErrUsage, upgrade.EnvMainDatabaseURL)
+		return nil, fmt.Errorf("%w: %s is required", upgrade.ErrUsage, setting)
 	}
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s is not a valid PostgreSQL URL", upgrade.ErrUsage, upgrade.EnvMainDatabaseURL)
+		return nil, fmt.Errorf("%w: %s is not a valid PostgreSQL URL", upgrade.ErrUsage, setting)
 	}
 	cfg.ConnConfig.Database = database
 	cfg.MaxConns = storedPoolConns
@@ -232,7 +258,7 @@ func (v vectorsPass) Status(ctx context.Context) (vectorguids.Status, error) {
 // stored.SurveyObjects and stored.SurveyPoints. It only reads, and it works on a
 // database from before the GUIDs.
 func storedCounts(ctx context.Context, lookup func(string) (string, bool), log *slog.Logger, database string) (objects, points int64, err error) {
-	res, err := openStored(ctx, lookup, log, database, false)
+	res, err := openStored(ctx, lookup, log, database, "", false)
 	if err != nil {
 		return 0, 0, err
 	}

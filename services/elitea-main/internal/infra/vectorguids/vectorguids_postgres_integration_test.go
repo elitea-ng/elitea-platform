@@ -675,3 +675,54 @@ func TestTheCleanUpFallsBackToTheRecordOfThePassWhenThereIsNoMap(t *testing.T) {
 	}
 	require.Len(t, copiesOf(w.store.snapshot(), w.guid[7], sourceInventory), 2)
 }
+
+/* ── DeepWiki with a database of its own ───────────────────────────────── */
+
+// A DeepWiki that keeps its tables in a database of its own has no table of
+// wikis in the platform database. The pass reads the wiki ids from the database
+// it is given, so the points of the wikis are copied and not lost.
+func TestTheWikisOfADeepWikiDatabaseOfItsOwnAreFound(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	_, err := w.pool.Exec(ctx, `DROP TABLE public.wikis`)
+	require.NoError(t, err)
+	wikiDatabase := database(t)
+	_, err = wikiDatabase.Exec(ctx, `INSERT INTO public.wikis (project_id, wiki_id) VALUES (7, 'octo-repo')`)
+	require.NoError(t, err)
+	w.seed(3)
+
+	// Without the database of DeepWiki the points of the wiki cannot be placed.
+	require.NoError(t, w.job.Pass(ctx))
+	require.NotZero(t, w.status(t).UnresolvedPoints, "the wiki id is not known here")
+	require.Empty(t, copiesOf(w.store.snapshot(), w.guid[7], sourceWiki))
+
+	w = newWorld(t)
+	_, err = w.pool.Exec(ctx, `DROP TABLE public.wikis`)
+	require.NoError(t, err)
+	w.seed(3)
+	w.job.WithWikiPool(wikiDatabase)
+	require.NoError(t, w.job.Pass(ctx))
+	status := w.status(t)
+	require.True(t, status.Equal, "%+v", status)
+	require.Zero(t, status.UnresolvedPoints)
+	copies := copiesOf(w.store.snapshot(), w.guid[7], sourceWiki)
+	require.Len(t, copies, 3)
+	for _, c := range copies {
+		require.Equal(t, deepWikiNamespace(w.guid[7], "octo-repo"), c.ns)
+		require.NotEmpty(t, c.vector, "the vector is kept")
+	}
+}
+
+// A database that is named and has no table of wikis is a mistake in the set-up,
+// and the pass says so instead of counting every wiki as lost.
+func TestADeepWikiDatabaseWithoutTheTableOfWikisStopsThePass(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	wikiDatabase := database(t)
+	_, err := wikiDatabase.Exec(ctx, `DROP TABLE public.wikis`)
+	require.NoError(t, err)
+	w.seed(2)
+	w.job.WithWikiPool(wikiDatabase)
+	require.ErrorIs(t, w.job.Pass(ctx), ErrNoWikiTable)
+	require.Empty(t, copiesOf(w.store.snapshot(), w.guid[7], sourceWiki))
+}

@@ -89,7 +89,7 @@ func (o *objectCleaner) open(ctx context.Context) (*pgxpool.Pool, []cleanStore, 
 		}
 		stores = append(stores, cleanStore{cfg: physical, raw: raw})
 	}
-	pool, err := openPool(ctx, o.lookup, o.database)
+	pool, err := openPool(ctx, o.lookup, upgrade.EnvMainDatabaseURL, o.database)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -203,7 +203,7 @@ func (v vectorCleaner) RemoveNumberKeys(ctx context.Context) error {
 		return nil
 	}
 	defer func() { _ = client.Close() }()
-	pool, err := openPool(ctx, v.lookup, v.db)
+	pool, err := openPool(ctx, v.lookup, upgrade.EnvMainDatabaseURL, v.db)
 	if err != nil {
 		return err
 	}

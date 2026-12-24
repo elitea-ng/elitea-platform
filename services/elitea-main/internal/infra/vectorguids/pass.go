@@ -68,6 +68,13 @@ func New(pool *pgxpool.Pool, vectors Vectors, logger *slog.Logger) *Job {
 	return &Job{pool: pool, vectors: vectors, resolver: NewResolver(pool), logger: logger, batch: pageSize, wait: pause}
 }
 
+// WithWikiPool reads the wiki ids from the database of DeepWiki, for a deployment
+// whose DeepWiki keeps its tables apart (Resolver.WithWikiPool).
+func (j *Job) WithWikiPool(pool *pgxpool.Pool) *Job {
+	j.resolver = j.resolver.WithWikiPool(pool)
+	return j
+}
+
 type live struct {
 	id   int64
 	guid string
