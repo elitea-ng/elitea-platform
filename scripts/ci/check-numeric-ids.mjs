@@ -507,7 +507,7 @@ const CLOSED_ADVICE = [
   `The ids of this package are typed, and the check does not accept a number for one, wherever the line is.`,
   `Use the type of the object from libs/go/objectids (ProjectID, ...) or libs/rust/object-ids (ProjectId, ...), parse it`,
   `once at the edge with its Parse function, and hand it on as that type. Where the code you call still takes a`,
-  `number, convert at the call with Int64() (Rust: as_i64()). Do not turn the id into text to pass this check. The method of an`,
+  `number, convert at the call with Int64() (Go). Rust has no number form: hand on the typed id. Do not turn the id into text to pass this check. The method of an`,
   `interface (a port to application or repository code) is not read: it changes with its implementation.`,
 ];
 
