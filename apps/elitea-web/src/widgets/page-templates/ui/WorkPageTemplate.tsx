@@ -14,6 +14,8 @@ export interface WorkPageTemplateProps {
   readonly children: ReactNode;
   /** The message input, or the notice that stands in its place when the conversation is read-only. */
   readonly composer?: ReactNode;
+  /** A line at the bottom of the page, under the conversation and its composer: "This project may score …". */
+  readonly footnote?: ReactNode;
   /** A conversation with no messages yet: the greeting and the composer stand together in the middle. */
   readonly centered?: boolean;
   /** The editor opened from the conversation. It stands beside it; a narrow window shows the editor alone. */
@@ -30,7 +32,7 @@ export interface WorkPageTemplateProps {
  * The working screen (ADR-0062 stage 3): a conversation and its composer in
  * one reading column. It is the frame the web chat spreads over five files
  * today: `processes/chat/ui/ChatWithEditors.tsx` (the page's space) and
- * `ChatEditorColumn.tsx` (the editor), `pages/chat/index.tsx` (the notice), and
+ * `ChatEditorColumn.tsx` (the editor), `pages/chat/index.tsx` (the notice and the footnote), and
  * `ChatBox.tsx` with `TranscriptWorkbenchShell.tsx` (the messages and the
  * composer). The title is the shell's. No screen uses it yet: screens move in
  * stage 5.
@@ -44,6 +46,7 @@ export function WorkPageTemplate({
   notice,
   children,
   composer,
+  footnote,
   centered = false,
   editor,
   sidePanel,
@@ -72,6 +75,7 @@ export function WorkPageTemplate({
             </Box>
           )}
         </Box>
+        {footnote}
       </Box>
       {hasEditor ? <Box sx={editorSx}>{editor}</Box> : null}
       {sidePanel}

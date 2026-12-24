@@ -224,6 +224,9 @@ interface PageState {
 const CHAT = { path: '/chat/12' } as const;
 const OPEN_CHAT = { shell: CHAT, heading: CONVERSATION } as const;
 
+/** The line of `features/agent-monitoring/ui/MonitoringChatNotice.tsx`. */
+const FOOTNOTE = 'This project may score agent answers from chat history. Contact and payment data is masked first, names are not.';
+
 /** What the page gives each zone, per state. */
 const STATES = {
   data: {
@@ -231,6 +234,20 @@ const STATES = {
     page: { ...conversationPage, children: <Conversation><Messages items={MESSAGES} /></Conversation> },
   },
   newChat: { shell: { path: '/chat' }, heading: 'Chats', page: { centered: true, composer: composer(), children: greeting } },
+  footnote: {
+    shell: { path: '/chat' },
+    heading: 'Chats',
+    page: {
+      centered: true,
+      composer: composer(),
+      footnote: (
+        <Typography component="p" variant="bodySmall" align="center" sx={{ paddingX: 2, paddingBottom: 1, color: 'role.text' }}>
+          {FOOTNOTE}
+        </Typography>
+      ),
+      children: greeting,
+    },
+  },
   sidePanelOpen: {
     ...OPEN_CHAT,
     shell: { ...CHAT, sidePanelOpen: true },
@@ -337,6 +354,20 @@ async function expectInputAtBottom(canvasElement: HTMLElement): Promise<void> {
   await expect(bottom).toBeGreaterThan(window.innerHeight * 0.75);
 }
 
+/** The greeting and the input are one block, with the same space above it and under it, down to `bottom`. */
+async function expectNewChatInMiddle(canvasElement: HTMLElement, bottom: number): Promise<void> {
+  const canvas = within(canvasElement);
+  const greetingBlock = canvas.getByText('Hello, Aisha!').parentElement?.getBoundingClientRect();
+  // Today's space between them: 4 steps and 1, 6px each in the compact variant.
+  await expect(input(canvasElement).getBoundingClientRect().top - (greetingBlock?.bottom ?? 0)).toBeGreaterThanOrEqual(5 * 6);
+  const above = (greetingBlock?.top ?? 0) - titleRowBottom(canvasElement);
+  // The model picker is the last row of the input.
+  const under = bottom - canvas.getByText(MODEL.display_name).getBoundingClientRect().bottom;
+  await expect(above).toBeGreaterThan(0);
+  // The block's own space is not the same at its top and its bottom.
+  await expect(Math.abs(above - under)).toBeLessThanOrEqual(32);
+}
+
 /** In place of the conversation, in the middle of the page: the reason and a way out, and no input. */
 async function expectNotice(canvasElement: HTMLElement, title: string, action: string): Promise<void> {
   const canvas = within(canvasElement);
@@ -359,11 +390,14 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
     await expect(canvas.getByRole('button', { name: 'Show side panel' })).toBeInTheDocument();
   },
   newChat: async (canvasElement) => {
-    const greetingBlock = within(canvasElement).getByText('Hello, Aisha!').parentElement?.getBoundingClientRect();
-    const field = input(canvasElement).getBoundingClientRect();
-    // One block in the middle: the input is under the greeting, with today's space between them (4 steps and 1), not at the bottom of the window.
-    await expect(field.top - (greetingBlock?.bottom ?? 0)).toBeGreaterThanOrEqual(5 * 6);
-    await expect(field.bottom).toBeLessThan(window.innerHeight * 0.75);
+    await expectNewChatInMiddle(canvasElement, window.innerHeight);
+  },
+  footnote: async (canvasElement) => {
+    const line = within(canvasElement).getByText(FOOTNOTE).getBoundingClientRect();
+    // At the bottom of the page, under its own space (2 steps) and the line's (1 step).
+    await expect(line.bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(line.bottom).toBeGreaterThanOrEqual(window.innerHeight - 3 * 8 - 1);
+    await expectNewChatInMiddle(canvasElement, line.top);
   },
   sidePanelOpen: async (canvasElement) => {
     const panel = within(await within(canvasElement).findByRole('complementary', { name: 'Side panel' }));
@@ -510,6 +544,7 @@ export const NoAccessRightToLeft = story('noAccess', 'rtl');
 export const NoAccessCompact = story('noAccess', 'compact');
 
 export const LongDark = story('long', 'dark');
+export const FootnoteDark = story('footnote', 'dark');
 
 function inWindow(name: keyof typeof WINDOWS, base: Story): Story {
   return { ...base, globals: { ...base.globals, viewport: { value: name } }, parameters: { viewport: { options: WINDOWS } } };

@@ -15,6 +15,7 @@ describe('WorkPageTemplate', () => {
       <WorkPageTemplate
         notice={<p>Notice.</p>}
         composer={<p>Composer.</p>}
+        footnote={<p>Footnote.</p>}
         editor={<p>Editor.</p>}
         sidePanel={<p>Panel.</p>}
         overlays={<p>Dialog.</p>}
@@ -22,7 +23,7 @@ describe('WorkPageTemplate', () => {
         <p>Messages.</p>
       </WorkPageTemplate>,
     );
-    expect(container.textContent).toBe('Notice.Messages.Composer.Editor.Panel.Dialog.');
+    expect(container.textContent).toBe('Notice.Messages.Composer.Footnote.Editor.Panel.Dialog.');
   });
 
   it('scrolls the messages and not the composer', () => {
