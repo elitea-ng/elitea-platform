@@ -206,7 +206,7 @@ INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, 
 SELECT $1, application.id,
        (SELECT version.author_id FROM %[1]s.application_versions AS version
         WHERE version.application_id = application.id AND version.author_id > 0
-        ORDER BY version.id LIMIT 1)
+        ORDER BY version.created_at, version.id LIMIT 1)
 FROM %[1]s.applications AS application
 WHERE application.id = $2
   AND COALESCE(application.meta->>'system', '') = ''

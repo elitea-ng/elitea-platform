@@ -500,7 +500,7 @@ func (s *AgentProposals) MarkProposalCreated(ctx context.Context, projectID obje
 SELECT true,
        app.created_at >= (proposal.created_at AT TIME ZONE 'UTC') - interval '1 minute'
        AND (SELECT version.author_id FROM %[1]s.application_versions AS version
-            WHERE version.application_id = app.id ORDER BY version.id LIMIT 1) = $3
+            WHERE version.application_id = app.id ORDER BY version.created_at, version.id LIMIT 1) = $3
        AND NOT EXISTS (SELECT 1 FROM elitea_lifecycle.agent_proposals AS other
                        WHERE other.project_id = $4 AND other.created_application_id = app.id)
 FROM %[1]s.applications AS app,
@@ -637,7 +637,7 @@ SELECT COALESCE((
        AND version.meta->>'parent_project_id' = $4
     FROM %s.application_versions AS version
     WHERE version.application_id = $1
-    ORDER BY version.id LIMIT 1), false)`, schema),
+    ORDER BY version.created_at, version.id LIMIT 1), false)`, schema),
 		applicationID, userID, sourceApplicationID.String(), sourceProjectID.String()).Scan(&fork)
 	if err != nil {
 		return false, fmt.Errorf("agent proposals: read the copy's provenance: %w", err)

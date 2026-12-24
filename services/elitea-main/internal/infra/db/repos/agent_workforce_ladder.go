@@ -127,7 +127,7 @@ func (s *AgentWorkforce) demote(ctx context.Context, tx pgx.Tx, agent WorkforceA
 		err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id, COALESCE(meta, '{}'::jsonb)::text::bytea FROM %s.application_versions
 WHERE application_id = $1 AND status = 'draft'
-ORDER BY id DESC LIMIT 1 FOR UPDATE`, schema), agent.ApplicationID).Scan(&draftID, &rawMeta)
+ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`, schema), agent.ApplicationID).Scan(&draftID, &rawMeta)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			if len(releases.Versions) == 0 {
