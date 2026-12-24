@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
-import { delegatedAuthToolkitCard, DELEGATED_AUTH_TOOLKIT_ID, fanoutFixture } from '../../__tests__/fanoutFixtures';
+import { delegatedAuthToolkitCard, DELEGATED_AUTH_TOOLKIT_ID } from '../../__tests__/fanoutFixtures';
 import { cardToInterrupt, readInterruptCard } from '../../lib/fanoutFrames';
 import { normalizeHitlInterrupt } from '../../lib/hitlInterrupts';
 import { staticPauseBinding } from '../../lib/staticPipelinePause';
