@@ -127,6 +127,17 @@ INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id,
 INSERT INTO elitea_runtime.agent_execution_jobs (execution_id, generation, capability_id, input_bundle_id, request_entry_id, client_stream_id, client_message_id, client_execution_generation, sio_event, application_id)
   SELECT 'exec-1', 1, 'agent.execute.application.v1', 'bundle', 'e', 's', 'm', '1', 'chat_predict', 1
    WHERE EXISTS (SELECT 1);
+-- Inbound webhooks (ADR-0069): the same number in two projects, a webhook of a version that is gone,
+-- the directory that says which project owns each, and the notice of a suspended webhook.
+INSERT INTO p_1.inbound_webhooks (id, name, application_id, version_id, target_kind, owner_id, secret_name, secret_hash, created_by) VALUES
+  ('aaaaaaaa-0000-4000-8000-000000000001', 'live', 2, 2, 'agent', 1, 'n1', decode(repeat('00', 32), 'hex'), 1),
+  ('aaaaaaaa-0000-4000-8000-000000000003', 'gone', 77, 77, 'agent', 1, 'n3', decode(repeat('00', 32), 'hex'), 1);
+INSERT INTO p_2.inbound_webhooks (id, name, application_id, version_id, target_kind, owner_id, secret_name, secret_hash, created_by) VALUES
+  ('aaaaaaaa-0000-4000-8000-000000000002', 'other', 1, 1, 'agent', 1, 'n2', decode(repeat('00', 32), 'hex'), 1);
+INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VALUES
+  ('aaaaaaaa-0000-4000-8000-000000000001', 1), ('aaaaaaaa-0000-4000-8000-000000000002', 2), ('aaaaaaaa-0000-4000-8000-000000000003', 1);
+INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type)
+  VALUES (gen_random_uuid(), false, 1, 1, '{"webhook_id": "aaaaaaaa-0000-4000-8000-000000000001", "application_id": 2, "version_id": 2, "reason": "owner_access"}', 'inbound_webhook_suspended');
 -- The row ids of the vault, and the keys of the credential evidence.
 INSERT INTO centry.secrets_key (id, data) VALUES ('project-1', '\x01'), ('project-2', '\x02'), ('admin', '\x03'), ('project-99', '\x04');
 INSERT INTO centry.secrets_data (id, data) VALUES ('project-1', '\x11'), ('project-2', '\x12'), ('admin', '\x13'), ('project-99', '\x14');
@@ -230,6 +241,20 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 	require.Equal(t, tool1p2, guid(`SELECT memory_toolkit_ids[1]::text FROM elitea_runtime.execution_jobs`), "the toolkit is in the resource project, and not in the project of the projection")
 	require.Equal(t, project2, guid(`SELECT resource_project_id::text FROM elitea_runtime.execution_jobs`))
 	require.Equal(t, project1, guid(`SELECT project_id FROM public.pipeline_runs WHERE execution_id = 'run-p1'`))
+
+	// Inbound webhooks: the same number in two projects went to two objects, the
+	// directory names the project by its GUID, and a webhook of a version that is
+	// gone leaves no directory row behind (the boot check refuses one).
+	ver2p1 := guid(q(`SELECT id::text FROM $S.application_versions WHERE name = 'v2'`))
+	require.Equal(t, app2p1+"/"+ver2p1, guid(q(`SELECT application_id::text || '/' || version_id::text FROM $S.inbound_webhooks WHERE name = 'live'`)))
+	p2, err := tenantschema.GUIDName(project2)
+	require.NoError(t, err)
+	require.Equal(t, app1p2+"/"+ver1p2, guid(`SELECT application_id::text || '/' || version_id::text FROM `+pgx.Identifier{p2}.Sanitize()+`.inbound_webhooks WHERE name = 'other'`))
+	require.Zero(t, scalar[int](t, pool, q(`SELECT count(*) FROM $S.inbound_webhooks WHERE name = 'gone'`)), "a webhook of a version that is gone is removed")
+	require.ElementsMatch(t, []string{"aaaaaaaa-0000-4000-8000-000000000001/" + project1, "aaaaaaaa-0000-4000-8000-000000000002/" + project2},
+		column(t, pool, `SELECT webhook_id::text || '/' || project_id::text FROM elitea_runtime.inbound_webhook_directory`), "the directory row of a removed webhook goes with it")
+	require.JSONEq(t, fmt.Sprintf(`{"webhook_id": "aaaaaaaa-0000-4000-8000-000000000001", "application_id": %q, "version_id": %q, "reason": "owner_access"}`, app2p1, ver2p1),
+		guid(`SELECT meta::text FROM centry.notifications WHERE event_type = 'inbound_webhook_suspended'`))
 
 	// JSON in a key row: the project of the agent comes from the same section.
 	require.JSONEq(t, fmt.Sprintf(`%q`, app1p2), guid(`SELECT value::text FROM centry.platform_config WHERE key = 'support_agent_id'`))

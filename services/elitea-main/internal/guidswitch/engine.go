@@ -283,7 +283,7 @@ func orderSteps(before, after, last []Step, cleanup bool) []Step {
 	var all []Step
 	all = append(all, mapStep{}, marketplaceDigestsBefore{})
 	all = append(all, before...)
-	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{}, functionsStep{}, tenantBaselineStep{}, marketplaceDigestsAfter{})
+	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{}, functionsStep{}, tenantBaselineStep{}, marketplaceDigestsAfter{}, webhookDirectoryStep{})
 	all = append(all, after...)
 	all = append(all, exportStep{})
 	all = append(all, last...)
