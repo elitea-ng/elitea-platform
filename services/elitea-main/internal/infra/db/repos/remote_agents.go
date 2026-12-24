@@ -37,7 +37,7 @@ func NewRemoteAgentRuns(pool *pgxpool.Pool) (*RemoteAgentRuns, error) {
 // remoteAgentRunSQL reads the run, the request entry the worker reads (its
 // frozen toolkit list) and the security context of a governed run.
 const remoteAgentRunSQL = `SELECT j.capability_id, j.actor_id, j.resource_project_id,
-       COALESCE(j.toolkit_types, '{}'::text[]), COALESCE(a.application_id, 0), e.content_bytes, s.context_bytes
+       COALESCE(j.toolkit_types, '{}'::text[]), COALESCE(a.application_id, '00000000-0000-0000-0000-000000000000'::uuid), e.content_bytes, s.context_bytes
 FROM elitea_runtime.execution_jobs AS j
 JOIN elitea_runtime.agent_execution_jobs AS a
   ON a.execution_id = j.execution_id AND a.generation = j.generation
@@ -83,7 +83,7 @@ func (r *RemoteAgentRuns) ReadRun(ctx context.Context, executionID string, gener
 		run.AgentBindingID = sc.GetAgentBindingId()
 		run.MandateID = sc.GetMandateId()
 		run.SubjectPrincipalRef = sc.GetSubjectPrincipalRef()
-		if tenant := sc.GetTenantProjectId(); tenant > 0 && tenant != project {
+		if tenant := sc.GetTenantProjectId(); tenant != "" && !sameProject(tenant, project) {
 			return remoteagent.Run{}, errors.New("remote agent runs: the security context names another project")
 		}
 	}
@@ -172,4 +172,11 @@ func (r *RemoteAgentAudit) RecordRemoteAgent(ctx context.Context, event security
 		return fmt.Errorf("remote agent audit: commit: %w", err)
 	}
 	return nil
+}
+
+// sameProject reports whether the GUID text names project. Text that is not a
+// GUID names no project.
+func sameProject(text string, project objectids.ProjectID) bool {
+	parsed, ok := objectids.Param[objectids.ProjectID](text)
+	return ok && parsed == project
 }

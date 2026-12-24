@@ -139,7 +139,7 @@ ORDER BY (deleted_at IS NULL) DESC, id DESC LIMIT 1`, projectID).Scan(&bucket.ID
 // ProjectsWithUnpurgedSegments asks for a COMPLETED journal row, not only for
 // a missing project row: a project missing for any other reason (a partial
 // restore, a failed import) keeps its objects.
-func (r *WorkspaceStoreRepository) ProjectsWithUnpurgedSegments(ctx context.Context, limit int) ([]int64, error) {
+func (r *WorkspaceStoreRepository) ProjectsWithUnpurgedSegments(ctx context.Context, limit int) ([]objectids.ProjectID, error) {
 	rows, err := r.pool.Query(ctx, `
 SELECT DISTINCT s.project_id FROM elitea_runtime.workspace_segments AS s
 WHERE s.object_deleted_at IS NULL
@@ -151,9 +151,9 @@ ORDER BY s.project_id LIMIT $1`, limit)
 		return nil, fmt.Errorf("workspace store: orphaned segments: %w", err)
 	}
 	defer rows.Close()
-	out := []int64{}
+	out := []objectids.ProjectID{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -869,7 +869,7 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.workspace_segments
 	return referenced, nil
 }
 
-func (r *WorkspaceStoreRepository) WorkspaceProjects(ctx context.Context, after int64, limit int) ([]int64, error) {
+func (r *WorkspaceStoreRepository) WorkspaceProjects(ctx context.Context, after objectids.ProjectID, limit int) ([]objectids.ProjectID, error) {
 	rows, err := r.pool.Query(ctx, `
 SELECT project_id FROM elitea_storage.buckets
 WHERE bucket_type = 'workspace' AND deleted_at IS NULL AND project_id > $1
@@ -878,9 +878,9 @@ ORDER BY project_id LIMIT $2`, after, limit)
 		return nil, fmt.Errorf("workspace store: workspace projects: %w", err)
 	}
 	defer rows.Close()
-	out := []int64{}
+	out := []objectids.ProjectID{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
