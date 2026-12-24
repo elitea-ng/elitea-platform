@@ -38,10 +38,40 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
+
+// The actions a webhook route writes into its audit row.
+const (
+	webhookActionCreate     = "inbound_webhook.create"
+	webhookActionChange     = "inbound_webhook.change"
+	webhookActionPause      = "inbound_webhook.pause"
+	webhookActionResume     = "inbound_webhook.resume"
+	webhookActionRotate     = "inbound_webhook.rotate"
+	webhookActionRegenerate = "inbound_webhook.regenerate"
+	webhookActionMove       = "inbound_webhook.move"
+	webhookActionRevoke     = "inbound_webhook.revoke"
+)
+
+// annotateWebhook adds to the audit row of a webhook route what the route
+// pattern cannot say: the action, and the id of the webhook in the entity
+// name (the pattern carries no id, and the name of a webhook can change). The
+// entity stays the version the webhook runs, as the entries of the trigger
+// and schedule routes have it; those routes keep using annotate.
+func (h *Handler) annotateWebhook(r *http.Request, action string, hook webhookRow, projectID int64) {
+	versionID := hook.VersionID.Int64()
+	audit.Annotate(r.Context(), audit.Annotation{
+		Action:     action,
+		EntityType: auditEntityType(hook.TargetKind),
+		EntityID:   audit.ID(versionID),
+		EntityName: hook.ID.String(),
+		ProjectID:  audit.ID(projectID),
+	})
+}
 
 // webhookRoute is the project of a route and its schema.
 type webhookRoute struct {
@@ -216,7 +246,7 @@ func (h *Handler) writeWebhookList(
 	// Only the version list declares include_revoked; the project list never
 	// shows a revoked webhook, as its contract says.
 	includeRevoked := mayIncludeRevoked && r.URL.Query().Get("include_revoked") == "true"
-	hooks, err := h.listWebhooks(r.Context(), route.schema, versionID, ownerID, includeRevoked)
+	hooks, truncated, err := h.listWebhooks(r.Context(), route.schema, versionID, ownerID, includeRevoked)
 	if err != nil {
 		h.log().Error("pipelinetriggers: list webhooks", "err", err)
 		writeError(w, http.StatusInternalServerError, "the webhooks could not be read")
@@ -227,7 +257,7 @@ func (h *Handler) writeWebhookList(
 	for _, hook := range hooks {
 		items = append(items, h.webhookViewOf(r.Context(), hook, now))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "truncated": truncated})
 }
 
 // GetWebhook reads one webhook.
@@ -273,7 +303,7 @@ func (h *Handler) CreateWebhook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
 		return
 	}
-	input, target, ok := h.parseWebhookCreate(w, r, route, versionID, raw)
+	input, _, ok := h.parseWebhookCreate(w, r, route, versionID, raw)
 	if !ok {
 		return
 	}
@@ -289,7 +319,7 @@ func (h *Handler) CreateWebhook(w http.ResponseWriter, r *http.Request) {
 	case h.failWebhookWrite(w, err, "create a webhook"):
 		return
 	}
-	h.annotate(r, input.TargetKind, versionID, target.Name, route.projectID)
+	h.annotateWebhook(r, webhookActionCreate, created.Row, route.projectID)
 	view := h.webhookViewOf(r.Context(), created.Row, time.Now())
 	writeJSON(w, http.StatusCreated, withWebhookSecret(view, created.Secret))
 }
@@ -383,7 +413,7 @@ func (h *Handler) PatchWebhook(w http.ResponseWriter, r *http.Request) {
 	if h.failWebhookWrite(w, err, "change a webhook") {
 		return
 	}
-	h.annotate(r, changed.TargetKind, changed.VersionID.Int64(), changed.Name, route.projectID)
+	h.annotateWebhook(r, webhookActionChange, changed, route.projectID)
 	h.writeWebhook(w, r, http.StatusOK, changed)
 }
 
@@ -459,7 +489,7 @@ func (h *Handler) PauseWebhook(w http.ResponseWriter, r *http.Request) {
 	if h.failWebhookWrite(w, err, "pause a webhook") {
 		return
 	}
-	h.annotate(r, paused.TargetKind, paused.VersionID.Int64(), paused.Name, route.projectID)
+	h.annotateWebhook(r, webhookActionPause, paused, route.projectID)
 	h.writeWebhook(w, r, http.StatusOK, paused)
 }
 
@@ -485,7 +515,7 @@ func (h *Handler) ResumeWebhook(w http.ResponseWriter, r *http.Request) {
 		if h.failWebhookWrite(w, err, "resume a webhook") {
 			return
 		}
-		h.annotate(r, resumed.TargetKind, resumed.VersionID.Int64(), resumed.Name, route.projectID)
+		h.annotateWebhook(r, webhookActionResume, resumed, route.projectID)
 		h.writeWebhook(w, r, http.StatusOK, resumed)
 	}
 }
@@ -505,17 +535,31 @@ func (h *Handler) RevokeWebhook(w http.ResponseWriter, r *http.Request) {
 		h.writeWebhook(w, r, http.StatusOK, hook)
 		return
 	}
-	revoked, names, err := h.revokeWebhook(r.Context(), route.schema, hook.ID, actorID)
+	revoked, err := h.revokeWebhook(r.Context(), route.schema, hook.ID, actorID)
 	if h.failWebhookWrite(w, err, "revoke a webhook") {
 		return
 	}
-	h.deleteWebhookSecrets(r.Context(), names)
-	h.annotate(r, revoked.TargetKind, revoked.VersionID.Int64(), revoked.Name, route.projectID)
+	h.removeRevokedSecrets(r.Context(), route.schema, hook.ID)
+	h.annotateWebhook(r, webhookActionRevoke, revoked, route.projectID)
 	h.writeWebhook(w, r, http.StatusOK, revoked)
 }
 
-// deleteWebhookSecrets removes vault entries. A failure is logged: the row no
-// longer names them, and the sweep of an unreferenced entry is #2987's.
+// removeRevokedSecrets deletes the vault entries of a revoked webhook under the
+// row's lock. The revoke keeps the entry names on the row; they are cleared
+// only after the delete worked. When it fails the row stays marked and the
+// sweep tries again, so a vault that is down for a moment leaves no secret
+// behind for good.
+func (h *Handler) removeRevokedSecrets(ctx context.Context, schema string, id uuid.UUID) {
+	if h.vault == nil {
+		return
+	}
+	if _, err := h.endOneOverlap(context.WithoutCancel(ctx), schema, id.String()); err != nil {
+		h.log().Warn("pipelinetriggers: could not clear a revoked webhook's secret names", "err", err)
+	}
+}
+
+// deleteWebhookSecrets removes vault entries that a rotation replaced. A
+// failure is logged: the row no longer names them.
 func (h *Handler) deleteWebhookSecrets(ctx context.Context, names []string) {
 	if h.vault == nil {
 		return
@@ -553,6 +597,17 @@ func (h *Handler) MoveWebhookToVersion(w http.ResponseWriter, r *http.Request) {
 		h.writeWebhook(w, r, http.StatusOK, hook)
 		return
 	}
+	// The connection check runs here and not again under the row lock that
+	// moveWebhookToVersion takes, on purpose. The check asks the credential
+	// providers, and a lock held across those calls would stall every other
+	// write to the row for as long as a provider is slow. What the check
+	// depends on cannot slip through the gap: the owner it checks is the
+	// caller, ownerWriter has just compared that with the row, and no route
+	// changes the owner of a webhook; the state is read again under the lock
+	// (a revoked webhook is refused there). The connections themselves can
+	// change at any moment, before or after any lock, so a second check would
+	// only narrow the gap, not close it: a run uses the credentials as they
+	// are when it starts.
 	if h.connectionsRefused(w, r, route.projectID, target.VersionID, actorID) {
 		return
 	}
@@ -560,7 +615,7 @@ func (h *Handler) MoveWebhookToVersion(w http.ResponseWriter, r *http.Request) {
 	if h.failWebhookWrite(w, err, "move a webhook") {
 		return
 	}
-	h.annotate(r, moved.TargetKind, moved.VersionID.Int64(), moved.Name, route.projectID)
+	h.annotateWebhook(r, webhookActionMove, moved, route.projectID)
 	h.writeWebhook(w, r, http.StatusOK, moved)
 }
 

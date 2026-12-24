@@ -32619,11 +32619,18 @@ components:
         secret_url: { type: string, description: "The address with the secret as `token`, for a bearer webhook. Shown once." }
     InboundWebhookList:
       type: object
-      required: [items]
+      required: [items, truncated]
       properties:
         items:
           type: array
           items: { $ref: '#/components/schemas/InboundWebhook' }
+        truncated:
+          type: boolean
+          description: >
+            True when the list stopped at 500 webhooks and the project or the
+            version has more. The newest 500 are returned; there is no next
+            page. Revoke or move webhooks that are no longer used, or narrow
+            the list by asking for one version.
     CreateInboundWebhookRequest:
       type: object
       description: >
@@ -70337,8 +70344,8 @@ paths:
       summary: List the caller's own inbound webhooks in a project
       description: |
         Client contract 1.153 (ADR-0069). The webhooks the caller owns, in this
-        project, newest first, at most 500. A revoked webhook is not listed.
-        The list never carries a secret.
+        project, newest first, at most 500; `truncated` is true when there are
+        more. A revoked webhook is not listed. The list never carries a secret.
 
         Gated on `models.applications.version.details` in the project.
       tags: [applications]
@@ -70367,7 +70374,8 @@ paths:
       summary: List the inbound webhooks of an agent version
       description: |
         Client contract 1.153 (ADR-0069). Every webhook bound to this version,
-        whoever owns it. A revoked webhook is listed only with
+        whoever owns it, newest first, at most 500; `truncated` is true when
+        there are more. A revoked webhook is listed only with
         `include_revoked=true`. The list never carries a secret.
 
         Gated on `models.applications.version.details` in the project.

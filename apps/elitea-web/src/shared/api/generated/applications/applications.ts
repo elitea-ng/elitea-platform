@@ -48550,8 +48550,8 @@ export const getListProjectInboundWebhooksUrl = (projectId: string) => {
 
 /**
  * Client contract 1.153 (ADR-0069). The webhooks the caller owns, in this
- * project, newest first, at most 500. A revoked webhook is not listed.
- * The list never carries a secret.
+ * project, newest first, at most 500; `truncated` is true when there are
+ * more. A revoked webhook is not listed. The list never carries a secret.
  *
  * Gated on `models.applications.version.details` in the project.
  * @summary List the caller's own inbound webhooks in a project
@@ -48783,7 +48783,8 @@ export const getListVersionInboundWebhooksUrl = (
 
 /**
  * Client contract 1.153 (ADR-0069). Every webhook bound to this version,
- * whoever owns it. A revoked webhook is listed only with
+ * whoever owns it, newest first, at most 500; `truncated` is true when
+ * there are more. A revoked webhook is listed only with
  * `include_revoked=true`. The list never carries a secret.
  *
  * Gated on `models.applications.version.details` in the project.

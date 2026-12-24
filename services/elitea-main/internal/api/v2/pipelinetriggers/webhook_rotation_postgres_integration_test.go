@@ -227,6 +227,42 @@ func TestARevokeEndsARunningRotationAndRemovesBothSecrets(t *testing.T) {
 	}
 }
 
+// A revoke whose vault delete fails keeps the names on the revoked row, and the
+// sweep removes the entries once the vault answers again.
+func TestARevokeWithADownVaultKeepsTheNamesAndTheSweepRetriesThem(t *testing.T) {
+	h := newWebhookHarness(t)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
+	id := h.createHook(t, version, `{"name":"Alerts"}`)["id"].(string)
+	h.rotate(t, id, ":rotate", `{}`)
+
+	h.vault.failDelete = true
+	if code := h.do(t, http.MethodDelete, hookPath(id), "", nil).Code; code != http.StatusOK {
+		t.Fatalf("revoke = %d", code)
+	}
+	if h.vault.size() != 2 {
+		t.Fatalf("vault entries after a failed delete = %d, want both", h.vault.size())
+	}
+	pending := fmt.Sprintf(`SELECT count(*) FROM %s.inbound_webhooks WHERE id = $1::uuid
+		AND state = 'revoked' AND previous_secret_name IS NOT NULL`, homeSchema)
+	if h.count(t, pending, id) != 1 {
+		t.Fatal("the revoked row lost the names before the delete worked")
+	}
+	if ended, err := h.handler.SweepWebhookOverlaps(context.Background()); err != nil || ended != 0 || h.vault.size() != 2 {
+		t.Fatalf("sweep with the vault down: ended %d, vault %d, err %v", ended, h.vault.size(), err)
+	}
+
+	h.vault.failDelete = false
+	if ended, err := h.handler.SweepWebhookOverlaps(context.Background()); err != nil || ended != 1 {
+		t.Fatalf("sweep with the vault back: ended %d, err %v", ended, err)
+	}
+	if h.vault.size() != 0 {
+		t.Fatalf("vault entries after the retry = %d, want none", h.vault.size())
+	}
+	if h.count(t, pending, id) != 0 {
+		t.Fatal("the names stayed on the row after the delete worked")
+	}
+}
+
 func TestAGitLabSigningTokenIsPastedAndNotMadeByThePlatform(t *testing.T) {
 	h := newWebhookHarness(t)
 	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)

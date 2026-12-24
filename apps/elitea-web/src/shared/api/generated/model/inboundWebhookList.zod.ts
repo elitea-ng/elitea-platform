@@ -45,6 +45,11 @@ import { InboundWebhook } from "./inboundWebhook.zod";
 
 export const InboundWebhookList = zod.object({
   items: zod.array(InboundWebhook),
+  truncated: zod
+    .boolean()
+    .describe(
+      "True when the list stopped at 500 webhooks and the project or the version has more. The newest 500 are returned; there is no next page. Revoke or move webhooks that are no longer used, or narrow the list by asking for one version.\n",
+    ),
 });
 
 export type InboundWebhookList = zod.input<typeof InboundWebhookList>;

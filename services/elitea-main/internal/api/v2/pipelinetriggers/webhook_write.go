@@ -46,34 +46,45 @@ func (h *Handler) webhookForRoute(
 	return h.webhookByID(ctx, schema, id)
 }
 
-// listWebhooks reads the webhooks of a project, newest first. `versionID` 0
-// means every version, `ownerID` 0 means every owner.
+// webhookListLimit is the most rows a list answers. The query reads one more,
+// so the answer can say that it stopped there.
+const webhookListLimit = 500
+
+// listWebhooks reads the webhooks of a project, newest first, at most
+// webhookListLimit of them; the second result is true when there were more.
+// `versionID` 0 means every version, `ownerID` 0 means every owner.
 func (h *Handler) listWebhooks(
 	ctx context.Context, schema string, versionID, ownerID int64, includeRevoked bool,
-) ([]webhookRow, error) {
+) ([]webhookRow, bool, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 SELECT %s FROM %s.inbound_webhooks
  WHERE ($1::bigint = 0 OR version_id = $1)
    AND ($2::bigint = 0 OR owner_id = $2)
    AND ($3 OR state <> 'revoked')
  ORDER BY created_at DESC, id DESC
- LIMIT 500`, webhookColumns, schema), versionID, ownerID, includeRevoked)
+ LIMIT %d`, webhookColumns, schema, webhookListLimit+1), versionID, ownerID, includeRevoked)
 	if err != nil {
 		if undefinedSchemaOrTable(err) {
-			return nil, nil
+			return nil, false, nil
 		}
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	var hooks []webhookRow
 	for rows.Next() {
 		hook, scanErr := scanWebhook(rows)
 		if scanErr != nil {
-			return nil, scanErr
+			return nil, false, scanErr
 		}
 		hooks = append(hooks, hook)
 	}
-	return hooks, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	if len(hooks) > webhookListLimit {
+		return hooks[:webhookListLimit], true, nil
+	}
+	return hooks, false, nil
 }
 
 // webhookChanges is what a change writes. A nil field keeps the column.
@@ -149,12 +160,14 @@ RETURNING %s`, schema, webhookColumns), id.String(), from, to))
 }
 
 // revokeWebhook revokes a webhook that is not revoked. The row stays. The
-// previous secret of a rotation ends with it. It returns the row and the vault
-// names to remove.
+// previous-secret columns are reused as the list of what is left to delete
+// from the vault: they keep the name of the previous secret (or, without a
+// rotation, of the current one), and the window ends now, so the sweep finds
+// the row. They are cleared only after the vault delete worked
+// (removeRevokedSecrets, endOneOverlap).
 func (h *Handler) revokeWebhook(
 	ctx context.Context, schema string, id uuid.UUID, actorID int64,
-) (webhookRow, []string, error) {
-	var names []string
+) (webhookRow, error) {
 	var hook webhookRow
 	err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
 		before, err := scanWebhook(tx.QueryRow(ctx, fmt.Sprintf(
@@ -165,23 +178,21 @@ func (h *Handler) revokeWebhook(
 		if before.State == webhookStateRevoked {
 			return errWebhookState{state: before.State}
 		}
-		names = []string{before.SecretName}
-		if before.PreviousSecretName != nil {
-			names = append(names, *before.PreviousSecretName)
-		}
 		hook, err = scanWebhook(tx.QueryRow(ctx, fmt.Sprintf(`
 UPDATE %s.inbound_webhooks
    SET state = 'revoked', revoked_at = now(), revoked_by = $2,
        suspended_at = NULL, suspended_reason = NULL,
-       previous_secret_name = NULL, previous_secret_hash = NULL, previous_valid_until = NULL
+       previous_secret_name = COALESCE(previous_secret_name, secret_name),
+       previous_secret_hash = COALESCE(previous_secret_hash, secret_hash),
+       previous_valid_until = now()
  WHERE id = $1::uuid
 RETURNING %s`, schema, webhookColumns), id.String(), actorID))
 		return err
 	})
 	if err != nil {
-		return webhookRow{}, nil, err
+		return webhookRow{}, err
 	}
-	return hook, names, nil
+	return hook, nil
 }
 
 // webhookToolSet is a fingerprint of what a version can call: its tools by

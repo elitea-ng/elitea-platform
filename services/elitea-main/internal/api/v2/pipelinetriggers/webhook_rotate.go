@@ -218,7 +218,14 @@ func (h *Handler) replaceSecret(
 		return
 	}
 	h.deleteWebhookSecrets(r.Context(), stale)
-	h.annotate(r, updated.TargetKind, updated.VersionID.Int64(), updated.Name, route.projectID)
+	action := webhookActionRotate
+	switch {
+	case change.Resume:
+		action = webhookActionResume
+	case change.Overlap == 0:
+		action = webhookActionRegenerate
+	}
+	h.annotateWebhook(r, action, updated, route.projectID)
 	view := h.webhookViewOf(r.Context(), updated, time.Now())
 	writeJSON(w, http.StatusOK, withWebhookSecret(view, secret))
 }
@@ -461,19 +468,30 @@ func (h *Handler) endOneOverlap(ctx context.Context, schema, id string) (bool, e
 	cleared := false
 	err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
 		var name *string
+		var state, currentName string
 		err := tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT previous_secret_name FROM %s.inbound_webhooks
+SELECT previous_secret_name, state, secret_name FROM %s.inbound_webhooks
  WHERE id = $1::uuid AND previous_valid_until IS NOT NULL AND previous_valid_until <= now()
-   FOR UPDATE`, schema), id).Scan(&name)
+   FOR UPDATE`, schema), id).Scan(&name, &state, &currentName)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // a rotation or another sweep got there first
 		}
 		if err != nil {
 			return err
 		}
+		// A revoked row names what its revoke could not delete in the same
+		// columns: the current secret is deleted too, and the row is cleared
+		// only when every entry is gone.
+		var names []string
 		if name != nil {
-			if err := h.vault.DeleteAdminHiddenSecret(ctx, *name); err != nil {
-				h.log().Warn("pipelinetriggers: could not remove an ended previous secret", "err", err)
+			names = append(names, *name)
+		}
+		if state == webhookStateRevoked && (name == nil || *name != currentName) {
+			names = append(names, currentName)
+		}
+		for _, entry := range names {
+			if err := h.vault.DeleteAdminHiddenSecret(ctx, entry); err != nil {
+				h.log().Warn("pipelinetriggers: could not remove a secret from the vault, it is tried again", "err", err)
 				return nil // the columns stay, the next pass tries again
 			}
 		}

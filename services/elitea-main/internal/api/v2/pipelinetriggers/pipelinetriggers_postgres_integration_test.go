@@ -122,6 +122,8 @@ type memoryVault struct {
 	mu      sync.Mutex
 	entries map[string]string
 	fail    bool
+	// failDelete makes every delete fail, as a vault that is down does.
+	failDelete bool
 }
 
 func newMemoryVault() *memoryVault { return &memoryVault{entries: map[string]string{}} }
@@ -149,6 +151,9 @@ func (v *memoryVault) LookupAdminHiddenSecret(_ context.Context, name string) (s
 func (v *memoryVault) DeleteAdminHiddenSecret(_ context.Context, name string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	if v.failDelete {
+		return fmt.Errorf("vault is closed")
+	}
 	delete(v.entries, name)
 	return nil
 }

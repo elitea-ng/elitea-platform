@@ -17873,6 +17873,7 @@ export const getListProjectInboundWebhooksResponseMock = (
       undefined,
     ]),
   })),
+  truncated: faker.datatype.boolean(),
   ...overrideResponse,
 });
 
@@ -17962,6 +17963,7 @@ export const getListVersionInboundWebhooksResponseMock = (
       undefined,
     ]),
   })),
+  truncated: faker.datatype.boolean(),
   ...overrideResponse,
 });
 
