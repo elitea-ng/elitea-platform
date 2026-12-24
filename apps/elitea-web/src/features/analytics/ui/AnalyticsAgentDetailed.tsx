@@ -116,7 +116,7 @@ function AnalyticsAgentDetailedImpl({
                 return (
                   <Typography
                     noWrap
-                    sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.text.secondary }}
+                    sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.role.text }}
                   >
                     {email || t('analytics.agentDetail.unnamedUser', 'User {{id}}', { id: strField(row, 'user_id') })}
                   </Typography>
@@ -127,7 +127,7 @@ function AnalyticsAgentDetailedImpl({
               header: t('analytics.agentDetail.columnEvents', 'Events'),
               flex: 1,
               render: (row) => (
-                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.text.secondary }}>
+                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.role.text }}>
                   {fmtNum(numField(row, 'events'))}
                 </Typography>
               ),
@@ -136,7 +136,7 @@ function AnalyticsAgentDetailedImpl({
               header: t('analytics.agentDetail.columnAvgLatency', 'Avg Latency'),
               flex: 1,
               render: (row) => (
-                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.text.secondary }}>
+                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.role.text }}>
                   {fmtDuration(numField(row, 'avg_duration_ms'))}
                 </Typography>
               ),
@@ -148,7 +148,7 @@ function AnalyticsAgentDetailedImpl({
                 const errors = numField(row, 'errors');
                 return (
                   <Typography
-                    sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: errors > 0 ? theme.vars.palette.status.rejected : theme.vars.palette.text.secondary }}
+                    sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: errors > 0 ? theme.vars.palette.status.rejected : theme.vars.palette.role.text }}
                   >
                     {errors}
                   </Typography>
@@ -172,7 +172,7 @@ function AnalyticsAgentDetailedImpl({
               render: (row) => (
                 <Typography
                   noWrap
-                  sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.text.secondary }}
+                  sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.role.text }}
                 >
                   {strField(row, 'tool_name')}
                 </Typography>
@@ -182,7 +182,7 @@ function AnalyticsAgentDetailedImpl({
               header: t('analytics.agentDetail.columnCalls', 'Calls'),
               flex: 1,
               render: (row) => (
-                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.text.secondary }}>
+                <Typography sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.role.text }}>
                   {fmtNum(numField(row, 'calls'))}
                 </Typography>
               ),

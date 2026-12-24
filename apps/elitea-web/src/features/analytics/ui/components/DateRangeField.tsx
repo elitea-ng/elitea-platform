@@ -86,7 +86,7 @@ const fieldSx = (theme: Theme, active: boolean) => ({
   display: 'flex',
   alignItems: 'center',
   gap: theme.spacing(1),
-  borderBottom: `0.0625rem solid ${active ? theme.vars.palette.primary.main : theme.vars.palette.border.lines}`,
+  borderBottom: `0.0625rem solid ${active ? theme.vars.palette.role.primary : theme.vars.palette.role.border}`,
   padding: `${theme.spacing(0.75)} ${theme.spacing(1.5)}`,
   height: '1.75rem',
   boxSizing: 'border-box' as const,

@@ -44,7 +44,7 @@ const labelSx = (theme: Theme) => ({
   fontSize: theme.typography.labelSmall.fontSize,
 });
 
-const valueSx = (theme: Theme) => ({ color: theme.vars.palette.text.secondary });
+const valueSx = (theme: Theme) => ({ color: theme.vars.palette.role.text });
 
 const suffixSx = (theme: Theme) => ({
   color: theme.vars.palette.text.metrics,
