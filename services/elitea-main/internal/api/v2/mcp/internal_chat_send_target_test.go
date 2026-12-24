@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -19,11 +20,11 @@ func TestInternalChatSendTargetPreservesApplicationModelAndIdentity(t *testing.T
 		_, _ = w.Write([]byte(`{"id":"9","uuid":"chat-uuid","project_id":"2","participants":[{"id":7,"entity_name":"application"},{"id":8,"entity_name":"dummy"}]}`))
 	}
 	models := func(http.ResponseWriter, *http.Request) { t.Fatal("application must not resolve ordinary model") }
-	target, err := resolveInternalChatSendTarget(ctx, 2, "chat-uuid", 7, nil, conversation, models)
+	target, err := resolveInternalChatSendTarget(ctx, objectids.ProjectIDFromTestNumber(2), "chat-uuid", 7, nil, conversation, models)
 	if err != nil || !target.application || target.participantID != 7 || len(target.llmSettings) != 0 {
 		t.Fatalf("target=%+v err=%v", target, err)
 	}
-	if _, err = resolveInternalChatSendTarget(ctx, 2, "chat-uuid", 7, json.RawMessage(`{"model_name":"override"}`), conversation, models); err == nil {
+	if _, err = resolveInternalChatSendTarget(ctx, objectids.ProjectIDFromTestNumber(2), "chat-uuid", 7, json.RawMessage(`{"model_name":"override"}`), conversation, models); err == nil {
 		t.Fatal("application override accepted")
 	}
 }
@@ -44,7 +45,7 @@ func TestInternalChatSendTargetDefaultRequiresAuthorizedCatalogEntry(t *testing.
 				}
 				_ = json.NewEncoder(w).Encode(map[string]any{"default_model_name": "shared-model", "default_model_project_id": 1, "items": items})
 			}
-			target, err := resolveInternalChatSendTarget(context.Background(), 2, "chat-uuid", 0, nil, conversation, models)
+			target, err := resolveInternalChatSendTarget(context.Background(), objectids.ProjectIDFromTestNumber(2), "chat-uuid", 0, nil, conversation, models)
 			if !listed {
 				if err == nil {
 					t.Fatal("unlisted default accepted")
@@ -71,7 +72,7 @@ func TestInternalChatSendTargetRefusesForeignAndAmbiguousTargets(t *testing.T) {
 		`{"uuid":"chat-uuid","project_id":"2","participants":[{"id":8,"entity_name":"dummy"},{"id":9,"entity_name":"dummy"}]}`,
 	} {
 		handler := func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(body)) }
-		if _, err := resolveInternalChatSendTarget(context.Background(), 2, "chat-uuid", 0, nil, handler, nil); err == nil {
+		if _, err := resolveInternalChatSendTarget(context.Background(), objectids.ProjectIDFromTestNumber(2), "chat-uuid", 0, nil, handler, nil); err == nil {
 			t.Fatalf("accepted %s", body)
 		}
 	}
@@ -79,7 +80,7 @@ func TestInternalChatSendTargetRefusesForeignAndAmbiguousTargets(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{}`))
 	}
-	if _, err := resolveInternalChatSendTarget(context.Background(), 2, "chat-uuid", 0, nil, denied, nil); err == nil {
+	if _, err := resolveInternalChatSendTarget(context.Background(), objectids.ProjectIDFromTestNumber(2), "chat-uuid", 0, nil, denied, nil); err == nil {
 		t.Fatal("denied read accepted")
 	}
 }

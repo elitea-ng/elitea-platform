@@ -422,18 +422,18 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 
 	// Verify memory store ClaimApply acquires lease once ConfirmedBy matches actor,
 	// CompleteApply marks applied=true, and respects TTL.
-	ok, err := store.Confirm(context.Background(), 7, 41, delID, time.Now().UTC())
+	ok, err := store.Confirm(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, delID, time.Now().UTC())
 	if err != nil || !ok {
 		t.Fatalf("confirm failed: ok=%v err=%v", ok, err)
 	}
-	claimed, err := store.ClaimApply(context.Background(), 7, 41, delID, time.Now().UTC())
+	claimed, err := store.ClaimApply(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, delID, time.Now().UTC())
 	if err != nil || claimed == nil || claimed.ApplyingLeaseID == "" || claimed.Applied {
 		t.Fatalf("expected ClaimApply after confirmation to acquire lease, got err=%v cs=%+v", err, claimed)
 	}
-	if err := store.CompleteApply(context.Background(), 7, 41, delID, claimed.ApplyingLeaseID, time.Now().UTC()); err != nil {
+	if err := store.CompleteApply(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, delID, claimed.ApplyingLeaseID, time.Now().UTC()); err != nil {
 		t.Fatalf("CompleteApply failed: %v", err)
 	}
-	doneCS, err := store.Get(context.Background(), 7, delID)
+	doneCS, err := store.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), delID)
 	if err != nil || doneCS == nil || !doneCS.Applied || doneCS.AppliedAt == nil {
 		t.Fatalf("expected Applied=true and AppliedAt set after CompleteApply, got %+v err=%v", doneCS, err)
 	}
@@ -466,7 +466,7 @@ func TestBuilderUpdateOptimisticLockPlaybookAndOBO(t *testing.T) {
 					Version:           1,
 					Ctx:               "ctx-ro",
 					ActorUserID:       41,
-					ProjectID:         7,
+					ProjectID:         objectids.ProjectIDFromTestNumber(7),
 					AllowedOperations: []string{OBOOpRead},
 					Epoch:             1,
 				})
@@ -680,7 +680,7 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 					u := auth.User{ID: userID, UserID: userID}
 					if withOBO {
 						u.CredentialKind = auth.CredentialKindRun
-						ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{ActorUserID: 41, ProjectID: 7})
+						ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{ActorUserID: 41, ProjectID: objectids.ProjectIDFromTestNumber(7)})
 					}
 					r = r.WithContext(auth.ContextWithUser(ctx, u))
 				}

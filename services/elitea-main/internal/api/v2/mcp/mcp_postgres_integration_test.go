@@ -25,32 +25,53 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const (
-	homeProject  = "1"
-	homeSchema   = "p_1"
-	otherProject = "2"
-	otherSchema  = "p_2"
-	callerUserID = 7
+const callerUserID = 7
+
+// The default project of the converted test database and a second one made by
+// newMCPPool; the schemas are named by the full GUID.
+var (
+	homeProjectID  = dbtest.DefaultProject
+	otherProjectID = objectids.ProjectIDFromTestNumber(2)
+	homeProject    = homeProjectID.String()
+	otherProject   = otherProjectID.String()
+	homeSchema     = tenantSchema(homeProjectID)
+	otherSchema    = tenantSchema(otherProjectID)
 )
+
+// tenantSchema is the schema name of a project: p_ and the GUID without dashes.
+func tenantSchema(project objectids.ProjectID) string {
+	return "p_" + strings.ReplaceAll(project.String(), "-", "")
+}
+
+// projectOfSchema is the project a tenant schema name stands for.
+func projectOfSchema(t *testing.T, schema string) objectids.ProjectID {
+	t.Helper()
+	raw := strings.TrimPrefix(schema, "p_")
+	if len(raw) != 32 {
+		t.Fatalf("schema %q is not a tenant schema", schema)
+	}
+	id, err := objectids.ParseProjectID(raw[0:8] + "-" + raw[8:12] + "-" + raw[12:16] + "-" + raw[16:20] + "-" + raw[20:])
+	if err != nil {
+		t.Fatalf("schema %q: %v", schema, err)
+	}
+	return id
+}
 
 /* ── harness ───────────────────────────────────────────────────────────── */
 
@@ -164,19 +185,19 @@ func listedTool(t *testing.T, router chi.Router, target, name string) map[string
 /* ── seeds ─────────────────────────────────────────────────────────────── */
 
 // seedAgent creates an application with one version, optionally tagged.
-func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name, description string, tags ...string) int64 {
+func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name, description string, tags ...string) objectids.ApplicationVersionID {
 	t.Helper()
 	ctx := context.Background()
-	var applicationID int64
+	var applicationID objectids.ApplicationID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-		INSERT INTO %q.applications (name, description, owner_id, meta, created_at, updated_at)
-		VALUES ($1, $2, 1, '{}'::jsonb, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema), name, description).Scan(&applicationID); err != nil {
+		INSERT INTO %q.applications (id, name, description, owner_id, meta, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, $3, '{}'::jsonb, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema), name, description, projectOfSchema(t, schema)).Scan(&applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
-	var versionID int64
+	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-		INSERT INTO %q.application_versions (application_id, name, status, author_id, agent_type, created_at)
-		VALUES ($1, 'latest', 'draft', 7, 'react', now() AT TIME ZONE 'UTC') RETURNING id`, schema), applicationID).Scan(&versionID); err != nil {
+		INSERT INTO %q.application_versions (id, application_id, name, status, author_id, agent_type, created_at)
+		VALUES (gen_random_uuid(), $1, 'latest', 'draft', 7, 'react', now() AT TIME ZONE 'UTC') RETURNING id`, schema), applicationID).Scan(&versionID); err != nil {
 		t.Fatalf("seed application version: %v", err)
 	}
 	for _, tag := range tags {
@@ -197,7 +218,7 @@ func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name, description strin
 
 // seedPipeline uses the same application/version storage as an agent but pins
 // the discriminator that makes the runtime compile the version as a pipeline.
-func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name, description string, tags ...string) int64 {
+func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name, description string, tags ...string) objectids.ApplicationVersionID {
 	t.Helper()
 	versionID := seedAgent(t, pool, schema, name, description, tags...)
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(`
@@ -207,17 +228,17 @@ func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name, description st
 	return versionID
 }
 
-func seedToolkit(t *testing.T, pool *pgxpool.Pool, schema, name, toolkitType string, meta string, selectedTools ...string) int64 {
+func seedToolkit(t *testing.T, pool *pgxpool.Pool, schema, name, toolkitType string, meta string, selectedTools ...string) objectids.ToolkitID {
 	t.Helper()
 	selected, err := json.Marshal(selectedTools)
 	if err != nil {
 		t.Fatalf("marshal selected_tools: %v", err)
 	}
-	var toolkitID int64
+	var toolkitID objectids.ToolkitID
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`
-		INSERT INTO %q.elitea_tools (name, type, description, owner_id, author_id, meta, settings, created_at)
-		VALUES ($1, $2, 'seeded toolkit', 1, 7, $3::jsonb, jsonb_build_object('selected_tools', $4::jsonb), now() AT TIME ZONE 'UTC')
-		RETURNING id`, schema), name, toolkitType, meta, string(selected)).Scan(&toolkitID); err != nil {
+		INSERT INTO %q.elitea_tools (id, name, type, description, owner_id, author_id, meta, settings, created_at)
+		VALUES (gen_random_uuid(), $1, $2, 'seeded toolkit', $5, 7, $3::jsonb, jsonb_build_object('selected_tools', $4::jsonb), now() AT TIME ZONE 'UTC')
+		RETURNING id`, schema), name, toolkitType, meta, string(selected), projectOfSchema(t, schema)).Scan(&toolkitID); err != nil {
 		t.Fatalf("seed toolkit: %v", err)
 	}
 	return toolkitID
@@ -228,9 +249,9 @@ func seedToolkit(t *testing.T, pool *pgxpool.Pool, schema, name, toolkitType str
 func seedMCPToolkitWithURL(t *testing.T, pool *pgxpool.Pool, schema, toolkitType, url string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(`
-		INSERT INTO %q.elitea_tools (name, type, description, owner_id, author_id, meta, settings, created_at)
-		VALUES ($1, $1, 'seeded mcp toolkit', 1, 7, '{}'::jsonb, jsonb_build_object('url', $2::text), now() AT TIME ZONE 'UTC')`, schema),
-		toolkitType, url); err != nil {
+		INSERT INTO %q.elitea_tools (id, name, type, description, owner_id, author_id, meta, settings, created_at)
+		VALUES (gen_random_uuid(), $1, $1, 'seeded mcp toolkit', $3, 7, '{}'::jsonb, jsonb_build_object('url', $2::text), now() AT TIME ZONE 'UTC')`, schema),
+		toolkitType, url, projectOfSchema(t, schema)); err != nil {
 		t.Fatalf("seed mcp toolkit: %v", err)
 	}
 }
@@ -286,7 +307,7 @@ func TestToolsListServesTaggedPipelinesThroughProjectAndResourceScopes(t *testin
 		t.Fatalf("tagged pipeline missing from project MCP tools: %v", projectTools)
 	}
 	resourceTools := listToolNames(t, router, fmt.Sprintf(
-		"/app/%s/mcp/pipeline/%d", homeProject, versionID,
+		"/app/%s/mcp/pipeline/%s", homeProject, versionID,
 	))
 	if len(resourceTools) != 1 || resourceTools[0] != "Release_Pipeline" {
 		t.Fatalf("pipeline resource scope served %v, want Release_Pipeline", resourceTools)
@@ -304,7 +325,7 @@ func TestToolNamesFollowTheRowValues(t *testing.T) {
 		t.Fatalf("before rename: %v", names)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE p_1.applications SET name = 'Second Name' WHERE name = 'First Name'`); err != nil {
+		`UPDATE p_00000000000000000000000000000001.applications SET name = 'Second Name' WHERE name = 'First Name'`); err != nil {
 		t.Fatalf("rename: %v", err)
 	}
 	names := listToolNames(t, router, "/app/"+homeProject+"/mcp")
@@ -345,24 +366,24 @@ func TestToolsListAndResourceScopesHideNoAccessFolderEntities(t *testing.T) {
 	)
 	var applicationID int64
 	if err := pool.QueryRow(context.Background(), `
-		SELECT application_id FROM p_1.application_versions WHERE id = $1`,
+		SELECT application_id FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`,
 		versionID,
 	).Scan(&applicationID); err != nil {
 		t.Fatalf("resolve seeded application: %v", err)
 	}
 
 	if _, err := pool.Exec(context.Background(), `
-CREATE TABLE p_1.entity_folders (
+CREATE TABLE p_00000000000000000000000000000001.entity_folders (
     id INTEGER PRIMARY KEY,
     entity_type VARCHAR(32) NOT NULL
 );
-CREATE TABLE p_1.social_folder_items (
+CREATE TABLE p_00000000000000000000000000000001.social_folder_items (
     id INTEGER PRIMARY KEY,
     folder_id INTEGER NOT NULL,
     entity VARCHAR(32) NOT NULL,
     entity_id INTEGER NOT NULL
 );
-CREATE TABLE p_1.folder_access_overrides (
+CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (
     id INTEGER PRIMARY KEY,
     folder_id INTEGER NOT NULL,
     user_id INTEGER NOT NULL,
@@ -372,19 +393,19 @@ CREATE TABLE p_1.folder_access_overrides (
 	}
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.entity_folders (id, entity_type)
+		INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type)
 		VALUES (101, 'agent'), (102, 'toolkit')`); err != nil {
 		t.Fatalf("seed restricted folders: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.social_folder_items (id, folder_id, entity, entity_id)
+		INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id)
 		VALUES (201, 101, 'agent', $1), (202, 102, 'toolkit', $2)`,
 		applicationID, toolkitID,
 	); err != nil {
 		t.Fatalf("seed restricted folder items: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.folder_access_overrides (id, folder_id, user_id, access_level)
+		INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level)
 		VALUES (301, 101, $1, 'no_access'), (302, 102, $1, 'no_access')`,
 		callerUserID,
 	); err != nil {
@@ -398,12 +419,12 @@ CREATE TABLE p_1.folder_access_overrides (
 		}
 	}
 	if names := listToolNames(t, router, fmt.Sprintf(
-		"/app/%s/mcp/agent/%d", homeProject, versionID,
+		"/app/%s/mcp/agent/%s", homeProject, versionID,
 	)); len(names) != 0 {
 		t.Fatalf("restricted agent resource scope served %v", names)
 	}
 	if names := listToolNames(t, router, fmt.Sprintf(
-		"/app/%s/mcp/toolkit/%d", homeProject, toolkitID,
+		"/app/%s/mcp/toolkit/%s", homeProject, toolkitID,
 	)); len(names) != 0 {
 		t.Fatalf("restricted toolkit resource scope served %v", names)
 	}
@@ -411,7 +432,7 @@ CREATE TABLE p_1.folder_access_overrides (
 	// Remove only the actor's restrictions. The same rows must become visible,
 	// which proves the catalogue does not treat folder membership as private.
 	if _, err := pool.Exec(context.Background(), `
-		DELETE FROM p_1.folder_access_overrides WHERE user_id = $1`, callerUserID,
+		DELETE FROM p_00000000000000000000000000000001.folder_access_overrides WHERE user_id = $1`, callerUserID,
 	); err != nil {
 		t.Fatalf("remove folder restrictions: %v", err)
 	}
@@ -431,7 +452,7 @@ func TestToolsListAcceptsLegacyFoldersWithoutAccessOverrides(t *testing.T) {
 	)
 	seedToolkit(t, pool, homeSchema, "Legacy Folder", "github", availableByMCP, "get_issue")
 	if _, err := pool.Exec(context.Background(), `
-		CREATE TABLE p_1.entity_folders (
+		CREATE TABLE p_00000000000000000000000000000001.entity_folders (
 			id INTEGER PRIMARY KEY,
 			entity_type VARCHAR(32) NOT NULL
 		)`); err != nil {
@@ -451,7 +472,7 @@ func TestToolsListFailsClosedWhenOverridesLackFolderDependencies(t *testing.T) {
 	)
 	seedToolkit(t, pool, homeSchema, "Must Not Leak", "github", availableByMCP, "get_issue")
 	if _, err := pool.Exec(context.Background(), `
-		CREATE TABLE p_1.folder_access_overrides (
+		CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (
 			id INTEGER PRIMARY KEY,
 			folder_id INTEGER NOT NULL,
 			user_id INTEGER NOT NULL,
@@ -534,11 +555,11 @@ func TestToolkitNameCollisionsAreOmittedProjectWideButRemainResourceScoped(t *te
 		t.Fatalf("ambiguous toolkit tool was advertised project-wide: %v", all)
 	}
 
-	for _, toolkitID := range []int64{first, second} {
+	for _, toolkitID := range []objectids.ToolkitID{first, second} {
 		scoped := listToolNames(t, router,
-			fmt.Sprintf("/app/%s/mcp/toolkit/%d", homeProject, toolkitID))
+			fmt.Sprintf("/app/%s/mcp/toolkit/%s", homeProject, toolkitID))
 		if len(scoped) != 1 || scoped[0] != "Shared_Name_get_issue" {
-			t.Fatalf("toolkit %d scope served %v, want its exact selected tool", toolkitID, scoped)
+			t.Fatalf("toolkit %s scope served %v, want its exact selected tool", toolkitID, scoped)
 		}
 	}
 }
@@ -598,7 +619,7 @@ func TestResourceScopeServesOneToolkitAndStillHonoursTheFlag(t *testing.T) {
 	alsoExposed := seedToolkit(t, pool, homeSchema, "Wiki", "confluence", availableByMCP, "read_page")
 	hidden := seedToolkit(t, pool, homeSchema, "Private", "github", `{}`, "get_issue")
 
-	only := listToolNames(t, router, fmt.Sprintf("/app/%s/mcp/toolkit/%d", homeProject, exposed))
+	only := listToolNames(t, router, fmt.Sprintf("/app/%s/mcp/toolkit/%s", homeProject, exposed))
 	if len(only) != 1 || only[0] != "Repo_get_issue" {
 		t.Fatalf("toolkit scope served %v, want only Repo_get_issue", only)
 	}
@@ -607,7 +628,7 @@ func TestResourceScopeServesOneToolkitAndStillHonoursTheFlag(t *testing.T) {
 	}
 	_ = alsoExposed
 
-	refused := listToolNames(t, router, fmt.Sprintf("/app/%s/mcp/toolkit/%d", homeProject, hidden))
+	refused := listToolNames(t, router, fmt.Sprintf("/app/%s/mcp/toolkit/%s", homeProject, hidden))
 	if len(refused) != 0 {
 		t.Fatalf("unflagged toolkit addressed directly served %v, want nothing", refused)
 	}
@@ -622,12 +643,12 @@ func TestResourceScopeCannotReachAnotherProjectsVersion(t *testing.T) {
 
 	versionID := seedAgent(t, pool, otherSchema, "Foreign Agent", "")
 
-	own := listToolNames(t, router, fmt.Sprintf("/app/%s/mcp/agent/%d", otherProject, versionID))
+	own := listToolNames(t, router, fmt.Sprintf("/app/%s/mcp/agent/%s", otherProject, versionID))
 	if len(own) != 1 || own[0] != "Foreign_Agent" {
 		t.Fatalf("own project served %v, want Foreign_Agent", own)
 	}
 
-	across := listToolNames(t, router, fmt.Sprintf("/app/%s/mcp/agent/%d", homeProject, versionID))
+	across := listToolNames(t, router, fmt.Sprintf("/app/%s/mcp/agent/%s", homeProject, versionID))
 	if len(across) != 0 {
 		t.Fatalf("cross-project version scope served %v, want nothing", across)
 	}
@@ -812,92 +833,7 @@ func TestPATStatusIsValidWhateverTheCallerHolds(t *testing.T) {
 
 func newMCPPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_mcp_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	initial, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "db", "migrations", "001_initial.sql"))
-	if err != nil {
-		t.Fatalf("read 001_initial.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply 001_initial.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, otherSchema); err != nil {
-		t.Fatalf("create second project schema: %v", err)
-	}
-
-	// The durable MCP server store lives in the shared history, not in
-	// 001_initial.sql. The migration file itself is applied — not a copy of its
-	// DDL — so a change to the shipped schema that these tests do not expect
-	// makes them fail here rather than passing against a stale duplicate.
-	registry, err := platformmigrations.Files.ReadFile(mcpRegistryMigration)
-	if err != nil {
-		t.Fatalf("read %s: %v", mcpRegistryMigration, err)
-	}
-	if _, err := pool.Exec(ctx, string(registry)); err != nil {
-		t.Fatalf("apply %s: %v", mcpRegistryMigration, err)
-	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	return pool
+	db := dbtest.New(t)
+	db.CreateProject(t, otherProjectID, "Second")
+	return db.Pool
 }
-
-// mcpRegistryMigration creates elitea_mcp.registered_servers and
-// elitea_mcp.registered_tools (issue 335).
-const mcpRegistryMigration = "shared/0073_mcp_tool_registry.sql"

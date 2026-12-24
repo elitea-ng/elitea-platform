@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ func runnableToolkitTool() Tool {
 		Name:            "github_get_issue",
 		Description:     "seeded",
 		InputSchema:     unknownToolkitToolSchema(),
-		toolkitID:       19,
+		toolkitID:       objectids.ToolkitIDFromTestNumber(19),
 		toolkitToolName: "get_issue",
 	}
 }
@@ -106,7 +107,7 @@ func TestToolkitCallDispatchesTheSDKToolNameAndToolkitID(t *testing.T) {
 	if runs.captured.ToolName != "get_issue" {
 		t.Fatalf("tool name %q, want the SDK name", runs.captured.ToolName)
 	}
-	if runs.captured.ToolkitID != 19 || runs.captured.ProjectID != 7 || runs.captured.ActorUserID != 7 {
+	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || runs.captured.ProjectID != objectids.ProjectIDFromTestNumber(7) || runs.captured.ActorUserID != 7 {
 		t.Fatalf("request %+v", runs.captured)
 	}
 	// The arguments pass through unchanged — the schema is an open object

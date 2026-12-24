@@ -334,12 +334,12 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 	if isErr || saveRes["status"] != "saved" || saveRes["application_id"] != float64(701) || saveRes["version_id"] != float64(801) {
 		t.Fatalf("save_pipeline create failed: isErr=%v res=%+v", isErr, saveRes)
 	}
-	savedSess, err := draftStore.Get(context.Background(), 7, 41, draftID, time.Now().UTC())
-	if err != nil || savedSess.ApplicationID == nil || *savedSess.ApplicationID != 701 || savedSess.VersionID == nil || *savedSess.VersionID != 801 {
+	savedSess, err := draftStore.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, draftID, time.Now().UTC())
+	if err != nil || savedSess.ApplicationID == nil || *savedSess.ApplicationID != objectids.ApplicationIDFromTestNumber(701) || savedSess.VersionID == nil || *savedSess.VersionID != objectids.ApplicationVersionIDFromTestNumber(801) {
 		t.Fatalf("expected saved application_id=701 & version_id=801 persisted on draft session, got sess=%+v err=%v", savedSess, err)
 	}
 	csID, _ := saveRes["changeset_id"].(string)
-	cs, _ := csStore.Get(context.Background(), 7, csID)
+	cs, _ := csStore.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), csID)
 	if cs == nil || !cs.Applied || cs.EntityType != "pipeline" {
 		t.Fatalf("expected applied pipeline changeset, got %+v", cs)
 	}
@@ -349,7 +349,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 
 	// 6b. run_pipeline(draft_id=...) without explicit application_id resolves persisted target IDs!
 	var observedTool Tool
-	h.pipelineRunHook = func(_ context.Context, _ string, _ int64, _ int64, tool Tool, _ string) map[string]any {
+	h.pipelineRunHook = func(_ context.Context, _ string, _ objectids.ProjectID, _ int64, tool Tool, _ string) map[string]any {
 		observedTool = tool
 		return map[string]any{
 			"isError": false,
@@ -363,7 +363,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 	if isErrDraftRun || draftRunRes["application_id"] != float64(701) || draftRunRes["version_id"] != float64(801) || draftRunRes["output"] != "ETL batch completed" {
 		t.Fatalf("expected run_pipeline(draft_id) to resolve (701, 801) and return output, got isErr=%v res=%+v", isErrDraftRun, draftRunRes)
 	}
-	if observedTool.applicationID != 701 || observedTool.applicationVersionID != 801 {
+	if observedTool.applicationID != objectids.ApplicationIDFromTestNumber(701) || observedTool.applicationVersionID != objectids.ApplicationVersionIDFromTestNumber(801) {
 		t.Fatalf("expected runner to receive (701, 801), got (%d, %d)", observedTool.applicationID, observedTool.applicationVersionID)
 	}
 	h.pipelineRunHook = nil
@@ -450,7 +450,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 							Version:           1,
 							Ctx:               "ctx-matrix",
 							ActorUserID:       uid,
-							ProjectID:         7,
+							ProjectID:         objectids.ProjectIDFromTestNumber(7),
 							AllowedOperations: oboOps,
 							Epoch:             1,
 						})
@@ -522,7 +522,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 				t.Fatalf("%s: error feedback exceeded 1500 chars (%d)", tc.name, len(encoded))
 			}
 			// Verify revision is still 1!
-			sess, err := draftStore.Get(context.Background(), 7, 41, draftID, time.Now().UTC())
+			sess, err := draftStore.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, draftID, time.Now().UTC())
 			if err != nil || sess.Revision != 1 {
 				t.Fatalf("%s: expected atomic rollback to rev 1, got sess=%+v err=%v", tc.name, sess, err)
 			}
@@ -719,7 +719,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 	)
 	h.internalApplications = apps
 	h.internalToolkits = toolkits
-	h.pipelineRunHook = func(_ context.Context, _ string, _ int64, _ int64, _ Tool, _ string) map[string]any {
+	h.pipelineRunHook = func(_ context.Context, _ string, _ objectids.ProjectID, _ int64, _ Tool, _ string) map[string]any {
 		return map[string]any{
 			"isError": false,
 			"content": []map[string]any{{"type": "text", "text": oversizedOutput}},
@@ -910,7 +910,7 @@ nodes:
     output: [out]
     transition: END
 `
-	rLLM := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "bad-llm", "chat", badLLM)
+	rLLM := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "bad-llm", "chat", badLLM)
 	if rLLM.OK || len(rLLM.Errors) == 0 || rLLM.Errors[0].Rule != "R_LLM_INPUT_MAPPING_KEY" {
 		t.Fatalf("expected R_LLM_INPUT_MAPPING_KEY for llm prompt key, got %+v", rLLM)
 	}
@@ -930,7 +930,7 @@ nodes:
     output: [out]
     transition: END
 `
-	if rGood := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "good-llm", "chat", goodLLM); !rGood.OK {
+	if rGood := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "good-llm", "chat", goodLLM); !rGood.OK {
 		t.Fatalf("expected allowed llm input_mapping keys to pass, got %+v", rGood.Errors)
 	}
 
@@ -945,7 +945,7 @@ nodes:
       text: { type: variable, value: summary }
     transition: END
 `
-	rPrinter := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "bad-printer", "chat", badPrinter)
+	rPrinter := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "bad-printer", "chat", badPrinter)
 	if rPrinter.OK || len(rPrinter.Errors) == 0 || rPrinter.Errors[0].Rule != "R_PRINTER_INPUT_MAPPING_KEY" {
 		t.Fatalf("expected R_PRINTER_INPUT_MAPPING_KEY for printer text key, got %+v", rPrinter)
 	}
@@ -961,7 +961,7 @@ nodes:
       printer: { type: variable, value: summary }
     transition: END
 `
-	if rGoodP := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "good-printer", "chat", goodPrinter); !rGoodP.OK {
+	if rGoodP := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "good-printer", "chat", goodPrinter); !rGoodP.OK {
 		t.Fatalf("expected printer key to pass, got %+v", rGoodP.Errors)
 	}
 }
@@ -985,7 +985,7 @@ nodes:
     output: [resolution]
     transition: END
 `
-	rBad := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "bad-py", "chat", badPy)
+	rBad := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "bad-py", "chat", badPy)
 	if rBad.OK || len(rBad.Errors) == 0 || rBad.Errors[0].Rule != "R_CODE_SYNTAX" {
 		t.Fatalf("expected R_CODE_SYNTAX for top-level return in Python code node, got %+v", rBad)
 	}
@@ -1009,7 +1009,7 @@ nodes:
     output: [resolution]
     transition: END
 `
-	if rGood := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "good-py", "chat", goodExpr); !rGood.OK {
+	if rGood := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "good-py", "chat", goodExpr); !rGood.OK {
 		t.Fatalf("expected expression + helper return Python code node to pass, got %+v", rGood.Errors)
 	}
 
@@ -1030,7 +1030,7 @@ nodes:
     output: [a, b]
     transition: END
 `
-	rWarn := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "warn-py", "chat", multiOut)
+	rWarn := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "warn-py", "chat", multiOut)
 	if !rWarn.OK || len(rWarn.Warnings) == 0 || rWarn.Warnings[0].Rule != "W_CODE_STRUCTURED_OUTPUT" {
 		t.Fatalf("expected W_CODE_STRUCTURED_OUTPUT warning for multi-output code without structured_output: true, got %+v", rWarn)
 	}
@@ -1061,10 +1061,10 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 		)
 		h.internalApplications = apps
 		h.pipelineAgentLookup = func(_ context.Context, projectID objectids.ProjectID, parentAppID objectids.ApplicationID, parentVerID objectids.ApplicationVersionID, alias string) (objectids.ApplicationID, objectids.ApplicationVersionID, bool, error) {
-			if projectID == 7 && parentAppID == 701 && parentVerID == 801 && alias == "w3a-saved-analyst" {
-				return 11, 22, false, nil
+			if projectID == objectids.ProjectIDFromTestNumber(7) && parentAppID == objectids.ApplicationIDFromTestNumber(701) && parentVerID == objectids.ApplicationVersionIDFromTestNumber(801) && alias == "w3a-saved-analyst" {
+				return objectids.ApplicationIDFromTestNumber(11), objectids.ApplicationVersionIDFromTestNumber(22), false, nil
 			}
-			return 0, 0, false, nil
+			return objectids.ApplicationIDFromTestNumber(0), objectids.ApplicationVersionIDFromTestNumber(0), false, nil
 		}
 
 		r := chi.NewRouter()

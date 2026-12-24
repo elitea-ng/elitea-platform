@@ -10,7 +10,7 @@ import (
 func rowsOf(app string, versions ...string) []agentRow {
 	out := make([]agentRow, 0, len(versions))
 	for i, v := range versions {
-		out = append(out, agentRow{applicationID: 1, versionID: objectids.ApplicationVersionID(100 - i), name: app, versionName: v, newest: i == 0, tagged: len(versions)})
+		out = append(out, agentRow{applicationID: objectids.ApplicationIDFromTestNumber(1), versionID: objectids.ApplicationVersionIDFromTestNumber(uint64(100 - i)), name: app, versionName: v, newest: i == 0, tagged: len(versions)})
 	}
 	return out
 }
@@ -29,7 +29,7 @@ func TestEveryTaggedVersionIsATool(t *testing.T) {
 	if want := "Release_Notes,Release_Notes__v2,Release_Notes__v1"; got != want {
 		t.Fatalf("names = %s, want %s", got, want)
 	}
-	if tools[0].applicationVersionID != 100 || tools[1].applicationVersionID != 99 || tools[2].applicationVersionID != 98 {
+	if tools[0].applicationVersionID != objectids.ApplicationVersionIDFromTestNumber(100) || tools[1].applicationVersionID != objectids.ApplicationVersionIDFromTestNumber(99) || tools[2].applicationVersionID != objectids.ApplicationVersionIDFromTestNumber(98) {
 		t.Fatalf("each name must run its own version: %+v", tools)
 	}
 	for _, tool := range tools {
@@ -50,12 +50,12 @@ func TestOneTaggedVersionKeepsItsDescription(t *testing.T) {
 
 func twoSteps(firstSpaced bool) []agentRow {
 	spaced := []agentRow{
-		{applicationID: 1, versionID: 10, name: "Two Step", versionName: "new", newest: true, tagged: 2},
-		{applicationID: 1, versionID: 9, name: "Two Step", versionName: "a b", tagged: 2},
+		{applicationID: objectids.ApplicationIDFromTestNumber(1), versionID: objectids.ApplicationVersionIDFromTestNumber(10), name: "Two Step", versionName: "new", newest: true, tagged: 2},
+		{applicationID: objectids.ApplicationIDFromTestNumber(1), versionID: objectids.ApplicationVersionIDFromTestNumber(9), name: "Two Step", versionName: "a b", tagged: 2},
 	}
 	underscored := []agentRow{
-		{applicationID: 2, versionID: 20, name: "Two_Step", versionName: "new2", newest: true, tagged: 2},
-		{applicationID: 2, versionID: 19, name: "Two_Step", versionName: "a_b", tagged: 2},
+		{applicationID: objectids.ApplicationIDFromTestNumber(2), versionID: objectids.ApplicationVersionIDFromTestNumber(20), name: "Two_Step", versionName: "new2", newest: true, tagged: 2},
+		{applicationID: objectids.ApplicationIDFromTestNumber(2), versionID: objectids.ApplicationVersionIDFromTestNumber(19), name: "Two_Step", versionName: "a_b", tagged: 2},
 	}
 	if firstSpaced {
 		return append(spaced, underscored...)
@@ -74,10 +74,10 @@ func TestCollidingVersionNamesGetADeterministicHash(t *testing.T) {
 		return out
 	}
 	one, two := byVersion(twoSteps(true)), byVersion(twoSteps(false))
-	if one[9] == one[19] {
+	if one[objectids.ApplicationVersionIDFromTestNumber(9)] == one[objectids.ApplicationVersionIDFromTestNumber(19)] {
 		t.Fatalf("collision not resolved: %v", one)
 	}
-	for _, id := range []objectids.ApplicationVersionID{9, 19} {
+	for _, id := range []objectids.ApplicationVersionID{objectids.ApplicationVersionIDFromTestNumber(9), objectids.ApplicationVersionIDFromTestNumber(19)} {
 		if one[id] != two[id] {
 			t.Errorf("version %d: %s depends on the order (%s)", id, one[id], two[id])
 		}
@@ -86,16 +86,16 @@ func TestCollidingVersionNamesGetADeterministicHash(t *testing.T) {
 		}
 	}
 	// The two bare names are the same too; as before, the first one is kept.
-	if one[10] != "Two_Step" {
-		t.Errorf("bare name = %q", one[10])
+	if one[objectids.ApplicationVersionIDFromTestNumber(10)] != "Two_Step" {
+		t.Errorf("bare name = %q", one[objectids.ApplicationVersionIDFromTestNumber(10)])
 	}
-	if _, listed := one[20]; listed {
+	if _, listed := one[objectids.ApplicationVersionIDFromTestNumber(20)]; listed {
 		t.Errorf("the second bare name must stay dropped: %v", one)
 	}
 }
 
 func TestVersionNameAvoidsABareNameAndAToolkitName(t *testing.T) {
-	rows := append(rowsOf("Notes", "new", "v1"), agentRow{applicationID: 2, versionID: 50, name: "Notes__v1", versionName: "only", newest: true, tagged: 1})
+	rows := append(rowsOf("Notes", "new", "v1"), agentRow{applicationID: objectids.ApplicationIDFromTestNumber(2), versionID: objectids.ApplicationVersionIDFromTestNumber(50), name: "Notes__v1", versionName: "only", newest: true, tagged: 1})
 	tools := buildAgentTools(rows, map[string]struct{}{"Notes__v1_x": {}})
 	got := namesOf(tools)
 	if got[1] == "Notes__v1" {

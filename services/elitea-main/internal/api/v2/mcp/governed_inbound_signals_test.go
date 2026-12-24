@@ -88,7 +88,7 @@ func TestEveryGovernedMCPRefusalGivesOneSignal(t *testing.T) {
 			}
 			r := got[0]
 			if r.Kind != accesssignal.KindAuthnFailed || r.Reason != test.reason || r.Plane != SignalPlane ||
-				r.ProjectID != 0 || r.UserID != 0 || r.ClientKey != mcpClientKey || !slices.Contains(SignalReasons, r.Reason) {
+				!r.ProjectID.IsZero() || r.UserID != 0 || r.ClientKey != mcpClientKey || !slices.Contains(SignalReasons, r.Reason) {
 				t.Fatalf("signal = %+v, want %s in the platform partition", r, test.reason)
 			}
 		})

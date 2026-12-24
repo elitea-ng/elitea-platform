@@ -18,7 +18,7 @@ func TestAssembleToolkitToolsBoundsConcurrencyAtEightAndPreservesOrder(t *testin
 	instances := make([]toolkitCatalogRow, 0, totalToolkits)
 	for i := 1; i <= totalToolkits; i++ {
 		instances = append(instances, toolkitCatalogRow{
-			id:          int64(i),
+			id:          objectids.ToolkitIDFromTestNumber(uint64(i)),
 			name:        fmt.Sprintf("tk%02d", i),
 			toolkitType: "mcp_custom",
 			description: fmt.Sprintf("desc-%02d", i),
@@ -40,7 +40,7 @@ func TestAssembleToolkitToolsBoundsConcurrencyAtEightAndPreservesOrder(t *testin
 
 		// Skew latencies so odd IDs finish slower than even IDs; output order must stay deterministic.
 		delay := 5 * time.Millisecond
-		if toolkitID%2 == 1 {
+		if toolkitID[len(toolkitID)-1]%2 == 1 {
 			delay = 15 * time.Millisecond
 		}
 		select {
@@ -60,7 +60,7 @@ func TestAssembleToolkitToolsBoundsConcurrencyAtEightAndPreservesOrder(t *testin
 	require.LessOrEqual(t, maxInFlight.Load(), int32(externalCatalogDiscoveryConcurrency), "concurrency must stay bounded at 8")
 	for i, tool := range tools {
 		require.Equal(t, fmt.Sprintf("tk%02d_op", i+1), tool.Name)
-		require.Equal(t, int64(i+1), tool.toolkitID.Int64())
+		require.Equal(t, objectids.ToolkitIDFromTestNumber(uint64(i+1)), tool.toolkitID)
 	}
 }
 
@@ -68,7 +68,7 @@ func TestAssembleToolkitToolsFailsClosedAndCancelsSiblings(t *testing.T) {
 	instances := make([]toolkitCatalogRow, 0, 16)
 	for i := 1; i <= 16; i++ {
 		instances = append(instances, toolkitCatalogRow{
-			id:          int64(i),
+			id:          objectids.ToolkitIDFromTestNumber(uint64(i)),
 			name:        fmt.Sprintf("tk%02d", i),
 			toolkitType: "mcp_custom",
 			selected:    []byte(`["op"]`),
@@ -78,7 +78,7 @@ func TestAssembleToolkitToolsFailsClosedAndCancelsSiblings(t *testing.T) {
 	sentinelErr := errors.New("discovery failed")
 	var canceledCount atomic.Int32
 	resolve := func(ctx context.Context, _ string, _ int64, toolkitID objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
-		if toolkitID == 3 {
+		if toolkitID == objectids.ToolkitIDFromTestNumber(3) {
 			return nil, nil, true, sentinelErr
 		}
 		select {
@@ -112,7 +112,7 @@ func TestAssembleToolkitToolsEnforcesToolLimitDeterministically(t *testing.T) {
 	instances := make([]toolkitCatalogRow, 0, 9) // 9 * 500 = 4500 > 4096
 	for i := 1; i <= 9; i++ {
 		instances = append(instances, toolkitCatalogRow{
-			id:          int64(i),
+			id:          objectids.ToolkitIDFromTestNumber(uint64(i)),
 			name:        fmt.Sprintf("tk%02d", i),
 			toolkitType: "builtin",
 			selected:    rawSelected,
@@ -129,7 +129,7 @@ func BenchmarkAssembleToolkitTools32Bounded8(b *testing.B) {
 	instances := make([]toolkitCatalogRow, 0, 32)
 	for i := 1; i <= 32; i++ {
 		instances = append(instances, toolkitCatalogRow{
-			id:          int64(i),
+			id:          objectids.ToolkitIDFromTestNumber(uint64(i)),
 			name:        fmt.Sprintf("tk%02d", i),
 			toolkitType: "mcp_custom",
 			selected:    []byte(`["op"]`),

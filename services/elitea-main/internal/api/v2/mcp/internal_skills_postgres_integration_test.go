@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 )
@@ -14,7 +15,7 @@ func TestInternalSkillLifecyclePersistsAndChangesAgentAttachment(t *testing.T) {
 	executor := newPostgresInternalSkillExecutor(pool)
 	ctx := context.Background()
 
-	created, err := executor.Execute(ctx, 1, 73, internalCreateSkill, map[string]any{
+	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalCreateSkill, map[string]any{
 		"name":        "durable-worker",
 		"description": "Durable worker guidance.",
 		"versions": []any{map[string]any{
@@ -34,7 +35,7 @@ func TestInternalSkillLifecyclePersistsAndChangesAgentAttachment(t *testing.T) {
 		t.Fatalf("created skill identity = %v", createdBody)
 	}
 
-	updated, err := executor.Execute(ctx, 1, 73, internalUpdateSkill, map[string]any{
+	updated, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateSkill, map[string]any{
 		"skill_id": skillID,
 		"version": map[string]any{
 			"id":           versionID,
@@ -51,7 +52,7 @@ func TestInternalSkillLifecyclePersistsAndChangesAgentAttachment(t *testing.T) {
 		t.Fatalf("updated skill = %v", updatedBody)
 	}
 
-	attached, err := executor.Execute(ctx, 1, 73, internalUpdateSkillRelation, map[string]any{
+	attached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateSkillRelation, map[string]any{
 		"skill_id":          skillID,
 		"skill_version_id":  versionID,
 		"entity_version_id": fmt.Sprintf("%d", applicationVersionID),
@@ -61,7 +62,7 @@ func TestInternalSkillLifecyclePersistsAndChangesAgentAttachment(t *testing.T) {
 		t.Fatalf("attach skill: status=%d error=%v body=%s", attached.status, err, attached.body)
 	}
 
-	listed, err := executor.Execute(ctx, 1, 73, internalListAttachedSkills, map[string]any{
+	listed, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListAttachedSkills, map[string]any{
 		"app_version_id": fmt.Sprintf("%d", applicationVersionID),
 	})
 	if err != nil || listed.status != http.StatusOK {
@@ -88,7 +89,7 @@ func TestInternalSkillLifecyclePersistsAndChangesAgentAttachment(t *testing.T) {
 		t.Fatalf("created skill missing from attached list: %s", listed.body)
 	}
 
-	detached, err := executor.Execute(ctx, 1, 73, internalUpdateSkillRelation, map[string]any{
+	detached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateSkillRelation, map[string]any{
 		"skill_id":          skillID,
 		"entity_version_id": fmt.Sprintf("%d", applicationVersionID),
 		"has_relation":      false,
@@ -96,7 +97,7 @@ func TestInternalSkillLifecyclePersistsAndChangesAgentAttachment(t *testing.T) {
 	if err != nil || detached.status != http.StatusOK {
 		t.Fatalf("detach skill: status=%d error=%v body=%s", detached.status, err, detached.body)
 	}
-	listed, err = executor.Execute(ctx, 1, 73, internalListAttachedSkills, map[string]any{
+	listed, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListAttachedSkills, map[string]any{
 		"app_version_id": fmt.Sprintf("%d", applicationVersionID),
 	})
 	if err != nil || listed.status != http.StatusOK {

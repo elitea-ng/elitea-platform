@@ -10,6 +10,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -296,10 +297,10 @@ func TestEachURLShapeReachesTheCatalogAsItsOwnScope(t *testing.T) {
 		{"/app/7/mcp/elitea_core/skills", scope{kind: scopeCategory, category: "elitea_core/skills"}},
 		{"/app/7/mcp/toolkits", scope{kind: scopeCategory, category: "toolkits"}},
 		{"/app/7/mcp/secrets", scope{kind: scopeCategory, category: "secrets"}},
-		{"/app/7/mcp/toolkit/42", scope{kind: scopeResource, resourceType: "toolkit", resourceID: 42}},
-		{"/app/7/mcp/agent/42", scope{kind: scopeResource, resourceType: "application", resourceID: 42}},
-		{"/app/7/mcp/pipeline/9", scope{kind: scopeResource, resourceType: "application", resourceID: 9}},
-		{"/app/7/mcp/application/9", scope{kind: scopeResource, resourceType: "application", resourceID: 9}},
+		{"/app/7/mcp/toolkit/42", scope{kind: scopeResource, resourceType: "toolkit", resourceID: objectids.ObjectIDFromTestNumber(42)}},
+		{"/app/7/mcp/agent/42", scope{kind: scopeResource, resourceType: "application", resourceID: objectids.ObjectIDFromTestNumber(42)}},
+		{"/app/7/mcp/pipeline/9", scope{kind: scopeResource, resourceType: "application", resourceID: objectids.ObjectIDFromTestNumber(9)}},
+		{"/app/7/mcp/application/9", scope{kind: scopeResource, resourceType: "application", resourceID: objectids.ObjectIDFromTestNumber(9)}},
 	}
 	for _, testCase := range cases {
 		source := staticSource()

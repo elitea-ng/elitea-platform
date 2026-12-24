@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -46,7 +47,7 @@ func (handler *recordingInternalNotificationHandler) record(
 func TestInternalNotificationListProjectsBoundedQueryAndAuthenticatedActor(t *testing.T) {
 	handler := &recordingInternalNotificationHandler{}
 	executor := newHandlerInternalNotificationExecutor(handler)
-	result, err := executor.Execute(context.Background(), 7, 41, internalListNotifications, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListNotifications, map[string]any{
 		"limit": json.Number("25"), "offset": json.Number("3"),
 		"sort_by": "event_type", "sort_order": "asc",
 		"only_new": true, "only_total": true,
@@ -80,7 +81,7 @@ func TestInternalNotificationListProjectsBoundedQueryAndAuthenticatedActor(t *te
 func TestInternalNotificationListSuppliesCurrentDefaults(t *testing.T) {
 	handler := &recordingInternalNotificationHandler{}
 	executor := newHandlerInternalNotificationExecutor(handler)
-	result, err := executor.Execute(context.Background(), 7, 41, internalListNotifications, nil)
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListNotifications, nil)
 	if err != nil || result.status != http.StatusOK {
 		t.Fatalf("default list: status=%d error=%v body=%s", result.status, err, result.body)
 	}
@@ -103,7 +104,7 @@ func TestInternalNotificationDetailsAndMarkUseOnlyThePathIdentity(t *testing.T) 
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalNotificationHandler{}
 			executor := newHandlerInternalNotificationExecutor(handler)
-			result, err := executor.Execute(context.Background(), 7, 41, test.operation, map[string]any{
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, map[string]any{
 				"notification_id": json.Number("19"), "id": json.Number("999"),
 			})
 			if err != nil || result.status != http.StatusOK || handler.calls != 1 ||
@@ -147,7 +148,7 @@ func TestInternalNotificationValidationStopsBeforeHandlerInvocation(t *testing.T
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalNotificationHandler{}
 			executor := newHandlerInternalNotificationExecutor(handler)
-			result, err := executor.Execute(context.Background(), 7, 41, test.operation, test.arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, test.arguments)
 			if err != nil {
 				t.Fatalf("validate input: %v", err)
 			}

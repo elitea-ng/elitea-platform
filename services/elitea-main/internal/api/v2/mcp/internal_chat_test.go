@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strings"
@@ -80,7 +81,7 @@ func TestInternalChatCatalogAndEveryHandlerOperation(t *testing.T) {
 				traces:        stubChatTraceReader{},
 			}
 			ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "99", TokenID: "99", UserID: "41", AuthType: "token"})
-			result, err := executor.Execute(ctx, 7, 41, tool.internalChatOperation, f.args)
+			result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, tool.internalChatOperation, f.args)
 			if err != nil || result.status != 200 || probe.calls != 1 {
 				t.Fatalf("execute: status %d, error %v, calls %d, body %s", result.status, err, probe.calls, result.body)
 			}
@@ -113,7 +114,7 @@ func TestInternalChatSchemaRejectsForgedAuthorityAndMalformedArguments(t *testin
 	} {
 		probe := &chatHandlerProbe{}
 		executor := &handlerInternalChatExecutor{conversations: probe, folders: probe}
-		result, err := executor.Execute(context.Background(), 7, 41, internalChatCreate, args)
+		result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalChatCreate, args)
 		if err != nil || result.status != 400 || probe.calls != 0 {
 			t.Fatalf("unsafe arguments reached handler: %+v %v", result, err)
 		}

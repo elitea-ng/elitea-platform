@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/entitydiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
@@ -21,25 +22,25 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 	pool := newInternalApplicationsPool(t)
 	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "41", UserID: "41"})
 	_, err := pool.Exec(ctx, `
- INSERT INTO p_1.applications(id,name,description,owner_id, created_at, updated_at) VALUES
+ INSERT INTO p_00000000000000000000000000000001.applications(id,name,description,owner_id, created_at, updated_at) VALUES
  (10,'Visible agent','agent text',1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'),(20,'Mixed pipeline','pipeline text',1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'),(30,'Hidden agent','hidden text',1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
- INSERT INTO p_1.application_versions(id,application_id,name,author_id,agent_type,status, created_at) VALUES
+ INSERT INTO p_00000000000000000000000000000001.application_versions(id,application_id,name,author_id,agent_type,status, created_at) VALUES
  (101,10,'base',41,'openai','draft', now() AT TIME ZONE 'UTC'),(102,10,'published',42,'openai','published', now() AT TIME ZONE 'UTC'),
  (201,20,'base',41,'openai','draft', now() AT TIME ZONE 'UTC'),(202,20,'pipeline',42,'pipeline','published', now() AT TIME ZONE 'UTC'),(301,30,'base',41,'openai','draft', now() AT TIME ZONE 'UTC');
- INSERT INTO p_1.skills(id,name,description,owner_id,author_id, created_at) VALUES (40,'Skill option','find skill description',1,41, now() AT TIME ZONE 'UTC');
- INSERT INTO p_1.skill_versions(id,skill_id,name,instructions,author_id, created_at) VALUES (401,40,'base','instructions',41, now() AT TIME ZONE 'UTC');
- ALTER TABLE p_1.tags ALTER COLUMN data TYPE json USING data::json;
- INSERT INTO p_1.tags(id,name,data) VALUES (1,'common','{"color":"blue"}'),(2,'pipeline-only',NULL),(3,'skill-only',NULL),(4,'hidden-only',NULL),(5,'unattached',NULL);
- INSERT INTO p_1.application_version_tag_association(version_id,tag_id) VALUES (101,1),(102,1),(201,1),(201,2),(301,4);
- INSERT INTO p_1.skill_version_tag_association(version_id,tag_id) VALUES (401,1),(401,3);
- INSERT INTO p_1.elitea_tools(id,name,type,owner_id,author_id,settings, created_at) VALUES (50,'','github',1,41,'{"elitea_title":"Readable toolkit","token":"secret-canary"}', now() AT TIME ZONE 'UTC');
- INSERT INTO p_1.configuration(id,project_id,label,elitea_title,type,section,data, created_at) VALUES (60,1,'Credential option','credential_option','github','credentials','{"token":"secret-canary"}', now() AT TIME ZONE 'UTC');
- CREATE TABLE IF NOT EXISTS p_1.entity_folders(id integer PRIMARY KEY);
- CREATE TABLE IF NOT EXISTS p_1.social_folder_items(folder_id integer,entity text,entity_id integer);
- CREATE TABLE IF NOT EXISTS p_1.folder_access_overrides(folder_id integer,user_id integer,access_level text);
- INSERT INTO p_1.social_folder_items(folder_id,entity,entity_id) VALUES (1,'agent',30);
- INSERT INTO p_1.folder_access_overrides(folder_id,user_id,access_level) VALUES (1,41,'no_access');
- INSERT INTO p_1.social_likes(entity_name,entity_id,user_id, created_at) VALUES ('application',10,41, now() AT TIME ZONE 'UTC');
+ INSERT INTO p_00000000000000000000000000000001.skills(id,name,description,owner_id,author_id, created_at) VALUES (40,'Skill option','find skill description',1,41, now() AT TIME ZONE 'UTC');
+ INSERT INTO p_00000000000000000000000000000001.skill_versions(id,skill_id,name,instructions,author_id, created_at) VALUES (401,40,'base','instructions',41, now() AT TIME ZONE 'UTC');
+ ALTER TABLE p_00000000000000000000000000000001.tags ALTER COLUMN data TYPE json USING data::json;
+ INSERT INTO p_00000000000000000000000000000001.tags(id,name,data) VALUES (1,'common','{"color":"blue"}'),(2,'pipeline-only',NULL),(3,'skill-only',NULL),(4,'hidden-only',NULL),(5,'unattached',NULL);
+ INSERT INTO p_00000000000000000000000000000001.application_version_tag_association(version_id,tag_id) VALUES (101,1),(102,1),(201,1),(201,2),(301,4);
+ INSERT INTO p_00000000000000000000000000000001.skill_version_tag_association(version_id,tag_id) VALUES (401,1),(401,3);
+ INSERT INTO p_00000000000000000000000000000001.elitea_tools(id,name,type,owner_id,author_id,settings, created_at) VALUES (50,'','github',1,41,'{"elitea_title":"Readable toolkit","token":"secret-canary"}', now() AT TIME ZONE 'UTC');
+ INSERT INTO p_00000000000000000000000000000001.configuration(id,project_id,label,elitea_title,type,section,data, created_at) VALUES (60,1,'Credential option','credential_option','github','credentials','{"token":"secret-canary"}', now() AT TIME ZONE 'UTC');
+ CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_folders(id integer PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.social_folder_items(folder_id integer,entity text,entity_id integer);
+ CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides(folder_id integer,user_id integer,access_level text);
+ INSERT INTO p_00000000000000000000000000000001.social_folder_items(folder_id,entity,entity_id) VALUES (1,'agent',30);
+ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides(folder_id,user_id,access_level) VALUES (1,41,'no_access');
+ INSERT INTO p_00000000000000000000000000000001.social_likes(entity_name,entity_id,user_id, created_at) VALUES ('application',10,41, now() AT TIME ZONE 'UTC');
  `)
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +101,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 	resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{"models.promptlib_shared.search"}}}
 	mcpHandler := NewHandler(pool, nil, nil, resolver)
 	mcpRequest := httptest.NewRequest(http.MethodPost, "/app/1/mcp/elitea_core/discovery", nil).WithContext(ctx)
-	mcpResult := mcpHandler.callInternalDiscoveryTool(mcpRequest, 1, internalDiscoveryTools()[1], map[string]any{"entities": []any{"application", "pipeline", "toolkit", "credential", "skill", "tag"}})
+	mcpResult := mcpHandler.callInternalDiscoveryTool(mcpRequest, objectids.ProjectIDFromTestNumber(1), internalDiscoveryTools()[1], map[string]any{"entities": []any{"application", "pipeline", "toolkit", "credential", "skill", "tag"}})
 	if mcpResult["isError"] == true || textOf(t, mcpResult) != string(raw) || resolver.calls != 1 {
 		t.Fatalf("MCP result=%v permission calls=%d", mcpResult, resolver.calls)
 	}
@@ -128,9 +129,9 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 		t.Fatal("missing schema became an empty result")
 	}
 	// Shared credential options never include private public-project credentials.
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema('p_2');
- INSERT INTO p_2.configuration(id,project_id,label,elitea_title,type,section, created_at) VALUES (70,2,'Private project credential','project_credential','github','credentials', now() AT TIME ZONE 'UTC');
- INSERT INTO p_1.configuration(id,project_id,label,elitea_title,type,section,shared, created_at) VALUES (61,1,'Shared credential','shared_credential','github','credentials',true, now() AT TIME ZONE 'UTC');`); err != nil {
+	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema('p_00000000000000000000000000000002');
+ INSERT INTO p_00000000000000000000000000000002.configuration(id,project_id,label,elitea_title,type,section, created_at) VALUES (70,2,'Private project credential','project_credential','github','credentials', now() AT TIME ZONE 'UTC');
+ INSERT INTO p_00000000000000000000000000000001.configuration(id,project_id,label,elitea_title,type,section,shared, created_at) VALUES (61,1,'Shared credential','shared_credential','github','credentials',true, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	shared, err := svc.SearchOptions(ctx, "2", url.Values{"entities[]": {"credential"}, "include_shared": {"true"}})
@@ -151,7 +152,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 		t.Fatalf("canceled search=%v", err)
 	}
 	// A partial folder projection fails closed.
-	if _, err := pool.Exec(ctx, `ALTER TABLE p_1.social_folder_items RENAME TO unavailable_folder_items`); err != nil {
+	if _, err := pool.Exec(ctx, `ALTER TABLE p_00000000000000000000000000000001.social_folder_items RENAME TO unavailable_folder_items`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Tags(ctx, "1", entitydiscovery.Filters{Coverage: "all", Limit: 10}); !errors.Is(err, foldervisibility.ErrPartialProjection) {

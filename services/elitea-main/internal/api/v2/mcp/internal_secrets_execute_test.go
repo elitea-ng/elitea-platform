@@ -43,7 +43,7 @@ func (handler *recordingInternalSecretHandler) record(
 func TestInternalSecretListUsesPathProjectAndAuthenticatedActor(t *testing.T) {
 	handler := &recordingInternalSecretHandler{}
 	executor := newHandlerInternalSecretExecutor(handler)
-	result, err := executor.Execute(context.Background(), 7, 41, internalListSecrets, nil)
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListSecrets, nil)
 	if err != nil || result.status != http.StatusOK || handler.calls != 1 ||
 		handler.operation != "list" || handler.request.Method != http.MethodGet {
 		t.Fatalf("status=%d error=%v calls=%d operation=%q", result.status, err, handler.calls, handler.operation)
@@ -85,7 +85,7 @@ func TestInternalSecretCreateAndUpdateReturnSecureEntryLinkAndStoreNothing(t *te
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{listBody: test.listed}
 			executor := newHandlerInternalSecretExecutor(handler)
-			result, err := executor.Execute(context.Background(), 7, 41, test.operation, test.arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, test.arguments)
 			// The one vault call is the name check's list; nothing is written.
 			if err != nil || result.status != http.StatusOK || handler.calls != 1 || handler.operation != "list" {
 				t.Fatalf("status=%d error=%v handler calls=%d body=%s", result.status, err, handler.calls, result.body)
@@ -131,7 +131,7 @@ func TestInternalSecretEntryChecksTheNameAgainstTheProject(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{listBody: test.listed}
 			result, err := newHandlerInternalSecretExecutor(handler).Execute(
-				context.Background(), 7, 41, test.operation, test.arguments)
+				context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, test.arguments)
 			var body map[string]any
 			if err != nil || result.status != test.status || json.Unmarshal(result.body, &body) != nil ||
 				body["status"] != test.state || body["link"] != test.link {
@@ -166,7 +166,7 @@ func TestInternalSecretValueArgumentIsRefusedNotStoredNotEchoed(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{}
 			executor := newHandlerInternalSecretExecutor(handler)
-			result, err := executor.Execute(context.Background(), 7, 41, test.operation, test.arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, test.arguments)
 			if err != nil || result.status != http.StatusForbidden || handler.calls != 0 {
 				t.Fatalf("status=%d error=%v handler calls=%d", result.status, err, handler.calls)
 			}
@@ -198,7 +198,7 @@ func TestInternalSecretValidationStopsBeforeHandlerInvocation(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{}
 			executor := newHandlerInternalSecretExecutor(handler)
-			result, err := executor.Execute(context.Background(), 7, 41, test.operation, test.arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, test.arguments)
 			if err != nil || result.status != http.StatusBadRequest || handler.calls != 0 {
 				t.Fatalf("status=%d error=%v calls=%d body=%s", result.status, err, handler.calls, result.body)
 			}
@@ -222,7 +222,7 @@ func TestInternalSecretExecutorRejectsInvalidRequestsBeforeInvocation(t *testing
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{}
 			executor := newHandlerInternalSecretExecutor(handler)
-			if _, err := executor.Execute(test.ctx, objectids.ProjectIDFromInt64(test.projectID), test.actorID, test.operation, nil); err == nil {
+			if _, err := executor.Execute(test.ctx, objectids.ProjectIDFromTestNumber(uint64(test.projectID)), test.actorID, test.operation, nil); err == nil {
 				t.Fatal("invalid request unexpectedly succeeded")
 			}
 			if handler.calls != 0 {

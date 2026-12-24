@@ -29,7 +29,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -45,15 +44,15 @@ import (
 
 // storeServer writes a registration through the production store, so the tests
 // exercise the same writer the discovery path uses.
-func storeServer(t *testing.T, pool *pgxpool.Pool, projectID int64, name string, tools ...mcpregistry.Tool) {
+func storeServer(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, name string, tools ...mcpregistry.Tool) {
 	t.Helper()
 	if err := mcpregistry.NewStore(pool).Save(context.Background(), mcpregistry.Registration{
-		ProjectID: objectids.ProjectIDFromInt64(projectID),
+		ProjectID: projectID,
 		Name:      name,
 		ServerURL: "https://mcp.example.com/mcp",
 		Tools:     tools,
 	}); err != nil {
-		t.Fatalf("store server %q in project %d: %v", name, projectID, err)
+		t.Fatalf("store server %q in project %s: %v", name, projectID, err)
 	}
 }
 
@@ -137,7 +136,7 @@ func TestToolsListServesTheStoredServerAndItsTools(t *testing.T) {
 	pool := newMCPPool(t)
 	router := newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), callerUserID)
 
-	storeServer(t, pool, 1, "mcp_github",
+	storeServer(t, pool, objectids.ProjectIDFromTestNumber(1), "mcp_github",
 		tool("get_issue", "Read one issue", "issue_id"),
 		tool("list_issues", "List the issues"))
 
@@ -186,7 +185,7 @@ func TestToolsListFollowsTheStoredRows(t *testing.T) {
 	router := newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), callerUserID)
 	ctx := context.Background()
 
-	storeServer(t, pool, 1, "mcp_github",
+	storeServer(t, pool, objectids.ProjectIDFromTestNumber(1), "mcp_github",
 		tool("get_issue", "Read one issue"),
 		tool("list_issues", "List the issues"))
 
@@ -233,7 +232,7 @@ func TestToolsListReturnsAnEmptyArrayForAProjectWithNoServer(t *testing.T) {
 func TestToolsListServesBothModeShapes(t *testing.T) {
 	pool := newMCPPool(t)
 	router := newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), callerUserID)
-	storeServer(t, pool, 1, "mcp_github", tool("get_issue", "Read one issue"))
+	storeServer(t, pool, objectids.ProjectIDFromTestNumber(1), "mcp_github", tool("get_issue", "Read one issue"))
 
 	for _, target := range []string{
 		toolsListTarget + homeProject,
@@ -253,7 +252,7 @@ func TestToolsListDoesNotServeAnotherProjectsServers(t *testing.T) {
 	pool := newMCPPool(t)
 	router := newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), callerUserID)
 
-	storeServer(t, pool, 2, "mcp_other_project", tool("secret_tool", "Not for project 1"))
+	storeServer(t, pool, objectids.ProjectIDFromTestNumber(2), "mcp_other_project", tool("secret_tool", "Not for project 1"))
 
 	servers := listServers(t, router, toolsListTarget+homeProject)
 	for _, server := range servers {
@@ -280,15 +279,15 @@ func TestToolsListDoesNotServeAnotherProjectsServers(t *testing.T) {
 // seedPersonalProject creates `project_user_<id>` and makes the user a member,
 // which is what the resolver requires (it mirrors the legacy
 // `projects_get_personal_project_id`).
-func seedPersonalProject(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func seedPersonalProject(t *testing.T, pool *pgxpool.Pool, userID int64) objectids.ProjectID {
 	t.Helper()
 	ctx := context.Background()
 	seedUser(t, pool, userID)
 
-	var projectID int64
+	var projectID objectids.ProjectID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO centry.project (name, owner_id, create_success)
-		VALUES ($1, $2, true) RETURNING id`,
+		INSERT INTO centry.project (id, name, owner_id, create_success)
+		VALUES (gen_random_uuid(), $1, $2, true) RETURNING id`,
 		fmt.Sprintf("project_user_%d", userID), userID).Scan(&projectID); err != nil {
 		t.Fatalf("seed personal project: %v", err)
 	}
@@ -318,11 +317,11 @@ func TestToolsListUnionsThePersonalProjectAndPersonalWinsACollision(t *testing.T
 	router := newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), callerUserID)
 
 	personalProject := seedPersonalProject(t, pool, callerUserID)
-	if personalProject == 1 {
+	if personalProject == homeProjectID {
 		t.Fatalf("personal project resolved to the current project; the case would not discriminate")
 	}
 
-	storeServer(t, pool, 1, "mcp_shared", tool("shared_tool", "From the current project"))
+	storeServer(t, pool, objectids.ProjectIDFromTestNumber(1), "mcp_shared", tool("shared_tool", "From the current project"))
 	storeServer(t, pool, personalProject, "mcp_shared", tool("personal_tool", "From the personal project"))
 	storeServer(t, pool, personalProject, "mcp_private", tool("private_tool", "Personal only"))
 
@@ -540,7 +539,7 @@ func TestFailedDiscoveryKeepsTheStoredToolSet(t *testing.T) {
 	pool := newMCPPool(t)
 	ctx := context.Background()
 
-	storeServer(t, pool, 1, "mcp_confluence", tool("kept_tool", "Stored earlier"))
+	storeServer(t, pool, objectids.ProjectIDFromTestNumber(1), "mcp_confluence", tool("kept_tool", "Stored earlier"))
 
 	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -610,7 +609,7 @@ func TestToolsListReadsTheCallerFromTheRequestContext(t *testing.T) {
 
 	// The seeded project id must differ from the current project, or the case
 	// above would pass for the wrong reason.
-	if strconv.FormatInt(personalProject, 10) == homeProject {
+	if personalProject.String() == homeProject {
 		t.Fatalf("personal project collided with the current project")
 	}
 }

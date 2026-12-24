@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -24,18 +25,18 @@ func TestInternalTypedConfigurationPostgresDefaultAndSharedScope(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES (2, 'Internal MCP fixture', 73)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema('p_2')`); err != nil {
+	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema('p_00000000000000000000000000000002')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate.New(pool, platformmigrations.Files).ApplyTenant(ctx, 2); err != nil {
+	if err := migrate.New(pool, platformmigrations.Files).ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(2)); err != nil {
 		t.Fatal(err)
 	}
 	// Seed only the isolated database. Production discovery uses the shared sqlc repositories.
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.configuration (project_id, elitea_title, label, type, section, data, shared, status_ok, created_at)
+		INSERT INTO p_00000000000000000000000000000001.configuration (project_id, elitea_title, label, type, section, data, shared, status_ok, created_at)
 		VALUES (1, 'public_shared', 'Shared model', 'llm_model', 'llm', '{"name":"shared-model"}', true, true, now() AT TIME ZONE 'UTC'),
 		       (1, 'public_private', 'Private model', 'llm_model', 'llm', '{"name":"private-model"}', false, true, now() AT TIME ZONE 'UTC');
-		INSERT INTO p_2.configuration (project_id, elitea_title, label, type, section, data, status_ok, created_at)
+		INSERT INTO p_00000000000000000000000000000002.configuration (project_id, elitea_title, label, type, section, data, status_ok, created_at)
 		VALUES (2, 'own_model', 'Own model', 'llm_model', 'llm', '{"name":"own-model"}', true, now() AT TIME ZONE 'UTC'),
 		       (2, 'own_credential', 'Own credential', 'openapi', 'credentials', '{}', true, now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
@@ -71,10 +72,10 @@ func TestInternalTypedConfigurationPostgresDefaultAndSharedScope(t *testing.T) {
 	}
 	t.Cleanup(writer.Destroy)
 	executor := newHandlerInternalConfigurationExecutor(configapi.NewHandler(pool),
-		configapi.NewCurrentConfigurationToolHandler(types, models, writer, 1))
+		configapi.NewCurrentConfigurationToolHandler(types, models, writer, objectids.ProjectIDFromTestNumber(1)))
 	call := func(operation internalConfigurationOperation, args map[string]any) []byte {
 		t.Helper()
-		result, err := executor.Execute(ctx, 2, 73, operation, args)
+		result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(2), 73, operation, args)
 		if err != nil || result.status != http.StatusOK {
 			t.Fatalf("operation %s: status=%d error=%v body=%s", operation, result.status, err, result.body)
 		}
@@ -102,7 +103,7 @@ func TestInternalTypedConfigurationPostgresDefaultAndSharedScope(t *testing.T) {
 	}
 	// Project provisioning owns vault creation. Model-default writes cannot replace an absent or damaged vault.
 	selection := map[string]any{"name": "shared-model", "target_project_id": 1}
-	absent, err := executor.Execute(ctx, 2, 73, internalSetDefaultConfigurationModel, selection)
+	absent, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(2), 73, internalSetDefaultConfigurationModel, selection)
 	if err != nil || absent.status != http.StatusBadRequest {
 		t.Fatalf("absent vault: status=%d error=%v", absent.status, err)
 	}
@@ -116,7 +117,7 @@ func TestInternalTypedConfigurationPostgresDefaultAndSharedScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	if selected.DefaultModelName == nil || *selected.DefaultModelName != "shared-model" ||
-		selected.DefaultModelProjectID == nil || *selected.DefaultModelProjectID != 1 {
+		selected.DefaultModelProjectID == nil || *selected.DefaultModelProjectID != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("persisted default: %s", body)
 	}
 	var endpointVaults, publicVaults int

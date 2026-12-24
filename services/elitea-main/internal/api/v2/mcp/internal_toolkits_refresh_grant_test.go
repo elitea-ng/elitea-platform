@@ -52,11 +52,11 @@ func TestTheAdministrationMCPRecordsTheCallerOfAnInventoryToolkitWrite(t *testin
 			if operation == internalUpdateToolkit {
 				arguments["toolkit_id"] = json.Number("40")
 			}
-			result, err := executor.Execute(context.Background(), 9, 41, operation, arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, operation, arguments)
 			if err != nil || result.status >= http.StatusMultipleChoices {
 				t.Fatalf("status %d err %v body %s", result.status, err, result.body)
 			}
-			if len(recorder.calls) != 1 || recorder.calls[0].actor != 41 || recorder.calls[0].project != 9 || recorder.calls[0].toolkit != 40 {
+			if len(recorder.calls) != 1 || recorder.calls[0].actor != 41 || recorder.calls[0].project != objectids.ProjectIDFromTestNumber(9) || recorder.calls[0].toolkit != objectids.ToolkitIDFromTestNumber(40) {
 				t.Fatalf("recorded %+v, want the caller 41", recorder.calls)
 			}
 		})

@@ -6,6 +6,7 @@ package mcp
 // credential sees and calls what it always did.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -18,9 +19,9 @@ import (
 func scopeFixtureTools() *funcSource {
 	return staticSource(
 		Tool{Name: "researcher", Description: "an agent", InputSchema: map[string]any{"type": "object"},
-			applicationID: 3, applicationVersionID: 4},
+			applicationID: objectids.ApplicationIDFromTestNumber(3), applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4)},
 		Tool{Name: "reader", Description: "a toolkit tool", InputSchema: map[string]any{"type": "object"},
-			toolkitID: 5, toolkitToolName: "read"},
+			toolkitID: objectids.ToolkitIDFromTestNumber(5), toolkitToolName: "read"},
 	)
 }
 
@@ -124,7 +125,7 @@ func TestToolsThatStartARunNeedTheAgentsScope(t *testing.T) {
 	for name, tool := range map[string]Tool{
 		"run a pipeline": {internalBuilderOperation: internalBuilderRunPipeline},
 		"send a message": {internalChatOperation: internalChatSend},
-		"an agent":       {applicationID: 1, applicationVersionID: 1},
+		"an agent":       {applicationID: objectids.ApplicationIDFromTestNumber(1), applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(1)},
 	} {
 		if got := neededScope(tool); got != nativeauth.ScopeProjectMCPAgents {
 			t.Errorf("%s needs %q", name, got)

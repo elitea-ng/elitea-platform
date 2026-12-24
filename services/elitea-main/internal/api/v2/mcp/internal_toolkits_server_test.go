@@ -15,7 +15,7 @@ import (
 )
 
 type recordingInternalToolkitExecutor struct {
-	projectID int64
+	projectID objectids.ProjectID
 	actorID   int64
 	operation internalToolkitOperation
 	arguments map[string]any
@@ -32,7 +32,7 @@ func (executor *recordingInternalToolkitExecutor) Execute(
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	executor.calls++
-	executor.projectID = projectID.Int64()
+	executor.projectID = projectID
 	executor.actorID = actorID
 	executor.operation = operation
 	executor.arguments = arguments
@@ -137,8 +137,8 @@ func TestInternalToolkitCallUsesExactPermissionAndEndpointProject(t *testing.T) 
 	result := resultOf(t, post(t, router, "/app/7/mcp/elitea_core/toolkits",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_toolkit_test","arguments":{}}}`))
 
-	if executor.calls != 1 || executor.projectID != 7 || executor.actorID != 41 {
-		t.Fatalf("executor = calls:%d project:%d actor:%d", executor.calls, executor.projectID, executor.actorID)
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 {
+		t.Fatalf("executor = calls:%d project:%s actor:%d", executor.calls, executor.projectID, executor.actorID)
 	}
 	if got := scalarArgument(executor.arguments["project_id"]); got != "7" {
 		t.Fatalf("injected project_id = %q, want 7", got)

@@ -43,8 +43,8 @@ func agentTool(name string, applicationID, versionID int64) Tool {
 		Name:                 name,
 		Description:          "seeded",
 		InputSchema:          agentTaskSchema(),
-		applicationID:        objectids.ApplicationIDFromInt64(applicationID),
-		applicationVersionID: objectids.ApplicationVersionIDFromInt64(versionID),
+		applicationID:        objectids.ApplicationIDFromTestNumber(uint64(applicationID)),
+		applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(versionID)),
 	}
 }
 
@@ -168,9 +168,9 @@ func TestToolWireShapeExcludesTargetDiscriminator(t *testing.T) {
 		Name:                 "my_agent",
 		Description:          "writes release notes",
 		InputSchema:          map[string]any{"type": "object"},
-		applicationID:        41,
-		applicationVersionID: 99,
-		toolkitID:            73,
+		applicationID:        objectids.ApplicationIDFromTestNumber(41),
+		applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(99),
+		toolkitID:            objectids.ToolkitIDFromTestNumber(73),
 		toolkitToolName:      "get_issue",
 	}
 	bare := Tool{
@@ -281,7 +281,7 @@ func TestCallOfAToolkitToolRunsTheExactCatalogTarget(t *testing.T) {
 		},
 	}}
 	tool := Tool{
-		Name: "repo_get_issue", toolkitID: 73, toolkitToolName: "get_issue",
+		Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue",
 	}
 	router := newRunnableRouter(
 		t, staticSource(tool), nil, WithToolkitExecuteRead(executor),
@@ -293,8 +293,8 @@ func TestCallOfAToolkitToolRunsTheExactCatalogTarget(t *testing.T) {
 		t.Fatalf("result = %#v", result)
 	}
 	request := executor.request
-	if executor.calls != 1 || request.ProjectID != 17 || request.ActorID != 7 ||
-		request.ToolkitID != 73 || request.ToolName != "get_issue" ||
+	if executor.calls != 1 || request.ProjectID != objectids.ProjectIDFromTestNumber(17) || request.ActorID != 7 ||
+		request.ToolkitID != objectids.ToolkitIDFromTestNumber(73) || request.ToolName != "get_issue" ||
 		request.Arguments["issue"] != "EL-42" || request.Identity.TenantID != "17" ||
 		request.Identity.ResourceProjectID != "17" || request.Identity.ProjectionProjectID != "17" ||
 		request.Identity.ActorID != "7" || request.IdempotencyKey == "" {
@@ -347,7 +347,7 @@ func TestCallOfAToolkitToolPreservesStringResultAndSafeAdmissionFailure(t *testi
 			ToolkitType: "github", ToolkitName: "repo", ToolName: "get_issue",
 		},
 	}}
-	tool := Tool{Name: "repo_get_issue", toolkitID: 73, toolkitToolName: "get_issue"}
+	tool := Tool{Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue"}
 	router := newRunnableRouter(t, staticSource(tool), nil, WithToolkitExecuteRead(executor))
 	result := resultOf(t, post(t, router, "/app/17/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
@@ -372,7 +372,7 @@ func TestCallOfAToolkitToolNeverReturnsAnEmptySuccess(t *testing.T) {
 			ToolkitType: "github", ToolkitName: "repo", ToolName: "get_issue",
 		},
 	}}
-	tool := Tool{Name: "repo_get_issue", toolkitID: 73, toolkitToolName: "get_issue"}
+	tool := Tool{Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue"}
 	router := newRunnableRouter(t, staticSource(tool), nil, WithToolkitExecuteRead(executor))
 	result := resultOf(t, post(t, router, "/app/17/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
@@ -387,7 +387,7 @@ func TestCallOfAToolkitToolReportsClientCancellationWithoutClaimingTimeout(t *te
 		outcome: toolkitexecutionapp.CurrentReadToolExecutionOutcome{ExecutionID: "execution-73"},
 		err:     context.Canceled,
 	}
-	tool := Tool{Name: "repo_get_issue", toolkitID: 73, toolkitToolName: "get_issue"}
+	tool := Tool{Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue"}
 	router := newRunnableRouter(t, staticSource(tool), nil, WithToolkitExecuteRead(executor))
 	result := resultOf(t, post(t, router, "/app/17/mcp",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_get_issue","arguments":{}}}`))
@@ -405,7 +405,7 @@ func TestCallOfAToolkitToolFailsClosedBeforeExecutionWithoutPermission(t *testin
 		nil, nil, nil, &fakePermissions{userID: 7}, WithToolkitExecuteRead(executor),
 	)
 	handler.source = staticSource(Tool{
-		Name: "repo_get_issue", toolkitID: 73, toolkitToolName: "get_issue",
+		Name: "repo_get_issue", toolkitID: objectids.ToolkitIDFromTestNumber(73), toolkitToolName: "get_issue",
 	})
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
@@ -638,7 +638,7 @@ func TestAwaitRunResultIsBoundedAndNamesTheExecution(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	result := handler.awaitRunResult(ctx, `"p_1"`,
+	result := handler.awaitRunResult(ctx, `"p_00000000000000000000000000000001"`,
 		agentexecutionapp.CurrentApplicationStartOutcome{
 			ExecutionID:       "exec-42",
 			ResponseMessageID: "11111111-1111-4111-8111-111111111111",
@@ -681,7 +681,7 @@ func TestRunConversationNameIsBounded(t *testing.T) {
 func TestPrepareRunConversationWithoutAPoolRefuses(t *testing.T) {
 	handler := NewHandler(nil, nil, &recordingStart{}, allowRuns())
 	if _, _, err := handler.prepareRunConversation(
-		context.Background(), `"p_1"`, 1, 7, agentTool("my_agent", 1, 2),
+		context.Background(), `"p_00000000000000000000000000000001"`, objectids.ProjectIDFromTestNumber(1), 7, agentTool("my_agent", 1, 2),
 	); !errors.Is(err, errNoPool) {
 		t.Fatalf("err = %v, want errNoPool", err)
 	}

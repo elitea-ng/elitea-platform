@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -14,7 +15,7 @@ func TestInternalSkillGetSelectsVersionWithoutChangingDefault(t *testing.T) {
 	version := skillsapi.SkillVersion{ID: "12", Name: "reviewed", Instructions: "Reviewed rules", Tags: []string{"reviewed"}}
 	repo := &fakeInternalSkillsRepo{getResult: skillsapi.Skill{ID: "7", DefaultVersionID: "11", VersionDetails: &version}}
 	executor := &repositoryInternalSkillExecutor{repo: repo}
-	result, err := executor.Execute(context.Background(), 9, 41, internalGetSkill, map[string]any{"skill_id": json.Number("7"), "version_id": json.Number("12")})
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalGetSkill, map[string]any{"skill_id": json.Number("7"), "version_id": json.Number("12")})
 	if err != nil || result.status != http.StatusOK {
 		t.Fatalf("get status=%d err=%v", result.status, err)
 	}
@@ -24,7 +25,7 @@ func TestInternalSkillGetSelectsVersionWithoutChangingDefault(t *testing.T) {
 		t.Fatalf("version identity=%v", body)
 	}
 	for _, raw := range []any{json.Number("99"), json.Number("0"), "malformed"} {
-		result, err = executor.Execute(context.Background(), 9, 41, internalGetSkill, map[string]any{"skill_id": json.Number("7"), "version_id": raw})
+		result, err = executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalGetSkill, map[string]any{"skill_id": json.Number("7"), "version_id": raw})
 		if err != nil || (result.status != http.StatusBadRequest && result.status != http.StatusNotFound) {
 			t.Fatalf("invalid selector %v status=%d err=%v", raw, result.status, err)
 		}
@@ -35,7 +36,7 @@ func TestInternalSkillFlatVersionUpdateKeepsSkillMetadata(t *testing.T) {
 	version := skillsapi.SkillVersion{ID: "12", Name: "reviewed", Instructions: "Original rules", Tags: []string{"original"}}
 	repo := &fakeInternalSkillsRepo{getResult: skillsapi.Skill{ID: "7", Name: "skill-name", Description: "Skill purpose", Instructions: version.Instructions, Tags: version.Tags, VersionDetails: &version}}
 	executor := &repositoryInternalSkillExecutor{repo: repo}
-	result, err := executor.Execute(context.Background(), 9, 41, internalUpdateSkill, map[string]any{"skill_id": json.Number("7"), "version_id": json.Number("12"), "name": "Reviewed Version", "instructions": "New rules", "meta": map[string]any{"reviewed": true}})
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateSkill, map[string]any{"skill_id": json.Number("7"), "version_id": json.Number("12"), "name": "Reviewed Version", "instructions": "New rules", "meta": map[string]any{"reviewed": true}})
 	if err != nil || result.status != http.StatusOK {
 		t.Fatalf("flat update status=%d err=%v body=%s", result.status, err, result.body)
 	}
@@ -56,7 +57,7 @@ func TestInternalSkillMetadataUpdateDoesNotWriteVersion(t *testing.T) {
 	version := skillsapi.SkillVersion{ID: "12", Name: "published", Instructions: "Frozen", Status: "published"}
 	repo := &fakeInternalSkillsRepo{getResult: skillsapi.Skill{ID: "7", Name: "skill-name", Description: "Old", VersionDetails: &version}}
 	executor := &repositoryInternalSkillExecutor{repo: repo}
-	result, err := executor.Execute(context.Background(), 9, 41, internalUpdateSkill, map[string]any{"skill_id": json.Number("7"), "description": "New"})
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateSkill, map[string]any{"skill_id": json.Number("7"), "description": "New"})
 	if err != nil || result.status != http.StatusOK || !repo.updated.MetadataOnly || repo.updateCalls != 1 {
 		t.Fatalf("metadata status=%d update=%+v err=%v", result.status, repo.updated, err)
 	}
@@ -71,7 +72,7 @@ func TestInternalSkillUpdateRejectsMixedShapesBeforeMutation(t *testing.T) {
 	} {
 		arguments["skill_id"] = json.Number("7")
 		repo := &fakeInternalSkillsRepo{}
-		result, err := (&repositoryInternalSkillExecutor{repo: repo}).Execute(context.Background(), 9, 41, internalUpdateSkill, arguments)
+		result, err := (&repositoryInternalSkillExecutor{repo: repo}).Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateSkill, arguments)
 		if err != nil || result.status != http.StatusBadRequest || repo.updateCalls != 0 || repo.updateVersionCalls != 0 {
 			t.Fatalf("arguments=%v result=%+v err=%v", arguments, result, err)
 		}
@@ -80,7 +81,7 @@ func TestInternalSkillUpdateRejectsMixedShapesBeforeMutation(t *testing.T) {
 
 func TestInternalSkillListPropagatesRepositoryFailure(t *testing.T) {
 	repo := &fakeInternalSkillsRepo{listErr: errors.New("database unavailable")}
-	result, err := (&repositoryInternalSkillExecutor{repo: repo}).Execute(context.Background(), 9, 41, internalListSkills, map[string]any{})
+	result, err := (&repositoryInternalSkillExecutor{repo: repo}).Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalListSkills, map[string]any{})
 	if err == nil || result.status == http.StatusOK {
 		t.Fatalf("failed list status=%d err=%v", result.status, err)
 	}
@@ -106,7 +107,7 @@ func TestInternalSkillCatalogIncludesVersionSelectorsWithoutCreateVersion(t *tes
 func TestInternalSkillListAdmitsLegacyFiltersAndBounds(t *testing.T) {
 	repo := &fakeInternalSkillsRepo{}
 	executor := &repositoryInternalSkillExecutor{repo: repo}
-	result, err := executor.Execute(context.Background(), 9, 41, internalListSkills, map[string]any{"ids": "7,8,7", "tags": "11,12", "author_id": json.Number("73"), "statuses": "published,unknown", "limit": json.Number("25"), "offset": json.Number("3")})
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalListSkills, map[string]any{"ids": "7,8,7", "tags": "11,12", "author_id": json.Number("73"), "statuses": "published,unknown", "limit": json.Number("25"), "offset": json.Number("3")})
 	if err != nil || result.status != http.StatusOK {
 		t.Fatalf("list=%s err=%v", result.body, err)
 	}
@@ -115,7 +116,7 @@ func TestInternalSkillListAdmitsLegacyFiltersAndBounds(t *testing.T) {
 		t.Fatalf("filters=%+v", params)
 	}
 	for _, arguments := range []map[string]any{{"ids": "1,not-an-id"}, {"tags": "0"}, {"ids": []any{1}}, {"author_id": json.Number("0")}, {"limit": 1001}, {"offset": 100001}} {
-		result, err := executor.Execute(context.Background(), 9, 41, internalListSkills, arguments)
+		result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalListSkills, arguments)
 		if err != nil || result.status != http.StatusBadRequest {
 			t.Fatalf("invalid filters=%v result=%s err=%v", arguments, result.body, err)
 		}

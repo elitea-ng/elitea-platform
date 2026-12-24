@@ -15,7 +15,7 @@ import (
 )
 
 type recordingInternalSecretExecutor struct {
-	projectID int64
+	projectID objectids.ProjectID
 	actorID   int64
 	operation internalSecretOperation
 	arguments map[string]any
@@ -32,7 +32,7 @@ func (executor *recordingInternalSecretExecutor) Execute(
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	executor.calls++
-	executor.projectID = projectID.Int64()
+	executor.projectID = projectID
 	executor.actorID = actorID
 	executor.operation = operation
 	executor.arguments = arguments
@@ -150,9 +150,9 @@ func TestInternalSecretCallUsesExactPermissionActorAndEndpointProject(t *testing
 	result := resultOf(t, post(t, router, "/app/7/mcp/secrets",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":{"name":"TOKEN"}}}`))
 
-	if executor.calls != 1 || executor.projectID != 7 || executor.actorID != 41 ||
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 ||
 		executor.operation != internalCreateSecret {
-		t.Fatalf("executor = calls:%d project:%d actor:%d operation:%q",
+		t.Fatalf("executor = calls:%d project:%s actor:%d operation:%q",
 			executor.calls, executor.projectID, executor.actorID, executor.operation)
 	}
 	if got := scalarArgument(executor.arguments["project_id"]); got != "7" {

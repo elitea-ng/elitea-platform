@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -112,7 +113,7 @@ func TestParseInternalToolLinks(t *testing.T) {
 		map[string]any{"toolkit_id": float64(6)},
 		map[string]any{"toolkit_id": float64(5), "selected_tools": []any{"b"}},
 	})
-	if problem != nil || len(links) != 2 || links[0].toolkitID != 5 || string(links[0].selected) != `["b"]` || links[1].selected != nil {
+	if problem != nil || len(links) != 2 || links[0].toolkitID != objectids.ToolkitIDFromTestNumber(5) || string(links[0].selected) != `["b"]` || links[1].selected != nil {
 		t.Fatalf("links = %+v problem = %v", links, problem)
 	}
 	kept, _ := parseInternalToolLinks([]any{

@@ -3,6 +3,7 @@ package mcp_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -24,7 +25,7 @@ func TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep(t *testing.T) {
 	fp := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	inserted, err := store.Put(ctx, mcp.BuilderChangeset{
 		ID:          csID,
-		ProjectID:   1,
+		ProjectID:   objectids.ProjectIDFromTestNumber(1),
 		UserID:      41,
 		Fingerprint: fp,
 		EntityType:  "agent",
@@ -39,22 +40,22 @@ func TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep(t *testing.T) {
 	}
 
 	// Fingerprint deduplication returns the same pending changeset.
-	dedup, err := store.FindPendingByFingerprint(ctx, 1, 41, fp, now.Add(time.Minute))
+	dedup, err := store.FindPendingByFingerprint(ctx, objectids.ProjectIDFromTestNumber(1), 41, fp, now.Add(time.Minute))
 	if err != nil || dedup == nil || dedup.ID != inserted.ID {
 		t.Fatalf("FindPendingByFingerprint: dedup=%+v err=%v", dedup, err)
 	}
 
 	// Unconfirmed destructive changeset refuses ClaimApply.
-	if _, err := store.ClaimApply(ctx, 1, 41, csID, now); err == nil {
+	if _, err := store.ClaimApply(ctx, objectids.ProjectIDFromTestNumber(1), 41, csID, now); err == nil {
 		t.Fatal("expected ClaimApply on unconfirmed destructive changeset to fail")
 	}
 
 	// Confirm by wrong user cannot confirm; owner confirms.
-	wrongConfirm, err := store.Confirm(ctx, 1, 99, csID, now)
+	wrongConfirm, err := store.Confirm(ctx, objectids.ProjectIDFromTestNumber(1), 99, csID, now)
 	if err != nil || wrongConfirm {
 		t.Fatalf("expected wrong user confirm false, got %v %v", wrongConfirm, err)
 	}
-	ok, err := store.Confirm(ctx, 1, 41, csID, now)
+	ok, err := store.Confirm(ctx, objectids.ProjectIDFromTestNumber(1), 41, csID, now)
 	if err != nil || !ok {
 		t.Fatalf("owner confirm: ok=%v err=%v", ok, err)
 	}
@@ -66,7 +67,7 @@ func TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if claimed, err := store.ClaimApply(ctx, 1, 41, csID, now); err == nil && claimed != nil {
+			if claimed, err := store.ClaimApply(ctx, objectids.ProjectIDFromTestNumber(1), 41, csID, now); err == nil && claimed != nil {
 				wins.Add(1)
 			}
 		}()
@@ -80,7 +81,7 @@ func TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep(t *testing.T) {
 	expiredID := "fedcba9876543210fedcba9876543210"
 	_, err = store.Put(ctx, mcp.BuilderChangeset{
 		ID:          expiredID,
-		ProjectID:   1,
+		ProjectID:   objectids.ProjectIDFromTestNumber(1),
 		UserID:      41,
 		Fingerprint: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 		EntityType:  "skill",
@@ -92,7 +93,7 @@ func TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Put expired: %v", err)
 	}
-	swept, err := store.SweepExpired(ctx, 1, now, 10)
+	swept, err := store.SweepExpired(ctx, objectids.ProjectIDFromTestNumber(1), now, 10)
 	if err != nil || swept < 1 {
 		t.Fatalf("SweepExpired: swept=%d err=%v", swept, err)
 	}

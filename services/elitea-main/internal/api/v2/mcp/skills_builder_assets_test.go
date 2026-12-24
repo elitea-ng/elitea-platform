@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"sort"
 	"strconv"
@@ -431,7 +432,7 @@ func newSkillTestRouterWithAudit(t *testing.T, repo *memSkillsRepo, store Builde
 						Version:           1,
 						Ctx:               "ctx-w7s",
 						ActorUserID:       uid,
-						ProjectID:         7,
+						ProjectID:         objectids.ProjectIDFromTestNumber(7),
 						AllowedOperations: oboOps,
 						Epoch:             1,
 					})
@@ -516,7 +517,7 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	ctx := context.Background()
 
 	// 1. 0-byte empty file (__init__.py) allowed.
-	res, err := exec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, err := exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "10", "path": "scripts/__init__.py", "content": "",
 	})
 	if err != nil || res.status != http.StatusOK {
@@ -524,7 +525,7 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	}
 
 	// 2. Non-.py script file succeeds with guidance.
-	res, err = exec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, err = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "10", "path": "scripts/requirements.txt", "content": "pandas==2.2.3\n",
 	})
 	if err != nil || res.status != http.StatusOK || !strings.Contains(string(res.body), "run_skill_script") {
@@ -532,7 +533,7 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	}
 
 	// 3. Vault reference and os.environ pass; raw secrets refused with 403 CREDENTIALS_VIA_FORM.
-	res, err = exec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, err = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "10", "path": "scripts/run.py", "content": "import os\nkey = os.environ['OPENAI_API_KEY']\n# Authorization: Bearer {{secret.API_TOKEN}}\n",
 	})
 	if err != nil || res.status != http.StatusOK {
@@ -543,7 +544,7 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 		"token = '" + "ghp_" + "1234567890abcdef1234'",
 		"-----BEGIN PRIVATE KEY-----\nMIIE...\n-----END PRIVATE KEY-----",
 	} {
-		res, err = exec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+		res, err = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 			"skill_id": "10", "path": "references/bad.md", "content": secretContent,
 		})
 		if err != nil || res.status != http.StatusForbidden || !strings.Contains(string(res.body), ErrCodeCredentialsViaForm) {
@@ -553,13 +554,13 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 
 	// 4. 512 KiB allowed; 512 KiB + 1 refused.
 	limitContent := strings.Repeat("x", maxMCPSkillChangesetFileSize)
-	res, err = exec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, err = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/limit.txt", "content": limitContent,
 	})
 	if err != nil || res.status != http.StatusOK {
 		t.Fatalf("512 KiB file should pass: status=%d err=%v", res.status, err)
 	}
-	res, err = exec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, err = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/over.txt", "content": limitContent + "x",
 	})
 	if err != nil || res.status != http.StatusBadRequest {
@@ -568,13 +569,13 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 
 	// 5. Multibyte UTF-8 slice boundaries.
 	utf8Text := "hello 🌍 world"
-	res, err = exec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, err = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/utf8.md", "content": utf8Text,
 	})
 	if err != nil || res.status != http.StatusOK {
 		t.Fatalf("utf8 put failed: %d %s", res.status, res.body)
 	}
-	res, err = exec.Execute(ctx, 7, 41, internalGetSkillFile, map[string]any{
+	res, err = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalGetSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/utf8.md", "offset_bytes": 0, "max_bytes": 8,
 	})
 	if err != nil || res.status != http.StatusOK {
@@ -587,7 +588,7 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 		t.Fatalf("unexpected rune-safe slice: %+v", slice)
 	}
 	// Mid-rune offset rejected.
-	res, _ = exec.Execute(ctx, 7, 41, internalGetSkillFile, map[string]any{
+	res, _ = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalGetSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/utf8.md", "offset_bytes": 7,
 	})
 	if res.status != http.StatusBadRequest {
@@ -595,17 +596,17 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	}
 	// max_bytes < 4 (0, 3) and 65537 rejected; max_bytes=4 advances cleanly over a 4-byte rune.
 	for _, badMax := range []int{0, 3, maxMCPSkillReadBytes + 1} {
-		res, _ = exec.Execute(ctx, 7, 41, internalGetSkillFile, map[string]any{
+		res, _ = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalGetSkillFile, map[string]any{
 			"skill_id": "10", "path": "references/utf8.md", "max_bytes": badMax,
 		})
 		if res.status != http.StatusBadRequest {
 			t.Fatalf("max_bytes=%d must return 400, got %d", badMax, res.status)
 		}
 	}
-	res, _ = exec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, _ = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/emoji.md", "content": "🌍x",
 	})
-	res, _ = exec.Execute(ctx, 7, 41, internalGetSkillFile, map[string]any{
+	res, _ = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalGetSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/emoji.md", "offset_bytes": 0, "max_bytes": 4,
 	})
 	var emojiSlice map[string]any
@@ -615,7 +616,7 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	}
 
 	// 6. Binary file read returns 422 non_text_file with metadata.
-	res, err = exec.Execute(ctx, 7, 41, internalGetSkillFile, map[string]any{
+	res, err = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalGetSkillFile, map[string]any{
 		"skill_id": "10", "path": "assets/logo.png",
 	})
 	if err != nil || res.status != http.StatusUnprocessableEntity {
@@ -631,7 +632,7 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	for _, sid := range []string{"11", "12"} {
 		for _, op := range []internalSkillOperation{internalPutSkillFile, internalRenameSkillFile, internalDeleteSkillFile} {
 			args := map[string]any{"skill_id": sid, "path": "references/a.md", "new_path": "references/b.md", "content": "hi"}
-			res, err = exec.Execute(ctx, 7, 41, op, args)
+			res, err = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, op, args)
 			if err != nil || res.status != http.StatusConflict {
 				t.Fatalf("skill %s op %s expected 409, got %d %v %s", sid, op, res.status, err, res.body)
 			}
@@ -639,19 +640,19 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	}
 
 	// 8. Rename + case-only rename + collision + delete.
-	res, _ = exec.Execute(ctx, 7, 41, internalRenameSkillFile, map[string]any{
+	res, _ = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalRenameSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/utf8.md", "new_path": "references/UTF8.md",
 	})
 	if res.status != http.StatusOK {
 		t.Fatalf("case-only rename failed: %d %s", res.status, res.body)
 	}
-	res, _ = exec.Execute(ctx, 7, 41, internalRenameSkillFile, map[string]any{
+	res, _ = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalRenameSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/UTF8.md", "new_path": "references/limit.txt",
 	})
 	if res.status != http.StatusConflict {
 		t.Fatalf("collision rename must return 409, got %d %s", res.status, res.body)
 	}
-	res, _ = exec.Execute(ctx, 7, 41, internalDeleteSkillFile, map[string]any{
+	res, _ = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalDeleteSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/UTF8.md",
 	})
 	if res.status != http.StatusOK {
@@ -659,19 +660,19 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	}
 
 	// 8b. renameFile legacy guard: binary, >512 KiB, and secret-bearing files cannot be renamed to scripts/*.py.
-	if res, _ = exec.Execute(ctx, 7, 41, internalRenameSkillFile, map[string]any{
+	if res, _ = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalRenameSkillFile, map[string]any{
 		"skill_id": "10", "path": "assets/logo.png", "new_path": "scripts/bad_bin.py",
 	}); res.status != http.StatusUnprocessableEntity {
 		t.Fatalf("renaming binary to scripts/*.py must return 422, got %d %s", res.status, res.body)
 	}
 	repo.seedFile("20", "references/huge.txt", bytes.Repeat([]byte("h"), maxMCPSkillChangesetFileSize+1))
-	if res, _ = exec.Execute(ctx, 7, 41, internalRenameSkillFile, map[string]any{
+	if res, _ = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalRenameSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/huge.txt", "new_path": "scripts/huge.py",
 	}); res.status != http.StatusBadRequest {
 		t.Fatalf("renaming >512 KiB file to scripts/*.py must return 400, got %d %s", res.status, res.body)
 	}
 	repo.seedFile("20", "references/secret_legacy.txt", []byte("TOKEN = '"+"sk-"+"legacycanary999'"))
-	if res, _ = exec.Execute(ctx, 7, 41, internalRenameSkillFile, map[string]any{
+	if res, _ = exec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalRenameSkillFile, map[string]any{
 		"skill_id": "10", "path": "references/secret_legacy.txt", "new_path": "scripts/secret_legacy.py",
 	}); res.status != http.StatusForbidden || !strings.Contains(string(res.body), ErrCodeCredentialsViaForm) {
 		t.Fatalf("renaming secret-bearing file to scripts/*.py must return 403 CREDENTIALS_VIA_FORM, got %d %s", res.status, res.body)
@@ -683,12 +684,12 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	errRepo.seedFile("25", "references/a.md", []byte("a"))
 	errRepo.listErr = &apierr.APIError{Status: http.StatusServiceUnavailable, Code: "db_down", Message: "manifest read down"}
 	errExec := newRepositoryInternalSkillExecutor(nil, errRepo)
-	if res, _ = errExec.Execute(ctx, 7, 41, internalRenameSkillFile, map[string]any{
+	if res, _ = errExec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalRenameSkillFile, map[string]any{
 		"skill_id": "15", "path": "references/a.md", "new_path": "references/b.md",
 	}); res.status != http.StatusServiceUnavailable {
 		t.Fatalf("renameFile must surface ListVersionFiles error, got %d %s", res.status, res.body)
 	}
-	if res, _ = errExec.Execute(ctx, 7, 41, internalDeleteSkillFile, map[string]any{
+	if res, _ = errExec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalDeleteSkillFile, map[string]any{
 		"skill_id": "15", "path": "references/b.md",
 	}); res.status != http.StatusServiceUnavailable {
 		t.Fatalf("deleteFile must surface ListVersionFiles error, got %d %s", res.status, res.body)
@@ -701,19 +702,19 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 		limitRepo.seedFile("40", fmt.Sprintf("references/f-%03d.md", i), []byte("ok"))
 	}
 	limitExec := newRepositoryInternalSkillExecutor(nil, limitRepo)
-	res, _ = limitExec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, _ = limitExec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "30", "path": "references/f-255.md", "content": "exact 256",
 	})
 	if res.status != http.StatusOK {
 		t.Fatalf("256th file must succeed, got %d %s", res.status, res.body)
 	}
-	res, _ = limitExec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, _ = limitExec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "30", "path": "references/f-255.md", "content": "replace 256th",
 	})
 	if res.status != http.StatusOK {
 		t.Fatalf("replacing 256th file must succeed, got %d %s", res.status, res.body)
 	}
-	res, _ = limitExec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, _ = limitExec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "30", "path": "references/f-256.md", "content": "overflow",
 	})
 	if res.status != http.StatusBadRequest {
@@ -726,13 +727,13 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	sizeRepo.seedFile("41", "assets/big-1.bin", bytes.Repeat([]byte{0x42}, 8*1024*1024))
 	sizeRepo.seedFile("41", "assets/big-2.bin", bytes.Repeat([]byte{0x43}, 8*1024*1024-10))
 	sizeExec := newRepositoryInternalSkillExecutor(nil, sizeRepo)
-	res, _ = sizeExec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, _ = sizeExec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "31", "path": "assets/exact.txt", "content": "0123456789",
 	})
 	if res.status != http.StatusOK {
 		t.Fatalf("exact 16 MiB must succeed, got %d %s", res.status, res.body)
 	}
-	res, _ = sizeExec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+	res, _ = sizeExec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 		"skill_id": "31", "path": "assets/over.txt", "content": "1",
 	})
 	if res.status != http.StatusBadRequest {
@@ -752,7 +753,7 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			r, _ := raceCountExec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+			r, _ := raceCountExec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 				"skill_id": "32", "path": fmt.Sprintf("references/race-%d.md", i), "content": "winner",
 			})
 			results[i] = r.status
@@ -774,7 +775,7 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			r, _ := raceSizeExec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+			r, _ := raceSizeExec.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, internalPutSkillFile, map[string]any{
 				"skill_id": "33", "path": fmt.Sprintf("assets/r-%d.txt", i), "content": "12345678",
 			})
 			sizeResults[i] = r.status
@@ -865,8 +866,8 @@ func TestInternalSkillFileAuthzAndOBOMatrix(t *testing.T) {
 		t.Fatalf("direct human owner should be allowed delete_elitea_core_skill_file: %+v", res)
 	}
 	// Unknown tool fails closed under OBO.
-	claims := InternalOBOClaims{Version: 1, Ctx: "c", ActorUserID: 41, ProjectID: 7, AllowedOperations: []string{OBOOpRead, OBOOpBuild}, Epoch: 1}
-	if refusal := AuthorizeOBOOperation(claims, 7, internalSkillsCategory, Tool{Name: "unknown_skill_op"}); refusal == nil {
+	claims := InternalOBOClaims{Version: 1, Ctx: "c", ActorUserID: 41, ProjectID: objectids.ProjectIDFromTestNumber(7), AllowedOperations: []string{OBOOpRead, OBOOpBuild}, Epoch: 1}
+	if refusal := AuthorizeOBOOperation(claims, objectids.ProjectIDFromTestNumber(7), internalSkillsCategory, Tool{Name: "unknown_skill_op"}); refusal == nil {
 		t.Fatal("unknown skill tool must fail closed under OBO")
 	}
 }
@@ -1120,7 +1121,7 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 	if !isErr || upApply["status"] != "partial_failure" || upApply["failed_op"] != "put" || upApply["failed_file"] != "scripts/update-fail.py" || strings.Contains(fmt.Sprint(upApply["error"]), "injected blob store failure") {
 		t.Fatalf("unexpected update partial_failure response: isErr=%v %+v", isErr, upApply)
 	}
-	if doneCS, _ := store.Get(context.Background(), 7, upCSID); doneCS == nil || !doneCS.Applied {
+	if doneCS, _ := store.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), upCSID); doneCS == nil || !doneCS.Applied {
 		t.Fatalf("expected mutated partial_failure update changeset to be marked Applied, got %+v", doneCS)
 	}
 	auditRec.mu.Lock()

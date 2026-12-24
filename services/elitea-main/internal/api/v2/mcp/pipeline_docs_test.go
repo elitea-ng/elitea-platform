@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -30,7 +31,7 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 							Version:           1,
 							Ctx:               "ctx-docs-1",
 							ActorUserID:       41,
-							ProjectID:         7,
+							ProjectID:         objectids.ProjectIDFromTestNumber(7),
 							AllowedOperations: oboOps,
 							Epoch:             1,
 						})
@@ -133,7 +134,7 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 		t.Fatalf("example:etl failed: %+v", etlMap)
 	}
 	etlBody, _ := etlMap["body"].(string)
-	valReport := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "etl-sample", "chat", etlBody)
+	valReport := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "etl-sample", "chat", etlBody)
 	if !valReport.OK {
 		t.Fatalf("example:etl must pass ValidatePipelineYAML, got errors: %+v", valReport.Errors)
 	}

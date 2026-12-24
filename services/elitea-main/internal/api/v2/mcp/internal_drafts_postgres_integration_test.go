@@ -57,14 +57,14 @@ func TestInternalSkillDraftReadsSelectedVersionWithoutSaving(t *testing.T) {
 	if result["isError"] != true || completer.calls != 1 {
 		t.Fatalf("missing skill accepted: %v", result)
 	}
-	if _, err := pool.Exec(ctx, `CREATE TABLE p_1.entity_folders(id integer PRIMARY KEY);
- CREATE TABLE p_1.social_folder_items(folder_id integer,entity text,entity_id integer);
- CREATE TABLE p_1.folder_access_overrides(folder_id integer,user_id integer,access_level text);
- INSERT INTO p_1.entity_folders VALUES(1);
- INSERT INTO p_1.folder_access_overrides VALUES(1,41,'no_access');`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.entity_folders(id integer PRIMARY KEY);
+ CREATE TABLE p_00000000000000000000000000000001.social_folder_items(folder_id integer,entity text,entity_id integer);
+ CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides(folder_id integer,user_id integer,access_level text);
+ INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES(1);
+ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES(1,41,'no_access');`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.social_folder_items VALUES(1,'skill',$1)`, skill.ID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES(1,'skill',$1)`, skill.ID); err != nil {
 		t.Fatal(err)
 	}
 	result = invoke(skill.ID, selected.VersionDetails.ID)

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	toolkits "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -36,7 +37,7 @@ func TestInternalToolkitDiscoveryUsesSameHandlerAndPermission(t *testing.T) {
 			if response.Code != http.StatusOK {
 				t.Fatalf("HTTP %d", response.Code)
 			}
-			if allowed && (source.calls != 1 || source.request != (discovery.Request{ProjectID: 7, ActorUserID: 41, ToolkitID: 19})) {
+			if allowed && (source.calls != 1 || source.request != (discovery.Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 41, ToolkitID: objectids.ToolkitIDFromTestNumber(19)})) {
 				t.Fatal("discovery scope drift")
 			}
 			if !allowed && source.calls != 0 {

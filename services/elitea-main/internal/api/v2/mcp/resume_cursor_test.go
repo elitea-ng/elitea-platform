@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"net/http"
@@ -17,7 +18,7 @@ import (
 )
 
 func testResumeCursor(now time.Time) resumeCursor {
-	return resumeCursor{StreamID: "stream-1", ProjectID: 2, ActorID: 7, RequestID: json.RawMessage(`"call-17"`), ExecutionID: "execution-1", ResponseMessageID: "message-1", ApplicationID: 20, ApplicationVersionID: 30, ToolName: "agent", ExpiresAt: now.Add(time.Hour).Unix()}
+	return resumeCursor{StreamID: "stream-1", ProjectID: objectids.ProjectIDFromTestNumber(2), ActorID: 7, RequestID: json.RawMessage(`"call-17"`), ExecutionID: "execution-1", ResponseMessageID: "message-1", ApplicationID: objectids.ApplicationIDFromTestNumber(20), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(30), ToolName: "agent", ExpiresAt: now.Add(time.Hour).Unix()}
 }
 
 func TestResumeCursorSurvivesReplacementAndRejectsInvalidInput(t *testing.T) {
@@ -92,7 +93,7 @@ func TestResumeGETChecksCallerScopeAndCurrentExportWithoutStartingWork(t *testin
 				if test.removed {
 					return nil, nil
 				}
-				return []Tool{{Name: "agent", applicationID: 20, applicationVersionID: 30}}, nil
+				return []Tool{{Name: "agent", applicationID: objectids.ApplicationIDFromTestNumber(20), applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(30)}}, nil
 			}}
 			start := &recordingStart{}
 			permissions := allowRuns()
@@ -181,10 +182,10 @@ func TestToolkitResumeGETUsesOnlyOriginalResultReference(t *testing.T) {
 	for _, transient := range []bool{false, true} {
 		t.Run(map[bool]string{false: "completed", true: "temporary storage error"}[transient], func(t *testing.T) {
 			cursor := testResumeCursor(time.Now())
-			cursor.ApplicationID = 0
-			cursor.ApplicationVersionID = 0
+			cursor.ApplicationID = objectids.ApplicationIDFromTestNumber(0)
+			cursor.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(0)
 			cursor.ResponseMessageID = ""
-			cursor.ToolkitID = 31
+			cursor.ToolkitID = objectids.ToolkitIDFromTestNumber(31)
 			cursor.ToolkitResult = &toolkitexecutionapp.ReadToolResultReference{ExecutionID: cursor.ExecutionID, ToolkitType: "mcp", ToolkitName: "echo", ToolName: "echo_marker"}
 			encoded, err := codec.seal(cursor, time.Now())
 			if err != nil {
@@ -196,7 +197,7 @@ func TestToolkitResumeGETUsesOnlyOriginalResultReference(t *testing.T) {
 			}
 			handler := NewHandler(nil, nil, nil, allowRuns(), WithResumeCursorCodec(codec), WithToolkitExecuteRead(service))
 			handler.source = &funcSource{fn: func(string, scope) ([]Tool, error) {
-				return []Tool{{Name: cursor.ToolName, toolkitID: 31, toolkitToolName: "echo_marker"}}, nil
+				return []Tool{{Name: cursor.ToolName, toolkitID: objectids.ToolkitIDFromTestNumber(31), toolkitToolName: "echo_marker"}}, nil
 			}}
 			request := httptest.NewRequest(http.MethodGet, "/app/2/mcp", nil)
 			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
@@ -227,10 +228,10 @@ func TestResumeStreamKeepsAnIdleWaitAlive(t *testing.T) {
 
 	codec, _ := NewResumeCursorCodec(vaultsealtest.Ring(bytes.Repeat([]byte{42}, 32)))
 	cursor := testResumeCursor(time.Now())
-	cursor.ApplicationID = 0
-	cursor.ApplicationVersionID = 0
+	cursor.ApplicationID = objectids.ApplicationIDFromTestNumber(0)
+	cursor.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(0)
 	cursor.ResponseMessageID = ""
-	cursor.ToolkitID = 31
+	cursor.ToolkitID = objectids.ToolkitIDFromTestNumber(31)
 	cursor.ToolkitResult = &toolkitexecutionapp.ReadToolResultReference{ExecutionID: cursor.ExecutionID, ToolkitType: "mcp", ToolkitName: "echo", ToolName: "echo_marker"}
 	encoded, err := codec.seal(cursor, time.Now())
 	if err != nil {
@@ -239,7 +240,7 @@ func TestResumeStreamKeepsAnIdleWaitAlive(t *testing.T) {
 	service := &resumeToolkitStub{delay: 150 * time.Millisecond}
 	handler := NewHandler(nil, nil, nil, allowRuns(), WithResumeCursorCodec(codec), WithToolkitExecuteRead(service))
 	handler.source = &funcSource{fn: func(string, scope) ([]Tool, error) {
-		return []Tool{{Name: cursor.ToolName, toolkitID: 31, toolkitToolName: "echo_marker"}}, nil
+		return []Tool{{Name: cursor.ToolName, toolkitID: objectids.ToolkitIDFromTestNumber(31), toolkitToolName: "echo_marker"}}, nil
 	}}
 	request := httptest.NewRequest(http.MethodGet, "/app/2/mcp", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
-	"strconv"
 	"testing"
 	"time"
 
@@ -24,7 +23,7 @@ import (
 
 func versionSkillRouter(t *testing.T, pool *pgxpool.Pool, allow bool) chi.Router {
 	t.Helper()
-	tools, err := (postgresToolSource{}).tools(context.Background(), `"p_1"`, scope{kind: scopeCategory, category: internalApplicationsCategory})
+	tools, err := (postgresToolSource{}).tools(context.Background(), `"p_00000000000000000000000000000001"`, scope{kind: scopeCategory, category: internalApplicationsCategory})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +70,7 @@ type copiedSkillBinding struct {
 func versionSkillBindings(t *testing.T, pool *pgxpool.Pool, versionID string) []copiedSkillBinding {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `SELECT entity_type, skill_id, skill_version_id
-		FROM p_1.entity_skill_mapping WHERE entity_version_id = $1 ORDER BY id`, versionID)
+		FROM p_00000000000000000000000000000001.entity_skill_mapping WHERE entity_version_id = $1 ORDER BY id`, versionID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,22 +89,22 @@ func TestInternalCreateVersionCopiesExactSkills(t *testing.T) {
 	// already valid source is copied, not run through new-attachment validation.
 	for i := 0; i < 4; i++ {
 		var skillID int64
-		if err := pool.QueryRow(ctx, `INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at)
+		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at)
 			VALUES ($1, 'fixture', 1, 7, now() AT TIME ZONE 'UTC') RETURNING id`, fmt.Sprintf("copy-skill-%d", i)).Scan(&skillID); err != nil {
 			t.Fatal(err)
 		}
 		var versionID int64
-		if err := pool.QueryRow(ctx, `INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, created_at)
+		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, created_at)
 			VALUES ($1, 'pinned', 'Exact revision.', 7, now() AT TIME ZONE 'UTC') RETURNING id`, skillID).Scan(&versionID); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO p_1.entity_skill_mapping
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping
 			(entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 			VALUES ($1, $2, $3, NULLIF($4::integer, 0), now() AT TIME ZONE 'UTC')`, sourceID, []string{"agent", "pipeline"}[i%2], skillID, versionID*int64(i%2)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	source := strconv.FormatInt(sourceID, 10)
+	source := sourceID.String()
 	want := versionSkillBindings(t, pool, source)
 	if len(want) != 5 {
 		t.Fatalf("fixture has %d bindings", len(want))
@@ -122,7 +121,7 @@ func TestInternalCreateVersionCopiesExactSkills(t *testing.T) {
 			}
 			// Wrong-application cleanup must not remove these bindings.
 			repo := repos.NewApplicationsRepo(pool)
-			if _, err := pool.Exec(ctx, `UPDATE p_1.applications SET updated_at = '2000-01-01' WHERE id = $1`, appID); err != nil {
+			if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.applications SET updated_at = '2000-01-01' WHERE id = $1`, appID); err != nil {
 				t.Fatal(err)
 			}
 			if err := repo.DeleteVersion(ctx, "1", "99999", id); err == nil {
@@ -132,17 +131,17 @@ func TestInternalCreateVersionCopiesExactSkills(t *testing.T) {
 				t.Fatal("foreign cleanup removed bindings")
 			}
 			var untouched bool
-			if err := pool.QueryRow(ctx, `SELECT updated_at = '2000-01-01' FROM p_1.applications WHERE id = $1`, appID).Scan(&untouched); err != nil || !untouched {
+			if err := pool.QueryRow(ctx, `SELECT updated_at = '2000-01-01' FROM p_00000000000000000000000000000001.applications WHERE id = $1`, appID).Scan(&untouched); err != nil || !untouched {
 				t.Fatalf("foreign cleanup changed the application timestamp: %v", err)
 			}
-			if err := repo.DeleteVersion(ctx, "1", strconv.FormatInt(appID, 10), id); err != nil {
+			if err := repo.DeleteVersion(ctx, "1", appID.String(), id); err != nil {
 				t.Fatal(err)
 			}
 			if got := versionSkillBindings(t, pool, id); len(got) != 0 {
 				t.Fatal("deleted version left orphaned bindings")
 			}
 			var touched bool
-			if err := pool.QueryRow(ctx, `SELECT updated_at > '2000-01-01' FROM p_1.applications WHERE id = $1`, appID).Scan(&touched); err != nil || !touched {
+			if err := pool.QueryRow(ctx, `SELECT updated_at > '2000-01-01' FROM p_00000000000000000000000000000001.applications WHERE id = $1`, appID).Scan(&touched); err != nil || !touched {
 				t.Fatalf("version deletion did not update the application timestamp: %v", err)
 			}
 		})
@@ -156,23 +155,23 @@ func TestInternalCreateVersionDeleteTimestampFailureRollsBack(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
 	appID, versionID := seedInternalApplicationVersion(t, pool)
 	ctx := context.Background()
-	id := strconv.FormatInt(versionID, 10)
+	id := versionID.String()
 	want := versionSkillBindings(t, pool, id)
 	if len(want) == 0 {
 		t.Fatal("fixture has no skill bindings")
 	}
 	if _, err := pool.Exec(ctx, `
-		CREATE FUNCTION p_1.reject_application_touch() RETURNS trigger LANGUAGE plpgsql AS $$
+		CREATE FUNCTION p_00000000000000000000000000000001.reject_application_touch() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN RAISE EXCEPTION 'injected timestamp failure'; END $$;
-		CREATE TRIGGER reject_application_touch BEFORE UPDATE OF updated_at ON p_1.applications
-		FOR EACH ROW EXECUTE FUNCTION p_1.reject_application_touch()`); err != nil {
+		CREATE TRIGGER reject_application_touch BEFORE UPDATE OF updated_at ON p_00000000000000000000000000000001.applications
+		FOR EACH ROW EXECUTE FUNCTION p_00000000000000000000000000000001.reject_application_touch()`); err != nil {
 		t.Fatal(err)
 	}
 	repo := repos.NewApplicationsRepo(pool)
-	if err := repo.DeleteVersion(ctx, "1", strconv.FormatInt(appID, 10), id); err == nil {
+	if err := repo.DeleteVersion(ctx, "1", appID.String(), id); err == nil {
 		t.Fatal("timestamp failure did not fail deletion")
 	}
-	if _, err := repo.GetVersion(ctx, "1", strconv.FormatInt(appID, 10), id); err != nil {
+	if _, err := repo.GetVersion(ctx, "1", appID.String(), id); err != nil {
 		t.Fatalf("timestamp failure removed the version: %v", err)
 	}
 	if got := versionSkillBindings(t, pool, id); !reflect.DeepEqual(got, want) {
@@ -184,17 +183,17 @@ func TestInternalCreateVersionIgnoresInvalidSkillSources(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
 	appID, sourceID := seedInternalApplicationVersion(t, pool)
 	var foreignApp, foreignVersion int64
-	if err := pool.QueryRow(context.Background(), `INSERT INTO p_1.applications (name, owner_id, created_at, updated_at)
+	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.applications (name, owner_id, created_at, updated_at)
 		VALUES ('foreign', 1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&foreignApp); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(context.Background(), `INSERT INTO p_1.application_versions (application_id, name, author_id, created_at)
+	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, author_id, created_at)
 		VALUES ($1, 'base', 7, now() AT TIME ZONE 'UTC') RETURNING id`, foreignApp).Scan(&foreignVersion); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_1.entity_skill_mapping
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping
 		(entity_version_id, entity_type, skill_id, skill_version_id, created_at)
-		SELECT $1, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC' FROM p_1.entity_skill_mapping
+		SELECT $1, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.entity_skill_mapping
 		WHERE entity_version_id = $2`, foreignVersion, sourceID); err != nil {
 		t.Fatal(err)
 	}
@@ -219,10 +218,10 @@ func TestInternalCreateVersionSkillCopyRollback(t *testing.T) {
 	for _, table := range []string{"entity_skill_mapping", "application_variables", "application_version_tag_association"} {
 		t.Run(table, func(t *testing.T) {
 			// Only an isolated fixture contains this failure trigger.
-			_, err := pool.Exec(ctx, fmt.Sprintf(`CREATE FUNCTION p_1.reject_copy() RETURNS trigger
+			_, err := pool.Exec(ctx, fmt.Sprintf(`CREATE FUNCTION p_00000000000000000000000000000001.reject_copy() RETURNS trigger
 				LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'copy fixture failure'; END; $$;
-				CREATE TRIGGER reject_copy BEFORE INSERT ON p_1.%s
-				FOR EACH ROW EXECUTE FUNCTION p_1.reject_copy()`, table))
+				CREATE TRIGGER reject_copy BEFORE INSERT ON p_00000000000000000000000000000001.%s
+				FOR EACH ROW EXECUTE FUNCTION p_00000000000000000000000000000001.reject_copy()`, table))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -235,14 +234,14 @@ func TestInternalCreateVersionSkillCopyRollback(t *testing.T) {
 				t.Fatalf("injected failure was accepted: %v", result)
 			}
 			var versions, bindings int
-			if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM p_1.application_versions),
-				(SELECT count(*) FROM p_1.entity_skill_mapping)`).Scan(&versions, &bindings); err != nil {
+			if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.application_versions),
+				(SELECT count(*) FROM p_00000000000000000000000000000001.entity_skill_mapping)`).Scan(&versions, &bindings); err != nil {
 				t.Fatal(err)
 			}
 			if versions != 1 || bindings != 1 {
 				t.Fatalf("partial copy survived: versions=%d bindings=%d", versions, bindings)
 			}
-			if _, err := pool.Exec(ctx, fmt.Sprintf(`DROP TRIGGER reject_copy ON p_1.%s; DROP FUNCTION p_1.reject_copy()`, table)); err != nil {
+			if _, err := pool.Exec(ctx, fmt.Sprintf(`DROP TRIGGER reject_copy ON p_00000000000000000000000000000001.%s; DROP FUNCTION p_00000000000000000000000000000001.reject_copy()`, table)); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -259,7 +258,7 @@ func TestInternalCreateVersionSkillCopyRequiresPermission(t *testing.T) {
 		t.Fatal("missing create-version permission was accepted")
 	}
 	var count int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.application_versions`).Scan(&count); err != nil || count != 1 {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("denied copy changed versions: count=%d err=%v", count, err)
 	}
 }
@@ -269,16 +268,16 @@ func TestInternalCreateVersionSkillsStayInTenantAndReleaseConnection(t *testing.
 	appID, sourceID := seedInternalApplicationVersion(t, pool)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES (2, 'Skill copy fixture', 41);
-		SELECT create_tenant_schema('p_2')`); err != nil {
+		SELECT create_tenant_schema('p_00000000000000000000000000000002')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate.New(pool, platformmigrations.Files).ApplyTenant(ctx, 2); err != nil {
+	if err := migrate.New(pool, platformmigrations.Files).ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(2)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_2.applications (id, name, owner_id, created_at, updated_at) VALUES ($1, 'Other project', 2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, appID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000002.applications (id, name, owner_id, created_at, updated_at) VALUES ($1, 'Other project', 2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, appID); err != nil {
 		t.Fatal(err)
 	}
-	// A single connection proves that the next request cannot inherit p_2.
+	// A single connection proves that the next request cannot inherit p_00000000000000000000000000000002.
 	config := pool.Config().Copy()
 	config.MaxConns = 1
 	single, err := pgxpool.NewWithConfig(ctx, config)
@@ -291,23 +290,23 @@ func TestInternalCreateVersionSkillsStayInTenantAndReleaseConnection(t *testing.
 		t.Fatal(err)
 	}
 	repo := repos.NewApplicationsRepo(single)
-	created, err := repo.CreateVersion(ctx, "2", strconv.FormatInt(appID, 10), applications.Version{
-		Name: "isolated", AuthorID: 41, CopySkillsFromVersionID: objectids.SkillVersionIDFromInt64(int64(sourceID)),
+	created, err := repo.CreateVersion(ctx, "2", appID.String(), applications.Version{
+		Name: "isolated", AuthorID: 41, CopySkillsFromVersionID: objectids.SkillVersionID(sourceID),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var count int
-	if err := single.QueryRow(ctx, `SELECT count(*) FROM p_2.entity_skill_mapping WHERE entity_version_id=$1`, created.ID).Scan(&count); err != nil || count != 0 {
+	if err := single.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000002.entity_skill_mapping WHERE entity_version_id=$1`, created.ID).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("copied foreign-project skills: count=%d err=%v", count, err)
 	}
-	if err := repo.DeleteVersion(ctx, "2", strconv.FormatInt(appID, 10), created.ID); err != nil {
+	if err := repo.DeleteVersion(ctx, "2", appID.String(), created.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := single.QueryRow(ctx, `SHOW search_path`).Scan(&after); err != nil || after != before {
 		t.Fatalf("tenant state leaked: before=%q after=%q err=%v", before, after, err)
 	}
-	if len(versionSkillBindings(t, pool, strconv.FormatInt(sourceID, 10))) != 1 {
+	if len(versionSkillBindings(t, pool, sourceID.String())) != 1 {
 		t.Fatal("other tenant cleanup changed source skills")
 	}
 }
@@ -318,25 +317,25 @@ func TestInternalCreateVersionSkillCopyCancellationRollsBack(t *testing.T) {
 	ctx := context.Background()
 	// The sequence proves that cancellation occurs inside copying, after the
 	// target version INSERT. Sequence increments survive transaction rollback.
-	if _, err := pool.Exec(ctx, `CREATE SEQUENCE p_1.copy_started;
-		CREATE FUNCTION p_1.slow_copy() RETURNS trigger LANGUAGE plpgsql AS $$
-		BEGIN PERFORM nextval('p_1.copy_started'); PERFORM pg_sleep(5); RETURN NEW; END; $$;
-		CREATE TRIGGER slow_copy BEFORE INSERT ON p_1.entity_skill_mapping
-		FOR EACH ROW EXECUTE FUNCTION p_1.slow_copy()`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE SEQUENCE p_00000000000000000000000000000001.copy_started;
+		CREATE FUNCTION p_00000000000000000000000000000001.slow_copy() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN PERFORM nextval('p_00000000000000000000000000000001.copy_started'); PERFORM pg_sleep(5); RETURN NEW; END; $$;
+		CREATE TRIGGER slow_copy BEFORE INSERT ON p_00000000000000000000000000000001.entity_skill_mapping
+		FOR EACH ROW EXECUTE FUNCTION p_00000000000000000000000000000001.slow_copy()`); err != nil {
 		t.Fatal(err)
 	}
 	deadline, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	created, err := repos.NewApplicationsRepo(pool).CreateVersion(deadline, "1", strconv.FormatInt(appID, 10), applications.Version{
-		Name: "cancelled", AuthorID: 41, CopySkillsFromVersionID: objectids.SkillVersionIDFromInt64(int64(sourceID)),
+	created, err := repos.NewApplicationsRepo(pool).CreateVersion(deadline, "1", appID.String(), applications.Version{
+		Name: "cancelled", AuthorID: 41, CopySkillsFromVersionID: objectids.SkillVersionID(sourceID),
 	})
 	if !errors.Is(err, context.DeadlineExceeded) || created.ID != "" {
 		t.Fatalf("cancelled copy returned a version: id=%q err=%v", created.ID, err)
 	}
 	var versions, bindings int
 	var started bool
-	if err := pool.QueryRow(ctx, `SELECT (SELECT is_called FROM p_1.copy_started),
-		(SELECT count(*) FROM p_1.application_versions), (SELECT count(*) FROM p_1.entity_skill_mapping)`).Scan(&started, &versions, &bindings); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT (SELECT is_called FROM p_00000000000000000000000000000001.copy_started),
+		(SELECT count(*) FROM p_00000000000000000000000000000001.application_versions), (SELECT count(*) FROM p_00000000000000000000000000000001.entity_skill_mapping)`).Scan(&started, &versions, &bindings); err != nil {
 		t.Fatal(err)
 	}
 	if !started || versions != 1 || bindings != 1 {

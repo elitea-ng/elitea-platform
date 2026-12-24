@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -26,16 +27,16 @@ func TestInternalSecretToolsLeaveEncryptedVaultToTheForm(t *testing.T) {
 		toolValue = "internal-mcp-private-marker-tool"
 	)
 
-	list, err := executor.Execute(ctx, 1, 73, internalListSecrets, nil)
+	list, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListSecrets, nil)
 	if err != nil || list.status != http.StatusOK || string(list.body) != "[]" {
 		t.Fatalf("initial list: status=%d error=%v body=%s", list.status, err, list.body)
 	}
 
-	created, err := executor.Execute(ctx, 1, 73, internalCreateSecret, map[string]any{"name": name})
+	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalCreateSecret, map[string]any{"name": name})
 	if err != nil || created.status != http.StatusOK {
 		t.Fatalf("create: status=%d error=%v body=%s", created.status, err, created.body)
 	}
-	if after, _ := executor.Execute(ctx, 1, 73, internalListSecrets, nil); string(after.body) != "[]" {
+	if after, _ := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListSecrets, nil); string(after.body) != "[]" {
 		t.Fatalf("create_secret stored a secret: %s", after.body)
 	}
 
@@ -45,7 +46,7 @@ func TestInternalSecretToolsLeaveEncryptedVaultToTheForm(t *testing.T) {
 	if err != nil || seeded.status != http.StatusCreated {
 		t.Fatalf("form create: status=%d error=%v body=%s", seeded.status, err, seeded.body)
 	}
-	listed, err := executor.Execute(ctx, 1, 73, internalListSecrets, nil)
+	listed, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListSecrets, nil)
 	var items []map[string]any
 	if err != nil || json.Unmarshal(listed.body, &items) != nil || len(items) != 1 || items[0]["name"] != name ||
 		bytes.Contains(listed.body, []byte(formValue)) {
@@ -62,7 +63,7 @@ func TestInternalSecretToolsLeaveEncryptedVaultToTheForm(t *testing.T) {
 		{internalUpdateSecret, map[string]any{"secret": name, "value": toolValue}, http.StatusForbidden},
 		{internalCreateSecret, map[string]any{"name": "OTHER", "value": toolValue}, http.StatusForbidden},
 	} {
-		result, err := executor.Execute(ctx, 1, 73, call.operation, call.arguments)
+		result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, call.operation, call.arguments)
 		if err != nil || result.status != call.status || bytes.Contains(result.body, []byte(toolValue)) {
 			t.Fatalf("%s: status=%d error=%v body=%s", call.operation, result.status, err, result.body)
 		}
