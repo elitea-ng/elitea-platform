@@ -197,7 +197,7 @@ func TestProvisionCreatesADisabledIdentityAndIsIdempotent(t *testing.T) {
 	require.True(t, ok)
 	require.False(t, object.AccountEnabled, "created disabled")
 	require.Equal(t, h.mock.BlueprintAppID, object.BlueprintID)
-	require.Equal(t, "Elitea agent 41", object.DisplayName)
+	require.Equal(t, "Elitea agent "+objectids.ApplicationIDFromTestNumber(41).String(), object.DisplayName)
 	require.Contains(t, object.Tags, "elitea:record:"+record)
 	require.Contains(t, object.Tags, "elitea:managed")
 	require.Equal(t, []string{h.mock.URL + "/v1.0/groups/" + sponsorGroup}, object.Sponsors)

@@ -36,43 +36,43 @@ VALUES
     (8, 'actor-expired@example.test', false),
     (9, 'actor-no-pat@example.test', false),
     (10, 'actor-suspended@example.test', true),
-    (74, 'system_user_42@centry.user', false),
-    (75, 'system_user_43@centry.user', false),
-    (76, 'system_user_44@centry.user', false),
-    (77, 'system_user_45@centry.user', true),
-    (78, 'system_user_46@centry.user', false),
-    (79, 'system_user_47@centry.user', false),
-    (80, 'system_user_48@centry.user', false);
+    (74, 'system_user_00000000-0000-0000-0000-000000000042@centry.user', false),
+    (75, 'system_user_00000000-0000-0000-0000-000000000043@centry.user', false),
+    (76, 'system_user_00000000-0000-0000-0000-000000000044@centry.user', false),
+    (77, 'system_user_00000000-0000-0000-0000-000000000045@centry.user', true),
+    (78, 'system_user_00000000-0000-0000-0000-000000000046@centry.user', false),
+    (79, 'system_user_00000000-0000-0000-0000-000000000047@centry.user', false),
+    (80, 'system_user_00000000-0000-0000-0000-000000000048@centry.user', false);
 
 INSERT INTO centry.project (
     id, name, owner_id, secrets_json, plugins, keycloak_groups, create_success, suspended
 ) VALUES
-    (42, 'active', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (43, 'expired-token', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (44, 'no-token', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (45, 'suspended-system-user', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (46, 'suspended-project', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, true),
-    (47, 'active-cross-project', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (48, 'missing-system-role', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false);
+    ('00000000-0000-0000-0000-000000000042', 'active', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000043', 'expired-token', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000044', 'no-token', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000045', 'suspended-system-user', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000046', 'suspended-project', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, true),
+    ('00000000-0000-0000-0000-000000000047', 'active-cross-project', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000048', 'missing-system-role', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false);
 
 INSERT INTO public.auth_core__project_role (id, project_id, name)
 VALUES
-    (142, 42, 'system'),
-    (143, 43, 'system'),
-    (144, 44, 'system'),
-    (145, 45, 'system'),
-    (146, 46, 'system'),
-    (147, 47, 'system'),
-    (148, 48, 'system');
+    (142, '00000000-0000-0000-0000-000000000042', 'system'),
+    (143, '00000000-0000-0000-0000-000000000043', 'system'),
+    (144, '00000000-0000-0000-0000-000000000044', 'system'),
+    (145, '00000000-0000-0000-0000-000000000045', 'system'),
+    (146, '00000000-0000-0000-0000-000000000046', 'system'),
+    (147, '00000000-0000-0000-0000-000000000047', 'system'),
+    (148, '00000000-0000-0000-0000-000000000048', 'system');
 
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 VALUES
-    (42, 74, 142),
-    (43, 75, 143),
-    (44, 76, 144),
-    (45, 77, 145),
-    (46, 78, 146),
-    (47, 79, 147);
+    ('00000000-0000-0000-0000-000000000042', 74, 142),
+    ('00000000-0000-0000-0000-000000000043', 75, 143),
+    ('00000000-0000-0000-0000-000000000044', 76, 144),
+    ('00000000-0000-0000-0000-000000000045', 77, 145),
+    ('00000000-0000-0000-0000-000000000046', 78, 146),
+    ('00000000-0000-0000-0000-000000000047', 79, 147);
 
 -- Legacy rows an earlier release wrote. The minter must not use them.
 INSERT INTO public.auth_core__token (uuid, expires, user_id, name)

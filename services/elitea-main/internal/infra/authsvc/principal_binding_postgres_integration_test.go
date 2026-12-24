@@ -27,8 +27,8 @@ VALUES (7, 'owner@example.test', false);
 INSERT INTO centry.project (
     id, name, owner_id, secrets_json, plugins, keycloak_groups, create_success, suspended
 ) VALUES
-    (50, 'active', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
-    (51, 'suspended', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, true);
+    ('00000000-0000-0000-0000-000000000050', 'active', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, false),
+    ('00000000-0000-0000-0000-000000000051', 'suspended', 7, '{}'::json, ARRAY[]::text[], '{}'::json, true, true);
 
 INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
 VALUES
@@ -37,9 +37,9 @@ VALUES
     ('00000000-0000-0000-0000-000000000052', NULL, 7, 'unbound');
 
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id)
-SELECT id, 50 FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000-000000000050'
+SELECT id, '00000000-0000-0000-0000-000000000050'::uuid FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000-000000000050'
 UNION ALL
-SELECT id, 51 FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000-000000000051';`); err != nil {
+SELECT id, '00000000-0000-0000-0000-000000000051'::uuid FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000-000000000051';`); err != nil {
 		t.Fatal(err)
 	}
 
