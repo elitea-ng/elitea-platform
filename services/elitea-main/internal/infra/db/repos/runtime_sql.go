@@ -254,9 +254,9 @@ func (e pgxExecutor) LocalWorkThreadFence(ctx context.Context, projectID objecti
 	err := e.queryer.QueryRow(ctx, `
 SELECT c.source = 'local_work',
        COALESCE((SELECT h.state FROM elitea_runtime.workspace_handoffs AS h
-                 WHERE h.project_id = $2 AND h.conversation_uuid = c.uuid
+                 WHERE h.project_id = $2 AND h.conversation_uuid = c.id
                    AND h.state IN ('CLOUD_IDLE', 'CLOUD_RUNNING') AND NOT h.reclaim_pending), '')
-FROM chat_conversations AS c WHERE c.uuid = $1`,
+FROM chat_conversations AS c WHERE c.id = $1`,
 		conversationUUID, projectID,
 	).Scan(&localWork, &state)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -271,7 +271,7 @@ FROM chat_conversations AS c WHERE c.uuid = $1`,
 func (e pgxExecutor) LocalChildConversation(ctx context.Context, conversationUUID pgtype.UUID) (bool, error) {
 	var child bool
 	err := e.queryer.QueryRow(ctx,
-		`SELECT c.source = `+childSourceLiteral+` FROM chat_conversations AS c WHERE c.uuid = $1`,
+		`SELECT c.source = `+childSourceLiteral+` FROM chat_conversations AS c WHERE c.id = $1`,
 		conversationUUID,
 	).Scan(&child)
 	if errors.Is(err, pgx.ErrNoRows) {
