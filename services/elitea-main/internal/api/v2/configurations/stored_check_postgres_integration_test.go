@@ -45,7 +45,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
