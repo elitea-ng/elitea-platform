@@ -19,7 +19,7 @@ describe('ParticipantMcpConnection (issue 3959)', () => {
       entity_settings: { toolkit_type: 'mcp', mcp_server_url: 'https://from-participant.example.com' },
     };
     expect(participantMcpTarget(participant, undefined)).toEqual({
-      id: 7, type: 'mcp', name: 'Context7', settings: { url: 'https://from-participant.example.com' },
+      id: '00000007-0000-4000-8001-000000000000', type: 'mcp', name: 'Context7', settings: { url: 'https://from-participant.example.com' },
     });
     expect(participantMcpTarget(participant, { type: 'mcp', settings: { url: 'https://from-details.example.com', headers: {} } })?.settings).toEqual({
       url: 'https://from-details.example.com', headers: {},

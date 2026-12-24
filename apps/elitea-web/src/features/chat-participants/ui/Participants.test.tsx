@@ -292,7 +292,7 @@ describe('Participants — an MCP row\'s connection state (issue 3959)', () => {
     expect(await screen.findByText(/The Context7 mcp server is disconnected\. Reconnect it to use\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Fake log in' })).toBeInTheDocument();
     expect(seen.url).toBe('https://mcp.example.com/mcp');
-    expect(seen.projectId).toBe(5);
+    expect(seen.projectId).toBe('00000005-0000-4000-8001-000000000000');
   });
 
   it('shows no warning and no Log in for a connected MCP', async () => {
