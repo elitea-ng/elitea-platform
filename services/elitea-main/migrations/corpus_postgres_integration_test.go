@@ -41,6 +41,7 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"io/fs"
 	"os"
 	"testing"
 	"time"
@@ -357,6 +358,13 @@ WHERE scope = $1 AND scope_id = $2 AND period_start = to_timestamp($3)`,
 // migration corpus. Nothing is created by hand.
 func newMigratedPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	return newMigratedPoolFrom(t, migrations.Files)
+}
+
+// newMigratedPoolFrom is newMigratedPool for a corpus that is not the whole
+// one: a test that stops before a file, writes rows, and runs the rest.
+func newMigratedPoolFrom(t *testing.T, files fs.FS) *pgxpool.Pool {
+	t.Helper()
 	databaseURL := testpg.DSN(os.Getenv(databaseURLEnv))
 	if databaseURL == "" && os.Getenv("ELITEA_TEST_USE_SERVICE_DATABASE_URL") == "1" {
 		databaseURL = testpg.DSN(os.Getenv("DATABASE_URL"))
@@ -414,7 +422,7 @@ func newMigratedPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("apply bootstrap schema: %v", err)
 	}
 
-	runner := migrate.New(pool, migrations.Files)
+	runner := migrate.New(pool, files)
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("apply shared migrations: %v", err)
 	}
