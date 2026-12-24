@@ -162,3 +162,33 @@ func ReadProgress(ctx context.Context, pool *pgxpool.Pool) ([]Progress, error) {
 		return p, err
 	})
 }
+
+// StepDuration is the time that the units of one step ran, summed, and the time of
+// the longest one.
+type StepDuration struct {
+	Step    string
+	Units   int
+	TotalMS int64
+	MaxMS   int64
+	MaxUnit string
+}
+
+// Durations reads the duration_ms that every unit recorded, for the window table
+// of the upgrade. A step whose units ran in parallel has a total larger than its
+// wall time; the table says so.
+func Durations(ctx context.Context, db interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}) ([]StepDuration, error) {
+	rows, err := db.Query(ctx, `
+SELECT step, count(*), COALESCE(sum((detail ->> 'duration_ms')::bigint), 0), COALESCE(max((detail ->> 'duration_ms')::bigint), 0),
+       COALESCE((array_agg(unit ORDER BY (detail ->> 'duration_ms')::bigint DESC NULLS LAST))[1], '')
+  FROM elitea_switch.progress GROUP BY step ORDER BY min(finished_at), step`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (StepDuration, error) {
+		var d StepDuration
+		err := r.Scan(&d.Step, &d.Units, &d.TotalMS, &d.MaxMS, &d.MaxUnit)
+		return d, err
+	})
+}

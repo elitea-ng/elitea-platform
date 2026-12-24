@@ -132,3 +132,21 @@ func TestTheCheckOfAFinishedDatabaseReadsEveryProjectSchema(t *testing.T) {
 	}
 	require.True(t, found, "a number in the third schema is found: %v", report.Problems)
 }
+
+// Every unit records how long it ran, and the window table reads it.
+func TestEveryUnitRecordsItsDuration(t *testing.T) {
+	pool := realDatabase(t)
+	ctx := context.Background()
+	exec(t, pool, realRows)
+	runCore(t, pool, 1)
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_switch.progress WHERE detail -> 'duration_ms' IS NULL`), "a unit has no duration")
+	steps, err := guidswitch.Durations(ctx, pool)
+	require.NoError(t, err)
+	var names []string
+	for _, s := range steps {
+		names = append(names, s.Step)
+		require.Positive(t, s.Units, s.Step)
+	}
+	require.Contains(t, names, "convert")
+	require.Contains(t, names, "verify")
+}

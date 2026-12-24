@@ -462,12 +462,18 @@ func runUnit(ctx context.Context, env *Env, step string, unit Unit) error {
 			if _, err := tx.Exec(ctx, "SET LOCAL search_path = pg_catalog"); err != nil {
 				return err
 			}
+			started := time.Now()
 			detail, err := unit.Run(ctx, tx)
 			if err != nil {
 				return err
 			}
 			if detail == nil {
 				detail = map[string]any{}
+			}
+			// How long the unit ran, so the window table and the next estimate can
+			// say where the time went. A key of the unit's own is never replaced.
+			if _, taken := detail["duration_ms"]; !taken {
+				detail["duration_ms"] = time.Since(started).Milliseconds()
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO elitea_switch.progress (step, unit, detail) VALUES ($1, $2, $3)`, step, unit.Key, detail); err != nil {
 				return err
