@@ -1343,7 +1343,6 @@
   "pages.admin.llmProviders.intro": "Poświadczenia dostawców opublikowane tutaj są dostępne dla każdego projektu w tym wdrożeniu. Projekt nadal może skonfigurować własne; oba są rozwiązywane, a własne poświadczenie projektu nie jest przez nie zastępowane.",
   "pages.admin.llmProviders.loadError": "Nie udało się wczytać dostawców platformy.",
   "pages.admin.llmProviders.loading": "Wczytywanie dostawców",
-  "pages.admin.llmProviders.publicProject": "Projekt współdzielony: {{id}}",
   "pages.admin.llmProviders.saveError": "Nie udało się zapisać dostawcy.",
   "pages.admin.llmProviders.scopeMismatch": "Gateway LLM odczytuje poświadczenia współdzielone platformy z projektu {{gateway}}, ale ten panel publikuje do projektu {{here}}. Nic opublikowane tutaj nie zostanie rozwiązane, dopóki oba nie będą zgodne.",
   "pages.admin.llmProviders.scopeOff": "Gateway LLM w ogóle nie odczytuje poświadczeń współdzielonych platformy, więc nic opublikowane tutaj nie dociera do żadnego projektu. Ustaw ELITEA_AI_PROJECT_ID w gateway na {{id}}.",
@@ -1744,7 +1743,7 @@
   "pages.admin.secrets.table": "Sekrety globalne",
   "pages.admin.secrets.title": "Sekrety",
   "pages.admin.serviceDescriptors.column.healthy": "Zdrowy",
-  "pages.admin.serviceDescriptors.column.project": "ID projektu",
+  "pages.admin.serviceDescriptors.column.project": "Projekt",
   "pages.admin.serviceDescriptors.column.provider": "Dostawca",
   "pages.admin.serviceDescriptors.column.url": "URL usługi",
   "pages.admin.serviceDescriptors.empty": "Nie zarejestrowano deskryptorów usług.",
@@ -4079,7 +4078,6 @@
   "entities.webhook.table.secret": "Sekret",
   "entities.webhook.table.toggleActiveAria": "Przełącz aktywność",
   "entities.webhook.table.url": "URL",
-  "pages.admin.appRequests.projectCreated": "Utworzono projekt #{{id}}",
   "features.projectRequests.close": "Zamknij",
   "features.projectRequests.description": "Poproś operatora o utworzenie nowego projektu dla Ciebie. Jeśli zostanie zatwierdzony, zostaniesz jego administratorem.",
   "features.projectRequests.form.justificationLabel": "Dlaczego go potrzebujesz? *",
@@ -5601,5 +5599,9 @@
   "processes.chat.templateSkipped": "Szablon czatu nie mógł dodać: {{names}}. Czat otwarto bez nich.",
   "features.pipelines.definitionError.title": "Ten potok nie może wystartować",
   "features.pipelines.definitionError.showNode": "Pokaż węzeł",
-  "features.pipelines.testPanel.blockReason.definition": "Ten potok nie może wystartować: {{message}}"
+  "features.pipelines.testPanel.blockReason.definition": "Ten potok nie może wystartować: {{message}}",
+  "pages.admin.appRequests.projectCreatedLabel": "Utworzono projekt:",
+  "pages.admin.llmProviders.publicProjectLabel": "Projekt współdzielony:",
+  "shared.ui.idText.copy": "Kopiuj ID",
+  "shared.ui.idText.copyAria": "Kopiuj ID {{id}}"
 }

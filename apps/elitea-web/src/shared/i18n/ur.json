@@ -1343,7 +1343,6 @@
   "pages.admin.llmProviders.intro": "یہاں شائع کردہ فراہم کنندہ اسناد اس ڈپلائمنٹ کے ہر پروجیکٹ کے لیے دستیاب ہیں۔ پروجیکٹ پھر بھی اپنی اسناد کنفیگر کر سکتا ہے؛ دونوں حل ہوتی ہیں، اور پروجیکٹ کی اپنی اسناد ان سے تبدیل نہیں ہوتیں۔",
   "pages.admin.llmProviders.loadError": "پلیٹ فارم فراہم کنندگان لوڈ نہیں ہو سکے۔",
   "pages.admin.llmProviders.loading": "فراہم کنندگان لوڈ ہو رہے ہیں",
-  "pages.admin.llmProviders.publicProject": "مشترکہ پروجیکٹ: {{id}}",
   "pages.admin.llmProviders.saveError": "فراہم کنندہ محفوظ نہیں ہو سکا۔",
   "pages.admin.llmProviders.scopeMismatch": "LLM گیٹ وے پلیٹ فارم کی مشترکہ اسناد پروجیکٹ {{gateway}} سے پڑھتا ہے، لیکن یہ پینل پروجیکٹ {{here}} میں شائع کرتا ہے۔ جب تک دونوں ایک نہ ہوں، یہاں شائع کردہ کوئی چیز حل نہیں ہوگی۔",
   "pages.admin.llmProviders.scopeOff": "LLM گیٹ وے پلیٹ فارم کی مشترکہ اسناد بالکل نہیں پڑھ رہا، اس لیے یہاں شائع کردہ کوئی چیز کسی پروجیکٹ تک نہیں پہنچتی۔ گیٹ وے پر ELITEA_AI_PROJECT_ID کو {{id}} پر سیٹ کریں۔",
@@ -1744,7 +1743,7 @@
   "pages.admin.secrets.table": "عالمی سیکرٹس",
   "pages.admin.secrets.title": "سیکرٹس",
   "pages.admin.serviceDescriptors.column.healthy": "صحت مند",
-  "pages.admin.serviceDescriptors.column.project": "پروجیکٹ ID",
+  "pages.admin.serviceDescriptors.column.project": "پروجیکٹ",
   "pages.admin.serviceDescriptors.column.provider": "فراہم کنندہ",
   "pages.admin.serviceDescriptors.column.url": "سروس URL",
   "pages.admin.serviceDescriptors.empty": "کوئی سروس ڈسکرپٹر رجسٹر نہیں ہے۔",
@@ -4079,7 +4078,6 @@
   "entities.webhook.table.secret": "سیکرٹ",
   "entities.webhook.table.toggleActiveAria": "فعال ٹوگل کریں",
   "entities.webhook.table.url": "URL",
-  "pages.admin.appRequests.projectCreated": "پروجیکٹ #{{id}} بن گیا",
   "features.projectRequests.close": "بند کریں",
   "features.projectRequests.description": "کسی آپریٹر سے کہیں کہ آپ کے لیے نیا پروجیکٹ بنائے۔ منظور ہونے پر آپ اس کے ایڈمن بن جاتے ہیں۔",
   "features.projectRequests.form.justificationLabel": "آپ کو اس کی ضرورت کیوں ہے؟ *",
@@ -5601,5 +5599,9 @@
   "processes.chat.templateSkipped": "چیٹ سانچہ یہ شامل نہیں کر سکا: {{names}}۔ چیٹ ان کے بغیر کھلی۔",
   "features.pipelines.definitionError.title": "یہ پائپ لائن شروع نہیں ہو سکتی",
   "features.pipelines.definitionError.showNode": "نوڈ دکھائیں",
-  "features.pipelines.testPanel.blockReason.definition": "یہ پائپ لائن شروع نہیں ہو سکتی: {{message}}"
+  "features.pipelines.testPanel.blockReason.definition": "یہ پائپ لائن شروع نہیں ہو سکتی: {{message}}",
+  "pages.admin.appRequests.projectCreatedLabel": "پروجیکٹ بن گیا:",
+  "pages.admin.llmProviders.publicProjectLabel": "مشترکہ پروجیکٹ:",
+  "shared.ui.idText.copy": "ID کاپی کریں",
+  "shared.ui.idText.copyAria": "ID {{id}} کاپی کریں"
 }

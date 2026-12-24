@@ -1343,7 +1343,6 @@
   "pages.admin.llmProviders.intro": "Облікові дані провайдерів, опубліковані тут, доступні кожному проєкту в цьому розгортанні. Проєкт і далі може налаштувати власні; розв’язуються обидва, і власні облікові дані проєкту цими не замінюються.",
   "pages.admin.llmProviders.loadError": "Не вдалося завантажити провайдерів платформи.",
   "pages.admin.llmProviders.loading": "Завантаження провайдерів",
-  "pages.admin.llmProviders.publicProject": "Спільний проєкт: {{id}}",
   "pages.admin.llmProviders.saveError": "Не вдалося зберегти провайдера.",
   "pages.admin.llmProviders.scopeMismatch": "Шлюз LLM читає спільні облікові дані платформи з проєкту {{gateway}}, але ця панель публікує в проєкт {{here}}. Ніщо опубліковане тут не розв’язуватиметься, доки вони не збігатимуться.",
   "pages.admin.llmProviders.scopeOff": "Шлюз LLM взагалі не читає спільних облікових даних платформи, тому ніщо опубліковане тут не доходить до жодного проєкту. Задайте ELITEA_AI_PROJECT_ID на шлюзі рівним {{id}}.",
@@ -1744,7 +1743,7 @@
   "pages.admin.secrets.table": "Глобальні секрети",
   "pages.admin.secrets.title": "Секрети",
   "pages.admin.serviceDescriptors.column.healthy": "Справний",
-  "pages.admin.serviceDescriptors.column.project": "ID проєкту",
+  "pages.admin.serviceDescriptors.column.project": "Проєкт",
   "pages.admin.serviceDescriptors.column.provider": "Провайдер",
   "pages.admin.serviceDescriptors.column.url": "URL сервісу",
   "pages.admin.serviceDescriptors.empty": "Дескриптори сервісів не зареєстровано.",
@@ -4079,7 +4078,6 @@
   "entities.webhook.table.secret": "Секрет",
   "entities.webhook.table.toggleActiveAria": "Перемкнути активність",
   "entities.webhook.table.url": "URL",
-  "pages.admin.appRequests.projectCreated": "Проєкт №{{id}} створено",
   "features.projectRequests.close": "Закрити",
   "features.projectRequests.description": "Попросіть оператора створити для вас новий проєкт. Якщо запит схвалять, ви станете його адміністратором.",
   "features.projectRequests.form.justificationLabel": "Навіщо він вам потрібен? *",
@@ -5601,5 +5599,9 @@
   "processes.chat.templateSkipped": "Шаблон чату не зміг додати: {{names}}. Чат відкрито без них.",
   "features.pipelines.definitionError.title": "Цей пайплайн не може запуститися",
   "features.pipelines.definitionError.showNode": "Показати вузол",
-  "features.pipelines.testPanel.blockReason.definition": "Цей пайплайн не може запуститися: {{message}}"
+  "features.pipelines.testPanel.blockReason.definition": "Цей пайплайн не може запуститися: {{message}}",
+  "pages.admin.appRequests.projectCreatedLabel": "Проєкт створено:",
+  "pages.admin.llmProviders.publicProjectLabel": "Спільний проєкт:",
+  "shared.ui.idText.copy": "Копіювати ID",
+  "shared.ui.idText.copyAria": "Копіювати ID {{id}}"
 }
