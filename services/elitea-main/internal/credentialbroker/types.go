@@ -130,7 +130,7 @@ func (i BoundToolInvocation) validate() error {
 	}
 	switch {
 	case i.ToolCallID == "", len(i.ToolCallID) > maxToolCallIDBytes, !printable(i.ToolCallID),
-		i.ToolkitID <= 0,
+		!i.ToolkitID.Valid(),
 		!credentialgrant.OperationID(i.OperationID).WellFormed(),
 		len(i.ResourceRef) > maxResourceRefBytes, !printable(i.ResourceRef),
 		i.ArgumentsDigest == [32]byte{}:

@@ -90,7 +90,7 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 }
 
 func validThread(thread Thread) bool {
-	return thread.ProjectID > 0 && thread.ProjectID <= 2147483647 && workspacestore.ValidUUID(thread.ConversationUUID)
+	return thread.ProjectID.Valid() && workspacestore.ValidUUID(thread.ConversationUUID)
 }
 
 func validActor(id int64) bool { return id > 0 && id <= 2147483647 }
@@ -263,7 +263,7 @@ type CompleteRequest struct {
 // answer's Continued names it.
 func (s *Service) Complete(ctx context.Context, request CompleteRequest) (Handoff, error) {
 	started := s.now()
-	if request.ProjectID <= 0 || !workspacestore.ValidUUID(request.HandoffID) || !validActor(request.ActorUserID) ||
+	if !request.ProjectID.Valid() || !workspacestore.ValidUUID(request.HandoffID) || !validActor(request.ActorUserID) ||
 		request.Epoch <= 0 || request.HandoffRef != workspacestore.RefHandoff1 || !workspacestore.ValidSHA1(request.SHA) ||
 		!request.Continue.valid() {
 		return Handoff{}, ErrInvalid

@@ -174,7 +174,7 @@ func (h *Handler) GetTrigger(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	trigger, err := h.triggerByVersion(r.Context(), schema, objectids.ApplicationVersionIDFromInt64(versionID))
+	trigger, err := h.triggerByVersion(r.Context(), schema, versionID)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		writeJSON(w, http.StatusOK, triggerView{})
@@ -184,7 +184,7 @@ func (h *Handler) GetTrigger(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "the trigger could not be read")
 		return
 	}
-	writeJSON(w, http.StatusOK, h.triggerReadViewOf(r.Context(), schema, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationVersionIDFromInt64(versionID), trigger))
+	writeJSON(w, http.StatusOK, h.triggerReadViewOf(r.Context(), schema, projectID, versionID, trigger))
 }
 
 // RevealTrigger returns the live credential. WRITE-gated; see the file header.
@@ -197,7 +197,7 @@ func (h *Handler) RevealTrigger(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "the credential store is not available on this deployment")
 		return
 	}
-	trigger, err := h.triggerByVersion(r.Context(), schema, objectids.ApplicationVersionIDFromInt64(versionID))
+	trigger, err := h.triggerByVersion(r.Context(), schema, versionID)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		writeJSON(w, http.StatusOK, triggerView{})
@@ -218,7 +218,7 @@ func (h *Handler) RevealTrigger(w http.ResponseWriter, r *http.Request) {
 			"the stored credential for this trigger could not be read; rotate the trigger to issue a new one")
 		return
 	}
-	writeJSON(w, http.StatusOK, withSecret(h.triggerReadViewOf(r.Context(), schema, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationVersionIDFromInt64(versionID), trigger), secret))
+	writeJSON(w, http.StatusOK, withSecret(h.triggerReadViewOf(r.Context(), schema, projectID, versionID, trigger), secret))
 }
 
 // CreateOrRotateTrigger mints a credential.
@@ -282,7 +282,7 @@ func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	target, err := h.resolveRunTarget(r.Context(), schema, objectids.ApplicationVersionIDFromInt64(versionID), pipelinesAndAgents)
+	target, err := h.resolveRunTarget(r.Context(), schema, versionID, pipelinesAndAgents)
 	switch {
 	case errors.Is(err, ErrVersionNotRunnable):
 		writeError(w, http.StatusNotFound, "no such pipeline or agent version in this project")
@@ -297,7 +297,7 @@ func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	previous, previousErr := h.triggerByVersion(r.Context(), schema, objectids.ApplicationVersionIDFromInt64(versionID))
+	previous, previousErr := h.triggerByVersion(r.Context(), schema, versionID)
 	// A rotation that names no target keeps a re-check target, as it keeps a
 	// thread target.
 	if !requestedThread.named && previousErr == nil && previous.TargetKind == TargetKindExternalConditionRecheck {
@@ -348,7 +348,7 @@ func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) 
 	}
 	var thread threadTarget
 	if requestedThread.thread {
-		if thread, ok = h.checkThreadTarget(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationVersionIDFromInt64(versionID), requestedThread); !ok {
+		if thread, ok = h.checkThreadTarget(w, r, projectID, versionID, requestedThread); !ok {
 			return
 		}
 		kind = TargetKindWorkspaceThread
@@ -383,11 +383,11 @@ func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) 
 	err = pgx.BeginFunc(r.Context(), h.pool, func(tx pgx.Tx) error {
 		var writeErr error
 		trigger, writeErr = upsertTrigger(r.Context(), tx, schema,
-			target.ApplicationID, objectids.ApplicationVersionIDFromInt64(versionID), actorID, tokenID, hash, secretName, mode, controls, thread)
+			target.ApplicationID, versionID, actorID, tokenID, hash, secretName, mode, controls, thread)
 		if writeErr != nil {
 			return writeErr
 		}
-		return saveOnApprovalRequired(r.Context(), tx, objectids.ProjectIDFromInt64(projectID), approvalTargetTrigger, objectids.ApplicationVersionIDFromInt64(versionID), actorID, onApproval)
+		return saveOnApprovalRequired(r.Context(), tx, projectID, approvalTargetTrigger, versionID, actorID, onApproval)
 	})
 	if err != nil {
 		h.log().Error("pipelinetriggers: write trigger", "err", err)
@@ -407,8 +407,8 @@ func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) 
 			h.log().Warn("pipelinetriggers: could not remove the superseded credential", "err", err)
 		}
 	}
-	h.annotate(r, controls.TargetKind, objectids.ApplicationVersionIDFromInt64(versionID), target.Name, objectids.ProjectIDFromInt64(projectID))
-	writeJSON(w, http.StatusOK, withSecret(h.triggerViewOf(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationVersionIDFromInt64(versionID), trigger), secret))
+	h.annotate(r, controls.TargetKind, versionID, target.Name, projectID)
+	writeJSON(w, http.StatusOK, withSecret(h.triggerViewOf(r.Context(), projectID, versionID, trigger), secret))
 }
 
 // RevokeTrigger makes the credential unusable and keeps the row.
@@ -426,7 +426,7 @@ func (h *Handler) RevokeTrigger(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	trigger, err := h.revokeTrigger(r.Context(), schema, objectids.ApplicationVersionIDFromInt64(versionID), actorID)
+	trigger, err := h.revokeTrigger(r.Context(), schema, versionID, actorID)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "this version has no trigger")
@@ -441,35 +441,37 @@ func (h *Handler) RevokeTrigger(w http.ResponseWriter, r *http.Request) {
 			h.log().Warn("pipelinetriggers: could not remove the revoked credential", "err", err)
 		}
 	}
-	h.annotate(r, trigger.TargetKind, objectids.ApplicationVersionIDFromInt64(versionID), "", objectids.ProjectIDFromInt64(projectID))
-	writeJSON(w, http.StatusOK, h.triggerViewOf(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationVersionIDFromInt64(versionID), trigger))
+	h.annotate(r, trigger.TargetKind, versionID, "", projectID)
+	writeJSON(w, http.StatusOK, h.triggerViewOf(r.Context(), projectID, versionID, trigger))
 }
 
 // routeTarget resolves and validates the two path segments every settings route
 // carries. It answers the refusal itself and reports whether the caller may
 // continue.
-func (h *Handler) routeTarget(w http.ResponseWriter, r *http.Request) (string, int64, int64, bool) {
+func (h *Handler) routeTarget(w http.ResponseWriter, r *http.Request) (string, objectids.ProjectID, objectids.ApplicationVersionID, bool) {
+	var none objectids.ProjectID
+	var noVersion objectids.ApplicationVersionID
 	if h.pool == nil {
 		writeError(w, http.StatusServiceUnavailable, "triggers are not available on this deployment")
-		return "", 0, 0, false
+		return "", none, noVersion, false
 	}
-	projectIDText := chi.URLParam(r, "projectID")
-	schema, err := tenantschema.Quote(projectIDText)
+	// A number, other text or the nil GUID is answered like a GUID nobody has.
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		writeError(w, http.StatusNotFound, "not found")
+		return "", none, noVersion, false
+	}
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid project id")
-		return "", 0, 0, false
+		writeError(w, http.StatusNotFound, "not found")
+		return "", none, noVersion, false
 	}
-	projectID, err := objectids.ParseProjectID(projectIDText)
-	if err != nil || !projectID.Valid() {
-		writeError(w, http.StatusBadRequest, "invalid project id")
-		return "", 0, 0, false
+	versionID, ok := objectids.Param[objectids.ApplicationVersionID](chi.URLParam(r, "versionID"))
+	if !ok {
+		writeError(w, http.StatusNotFound, "not found")
+		return "", none, noVersion, false
 	}
-	versionID, err := objectids.ParseApplicationVersionID(chi.URLParam(r, "versionID"))
-	if err != nil || !versionID.Valid() {
-		writeError(w, http.StatusBadRequest, "invalid version id")
-		return "", 0, 0, false
-	}
-	return schema, projectID.Int64(), versionID.Int64(), true
+	return schema, projectID, versionID, true
 }
 
 // actorID is the authenticated caller's user id.
@@ -505,10 +507,19 @@ func (h *Handler) actorID(w http.ResponseWriter, r *http.Request) (int64, bool) 
 func (h *Handler) annotate(r *http.Request, kind string, versionID objectids.ApplicationVersionID, name string, projectID objectids.ProjectID) {
 	audit.Annotate(r.Context(), audit.Annotation{
 		EntityType: auditEntityType(kind),
-		EntityID:   audit.ID(versionID.Int64()),
-		EntityName: name,
+		EntityName: entityName(name, versionID),
 		ProjectID:  audit.ID(projectID),
 	})
+}
+
+// entityName is the entity name of a settings write: the name of the pipeline
+// or the agent, else the GUID of the version (the audit row has no id column
+// for a GUID).
+func entityName(name string, versionID objectids.ApplicationVersionID) string {
+	if name != "" {
+		return name
+	}
+	return versionID.String()
 }
 
 // auditEntityType is the audit entity type for a trigger kind. An unknown or

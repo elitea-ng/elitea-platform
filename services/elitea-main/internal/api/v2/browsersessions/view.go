@@ -323,7 +323,7 @@ func (h *Handler) Authorize(ctx context.Context, session browsersession.Session,
 	if !ok || actor <= 0 {
 		return Access{}, nil
 	}
-	project := strconv.FormatInt(session.ProjectID.Int64(), 10)
+	project := session.ProjectID.String()
 	resolution, err := h.permissions.ResolvePermissions(ctx, principal, auth.PermissionModeDefault, project)
 	if err != nil {
 		if errors.Is(err, auth.ErrPermissionDenied) || errors.Is(err, auth.ErrPrincipalInactive) {

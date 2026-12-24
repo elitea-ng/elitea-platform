@@ -206,7 +206,7 @@ func ValidUUID(value string) bool { return uuidPattern.MatchString(value) }
 func ValidRefName(value string) bool { return refNamePattern.MatchString(value) }
 
 func validThread(thread Thread) bool {
-	return thread.ProjectID > 0 && thread.ProjectID <= 2147483647 && ValidUUID(thread.ConversationUUID)
+	return thread.ProjectID.Valid() && ValidUUID(thread.ConversationUUID)
 }
 
 func validCaller(caller Caller) bool {

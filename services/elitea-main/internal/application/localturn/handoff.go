@@ -208,7 +208,7 @@ func (h *Hands) allowed(ctx context.Context) error {
 }
 
 func validHand(request HandRequest) bool {
-	if request.ProjectID <= 0 || request.ProjectID > 2147483647 ||
+	if !request.ProjectID.Valid() ||
 		request.ActorUserID <= 0 || request.ActorUserID > 2147483647 ||
 		request.Credential.TokenID == "" || !ValidExecutionID(request.ExecutionID) ||
 		len(request.ParticipantIDs) == 0 || len(request.ParticipantIDs) > turntaking.MaxHandTargets ||
@@ -230,7 +230,7 @@ func validHand(request HandRequest) bool {
 }
 
 func validSkip(projectID objectids.ProjectID, actorUserID int64, questionID string, handIDs []string, code string) bool {
-	if projectID <= 0 || projectID > 2147483647 || actorUserID <= 0 || actorUserID > 2147483647 ||
+	if !projectID.Valid() || actorUserID <= 0 || actorUserID > 2147483647 ||
 		!ValidUUID(questionID) || len(handIDs) == 0 || len(handIDs) > MaxSkipHands ||
 		(code != SkipStoppedByPerson && code != SkipSkippedByPerson) {
 		return false

@@ -148,15 +148,19 @@ SELECT namespace.nspname
 		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		projectID, ok := tenantschema.ProjectID(name)
+		text, ok := tenantschema.ProjectID(name)
 		if !ok {
 			continue
 		}
-		schema, err := tenantschema.QuoteInt(projectID)
+		projectID, ok := objectids.Param[objectids.ProjectID](text)
+		if !ok {
+			continue
+		}
+		schema, err := tenantschema.Quote(projectID.String())
 		if err != nil {
 			continue
 		}
-		tenants = append(tenants, scheduleTenant{ProjectID: objectids.ProjectIDFromInt64(projectID), Schema: schema})
+		tenants = append(tenants, scheduleTenant{ProjectID: projectID, Schema: schema})
 	}
 	return tenants, rows.Err()
 }
@@ -446,7 +450,7 @@ func (h *Handler) recordScheduleAudit(
 		DurationMS: &duration,
 		IsError:    outcome == resultFailed,
 		EntityType: "pipeline",
-		EntityID:   audit.ID(schedule.VersionID.Int64()),
+		EntityName: schedule.VersionID.String(),
 	})
 }
 

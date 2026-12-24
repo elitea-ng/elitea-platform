@@ -72,7 +72,7 @@ func NewLiveTurns(store BindingStore, policy PolicyReader, logger *slog.Logger) 
 // ErrLocalWorkDisabled, ErrNotFound, ErrAlreadyCommitted or ErrExpired. A turn
 // another credential family started is ErrNotFound, like another caller's.
 func (l *LiveTurns) Live(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, credential Credential, executionID string) (LiveTurn, error) {
-	if l == nil || projectID <= 0 || projectID > 2147483647 ||
+	if l == nil || !projectID.Valid() ||
 		actorUserID <= 0 || actorUserID > 2147483647 || credential.TokenID == "" || !ValidExecutionID(executionID) {
 		return LiveTurn{}, ErrInvalid
 	}

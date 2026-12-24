@@ -75,7 +75,7 @@ func (c *Checker) Check(ctx context.Context, projectID objectids.ProjectID, appl
 		return fmt.Errorf("read the platform run caps: %w", err)
 	}
 	tier := agentlifecycle.TierLow
-	if projectID > 0 && applicationID > 0 {
+	if projectID.Valid() && applicationID.Valid() {
 		if tier, err = workerapprovalpolicy.ReadTier(ctx, c.tiers, projectID, applicationID); err != nil {
 			return err
 		}
@@ -85,14 +85,14 @@ func (c *Checker) Check(ctx context.Context, projectID objectids.ProjectID, appl
 
 // TierCaps answers an agent's risk tier and the platform's caps at it, for
 // the editor to show beside the author's caps (GET run_caps, issue 3137). An
-// applicationID of 0 is a new agent, whose tier is low. A cap of 0 is no cap.
+// the zero applicationID is a new agent, whose tier is low. A cap of 0 is no cap.
 func (c *Checker) TierCaps(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Tier, platformconfig.TierRunCaps, error) {
 	settings, err := c.settings.Get(ctx)
 	if err != nil {
 		return "", platformconfig.TierRunCaps{}, fmt.Errorf("read the platform run caps: %w", err)
 	}
 	tier := agentlifecycle.TierLow
-	if projectID > 0 && applicationID > 0 {
+	if projectID.Valid() && applicationID.Valid() {
 		if tier, err = workerapprovalpolicy.ReadTier(ctx, c.tiers, projectID, applicationID); err != nil {
 			return "", platformconfig.TierRunCaps{}, err
 		}

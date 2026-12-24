@@ -68,14 +68,16 @@ func (h *TierCapsHandler) Read(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return
 	}
-	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
-	if err != nil || !projectID.Valid() {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 		return
 	}
-	applicationID, err := objectids.ParseApplicationID32(chi.URLParam(r, "applicationID"))
-	if err != nil || (!applicationID.IsZero() && !applicationID.Valid()) {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid application id")
+	// "new" or no agent yet is the nil GUID; any other text that is no GUID is
+	// an agent nobody has.
+	applicationID, err := objectids.ParseApplicationID(chi.URLParam(r, "applicationID"))
+	if err != nil {
+		apierr.WriteStatus(w, http.StatusNotFound, "agent not found")
 		return
 	}
 	tier, caps, err := h.reader.TierCaps(r.Context(), projectID, applicationID)
