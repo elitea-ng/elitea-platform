@@ -847,6 +847,10 @@ export const getGetRuntimeCapabilitiesResponseMock = (
     ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
     undefined,
   ]),
+  allow_project_own_llms: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 

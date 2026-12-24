@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.152
+
+| Area | What |
+|---|---|
+| Chat templates, project LLM policy, pipeline definition errors (issues 4237, 4234, 4235, 4245) | The app does not change: it has no chat template screen, so a new chat there starts empty, as before. The spec gains four operations under `/elitea_core/chat_templates/prompt_lib/{project_id}`, `allow_project_own_llms` on `getRuntimeCapabilities` and `definition_errors` on a version answer. None of them is in the client subset, so the generated file changes only in the contract version it records. |
+
 ## Client contract 1.151
 
 | Area | What |

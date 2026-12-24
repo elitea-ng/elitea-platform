@@ -1984,7 +1984,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// GUID keys to the vector store: elitea_runtime.vector_guid_pass and
 	// vector_guid_projects, empty after the migration (issue 4472). No
 	// permission.
-	require.EqualValues(t, 416, Head(shared))
+	//
+	// 417: shared/0417_chat_templates.sql, a project's chat templates (issue
+	// 4237): elitea_chat.chat_templates (the slot column and its unique key
+	// are the limit of five, a partial unique index the one default) and
+	// chat_template_participants, which store ids, not names. No permission:
+	// the project settings write and the project read already exist.
+	require.EqualValues(t, 417, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

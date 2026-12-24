@@ -28,6 +28,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import {
   getGetApplicationQueryKey,
+  getValidateApplicationVersionQueryKey,
   getGetApplicationVersionDetailQueryKey,
 } from '@/shared/api/generated/applications/applications';
 import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
@@ -63,6 +64,13 @@ export function useRefetchPipelineAfterSave(
     if (!wasSaving || isSaving || saveError !== undefined) return;
     if (projectId === undefined || applicationId === undefined) return;
     void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
+    // Issue 4245: the validator reads more than the YAML text (tools, attachments),
+    // so a save re-asks it for any version of this application, not only on a
+    // changed snapshot. The key holds the version as its last path segment.
+    const validatorPrefix = getValidateApplicationVersionQueryKey(projectId, wireId(applicationId), 0)[0].replace(/0$/, '');
+    void queryClient.invalidateQueries({
+      predicate: (query) => typeof query.queryKey[0] === 'string' && query.queryKey[0].startsWith(validatorPrefix),
+    });
     if (versionId === undefined) return;
     void queryClient.invalidateQueries({
       queryKey: getGetApplicationVersionDetailQueryKey(projectId, wireId(applicationId), wireId(versionId)),
