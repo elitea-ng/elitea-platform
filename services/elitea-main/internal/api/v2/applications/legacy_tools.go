@@ -41,7 +41,7 @@ func legacyApplicationTools(ctx context.Context, q legacyToolsReader, schema, ve
 	rows, err := q.Query(ctx, fmt.Sprintf(`
 		SELECT id, COALESCE(name, ''), COALESCE(type, ''), COALESCE(settings::text, 'null')
 		FROM %s.application_tools
-		WHERE application_version_id = $1`, schema), versionID)
+		WHERE application_version_id::text = $1`, schema), versionID)
 	if err != nil {
 		return nil, fmt.Errorf("read legacy application_tools: %w", err)
 	}

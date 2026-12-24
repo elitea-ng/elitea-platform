@@ -52,7 +52,7 @@ func (h *Handler) latestProjectSkills(ctx context.Context, projectID, applicatio
 	var on bool
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT COALESCE(meta -> $2 = 'true'::jsonb, false) FROM %s.application_versions
-		  WHERE application_id = $1 ORDER BY id DESC LIMIT 1`, schema),
+		  WHERE application_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, schema),
 		applicationID, projectskills.MetaKey).Scan(&on)
 	return err == nil && on
 }

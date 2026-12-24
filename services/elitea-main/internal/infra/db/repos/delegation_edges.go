@@ -311,6 +311,10 @@ WHERE mapping.entity_type = 'agent' AND tool.type = 'application'
 		return nil, err
 	}
 	if legacy {
+		// The legacy table keeps the numbers it was written with, and the switch
+		// leaves it alone: its version ids are compared as text, so a row names
+		// a version only when its text is that version's GUID, and never fails
+		// the read.
 		query += fmt.Sprintf(`
 UNION
 SELECT DISTINCT version.application_id, version.id, COALESCE(version.agent_type, '') = 'pipeline',
@@ -319,7 +323,7 @@ SELECT DISTINCT version.application_id, version.id, COALESCE(version.agent_type,
             ELSE (SELECT newest.id FROM %[1]s.application_versions AS newest WHERE newest.application_id = callee.id ORDER BY newest.created_at DESC, newest.id DESC LIMIT 1) END,
        COALESCE(tool.name, '')
 FROM %[1]s.application_tools AS tool
-JOIN %[1]s.application_versions AS version ON version.id = tool.application_version_id
+JOIN %[1]s.application_versions AS version ON version.id::text = tool.application_version_id::text
 JOIN %[1]s.applications AS callee ON callee.id = CASE WHEN tool.settings->>'application_id' ~ %[3]s THEN (tool.settings->>'application_id')::uuid END
 WHERE tool.type = 'application'
   AND tool.settings->>'application_id' ~ %[3]s
