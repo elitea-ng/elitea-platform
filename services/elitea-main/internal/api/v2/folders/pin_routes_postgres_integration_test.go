@@ -194,7 +194,7 @@ func TestPublicPinRoutesShareCanonicalRowsAndEnforceChatAuthority(t *testing.T) 
 			other2 := dbtest.On(pool)
 			other2.SeedChat(t, pinnedOtherProject, dbtest.ChatSeed{ID: conversation, Name: "other tenant", AuthorID: 9})
 			other2.Exec(t, `INSERT INTO `+other2.Schema(pinnedOtherProject)+`.chat_participants (id, entity_name, entity_meta) VALUES (9, 'user', '{"id":9}')`)
-			other2.Exec(t, `INSERT INTO `+other2.Schema(pinnedOtherProject)+`.chat_participant_mapping (conversation_id, participant_id) VALUES ($1, 9)`, conversation)
+			other2.Exec(t, `INSERT INTO `+other2.Schema(pinnedOtherProject)+`.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1, 9, now() AT TIME ZONE 'UTC')`, conversation)
 			other := fmt.Sprintf("/api/v2/%s/pin/prompt_lib/%s/conversation/%s", family, pinnedOtherProject, conversation)
 			pinRouteRequest(t, server, http.MethodPost, other, "9", http.StatusOK, nil)
 			for _, method := range []string{http.MethodPost, http.MethodDelete} {

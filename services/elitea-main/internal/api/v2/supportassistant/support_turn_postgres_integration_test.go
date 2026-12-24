@@ -876,8 +876,8 @@ func TestTheDefaultVersionAnswersWhenTheOperatorPinsOne(t *testing.T) {
 
 	// A second, newer version, and the agent pinned to the OLD one.
 	if _, err := harness.pool.Exec(context.Background(), `
-INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, created_at)
-VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', (now() AT TIME ZONE 'UTC') + interval '1 hour');
+INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, author_id, created_at)
+VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', 1, (now() AT TIME ZONE 'UTC') + interval '1 hour');
 UPDATE p_00000000000000000000000000000007.applications SET meta = '{"default_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000031';`); err != nil {
 		t.Fatalf("seed the second version: %v", err)
 	}
@@ -931,8 +931,8 @@ func TestANewDefaultVersionTakesEffectOnTheNextTurn(t *testing.T) {
 	}
 
 	if _, err := harness.pool.Exec(context.Background(), `
-INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, created_at)
-VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, author_id, created_at)
+VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', 1, now() AT TIME ZONE 'UTC');
 UPDATE p_00000000000000000000000000000007.applications SET meta = '{"default_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000031';`); err != nil {
 		t.Fatalf("publish a new version: %v", err)
 	}

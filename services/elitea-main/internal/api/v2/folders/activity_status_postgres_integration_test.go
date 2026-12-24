@@ -90,8 +90,8 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 		}
 	}
 	// A file rode a message of the finished conversation only (issue 3748).
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_items (message_group_id, item_type, order_index)
-		SELECT id, 'attachment_message', 0 FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 LIMIT 1`, done); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_items (message_group_id, item_type, order_index, created_at)
+		SELECT id, 'attachment_message', 0, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 LIMIT 1`, done); err != nil {
 		t.Fatal(err)
 	}
 	// User 7 read the finished conversation.

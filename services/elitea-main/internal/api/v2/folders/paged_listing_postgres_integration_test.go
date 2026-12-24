@@ -252,6 +252,7 @@ func TestGroupedListingDoesNotPageAFilteredListing(t *testing.T) {
 func TestGroupedListingPagesAFolderAndReportsTheRemainder(t *testing.T) {
 	pool := newPinnedListingPool(t)
 	ids := seedTodayConversations(t, pool, "autotest_folder", 14)
+	seedFolderFive(t, pool)
 	for _, id := range ids {
 		if _, err := pool.Exec(context.Background(),
 			`UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = 5 WHERE id = $1`, id); err != nil {

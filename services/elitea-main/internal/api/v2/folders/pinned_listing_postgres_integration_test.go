@@ -86,7 +86,7 @@ func seedPinnedListingConversation(t *testing.T, pool *pgxpool.Pool, name string
 		t.Fatalf("seed %q: %v", name, err)
 	}
 	// Both readers participate; these tests isolate pin and ordering behavior.
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id) VALUES ($1,7),($1,8)`, id); err != nil {
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1,7,now() AT TIME ZONE 'UTC'),($1,8,now() AT TIME ZONE 'UTC')`, id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -299,7 +299,7 @@ func seedPinnedListingConversationAt(t *testing.T, pool *pgxpool.Pool, name stri
 		t.Fatalf("seed %q: %v", name, err)
 	}
 	// Both readers participate; these tests isolate pin and ordering behavior.
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id) VALUES ($1,7),($1,8)`, id); err != nil {
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1,7,now() AT TIME ZONE 'UTC'),($1,8,now() AT TIME ZONE 'UTC')`, id); err != nil {
 		t.Fatal(err)
 	}
 	return id
