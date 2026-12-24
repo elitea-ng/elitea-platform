@@ -35,7 +35,7 @@ describe('listModels', () => {
       ),
     );
     const result = await listModels({ projectId: '00000007-0000-4000-8001-000000000000', section: 'asr' });
-    expect(result.items).toEqual([{ name: 'gpt-4o-realtime', project_id: '00000007-0000-4000-8001-000000000000', id: '7_gpt-4o-realtime' }]);
+    expect(result.items).toEqual([{ name: 'gpt-4o-realtime', project_id: '00000007-0000-4000-8001-000000000000', id: '00000007-0000-4000-8001-000000000000_gpt-4o-realtime' }]);
   });
 
   it('passes section and include_shared through as query params', async () => {
@@ -85,7 +85,7 @@ describe('useModelsList', () => {
     const { result } = renderHookWithProviders(() => useModelsList({ projectId: '00000042-0000-4000-8001-000000000000', section: 'asr' }));
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.items).toEqual([{ name: 'whisper-1', project_id: '00000042-0000-4000-8001-000000000000', default: true, id: '42_whisper-1' }]);
+    expect(result.current.data?.items).toEqual([{ name: 'whisper-1', project_id: '00000042-0000-4000-8001-000000000000', default: true, id: '00000042-0000-4000-8001-000000000000_whisper-1' }]);
   });
 
   it('stays disabled (no fetch) while projectId is undefined', () => {

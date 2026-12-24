@@ -256,7 +256,7 @@ describe('useChatSkillMention', () => {
 
     it('lists the version’s skills first, then the project’s others, leaving out names the version carries', async () => {
       mockSkills([{ id: 's-1', name: 'Alpha' }, { id: 's-2', name: 'Zeta' }]);
-      mockProjectSkills([{ id: 9, name: 'Triage', description: 't' }, { id: 7, name: 'alpha' }, { id: 8, name: 'Build' }]);
+      mockProjectSkills([{ id: '00000009-0000-4000-8001-000000000000', name: 'Triage', description: 't' }, { id: '00000007-0000-4000-8001-000000000000', name: 'alpha' }, { id: '00000008-0000-4000-8001-000000000000', name: 'Build' }]);
       const chatInput = makeRef();
       const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT, projectId: 'proj-1' }));
 
@@ -268,13 +268,13 @@ describe('useChatSkillMention', () => {
     it('reads the project’s skills when an agent’s composer mounts, so a pasted ~Name resolves without the menu', async () => {
       mockSkills([{ id: 's-1', name: 'Alpha' }]);
       const seen = { count: 0 };
-      mockProjectSkills([{ id: 9, name: 'Triage' }], seen);
+      mockProjectSkills([{ id: '00000009-0000-4000-8001-000000000000', name: 'Triage' }], seen);
       const chatInput = makeRef();
       const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT, projectId: 'proj-1' }));
 
       await waitFor(() => expect(seen.count).toBe(1));
       expect(result.current.skillPhase).toBe('idle');
-      await waitFor(() => expect(result.current.projectSkillIdsFor('please ~Triage this')).toEqual(['9']));
+      await waitFor(() => expect(result.current.projectSkillIdsFor('please ~Triage this')).toEqual(['00000009-0000-4000-8001-000000000000']));
     });
 
     it('answers null for a ~ while the project’s skills are not read, and resolveProjectSkillIds reads them', async () => {
@@ -287,12 +287,12 @@ describe('useChatSkillMention', () => {
       expect(result.current.projectSkillIdsFor('use ~Triage')).toBeNull();
       await expect(result.current.resolveProjectSkillIds('use ~Triage')).rejects.toBeDefined();
 
-      mockProjectSkills([{ id: 9, name: 'Triage' }]);
-      await expect(result.current.resolveProjectSkillIds('use ~Triage')).resolves.toEqual(['9']);
+      mockProjectSkills([{ id: '00000009-0000-4000-8001-000000000000', name: 'Triage' }]);
+      await expect(result.current.resolveProjectSkillIds('use ~Triage')).resolves.toEqual(['00000009-0000-4000-8001-000000000000']);
     });
 
     it('offers the project skills in a chat with no active participant (a model chat answers it)', async () => {
-      mockProjectSkills([{ id: 9, name: 'Triage' }]);
+      mockProjectSkills([{ id: '00000009-0000-4000-8001-000000000000', name: 'Triage' }]);
       const chatInput = makeRef();
       const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: null, projectId: 'proj-1' }));
       await waitFor(() => expect(result.current.hasMentionableSkills).toBe(true));
@@ -302,7 +302,7 @@ describe('useChatSkillMention', () => {
 
     it('offers no project skills to a participant that is not an agent', () => {
       const seen = { count: 0 };
-      mockProjectSkills([{ id: 9, name: 'Triage' }], seen);
+      mockProjectSkills([{ id: '00000009-0000-4000-8001-000000000000', name: 'Triage' }], seen);
       const chatInput = makeRef();
       const nonAgent: Participant = { id: 'part-2', entityName: 'toolkit', entityMeta: { id: 'tk-1', projectId: 'proj-1' } };
       const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: nonAgent, projectId: 'proj-1' }));
@@ -313,13 +313,13 @@ describe('useChatSkillMention', () => {
 
     it('projectSkillIdsFor answers the ids of the project skills the text mentions, once each, and nothing for the version’s', async () => {
       mockSkills([{ id: 's-1', name: 'Alpha' }]);
-      mockProjectSkills([{ id: 9, name: 'Triage' }, { id: 8, name: 'Build' }]);
+      mockProjectSkills([{ id: '00000009-0000-4000-8001-000000000000', name: 'Triage' }, { id: '00000008-0000-4000-8001-000000000000', name: 'Build' }]);
       const chatInput = makeRef();
       const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT, projectId: 'proj-1' }));
       act(() => result.current.onSkillInputChange('~'));
       await waitFor(() => expect(result.current.filteredItems).toHaveLength(3));
 
-      expect(result.current.projectSkillIdsFor('use ~Alpha then ~Triage and ~Triage, also ~Build')).toEqual(['9', '8']);
+      expect(result.current.projectSkillIdsFor('use ~Alpha then ~Triage and ~Triage, also ~Build')).toEqual(['00000009-0000-4000-8001-000000000000', '00000008-0000-4000-8001-000000000000']);
       expect(result.current.projectSkillIdsFor('only ~Alpha')).toEqual([]);
       expect(result.current.projectSkillIdsFor('~Unknown and Triage without a sigil')).toEqual([]);
     });
@@ -332,8 +332,8 @@ describe('useChatSkillMention', () => {
           { id: 's-2', name: 'Hidden', user_invocable: false },
         ]);
         mockProjectSkills([
-          { id: 9, name: 'Triage', argument_hint: '[ticket] [priority]' },
-          { id: 8, name: 'Internal', user_invocable: false, argument_hint: '[x]' },
+          { id: '00000009-0000-4000-8001-000000000000', name: 'Triage', argument_hint: '[ticket] [priority]' },
+          { id: '00000008-0000-4000-8001-000000000000', name: 'Internal', user_invocable: false, argument_hint: '[x]' },
         ]);
         const chatInput = makeRef();
         const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT, projectId: 'proj-1' }));
@@ -342,12 +342,12 @@ describe('useChatSkillMention', () => {
         await waitFor(() => expect(result.current.filteredItems.map((i) => i.name)).toEqual(['Alpha', 'Triage']));
         expect(result.current.filteredItems.map((i) => i.argumentHint)).toEqual(['[file]', '[ticket] [priority]']);
         // A typed ~Name of a hidden project skill is not sent by id.
-        expect(result.current.projectSkillIdsFor('use ~Internal and ~Triage')).toEqual(['9']);
+        expect(result.current.projectSkillIdsFor('use ~Internal and ~Triage')).toEqual(['00000009-0000-4000-8001-000000000000']);
       });
 
       it('offers every skill, with no hint, when the server sends neither field (a server before 1.134)', async () => {
         mockSkills([{ id: 's-1', name: 'Alpha' }]);
-        mockProjectSkills([{ id: 9, name: 'Triage' }]);
+        mockProjectSkills([{ id: '00000009-0000-4000-8001-000000000000', name: 'Triage' }]);
         const chatInput = makeRef();
         const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT, projectId: 'proj-1' }));
 
@@ -359,9 +359,9 @@ describe('useChatSkillMention', () => {
       it('leaves a hidden skill out of the + menu’s Skills unless it is already pinned, so a pin can still be switched off', async () => {
         mockSkills([]);
         mockProjectSkills([
-          { id: 9, name: 'Triage', argument_hint: '[ticket]' },
-          { id: 8, name: 'Internal', user_invocable: false },
-          { id: 7, name: 'Pinned hidden', user_invocable: false },
+          { id: '00000009-0000-4000-8001-000000000000', name: 'Triage', argument_hint: '[ticket]' },
+          { id: '00000008-0000-4000-8001-000000000000', name: 'Internal', user_invocable: false },
+          { id: '00000007-0000-4000-8001-000000000000', name: 'Pinned hidden', user_invocable: false },
         ]);
         server.use(
           http.get(`${BASE}/elitea_core/conversation_skills/prompt_lib/proj-1/00000055-0000-4000-8001-000000000000`, () =>
@@ -386,7 +386,7 @@ describe('useChatSkillMention', () => {
 
       it('lists the project skills for the "+" menu in a new chat too (issue 4059)', async () => {
         mockSkills([]);
-        mockProjectSkills([{ id: 9, name: 'Triage' }]);
+        mockProjectSkills([{ id: '00000009-0000-4000-8001-000000000000', name: 'Triage' }]);
         const chatInput = makeRef();
         const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: null, projectId: 'proj-1' }));
         await waitFor(() => expect(result.current.pinnableSkills?.map((i) => [i.name, i.pinned])).toEqual([['Triage', false]]));
