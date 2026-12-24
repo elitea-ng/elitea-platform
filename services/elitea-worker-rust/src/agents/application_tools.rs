@@ -7793,20 +7793,28 @@ mod tests {
     /// the inspect step share, distinct per parent session, call and agent.
     #[test]
     fn the_child_session_is_derived_from_parent_call_and_agent() {
-        let id = child_instruction_session_id("root", "call-1", "elitea_agent_51a94c5a8a50dbba37972889");
+        let id =
+            child_instruction_session_id("root", "call-1", "elitea_agent_51a94c5a8a50dbba37972889");
         assert!(id.starts_with("elitea-child-"));
         assert_eq!(
             id,
             child_instruction_session_id("root", "call-1", "elitea_agent_51a94c5a8a50dbba37972889")
         );
         for other in [
-            child_instruction_session_id("other", "call-1", "elitea_agent_51a94c5a8a50dbba37972889"),
+            child_instruction_session_id(
+                "other",
+                "call-1",
+                "elitea_agent_51a94c5a8a50dbba37972889",
+            ),
             child_instruction_session_id("root", "call-2", "elitea_agent_51a94c5a8a50dbba37972889"),
             child_instruction_session_id("root", "call-1", "elitea_agent_b562d9a80db4aba3e90bd74d"),
         ] {
             assert_ne!(id, other);
         }
-        assert_eq!(application_tool_name((3, 4)), "elitea_agent_51a94c5a8a50dbba37972889");
+        assert_eq!(
+            application_tool_name((3, 4)),
+            "elitea_agent_51a94c5a8a50dbba37972889"
+        );
     }
 
     // These fixtures exercise only the retained envelope's local integrity checks.

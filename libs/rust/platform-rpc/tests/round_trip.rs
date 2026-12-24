@@ -417,3 +417,40 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
         .await;
     assert!(matches!(refused, Err(ToolCallError::Refused(refusal)) if refusal.http_status == 403));
 }
+
+#[tokio::test]
+async fn a_launch_without_a_version_sends_an_empty_version_id() {
+    use elitea_object_ids::{ApplicationId, ApplicationVersionId};
+    use elitea_platform_rpc::internal_tools::AdmitDelegatedLaunchRequest;
+    use elitea_platform_rpc::pb;
+    let app = ApplicationId::from_test_number(5);
+    let tools = FakeInternalTools::new("actor").with_admit_launch(
+        "agent",
+        app,
+        pb::AdmitDelegatedLaunchResponseV1 {
+            admitted: true,
+            ..pb::AdmitDelegatedLaunchResponseV1::default()
+        },
+    );
+    let client = InternalToolClient::new(serve(None, Some(tools.clone())));
+    let bearer = Bearer::new("actor").expect("bearer");
+    let launch = |version_id| AdmitDelegatedLaunchRequest {
+        project_id: project(7),
+        kind: "agent".to_owned(),
+        id: app,
+        version_id,
+        ..AdmitDelegatedLaunchRequest::default()
+    };
+    client
+        .admit_delegated_launch(&bearer, launch(None))
+        .await
+        .expect("latest");
+    let version = ApplicationVersionId::from_test_number(9);
+    client
+        .admit_delegated_launch(&bearer, launch(Some(version)))
+        .await
+        .expect("pinned");
+    let sent = tools.admit_requests();
+    assert_eq!(sent[0].version_id, "");
+    assert_eq!(sent[1].version_id, version.to_string());
+}

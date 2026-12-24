@@ -520,7 +520,9 @@ async fn saved_graph_entry_builds_descendant_catalog_and_real_nested_static_tool
         .presentations
         .child_tools("elitea_agent_b8da75fd4ad41254fab02070")
         .unwrap();
-    let agent = graph.child_tools("elitea_agent_2fff8df93d84de7cd81251b2").unwrap();
+    let agent = graph
+        .child_tools("elitea_agent_2fff8df93d84de7cd81251b2")
+        .unwrap();
     assert!(agent.contains_runtime_tool("elitea_agent_9ab319ba14f3ad33742e9bd7"));
     let (result, events) = execute(&runtime).await;
     assert_eq!(nested_application_interrupt_ids(&result).unwrap().len(), 1);
@@ -537,7 +539,10 @@ async fn saved_graph_entry_builds_descendant_catalog_and_real_nested_static_tool
     let requests = fixture.models.lock().unwrap();
     assert_eq!(requests.len(), 1);
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
-    assert_eq!(body["tools"][0]["function"]["name"], "elitea_agent_9ab319ba14f3ad33742e9bd7");
+    assert_eq!(
+        body["tools"][0]["function"]["name"],
+        "elitea_agent_9ab319ba14f3ad33742e9bd7"
+    );
     assert_eq!(
         *fixture.reads.lock().unwrap(),
         vec![(31, 41), (32, 42), (33, 43)]

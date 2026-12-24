@@ -848,7 +848,8 @@ async fn an_uncalled_pipeline_tool_with_a_refused_agent_node_does_not_fail_its_a
     let outcome = completed(&fixture, &request).await;
     assert!(outcome.says("no tool needed"), "{outcome:?}");
     assert!(
-        offered_tools(&fixture.captured, 0).contains(&"elitea_agent_0e82efb7b93bb9c8974344cc".to_owned()),
+        offered_tools(&fixture.captured, 0)
+            .contains(&"elitea_agent_0e82efb7b93bb9c8974344cc".to_owned()),
         "P2 is still offered, as its refusal"
     );
 }

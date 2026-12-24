@@ -3830,7 +3830,11 @@ async fn nested_static_tool_pause_lifecycle_case() {
         ]),
         vec![reference((5, 6), "agent", "helper")],
         vec![
-            tool_call_response("helper-call", "elitea_agent_ea20acc06a6ce2bf73c1a6c4", &json!({"task":"help"})),
+            tool_call_response(
+                "helper-call",
+                "elitea_agent_ea20acc06a6ce2bf73c1a6c4",
+                &json!({"task":"help"}),
+            ),
             tool_call_response(
                 "inner-call",
                 "elitea_agent_0e82efb7b93bb9c8974344cc",
@@ -3945,8 +3949,16 @@ async fn static_pause_beside_a_nested_card_lifecycle_case() {
         ],
         vec![
             two_call_response(
-                ("helper-call", "elitea_agent_ea20acc06a6ce2bf73c1a6c4", r#"{"task":"help"}"#),
-                ("asker-call", "elitea_agent_fccc889093067fb1192dd0b6", r#"{"task":"ask"}"#),
+                (
+                    "helper-call",
+                    "elitea_agent_ea20acc06a6ce2bf73c1a6c4",
+                    r#"{"task":"help"}"#,
+                ),
+                (
+                    "asker-call",
+                    "elitea_agent_fccc889093067fb1192dd0b6",
+                    r#"{"task":"ask"}"#,
+                ),
             ),
             tool_call_response(
                 "inner-call",

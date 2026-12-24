@@ -723,6 +723,7 @@ struct ToolState {
         std::collections::HashMap<(String, String), pb::DescribeCapabilityResponseV1>,
     admit_responses:
         std::collections::HashMap<(String, ApplicationId), pb::AdmitDelegatedLaunchResponseV1>,
+    admit_requests: Vec<pb::AdmitDelegatedLaunchRequestV1>,
     skill_files: std::collections::HashMap<
         (SkillId, SkillVersionId, String, String),
         pb::ReadSkillFileResponseV1,
@@ -922,6 +923,12 @@ impl FakeInternalTools {
         self
     }
 
+    /// The delegated launch requests as they arrived on the wire, in order.
+    #[must_use]
+    pub fn admit_requests(&self) -> Vec<pb::AdmitDelegatedLaunchRequestV1> {
+        self.state().admit_requests.clone()
+    }
+
     /// The calls and invocations made, in order (an invocation records its
     /// toolkit id as `scope` and its tool as `name`).
     #[must_use]
@@ -1069,7 +1076,8 @@ impl InternalToolService for FakeInternalTools {
         self.admit(request.metadata())?;
         let req = request.into_inner();
         let id = id_of::<ApplicationId>(&req.id, ApplicationId::is_valid)?;
-        let state = self.state();
+        let mut state = self.state();
+        state.admit_requests.push(req.clone());
         state
             .admit_responses
             .get(&(req.kind, id))

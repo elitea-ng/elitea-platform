@@ -2874,10 +2874,10 @@ fn session_definition_lineage_is_request_independent_and_application_version_sco
     .expect("continued application plan");
     assert_eq!(first.definition_digest(), continued.definition_digest());
 
-    first_request
-        .payload
-        .application
-        .insert("version_id".to_owned(), json!("00000000-0000-0000-0000-000000000023"));
+    first_request.payload.application.insert(
+        "version_id".to_owned(),
+        json!("00000000-0000-0000-0000-000000000023"),
+    );
     let changed_profile =
         OrdinaryNoToolProfile::validate(&first_request).expect("changed application profile");
     let changed = OrdinaryNativeAgentPlan::from_authorized(

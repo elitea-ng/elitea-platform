@@ -34,7 +34,8 @@ use super::orchestrator::{
     ORCHESTRATOR_CHILD_PAUSE_UNSUPPORTED_KEY, ORCHESTRATOR_PREAMBLE, ORCHESTRATOR_TOOLSET_NAME,
     OrchestratorConfig, OrchestratorLaunchOutcome, OrchestratorRuntime, RootBudgetTracker,
     RuntimeLaunchCapabilityRunner, compose_orchestrator_instructions, orchestrator_toolset,
-    parse_and_verify_admitted_grants, render_stage1_context, resolve_launch_llm_settings,
+    parse_and_verify_admitted_grants, parse_launch_args, render_stage1_context,
+    resolve_launch_llm_settings,
 };
 use crate::protocol::elitea::runtime::v1::{OrchestratorConfigV1, RootBudgetEnvelopeV1};
 
@@ -1288,4 +1289,28 @@ async fn run_launch_refusal_fixture(
         )
         .await
         .expect("refusal payload")
+}
+
+#[test]
+fn a_launch_without_a_version_asks_for_the_latest() {
+    let id = ApplicationId::from_test_number(5).to_string();
+    for arguments in [
+        json!({"kind": "agent", "id": id, "task": "go"}),
+        json!({"kind": "agent", "id": id, "task": "go", "version_id": null}),
+        json!({"kind": "agent", "id": id, "task": "go", "version_id": ""}),
+    ] {
+        let args = parse_launch_args(&arguments).expect("launch args");
+        assert_eq!(args.version_id, None);
+    }
+    let version = ApplicationVersionId::from_test_number(8);
+    let args = parse_launch_args(
+        &json!({"kind": "agent", "id": id, "task": "go", "version_id": version.to_string()}),
+    )
+    .expect("launch args");
+    assert_eq!(args.version_id, Some(version));
+    let nil = ApplicationVersionId::default().to_string();
+    assert!(
+        parse_launch_args(&json!({"kind": "agent", "id": id, "task": "go", "version_id": nil}))
+            .is_err()
+    );
 }

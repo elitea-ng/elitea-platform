@@ -9256,7 +9256,11 @@ mod descendant_thread_tests {
     /// nested Agent's tier of `root` (an Agent tier: no graph thread).
     fn accepts(root: &AgentEventProjectionContext, thread: &str) -> bool {
         let tier = root
-            .nested("elitea_agent_51a94c5a8a50dbba37972889".to_owned(), "model-1".to_owned(), None)
+            .nested(
+                "elitea_agent_51a94c5a8a50dbba37972889".to_owned(),
+                "model-1".to_owned(),
+                None,
+            )
             .expect("the nested Agent tier");
         let mut event = Event::new("inv-1");
         event.provider_metadata.insert(

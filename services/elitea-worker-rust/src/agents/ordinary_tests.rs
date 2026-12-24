@@ -4485,7 +4485,10 @@ async fn duplicate_exact_application_identity_resolves_and_declares_once() {
     let body: serde_json::Value =
         serde_json::from_slice(&captured[0].body).expect("model request JSON");
     assert_eq!(body["tools"].as_array().map(Vec::len), Some(1));
-    assert_eq!(body["tools"][0]["function"]["name"], "elitea_agent_b8da75fd4ad41254fab02070");
+    assert_eq!(
+        body["tools"][0]["function"]["name"],
+        "elitea_agent_b8da75fd4ad41254fab02070"
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]

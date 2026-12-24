@@ -851,15 +851,16 @@ fn canonical_guid(text: &str) -> Option<String> {
         .map(|id| id.to_string())
 }
 
-struct LaunchToolArgs {
+pub(crate) struct LaunchToolArgs {
     kind: String,
     id: ApplicationId,
-    version_id: ApplicationVersionId,
+    /// `None` asks for the latest version.
+    pub(crate) version_id: Option<ApplicationVersionId>,
     task: String,
     inputs: Value,
 }
 
-fn parse_launch_args(arguments: &Value) -> adk_rust::Result<LaunchToolArgs> {
+pub(crate) fn parse_launch_args(arguments: &Value) -> adk_rust::Result<LaunchToolArgs> {
     let obj = arguments
         .as_object()
         .ok_or_else(|| AdkError::tool("launch_capability arguments must be an object"))?;
@@ -875,17 +876,19 @@ fn parse_launch_args(arguments: &Value) -> adk_rust::Result<LaunchToolArgs> {
         .and_then(|text| text.parse::<ApplicationId>().ok())
         .filter(|id| id.is_valid())
         .ok_or_else(|| AdkError::tool("launch_capability requires the id as a GUID"))?;
-    // No version is the nil value of the id type; the request leaves it out.
+    // No version asks for the latest one; it is never the nil GUID.
     let version_id = match obj.get("version_id") {
-        None | Some(Value::Null) => ApplicationVersionId::default(),
-        Some(Value::String(text)) if text.is_empty() => ApplicationVersionId::default(),
-        Some(value) => value
-            .as_str()
-            .and_then(|text| text.parse::<ApplicationVersionId>().ok())
-            .filter(|id| id.is_valid())
-            .ok_or_else(|| {
-                AdkError::tool("launch_capability needs version_id as a GUID when it is given")
-            })?,
+        None | Some(Value::Null) => None,
+        Some(Value::String(text)) if text.is_empty() => None,
+        Some(value) => Some(
+            value
+                .as_str()
+                .and_then(|text| text.parse::<ApplicationVersionId>().ok())
+                .filter(|id| id.is_valid())
+                .ok_or_else(|| {
+                    AdkError::tool("launch_capability needs version_id as a GUID when it is given")
+                })?,
+        ),
     };
     let task = obj
         .get("task")

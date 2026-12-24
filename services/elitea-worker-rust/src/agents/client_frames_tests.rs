@@ -134,7 +134,10 @@ fn delegation_notice_frame(
     result.llm_response.content = Some(Content {
         role: "function".to_owned(),
         parts: vec![Part::FunctionResponse {
-            function_response: adk_rust::FunctionResponseData::new("elitea_agent_91d619eb899997b908056331", response),
+            function_response: adk_rust::FunctionResponseData::new(
+                "elitea_agent_91d619eb899997b908056331",
+                response,
+            ),
             id: Some("call-1".to_owned()),
             annotations: None,
         }],

@@ -457,7 +457,8 @@ impl InternalToolClient {
             parent_generation: req.parent_generation,
             kind: req.kind,
             id: req.id.to_string(),
-            version_id: req.version_id.to_string(),
+            // No version means the latest: an empty string, never the nil GUID.
+            version_id: req.version_id.map(|id| id.to_string()).unwrap_or_default(),
             active_ancestor_ids: req
                 .active_ancestor_ids
                 .into_iter()
@@ -595,7 +596,8 @@ pub struct AdmitDelegatedLaunchRequest {
     /// `agent` or `pipeline`: both are applications.
     pub kind: String,
     pub id: ApplicationId,
-    pub version_id: ApplicationVersionId,
+    /// `None` asks for the latest version.
+    pub version_id: Option<ApplicationVersionId>,
     pub active_ancestor_ids: Vec<ApplicationId>,
     pub current_depth: u32,
 }

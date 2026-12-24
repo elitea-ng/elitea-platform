@@ -106,11 +106,19 @@ fn nested_pipeline_outcomes() -> Vec<TestModelGatewayOutcome> {
     vec![
         model_response_for(
             "fixture-model",
-            saved_agent_call_response("call_orchestrator", "elitea_agent_b8da75fd4ad41254fab02070", "Review it"),
+            saved_agent_call_response(
+                "call_orchestrator",
+                "elitea_agent_b8da75fd4ad41254fab02070",
+                "Review it",
+            ),
         ),
         model_response_for(
             "orchestrator-model",
-            saved_agent_call_response("call_review", "elitea_agent_2fff8df93d84de7cd81251b2", "ship it"),
+            saved_agent_call_response(
+                "call_review",
+                "elitea_agent_2fff8df93d84de7cd81251b2",
+                "ship it",
+            ),
         ),
         model_response_for("orchestrator-model", text_response("orchestrated")),
         model_response_for(
@@ -377,11 +385,19 @@ async fn the_delegation_depth_cap_refuses_the_pipeline_before_it_can_pause() {
         vec![
             model_response_for(
                 "fixture-model",
-                saved_agent_call_response("call_orchestrator", "elitea_agent_b8da75fd4ad41254fab02070", "Review it"),
+                saved_agent_call_response(
+                    "call_orchestrator",
+                    "elitea_agent_b8da75fd4ad41254fab02070",
+                    "Review it",
+                ),
             ),
             model_response_for(
                 "orchestrator-model",
-                saved_agent_call_response("call_review", "elitea_agent_2fff8df93d84de7cd81251b2", "ship it"),
+                saved_agent_call_response(
+                    "call_review",
+                    "elitea_agent_2fff8df93d84de7cd81251b2",
+                    "ship it",
+                ),
             ),
             model_response_for("orchestrator-model", text_response("refused")),
             model_response_for("fixture-model", text_response("root after refusal")),
@@ -512,11 +528,19 @@ async fn deepest_tier_round_trip() {
                 ),
                 model_response_for(
                     "orchestrator-model",
-                    saved_agent_call_response("call_reviewer", "elitea_agent_2fff8df93d84de7cd81251b2", "Review"),
+                    saved_agent_call_response(
+                        "call_reviewer",
+                        "elitea_agent_2fff8df93d84de7cd81251b2",
+                        "Review",
+                    ),
                 ),
                 model_response_for(
                     "reviewer-model",
-                    saved_agent_call_response("call_review", "elitea_agent_9ab319ba14f3ad33742e9bd7", "ship it"),
+                    saved_agent_call_response(
+                        "call_review",
+                        "elitea_agent_9ab319ba14f3ad33742e9bd7",
+                        "ship it",
+                    ),
                 ),
                 model_response_for("reviewer-model", text_response("reviewed")),
                 model_response_for("orchestrator-model", text_response("orchestrated")),
@@ -662,11 +686,19 @@ async fn a_pause_past_the_owner_path_bound_is_skipped_before_the_run() {
         vec![
             model_response_for(
                 "fixture-model",
-                saved_agent_call_response("call_orchestrator", "elitea_agent_b8da75fd4ad41254fab02070", "Review it"),
+                saved_agent_call_response(
+                    "call_orchestrator",
+                    "elitea_agent_b8da75fd4ad41254fab02070",
+                    "Review it",
+                ),
             ),
             model_response_for(
                 "orchestrator-model",
-                saved_agent_call_response("call_reviewer", "elitea_agent_2fff8df93d84de7cd81251b2", "Review"),
+                saved_agent_call_response(
+                    "call_reviewer",
+                    "elitea_agent_2fff8df93d84de7cd81251b2",
+                    "Review",
+                ),
             ),
             model_response_for("reviewer-model", text_response("no gate offered")),
             model_response_for("orchestrator-model", text_response("orchestrated")),
@@ -721,15 +753,27 @@ async fn a_pause_past_the_delegation_depth_is_refused_typed() {
         vec![
             model_response_for(
                 "fixture-model",
-                saved_agent_call_response("call_orchestrator", "elitea_agent_b8da75fd4ad41254fab02070", "Review it"),
+                saved_agent_call_response(
+                    "call_orchestrator",
+                    "elitea_agent_b8da75fd4ad41254fab02070",
+                    "Review it",
+                ),
             ),
             model_response_for(
                 "orchestrator-model",
-                saved_agent_call_response("call_reviewer", "elitea_agent_2fff8df93d84de7cd81251b2", "Review"),
+                saved_agent_call_response(
+                    "call_reviewer",
+                    "elitea_agent_2fff8df93d84de7cd81251b2",
+                    "Review",
+                ),
             ),
             model_response_for(
                 "reviewer-model",
-                saved_agent_call_response("call_review", "elitea_agent_9ab319ba14f3ad33742e9bd7", "ship it"),
+                saved_agent_call_response(
+                    "call_review",
+                    "elitea_agent_9ab319ba14f3ad33742e9bd7",
+                    "ship it",
+                ),
             ),
             model_response_for("reviewer-model", text_response("refused")),
             model_response_for("orchestrator-model", text_response("orchestrated")),

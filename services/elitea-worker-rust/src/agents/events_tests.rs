@@ -1641,7 +1641,10 @@ fn repeated_application_calls_project_distinct_stable_ui_invocations() {
     for (index, start) in starts.iter().enumerate() {
         let metadata = &start["response_metadata"];
         let expected_id = format!("application-call-{}", index + 1);
-        assert_eq!(metadata["tool_name"], "elitea_agent_d1cb96ca83e55dc7b5dafb61");
+        assert_eq!(
+            metadata["tool_name"],
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61"
+        );
         assert_eq!(metadata["tool_run_id"], expected_id);
         assert_eq!(metadata["parent_agent_call_id"], expected_id);
         assert_eq!(metadata["parent_agent_path"], json!([]));
@@ -3219,7 +3222,10 @@ fn delegation_frames(catalog: ApplicationToolPresentationCatalog, response: Valu
     result.llm_response.content = Some(Content {
         role: "function".to_owned(),
         parts: vec![Part::FunctionResponse {
-            function_response: adk_rust::FunctionResponseData::new("elitea_agent_91d619eb899997b908056331", response),
+            function_response: adk_rust::FunctionResponseData::new(
+                "elitea_agent_91d619eb899997b908056331",
+                response,
+            ),
             id: Some("call-1".to_owned()),
             annotations: None,
         }],
@@ -4590,7 +4596,10 @@ fn nested_run_events() -> Vec<Event> {
     };
     let mut nested_result = delegation_result(
         "nested-result",
-        ("child-invocation-1", "elitea_agent_d1cb96ca83e55dc7b5dafb61"),
+        (
+            "child-invocation-1",
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61",
+        ),
         4,
         "elitea_agent_b2c8fe5fdfaa53682bc8de3e",
         "child-call-1",
@@ -4604,7 +4613,11 @@ fn nested_run_events() -> Vec<Event> {
             .insert(key.to_owned(), value.to_owned());
     }
     vec![
-        delegation_call("root-delegation", "elitea_agent_d1cb96ca83e55dc7b5dafb61", "root-call-1"),
+        delegation_call(
+            "root-delegation",
+            "elitea_agent_d1cb96ca83e55dc7b5dafb61",
+            "root-call-1",
+        ),
         descendant_model_event(
             "nested-delegation",
             "child-invocation-1",
