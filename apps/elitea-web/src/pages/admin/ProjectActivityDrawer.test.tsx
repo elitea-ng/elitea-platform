@@ -134,7 +134,7 @@ describe('Admin › Projects › activity drawer', () => {
   it('names the project it was opened for', async () => {
     renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
 
-    expect(await screen.findByText('atlas (ID: 41)')).toBeInTheDocument();
+    expect(await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)')).toBeInTheDocument();
   });
 
   it('scopes EVERY audit query to that project', async () => {

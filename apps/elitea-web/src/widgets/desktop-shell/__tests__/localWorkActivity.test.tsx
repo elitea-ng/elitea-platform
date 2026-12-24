@@ -129,8 +129,8 @@ describe('Local work thread activity', () => {
   });
 
   it('shows the server state of a thread copied to the cloud, from the project stream', async () => {
-    recordThread('w1', { id: '79', title: 'in the cloud', updatedAt: 3 });
-    rememberThreadUuid('w1', '79', 'u-79');
+    recordThread('w1', { id: '00000079-0000-4000-8001-000000000000', title: 'in the cloud', updatedAt: 3 });
+    rememberThreadUuid('w1', '00000079-0000-4000-8001-000000000000', 'u-79');
     mount('/workspaces');
     await threadRow('in the cloud');
     await waitFor(() => expect(registry.getOpen().filter((source) => source.url === 'https://elitea.example/events/prompt_lib/00000042-0000-4000-8001-000000000000')).toHaveLength(1));

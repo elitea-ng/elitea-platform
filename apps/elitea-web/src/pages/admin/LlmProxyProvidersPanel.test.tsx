@@ -122,7 +122,7 @@ describe('LlmProxyProvidersPanel', () => {
     // Which project is the shared one is echoed: getting it wrong is the
     // failure where every credential is published into a schema the gateway
     // never reads, and everything else on the screen still looks right.
-    expect(screen.getByText(/Shared project: 7/)).toBeVisible();
+    expect(screen.getByText(/Shared project: 00000007-0000-4000-8001-000000000000/)).toBeVisible();
   });
 
   it('marks a credential the gateway will not admit', async () => {

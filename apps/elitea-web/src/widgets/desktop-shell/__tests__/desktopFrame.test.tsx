@@ -101,7 +101,7 @@ afterEach(() => {
 describe('DesktopFrame sidebar', () => {
   it("lists the project's folders and their threads, newest first, and opens a thread", async () => {
     recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
-    recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 2 });
+    recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 2 });
     const user = userEvent.setup();
     const { router } = mount();
 
@@ -124,10 +124,10 @@ describe('DesktopFrame sidebar', () => {
 
   it('lists a rewound thread\'s earlier attempts under it, even after the rewound thread moved up', async () => {
     recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
-    recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 2 });
-    recordThread('w1', { id: '88', title: 'fix the build (fork)', updatedAt: 3 }, '00000077-0000-4000-8001-000000000000');
-    recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 4 });
-    recordThread('w1', { id: '88', title: 'fix the build (fork)', updatedAt: 5 });
+    recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 2 });
+    recordThread('w1', { id: '00000088-0000-4000-8001-000000000000', title: 'fix the build (fork)', updatedAt: 3 }, '00000077-0000-4000-8001-000000000000');
+    recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 4 });
+    recordThread('w1', { id: '00000088-0000-4000-8001-000000000000', title: 'fix the build (fork)', updatedAt: 5 });
     mount();
 
     const folders = await screen.findAllByTestId('shell-folder');
@@ -137,8 +137,8 @@ describe('DesktopFrame sidebar', () => {
 
   it('badges a thread that runs in the cloud or is on its way back, and no other', async () => {
     recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
-    recordThread('w1', { id: '78', title: 'quick overview', updatedAt: 2 });
-    recordThread('w1', { id: '79', title: 'no uuid yet', updatedAt: 3 });
+    recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 2 });
+    recordThread('w1', { id: '00000079-0000-4000-8001-000000000000', title: 'no uuid yet', updatedAt: 3 });
     rememberThreadUuid('w1', '00000077-0000-4000-8001-000000000000', 'u-77');
     rememberThreadUuid('w1', '78', 'u-78');
     const handoffIpc = createFakeHandoffIpc();

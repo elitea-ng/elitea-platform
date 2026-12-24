@@ -425,7 +425,7 @@ describe('WorkspaceSessionPage', () => {
     const stopped = (id: string, resumable: boolean) => recorded(id, { state: 'interrupted', resumable, events: recorded(id).events.slice(0, 2) });
     ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [stopped('t1', false), stopped('t2', true)]);
     const user = userEvent.setup();
-    mount(ipc, '/workspaces/w1?conversation=77');
+    mount(ipc, '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
 
     expect(await screen.findAllByText(/did not finish/)).toHaveLength(2);
     const buttons = screen.getAllByTestId('history-turn-continue');
@@ -456,7 +456,7 @@ describe('WorkspaceSessionPage', () => {
     ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [recorded('t1'), recorded('t2', { live: true, state: 'interrupted', events: recorded('t2').events.slice(0, 2) })]);
     ipc.setChanges('t2', { files: [{ path: 't2-live.txt', status: 'modified', added: 2, removed: 1, diff: '' }] });
     const user = userEvent.setup();
-    mount(ipc, '/workspaces/w1?conversation=77');
+    mount(ipc, '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
 
     const transcript = await screen.findByTestId('session-transcript');
     expect(await within(transcript).findByText('Prompt of t1')).toBeInTheDocument();
@@ -491,7 +491,7 @@ describe('WorkspaceSessionPage', () => {
     serveProject();
     const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [recorded('t9', { state: 'running', live: true, finished_at: null, events: recorded('t9').events.slice(0, 2) })]);
-    mount(ipc, '/workspaces/w1?conversation=77');
+    mount(ipc, '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
 
     expect(await screen.findByText('Answer of t9')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Stop generating' })).toBeInTheDocument();
@@ -522,7 +522,7 @@ describe('WorkspaceSessionPage', () => {
       ),
     );
     const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
-    mount(ipc, '/workspaces/w1?conversation=77');
+    mount(ipc, '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
 
     const question = await screen.findByText('A question asked on the web');
     const answer = await screen.findByTestId('history-answer');
@@ -586,7 +586,7 @@ describe('WorkspaceSessionPage', () => {
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [answered('t1', 'q1', 'a1'), answered('t2', 'q2', 'a2')]);
       const appIpc = createFakeAppIpc();
-      mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
+      mount(ipc, '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000', undefined, appIpc);
 
       const prompts = await screen.findAllByTestId('your-prompt');
       appIpc.chooseFromContextMenu('fork');
@@ -633,7 +633,7 @@ describe('WorkspaceSessionPage', () => {
       recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'Fix the build', updatedAt: 1 });
       const appIpc = createFakeAppIpc();
       const user = userEvent.setup();
-      mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
+      mount(ipc, '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000', undefined, appIpc);
 
       const prompts = await screen.findAllByTestId('your-prompt');
       appIpc.chooseFromContextMenu('rewind');
@@ -666,7 +666,7 @@ describe('WorkspaceSessionPage', () => {
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [answered('t1', 'q1', 'a1')]);
       const appIpc = createFakeAppIpc();
-      mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
+      mount(ipc, '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000', undefined, appIpc);
 
       appIpc.chooseFromContextMenu('fork');
       fireEvent.contextMenu(await screen.findByTestId('your-prompt'));
@@ -689,7 +689,7 @@ describe('WorkspaceSessionPage', () => {
       ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [answered('t1', 'q1', 'a1')]);
       ipc.failNext('forkThreadHistory', 'storage', 'disk full');
       const user = userEvent.setup();
-      mount(ipc, '/workspaces/w1?conversation=77');
+      mount(ipc, '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
 
       await within(await screen.findByTestId('session-transcript')).findByText('Prompt of t1');
       // The thread's ⋯ in the toolbar (the composer has a ⋯ of its own).
@@ -714,7 +714,7 @@ describe('WorkspaceSessionPage', () => {
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [answered('t1', 'q1', 'a1')]);
       const appIpc = createFakeAppIpc();
-      mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
+      mount(ipc, '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000', undefined, appIpc);
 
       const prompt = await screen.findByTestId('your-prompt');
       appIpc.chooseFromContextMenu('fork');
@@ -742,7 +742,7 @@ describe('WorkspaceSessionPage', () => {
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [recorded('t1', { state: 'interrupted', events: recorded('t1').events.slice(0, 2) })]);
       const appIpc = createFakeAppIpc();
-      mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
+      mount(ipc, '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000', undefined, appIpc);
 
       fireEvent.contextMenu(await screen.findByTestId('your-prompt'));
       await waitFor(() => expect(appIpc.calls.contextMenus).toHaveLength(1));
@@ -756,7 +756,7 @@ describe('WorkspaceSessionPage', () => {
     server.use(http.get(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
     const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     ipc.failNext('threadHistory', 'not_signed_in', 'Sign in');
-    mount(ipc, '/workspaces/w1?conversation=77');
+    mount(ipc, '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     expect(await screen.findByText(/Earlier messages of this thread are in the conversation/)).toBeInTheDocument();
   });
 

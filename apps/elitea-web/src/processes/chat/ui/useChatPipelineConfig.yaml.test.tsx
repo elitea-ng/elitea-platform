@@ -57,7 +57,7 @@ function seededInstructions(panels: { readonly tools: ReactNode; readonly inform
 
 async function renderLoaded() {
   const rendered = renderHook(
-    () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+    () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
     { wrapper },
   );
   await waitFor(() => expect(seededInstructions(rendered.result.current.renderConfigurationPanels())).toBe(STORED));

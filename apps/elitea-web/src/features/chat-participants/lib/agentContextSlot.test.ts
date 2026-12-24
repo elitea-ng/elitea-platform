@@ -5,7 +5,7 @@ import type { TransformedParticipant } from '../model/types';
 import { agentContextOf, agentParticipantId } from './agentContextSlot';
 
 const row = (entity_name: ChatParticipantType, id?: unknown): TransformedParticipant =>
-  ({ entity_name, entity_meta: { id: '3' }, entity_settings: {}, ...(id === undefined ? {} : { id }) });
+  ({ entity_name, entity_meta: { id: '00000003-0000-4000-8001-000000000000' }, entity_settings: {}, ...(id === undefined ? {} : { id }) });
 
 describe('agentContextSlot', () => {
   it('gives a meter to agent rows only, keyed by the participant row id', () => {

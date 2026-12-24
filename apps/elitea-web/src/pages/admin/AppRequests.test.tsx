@@ -213,7 +213,7 @@ describe('AdminAppRequests — the queue', () => {
     await waitForQueue();
 
     expect(screen.getByText('Marketing Automation')).toBeInTheDocument();
-    expect(screen.getByText('Project #42 created')).toBeInTheDocument();
+    expect(screen.getByText(`Project #${'00000042-0000-4000-8001-000000000000'} created`)).toBeInTheDocument();
   });
 
   it('reads timestamps as UTC rather than as the viewer local time', async () => {

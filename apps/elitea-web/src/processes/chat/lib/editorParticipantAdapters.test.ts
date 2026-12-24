@@ -28,7 +28,7 @@ describe('toAgentParticipantSnapshot', () => {
     const snapshot = toAgentParticipantSnapshot(AGENT_PARTICIPANT);
     expect(snapshot).toEqual({
       id: '42',
-      entity_meta: { id: '42', project_id: 'proj-1' },
+      entity_meta: { id: '00000042-0000-4000-8001-000000000000', project_id: 'proj-1' },
       entity_settings: {
         version_id: 'v1',
         variables: [{ name: 'x', value: '00000001-0000-4000-8001-000000000000' }, { name: 'bad' }, {}],
@@ -72,7 +72,7 @@ describe('toPipelineParticipantSnapshot', () => {
   it('maps camelCase Participant fields to the snake_case pipeline shape', () => {
     expect(toPipelineParticipantSnapshot(PIPELINE_PARTICIPANT)).toEqual({
       id: '7',
-      entity_meta: { id: '7', project_id: '00000001-0000-4000-8001-000000000000' },
+      entity_meta: { id: '00000007-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000' },
       entity_settings: { version_id: '00000003-0000-4000-8001-000000000000' },
       meta: { name: 'My Pipeline' },
       participantType: 'pipeline',
@@ -103,7 +103,7 @@ describe('toToolkitParticipantSnapshot', () => {
     expect(toToolkitParticipantSnapshot(TOOLKIT_PARTICIPANT)).toEqual({
       id: '9',
       isMCP: true,
-      entity_meta: { id: '9', project_id: 'proj-2', name: 'My Toolkit' },
+      entity_meta: { id: '00000009-0000-4000-8001-000000000000', project_id: 'proj-2', name: 'My Toolkit' },
       meta: { id: 'meta-9', mcp: true, name: 'My Toolkit Meta' },
     });
   });

@@ -136,7 +136,7 @@ describe('an unpinned agent (#1926)', () => {
 
   it('reads the default version as the host does: meta.default_version_id, base, first (not is_default)', () => {
     expect(defaultVersionOf({ meta: { default_version_id: '00000003-0000-4000-8001-000000000000' }, versions: [{ id: '00000003-0000-4000-8001-000000000000', name: 'base' }, { id: 4, name: 'v2', is_default: true }] })).toBe('00000003-0000-4000-8001-000000000000');
-    expect(defaultVersionOf({ meta: { default_version_id: '00000005-0000-4000-8001-000000000000' }, versions: [{ id: 3, name: 'base' }, { id: '00000005-0000-4000-8001-000000000000', name: 'v5' }] })).toBe(5);
+    expect(defaultVersionOf({ meta: { default_version_id: '00000005-0000-4000-8001-000000000000' }, versions: [{ id: '00000003-0000-4000-8001-000000000000', name: 'base' }, { id: '00000005-0000-4000-8001-000000000000', name: 'v5' }] })).toBe('00000005-0000-4000-8001-000000000000');
     expect(defaultVersionOf({ versions: [{ id: 2, name: 'draft' }, { id: 3, name: 'base' }] })).toBe(3);
     expect(defaultVersionOf({ versions: [{ id: 0, name: 'base' }, { id: 7, name: 'x' }] })).toBe(7);
     expect(defaultVersionOf({ versions: [] })).toBe(0);

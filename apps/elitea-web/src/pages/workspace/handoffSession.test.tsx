@@ -31,7 +31,7 @@ const globals = globalThis as unknown as Record<string, unknown>;
 const UUID = '0b1d6f4e-3c52-4d3a-9a54-5f1c9a0e7c11';
 const FOLDER: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', project_id: '00000042-0000-4000-8001-000000000000', is_git: true };
 
-function mount(handoff: FakeHandoffIpc, path = '/workspaces/w1?conversation=77'): void {
+function mount(handoff: FakeHandoffIpc, path = '/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000'): void {
   const rootRoute = createRootRoute();
   const session = createRoute({ getParentRoute: () => rootRoute, path: '/workspaces/$workspaceId', component: WorkspaceSessionPage });
   const chat = createRoute({ getParentRoute: () => rootRoute, path: '/$projectId/chat/$conversationId', component: () => <p>chat page</p> });

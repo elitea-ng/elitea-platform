@@ -180,11 +180,11 @@ describe('ChatPage MCP participant visibility', () => {
           name: 'MCP conversation',
           participants: [{
             id: '28', entity_name: 'toolkit',
-            entity_meta: { id: '28', name: 'Test MCP', project_id: PROJECT },
+            entity_meta: { id: '00000028-0000-4000-8001-000000000000', name: 'Test MCP', project_id: PROJECT },
             entity_settings: { toolkit_type: 'mcp', mcp_server_url: 'https://mcp.example.test' },
           }, {
             id: '29', entity_name: 'toolkit',
-            entity_meta: { id: '29', name: 'Baseline toolkit', project_id: PROJECT },
+            entity_meta: { id: '00000029-0000-4000-8001-000000000000', name: 'Baseline toolkit', project_id: PROJECT },
             entity_settings: { toolkit_type: 'github' },
           }],
         }),
@@ -418,7 +418,7 @@ describe('ChatPage participant removal', () => {
     const toolkitParticipant = {
       id: '25',
       entity_name: 'toolkit',
-      entity_meta: { id: '20', name: 'rust_openapi_echo', project_id: PROJECT },
+      entity_meta: { id: '00000020-0000-4000-8001-000000000000', name: 'rust_openapi_echo', project_id: PROJECT },
       entity_settings: { toolkit_type: 'openapi' },
     };
 
@@ -464,7 +464,7 @@ describe('ChatPage participant removal', () => {
     const participant = {
       id: '25',
       entity_name: 'toolkit',
-      entity_meta: { id: '20', name: 'rust_openapi_echo', project_id: PROJECT },
+      entity_meta: { id: '00000020-0000-4000-8001-000000000000', name: 'rust_openapi_echo', project_id: PROJECT },
       entity_settings: { toolkit_type: 'openapi' },
     };
     server.use(
@@ -752,7 +752,7 @@ describe('ChatPage add participant', () => {
     const userParticipant = {
       id: '31',
       entity_name: 'user',
-      entity_meta: { id: '42' },
+      entity_meta: { id: '00000042-0000-4000-8001-000000000000' },
       meta: { user_name: 'autotest_teammate' },
     };
 
@@ -831,7 +831,7 @@ describe('ChatPage add participant', () => {
     // into `meta.user_name`; a name sent from here would put this browser's
     // idea of the person onto everyone else's screen.
     await waitFor(
-      () => expect(posted).toEqual([[{ entity_name: 'user', entity_meta: { id: '42' }, entity_settings: {} }]]),
+      () => expect(posted).toEqual([[{ entity_name: 'user', entity_meta: { id: '00000042-0000-4000-8001-000000000000' }, entity_settings: {} }]]),
       { timeout: 5000 },
     );
 

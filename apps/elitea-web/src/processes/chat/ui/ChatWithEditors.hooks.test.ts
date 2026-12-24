@@ -84,7 +84,7 @@ describe('useChatWithEditors', () => {
     expect(useEditorStateStore.getState().isAnyEditorOpen).toBe(true);
     expect(result.current.agentForEditor).toEqual({
       id: '1',
-      entity_meta: { id: '1', project_id: 'proj-1' },
+      entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: 'proj-1' },
       entity_settings: { version_id: 'v1' },
     });
   });
@@ -116,7 +116,7 @@ describe('useChatWithEditors', () => {
     expect(result.current.editToolkit.editingToolkit).toEqual({
       id: '25',
       isMCP: false,
-      entity_meta: { id: '20', project_id: 'proj-1', name: 'OpenAPI Echo' },
+      entity_meta: { id: '00000020-0000-4000-8001-000000000000', project_id: 'proj-1', name: 'OpenAPI Echo' },
       meta: { mcp: false },
     });
   });
@@ -252,7 +252,7 @@ describe('useChatWithEditors', () => {
         http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request, params }) => {
           seen.url = `${String(params['projectId'])}/${String(params['conversationId'])}`;
           seen.body = await request.json();
-          return HttpResponse.json([{ id: 'p1', entity_name: 'application', entity_meta: { id: '99' } }]);
+          return HttpResponse.json([{ id: 'p1', entity_name: 'application', entity_meta: { id: '00000099-0000-4000-8001-000000000000' } }]);
         }),
       );
       const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
@@ -271,7 +271,7 @@ describe('useChatWithEditors', () => {
       expect(seen.body).toEqual([
         {
           entity_name: 'application',
-          entity_meta: { id: '99', name: 'New Agent' },
+          entity_meta: { id: '00000099-0000-4000-8001-000000000000', name: 'New Agent' },
           entity_settings: { version_id: 'v9' },
         },
       ]);
@@ -280,7 +280,7 @@ describe('useChatWithEditors', () => {
     it('agentCreation.onAgentCreated closes the editor so the chat returns to its default view (#1971)', async () => {
       server.use(
         http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', () =>
-          HttpResponse.json([{ id: 'p1', entity_name: 'application', entity_meta: { id: '99' } }]),
+          HttpResponse.json([{ id: 'p1', entity_name: 'application', entity_meta: { id: '00000099-0000-4000-8001-000000000000' } }]),
         ),
       );
       const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
@@ -303,7 +303,7 @@ describe('useChatWithEditors', () => {
       server.use(
         http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request }) => {
           seen.body = await request.json();
-          return HttpResponse.json([{ id: 'p2', entity_name: 'toolkit', entity_meta: { id: '55' } }]);
+          return HttpResponse.json([{ id: 'p2', entity_name: 'toolkit', entity_meta: { id: '00000055-0000-4000-8001-000000000000' } }]);
         }),
       );
       const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
@@ -315,7 +315,7 @@ describe('useChatWithEditors', () => {
       expect(seen.body).toEqual([
         {
           entity_name: 'toolkit',
-          entity_meta: { id: '55', name: 'New Toolkit' },
+          entity_meta: { id: '00000055-0000-4000-8001-000000000000', name: 'New Toolkit' },
           entity_settings: { version_id: 'v5' },
         },
       ]);
@@ -328,7 +328,7 @@ describe('useChatWithEditors', () => {
       server.use(
         http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request }) => {
           seen.body = await request.json();
-          return HttpResponse.json([{ id: 'p4', entity_name: 'toolkit', entity_meta: { id: '28' } }]);
+          return HttpResponse.json([{ id: 'p4', entity_name: 'toolkit', entity_meta: { id: '00000028-0000-4000-8001-000000000000' } }]);
         }),
       );
       const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
@@ -340,7 +340,7 @@ describe('useChatWithEditors', () => {
       expect(seen.body).toEqual([
         {
           entity_name: 'toolkit',
-          entity_meta: { id: '28', name: 'qa5-wiki' },
+          entity_meta: { id: '00000028-0000-4000-8001-000000000000', name: 'qa5-wiki' },
           entity_settings: { toolkit_type: 'mcp', mcp_server_url: 'https://mcp.deepwiki.com/mcp' },
         },
       ]);
@@ -351,7 +351,7 @@ describe('useChatWithEditors', () => {
       server.use(
         http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request }) => {
           seen.body = await request.json();
-          return HttpResponse.json([{ id: 'p3', entity_name: 'application', entity_meta: { id: '33' } }]);
+          return HttpResponse.json([{ id: 'p3', entity_name: 'application', entity_meta: { id: '00000033-0000-4000-8001-000000000000' } }]);
         }),
       );
       const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
@@ -364,7 +364,7 @@ describe('useChatWithEditors', () => {
       expect(seen.body).toEqual([
         {
           entity_name: 'application',
-          entity_meta: { id: '33', name: 'New Pipeline' },
+          entity_meta: { id: '00000033-0000-4000-8001-000000000000', name: 'New Pipeline' },
           entity_settings: { agent_type: 'pipeline', version_id: 'v3' },
         },
       ]);

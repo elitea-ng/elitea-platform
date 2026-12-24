@@ -20,18 +20,18 @@ afterEach(() => localStorage.clear());
 describe('findLocalWorkThread', () => {
   it('finds the folder whose thread list remembers the conversation', async () => {
     const ipc = createFakeWorkspaceIpc({ workspaces: [folder('a'), folder('b')] });
-    recordThread('b', { id: '77', title: 'fix it', updatedAt: 1 });
-    expect(await findLocalWorkThread('77', ipc)).toBe('b');
+    recordThread('b', { id: '00000077-0000-4000-8001-000000000000', title: 'fix it', updatedAt: 1 });
+    expect(await findLocalWorkThread('00000077-0000-4000-8001-000000000000', ipc)).toBe('b');
   });
 
   it('falls back to the host turn history when the thread list forgot it', async () => {
     const ipc = createFakeWorkspaceIpc({ workspaces: [folder('a'), folder('b')] });
-    ipc.setHistory('a', '78', [turn('78')]);
-    expect(await findLocalWorkThread('78', ipc)).toBe('a');
+    ipc.setHistory('a', '00000078-0000-4000-8001-000000000000', [turn('00000078-0000-4000-8001-000000000000')]);
+    expect(await findLocalWorkThread('00000078-0000-4000-8001-000000000000', ipc)).toBe('a');
   });
 
   it('answers null when no folder here ran it, or without a host', async () => {
-    expect(await findLocalWorkThread('79', createFakeWorkspaceIpc({ workspaces: [folder('a')] }))).toBeNull();
-    expect(await findLocalWorkThread('79', undefined)).toBeNull();
+    expect(await findLocalWorkThread('00000079-0000-4000-8001-000000000000', createFakeWorkspaceIpc({ workspaces: [folder('a')] }))).toBeNull();
+    expect(await findLocalWorkThread('00000079-0000-4000-8001-000000000000', undefined)).toBeNull();
   });
 });

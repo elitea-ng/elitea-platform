@@ -144,7 +144,7 @@ function buildPersistedTranscript(authorUserId: number | undefined): readonly Ch
       ...(authorUserId === undefined ? {} : { entity_meta: { id: authorUserId, project_id: '00090106-0000-4000-8001-000000000000' } }),
       meta: { user_name: 'Reader' },
     },
-    { id: 229, entity_name: 'application', entity_meta: { id: '274', name: 'agent' }, meta: { name: 'agent' } },
+    { id: 229, entity_name: 'application', entity_meta: { id: '00000274-0000-4000-8001-000000000000', name: 'agent' }, meta: { name: 'agent' } },
   ] as unknown as MessageParticipantWire[];
   const messageGroups = [
     {

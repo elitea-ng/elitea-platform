@@ -822,7 +822,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
     await pickConversation('Release chat', 'Add');
 
     await waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls[0]).toEqual({ url: 'attach', body: { public_skill_id: 41, public_version_id: 6, fork_only: true } });
+    expect(calls[0]).toEqual({ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: 6, fork_only: true } });
     expect(calls[1]).toEqual({ url: 'pin:31', body: { skill_id: '00000904-0000-4000-8001-000000000000' } });
   });
 
@@ -838,7 +838,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
 
     await waitFor(() => expect(hostPin).toHaveBeenCalledWith('00000904-0000-4000-8001-000000000000'));
     // Forked (the fork-only Add), and the server's own pin was not written.
-    expect(calls).toEqual([{ url: 'attach', body: { public_skill_id: 41, public_version_id: 6, fork_only: true } }]);
+    expect(calls).toEqual([{ url: 'attach', body: { public_skill_id: '00000041-0000-4000-8001-000000000000', public_version_id: 6, fork_only: true } }]);
   });
 
   it('on a local thread, says why the host refused the pin', async () => {

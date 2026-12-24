@@ -16,7 +16,7 @@ describe('selectedParticipantInput', () => {
       type: 'openapi',
     })).toMatchObject({
       entity_name: 'toolkit',
-      entity_meta: { id: '20', name: 'rust_openapi_echo', project_id: '00000002-0000-4000-8001-000000000000' },
+      entity_meta: { id: '00000020-0000-4000-8001-000000000000', name: 'rust_openapi_echo', project_id: '00000002-0000-4000-8001-000000000000' },
       entity_settings: { toolkit_type: 'openapi' },
     });
   });

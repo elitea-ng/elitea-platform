@@ -177,7 +177,7 @@ describe('the Participants tab’s agents panel (#3081)', () => {
     expect(mixed).toHaveTextContent('Agents of another project');
     expect(screen.getByTestId('thread-add-team-option-00000005-0000-4000-8001-000000000000')).toHaveTextContent('Has a pipeline');
     await user.click(screen.getByTestId('thread-add-team-option-00000003-0000-4000-8001-000000000000'));
-    expect(selectTeam).toHaveBeenCalledWith(3);
+    expect(selectTeam).toHaveBeenCalledWith('00000003-0000-4000-8001-000000000000');
   });
 
   it('offers no Add team when the project has no team (or the caller may not list them), and nothing while the thread is in the cloud', () => {

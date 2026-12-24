@@ -27,7 +27,9 @@ import { renderAdminRoute } from './__tests__/testRouter';
 import { SecuritySignalList } from './SecuritySignalList';
 
 const LIST = '*/admin/security_signals';
-const [AFFECTED, PLATFORM] = getListSecuritySignalsResponseMock().signals as [SecuritySignalSummary, SecuritySignalSummary];
+const [AFFECTED, OTHER] = getListSecuritySignalsResponseMock().signals as [SecuritySignalSummary, SecuritySignalSummary];
+// The platform partition has no project: null.
+const PLATFORM: SecuritySignalSummary = { ...OTHER, project_id: null };
 const DERIVED = getGetSecuritySignalResponseMock();
 
 function summary(id: string, patch: Partial<SecuritySignalSummary>): SecuritySignalSummary {
@@ -85,12 +87,14 @@ afterEach(() => {
 
 describe('the Signals tab', () => {
   it('serves the visual spec the contract examples', () => {
-    expect(SECURITY_SIGNAL_LIST_EXAMPLE).toEqual(getListSecuritySignalsResponseMock());
-    expect(SECURITY_SIGNAL_DETAIL_EXAMPLE).toEqual(getGetSecuritySignalResponseMock());
+    // The generated mock draws its project ids at random; the rest is the contract example.
+    const noProject = (signal: SecuritySignalSummary): SecuritySignalSummary => ({ ...signal, project_id: null });
+    expect(SECURITY_SIGNAL_LIST_EXAMPLE.signals.map((signal) => noProject(signal as SecuritySignalSummary))).toEqual(getListSecuritySignalsResponseMock().signals.map(noProject));
+    expect({ ...SECURITY_SIGNAL_DETAIL_EXAMPLE, project_id: null }).toEqual({ ...getGetSecuritySignalResponseMock(), project_id: null });
   });
 
   it('opens as the Signals tab and lists the contract example', async () => {
-    serveList(() => getListSecuritySignalsResponseMock());
+    serveList(() => ({ ...getListSecuritySignalsResponseMock(), signals: [AFFECTED, PLATFORM] }));
     await openSignals();
     expect(screen.getByTestId('admin-security-signals-tab-signals')).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByTestId('security-signals-table')).toBeInTheDocument();
@@ -142,7 +146,7 @@ describe('the Signals tab', () => {
     expect(queries.at(-1)?.has('project_id')).toBe(false);
     const before = queries.length;
     // Never an unfiltered list under a filter that looks applied.
-    for (const value of ['12a', '-3', '1.5', '00000007-0000-4000-8001-000000000000']) {
+    for (const value of ['12a', '-3', '1.5', '7']) {
       fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value } });
       expect(await screen.findByTestId('security-signals-invalid-id')).toBeInTheDocument();
       expect(screen.queryByTestId('security-signals-table')).toBeNull();

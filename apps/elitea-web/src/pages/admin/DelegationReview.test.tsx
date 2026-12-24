@@ -66,7 +66,7 @@ describe('AdminDelegationReview', () => {
       '3 delegations await a first approval (2 from the migration of existing compositions) and 1 need re-approval, in 1 projects.',
     );
     expect(screen.getByTestId('delegation-review-count')).toHaveTextContent('Nothing was approved by the migration');
-    expect(screen.getByTestId('delegation-review-open-7-00000031-0000-4000-8001-000000000000')).toHaveAttribute('href', '/app/00000007-0000-4000-8001-000000000000/agents/all/00000031-0000-4000-8001-000000000000');
+    expect(screen.getByTestId('delegation-review-open-00000007-0000-4000-8001-000000000000-00000031-0000-4000-8001-000000000000')).toHaveAttribute('href', '/app/00000007-0000-4000-8001-000000000000/agents/all/00000031-0000-4000-8001-000000000000');
   });
 
   it('says that an installation with no saved mode enforces and how to use the report window', async () => {

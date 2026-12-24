@@ -74,7 +74,7 @@ afterEach(() => {
 describe('useChatPipelineConfig — inactive (create mode / unresolvable ids)', () => {
   it('is inactive and offers no save when disabled', () => {
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000001-0000-4000-8001-000000000000' } }, enabled: false }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000001-0000-4000-8001-000000000000' } }, enabled: false }),
       { wrapper },
     );
     expect(result.current.onSaveVersion).toBeUndefined();
@@ -96,7 +96,7 @@ describe('useChatPipelineConfig — inactive (create mode / unresolvable ids)', 
 
   it('is inactive when the version id is zero (not > 0)', () => {
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: {} }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: {} }, enabled: true }),
       { wrapper },
     );
     expect(result.current.onSaveVersion).toBeUndefined();
@@ -104,7 +104,7 @@ describe('useChatPipelineConfig — inactive (create mode / unresolvable ids)', 
 
   it('is inactive when the participant names no project', () => {
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '00000001-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000001-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
     expect(result.current.onSaveVersion).toBeUndefined();
@@ -145,7 +145,7 @@ describe('useChatPipelineConfig — seeding from a full stored version', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App name', description: 'App description', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
 
@@ -180,7 +180,7 @@ describe('useChatPipelineConfig — seeding from a full stored version', () => {
       getGetApplicationMockHandler(() => new Promise(() => {})),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
 
@@ -218,7 +218,7 @@ describe('useChatPipelineConfig — seeding from a full stored version', () => {
       getGetApplicationMockHandler({ id: '1', name: '', description: '', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
 
@@ -246,7 +246,7 @@ describe('useChatPipelineConfig — onFieldChange', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -305,7 +305,7 @@ describe('useChatPipelineConfig — onTagsChange', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -340,7 +340,7 @@ describe('useChatPipelineConfig — isConfigurationDirty', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -353,7 +353,7 @@ describe('useChatPipelineConfig — isConfigurationDirty', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -369,7 +369,7 @@ describe('useChatPipelineConfig — isConfigurationDirty', () => {
       getGetApplicationMockHandler({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z', versions: [] }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -404,7 +404,7 @@ describe('useChatPipelineConfig — isConfigurationDirty', () => {
       getEditApplicationMockHandler(() => ({ id: '1', name: 'App', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z' })),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -441,7 +441,7 @@ describe('useChatPipelineConfig — onSaveVersion', () => {
       }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -467,7 +467,7 @@ describe('useChatPipelineConfig — onSaveVersion', () => {
       getEditApplicationMockHandler({ id: '1', name: 'Renamed', description: 'Desc', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z' }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -491,7 +491,7 @@ describe('useChatPipelineConfig — onSaveVersion', () => {
       getEditApplicationMockHandler({ id: '1', name: '', description: '', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z' }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.version_details['id']).toBe('00000010-0000-4000-8001-000000000000'));
@@ -531,7 +531,7 @@ describe('useChatPipelineConfig — onSaveVersion', () => {
       http.put('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', () => HttpResponse.json({ error: 'boom' }, { status: 500 })),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('App'));
@@ -596,7 +596,7 @@ describe('useChatPipelineConfig — the entity\'s own project', () => {
   it('reads and saves in the project the agent lives in', async () => {
     const seen = track();
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('Team agent'));
@@ -628,7 +628,7 @@ describe('useChatPipelineConfig — the entity\'s own project', () => {
       }),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000001-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('Catalogue agent'));
@@ -645,7 +645,7 @@ describe('useChatPipelineConfig — the entity\'s own project', () => {
       http.get('*/elitea_core/application/prompt_lib/:projectId/:applicationId', () => HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 })),
     );
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
       { wrapper },
     );
     await waitFor(() => expect(noticeOf(result.current)?.variant).toBe('error'));
@@ -655,7 +655,7 @@ describe('useChatPipelineConfig — the entity\'s own project', () => {
   it('shows the error of a failed public read, too', async () => {
     server.use(http.get('*/elitea_core/public_application/prompt_lib/:applicationId', () => HttpResponse.json({ error: 'application not found' }, { status: 404 })));
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000001-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
       { wrapper },
     );
     await waitFor(() => expect(noticeOf(result.current)?.variant).toBe('error'));
@@ -665,7 +665,7 @@ describe('useChatPipelineConfig — the entity\'s own project', () => {
     const seen = track();
     server.use(http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json([{ name: 'models.applications.application.details', enabled: true }])));
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('Team agent'));
@@ -676,7 +676,7 @@ describe('useChatPipelineConfig — the entity\'s own project', () => {
 
   it('reads nothing for a participant that names no project and no conversation project is given', async () => {
     const seen = track();
-    renderHook(() => useChatPipelineConfig({ participant: { entity_meta: { id: '1' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }), { wrapper });
+    renderHook(() => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }), { wrapper });
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(seen.paths).toEqual([]);
   });
@@ -687,7 +687,7 @@ describe('useChatPipelineConfig — the entity\'s own project', () => {
   ])('a participant that %s is read in the conversation\'s own project, as the server reads it', async (_label, meta) => {
     const seen = track();
     const { result } = renderHook(
-      () => useChatPipelineConfig({ conversationProjectId: '00000007-0000-4000-8001-000000000000', participant: { entity_meta: { id: '1', ...meta }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
+      () => useChatPipelineConfig({ conversationProjectId: '00000007-0000-4000-8001-000000000000', participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', ...meta }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('Team agent'));
@@ -699,7 +699,7 @@ describe('useChatPipelineConfig — the entity\'s own project', () => {
     server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
     const seen = track();
     const { result } = renderHook(
-      () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
+      () => useChatPipelineConfig({ participant: { entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true, entityType: 'application' }),
       { wrapper },
     );
     await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.name).toBe('Team agent'));

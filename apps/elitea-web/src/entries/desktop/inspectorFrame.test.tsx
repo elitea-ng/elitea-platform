@@ -129,7 +129,7 @@ afterEach(() => {
 
 describe('the desktop inspector, composed', () => {
   it('lets every tab scroll its own body, not just the panel as a whole', async () => {
-    mount('/workspaces/w1?conversation=77');
+    mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
     // The body every tab portals into scrolls its content, as the web side panel's does.
     const body = await within(inspector()).findByTestId('inspector-body-0');
@@ -137,7 +137,7 @@ describe('the desktop inspector, composed', () => {
   });
 
   it('holds a thread\'s tabs in one panel, and only the chat\'s on a chat', async () => {
-    const { router } = mount('/workspaces/w1?conversation=77');
+    const { router } = mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
     expect(screen.getAllByTestId('desktop-inspector')).toHaveLength(1);
     // The thread draws no panel of its own any more.
@@ -163,7 +163,7 @@ describe('the desktop inspector, composed', () => {
 
   it('stacks a second group, moves tabs between the groups, closes and reopens one, and remembers it per page', async () => {
     const user = userEvent.setup();
-    mount('/workspaces/w1?conversation=77');
+    mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
 
     // Right-click a chip: move it to a new bottom group.
@@ -204,7 +204,7 @@ describe('the desktop inspector, composed', () => {
 
   it('maps "Index settings…" to activating the Index tab, opening the panel', async () => {
     const user = userEvent.setup();
-    mount('/workspaces/w1?conversation=77');
+    mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
     await user.click(within(inspector()).getByRole('button', { name: 'Hide inspector' }));
     await waitFor(() => expect(screen.queryByTestId('desktop-inspector')).toBeNull());
@@ -215,7 +215,7 @@ describe('the desktop inspector, composed', () => {
 
   it('maximizes over the main column until Esc', async () => {
     const user = userEvent.setup();
-    mount('/workspaces/w1?conversation=77');
+    mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
     await user.click(within(inspector()).getByRole('button', { name: 'Maximize' }));
     expect(inspector()).toHaveAttribute('data-maximized');
@@ -243,7 +243,7 @@ describe('the desktop inspector, composed', () => {
     // The desktop's link handling, as `launchApp` installs it: the window's links go to the system browser too.
     const openExternal = vi.fn<(url: string) => Promise<void>>().mockResolvedValue();
     const uninstall = installExternalLinks({ openExternal }, 'https://elitea.example', document, window);
-    const { appIpc } = mount('/workspaces/w1?conversation=77');
+    const { appIpc } = mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
 
     await user.click(within(inspector()).getByRole('button', { name: 'Open in new window' }));
@@ -286,7 +286,7 @@ describe('the desktop inspector, composed', () => {
 
   it('brings the panel back, tabs and all, after every tab was closed', async () => {
     const user = userEvent.setup();
-    mount('/workspaces/w1?conversation=77');
+    mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await waitFor(() => expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']));
     const closeAll = async (): Promise<void> => {
       for (const name of ['Changes', 'Approvals', 'Index', 'Context']) await user.click(within(inspector()).getByRole('button', { name: `Close ${name}` }));

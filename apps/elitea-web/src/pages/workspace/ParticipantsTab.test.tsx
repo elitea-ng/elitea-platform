@@ -233,7 +233,7 @@ describe('each agent\'s model in the thread (#3145)', () => {
     expect(screen.getByTestId('participant-model-badge')).toHaveAccessibleName('Model in this thread: gpt-5');
     await openMenu(11);
     fireEvent.click(await screen.findByTestId('participant-model'));
-    expect(edit).toHaveBeenCalledWith(5);
+    expect(edit).toHaveBeenCalledWith('00000005-0000-4000-8001-000000000000');
     // Reviewer runs in the cloud, on its own version's model.
     await openMenu(12);
     expect(screen.queryByTestId('participant-model')).toBeNull();
