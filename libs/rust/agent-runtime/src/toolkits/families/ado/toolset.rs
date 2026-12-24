@@ -195,13 +195,23 @@ pub(crate) trait AdoRetarget: Send + Sync + Sized + 'static {
 /// first. The SDK keeps one per project the same way.
 const OTHER_CLIENTS: usize = 32;
 
+/// The project and repository of a kept client, in lower case; the repository
+/// is empty for a family that has none.
+type TargetKey = (String, String);
+
+/// A client that is kept for the next call to the same target.
+struct OtherClient<C> {
+    target: TargetKey,
+    client: Arc<C>,
+}
+
 /// Runs every call of a family against the project and repository it names,
 /// else the toolkit's own, else refuses it with the one refusal of the target
 /// resolver (`toolkit.target_required`). A call that names the toolkit's own
 /// target runs on the toolkit's own client.
 pub(crate) struct Retargeting<K, C> {
     base: Arc<C>,
-    others: Mutex<Vec<((String, String), Arc<C>)>>,
+    others: Mutex<Vec<OtherClient<C>>>,
     kind: PhantomData<fn(K)>,
 }
 
@@ -252,25 +262,46 @@ impl<K, C: AdoRetarget> Retargeting<K, C> {
         if own {
             return Ok(Arc::clone(&self.base));
         }
-        let key = (
+        let target: TargetKey = (
             project.to_lowercase(),
             repository.as_deref().unwrap_or_default().to_lowercase(),
         );
-        let mut others = self.others.lock().await;
-        if let Some((_, client)) = others.iter().find(|(known, _)| *known == key) {
-            return Ok(Arc::clone(client));
+        if let Some(client) = self.kept(&target).await {
+            return Ok(client);
         }
+        // The provider is asked without the lock, so a slow project does not
+        // hold up a call to another one.
         let client = self
             .base
             .retarget(&project, repository.as_deref())
             .await
             .map_err(IntoAdk::into_adk)?;
-        let client = Arc::new(client);
+        Ok(self.keep(target, Arc::new(client)).await)
+    }
+
+    async fn kept(&self, target: &TargetKey) -> Option<Arc<C>> {
+        let others = self.others.lock().await;
+        others
+            .iter()
+            .find(|other| other.target == *target)
+            .map(|other| Arc::clone(&other.client))
+    }
+
+    /// Keeps `client` for the next call. When another call to the same target
+    /// was faster, its client is the one that stays.
+    async fn keep(&self, target: TargetKey, client: Arc<C>) -> Arc<C> {
+        let mut others = self.others.lock().await;
+        if let Some(first) = others.iter().find(|other| other.target == target) {
+            return Arc::clone(&first.client);
+        }
         if others.len() >= OTHER_CLIENTS {
             others.remove(0);
         }
-        others.push((key, Arc::clone(&client)));
-        Ok(client)
+        others.push(OtherClient {
+            target,
+            client: Arc::clone(&client),
+        });
+        client
     }
 }
 
