@@ -354,6 +354,9 @@ jobs:
             libs/go/*/go.sum
             libs/proto/gen/go/go.sum
 
+      # The server types of the ids are objectids types (ADR-0068): the spec is copied
+      # with x-go-type on each id, and the generator reads the copy. v2.yaml is not changed.
+      - uses: ./.github/actions/ci-scripts-deps
       - name: Verify generated OpenAPI server is current
         run: |
           set -euo pipefail
@@ -368,9 +371,10 @@ jobs:
             echo "::warning::go install $module failed (attempt $attempt); retrying"
             sleep $((attempt * 10))
           done
+          node scripts/guid-switch/server-types.mjs "$RUNNER_TEMP/v2-server.yaml"
           cd services/elitea-main
           "$tools/oapi-codegen" \
-            --config api/openapi/oapi-codegen.yaml api/openapi/v2.yaml
+            --config api/openapi/oapi-codegen.yaml "$RUNNER_TEMP/v2-server.yaml"
           git diff --exit-code -- internal/api/generated/api.gen.go
 
       # The response SHAPE each listed handler writes, against what the SPA

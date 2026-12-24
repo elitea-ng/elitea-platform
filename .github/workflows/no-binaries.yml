@@ -197,6 +197,21 @@ jobs:
             echo "::error::contract-2.test.mjs holds ${expected} scenario(s); node --test passed ${ran:-none} (exit ${status})"
             exit 1
           fi
+      # The script that gives the ids of the generated server their objectids types
+      # (ADR-0068, story 15). Same count rule.
+      - name: The server types script types every id of v2.yaml
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          expected="$(grep -c '^test(' scripts/guid-switch/server-types.test.mjs)"
+          status=0
+          output="$(node --test --test-reporter=tap scripts/guid-switch/server-types.test.mjs 2>&1)" || status=$?
+          printf '%s\n' "${output}"
+          ran="$(printf '%s\n' "${output}" | sed -n 's/^# pass \([0-9][0-9]*\)$/\1/p')"
+          if [ "${status}" -ne 0 ] || [ -z "${ran}" ] || [ "${ran}" -ne "${expected}" ]; then
+            echo "::error::server-types.test.mjs holds ${expected} scenario(s); node --test passed ${ran:-none} (exit ${status})"
+            exit 1
+          fi
       # One zip everywhere (PR #1546): the zip-9 CVE pin, and the five
       # `[patch.crates-io]` entries that carry it, held across every tracked
       # Cargo.lock. dependency-scanning.yml runs the gate itself; the self-test

@@ -57,34 +57,43 @@ func ParamList[T ~[16]byte](values ...string) (ids []T, ok bool) {
 // it never fails to read. A canonical GUID gives its id; anything else (a number,
 // other text, the nil GUID, null, a missing value) gives a Ref whose ID reports
 // ok == false, which the handler answers as an unknown GUID. The generated server
-// types use Ref for path and query ids, so the generated binder cannot answer
-// 400 for a number while the same route answers 404 for an unknown GUID.
-type Ref[T ~[16]byte] struct{ id T }
+// types use Ref for path and query ids, so the generated binder cannot answer 400
+// for a number while the same route answers 404 for an unknown GUID.
+//
+// Ref is an array type, not a struct, on purpose: the binder of the generated server
+// takes a struct for an object and reads its fields from the query, and an array for
+// a single value.
+type Ref[T ~[16]byte] [16]byte
 
 // RefOf wraps an id, for tests and for code that builds a request.
-func RefOf[T ~[16]byte](id T) Ref[T] { return Ref[T]{id: id} }
+func RefOf[T ~[16]byte](id T) Ref[T] { return Ref[T](id) }
 
 // ID gives the id. ok is false when the caller sent no GUID.
 func (r Ref[T]) ID() (id T, ok bool) {
-	if isNil(r.id) {
+	if isNil(r) {
 		return id, false
 	}
-	return r.id, true
+	return T(r), true
 }
 
 // String is the canonical text, or "" when there is no GUID.
 func (r Ref[T]) String() string {
-	if isNil(r.id) {
+	if isNil(r) {
 		return ""
 	}
-	return format(r.id)
+	return format(r)
 }
 
 // UnmarshalText reads a canonical GUID and never fails.
 func (r *Ref[T]) UnmarshalText(text []byte) error {
-	r.id, _ = Param[T](string(text))
+	id, _ := Param[T](string(text))
+	*r = Ref[T](id)
 	return nil
 }
+
+// Bind is the hook of the generated server's binder (runtime.Binder); it is
+// UnmarshalText for a string.
+func (r *Ref[T]) Bind(src string) error { return r.UnmarshalText([]byte(src)) }
 
 // MarshalText writes the canonical text, or nothing for no GUID.
 func (r Ref[T]) MarshalText() ([]byte, error) { return []byte(r.String()), nil }
@@ -94,19 +103,18 @@ func (r Ref[T]) MarshalText() ([]byte, error) { return []byte(r.String()), nil }
 func (r *Ref[T]) UnmarshalJSON(data []byte) error {
 	var s string
 	if err := json.Unmarshal(data, &s); err != nil {
-		r.id = T{}
+		*r = Ref[T]{}
 		return nil
 	}
-	r.id, _ = Param[T](s)
-	return nil
+	return r.UnmarshalText([]byte(s))
 }
 
 // MarshalJSON writes the GUID as a string, or null for no GUID.
 func (r Ref[T]) MarshalJSON() ([]byte, error) {
-	if isNil(r.id) {
+	if isNil(r) {
 		return []byte("null"), nil
 	}
-	return json.Marshal(format(r.id))
+	return json.Marshal(format(r))
 }
 
 // New returns a random id (a version 4 GUID). Servers let the database choose
