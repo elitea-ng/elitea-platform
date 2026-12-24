@@ -9,6 +9,7 @@ import (
 	"context"
 
 	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const acquireAuthProviderAdvisoryLock = `-- name: AcquireAuthProviderAdvisoryLock :exec
@@ -26,7 +27,7 @@ const assignExistingProjectRoles = `-- name: AssignExistingProjectRoles :execrow
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 SELECT
     role.project_id,
-    $1::integer,
+    $1::uuid,
     role.id
 FROM public.auth_core__project_role AS role
 WHERE role.project_id = $2
@@ -35,7 +36,7 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING
 `
 
 type AssignExistingProjectRolesParams struct {
-	UserID    int32               `db:"user_id" json:"user_id"`
+	UserID    pgtype.UUID         `db:"user_id" json:"user_id"`
 	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
 	RoleNames []string            `db:"role_names" json:"role_names"`
 }
@@ -52,13 +53,13 @@ const countAuthUserRolesInMode = `-- name: CountAuthUserRolesInMode :one
 SELECT count(*)
 FROM public.auth_core__user_role AS user_role
 JOIN public.auth_core__role AS role ON role.id = user_role.role_id
-WHERE user_role.user_id = $1::integer
+WHERE user_role.user_id = $1
   AND role.mode = $2::varchar(64)
 `
 
 type CountAuthUserRolesInModeParams struct {
-	UserID int32  `db:"user_id" json:"user_id"`
-	Mode   string `db:"mode" json:"mode"`
+	UserID objectids.UserID `db:"user_id" json:"user_id"`
+	Mode   string           `db:"mode" json:"mode"`
 }
 
 func (q *Queries) CountAuthUserRolesInMode(ctx context.Context, arg CountAuthUserRolesInModeParams) (int64, error) {
@@ -80,9 +81,17 @@ type CreateAuthUserByEmailIfMissingParams struct {
 	Name  string `db:"name" json:"name"`
 }
 
-func (q *Queries) CreateAuthUserByEmailIfMissing(ctx context.Context, arg CreateAuthUserByEmailIfMissingParams) (AuthCoreUser, error) {
+type CreateAuthUserByEmailIfMissingRow struct {
+	ID        objectids.UserID `db:"id" json:"id"`
+	Email     *string          `db:"email" json:"email"`
+	Name      *string          `db:"name" json:"name"`
+	LastLogin pgtype.Timestamp `db:"last_login" json:"last_login"`
+	Suspended bool             `db:"suspended" json:"suspended"`
+}
+
+func (q *Queries) CreateAuthUserByEmailIfMissing(ctx context.Context, arg CreateAuthUserByEmailIfMissingParams) (CreateAuthUserByEmailIfMissingRow, error) {
 	row := q.db.QueryRow(ctx, createAuthUserByEmailIfMissing, arg.Email, arg.Name)
-	var i AuthCoreUser
+	var i CreateAuthUserByEmailIfMissingRow
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
@@ -100,9 +109,17 @@ WHERE email = $1::text
 FOR UPDATE
 `
 
-func (q *Queries) GetAuthUserByEmailForProvisioning(ctx context.Context, email string) (AuthCoreUser, error) {
+type GetAuthUserByEmailForProvisioningRow struct {
+	ID        objectids.UserID `db:"id" json:"id"`
+	Email     *string          `db:"email" json:"email"`
+	Name      *string          `db:"name" json:"name"`
+	LastLogin pgtype.Timestamp `db:"last_login" json:"last_login"`
+	Suspended bool             `db:"suspended" json:"suspended"`
+}
+
+func (q *Queries) GetAuthUserByEmailForProvisioning(ctx context.Context, email string) (GetAuthUserByEmailForProvisioningRow, error) {
 	row := q.db.QueryRow(ctx, getAuthUserByEmailForProvisioning, email)
-	var i AuthCoreUser
+	var i GetAuthUserByEmailForProvisioningRow
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
@@ -126,9 +143,17 @@ WHERE provider.provider_ref = $1::text
 FOR UPDATE OF provider, owner
 `
 
-func (q *Queries) GetAuthUserByProviderForProvisioning(ctx context.Context, providerRef string) (AuthCoreUser, error) {
+type GetAuthUserByProviderForProvisioningRow struct {
+	ID        objectids.UserID `db:"id" json:"id"`
+	Email     *string          `db:"email" json:"email"`
+	Name      *string          `db:"name" json:"name"`
+	LastLogin pgtype.Timestamp `db:"last_login" json:"last_login"`
+	Suspended bool             `db:"suspended" json:"suspended"`
+}
+
+func (q *Queries) GetAuthUserByProviderForProvisioning(ctx context.Context, providerRef string) (GetAuthUserByProviderForProvisioningRow, error) {
 	row := q.db.QueryRow(ctx, getAuthUserByProviderForProvisioning, providerRef)
-	var i AuthCoreUser
+	var i GetAuthUserByProviderForProvisioningRow
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
@@ -144,13 +169,13 @@ SELECT EXISTS (
     SELECT 1
     FROM public.auth_core__user_role AS user_role
     JOIN public.auth_core__role AS role ON role.id = user_role.role_id
-    WHERE user_role.user_id = $1::integer
+    WHERE user_role.user_id = $1
       AND role.mode = 'administration'
       AND role.name IN ('admin', 'super_admin')
 )::boolean
 `
 
-func (q *Queries) HasAuthAdministrationAdminRole(ctx context.Context, userID int32) (bool, error) {
+func (q *Queries) HasAuthAdministrationAdminRole(ctx context.Context, userID objectids.UserID) (bool, error) {
 	row := q.db.QueryRow(ctx, hasAuthAdministrationAdminRole, userID)
 	var column_1 bool
 	err := row.Scan(&column_1)
@@ -159,13 +184,13 @@ func (q *Queries) HasAuthAdministrationAdminRole(ctx context.Context, userID int
 
 const linkAuthProviderIfMissing = `-- name: LinkAuthProviderIfMissing :execrows
 INSERT INTO public.auth_core__user_provider (user_id, provider_ref)
-VALUES ($1::integer, $2::text)
+VALUES ($1, $2::text)
 ON CONFLICT (provider_ref) DO NOTHING
 `
 
 type LinkAuthProviderIfMissingParams struct {
-	UserID      int32  `db:"user_id" json:"user_id"`
-	ProviderRef string `db:"provider_ref" json:"provider_ref"`
+	UserID      objectids.UserID `db:"user_id" json:"user_id"`
+	ProviderRef string           `db:"provider_ref" json:"provider_ref"`
 }
 
 func (q *Queries) LinkAuthProviderIfMissing(ctx context.Context, arg LinkAuthProviderIfMissingParams) (int64, error) {
@@ -184,19 +209,27 @@ SET
         WHEN name IS NULL OR name = '' THEN $1::text
         ELSE name
     END
-WHERE id = $2::integer
+WHERE id = $2
   AND suspended = false
 RETURNING id, email, name, last_login, suspended
 `
 
 type TouchProvisionedAuthUserParams struct {
-	Name   string `db:"name" json:"name"`
-	UserID int32  `db:"user_id" json:"user_id"`
+	Name   string           `db:"name" json:"name"`
+	UserID objectids.UserID `db:"user_id" json:"user_id"`
 }
 
-func (q *Queries) TouchProvisionedAuthUser(ctx context.Context, arg TouchProvisionedAuthUserParams) (AuthCoreUser, error) {
+type TouchProvisionedAuthUserRow struct {
+	ID        objectids.UserID `db:"id" json:"id"`
+	Email     *string          `db:"email" json:"email"`
+	Name      *string          `db:"name" json:"name"`
+	LastLogin pgtype.Timestamp `db:"last_login" json:"last_login"`
+	Suspended bool             `db:"suspended" json:"suspended"`
+}
+
+func (q *Queries) TouchProvisionedAuthUser(ctx context.Context, arg TouchProvisionedAuthUserParams) (TouchProvisionedAuthUserRow, error) {
 	row := q.db.QueryRow(ctx, touchProvisionedAuthUser, arg.Name, arg.UserID)
-	var i AuthCoreUser
+	var i TouchProvisionedAuthUserRow
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
