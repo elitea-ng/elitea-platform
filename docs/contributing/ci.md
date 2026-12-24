@@ -266,6 +266,9 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   - an integer `*_id` or `*_ids` column that is not in `services/elitea-main/migrations/id_columns.json`. Add the line
     that the message prints. Set `decision` to `moves` for an id of one of these objects and to `stays` for any other
     id. Set `on_deleted` to what happens to a reference whose object is gone. Write what you do not know in `unsure`;
+  - a jsonb column that is in neither `id_columns.json` (one line for each path that holds an id) nor
+    `services/elitea-main/migrations/id_statements.json` (a reason why it holds no id). The Go test
+    `TestEveryJSONColumnSaysWhetherItHoldsIDs` fails; read what the code writes into the column first;
   - a tenant schema name built or parsed outside `libs/go/tenantschema`. In elitea-main, use
     `internal/infra/db/tenantschema`;
   - a number type for an id of these objects in TypeScript (`projectId: number`). Use `ProjectId`, `ChatId`,
