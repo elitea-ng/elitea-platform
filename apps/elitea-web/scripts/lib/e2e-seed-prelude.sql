@@ -20,3 +20,7 @@ WHERE name = 'Default Project'
 ORDER BY create_success DESC, id
 LIMIT 1
 \gset
+
+-- the tenant schema of that project: p_ and the 32 digits of its GUID
+SELECT 'p_' || replace(:'default_project', '-', '') AS default_schema
+\gset

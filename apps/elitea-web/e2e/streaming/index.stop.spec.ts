@@ -19,9 +19,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 
 /** The toolkit `seed-index` provisions — see `index.streaming.spec.ts`. */
-const TOOLKIT_ID = '9002';
+const TOOLKIT_ID = testGuid(9002);
 const BUCKET = 'elitea-artifacts';
 /** Enough documents that the run is still writing when Stop is pressed. */
 const DOCUMENTS = 40;

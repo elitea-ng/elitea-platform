@@ -41,9 +41,10 @@ import { BASE_URL } from '../../playwright.config';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, settle, shellSettled, volatileRegions } from './lib/settle';
 import { chatPath } from '../fixtures/chatAddress';
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 
 /** No tenant holds this id; the three reads below are served for it. */
-const CONVERSATION_ID = '990101';
+const CONVERSATION_ID = testGuid(990101);
 const CONVERSATION_NAME = 'Visual baseline: message classes';
 
 const ICON_PATH = '/visual-fixtures/mira-avatar.png';
@@ -53,7 +54,7 @@ const ICON_PNG = Buffer.from(
   'base64',
 );
 
-const CONVERSATION_UUID = '00000000-0000-4000-8000-000000990101';
+const CONVERSATION_UUID = CONVERSATION_ID;
 const routeFor = (resource: string): RegExp => chatPath({ number: CONVERSATION_ID, guid: CONVERSATION_UUID }, resource);
 
 const PARTICIPANTS = [
@@ -62,12 +63,12 @@ const PARTICIPANTS = [
     id: '2',
     entity_name: 'application',
     kind: 'agent',
-    entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'release-bot' },
+    entity_meta: { id: testGuid(990041), name: 'release-bot' },
     entity_settings: { icon_meta: { url: ICON_PATH, name: 'mira-avatar.png' } },
     persona: { display_name: 'Mira', role: 'Release manager' },
   },
-  { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' } },
-  { id: '4', entity_name: 'application', kind: 'ephemeral_agent', entity_meta: { id: '00000043-0000-4000-8001-000000000000', name: 'CI Sleuth' } },
+  { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: testGuid(990042), name: 'CI Doctor' } },
+  { id: '4', entity_name: 'application', kind: 'ephemeral_agent', entity_meta: { id: testGuid(990043), name: 'CI Sleuth' } },
   { id: '5', entity_name: 'system', kind: 'system', entity_meta: {}, meta: { name: 'Elitea' } },
 ];
 
@@ -103,7 +104,7 @@ function messageRows(): Record<string, unknown>[] {
   return ROWS.map((row) => ({
     id: row.id,
     uid: `visual-message-${row.id}`,
-    conversation_id: Number(CONVERSATION_ID),
+    conversation_id: CONVERSATION_ID,
     role: row.role,
     content: row.content,
     created_at: new Date(createdBase + row.id * 60_000).toISOString(),
@@ -124,7 +125,7 @@ async function serveConversation(page: Page): Promise<void> {
   };
   await page.route(
     routeFor('conversation'),
-    onlyGet(() => ({ id: Number(CONVERSATION_ID), name: CONVERSATION_NAME, is_private: true, participants: PARTICIPANTS, meta: {} })),
+    onlyGet(() => ({ id: CONVERSATION_ID, name: CONVERSATION_NAME, is_private: true, participants: PARTICIPANTS, meta: {} })),
   );
   await page.route(
     routeFor('messages'),
@@ -138,8 +139,8 @@ async function serveConversation(page: Page): Promise<void> {
     routeFor('conversation_skills'),
     onlyGet(() => ({
       rows: [
-        { id: 1, kind: 'project', skill_id: '00000011-0000-4000-8001-000000000000', name: 'Release checklist', description: '', trust: { state: 'trusted' }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' },
-        { id: 2, kind: 'project', skill_id: '00000012-0000-4000-8001-000000000000', name: 'Changelog style', description: '', trust: { state: 'untrusted', publisher_project_id: 2 }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' },
+        { id: 1, kind: 'project', skill_id: testGuid(990011), name: 'Release checklist', description: '', trust: { state: 'trusted' }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' },
+        { id: 2, kind: 'project', skill_id: testGuid(990012), name: 'Changelog style', description: '', trust: { state: 'untrusted', publisher_project_id: testGuid(990002) }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' },
       ],
       total: 2,
       max: 5,
@@ -161,13 +162,13 @@ async function serveSkillsMenu(page: Page): Promise<void> {
   const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route(routeFor('conversation'), (route) =>
     route.request().method() === 'GET'
-      ? route.fulfill(json({ id: Number(CONVERSATION_ID), uuid: CONVERSATION_UUID, name: CONVERSATION_NAME, is_private: true, participants: PARTICIPANTS, meta: {} }))
+      ? route.fulfill(json({ id: CONVERSATION_ID, uuid: CONVERSATION_UUID, name: CONVERSATION_NAME, is_private: true, participants: PARTICIPANTS, meta: {} }))
       : route.fallback(),
   );
   await page.route(routeFor('conversation_skills'), (route) =>
     route.request().method() === 'GET'
       ? route.fulfill(json({
-          rows: [{ id: 1, kind: 'project', skill_id: '00000011-0000-4000-8001-000000000000', name: 'Release checklist', description: '', trust: { state: 'trusted' }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' }],
+          rows: [{ id: 1, kind: 'project', skill_id: testGuid(990011), name: 'Release checklist', description: '', trust: { state: 'trusted' }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' }],
           total: 1,
           max: 5,
           model_skills: true,
@@ -178,9 +179,9 @@ async function serveSkillsMenu(page: Page): Promise<void> {
     route.request().method() === 'GET'
       ? route.fulfill(json({
           rows: [
-            { id: '11', name: 'Release checklist', description: 'The steps of a release.' },
-            { id: '13', name: 'Deploy check', description: 'Checks a deployment before it rolls.' },
-            { id: '14', name: 'Incident summary', description: 'Writes the summary of an incident.' },
+            { id: testGuid(990011), name: 'Release checklist', description: 'The steps of a release.' },
+            { id: testGuid(990013), name: 'Deploy check', description: 'Checks a deployment before it rolls.' },
+            { id: testGuid(990014), name: 'Incident summary', description: 'Writes the summary of an incident.' },
           ],
           total: 3,
         }))

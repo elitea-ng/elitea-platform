@@ -36,13 +36,15 @@
  */
 import { expect, request, test, type BrowserContext, type Request } from '@playwright/test';
 
+import { DEFAULT_PROJECT_ID } from '../../fixtures/project';
+
 const SIGN_IN = '/auth/break-glass';
 const CONSOLE = '/admin/app/';
 const SEALED_COOKIE = '__Host-elitea_sealed';
 /** On the administration surface: the elevation at the `admin` level reads it. */
 const ADMIN_ROUTE = '/api/v2/admin/auth_users/administration?limit=1';
 /** Project content of the seeded project 1: off the administration surface. */
-const CONTENT_ROUTE = '/api/v2/elitea_core/applications/prompt_lib/00000001-0000-4000-8001-000000000000';
+const CONTENT_ROUTE = `/api/v2/elitea_core/applications/prompt_lib/${DEFAULT_PROJECT_ID}`;
 const OIDC_PORT = process.env['E2E_OIDC_PORT'] ?? '9400';
 const OIDC_DISCOVERY = `http://localhost:${OIDC_PORT}/.well-known/openid-configuration`;
 /** The break_glass section's sealed duration the verb sets: 1 minute. */

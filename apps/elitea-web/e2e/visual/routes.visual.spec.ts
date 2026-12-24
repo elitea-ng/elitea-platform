@@ -74,6 +74,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 import { PROJECT_SIEM_SETTINGS_EXAMPLE, PROJECT_SIEM_SINK_EXAMPLE } from '../fixtures/projectSiemExportExample';
 import { SECURITY_SIGNAL_LIST_EXAMPLE } from '../fixtures/securitySignalListExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
@@ -273,7 +274,7 @@ const ROUTES: readonly VisualRoute[] = [
     // server's and the front end's public project are both 99 (`e2e-public`)
     // on this stack, so the shot is taken in it. Project 1, where every other
     // shot stands, is private: Project Context shows and Environment is hidden.
-    project: { id: '99', name: 'e2e-public' },
+    project: { id: testGuid(99), name: 'e2e-public' },
     landmark: (page) => page.getByLabel('Error toast duration'),
   },
   {
@@ -490,13 +491,13 @@ const ROUTES: readonly VisualRoute[] = [
     // The toolkit page itself: project 90200 seeds TWO wiki toolkits (the
     // read-only one and the one the generation journeys mutate), so
     // /app/deepwiki renders the chooser, not a wiki.
-    path: '/app/deepwiki/9001',
+    path: `/app/deepwiki/${testGuid(9001)}`,
     // The wiki's own project, not the persona's. The seeded wiki cannot live in
     // the shared project 1 — a permanent toolkit there makes J17.1's empty-list
     // premise unreachable — so this shot switches to the project the fixture is
     // in. Without it the baseline photographs the persona's own project, which
     // has no wiki toolkit.
-    project: { id: '90200', name: 'e2e-deepwiki' },
+    project: { id: testGuid(90200), name: 'e2e-deepwiki' },
     // THE SEEDED WIKI'S TITLE, which lives only in a manifest object in the
     // artifact store. Every other candidate on this screen fails the rule:
     // the page has no static heading of its own, the toolkit chooser does not
@@ -519,8 +520,8 @@ const ROUTES: readonly VisualRoute[] = [
     // The toolkit page itself: project 90200 seeds TWO wiki toolkits (the
     // read-only one and the one the generation journeys mutate), so
     // /app/deepwiki renders the chooser, not a wiki.
-    path: '/app/deepwiki/9001',
-    project: { id: '90200', name: 'e2e-deepwiki' },
+    path: `/app/deepwiki/${testGuid(9001)}`,
+    project: { id: testGuid(90200), name: 'e2e-deepwiki' },
     // Settings open in a side drawer from the header's ⋮ menu (issue 3984).
     prepare: async (page) => {
       await page.getByTestId('wiki-header-menu').click();
@@ -536,8 +537,8 @@ const ROUTES: readonly VisualRoute[] = [
     // The toolkit page itself: project 90200 seeds TWO wiki toolkits (the
     // read-only one and the one the generation journeys mutate), so
     // /app/deepwiki renders the chooser, not a wiki.
-    path: '/app/deepwiki/9001',
-    project: { id: '90200', name: 'e2e-deepwiki' },
+    path: `/app/deepwiki/${testGuid(9001)}`,
+    project: { id: testGuid(90200), name: 'e2e-deepwiki' },
     prepare: async (page) => {
       await page.getByRole('button', { name: 'Ask about this repository' }).click();
     },
@@ -553,12 +554,12 @@ const ROUTES: readonly VisualRoute[] = [
     // The toolkit page itself: project 90300 seeds TWO Inventory toolkits (the
     // read-only one and the one the ingestion journey mutates), so
     // /app/inventory renders the chooser, not a workspace.
-    path: '/app/inventory/9101?tab=sources',
+    path: `/app/inventory/${testGuid(9101)}?tab=sources`,
     // The inventory's own project, not the persona's — the same reasoning the
     // wiki shots record. Without it the baseline photographs a project with no
     // Inventory toolkit, and its empty state is what a stalled listing shows
     // as well.
-    project: { id: '90300', name: 'e2e-inventory' },
+    project: { id: testGuid(90300), name: 'e2e-inventory' },
     // THE SOURCE TOOLKIT'S NAME, which is joined from two reads: the project's
     // toolkit listing (for the label) and `get_sources_status` (for the state
     // beside it). Neither resolves under a stall, and the panel does not
@@ -576,8 +577,8 @@ const ROUTES: readonly VisualRoute[] = [
     // nodes differently on every run, and the status line carries the read's
     // time in milliseconds.
     name: 'inventory-graph',
-    path: '/app/inventory/9101',
-    project: { id: '90300', name: 'e2e-inventory' },
+    path: `/app/inventory/${testGuid(9101)}`,
+    project: { id: testGuid(90300), name: 'e2e-inventory' },
     prepare: async (page) => {
       await page.getByTestId('inventory-inspector-tab-nodes').click();
     },
@@ -591,8 +592,8 @@ const ROUTES: readonly VisualRoute[] = [
     // The Entities tab (issue 3971): the facets, the paged entity list and
     // the detail pane.
     name: 'inventory-entities',
-    path: '/app/inventory/9101?tab=entities',
-    project: { id: '90300', name: 'e2e-inventory' },
+    path: `/app/inventory/${testGuid(9101)}?tab=entities`,
+    project: { id: testGuid(90300), name: 'e2e-inventory' },
     // AN ENTITY NAME OUT OF THE INGESTED GRAPH. Every other candidate on this
     // screen fails the rule: the tab labels, the filter captions and the
     // "Select an entity" invitation are all present while the read is still in
@@ -606,8 +607,8 @@ const ROUTES: readonly VisualRoute[] = [
     // The Statistics tab: the counts, the breakdowns and the maintenance
     // controls.
     name: 'inventory-stats',
-    path: '/app/inventory/9101',
-    project: { id: '90300', name: 'e2e-inventory' },
+    path: `/app/inventory/${testGuid(9101)}`,
+    project: { id: testGuid(90300), name: 'e2e-inventory' },
     prepare: async (page) => {
       await page.getByTestId('inventory-tab-stats').click();
     },

@@ -62,9 +62,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 
 /** The toolkit `seed-index` provisions — see `index.streaming.spec.ts`. */
-const TOOLKIT_ID = '9002';
+const TOOLKIT_ID = testGuid(9002);
 const BUCKET = 'elitea-artifacts';
 
 const INDEX_META_RE = /\/elitea_core\/index_meta\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]{36}/;

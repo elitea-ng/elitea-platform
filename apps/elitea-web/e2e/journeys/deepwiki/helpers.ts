@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 /**
  * What scripts/e2e-stack.sh seeds for these journeys (project 90200).
@@ -12,11 +13,11 @@ import { BASE_URL } from '../../../playwright.config';
  * one. Spec files run in any order and in parallel.
  */
 export const SEEDED = {
-  projectId: '00090200-0000-4000-8001-000000000000',
+  projectId: testGuid(90200),
   projectName: 'e2e-deepwiki',
   bucket: 'wiki-artifacts',
   readOnly: {
-    toolkitId: '00009001-0000-4000-8001-000000000000',
+    toolkitId: testGuid(9001),
     wikiId: 'acme--e2e-service--main',
     wikiTitle: 'E2E Service Wiki',
     repository: 'acme/e2e-service',
@@ -32,7 +33,7 @@ export const SEEDED = {
     commit: '0123456789abcdef0123456789abcdef01234567',
   },
   mutable: {
-    toolkitId: '00009002-0000-4000-8001-000000000000',
+    toolkitId: testGuid(9002),
     wikiId: 'acme--e2e-generated--main',
     repository: 'acme/e2e-generated',
   },
