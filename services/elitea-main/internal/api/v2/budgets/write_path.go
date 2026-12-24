@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 
 	"github.com/jackc/pgx/v5"
@@ -56,21 +57,21 @@ func (p parsedBudgetWrite) forMember() *InvalidWrite {
 	return nil
 }
 
-func (h *Handler) saveProject(ctx context.Context, projectID int64, parsed parsedBudgetWrite) error {
+func (h *Handler) saveProject(ctx context.Context, projectID objectids.ProjectID, parsed parsedBudgetWrite) error {
 	_, err := h.pool.Exec(ctx, projectBudgetUpsert,
 		projectID, parsed.monthlyLimit, parsed.enabled, parsed.softAlertPct,
 		parsed.budgetPeriod, parsed.natsFailMode, parsed.natsFailModeSet)
 	return err
 }
 
-func (h *Handler) saveMember(ctx context.Context, projectID, userID int64, parsed parsedBudgetWrite) error {
+func (h *Handler) saveMember(ctx context.Context, projectID objectids.ProjectID, userID int64, parsed parsedBudgetWrite) error {
 	_, err := h.pool.Exec(ctx, userBudgetUpsert,
 		projectID, userID, parsed.monthlyLimit, parsed.enabled, parsed.softAlertPct)
 	return err
 }
 
 // SaveProject writes a project's budget: the statement of PutProjectBudget.
-func (h *Handler) SaveProject(ctx context.Context, projectID int64, w Write) error {
+func (h *Handler) SaveProject(ctx context.Context, projectID objectids.ProjectID, w Write) error {
 	if err := h.saveProject(ctx, projectID, w.parsed); err != nil {
 		return fmt.Errorf("budgets: save project budget: %w", err)
 	}
@@ -79,7 +80,7 @@ func (h *Handler) SaveProject(ctx context.Context, projectID int64, w Write) err
 
 // SaveMember writes one member's budget: the statement of PutUserBudget. The
 // caller has refused a project-only field (Write.ForMember).
-func (h *Handler) SaveMember(ctx context.Context, projectID, userID int64, w Write) error {
+func (h *Handler) SaveMember(ctx context.Context, projectID objectids.ProjectID, userID int64, w Write) error {
 	if err := w.ForMember(); err != nil {
 		return err
 	}
@@ -120,7 +121,7 @@ const (
 		  FROM gateway.user_budget WHERE project_id = $1 AND user_id = $2`
 )
 
-func readProject(ctx context.Context, q rowReader, suffix string, projectID int64) (Authored, error) {
+func readProject(ctx context.Context, q rowReader, suffix string, projectID objectids.ProjectID) (Authored, error) {
 	row := Authored{Enabled: true}
 	err := q.QueryRow(ctx, selectProjectBudget+suffix, projectID).
 		Scan(&row.MonthlyLimit, &row.Enabled, &row.SoftAlertPct, &row.BudgetPeriod, &row.NatsFailMode)
@@ -134,7 +135,7 @@ func readProject(ctx context.Context, q rowReader, suffix string, projectID int6
 	return Authored{}, fmt.Errorf("budgets: read the authored project budget: %w", err)
 }
 
-func readMember(ctx context.Context, q rowReader, suffix string, projectID, userID int64) (Authored, error) {
+func readMember(ctx context.Context, q rowReader, suffix string, projectID objectids.ProjectID, userID int64) (Authored, error) {
 	row := Authored{Enabled: true}
 	err := q.QueryRow(ctx, selectMemberBudget+suffix, projectID, userID).
 		Scan(&row.MonthlyLimit, &row.Enabled, &row.SoftAlertPct)
@@ -149,12 +150,12 @@ func readMember(ctx context.Context, q rowReader, suffix string, projectID, user
 }
 
 // AuthoredProject reads a project's authored budget row.
-func (h *Handler) AuthoredProject(ctx context.Context, projectID int64) (Authored, error) {
+func (h *Handler) AuthoredProject(ctx context.Context, projectID objectids.ProjectID) (Authored, error) {
 	return readProject(ctx, h.pool, "", projectID)
 }
 
 // AuthoredMember reads one member's authored budget row.
-func (h *Handler) AuthoredMember(ctx context.Context, projectID, userID int64) (Authored, error) {
+func (h *Handler) AuthoredMember(ctx context.Context, projectID objectids.ProjectID, userID int64) (Authored, error) {
 	return readMember(ctx, h.pool, "", projectID, userID)
 }
 
@@ -170,7 +171,7 @@ var ErrChanged = errors.New("budgets: the budget changed since it was read")
 // exists waits for the table lock taken in that case, so no write falls between
 // the check and the statement. The routes themselves do not use it: their
 // last-write-wins behavior is unchanged.
-func (h *Handler) SaveProjectIf(ctx context.Context, projectID int64, w Write, same func(Authored) bool) error {
+func (h *Handler) SaveProjectIf(ctx context.Context, projectID objectids.ProjectID, w Write, same func(Authored) bool) error {
 	return h.writeIf(ctx, "gateway.project_budget", same,
 		func(q rowReader, suffix string) (Authored, error) { return readProject(ctx, q, suffix, projectID) },
 		func(tx pgx.Tx) error {
@@ -181,7 +182,7 @@ func (h *Handler) SaveProjectIf(ctx context.Context, projectID int64, w Write, s
 }
 
 // SaveMemberIf is SaveProjectIf for a member's budget.
-func (h *Handler) SaveMemberIf(ctx context.Context, projectID, userID int64, w Write, same func(Authored) bool) error {
+func (h *Handler) SaveMemberIf(ctx context.Context, projectID objectids.ProjectID, userID int64, w Write, same func(Authored) bool) error {
 	if err := w.ForMember(); err != nil {
 		return err
 	}
@@ -228,7 +229,7 @@ func (h *Handler) writeIf(ctx context.Context, table string, same func(Authored)
 }
 
 // ProjectExists answers whether a project with the id exists.
-func (h *Handler) ProjectExists(ctx context.Context, projectID int64) (bool, error) {
+func (h *Handler) ProjectExists(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
 	var exists bool
 	err := h.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)`, projectID).Scan(&exists)
 	return exists, err

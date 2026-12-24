@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sync/atomic"
 	"time"
@@ -45,7 +46,7 @@ const (
 // stop knows it.
 type CapStop struct {
 	Source      CapStopSource
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ExecutionID string
 	Generation  uint64
 	// Cap is one of runcaps.All.

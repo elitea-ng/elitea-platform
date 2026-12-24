@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -46,7 +47,7 @@ type CurrentConfigurationReadRoute struct {
 
 func NewCurrentConfigurationReadRoute(
 	reader CurrentConfigurationReader,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 	authConfig apimw.AuthConfig,
 	permissions auth.PermissionResolver,
 	tracing TracingRule,
@@ -95,7 +96,7 @@ func (route *CurrentConfigurationReadRoute) ServeHTTP(w http.ResponseWriter, r *
 
 type currentConfigurationReadHandler struct {
 	reader          CurrentConfigurationReader
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 	// tracing hides a tracing row from a caller who does not manage tracing,
 	// with the answer an absent row gets, as the compatibility read by id
 	// does (#3032).
@@ -117,7 +118,7 @@ func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Re
 	}
 	result, err := h.reader.List(r.Context(), configurationapp.CurrentConfigurationListRequest{
 		ProjectID:       projectID,
-		PublicProjectID: h.publicProjectID,
+		PublicProjectID: int32(h.publicProjectID.Int64()),
 		IDs:             ids,
 		Types:           append([]string(nil), query["type"]...),
 		Sections:        append([]string(nil), query["section"]...),
@@ -163,7 +164,7 @@ func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Req
 		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
 		return
 	}
-	if h.tracing.forbidden(r.Context(), int64(projectID), configuration.Type) {
+	if h.tracing.forbidden(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)), configuration.Type) {
 		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
 		return
 	}

@@ -32,6 +32,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -45,9 +46,9 @@ const Source = "agent_memory"
 
 // Job is one claimed journal row.
 type Job struct {
-	ProjectID     int64
+	ProjectID     objectids.ProjectID
 	EntryID       int64
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	// Generation is the row's obligation counter at the claim; Complete and
 	// Fail act only on this generation.
 	Generation int64
@@ -59,7 +60,7 @@ type Job struct {
 // cursor.
 type Entry struct {
 	ID            int64
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	Kind          string
 	Content       string
 	Version       int
@@ -96,31 +97,31 @@ type Embedding struct {
 // Journal is the work list (*repos.AgentMemoryVectorJournal).
 type Journal interface {
 	Claim(ctx context.Context, limit int, lease time.Duration) ([]Job, error)
-	Entries(ctx context.Context, projectID int64, ids []int64) (map[int64]Entry, error)
+	Entries(ctx context.Context, projectID objectids.ProjectID, ids []int64) (map[int64]Entry, error)
 	Complete(ctx context.Context, jobs []Job) error
 	Fail(ctx context.Context, jobs []Job, class string, backoff time.Duration) error
 	// NoteModel records the model slug a project embeds with and answers
 	// whether it replaced a different one (the default model changed).
-	NoteModel(ctx context.Context, projectID int64, modelSlug string) (changed bool, err error)
+	NoteModel(ctx context.Context, projectID objectids.ProjectID, modelSlug string) (changed bool, err error)
 	// Requeue enqueues every active entry of the project again.
-	Requeue(ctx context.Context, projectID int64) error
+	Requeue(ctx context.Context, projectID objectids.ProjectID) error
 }
 
 // Embedder embeds texts for a project through the LLM gateway.
 type Embedder interface {
-	Embed(ctx context.Context, projectID int64, inputs []string) (Embedding, error)
+	Embed(ctx context.Context, projectID objectids.ProjectID, inputs []string) (Embedding, error)
 }
 
 // Store is elitea-vector (*vectorclient.Client).
 type Store interface {
-	UpsertAgentMemory(ctx context.Context, token string, projectID, applicationID int64, space Space, points []Point) error
-	SearchAgentMemory(ctx context.Context, token string, projectID, applicationID int64, space Space, vector []float32, limit uint32) ([]Hit, error)
-	DeleteAgentMemoryEntries(ctx context.Context, projectID, applicationID int64, entryIDs []int64) error
+	UpsertAgentMemory(ctx context.Context, token string, projectID objectids.ProjectID, applicationID objectids.ApplicationID, space Space, points []Point) error
+	SearchAgentMemory(ctx context.Context, token string, projectID objectids.ProjectID, applicationID objectids.ApplicationID, space Space, vector []float32, limit uint32) ([]Hit, error)
+	DeleteAgentMemoryEntries(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryIDs []int64) error
 }
 
 // Tokens mints the platform token (vectorintrospection.PlatformTokens).
 type Tokens interface {
-	Mint(projectID int64, source string, lifetime time.Duration) (string, time.Time, error)
+	Mint(projectID objectids.ProjectID, source string, lifetime time.Duration) (string, time.Time, error)
 }
 
 // ErrProjectScoped marks a failure that belongs to one project, not to the
@@ -268,9 +269,9 @@ func (s *Service) spaceOf(embedding Embedding) (Space, error) {
 // move to the new space instead of ranking after the newer ones for ever. A
 // failure is logged and retried on the next call (the in-process memo is set
 // only after the journal took the note).
-func (s *Service) noteModel(ctx context.Context, projectID int64, slug string) {
+func (s *Service) noteModel(ctx context.Context, projectID objectids.ProjectID, slug string) {
 	s.mutex.Lock()
-	known := s.noted[projectID] == slug
+	known := s.noted[projectID.Int64()] == slug
 	s.mutex.Unlock()
 	if known {
 		return
@@ -291,15 +292,15 @@ func (s *Service) noteModel(ctx context.Context, projectID int64, slug string) {
 	if len(s.noted) > 4096 {
 		clear(s.noted)
 	}
-	s.noted[projectID] = slug
+	s.noted[projectID.Int64()] = slug
 	s.mutex.Unlock()
 }
 
 // token returns a platform token for the project, minted once and reused.
-func (s *Service) token(projectID int64) (string, error) {
+func (s *Service) token(projectID objectids.ProjectID) (string, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	if cached, ok := s.cached[projectID]; ok && s.now().Add(tokenReuse).Before(cached.expires) {
+	if cached, ok := s.cached[projectID.Int64()]; ok && s.now().Add(tokenReuse).Before(cached.expires) {
 		return cached.value, nil
 	}
 	value, expires, err := s.tokens.Mint(projectID, Source, tokenLifetime)
@@ -309,14 +310,14 @@ func (s *Service) token(projectID int64) (string, error) {
 	if len(s.cached) > 4096 {
 		clear(s.cached)
 	}
-	s.cached[projectID] = cachedToken{value: value, expires: expires}
+	s.cached[projectID.Int64()] = cachedToken{value: value, expires: expires}
 	return value, nil
 }
 
 // Rank answers each entry the index ranked for the query, by entry id with its
 // cosine similarity. An error (ErrUnavailable included) means recall should
 // use the keyword ranking; it is never worth failing a turn for.
-func (s *Service) Rank(ctx context.Context, projectID, applicationID int64, query string) (map[int64]float32, error) {
+func (s *Service) Rank(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, query string) (map[int64]float32, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || projectID <= 0 || applicationID <= 0 {
 		return nil, nil
@@ -340,7 +341,7 @@ func (s *Service) Rank(ctx context.Context, projectID, applicationID int64, quer
 	return ranked, nil
 }
 
-func (s *Service) rank(ctx context.Context, projectID, applicationID int64, query string) (map[int64]float32, error) {
+func (s *Service) rank(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, query string) (map[int64]float32, error) {
 	// A query is cut where an entry is: one embedding is one bounded input.
 	embedding, err := s.embedder.Embed(ctx, projectID, []string{truncate(query, 2048)})
 	if err != nil {
@@ -433,12 +434,12 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 	}
 	byProject := map[int64][]Job{}
 	for _, job := range jobs {
-		byProject[job.ProjectID] = append(byProject[job.ProjectID], job)
+		byProject[job.ProjectID.Int64()] = append(byProject[job.ProjectID.Int64()], job)
 	}
 	closed := 0
 	var errs []error
 	for projectID, projectJobs := range byProject {
-		done, err := s.workProject(ctx, projectID, projectJobs)
+		done, err := s.workProject(ctx, objectids.ProjectIDFromInt64(projectID), projectJobs)
 		closed += done
 		if err != nil {
 			errs = append(errs, err)
@@ -449,7 +450,7 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 
 // workProject works one project's claimed rows: removals first (they need
 // only elitea-vector), then the embeddings.
-func (s *Service) workProject(ctx context.Context, projectID int64, jobs []Job) (int, error) {
+func (s *Service) workProject(ctx context.Context, projectID objectids.ProjectID, jobs []Job) (int, error) {
 	ids := make([]int64, len(jobs))
 	for i, job := range jobs {
 		ids[i] = job.EntryID
@@ -466,7 +467,7 @@ func (s *Service) workProject(ctx context.Context, projectID int64, jobs []Job) 
 			upserts = append(upserts, job)
 			continue
 		}
-		removalsByAgent[job.ApplicationID] = append(removalsByAgent[job.ApplicationID], job)
+		removalsByAgent[job.ApplicationID.Int64()] = append(removalsByAgent[job.ApplicationID.Int64()], job)
 	}
 	closed := 0
 	var errs []error
@@ -475,7 +476,7 @@ func (s *Service) workProject(ctx context.Context, projectID int64, jobs []Job) 
 		for i, job := range agentJobs {
 			entryIDs[i] = job.EntryID
 		}
-		if err := s.store.DeleteAgentMemoryEntries(ctx, projectID, applicationID, entryIDs); err != nil {
+		if err := s.store.DeleteAgentMemoryEntries(ctx, projectID, objectids.ApplicationIDFromInt64(applicationID), entryIDs); err != nil {
 			s.fail(ctx, agentJobs, "vector removal failed; retry", err)
 			errs = append(errs, fmt.Errorf("remove the vectors of agent %d (project %d): %w", applicationID, projectID, err))
 			continue
@@ -496,7 +497,7 @@ func (s *Service) workProject(ctx context.Context, projectID int64, jobs []Job) 
 
 // embedAndWrite embeds the entries of upserts in batches and writes each
 // agent's points.
-func (s *Service) embedAndWrite(ctx context.Context, projectID int64, upserts []Job, entries map[int64]Entry) (int, error) {
+func (s *Service) embedAndWrite(ctx context.Context, projectID objectids.ProjectID, upserts []Job, entries map[int64]Entry) (int, error) {
 	closed := 0
 	var errs []error
 	for start := 0; start < len(upserts); start += embedBatch {
@@ -540,13 +541,13 @@ func (s *Service) embedAndWrite(ctx context.Context, projectID int64, upserts []
 		jobsByAgent := map[int64][]Job{}
 		for i, job := range batch {
 			entry := entries[job.EntryID]
-			pointsByAgent[entry.ApplicationID] = append(pointsByAgent[entry.ApplicationID], Point{
+			pointsByAgent[entry.ApplicationID.Int64()] = append(pointsByAgent[entry.ApplicationID.Int64()], Point{
 				EntryID: entry.ID, Version: entry.Version, Kind: entry.Kind, Text: entry.Content, Vector: embedding.Vectors[i],
 			})
-			jobsByAgent[entry.ApplicationID] = append(jobsByAgent[entry.ApplicationID], job)
+			jobsByAgent[entry.ApplicationID.Int64()] = append(jobsByAgent[entry.ApplicationID.Int64()], job)
 		}
 		for applicationID, points := range pointsByAgent {
-			if err := s.store.UpsertAgentMemory(ctx, token, projectID, applicationID, space, points); err != nil {
+			if err := s.store.UpsertAgentMemory(ctx, token, projectID, objectids.ApplicationIDFromInt64(applicationID), space, points); err != nil {
 				s.fail(ctx, jobsByAgent[applicationID], "vector write failed; retry", err)
 				errs = append(errs, fmt.Errorf("write the vectors of agent %d (project %d): %w", applicationID, projectID, err))
 				continue

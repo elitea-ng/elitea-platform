@@ -33,6 +33,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -68,7 +69,7 @@ const (
 // EntraCustody is the half of the delegation store the re-consent uses
 // (*delegationstore.Store).
 type EntraCustody interface {
-	RequirementFor(ctx context.Context, reference string, tenantProjectID, actorUserID int64) (delegationstore.Requirement, error)
+	RequirementFor(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID int64) (delegationstore.Requirement, error)
 	Delegation(ctx context.Context, id string) (mandate.Delegation, error)
 	Delegate(ctx context.Context, r delegationstore.DelegateRequest) (delegationstore.Delegation, error)
 	Revoke(ctx context.Context, delegationID, actor string) (int64, error)
@@ -154,7 +155,7 @@ func (h *Handler) startEntra(w http.ResponseWriter, r *http.Request, body startB
 	expires := e.now().Add(entraConsentTTL)
 	http.SetCookie(w, &http.Cookie{
 		Name:  entraConsentCookie,
-		Value: state + "|" + strconv.FormatInt(body.ProjectID, 10) + "|" + requirement.Reference,
+		Value: state + "|" + strconv.FormatInt(body.ProjectID.Int64(), 10) + "|" + requirement.Reference,
 		Path:  entraConsentPath, HttpOnly: true, Secure: e.secureCookies, SameSite: http.SameSiteLaxMode,
 		MaxAge: int(entraConsentTTL / time.Second),
 	})
@@ -172,7 +173,7 @@ func (h *Handler) startEntra(w http.ResponseWriter, r *http.Request, body startB
 // entraCookie is the parsed start cookie.
 type entraCookie struct {
 	state     string
-	projectID int64
+	projectID objectids.ProjectID
 	reference string
 }
 
@@ -189,7 +190,7 @@ func readEntraCookie(r *http.Request) (entraCookie, bool) {
 	if err != nil || project <= 0 {
 		return entraCookie{}, false
 	}
-	return entraCookie{state: parts[0], projectID: project, reference: parts[2]}, true
+	return entraCookie{state: parts[0], projectID: objectids.ProjectIDFromInt64(project), reference: parts[2]}, true
 }
 
 func (e *entraConsent) clearCookie(w http.ResponseWriter) {
@@ -311,11 +312,11 @@ func (h *Handler) callbackEntra(w http.ResponseWriter, r *http.Request, user aut
 
 // permitted reports whether the caller holds the governed use permission
 // in the project.
-func permitted(ctx context.Context, resolver auth.PermissionResolver, user auth.User, mode string, projectID int64) bool {
+func permitted(ctx context.Context, resolver auth.PermissionResolver, user auth.User, mode string, projectID objectids.ProjectID) bool {
 	if resolver == nil {
 		return false
 	}
-	resolution, err := resolver.ResolvePermissions(ctx, user, mode, strconv.FormatInt(projectID, 10))
+	resolution, err := resolver.ResolvePermissions(ctx, user, mode, strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return false
 	}

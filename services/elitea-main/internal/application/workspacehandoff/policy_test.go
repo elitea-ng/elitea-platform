@@ -3,6 +3,7 @@ package workspacehandoff
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 	"time"
@@ -153,7 +154,7 @@ func (c ceilingReader) CloudExecutorSettings(context.Context) (platformconfig.Cl
 
 type noProjectSetting struct{}
 
-func (noProjectSetting) CloudExecutorSetting(context.Context, int64) (ProjectSetting, bool, error) {
+func (noProjectSetting) CloudExecutorSetting(context.Context, objectids.ProjectID) (ProjectSetting, bool, error) {
 	return ProjectSetting{}, false, nil
 }
 

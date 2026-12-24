@@ -3,6 +3,8 @@ package repos
 import (
 	"context"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // #2167: the platform's own index result bucket (a system bucket under its
@@ -50,17 +52,17 @@ VALUES (2, 'index-artifacts', 'index-artifacts', 'local')`); err != nil {
 		{2, "index-artifacts", false},
 		{project, "missing", false},
 	} {
-		isHidden, err := buckets.IsWorkspaceBucket(ctx, tc.project, tc.name)
+		isHidden, err := buckets.IsWorkspaceBucket(ctx, objectids.ProjectID(tc.project), tc.name)
 		if err != nil || isHidden != tc.hidden {
 			t.Errorf("IsWorkspaceBucket(%d, %s) = %v, %v; want %v", tc.project, tc.name, isHidden, err, tc.hidden)
 		}
-		gate, err := permissions.BucketGate(ctx, tc.project, 0, tc.name)
+		gate, err := permissions.BucketGate(ctx, objectids.ProjectID(tc.project), 0, tc.name)
 		if err != nil || gate.Workspace != tc.hidden {
 			t.Errorf("BucketGate(%d, %s).Workspace = %v, %v; want %v", tc.project, tc.name, gate.Workspace, err, tc.hidden)
 		}
 	}
 	// The platform's own writers still resolve it: hiding is a person-facing gate.
-	if _, err := buckets.GetBucket(ctx, project, "index-artifacts"); err != nil {
+	if _, err := buckets.GetBucket(ctx, objectids.ProjectID(project), "index-artifacts"); err != nil {
 		t.Fatalf("GetBucket(index-artifacts) for the index writer = %v", err)
 	}
 }

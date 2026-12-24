@@ -20,6 +20,7 @@ package accesssignal
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
@@ -116,7 +117,7 @@ type Refusal struct {
 	// ProjectID is the partition: the project of a project route or of a
 	// project-plane role change; 0 for the platform partition (the central
 	// administration gate, the administration plane).
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// UserID is the authenticated caller (0 when the request has none).
 	UserID int64
 	// Route is the matched route template (chi's RoutePattern), never the

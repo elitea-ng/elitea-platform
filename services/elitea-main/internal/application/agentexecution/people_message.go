@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
@@ -76,7 +77,7 @@ func (service *CurrentApplicationStartService) IsPeopleOnly(ctx context.Context,
 
 // HumanMessage is a person's message stored without a turn.
 type HumanMessage struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	AuthorUserID     int64
 	ConversationUUID string
 	// QuestionID is the message group's uuid and the idempotency key: a

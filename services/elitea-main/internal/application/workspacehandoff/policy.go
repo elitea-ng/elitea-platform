@@ -3,6 +3,7 @@ package workspacehandoff
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"time"
@@ -18,7 +19,7 @@ type PlatformReader interface {
 
 // ProjectSettingReader reads a project's `cloud_executor` configuration row.
 type ProjectSettingReader interface {
-	CloudExecutorSetting(ctx context.Context, projectID int64) (ProjectSetting, bool, error)
+	CloudExecutorSetting(ctx context.Context, projectID objectids.ProjectID) (ProjectSetting, bool, error)
 }
 
 // DevicePolicyReader is the native client policy (*nativepolicy.Service).
@@ -109,7 +110,7 @@ var _ workspacestore.LimitsSource = (*PolicyService)(nil)
 func (p *PolicyService) Resources() platformconfig.CloudExecutorResources { return p.resources }
 
 // Effective answers the project's effective policy.
-func (p *PolicyService) Effective(ctx context.Context, projectID int64) (Policy, error) {
+func (p *PolicyService) Effective(ctx context.Context, projectID objectids.ProjectID) (Policy, error) {
 	ceiling, err := p.platform.CloudExecutorSettings(ctx)
 	if err != nil {
 		return Policy{}, err
@@ -133,7 +134,7 @@ func (p *PolicyService) Effective(ctx context.Context, projectID int64) (Policy,
 }
 
 // Limits answers the effective caps (workspacestore.LimitsSource).
-func (p *PolicyService) Limits(ctx context.Context, projectID int64) (workspacestore.Limits, error) {
+func (p *PolicyService) Limits(ctx context.Context, projectID objectids.ProjectID) (workspacestore.Limits, error) {
 	policy, err := p.Effective(ctx, projectID)
 	if err != nil {
 		return workspacestore.Limits{}, err

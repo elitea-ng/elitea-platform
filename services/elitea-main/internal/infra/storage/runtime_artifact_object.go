@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The `artifact` toolkit family on the NATIVE runtime (#906).
@@ -170,7 +172,7 @@ type RuntimeArtifactFile struct {
 // nothing.
 type RuntimeArtifactListContext struct {
 	SchemaVersion string                `json:"schema_version"`
-	ProjectID     int64                 `json:"project_id"`
+	ProjectID     objectids.ProjectID   `json:"project_id"`
 	Bucket        string                `json:"bucket"`
 	Files         []RuntimeArtifactFile `json:"files"`
 	Truncated     bool                  `json:"truncated"`
@@ -195,34 +197,34 @@ type RuntimeArtifactListContext struct {
 // without reading it (see maxRuntimeArtifactReadBytes); the worker then reports
 // the byte length instead of inventing a character count.
 type RuntimeArtifactReadContext struct {
-	SchemaVersion string `json:"schema_version"`
-	ProjectID     int64  `json:"project_id"`
-	Bucket        string `json:"bucket"`
-	Name          string `json:"name"`
-	MediaType     string `json:"media_type"`
-	ByteLength    int64  `json:"byte_length"`
-	CharLength    int64  `json:"char_length"`
-	TotalLines    int64  `json:"total_lines"`
-	MaxChars      int64  `json:"max_chars"`
-	OverLimit     bool   `json:"over_limit"`
-	Content       string `json:"content"`
+	SchemaVersion string              `json:"schema_version"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	Bucket        string              `json:"bucket"`
+	Name          string              `json:"name"`
+	MediaType     string              `json:"media_type"`
+	ByteLength    int64               `json:"byte_length"`
+	CharLength    int64               `json:"char_length"`
+	TotalLines    int64               `json:"total_lines"`
+	MaxChars      int64               `json:"max_chars"`
+	OverLimit     bool                `json:"over_limit"`
+	Content       string              `json:"content"`
 }
 
 type RuntimeArtifactWriteContext struct {
-	SchemaVersion string `json:"schema_version"`
-	ProjectID     int64  `json:"project_id"`
-	Bucket        string `json:"bucket"`
-	Name          string `json:"name"`
-	MediaType     string `json:"media_type"`
-	ByteLength    int64  `json:"byte_length"`
+	SchemaVersion string              `json:"schema_version"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	Bucket        string              `json:"bucket"`
+	Name          string              `json:"name"`
+	MediaType     string              `json:"media_type"`
+	ByteLength    int64               `json:"byte_length"`
 }
 
 type RuntimeArtifactDeleteContext struct {
-	SchemaVersion string `json:"schema_version"`
-	ProjectID     int64  `json:"project_id"`
-	Bucket        string `json:"bucket"`
-	Name          string `json:"name"`
-	Deleted       bool   `json:"deleted"`
+	SchemaVersion string              `json:"schema_version"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	Bucket        string              `json:"bucket"`
+	Name          string              `json:"name"`
+	Deleted       bool                `json:"deleted"`
 }
 
 // RuntimeArtifactRecord is one object's metadata as the platform records it.
@@ -257,7 +259,7 @@ type RuntimeArtifactContentRecord struct {
 type RuntimeArtifactSource interface {
 	ListRuntimeArtifacts(
 		ctx context.Context,
-		projectID int64,
+		projectID objectids.ProjectID,
 		actorID int64,
 		bucket string,
 		prefix string,
@@ -266,7 +268,7 @@ type RuntimeArtifactSource interface {
 	) ([]RuntimeArtifactRecord, bool, error)
 	ReadRuntimeArtifact(
 		ctx context.Context,
-		projectID int64,
+		projectID objectids.ProjectID,
 		actorID int64,
 		bucket string,
 		name string,
@@ -274,7 +276,7 @@ type RuntimeArtifactSource interface {
 	) (RuntimeArtifactContentRecord, error)
 	WriteRuntimeArtifact(
 		ctx context.Context,
-		projectID int64,
+		projectID objectids.ProjectID,
 		actorID int64,
 		bucket string,
 		name string,
@@ -285,7 +287,7 @@ type RuntimeArtifactSource interface {
 	// tell the model a name matched no file (#3381).
 	DeleteRuntimeArtifact(
 		ctx context.Context,
-		projectID int64,
+		projectID objectids.ProjectID,
 		actorID int64,
 		bucket string,
 		name string,
@@ -304,13 +306,13 @@ const DefaultAttachmentBucket = "chat-attachments"
 type AttachmentListingSource interface {
 	// AttachmentBucket names the project's attachment bucket from its storage
 	// policy ("" when the policy names none).
-	AttachmentBucket(ctx context.Context, projectID int64) (string, error)
+	AttachmentBucket(ctx context.Context, projectID objectids.ProjectID) (string, error)
 	// ListAttachmentsNewestFirst lists one conversation's attachment objects,
 	// newest upload first, at most limit of them; truncated says files were left
 	// out. An absent bucket is an empty list, not an error.
 	ListAttachmentsNewestFirst(
 		ctx context.Context,
-		projectID int64,
+		projectID objectids.ProjectID,
 		actorID int64,
 		bucket string,
 		prefix string,
@@ -323,7 +325,7 @@ type AttachmentListingSource interface {
 // result bucket, ...). A source without it serves no named-bucket route: the
 // system-bucket refusal below cannot be applied, so nothing is served.
 type RuntimeSystemBucketSource interface {
-	RuntimeBucketIsSystem(ctx context.Context, projectID int64, bucket string) (bool, error)
+	RuntimeBucketIsSystem(ctx context.Context, projectID objectids.ProjectID, bucket string) (bool, error)
 }
 
 // ArtifactReadRuntimeContextAuthorizer authorizes the two artifact READ
@@ -359,7 +361,7 @@ func NewRuntimeArtifactObjectService(
 // runtimeArtifactPrincipal is what one authorized claim resolves to, and it is
 // the only thing any of the four operations is allowed to act on.
 type runtimeArtifactPrincipal struct {
-	projectID int64
+	projectID objectids.ProjectID
 	actorID   int64
 }
 
@@ -894,10 +896,10 @@ func addressableArtifactPrefix(prefix string) bool {
 // WorkspaceBucketChecker is the optional half of a RuntimeArtifactSource that
 // knows the project's hidden workspace bucket (by type, whatever its name).
 type WorkspaceBucketChecker interface {
-	IsWorkspaceBucket(ctx context.Context, projectID int64, bucket string) (bool, error)
+	IsWorkspaceBucket(ctx context.Context, projectID objectids.ProjectID, bucket string) (bool, error)
 }
 
-func (service *RuntimeArtifactObjectService) refuseWorkspaceBucket(ctx context.Context, projectID int64, bucket string) error {
+func (service *RuntimeArtifactObjectService) refuseWorkspaceBucket(ctx context.Context, projectID objectids.ProjectID, bucket string) error {
 	checker, ok := service.artifacts.(WorkspaceBucketChecker)
 	if !ok {
 		return nil

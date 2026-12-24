@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"path/filepath"
 	"testing"
@@ -57,7 +58,7 @@ func overlayPool(t *testing.T) *pgxpool.Pool {
 func registerForActivation(t *testing.T, pool *pgxpool.Pool, manifest string) providerhub.Admitted {
 	t.Helper()
 	admitted, err := providerhub.Register(context.Background(), pool, providerhub.Registration{
-		ProjectID:  overlayProject,
+		ProjectID:  objectids.ProjectIDFromInt64(overlayProject),
 		ProviderID: overlayProvider,
 		Origin:     "https://elitea-deepwiki:8443",
 		Manifest:   []byte(manifest),
@@ -71,7 +72,7 @@ func registerForActivation(t *testing.T, pool *pgxpool.Pool, manifest string) pr
 
 func activateRequest(admitted providerhub.Admitted, overlay string) providerhub.ActivateRequest {
 	return providerhub.ActivateRequest{
-		ProjectID:      overlayProject,
+		ProjectID:      objectids.ProjectIDFromInt64(overlayProject),
 		ProviderID:     overlayProvider,
 		ExpectedDigest: admitted.ManifestDigest,
 		Body:           []byte(overlay),
@@ -229,7 +230,7 @@ func TestTheSameReviewedFactsAreOneOverlayRevision(t *testing.T) {
 	if err != nil {
 		t.Fatalf("activate: %v", err)
 	}
-	if err := providerhub.Deactivate(ctx, pool, overlayProject, overlayProvider, "paused"); err != nil {
+	if err := providerhub.Deactivate(ctx, pool, objectids.ProjectIDFromInt64(overlayProject), overlayProvider, "paused"); err != nil {
 		t.Fatalf("deactivate: %v", err)
 	}
 	// Same facts, keys reordered and whitespace added.
@@ -343,7 +344,7 @@ func TestDeactivationKeepsTheOverlayItWasActivatedUnder(t *testing.T) {
 		t.Fatalf("activate: %v", err)
 	}
 
-	if err := providerhub.Deactivate(ctx, pool, overlayProject, overlayProvider,
+	if err := providerhub.Deactivate(ctx, pool, objectids.ProjectIDFromInt64(overlayProject), overlayProvider,
 		"paused pending a security review"); err != nil {
 		t.Fatalf("deactivate: %v", err)
 	}
@@ -382,11 +383,11 @@ func TestDeactivatingWhatIsNotActiveIsNotReportedAsDone(t *testing.T) {
 	pool := overlayPool(t)
 	registerForActivation(t, pool, `{"name":"wikis"}`)
 
-	err := providerhub.Deactivate(context.Background(), pool, overlayProject, overlayProvider, "stop")
+	err := providerhub.Deactivate(context.Background(), pool, objectids.ProjectIDFromInt64(overlayProject), overlayProvider, "stop")
 	if !errors.Is(err, providerhub.ErrNoActiveRevision) {
 		t.Fatalf("err = %v, want ErrNoActiveRevision", err)
 	}
-	err = providerhub.Deactivate(context.Background(), pool, overlayProject, "never-registered", "stop")
+	err = providerhub.Deactivate(context.Background(), pool, objectids.ProjectIDFromInt64(overlayProject), "never-registered", "stop")
 	if !errors.Is(err, providerhub.ErrProviderNotRegistered) {
 		t.Fatalf("err = %v, want ErrProviderNotRegistered", err)
 	}
@@ -396,7 +397,7 @@ func TestActivatingAProviderNobodyRegisteredIsRefused(t *testing.T) {
 	pool := overlayPool(t)
 
 	_, err := providerhub.Activate(context.Background(), pool, providerhub.ActivateRequest{
-		ProjectID:      overlayProject,
+		ProjectID:      objectids.ProjectIDFromInt64(overlayProject),
 		ProviderID:     "never-registered",
 		ExpectedDigest: providerhub.Digest([]byte(`{}`)),
 		Reason:         "because",
@@ -417,7 +418,7 @@ func TestActivationReportsAnAbsentOverlayPlane(t *testing.T) {
 		t.Fatal("the overlay plane is reported present without 0109")
 	}
 	admitted, err := providerhub.Register(ctx, pool, providerhub.Registration{
-		ProjectID: overlayProject, ProviderID: overlayProvider,
+		ProjectID: objectids.ProjectIDFromInt64(overlayProject), ProviderID: overlayProvider,
 		Origin: "https://elitea-deepwiki:8443", Manifest: []byte(`{"name":"wikis"}`), Actor: overlayActor,
 	})
 	if err != nil {

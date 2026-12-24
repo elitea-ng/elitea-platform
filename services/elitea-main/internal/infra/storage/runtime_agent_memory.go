@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 )
 
@@ -61,35 +62,35 @@ type RuntimeAgentMemoryRememberRequest struct {
 	// saved agent reached from the claimed execution (FU-353). Both must be
 	// omitted (0) for a root call, or both positive for a nested call. Main
 	// proves composition reachability and principal visibility server-side.
-	TargetApplicationID int64 `json:"target_application_id,omitempty"`
-	TargetVersionID     int64 `json:"target_version_id,omitempty"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
 }
 
 // RuntimeAgentMemoryRecallRequest is the recall tool's body.
 type RuntimeAgentMemoryRecallRequest struct {
-	Query               string `json:"query"`
-	Limit               int    `json:"limit"`
-	TargetApplicationID int64  `json:"target_application_id,omitempty"`
-	TargetVersionID     int64  `json:"target_version_id,omitempty"`
+	Query               string                         `json:"query"`
+	Limit               int                            `json:"limit"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
 }
 
 // RuntimeAgentMemoryForgetRequest is the forget tool's body.
 type RuntimeAgentMemoryForgetRequest struct {
-	EntryID             string `json:"entry_id"`
-	TargetApplicationID int64  `json:"target_application_id,omitempty"`
-	TargetVersionID     int64  `json:"target_version_id,omitempty"`
+	EntryID             string                         `json:"entry_id"`
+	TargetApplicationID objectids.ApplicationID        `json:"target_application_id,omitempty"`
+	TargetVersionID     objectids.ApplicationVersionID `json:"target_version_id,omitempty"`
 }
 
 // AgentMemoryTarget names a nested saved agent reached from the claimed run.
 // Zero values target the claimed run's own root application.
 type AgentMemoryTarget struct {
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 }
 
 // parseAgentMemoryTarget enforces that either both target ids are omitted
 // (root call) or both are positive 32-bit application/version ids (nested).
-func parseAgentMemoryTarget(applicationID, versionID int64) (AgentMemoryTarget, error) {
+func parseAgentMemoryTarget(applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (AgentMemoryTarget, error) {
 	if applicationID == 0 && versionID == 0 {
 		return AgentMemoryTarget{}, nil
 	}
@@ -106,10 +107,10 @@ func parseAgentMemoryTarget(applicationID, versionID int64) (AgentMemoryTarget, 
 // RuntimeAgentMemoryRemembered is the remember response. Its fields are the
 // complete set the worker accepts.
 type RuntimeAgentMemoryRemembered struct {
-	SchemaVersion string `json:"schema_version"`
-	ProjectID     int64  `json:"project_id"`
-	EntryID       string `json:"entry_id"`
-	Status        string `json:"status"`
+	SchemaVersion string              `json:"schema_version"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	EntryID       string              `json:"entry_id"`
+	Status        string              `json:"status"`
 }
 
 // RuntimeAgentMemoryEntry is one recalled entry.
@@ -124,25 +125,25 @@ type RuntimeAgentMemoryEntry struct {
 // RuntimeAgentMemoryRecalled is the recall response.
 type RuntimeAgentMemoryRecalled struct {
 	SchemaVersion string                    `json:"schema_version"`
-	ProjectID     int64                     `json:"project_id"`
+	ProjectID     objectids.ProjectID       `json:"project_id"`
 	Entries       []RuntimeAgentMemoryEntry `json:"entries"`
 }
 
 // RuntimeAgentMemoryForgotten is the forget response.
 type RuntimeAgentMemoryForgotten struct {
-	SchemaVersion string `json:"schema_version"`
-	ProjectID     int64  `json:"project_id"`
-	Forgotten     bool   `json:"forgotten"`
+	SchemaVersion string              `json:"schema_version"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	Forgotten     bool                `json:"forgotten"`
 }
 
 // AgentMemoryRun is what the claimed execution says about a memory call.
 type AgentMemoryRun struct {
-	ProjectID     int64
-	ApplicationID int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
 	// DelegatedFromApplicationID is non-zero when this call targets a nested
 	// saved agent reached from a root application (FU-353); recorded in the
 	// security audit event's reasons for provenance.
-	DelegatedFromApplicationID int64
+	DelegatedFromApplicationID objectids.ApplicationID
 	ActorID                    int64
 	// ConversationUUID and MessageID are the provenance of a write: the
 	// conversation and the response message of the run.
@@ -174,9 +175,9 @@ var ErrAgentMemorySubjectOptedOut = errors.New("the person opted out of this age
 
 // AgentMemorySink is the tenant side (repos.AgentMemory).
 type AgentMemorySink interface {
-	ResolveAgentMemoryRun(ctx context.Context, projectID int64, executionID string, generation uint64, target AgentMemoryTarget) (AgentMemoryRun, error)
+	ResolveAgentMemoryRun(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64, target AgentMemoryTarget) (AgentMemoryRun, error)
 	InsertAgentMemory(ctx context.Context, run AgentMemoryRun, write AgentMemoryWrite) (int64, error)
-	ActiveAgentMemory(ctx context.Context, projectID, applicationID int64) ([]agentmemory.Candidate, error)
+	ActiveAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentmemory.Candidate, error)
 	// ForgetAgentMemory deletes one entry of the run's agent, unless it is
 	// about a person not in present. It answers false for no such entry.
 	ForgetAgentMemory(ctx context.Context, run AgentMemoryRun, entryID int64) (bool, error)

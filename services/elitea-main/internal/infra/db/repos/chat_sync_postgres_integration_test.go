@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 )
@@ -325,7 +326,7 @@ func TestChatSyncMessageCursorRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	expired := changesync.Encode(changesync.Cursor{
-		Stream: changesync.StreamMessages, Scope: conversations.MessageScope("1", id),
+		Stream: changesync.StreamMessages, Scope: conversations.MessageScope("1", objectids.ConversationIDFromInt64(id)),
 		Rows:  changesync.Position{At: now.Add(-time.Hour)},
 		Tombs: changesync.Position{At: now.Add(-changesync.TombstoneRetention - time.Hour)},
 	})

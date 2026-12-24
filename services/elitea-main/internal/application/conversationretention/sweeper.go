@@ -43,6 +43,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"time"
@@ -96,8 +97,8 @@ type AttachmentRef struct {
 // Cleanup is one claimed attachment journal row.
 type Cleanup struct {
 	ID             int64
-	ProjectID      int64
-	ConversationID int64
+	ProjectID      objectids.ProjectID
+	ConversationID objectids.ConversationID
 	Attachment     AttachmentRef
 	Attempts       int
 }
@@ -111,11 +112,11 @@ type Policies interface {
 // Store is the conversation side.
 type Store interface {
 	RetentionTenantProjects(ctx context.Context) ([]int64, error)
-	ExpiredConversations(ctx context.Context, projectID int64, cutoff time.Time, limit int) ([]Candidate, error)
+	ExpiredConversations(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time, limit int) ([]Candidate, error)
 	// HeldExpiredConversations counts the expired conversations a hold keeps.
 	// A full-tenant count, so the sweep asks once per project per pass.
-	HeldExpiredConversations(ctx context.Context, projectID int64, cutoff time.Time) (int64, error)
-	DeleteExpiredConversation(ctx context.Context, projectID, conversationID int64, cutoff time.Time) (Outcome, int, error)
+	HeldExpiredConversations(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time) (int64, error)
+	DeleteExpiredConversation(ctx context.Context, projectID objectids.ProjectID, conversationID objectids.ConversationID, cutoff time.Time) (Outcome, int, error)
 	ClaimAttachmentCleanup(ctx context.Context, limit int, lease time.Duration) ([]Cleanup, error)
 	CompleteAttachmentCleanup(ctx context.Context, ids []int64) error
 	FailAttachmentCleanup(ctx context.Context, id int64, cause string, retryAt time.Time) error
@@ -123,7 +124,7 @@ type Store interface {
 
 // Purger deletes stored attachment bytes and their object records
 // (conversations.DeleteStoredAttachments in production).
-type Purger func(ctx context.Context, projectID int64, refs []AttachmentRef) error
+type Purger func(ctx context.Context, projectID objectids.ProjectID, refs []AttachmentRef) error
 
 // Gate reports whether a maintenance window is open. An error stops the pass.
 type Gate func(ctx context.Context) (bool, error)
@@ -293,7 +294,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 		// Counted once per project per pass, before the batches: the held
 		// set does not shrink as they delete unheld rows, and the count
 		// reads the whole tenant.
-		if held, err := s.store.HeldExpiredConversations(ctx, projectID, cutoff); err != nil {
+		if held, err := s.store.HeldExpiredConversations(ctx, objectids.ProjectIDFromInt64(projectID), cutoff); err != nil {
 			stats.Errors++
 			s.errors.Add(ctx, 1, metric.WithAttributes(attribute.String("stage", "select")))
 			s.logger.Error("conversation retention: held count failed", "project_id", projectID, "err", err)
@@ -303,7 +304,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 		}
 		for budget > 0 {
 			limit := min(s.cfg.BatchSize, budget)
-			candidates, err := s.store.ExpiredConversations(ctx, projectID, cutoff, limit)
+			candidates, err := s.store.ExpiredConversations(ctx, objectids.ProjectIDFromInt64(projectID), cutoff, limit)
 			if err != nil {
 				stats.Errors++
 				s.errors.Add(ctx, 1, metric.WithAttributes(attribute.String("stage", "select")))
@@ -318,7 +319,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 			progressed := false
 			for _, candidate := range candidates {
 				budget--
-				outcome, journalled, err := s.store.DeleteExpiredConversation(ctx, projectID, candidate.ID, cutoff)
+				outcome, journalled, err := s.store.DeleteExpiredConversation(ctx, objectids.ProjectIDFromInt64(projectID), objectids.ConversationIDFromInt64(candidate.ID), cutoff)
 				if err != nil {
 					stats.Errors++
 					s.errors.Add(ctx, 1, metric.WithAttributes(attribute.String("stage", "delete")))

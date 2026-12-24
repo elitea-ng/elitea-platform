@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 	"time"
@@ -88,7 +89,7 @@ func ptr[T any](value T) *T { return &value }
 func user(tokenID string, project int64, active bool) auth.User {
 	return auth.User{
 		UserID: "5", TokenID: tokenID,
-		TokenProjectID: ptr(project), TokenProjectActive: ptr(active),
+		TokenProjectID: ptr(objectids.ProjectIDFromInt64(project)), TokenProjectActive: ptr(active),
 	}
 }
 

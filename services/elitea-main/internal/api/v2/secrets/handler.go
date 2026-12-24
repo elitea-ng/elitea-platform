@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"net/http"
@@ -116,7 +117,7 @@ func (h *Handler) announceVaultChange(ctx context.Context, vaultID string) {
 		return
 	}
 	credentialchange.Notify(h.credentialChanges, func(n credentialchange.Notifier) {
-		n.VaultChanged(ctx, projectID)
+		n.VaultChanged(ctx, objectids.ProjectIDFromInt64(projectID))
 	})
 }
 

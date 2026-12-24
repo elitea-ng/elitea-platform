@@ -30,7 +30,7 @@ func TestFrozenProjectIDBounds(t *testing.T) {
 		{json.Number("7"), 7, true}, {int64(math.MaxInt32), math.MaxInt32, true},
 		{int64(math.MaxInt32) + 1, 0, false}, {int64(1)<<32 + 7, 0, false}, {json.Number("0"), 0, false}, {-1, 0, false},
 	} {
-		if got, ok := frozenProjectID(test.value); got != test.want || ok != test.ok {
+		if got, ok := frozenProjectID(test.value); int32(got.Int64()) != test.want || ok != test.ok {
 			t.Errorf("frozenProjectID(%v) = %d, %t, want %d, %t", test.value, got, ok, test.want, test.ok)
 		}
 	}

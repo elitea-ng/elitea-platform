@@ -32,6 +32,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/mail"
 	"strings"
@@ -74,7 +75,7 @@ type ContactMail struct {
 	Type      string
 	Severity  Severity
 	Time      time.Time
-	ProjectID int64
+	ProjectID objectids.ProjectID
 }
 
 // ContactMailer sends one contact mail.

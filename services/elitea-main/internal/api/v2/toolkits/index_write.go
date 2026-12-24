@@ -40,6 +40,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -112,7 +113,7 @@ func writeIndexInternalError(w http.ResponseWriter, r *http.Request, operation, 
 // resolved once with a single 400 for either half being unusable.
 type indexWriteTarget struct {
 	schema    string
-	toolkitID int64
+	toolkitID objectids.ToolkitID
 }
 
 func resolveIndexWriteTarget(w http.ResponseWriter, r *http.Request) (indexWriteTarget, bool) {
@@ -126,7 +127,7 @@ func resolveIndexWriteTarget(w http.ResponseWriter, r *http.Request) (indexWrite
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return indexWriteTarget{}, false
 	}
-	return indexWriteTarget{schema: schema, toolkitID: toolkitID}, true
+	return indexWriteTarget{schema: schema, toolkitID: objectids.ToolkitIDFromInt64(toolkitID)}, true
 }
 
 // ─────────────────────────────── DELETE ───────────────────────────────

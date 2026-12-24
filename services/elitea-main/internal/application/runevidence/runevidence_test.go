@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -147,7 +148,7 @@ func (f *fakeStore) RunContext(context.Context, string, uint64) (RunContext, err
 	return RunContext{RunID: "run-1", Generation: 1, ProjectID: 3, Actor: "user:8"}, nil
 }
 
-func (f *fakeStore) EvidenceFields(_ context.Context, _ int64, toolkit string) ([]string, bool, error) {
+func (f *fakeStore) EvidenceFields(_ context.Context, _ objectids.ProjectID, toolkit string) ([]string, bool, error) {
 	fields, ok := f.fields[toolkit]
 	return fields, ok, nil
 }
@@ -274,5 +275,26 @@ func TestReportJournalsKeysBeforeWritingObjects(t *testing.T) {
 	}
 	if strings.Join(events, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("events:\n%s", strings.Join(events, "\n"))
+	}
+}
+
+// The chain hashes the canonical bytes, so a typed id must be written as the
+// number it has always been: rows hashed before ids were typed still verify.
+func TestCanonicalWritesIDsAsNumbers(t *testing.T) {
+	r := sample(KindModelCall)
+	r.ProjectID = objectids.ProjectIDFromInt64(7)
+	app := objectids.ApplicationIDFromInt64(42)
+	r.ApplicationID = &app
+	got, err := Canonical(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(got, []byte(`"project_id":7,"application_id":42,`)) {
+		t.Fatalf("ids are not plain numbers: %s", got)
+	}
+	r.ApplicationID = nil
+	got, _ = Canonical(r)
+	if !bytes.Contains(got, []byte(`"project_id":7,"application_id":null,`)) {
+		t.Fatalf("a missing application id is not null: %s", got)
 	}
 }

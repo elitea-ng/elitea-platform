@@ -42,6 +42,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"slices"
 	"strconv"
@@ -167,7 +168,7 @@ const SinkDeliveryProjectSinksDisabled = "project_sinks_disabled"
 
 // List reads the project's sinks, by name. It is allowed while the
 // setting is off: a read only shows what exists.
-func (p *ProjectSinkService) List(ctx context.Context, projectID int64) ([]AdminSink, error) {
+func (p *ProjectSinkService) List(ctx context.Context, projectID objectids.ProjectID) ([]AdminSink, error) {
 	if err := p.complete(); err != nil {
 		return nil, err
 	}
@@ -189,14 +190,14 @@ func (p *ProjectSinkService) List(ctx context.Context, projectID int64) ([]Admin
 		return nil, err
 	}
 	for i := range views {
-		views[i] = bare(views[i], projectID, settings.Enabled)
+		views[i] = bare(views[i], projectID.Int64(), settings.Enabled)
 	}
 	return views, nil
 }
 
 // Get reads one of the project's sinks. Another project's sink, and a sink
 // that is not a project's, is not found.
-func (p *ProjectSinkService) Get(ctx context.Context, projectID int64, sinkID string) (AdminSink, error) {
+func (p *ProjectSinkService) Get(ctx context.Context, projectID objectids.ProjectID, sinkID string) (AdminSink, error) {
 	if err := p.complete(); err != nil {
 		return AdminSink{}, err
 	}
@@ -216,7 +217,7 @@ func (p *ProjectSinkService) Get(ctx context.Context, projectID int64, sinkID st
 	if err != nil {
 		return AdminSink{}, err
 	}
-	return bare(views[0], projectID, settings.Enabled), nil
+	return bare(views[0], projectID.Int64(), settings.Enabled), nil
 }
 
 // checkNarrowing refuses what a project sink cannot have: a type other
@@ -255,7 +256,7 @@ func checkCeilings(settings ProjectSinkSettings, mode, contentLevel string) erro
 type ProjectSinkInput = SinkInput
 
 // Create creates a sink of the project. in.Name is the bare name.
-func (p *ProjectSinkService) Create(ctx context.Context, projectID int64, in ProjectSinkInput, actor SinkActor) (AdminSink, error) {
+func (p *ProjectSinkService) Create(ctx context.Context, projectID objectids.ProjectID, in ProjectSinkInput, actor SinkActor) (AdminSink, error) {
 	settings, err := p.allowed(ctx)
 	if err != nil {
 		return AdminSink{}, err
@@ -286,7 +287,7 @@ func (p *ProjectSinkService) Create(ctx context.Context, projectID int64, in Pro
 	if err := checkCeilings(settings, mode, level); err != nil {
 		return AdminSink{}, err
 	}
-	in.Name = ProjectSinkStoredName(projectID, in.Name)
+	in.Name = ProjectSinkStoredName(projectID.Int64(), in.Name)
 	// The scope is the project: a projects list is no part of its filter.
 	if in.Filter != nil {
 		f := *in.Filter
@@ -300,11 +301,11 @@ func (p *ProjectSinkService) Create(ctx context.Context, projectID int64, in Pro
 	// A project sink starts pseudonymous, whatever the ceiling; identified
 	// is the deliberate change of the identity path (setModeTx).
 	in.IdentityMode = mode
-	created, err := p.Sinks.create(ctx, sinkOwner{origin: SinkOriginProject, project: projectID}, in, actor, IdentityPseudonymous)
+	created, err := p.Sinks.create(ctx, sinkOwner{origin: SinkOriginProject, project: projectID.Int64()}, in, actor, IdentityPseudonymous)
 	if err != nil {
 		return AdminSink{}, projectRefusal(err)
 	}
-	return bare(created, projectID, settings.Enabled), nil
+	return bare(created, projectID.Int64(), settings.Enabled), nil
 }
 
 // ProjectSinkPatch is a change of a project sink.
@@ -330,7 +331,7 @@ func narrowingOnly(patch ProjectSinkPatch) bool {
 // content level than the record's), so a project administrator can still
 // disable a sink, tighten it or clear its secrets before the setting is
 // turned on again; anything else is refused with project_sinks_disabled.
-func (p *ProjectSinkService) Update(ctx context.Context, projectID int64, sinkID string, patch ProjectSinkPatch, actor SinkActor) (AdminSink, error) {
+func (p *ProjectSinkService) Update(ctx context.Context, projectID objectids.ProjectID, sinkID string, patch ProjectSinkPatch, actor SinkActor) (AdminSink, error) {
 	if err := p.complete(); err != nil {
 		return AdminSink{}, err
 	}
@@ -367,25 +368,25 @@ func (p *ProjectSinkService) Update(ctx context.Context, projectID int64, sinkID
 		}
 		return checkCeilings(settings, checkMode, checkLevel)
 	}
-	updated, err := p.Sinks.update(ctx, sinkOwner{origin: SinkOriginProject, project: projectID}, sinkID, patch, actor, check)
+	updated, err := p.Sinks.update(ctx, sinkOwner{origin: SinkOriginProject, project: projectID.Int64()}, sinkID, patch, actor, check)
 	if err != nil {
 		return AdminSink{}, projectRefusal(err)
 	}
-	return bare(updated, projectID, settings.Enabled), nil
+	return bare(updated, projectID.Int64(), settings.Enabled), nil
 }
 
 // Delete deletes a sink of the project. It is allowed while the setting
 // is off: a delete only narrows.
-func (p *ProjectSinkService) Delete(ctx context.Context, projectID int64, sinkID string, actor SinkActor, reason string) error {
+func (p *ProjectSinkService) Delete(ctx context.Context, projectID objectids.ProjectID, sinkID string, actor SinkActor, reason string) error {
 	if err := p.complete(); err != nil {
 		return err
 	}
-	return p.Sinks.delete(ctx, sinkOwner{origin: SinkOriginProject, project: projectID}, sinkID, actor, reason)
+	return p.Sinks.delete(ctx, sinkOwner{origin: SinkOriginProject, project: projectID.Int64()}, sinkID, actor, reason)
 }
 
 // Test sends the test event to a sink of the project. The event names the
 // project as its tenant.
-func (p *ProjectSinkService) Test(ctx context.Context, projectID int64, sinkID string, actor SinkActor) (SinkTestResult, error) {
+func (p *ProjectSinkService) Test(ctx context.Context, projectID objectids.ProjectID, sinkID string, actor SinkActor) (SinkTestResult, error) {
 	if _, err := p.allowed(ctx); err != nil {
 		return SinkTestResult{}, err
 	}
@@ -400,7 +401,7 @@ func (p *ProjectSinkService) Test(ctx context.Context, projectID int64, sinkID s
 	if !owned {
 		return SinkTestResult{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
 	}
-	return p.Tester.test(ctx, sinkID, actor, projectID)
+	return p.Tester.test(ctx, sinkID, actor, projectID.Int64())
 }
 
 // projectRefusal maps the identity guard's ceiling refusal to the

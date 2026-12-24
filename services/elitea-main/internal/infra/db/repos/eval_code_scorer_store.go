@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 )
@@ -50,8 +51,8 @@ func NewEvalCodeScorerStore(pool *pgxpool.Pool) (*EvalCodeScorerStore, error) {
 // advisory lock per project makes concurrent first uses create one
 // application.
 func (s *EvalCodeScorerStore) EnsureScorer(
-	ctx context.Context, projectID, authorID int64, versionName, instructions string,
-) (int64, int64, error) {
+	ctx context.Context, projectID objectids.ProjectID, authorID int64, versionName, instructions string,
+) (objectids.ApplicationID, objectids.ApplicationVersionID, error) {
 	schema, err := evalSchemaOf(projectID)
 	if err != nil {
 		return 0, 0, err
@@ -67,7 +68,7 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-		"evaluation-code-scorer:"+strconv.FormatInt(projectID, 10)); err != nil {
+		"evaluation-code-scorer:"+strconv.FormatInt(projectID.Int64(), 10)); err != nil {
 		return 0, 0, fmt.Errorf("evaluation: lock: %w", err)
 	}
 
@@ -85,14 +86,14 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 	// its meta. A name is not enough: a person may name an application the
 	// same, and that one is never used or written to. Only this store writes
 	// the marker, and the application routes refuse a marked application.
-	var appID int64
+	var appID objectids.ApplicationID
 	err = tx.QueryRow(ctx, fmt.Sprintf(
 		`SELECT a.id FROM %s.applications a WHERE a.meta ->> 'system' = $1 ORDER BY a.id LIMIT 1`, schema),
 		evalCodeScorerMarker).Scan(&appID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		created, createErr := createApplicationTx(ctx, tx, applications.CreateRequest{
-			ProjectID:      strconv.FormatInt(projectID, 10),
+			ProjectID:      strconv.FormatInt(projectID.Int64(), 10),
 			Name:           EvalCodeScorerAppName,
 			Description:    evalCodeScorerDescription,
 			Type:           pipelineAgentType,
@@ -120,7 +121,7 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 		if err := tx.Commit(ctx); err != nil {
 			return 0, 0, fmt.Errorf("evaluation: commit: %w", err)
 		}
-		return createdApp, createdVersion, nil
+		return objectids.ApplicationIDFromInt64(createdApp), objectids.ApplicationVersionIDFromInt64(createdVersion), nil
 	case err != nil:
 		return 0, 0, fmt.Errorf("evaluation: find the scorer: %w", err)
 	}
@@ -129,14 +130,14 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 	// person who can edit the application could have changed it, and a score
 	// must be the score of the dimension's code, so the stored program is put
 	// back before every use.
-	var versionID int64
+	var versionID objectids.ApplicationVersionID
 	var stored *string
 	err = tx.QueryRow(ctx, fmt.Sprintf(
 		`SELECT id, instructions FROM %s.application_versions WHERE application_id = $1 AND name = $2`, schema),
 		appID, versionName).Scan(&versionID, &stored)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		inserted, insertErr := insertVersion(ctx, tx, schema, strconv.FormatInt(appID, 10), version)
+		inserted, insertErr := insertVersion(ctx, tx, schema, appID.String(), version)
 		if insertErr != nil {
 			return 0, 0, fmt.Errorf("evaluation: create the scorer version: %w", insertErr)
 		}
@@ -144,7 +145,7 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 		if parseErr != nil {
 			return 0, 0, errors.New("evaluation: the scorer version's id could not be read")
 		}
-		versionID = parsed
+		versionID = objectids.ApplicationVersionIDFromInt64(parsed)
 	case err != nil:
 		return 0, 0, fmt.Errorf("evaluation: find the scorer version: %w", err)
 	case stored == nil || *stored != instructions:

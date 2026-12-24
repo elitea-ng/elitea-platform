@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"regexp"
 	"slices"
@@ -208,7 +209,7 @@ func SectionWeakening(reg *securitysignal.Registry, prior platformconfig.Values,
 // severityLowered reports whether any row's effective severity for
 // projectID (0: the platform value) is lower in after than in before. With
 // only set, just the rows of that override are compared.
-func severityLowered(reg *securitysignal.Registry, before, after *SeverityOverrideSet, projectID int64, only *SeverityOverride) bool {
+func severityLowered(reg *securitysignal.Registry, before, after *SeverityOverrideSet, projectID objectids.ProjectID, only *SeverityOverride) bool {
 	for _, t := range reg.Types() {
 		if only != nil && t.Name != only.Type {
 			continue
@@ -303,7 +304,7 @@ ORDER BY project_id, signal_type, row_key`)
 }
 
 // ListSecuritySignalProjectOverridesTx reads one project's rows.
-func ListSecuritySignalProjectOverridesTx(ctx context.Context, tx pgx.Tx, projectID int64) ([]ProjectSeverityOverride, error) {
+func ListSecuritySignalProjectOverridesTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) ([]ProjectSeverityOverride, error) {
 	return listProjectOverrides(ctx, txQuery(tx), `
 SELECT project_id, signal_type, row_key, severity, updated_by, updated_at
 FROM elitea_runtime.security_signal_project_settings
@@ -350,7 +351,7 @@ func listProjectOverrides(ctx context.Context, query platformconfig.QueryFunc, s
 // config.changed event. It refuses an unknown type or row, a severity below
 // the platform's effective value of any row it changes (read in tx), and a
 // new row past MaxSeverityOverrides for the project.
-func SetSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, reg *securitysignal.Registry, projectID int64, o SeverityOverride, authorID int64) error {
+func SetSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, reg *securitysignal.Registry, projectID objectids.ProjectID, o SeverityOverride, authorID int64) error {
 	if projectID <= 0 || authorID <= 0 {
 		return fmt.Errorf("%w: a project and an author are required", ErrSecuritySignalProjectOverride)
 	}
@@ -393,7 +394,7 @@ DO UPDATE SET severity = EXCLUDED.severity, updated_by = EXCLUDED.updated_by, up
 
 // replaceProjectRow is rows with o's row of the project replaced (keep) or
 // removed.
-func replaceProjectRow(rows []ProjectSeverityOverride, projectID int64, o SeverityOverride, keep bool) []ProjectSeverityOverride {
+func replaceProjectRow(rows []ProjectSeverityOverride, projectID objectids.ProjectID, o SeverityOverride, keep bool) []ProjectSeverityOverride {
 	out := make([]ProjectSeverityOverride, 0, len(rows)+1)
 	for _, r := range rows {
 		if r.ProjectID == projectID && r.Type == o.Type && r.RowKey == o.RowKey {
@@ -409,7 +410,7 @@ func replaceProjectRow(rows []ProjectSeverityOverride, projectID int64, o Severi
 
 // DeleteSecuritySignalProjectOverrideTx removes one project override and
 // writes its config.changed event; false when there was none.
-func DeleteSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, projectID int64, signalType, rowKey string, authorID int64) (bool, error) {
+func DeleteSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, signalType, rowKey string, authorID int64) (bool, error) {
 	if projectID <= 0 || authorID <= 0 {
 		return false, fmt.Errorf("%w: a project and an author are required", ErrSecuritySignalProjectOverride)
 	}
@@ -447,7 +448,7 @@ WHERE project_id = $1 AND signal_type = $2 AND row_key = $3`, projectID, signalT
 // override write; lowered marks it with severity_lowered (the project's
 // effective severity of a row went down), which raises
 // platform.control_disabled with it (ADR-0058 decision 8).
-func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, projectID int64, o SeverityOverride, authorID int64, lowered bool) error {
+func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, projectID objectids.ProjectID, o SeverityOverride, authorID int64, lowered bool) error {
 	reasons := []string{}
 	if auditReasonPart.MatchString(o.Type) {
 		reasons = append(reasons, "type:"+o.Type)
@@ -472,7 +473,7 @@ func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, p
 		Reasons:         reasons,
 		PrincipalRef:    strconv.FormatInt(authorID, 10),
 		ResourceType:    securitySignalsProjectResource,
-		ResourceID:      strconv.FormatInt(projectID, 10),
+		ResourceID:      strconv.FormatInt(projectID.Int64(), 10),
 	}
 	if lowered {
 		securityaudit.MarkControlDisabled(&event, securitysignal.ChangeSeverityLowered)

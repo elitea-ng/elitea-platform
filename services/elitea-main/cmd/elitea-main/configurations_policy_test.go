@@ -125,7 +125,7 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 				// configuration when it builds the lifecycle reconciler.
 				configurationapp.CurrentProviderProjectPolicy{
 					AllowProjectOwnLLMs: config.AllowProjectOwnLLMs,
-					PublicProjectID:     config.PublicProjectID,
+					PublicProjectID:     int32(config.PublicProjectID.Int64()),
 				},
 			)
 			if err != nil {

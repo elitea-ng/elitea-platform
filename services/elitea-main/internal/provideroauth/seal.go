@@ -35,6 +35,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
@@ -58,7 +59,7 @@ const (
 // GrantAAD is the additional data of a grant ciphertext: tenant | grant id |
 // provider | target | subject | agent binding, plus the token's purpose.
 type GrantAAD struct {
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	GrantID         string
 	Provider        string
 	TargetBindingID string
@@ -84,7 +85,7 @@ func (a GrantAAD) with(p tokenPurpose) GrantAAD {
 type stateAAD struct {
 	StateDigest     [32]byte
 	Provider        string
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	UserID          int64
 	AgentBindingID  string
 	TargetBindingID string
@@ -157,7 +158,7 @@ func GrantsTable() vaultseal.Table {
 			if column == "refresh_token_ciphertext" {
 				purpose = purposeRefresh
 			}
-			key := GrantKey{TenantProjectID: tenant, Provider: provider, TargetBindingID: target,
+			key := GrantKey{TenantProjectID: objectids.ProjectIDFromInt64(tenant), Provider: provider, TargetBindingID: target,
 				SubjectUserID: subject, AgentBindingID: agent}
 			return key.aad(id).with(purpose).bytes(), nil
 		},
@@ -184,7 +185,7 @@ func ConsentStatesTable() vaultseal.Table {
 			if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8); err != nil {
 				return nil, err
 			}
-			return stateAAD{StateDigest: digest, Provider: provider, TenantProjectID: tenant, UserID: user,
+			return stateAAD{StateDigest: digest, Provider: provider, TenantProjectID: objectids.ProjectIDFromInt64(tenant), UserID: user,
 				AgentBindingID: agent, TargetBindingID: target, RedirectURI: redirect, ExpiresAt: expires}.bytes(), nil
 		},
 	}

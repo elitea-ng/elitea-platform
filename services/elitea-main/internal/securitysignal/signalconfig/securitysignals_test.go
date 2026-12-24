@@ -3,6 +3,7 @@ package signalconfig
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -84,7 +85,7 @@ func TestEffectiveSeverityLayers(t *testing.T) {
 			platform = append(platform, mustParse(t, tc.platform))
 		}
 		set := NewSeverityOverrideSet(reg, platform, project)
-		got, err := set.EffectiveSeverity(authzDenied, securitysignal.DispositionRejected, "", tc.project)
+		got, err := set.EffectiveSeverity(authzDenied, securitysignal.DispositionRejected, "", objectids.ProjectIDFromInt64(tc.project))
 		if err != nil || got != tc.want {
 			t.Errorf("%s: got %s, %v; want %s", tc.name, got, err, tc.want)
 		}

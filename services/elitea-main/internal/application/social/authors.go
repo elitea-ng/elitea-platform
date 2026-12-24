@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -24,7 +25,7 @@ type CurrentAuthor struct {
 // must exclude the per-project system account and preserve members without a
 // centry.social_users row.
 type CurrentAuthorsRepository interface {
-	ListCurrentProjectAuthors(context.Context, int32) ([]CurrentAuthor, error)
+	ListCurrentProjectAuthors(context.Context, objectids.ProjectID) ([]CurrentAuthor, error)
 }
 
 type CurrentAuthorsService struct {
@@ -42,7 +43,7 @@ func NewCurrentAuthorsService(
 
 func (service *CurrentAuthorsService) ListCurrentProjectAuthors(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 ) ([]CurrentAuthor, error) {
 	if ctx == nil || projectID <= 0 {
 		return nil, ErrInvalidCurrentAuthorsRequest

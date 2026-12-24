@@ -2,6 +2,7 @@ package agentmonitoring
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -59,7 +60,7 @@ var (
 
 // Watched is one row of the watch list with what the list shows of it.
 type Watched struct {
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	Name          string
 	Mode          string
 	AddedAt       time.Time

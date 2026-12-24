@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
@@ -210,7 +211,7 @@ func approvedToolkitRequest(t *testing.T, store *ConnectorRequests, toolkitType 
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if request.State != connectorapproval.StateSubmitted || !slices.Equal(request.ProjectIDs, []int64{1}) {
+	if request.State != connectorapproval.StateSubmitted || !slices.Equal(request.ProjectIDs, []objectids.ProjectID{1}) {
 		t.Fatalf("created %+v", request)
 	}
 	return request
@@ -307,7 +308,7 @@ func TestConnectorCatalogue_ApprovalWritesGrantsAndEgressAtomically(t *testing.T
 		t.Fatalf("approve: %v", err)
 	}
 	if outcome.Request.State != connectorapproval.StateApproved || outcome.Request.DecidedBy != connectorApprover ||
-		!slices.Equal(outcome.GrantedProjects, []int64{1}) {
+		!slices.Equal(outcome.GrantedProjects, []objectids.ProjectID{1}) {
 		t.Fatalf("outcome %+v", outcome)
 	}
 	var policy, grant string

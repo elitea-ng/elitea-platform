@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -32,7 +33,7 @@ func (settingsByURLResolver) Resolve(_ context.Context, request configurationapp
 
 type connectorGrantsStub []connectorapproval.ApprovedConnector
 
-func (g connectorGrantsStub) ApprovedConnectors(context.Context, int64) ([]connectorapproval.ApprovedConnector, error) {
+func (g connectorGrantsStub) ApprovedConnectors(context.Context, objectids.ProjectID) ([]connectorapproval.ApprovedConnector, error) {
 	return g, nil
 }
 

@@ -24,6 +24,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runbrief"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 )
@@ -35,7 +36,7 @@ type runBriefMeta struct {
 }
 
 // markRunBrief writes meta.run_brief on a cloud answer.
-func markRunBrief(ctx context.Context, tx pgx.Tx, projectID int64, messageID string, value runBriefMeta) error {
+func markRunBrief(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, messageID string, value runBriefMeta) error {
 	return markMessageMeta(ctx, tx, projectID, messageID, map[string]any{"run_brief": value})
 }
 
@@ -54,8 +55,8 @@ SELECT brief_state FROM elitea_runtime.run_chains WHERE root_execution_id = $1`,
 }
 
 // markMessageMeta merges fields into one answer's meta.
-func markMessageMeta(ctx context.Context, tx pgx.Tx, projectID int64, messageID string, fields map[string]any) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func markMessageMeta(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, messageID string, fields map[string]any) error {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return err
 	}
@@ -139,7 +140,7 @@ func (r *RunChainsRepository) SaveBrief(
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		var (
 			origin   string
-			project  int64
+			project  objectids.ProjectID
 			response *string
 		)
 		err := tx.QueryRow(ctx, `
@@ -280,7 +281,7 @@ WHERE execution_id = $2 AND root_execution_id = $1`, root, executionID).Scan(&pr
 		if origin != unattended.OriginCloud || response == nil {
 			return nil
 		}
-		return markMessageMeta(ctx, tx, project, *response, map[string]any{"goal_check": result.Public()})
+		return markMessageMeta(ctx, tx, objectids.ProjectIDFromInt64(project), *response, map[string]any{"goal_check": result.Public()})
 	})
 	return stored, err
 }

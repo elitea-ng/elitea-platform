@@ -124,6 +124,7 @@ package eliteacore
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 
@@ -250,7 +251,7 @@ func (h *Handler) RegisterDescriptor(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *Handler) registerDescriptorRoute(w http.ResponseWriter, r *http.Request, projectID int64) {
+func (h *Handler) registerDescriptorRoute(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) {
 	req, err := decodeRegisterRequest(r)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
@@ -267,7 +268,7 @@ func (h *Handler) registerDescriptorRoute(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusAccepted, response)
 }
 
-func (h *Handler) revokeDescriptorRoute(w http.ResponseWriter, r *http.Request, projectID int64) {
+func (h *Handler) revokeDescriptorRoute(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) {
 	provider := strings.TrimSpace(r.URL.Query().Get("provider_name"))
 	if provider == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{

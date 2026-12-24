@@ -17,6 +17,7 @@ package providerhub
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -52,7 +53,7 @@ type AdmittedManifest struct {
 // A provider with a registration but no admitted revision yet does not appear.
 // That is a real state — the facade registers on its first boot — and it is
 // distinct from a read failure, which is returned as an error.
-func AdmittedManifests(ctx context.Context, pool *pgxpool.Pool, projectID int64) ([]AdmittedManifest, error) {
+func AdmittedManifests(ctx context.Context, pool *pgxpool.Pool, projectID objectids.ProjectID) ([]AdmittedManifest, error) {
 	if pool == nil {
 		return nil, fmt.Errorf("providerhub: no database pool configured")
 	}

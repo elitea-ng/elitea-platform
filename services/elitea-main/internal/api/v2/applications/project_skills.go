@@ -3,6 +3,7 @@ package applications
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"time"
@@ -75,7 +76,7 @@ func (h *Handler) recordProjectSkillsChange(ctx context.Context, actorID int64, 
 		EntityType: "application_version", EntityID: audit.ID(version),
 	}
 	if project > 0 {
-		event.ProjectID = audit.ID(project)
+		event.ProjectID = audit.ID(objectids.ProjectIDFromInt64(project))
 	}
 	h.audit.Record(ctx, event)
 }

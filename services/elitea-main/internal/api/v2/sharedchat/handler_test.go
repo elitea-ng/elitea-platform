@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"net/http"
 	"net/http/httptest"
@@ -51,7 +52,7 @@ func (f *fakeStore) Create(_ context.Context, in sharedchat.CreateInput) (shared
 	f.created = append(f.created, in)
 	id := int64(len(f.created))
 	f.links[f.key(in.TokenHash)] = &storedLink{
-		id: id, projectID: in.ProjectID, conversation: in.ConversationID,
+		id: id, projectID: in.ProjectID, conversation: in.ConversationID.Int64(),
 		scope: in.Scope, groupIDs: in.MessageGroupIDs,
 		passwordHash: in.PasswordHash, passwordSalt: in.PasswordSalt,
 		expiresAt: in.ExpiresAt,
@@ -62,7 +63,7 @@ func (f *fakeStore) Create(_ context.Context, in sharedchat.CreateInput) (shared
 	}, nil
 }
 
-func (f *fakeStore) ListByConversation(context.Context, string, int64) ([]sharedchat.Link, error) {
+func (f *fakeStore) ListByConversation(context.Context, string, objectids.ConversationID) ([]sharedchat.Link, error) {
 	out := []sharedchat.Link{}
 	for _, l := range f.links {
 		out = append(out, sharedchat.Link{ID: l.id, Scope: l.scope, ExpiresAt: l.expiresAt})
@@ -70,9 +71,9 @@ func (f *fakeStore) ListByConversation(context.Context, string, int64) ([]shared
 	return out, nil
 }
 
-func (f *fakeStore) Revoke(_ context.Context, projectID string, conversationID, linkID int64) error {
+func (f *fakeStore) Revoke(_ context.Context, projectID string, conversationID objectids.ConversationID, linkID int64) error {
 	for _, l := range f.links {
-		if l.id == linkID && l.projectID == projectID && l.conversation == conversationID && !l.revoked {
+		if l.id == linkID && l.projectID == projectID && objectids.ConversationIDFromInt64(l.conversation) == conversationID && !l.revoked {
 			l.revoked = true
 			f.revoked = append(f.revoked, linkID)
 			return nil
@@ -87,7 +88,7 @@ func (f *fakeStore) ResolveByTokenHash(_ context.Context, hash []byte) (sharedch
 		return sharedchat.Resolved{}, sharedchat.ErrNoLink
 	}
 	return sharedchat.Resolved{
-		ID: l.id, ProjectID: l.projectID, ConversationID: l.conversation,
+		ID: l.id, ProjectID: l.projectID, ConversationID: objectids.ConversationIDFromInt64(l.conversation),
 		Scope: l.scope, MessageGroupIDs: l.groupIDs,
 		PasswordHash: l.passwordHash, PasswordSalt: l.passwordSalt,
 		ExpiresAt: l.expiresAt,
@@ -110,7 +111,7 @@ type fakeTranscript struct {
 	sawProject string
 }
 
-func (f *fakeTranscript) SharedTranscript(_ context.Context, projectID string, _ int64, groupIDs []int64) (string, []sharedchat.SharedMessage, error) {
+func (f *fakeTranscript) SharedTranscript(_ context.Context, projectID string, _ objectids.ConversationID, groupIDs []int64) (string, []sharedchat.SharedMessage, error) {
 	f.sawGroups = groupIDs
 	f.sawProject = projectID
 	return f.name, f.messages, nil

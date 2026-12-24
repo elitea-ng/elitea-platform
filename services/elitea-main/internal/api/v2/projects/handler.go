@@ -3,6 +3,7 @@ package projects
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"time"
@@ -48,7 +49,7 @@ func WithDeleteBudget(budget time.Duration) Option {
 // this package does not depend on the provisioner's concrete constructor.
 type ProjectProvisioner interface {
 	Provision(ctx context.Context, request projectprovisioning.Request) (projectprovisioning.Result, error)
-	Deprovision(ctx context.Context, projectID int64, options ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error)
+	Deprovision(ctx context.Context, projectID objectids.ProjectID, options ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error)
 }
 
 // WithProvisioner supplies the project-create pipeline. Without it the create
@@ -172,7 +173,7 @@ func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
-	h.getCurrentProjects(w, r, publicProjectID)
+	h.getCurrentProjects(w, r, objectids.ProjectIDFromInt64(int64(publicProjectID)))
 }
 
 // GetCurrentProjectList owns only the exact route used by the current UI. The
@@ -182,7 +183,7 @@ func (h *Handler) GetCurrentProjectList(w http.ResponseWriter, r *http.Request) 
 	h.getCurrentProjects(w, r, 1)
 }
 
-func (h *Handler) getCurrentProjects(w http.ResponseWriter, r *http.Request, publicProjectID int32) {
+func (h *Handler) getCurrentProjects(w http.ResponseWriter, r *http.Request, publicProjectID objectids.ProjectID) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "unauthorized")
@@ -216,7 +217,7 @@ func (h *Handler) getCurrentProjects(w http.ResponseWriter, r *http.Request, pub
 	checkPublicRole := r.URL.Query().Get("check_public_role") != ""
 	rows, err := h.projects.ListCurrentUserProjects(r.Context(), sqlcgen.ListCurrentUserProjectsParams{
 		CheckPublicRole: checkPublicRole,
-		PublicProjectID: publicProjectID,
+		PublicProjectID: int32(publicProjectID.Int64()),
 		UserID:          int32(userID),
 		Search:          search,
 		Offset:          offset,

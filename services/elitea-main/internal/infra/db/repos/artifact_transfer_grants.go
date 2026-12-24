@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
@@ -18,7 +19,7 @@ import (
 // for a grant CreateTransferGrant started as a native multipart upload.
 type TransferGrantRow struct {
 	ID          string
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	BucketID    int64
 	Key         string
 	Method      string
@@ -36,7 +37,7 @@ type TransferGrantRow struct {
 // CreateTransferGrant.
 type NewTransferGrantInput struct {
 	ID          string
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	BucketID    int64
 	Key         string
 	Method      string
@@ -52,7 +53,7 @@ type NewTransferGrantInput struct {
 // only the fields the byte reclamation needs.
 type ExpiredTransferGrantRow struct {
 	ID        string
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	BucketID  int64
 	Key       string
 	Method    string
@@ -86,7 +87,7 @@ func IsGrantStagingKey(id, key string) bool {
 // reclaims (ListExpiredGrantStaging).
 type GrantStagingRow struct {
 	ID        string
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	BucketID  int64
 	Key       string
 }
@@ -116,7 +117,7 @@ func (r *ArtifactTransferGrantsRepository) CreateTransferGrant(ctx context.Conte
 	expiresAt := input.ExpiresAt
 	row, err := r.queries.CreateArtifactTransferGrant(ctx, sqlcgen.CreateArtifactTransferGrantParams{
 		ID:          input.ID,
-		ProjectID:   input.ProjectID,
+		ProjectID:   input.ProjectID.Int64(),
 		BucketID:    input.BucketID,
 		Key:         input.Key,
 		Method:      input.Method,
@@ -131,7 +132,7 @@ func (r *ArtifactTransferGrantsRepository) CreateTransferGrant(ctx context.Conte
 		return TransferGrantRow{}, fmt.Errorf("create artifact transfer grant: %w", err)
 	}
 	return TransferGrantRow{
-		ID: row.ID, ProjectID: row.ProjectID, BucketID: row.BucketID, Key: row.Key,
+		ID: row.ID, ProjectID: objectids.ProjectIDFromInt64(row.ProjectID), BucketID: row.BucketID, Key: row.Key,
 		Method: row.Method, ContentType: row.ContentType, MaxBytes: row.MaxBytes,
 		DigestAlg: row.DigestAlg, Digest: row.Digest, UploadID: row.UploadID,
 		ExpiresAt: row.ExpiresAt.Time, ConsumedAt: fromTimestamptz(row.ConsumedAt), CreatedAt: row.CreatedAt.Time,
@@ -140,8 +141,8 @@ func (r *ArtifactTransferGrantsRepository) CreateTransferGrant(ctx context.Conte
 
 // GetTransferGrant is scoped by projectID — see the wrapped sqlc query's own
 // comment for why.
-func (r *ArtifactTransferGrantsRepository) GetTransferGrant(ctx context.Context, id string, projectID int64) (TransferGrantRow, error) {
-	row, err := r.queries.GetArtifactTransferGrant(ctx, sqlcgen.GetArtifactTransferGrantParams{ID: id, ProjectID: projectID})
+func (r *ArtifactTransferGrantsRepository) GetTransferGrant(ctx context.Context, id string, projectID objectids.ProjectID) (TransferGrantRow, error) {
+	row, err := r.queries.GetArtifactTransferGrant(ctx, sqlcgen.GetArtifactTransferGrantParams{ID: id, ProjectID: projectID.Int64()})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TransferGrantRow{}, storage.ErrNotFound
 	}
@@ -149,7 +150,7 @@ func (r *ArtifactTransferGrantsRepository) GetTransferGrant(ctx context.Context,
 		return TransferGrantRow{}, fmt.Errorf("get artifact transfer grant: %w", err)
 	}
 	return TransferGrantRow{
-		ID: row.ID, ProjectID: row.ProjectID, BucketID: row.BucketID, Key: row.Key,
+		ID: row.ID, ProjectID: objectids.ProjectIDFromInt64(row.ProjectID), BucketID: row.BucketID, Key: row.Key,
 		Method: row.Method, ContentType: row.ContentType, MaxBytes: row.MaxBytes,
 		DigestAlg: row.DigestAlg, Digest: row.Digest, UploadID: row.UploadID,
 		ExpiresAt: row.ExpiresAt.Time, ConsumedAt: fromTimestamptz(row.ConsumedAt), CreatedAt: row.CreatedAt.Time,
@@ -168,7 +169,7 @@ func (r *ArtifactTransferGrantsRepository) GetTransferGrantByID(ctx context.Cont
 		return TransferGrantRow{}, fmt.Errorf("get artifact transfer grant by id: %w", err)
 	}
 	return TransferGrantRow{
-		ID: row.ID, ProjectID: row.ProjectID, BucketID: row.BucketID, Key: row.Key,
+		ID: row.ID, ProjectID: objectids.ProjectIDFromInt64(row.ProjectID), BucketID: row.BucketID, Key: row.Key,
 		Method: row.Method, ContentType: row.ContentType, MaxBytes: row.MaxBytes,
 		DigestAlg: row.DigestAlg, Digest: row.Digest, UploadID: row.UploadID,
 		ExpiresAt: row.ExpiresAt.Time, ConsumedAt: fromTimestamptz(row.ConsumedAt), CreatedAt: row.CreatedAt.Time,
@@ -240,7 +241,7 @@ func (r *ArtifactTransferGrantsRepository) ClaimExpiredTransferGrants(ctx contex
 	out := make([]ExpiredTransferGrantRow, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, ExpiredTransferGrantRow{
-			ID: row.ID, ProjectID: row.ProjectID, BucketID: row.BucketID, Key: row.Key,
+			ID: row.ID, ProjectID: objectids.ProjectIDFromInt64(row.ProjectID), BucketID: row.BucketID, Key: row.Key,
 			Method: row.Method, UploadID: row.UploadID, ExpiresAt: row.ExpiresAt.Time,
 		})
 	}
@@ -261,7 +262,7 @@ func (r *ArtifactTransferGrantsRepository) ListExpiredGrantStaging(ctx context.C
 	}
 	out := make([]GrantStagingRow, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, GrantStagingRow{ID: row.ID, ProjectID: row.ProjectID, BucketID: row.BucketID, Key: row.Key})
+		out = append(out, GrantStagingRow{ID: row.ID, ProjectID: objectids.ProjectIDFromInt64(row.ProjectID), BucketID: row.BucketID, Key: row.Key})
 	}
 	return out, nil
 }

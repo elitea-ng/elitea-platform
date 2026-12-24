@@ -3,6 +3,7 @@ package workspacehandoff
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -14,11 +15,11 @@ type memorySwitchStore struct {
 	actor   int64
 }
 
-func (m *memorySwitchStore) CloudExecutorSetting(context.Context, int64) (ProjectSetting, bool, error) {
+func (m *memorySwitchStore) CloudExecutorSetting(context.Context, objectids.ProjectID) (ProjectSetting, bool, error) {
 	return m.setting, true, nil
 }
 
-func (m *memorySwitchStore) SetCloudExecutorProjectEnabled(_ context.Context, _, actorID int64, enabled *bool) error {
+func (m *memorySwitchStore) SetCloudExecutorProjectEnabled(_ context.Context, _ objectids.ProjectID, actorID int64, enabled *bool) error {
 	m.writes++
 	m.actor = actorID
 	m.setting.Enabled = enabled

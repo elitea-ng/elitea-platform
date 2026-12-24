@@ -58,6 +58,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // errConfigurationStoreUnavailable reports that this router has no database to
@@ -82,7 +84,7 @@ type StoredConfigurationResolution struct {
 	// ProjectID is the project that OWNS the row, which is the project whose
 	// vault redeems its secrets. It is the {projectID} the schema was built
 	// from, never a value out of the row's own JSON.
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	// AuthorID resolves a `private: true` reference against that user's
 	// personal project, as the lifecycle resolution does. nil is valid: a row
 	// with no author simply cannot resolve a private reference.

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc/codes"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conditionwait"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
@@ -86,7 +87,7 @@ func (s *ContentServer) AdmitExternalWait(ctx context.Context, request *runtimev
 		return nil, contentStatus(codes.Unavailable)
 	}
 	result, err := service.admitter.Admit(ctx, conditionwait.AdmitRequest{
-		Run: run, ToolkitID: int64(request.GetToolkitId()), ToolCallID: request.GetToolCallId(),
+		Run: run, ToolkitID: objectids.ToolkitIDFromInt64(int64(request.GetToolkitId())), ToolCallID: request.GetToolCallId(),
 		ConditionType: request.GetConditionType(), Spec: request.GetSpecJson(),
 	})
 	if err != nil {
@@ -166,7 +167,7 @@ WHERE c.claim_id = $1
 		return conditionwait.RunContext{}, ErrContentUnauthorized
 	}
 	if application != nil {
-		run.ApplicationID = *application
+		run.ApplicationID = objectids.ApplicationIDFromInt64(*application)
 	}
 	if chainDeadline != nil {
 		run.ChainDeadline = *chainDeadline

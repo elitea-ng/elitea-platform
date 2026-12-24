@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/entitydiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -62,7 +63,7 @@ func internalDiscoveryTools() []Tool {
 		{Name: "get_prompt_lib_search_options", Description: "List visible entity search options in the current section envelope.", InputSchema: objectSchema(search, "project_id", "entities"), permission: "models.promptlib_shared.search", internalDiscoveryOperation: internalDiscoverySearch},
 	}
 }
-func (h *Handler) callInternalDiscoveryTool(r *http.Request, projectID int64, target Tool, arguments map[string]any) map[string]any {
+func (h *Handler) callInternalDiscoveryTool(r *http.Request, projectID objectids.ProjectID, target Tool, arguments map[string]any) map[string]any {
 	return h.callInternalTool(r, projectID, target, arguments, "entity discovery", func(actorID int64) (internalApplicationExecution, error) {
 		values, err := internalDiscoveryQuery(target, arguments)
 		if err != nil {
@@ -78,9 +79,9 @@ func (h *Handler) callInternalDiscoveryTool(r *http.Request, projectID int64, ta
 			if e != nil {
 				return internalNotificationBadRequest("invalid discovery filters")
 			}
-			result, err = svc.Tags(ctx, strconv.FormatInt(projectID, 10), filters)
+			result, err = svc.Tags(ctx, strconv.FormatInt(projectID.Int64(), 10), filters)
 		case internalDiscoverySearch:
-			result, err = svc.SearchOptions(ctx, strconv.FormatInt(projectID, 10), values)
+			result, err = svc.SearchOptions(ctx, strconv.FormatInt(projectID.Int64(), 10), values)
 		default:
 			return internalNotificationBadRequest("unknown discovery operation")
 		}

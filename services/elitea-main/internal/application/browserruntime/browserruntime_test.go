@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -40,15 +41,15 @@ func (f *fakeSources) WorkerEgressSettings(context.Context) (platformconfig.Work
 	return f.workerEgress, nil
 }
 
-func (f *fakeSources) BrowserProjectSetting(context.Context, int64) (ProjectSetting, error) {
+func (f *fakeSources) BrowserProjectSetting(context.Context, objectids.ProjectID) (ProjectSetting, error) {
 	return f.setting, nil
 }
 
-func (f *fakeSources) WorkerEgressProjectEntries(context.Context, int64) ([]string, error) {
+func (f *fakeSources) WorkerEgressProjectEntries(context.Context, objectids.ProjectID) ([]string, error) {
 	return f.projectHosts, nil
 }
 
-func (f *fakeSources) BrowserSecondsSince(_ context.Context, _ int64, since time.Time) (int64, error) {
+func (f *fakeSources) BrowserSecondsSince(_ context.Context, _ objectids.ProjectID, since time.Time) (int64, error) {
 	f.since = since
 	return f.used, f.usageErr
 }
@@ -355,7 +356,7 @@ func TestFailuresDegradeTheField(t *testing.T) {
 
 type failingProject struct{ *fakeSources }
 
-func (f *failingProject) BrowserProjectSetting(context.Context, int64) (ProjectSetting, error) {
+func (f *failingProject) BrowserProjectSetting(context.Context, objectids.ProjectID) (ProjectSetting, error) {
 	return ProjectSetting{}, errors.New("tenant down")
 }
 

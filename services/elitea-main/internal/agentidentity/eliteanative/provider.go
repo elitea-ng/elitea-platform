@@ -258,7 +258,7 @@ func (p *Provider) assume(ctx context.Context, spec agentidentity.AssumeSpec, us
 		IssuedAt: issued, NotBefore: issued, Expiry: issued + seconds, ID: jti,
 		SubjectProfile:  "ai_agent",
 		AgentInstanceID: run.ExecutionID + ":" + strconv.FormatInt(run.Generation, 10),
-		Tenant:          p.tenant, Project: strconv.FormatInt(run.TenantProjectID, 10),
+		Tenant:          p.tenant, Project: strconv.FormatInt(run.TenantProjectID.Int64(), 10),
 		Binding: run.AgentBindingID, VersionDigest: hex.EncodeToString(run.VersionDigest[:]),
 		PolicyRevision: run.PolicyRevisionID, Epoch: record.RevocationEpoch, User: user,
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"log/slog"
 	"net/http"
@@ -142,7 +143,7 @@ func TestAnMCPAuthorizationReferenceStartsTheConsentItNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := authURL.Query().Get("state")
-	want := provideroauth.StartRequest{UserID: tUser, Provider: "mcp", TenantProjectID: tTenant, AgentBindingID: tBinding, TargetBindingID: tTargetA}
+	want := provideroauth.StartRequest{UserID: tUser, Provider: "mcp", TenantProjectID: objectids.ProjectIDFromInt64(tTenant), AgentBindingID: tBinding, TargetBindingID: tTargetA}
 	if got := flow.started[state]; got != want {
 		t.Fatalf("started %+v, want %+v", got, want)
 	}

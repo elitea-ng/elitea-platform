@@ -60,8 +60,8 @@ func NewCurrentIndexScheduleRoute(
 		permissions,
 		CurrentIndexScheduleMode,
 		func(request *http.Request) (string, bool) {
-			projectID, valid := positiveCurrentIndexMetaID(chi.URLParam(request, "projectID"))
-			return strconv.FormatInt(projectID, 10), valid
+			projectID, valid := positiveCurrentIndexMetaProject(chi.URLParam(request, "projectID"))
+			return projectID.String(), valid
 		},
 		CurrentIndexSchedulePermission,
 	)(endpoint)
@@ -91,8 +91,8 @@ func (handler *currentIndexScheduleHandler) update(
 	writer http.ResponseWriter,
 	request *http.Request,
 ) {
-	projectID, projectOK := positiveCurrentIndexMetaID(chi.URLParam(request, "projectID"))
-	toolkitID, toolkitOK := positiveCurrentIndexMetaID(chi.URLParam(request, "toolkitID"))
+	projectID, projectOK := positiveCurrentIndexMetaProject(chi.URLParam(request, "projectID"))
+	toolkitID, toolkitOK := positiveCurrentIndexMetaToolkit(chi.URLParam(request, "toolkitID"))
 	indexMetaID := chi.URLParam(request, "indexMetaID")
 	principal, authenticated := auth.RuntimePrincipalFromContext(request.Context())
 	if !authenticated {

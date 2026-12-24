@@ -49,7 +49,7 @@ func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 	}
 	got := signaltest.Signals(t, pool)
 	if len(got) != 1 || got[0].Type != securitysignal.TypeAdminMembershipGranted ||
-		got[0].Severity != securitysignal.SeverityMedium || got[0].ProjectID != int64(usersWriteProjectID) {
+		got[0].Severity != securitysignal.SeverityMedium || got[0].ProjectID.Int64() != int64(usersWriteProjectID) {
 		t.Fatalf("signals after a non-member's invite = %+v, want one medium in the project", got)
 	}
 

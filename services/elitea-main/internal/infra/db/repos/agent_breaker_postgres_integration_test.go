@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -756,7 +757,7 @@ func TestAgentBreaker_GuardrailBlockRateTripsAndCountsARunOnce(t *testing.T) {
 	}
 	// The default install: no tier has a value, so neither window trips.
 	for _, app := range []int64{31, 32} {
-		window, err := store.ObserveWindow(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: app}, breaker.DefaultWindowRuns)
+		window, err := store.ObserveWindow(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: objectids.ApplicationID(app)}, breaker.DefaultWindowRuns)
 		if err != nil || len(window.Outcomes) != 20 {
 			t.Fatalf("agent %d window: %+v, %v", app, window, err)
 		}

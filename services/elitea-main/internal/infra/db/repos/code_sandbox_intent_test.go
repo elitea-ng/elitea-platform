@@ -380,7 +380,7 @@ func TestOriginalCodeResourceCallbackFencesCurrentWriterBeforeCommit(t *testing.
 type originalCodeSourceStub struct{ source scope.SourceDefinition }
 
 func (stub originalCodeSourceStub) readOriginalCodeSource(_ context.Context, _ sqlExecutor, execution string, generation uint64, access codeAccess, rawScope json.RawMessage, purpose, thread, node string) (scope.SourceDefinition, error) {
-	if !originalCodePurpose(purpose) || execution == "" || generation == 0 || access.project != stub.source.ResourceProjectID || access.actorID != stub.source.ActorID || !bytes.Equal(bytes.TrimSpace(rawScope), []byte("null")) || node != "run" {
+	if !originalCodePurpose(purpose) || execution == "" || generation == 0 || access.project != stub.source.ResourceProjectID.Int64() || access.actorID != stub.source.ActorID || !bytes.Equal(bytes.TrimSpace(rawScope), []byte("null")) || node != "run" {
 		return scope.SourceDefinition{}, code.ErrRejected
 	}
 	return stub.source, nil

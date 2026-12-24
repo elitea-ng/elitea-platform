@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -63,7 +64,7 @@ func (h *Handler) ProjectContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	detail, err := h.readProjectContext(r.Context(), schema, int32(numericProjectID))
+	detail, err := h.readProjectContext(r.Context(), schema, objectids.ProjectIDFromInt64(int64(int32(numericProjectID))))
 	if err != nil {
 		slog.ErrorContext(r.Context(), "project context read failed", "project_id", projectID, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to read project context"})
@@ -75,7 +76,7 @@ func (h *Handler) ProjectContext(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) readProjectContext(
 	ctx context.Context,
 	schema string,
-	projectID int32,
+	projectID objectids.ProjectID,
 ) (projectContextDetail, error) {
 	query := fmt.Sprintf(`
 		SELECT id, data, updated_at
@@ -126,7 +127,7 @@ func (h *Handler) UpdateProjectContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	detail, err := h.writeProjectContext(r, schema, int32(numericProjectID), update)
+	detail, err := h.writeProjectContext(r, schema, objectids.ProjectIDFromInt64(int64(int32(numericProjectID))), update)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "project context write failed", "project_id", projectID, "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to update project context"})
@@ -138,7 +139,7 @@ func (h *Handler) UpdateProjectContext(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) writeProjectContext(
 	r *http.Request,
 	schema string,
-	projectID int32,
+	projectID objectids.ProjectID,
 	update projectContextUpdate,
 ) (projectContextDetail, error) {
 	tx, err := h.pool.Begin(r.Context())

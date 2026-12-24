@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ type savedReader struct {
 }
 
 func (r *savedReader) GetCurrentToolkit(_ context.Context, p, a, k int32) (indexing.CurrentToolkitSnapshot, bool, error) {
-	r.seen = Request{ProjectID: int64(p), ActorUserID: int64(a), ToolkitID: int64(k)}
+	r.seen = Request{ProjectID: objectids.ProjectIDFromInt64(int64(p)), ActorUserID: int64(a), ToolkitID: objectids.ToolkitIDFromInt64(int64(k))}
 	return indexing.CurrentToolkitSnapshot{ID: k, Type: "github", Name: "saved", Settings: map[string]any{"project": "saved-project"}}, r.found, nil
 }
 
@@ -146,7 +147,7 @@ type resultStore struct {
 func (s *resultStore) ReadToolkitAvailableToolsSettlement(context.Context, string, uint64) (Settlement, bool, error) {
 	return s.settlement, s.found, nil
 }
-func (s *resultStore) ReadToolkitDiscoveryResult(_ context.Context, project int64, id string, generation uint64, ref *runtimev1.ToolkitAvailableToolsArtifactReferenceV1) ([]byte, error) {
+func (s *resultStore) ReadToolkitDiscoveryResult(_ context.Context, project objectids.ProjectID, id string, generation uint64, ref *runtimev1.ToolkitAvailableToolsArtifactReferenceV1) ([]byte, error) {
 	s.calls++
 	if project != 7 || id != "execution" || generation != 1 || ref.ArtifactId != "artifact" {
 		return nil, errors.New("wrong scope")

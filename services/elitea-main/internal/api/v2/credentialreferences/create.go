@@ -17,6 +17,7 @@ package credentialreferences
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -45,7 +46,7 @@ var (
 
 // LocatorCheck names the secret a new reference will point at.
 type LocatorCheck struct {
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	// ReferenceID is the id the reference will be written with: the store
 	// call names the reference it serves.
 	ReferenceID string
@@ -78,13 +79,13 @@ func (h *Handler) WithCreate(locators Locators, providers Providers) *Handler {
 }
 
 type createBody struct {
-	ProjectID      int64  `json:"project_id"`
-	ProviderType   string `json:"provider_type"`
-	TargetIdentity string `json:"target_identity"`
-	Class          string `json:"class"`
-	Backend        string `json:"backend"`
-	Locator        string `json:"locator"`
-	Generation     int64  `json:"generation"`
+	ProjectID      objectids.ProjectID `json:"project_id"`
+	ProviderType   string              `json:"provider_type"`
+	TargetIdentity string              `json:"target_identity"`
+	Class          string              `json:"class"`
+	Backend        string              `json:"backend"`
+	Locator        string              `json:"locator"`
+	Generation     int64               `json:"generation"`
 }
 
 // Create serves POST /admin/credential_references.
@@ -184,8 +185,8 @@ func (h *Handler) validateCreate(body createBody) (repos.StagedReference, string
 
 // vaultPrefix is the Vault path tree of one project's credentials, the one
 // migrate-references copies into and the documented role policies cover.
-func vaultPrefix(projectID int64) string {
-	return "elitea/projects/" + strconv.FormatInt(projectID, 10) + "/credentials/"
+func vaultPrefix(projectID objectids.ProjectID) string {
+	return "elitea/projects/" + strconv.FormatInt(projectID.Int64(), 10) + "/credentials/"
 }
 
 // vaultLocatorUnder reports whether locator is a path below prefix with no

@@ -3,6 +3,7 @@ package workspacechanges_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -66,7 +67,7 @@ type policies struct {
 	err    error
 }
 
-func (p *policies) EffectivePolicy(context.Context, int64) (workspacehandoff.Policy, error) {
+func (p *policies) EffectivePolicy(context.Context, objectids.ProjectID) (workspacehandoff.Policy, error) {
 	return p.policy, p.err
 }
 

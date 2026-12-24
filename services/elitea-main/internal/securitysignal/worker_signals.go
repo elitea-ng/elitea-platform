@@ -37,6 +37,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strconv"
 	"time"
@@ -121,7 +122,8 @@ func (w *WorkerSignals) StoreWorkerSignal(ctx context.Context, s runtimesignal.W
 	defer func() { _ = tx.Rollback(ctx) }()
 	var (
 		identity, session, producer string
-		epoch, projectID            int64
+		epoch                       int64
+		projectID                   objectids.ProjectID
 		token                       []byte
 		live                        bool
 	)
@@ -203,7 +205,7 @@ func WorkerSignalEventID(executionID string, generation uint64, eventID string) 
 // the run's project from Main's own records, never the frame's. A type the
 // worker may not report is a refusal (ErrRejected, reason type, wrapping
 // ErrNotAWorkerType).
-func DeriveWorkerSignal(s runtimesignal.WorkerSignal, projectID int64, attribution string) (Input, error) {
+func DeriveWorkerSignal(s runtimesignal.WorkerSignal, projectID objectids.ProjectID, attribution string) (Input, error) {
 	in := Input{
 		EventID:       WorkerSignalEventID(s.ExecutionID, s.Generation, s.EventID),
 		Time:          s.OccurredAt,
@@ -246,7 +248,7 @@ func DeriveWorkerSignal(s runtimesignal.WorkerSignal, projectID int64, attributi
 // the frame's signal, so a redelivered frame raises it once. projectID and
 // attribution are the frame signal's (DeriveWorkerSignal): the drop belongs
 // to the same project and lease as the signal that reports it.
-func DeriveWorkerDroppedSignal(s runtimesignal.WorkerSignal, projectID int64, attribution string) (Input, bool) {
+func DeriveWorkerDroppedSignal(s runtimesignal.WorkerSignal, projectID objectids.ProjectID, attribution string) (Input, bool) {
 	if s.DroppedBefore == 0 {
 		return Input{}, false
 	}

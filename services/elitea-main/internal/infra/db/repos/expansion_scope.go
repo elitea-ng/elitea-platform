@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -23,12 +24,12 @@ type currentExpansionScopeQueries interface {
 // this adapter does not assume project 1.
 type CurrentExpansionScopeRepository struct {
 	queries         currentExpansionScopeQueries
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 }
 
 func NewCurrentExpansionScopeRepository(
 	pool *pgxpool.Pool,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) (*CurrentExpansionScopeRepository, error) {
 	if pool == nil {
 		return nil, errors.New("current expansion scope database is required")
@@ -38,7 +39,7 @@ func NewCurrentExpansionScopeRepository(
 
 func newCurrentExpansionScopeRepository(
 	queries currentExpansionScopeQueries,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) (*CurrentExpansionScopeRepository, error) {
 	if queries == nil || publicProjectID <= 0 {
 		return nil, errors.New("current expansion scope dependencies are required")
@@ -49,14 +50,14 @@ func newCurrentExpansionScopeRepository(
 	}, nil
 }
 
-func (r *CurrentExpansionScopeRepository) PublicProjectID(ctx context.Context) (int32, error) {
+func (r *CurrentExpansionScopeRepository) PublicProjectID(ctx context.Context) (objectids.ProjectID, error) {
 	if ctx == nil {
 		return 0, configurationapp.ErrInvalidCurrentExpansion
 	}
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
-	return r.publicProjectID, nil
+	return objectids.ProjectIDFromInt64(int64(int32(r.publicProjectID.Int64()))), nil
 }
 
 func (r *CurrentExpansionScopeRepository) PersonalProjectID(ctx context.Context, userID int32) (int32, error) {

@@ -261,7 +261,7 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   the diff.
 - **Numeric ids only shrink.** Projects, chats, agents, agent versions, toolkits, skills, skill versions and agent
   teams move from numbers to GUIDs (#4459). The step `Numeric ids only shrink` of `No Binaries` runs
-  `scripts/ci/check-numeric-ids.mjs` on every pull request. Four kinds fail the pull request, and the others print a
+  `scripts/ci/check-numeric-ids.mjs` on every pull request. Six kinds fail the pull request, and the others print a
   warning. It fails when the pull request adds:
   - an integer `*_id` or `*_ids` column that is not in `services/elitea-main/migrations/id_columns.json`. Add the line
     that the message prints. Set `decision` to `moves` for an id of one of these objects and to `stays` for any other
@@ -270,6 +270,10 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
     `internal/infra/db/tenantschema`;
   - a number type for an id of these objects in TypeScript (`projectId: number`). Use `ProjectId`, `ChatId`,
     `AgentId`, `VersionId`, `ToolkitId`, `SkillId`, `TeamId` or `ObjectId` from `@elitea/client-core/ids`;
+  - an integer-typed id of these objects in Go or Rust, in an area where the sum of such ids grows (see the base
+    commit rule below), or at all in a closed package or crate (see below). Use the id type of the object if the
+    code has one. Do not turn the id into text only to remove the failure: that makes the conversion harder. If the
+    number belongs to another product, say so in the name (`jiraProjectID`);
   - in the web app, the mobile app, the CLI, Pi and `libs/ts`: `Number()`, `parseInt()`, `parseFloat()`,
     `Number.isInteger()` and the like, arithmetic (`+ 1`, `++`) or an order check against a number (`> 0`) on an id
     of these objects. A GUID is text, so these turn it into `NaN` or give a wrong answer. Read an id from a link, a
@@ -278,29 +282,40 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
     function with `wireId`. All of them are in `libs/ts/client-core/src/ids`. The check sees the name of the
     variable, so an id in a variable called `id` is not seen; the review has to catch it.
 
-  It warns when the pull request adds an integer-typed id of these objects in Go, Rust, a `.proto` file or
-  `v2.yaml`. Use the id type of the object if the code has one. Do not turn the id into text only to remove the
-  warning: that makes the conversion harder. If the number belongs to another product, say so in the name
-  (`jiraProjectID`).
+  It warns when the pull request adds an integer-typed id of these objects in a `.proto` file or `v2.yaml`. Do not
+  turn the id into text only to remove the warning: that makes the conversion harder.
 
   A warning becomes a failure when the typed ids of its kind are on `main`. The story that brings them sets the line
-  of the kind in `BLOCKING` (`scripts/ci/check-numeric-ids.mjs`) to `true`:
+  of the kind in `BLOCKING` (`scripts/ci/check-numeric-ids.mjs`) to `true`. `go` (#4464, #4465, #4466) and `rust`
+  (#4468) are set; these are still warnings:
 
   | Kind | Story |
   |---|---|
-  | `go` | the last of #4464, #4465, #4466 and #4467 |
-  | `rust` | #4468 |
   | `proto` | #4467 |
   | `openapi` | #4464 |
 
-  **Closed handler packages (#4464).** `CLOSED` in the script lists the handler packages whose ids are typed with
-  `libs/go/objectids`. The baseline of such a package is empty: any integer-typed id of these objects in one of its
-  Go files fails the pull request, whether the pull request touched that line or not. The methods of an interface
-  in the package are not read, because that interface is the contract of the application or repository code that
-  implements it and changes together with that code (#4465, #4466). A handler parses an id with
-  `objectids.Parse<Type>`, passes the type on, and writes `Int64()` where it calls code that still takes a number.
-  A package joins `CLOSED` in the pull request that finishes it, and a pull request that renames or removes a
-  closed package changes the list too.
+  **Closed Go packages (#4464, #4465, #4466).** `CLOSED` in the script lists the Go packages whose ids are typed
+  with `libs/go/objectids`. The baseline of such a package is empty: any integer-typed id of these objects in one of
+  its Go files fails the pull request, whether the pull request touched that line or not. The methods of an
+  interface are read like the rest of the package: a port takes the id type too. A handler parses an id with
+  `objectids.Parse<Type>`, passes the type on, and writes `Int64()` only where it calls code that takes a number
+  for another reason (a generated query, a map of arguments for an executor, a wire message). An id that sits in a
+  `map[string]any` must be written with `Int64()`: a typed id there is read as missing by `scalarArgument` and the
+  like.
+
+  A package that is not in `CLOSED` still holds plain ids. Under `services/elitea-main` these are
+  `cmd/elitea-migrate`, `adminaccess`, `application/agentexecution`, `application/toolkitcalltool`, `audit`,
+  `auditexport`, `domain/delegationgrant`, `domain/executionchildscope`, `marketplace`, `mcpoauth`,
+  `providerhost/chathistory`, `providerhost/material` and `runtimecomposition`, and the `int32` ids of the
+  configuration family (`application/configurations`, `application/indexregistry`, `application/indexing`) with
+  the packages that implement or call those ports (`infra/db/repos`, `infra/storage`, `api/v2/deepwiki`,
+  `api/adminsurface`). `node scripts/ci/check-numeric-ids.mjs --report` lists the uses. `go` is blocking, so these
+  ids only shrink there (per area, over the changed files), and a package joins `CLOSED` in the pull request that
+  removes the last one. A pull request that renames or removes a closed package changes the list too.
+
+  An id that names an object by the type or kind beside it (the audit row, a folder item, the MCP builder
+  changeset) has no single type. It is listed in `EXCEPTIONS` with the file, the name and the reason. A plain id
+  that has a type is typed, not listed.
 
   **Closed Rust crates (#4468).** `CLOSED_RUST` lists the crates whose ids are typed with `libs/rust/object-ids`
   (`ProjectId`, `ConversationId`, `ApplicationId`, `ApplicationVersionId`, `ToolkitId`, `SkillId`,

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 )
 
@@ -60,7 +61,7 @@ func TestAgentInAFolderThatDeniesAPersonIsHiddenFromThem(t *testing.T) {
 	f.foldersDenying(8, 402)
 	// A project admin who sees both agents watches both.
 	for _, id := range []int64{401, 402} {
-		if _, _, err := store.SaveAgent(t.Context(), 1, id, "live", 7, 25); err != nil {
+		if _, _, err := store.SaveAgent(t.Context(), 1, objectids.ApplicationID(id), "live", 7, 25); err != nil {
 			t.Fatalf("admin 7 watches %d: %v", id, err)
 		}
 	}
@@ -71,7 +72,7 @@ func TestAgentInAFolderThatDeniesAPersonIsHiddenFromThem(t *testing.T) {
 		}
 		var ids []int64
 		for _, w := range list {
-			ids = append(ids, w.ApplicationID)
+			ids = append(ids, w.ApplicationID.Int64())
 		}
 		return ids
 	}
@@ -108,7 +109,7 @@ func TestConsentRowsAreDeletedOnlyWithTheProjectTheTransactionNames(t *testing.T
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
 	for _, project := range []int64{1, 2} {
-		if _, _, err := store.AppendConsent(t.Context(), project, "granted", 7, "", time.Time{}); err != nil {
+		if _, _, err := store.AppendConsent(t.Context(), objectids.ProjectID(project), "granted", 7, "", time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}

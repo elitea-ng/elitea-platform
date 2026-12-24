@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -38,8 +39,8 @@ const (
 // the tenant schema holds it, before the freeze. VersionDetails carries the
 // same projection the interactive start path resolves for the parent agent.
 type CurrentApplicationVersionRecord struct {
-	ApplicationID  int64
-	VersionID      int64
+	ApplicationID  objectids.ApplicationID
+	VersionID      objectids.ApplicationVersionID
 	VersionDetails json.RawMessage
 }
 
@@ -49,9 +50,9 @@ type CurrentApplicationVersionRecord struct {
 type CurrentApplicationVersionSource interface {
 	ReadCurrentApplicationVersion(
 		ctx context.Context,
-		projectID int64,
-		applicationID int64,
-		versionID int64,
+		projectID objectids.ProjectID,
+		applicationID objectids.ApplicationID,
+		versionID objectids.ApplicationVersionID,
 	) (CurrentApplicationVersionRecord, error)
 }
 
@@ -59,12 +60,12 @@ type CurrentApplicationVersionSource interface {
 // versioned fields defined by application-version.schema.json. Deploy the
 // compatible Worker before adding a response field to this strict envelope.
 type RuntimeApplicationVersionContext struct {
-	SchemaVersion          string          `json:"schema_version"`
-	ProjectID              int64           `json:"project_id"`
-	ApplicationID          int64           `json:"application_id"`
-	VersionID              int64           `json:"version_id"`
-	VersionDetails         json.RawMessage `json:"version_details"`
-	FrozenDefinitionSHA256 string          `json:"frozen_definition_sha256,omitempty"`
+	SchemaVersion          string                         `json:"schema_version"`
+	ProjectID              objectids.ProjectID            `json:"project_id"`
+	ApplicationID          objectids.ApplicationID        `json:"application_id"`
+	VersionID              objectids.ApplicationVersionID `json:"version_id"`
+	VersionDetails         json.RawMessage                `json:"version_details"`
+	FrozenDefinitionSHA256 string                         `json:"frozen_definition_sha256,omitempty"`
 	// DataClasses are the child's declared data classes (its agent registry
 	// row; ADR-0044 decision 3): the worker narrows a delegation to them.
 	// Omitted when it declares none, so such a response is unchanged.
@@ -74,7 +75,7 @@ type RuntimeApplicationVersionContext struct {
 // ApplicationDataClassReader reads the declared data classes of one agent's
 // registry row. No row is none.
 type ApplicationDataClassReader interface {
-	AgentDataClasses(ctx context.Context, projectID, applicationID int64) ([]string, error)
+	AgentDataClasses(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]string, error)
 }
 
 // AgentRuntimeContextAuthorizer applies every check RuntimeContextAuthorizer
@@ -94,7 +95,7 @@ type AgentRuntimeContextAuthorizer interface {
 
 // CurrentApplicationVersionMaterializer redeems frozen settings after claim authorization.
 type CurrentApplicationVersionMaterializer interface {
-	MaterializeCurrentApplicationVersion(context.Context, int32, int32, int64, int64, json.RawMessage) (json.RawMessage, error)
+	MaterializeCurrentApplicationVersion(context.Context, objectids.ProjectID, int32, objectids.ApplicationID, objectids.ApplicationVersionID, json.RawMessage) (json.RawMessage, error)
 }
 
 // RuntimeApplicationVersionService serves one nested (agent-as-tool) child
@@ -171,8 +172,8 @@ func NewRuntimeApplicationVersionService(
 func (service *RuntimeApplicationVersionService) Resolve(
 	ctx context.Context,
 	claim ContentClaim,
-	applicationID uint64,
-	versionID uint64,
+	applicationID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
 ) (RuntimeApplicationVersionContext, error) {
 	if service == nil || service.authorizer == nil ||
 		service.versions == nil || service.freezer == nil || service.materializer == nil {
@@ -183,8 +184,8 @@ func (service *RuntimeApplicationVersionService) Resolve(
 	if err := ctx.Err(); err != nil {
 		return RuntimeApplicationVersionContext{}, err
 	}
-	if applicationID == 0 || applicationID > math.MaxInt32 ||
-		versionID == 0 || versionID > math.MaxInt32 {
+	if applicationID <= 0 || applicationID > math.MaxInt32 ||
+		versionID <= 0 || versionID > math.MaxInt32 {
 		return RuntimeApplicationVersionContext{}, ErrContentNotFound
 	}
 	authorization, err := service.authorizer.AuthorizeAgentRuntimeContext(ctx, claim)
@@ -247,7 +248,7 @@ func (service *RuntimeApplicationVersionService) Resolve(
 	// Enabled capture overwrites child HTTP receipts before identity and
 	// capture, keeping captured bytes strictly pre-secret and db_action_snapshot-free.
 	if service.savedChildCapture != nil {
-		frozen, err = FreezeHTTPChildVersion(int64(applicationID), int64(versionID), frozen)
+		frozen, err = FreezeHTTPChildVersion(applicationID, versionID, frozen)
 		if err != nil {
 			return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(runtimeContextStageNestedVersionFreeze)
 		}
@@ -266,7 +267,7 @@ func (service *RuntimeApplicationVersionService) Resolve(
 		)
 	}
 	if service.savedChildCapture != nil {
-		if err = service.savedChildCapture.CaptureFrozenSavedChildVersion(ctx, claim, applicationID, versionID, definitionSHA256, frozen, record.VersionDetails); err != nil {
+		if err = service.savedChildCapture.CaptureFrozenSavedChildVersion(ctx, claim, uint64(applicationID), uint64(versionID), definitionSHA256, frozen, record.VersionDetails); err != nil {
 			return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(runtimeContextStageNestedVersionFreeze)
 		}
 	}
@@ -277,8 +278,8 @@ func (service *RuntimeApplicationVersionService) Resolve(
 		ctx,
 		authorization.ResourceProjectID,
 		actorID,
-		int64(applicationID),
-		int64(versionID),
+		applicationID,
+		versionID,
 		frozen,
 	)
 	if err != nil {
@@ -289,10 +290,10 @@ func (service *RuntimeApplicationVersionService) Resolve(
 	}
 	frozen, err = service.materializer.MaterializeCurrentApplicationVersion(
 		ctx,
-		int32(authorization.ResourceProjectID),
+		objectids.ProjectIDFromInt64(int64(int32(authorization.ResourceProjectID))),
 		int32(actorID),
-		int64(applicationID),
-		int64(versionID),
+		applicationID,
+		versionID,
 		frozen,
 	)
 	if err != nil {
@@ -306,7 +307,7 @@ func (service *RuntimeApplicationVersionService) Resolve(
 			runtimeContextStageNestedVersionFreeze,
 		)
 	}
-	dataClasses, err := service.childDataClasses(ctx, authorization.ResourceProjectID, int64(applicationID))
+	dataClasses, err := service.childDataClasses(ctx, authorization.ResourceProjectID, applicationID)
 	if err != nil {
 		if ctx.Err() != nil {
 			return RuntimeApplicationVersionContext{}, ctx.Err()
@@ -316,8 +317,8 @@ func (service *RuntimeApplicationVersionService) Resolve(
 	return RuntimeApplicationVersionContext{
 		SchemaVersion:          RuntimeApplicationVersionSchemaVersion,
 		ProjectID:              authorization.ResourceProjectID,
-		ApplicationID:          int64(applicationID),
-		VersionID:              int64(versionID),
+		ApplicationID:          applicationID,
+		VersionID:              versionID,
 		VersionDetails:         frozen,
 		FrozenDefinitionSHA256: definitionSHA256,
 		DataClasses:            dataClasses,
@@ -344,7 +345,7 @@ func stripSavedChildActionSnapshots(raw json.RawMessage) (json.RawMessage, error
 
 func (service *RuntimeApplicationVersionService) freezeSavedChildDBActionSnapshot(
 	ctx context.Context,
-	projectID, actorID, applicationID, versionID int64,
+	projectID objectids.ProjectID, actorID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	frozen json.RawMessage,
 ) (json.RawMessage, error) {
 	var fields map[string]json.RawMessage
@@ -416,7 +417,7 @@ func (service *RuntimeApplicationVersionService) freezeSavedChildDBActionSnapsho
 // childDataClasses reads the child's declared data classes. A row the
 // registry did not normalise is an error, never "none": none lifts the
 // constraint.
-func (service *RuntimeApplicationVersionService) childDataClasses(ctx context.Context, projectID, applicationID int64) ([]string, error) {
+func (service *RuntimeApplicationVersionService) childDataClasses(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]string, error) {
 	if service.dataClasses == nil {
 		return nil, nil
 	}
@@ -469,10 +470,10 @@ func freezeSavedApplicationVersion(
 	ctx context.Context,
 	versions CurrentApplicationVersionSource,
 	freezer agentexecutionapp.CurrentApplicationVersionFreezer,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
-	applicationID uint64,
-	versionID uint64,
+	applicationID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
 	parentExecutionID string,
 	delegated bool,
 ) (CurrentApplicationVersionRecord, json.RawMessage, error) {
@@ -483,15 +484,15 @@ func freezeSavedApplicationVersion(
 			read: true, cause: errors.New("saved application version dependencies or identities are invalid"),
 		}
 	}
-	if applicationID == 0 || applicationID > math.MaxInt32 ||
-		versionID == 0 || versionID > math.MaxInt32 {
+	if applicationID <= 0 || applicationID > math.MaxInt32 ||
+		versionID <= 0 || versionID > math.MaxInt32 {
 		return CurrentApplicationVersionRecord{}, nil, ErrContentNotFound
 	}
 	record, err := versions.ReadCurrentApplicationVersion(
 		ctx,
 		projectID,
-		int64(applicationID),
-		int64(versionID),
+		applicationID,
+		versionID,
 	)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
@@ -507,15 +508,15 @@ func freezeSavedApplicationVersion(
 	// the worker validates the same pair on its side (runtime_context.rs:554-564)
 	// and would reject a mismatched document as an authorization failure with no
 	// diagnosis, so the disagreement is worth naming here instead.
-	if record.ApplicationID != int64(applicationID) ||
-		record.VersionID != int64(versionID) ||
+	if record.ApplicationID != applicationID ||
+		record.VersionID != versionID ||
 		len(record.VersionDetails) == 0 || !json.Valid(record.VersionDetails) {
 		return CurrentApplicationVersionRecord{}, nil, ErrContentNotFound
 	}
 	frozen, err := freezer.FreezeCurrentApplicationVersion(
 		ctx,
 		agentexecutionapp.CurrentApplicationVersionFreezeRequest{
-			ProjectID:      int32(projectID),
+			ProjectID:      objectids.ProjectIDFromInt64(int64(int32(projectID))),
 			ActorUserID:    int32(actorID),
 			VersionDetails: record.VersionDetails,
 			// A nested child is governed when its parent run is, so its

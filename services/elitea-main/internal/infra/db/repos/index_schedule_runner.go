@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -133,7 +134,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListProjectPage(
 
 func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	afterToolkitID int64,
 	limit int,
 ) ([]indexscheduleapp.ToolkitSchedules, error) {
@@ -170,8 +171,8 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 
 			previous := afterToolkitID
 			for _, row := range rows {
-				toolkitID := int64(row.ID)
-				if toolkitID <= previous || toolkitID > math.MaxInt32 ||
+				toolkitID := objectids.ToolkitID(row.ID)
+				if toolkitID <= objectids.ToolkitIDFromInt64(previous) || toolkitID > math.MaxInt32 ||
 					row.Type == "" ||
 					len(row.Type) > indexscheduleapp.MaxCredentialTitleBytes ||
 					len(row.IndexesMeta) == 0 ||
@@ -193,7 +194,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 					ToolkitID:  toolkitID,
 					Candidates: candidates,
 				})
-				previous = toolkitID
+				previous = toolkitID.Int64()
 			}
 			return nil
 		},
@@ -310,7 +311,7 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 }
 
 func currentToolkitScheduleCandidates(
-	projectID, toolkitID int64,
+	projectID objectids.ProjectID, toolkitID objectids.ToolkitID,
 	toolkitType string,
 	metaRaw []byte,
 ) ([]indexscheduleapp.Candidate, error) {

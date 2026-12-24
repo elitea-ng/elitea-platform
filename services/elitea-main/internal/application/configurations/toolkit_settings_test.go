@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -87,12 +88,7 @@ type currentModelVisibilityCall struct {
 	name    string
 }
 
-func (s *currentModelVisibilityStub) IsCurrentModelVisible(
-	_ context.Context,
-	projectID int32,
-	section string,
-	name string,
-) (bool, error) {
+func (s *currentModelVisibilityStub) IsCurrentModelVisible(_ context.Context, projectID objectids.ProjectID, section string, name string) (bool, error) {
 	if projectID != 7 {
 		return false, errors.New("unexpected model scope")
 	}

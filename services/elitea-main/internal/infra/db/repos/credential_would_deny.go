@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -28,9 +29,9 @@ const WouldDenyEventInterval = 24 * time.Hour
 // admission. ToolkitID is 0 for a would-deny of the run and not of one
 // toolkit. Reasons are stable codes.
 type WouldDeny struct {
-	TenantProjectID      int64
-	ApplicationVersionID int64
-	ToolkitID            int64
+	TenantProjectID      objectids.ProjectID
+	ApplicationVersionID objectids.ApplicationVersionID
+	ToolkitID            objectids.ToolkitID
 	Reasons              []string
 	ExecutionID          string
 }
@@ -117,7 +118,7 @@ func (s *CredentialWouldDenyStore) appendEvent(ctx context.Context, tx pgx.Tx, d
 	event := securityaudit.SecurityEvent{
 		Type: securityaudit.TypeDecision, TenantProjectID: denied.TenantProjectID, Action: ActionCredentialWouldDeny,
 		Effect: securityaudit.EffectAllow, Reasons: reasons, PrincipalRef: "system:credential_governance",
-		ResourceType: "agent_version", ResourceID: strconv.FormatInt(denied.ApplicationVersionID, 10) + ":" + strconv.FormatInt(denied.ToolkitID, 10),
+		ResourceType: "agent_version", ResourceID: strconv.FormatInt(denied.ApplicationVersionID.Int64(), 10) + ":" + strconv.FormatInt(denied.ToolkitID.Int64(), 10),
 		ExecutionID: denied.ExecutionID,
 	}
 	if err := s.appender.Append(ctx, tx, event); err != nil {
@@ -128,9 +129,9 @@ func (s *CredentialWouldDenyStore) appendEvent(ctx context.Context, tx pgx.Tx, d
 
 // WouldDenyFilter narrows the list.
 type WouldDenyFilter struct {
-	TenantProjectID      int64
-	ApplicationVersionID int64
-	ToolkitID            int64
+	TenantProjectID      objectids.ProjectID
+	ApplicationVersionID objectids.ApplicationVersionID
+	ToolkitID            objectids.ToolkitID
 	Reason               string
 	Since                time.Time
 	Limit, Offset        int
@@ -138,9 +139,9 @@ type WouldDenyFilter struct {
 
 // WouldDenyRow is one aggregate row.
 type WouldDenyRow struct {
-	TenantProjectID      int64
-	ApplicationVersionID int64
-	ToolkitID            int64
+	TenantProjectID      objectids.ProjectID
+	ApplicationVersionID objectids.ApplicationVersionID
+	ToolkitID            objectids.ToolkitID
 	Reasons              []string
 	FirstSeen, LastSeen  time.Time
 	Occurrences          int64

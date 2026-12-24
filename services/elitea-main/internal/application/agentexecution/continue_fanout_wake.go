@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 
@@ -94,7 +95,7 @@ const (
 // binding and response; nothing comes from a browser. The admission
 // transaction rechecks the wake row, the actor and the parked response.
 type CurrentFanoutWakeTurn struct {
-	ProjectID           int64
+	ProjectID           objectids.ProjectID
 	ActorUserID         int64
 	ConversationUUID    string
 	ResponseMessageID   string

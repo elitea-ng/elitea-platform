@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -87,7 +88,7 @@ func (writer *recordingMentionWriter) WriteChatMentionNotifications(
 	return writer.writeErr
 }
 
-func (writer *recordingMentionWriter) ProjectMemberUserIDs(_ context.Context, _ int64) ([]int64, error) {
+func (writer *recordingMentionWriter) ProjectMemberUserIDs(_ context.Context, _ objectids.ProjectID) ([]int64, error) {
 	if writer.memberErr != nil {
 		return nil, writer.memberErr
 	}

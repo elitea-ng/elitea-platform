@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -209,7 +210,7 @@ func (f *InputBundleFactory) Build(
 	binding := executiondomain.ToolkitCallToolBinding{
 		ToolkitType:      inputs.ToolkitType,
 		ToolName:         inputs.ToolName,
-		ToolkitID:        inputs.ToolkitID,
+		ToolkitID:        objectids.ToolkitIDFromInt64(inputs.ToolkitID),
 		ToolkitVersion:   inputs.ToolkitVersion,
 		SettingsEntryID:  SettingsEntryID,
 		ArgumentsEntryID: ArgumentsEntryID,

@@ -32,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
@@ -49,7 +50,7 @@ type AgentReleases struct {
 	projects projectStore
 	// publicProjectID resolves the catalogue project, the fallback of a
 	// non-private configuration reference (configurations expansion).
-	publicProjectID func() int64
+	publicProjectID func() objectids.ProjectID
 }
 
 // NewAgentReleases builds the store over pool.
@@ -58,15 +59,15 @@ func NewAgentReleases(pool *pgxpool.Pool) (*AgentReleases, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &AgentReleases{projects: projects, publicProjectID: func() int64 { return int64(publicproject.ID()) }}, nil
+	return &AgentReleases{projects: projects, publicProjectID: func() objectids.ProjectID { return objectids.ProjectIDFromInt64(int64(publicproject.ID())) }}, nil
 }
 
 // RecordReleaseRequest names the version a publish created.
 type RecordReleaseRequest struct {
-	ProjectID       int64
-	ApplicationID   int64
-	VersionID       int64
-	SourceVersionID int64
+	ProjectID       objectids.ProjectID
+	ApplicationID   objectids.ApplicationID
+	VersionID       objectids.ApplicationVersionID
+	SourceVersionID objectids.ApplicationVersionID
 	Name            string
 	ActorID         int64
 }
@@ -94,11 +95,11 @@ func (s *AgentReleases) RecordRelease(ctx context.Context, request RecordRelease
 // transaction (eliteacore.ReleaseRecorder): the release commits with the
 // publish or not at all. It binds the transaction to the project's schema
 // (a transaction-local search path) before it reads the version.
-func (s *AgentReleases) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID, applicationID, versionID, sourceVersionID int64, name string, actorID int64) (int64, error) {
+func (s *AgentReleases) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID int64) (int64, error) {
 	if s == nil {
 		return 0, errors.New("agent releases: no database")
 	}
-	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: projectID}); err != nil {
+	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: projectID.Int64()}); err != nil {
 		return 0, fmt.Errorf("agent releases: %w", err)
 	}
 	release, err := s.recordRelease(ctx, pgxExecutor{queryer: tx}, RecordReleaseRequest{
@@ -119,17 +120,17 @@ func (s *AgentReleases) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projec
 // submit and again at the final approval (ADR-0040): an attachment edit
 // changes it although the version row and its revisions do not. It binds
 // the transaction to the project's schema, as RecordPublishedTx does.
-func (s *AgentReleases) CandidateDigestTx(ctx context.Context, tx pgx.Tx, projectID, applicationID, versionID int64) ([32]byte, error) {
+func (s *AgentReleases) CandidateDigestTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) ([32]byte, error) {
 	var candidate [32]byte
 	if s == nil {
 		return candidate, errors.New("agent releases: no database")
 	}
-	application, applicationOK := currentAgentDatabaseID(applicationID)
-	version, versionOK := currentAgentDatabaseID(versionID)
+	application, applicationOK := currentAgentDatabaseID(applicationID.Int64())
+	version, versionOK := currentAgentDatabaseID(versionID.Int64())
 	if projectID <= 0 || !applicationOK || !versionOK {
 		return candidate, errors.New("agent releases: invalid candidate")
 	}
-	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: projectID}); err != nil {
+	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: projectID.Int64()}); err != nil {
 		return candidate, fmt.Errorf("agent releases: %w", err)
 	}
 	executor := pgxExecutor{queryer: tx}
@@ -172,8 +173,8 @@ func (s *AgentReleases) CandidateDigestTx(ctx context.Context, tx pgx.Tx, projec
 
 // recordRelease is RecordRelease's body in the caller's transaction.
 func (s *AgentReleases) recordRelease(ctx context.Context, tx sqlExecutor, request RecordReleaseRequest) (agentrelease.Release, error) {
-	application, applicationOK := currentAgentDatabaseID(request.ApplicationID)
-	version, versionOK := currentAgentDatabaseID(request.VersionID)
+	application, applicationOK := currentAgentDatabaseID(request.ApplicationID.Int64())
+	version, versionOK := currentAgentDatabaseID(request.VersionID.Int64())
 	if request.ProjectID <= 0 || !applicationOK || !versionOK || strings.TrimSpace(request.Name) == "" {
 		return agentrelease.Release{}, errors.New("agent releases: invalid release request")
 	}
@@ -227,7 +228,7 @@ INSERT INTO elitea_lifecycle.application_releases
 VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9)
 ON CONFLICT (tenant_project_id, definition_digest) DO NOTHING
 RETURNING id`,
-			request.ProjectID, request.ApplicationID, request.VersionID, nullablePositive(request.SourceVersionID),
+			request.ProjectID, request.ApplicationID, request.VersionID, nullablePositive(request.SourceVersionID.Int64()),
 			request.Name, digest[:], string(encodedDefinition), string(encodedPins), nullablePositive(request.ActorID),
 		).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -260,8 +261,8 @@ SET release_id = EXCLUDED.release_id, pointed_by = EXCLUDED.pointed_by,
 }
 
 // lockVersionToolkits share-locks the toolkit rows attached to a version.
-func lockVersionToolkits(ctx context.Context, tx sqlExecutor, projectID, applicationID, versionID int64) error {
-	schemaName, err := tenantschema.QuoteInt(projectID)
+func lockVersionToolkits(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) error {
+	schemaName, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return err
 	}
@@ -285,7 +286,7 @@ FOR SHARE OF tool`, schemaName), versionID, applicationID)
 // releaseToolkitRow is one toolkit attachment of a version, in the order
 // the definition projection lists them.
 type releaseToolkitRow struct {
-	toolkitID     int64
+	toolkitID     objectids.ToolkitID
 	toolkitType   string
 	settings      []byte
 	selectedTools []byte
@@ -293,7 +294,7 @@ type releaseToolkitRow struct {
 
 // readVersionToolkits reads the toolkit attachments of a version with the
 // projection's own join, filter and order (agent_chat.sql `tools`).
-func readVersionToolkits(ctx context.Context, tx sqlExecutor, schemaName string, applicationID, versionID int64) ([]releaseToolkitRow, error) {
+func readVersionToolkits(ctx context.Context, tx sqlExecutor, schemaName string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) ([]releaseToolkitRow, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
 SELECT tool.id, tool.type, COALESCE(tool.settings::text, 'null'), COALESCE(mapping.selected_tools::text, 'null')
 FROM %[1]s.entity_tool_mapping AS mapping
@@ -325,8 +326,8 @@ ORDER BY mapping.id`, schemaName), versionID, applicationID)
 // pinToolkits pins every toolkit of the definition: digests of its stored
 // and projected settings, the agent's selection, the configurations its
 // references resolve to and its credential reference ids.
-func (s *AgentReleases) pinToolkits(ctx context.Context, tx sqlExecutor, projectID, applicationID, versionID int64, definition map[string]any, projected []map[string]any) ([]agentrelease.ToolkitPin, error) {
-	schemaName, err := tenantschema.QuoteInt(projectID)
+func (s *AgentReleases) pinToolkits(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, definition map[string]any, projected []map[string]any) ([]agentrelease.ToolkitPin, error) {
+	schemaName, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +351,7 @@ func (s *AgentReleases) pinToolkits(ctx context.Context, tx sqlExecutor, project
 	}
 	pins := make([]agentrelease.ToolkitPin, 0, len(toolkits))
 	for index, toolkit := range toolkits {
-		if id, ok := agentrelease.ToolkitID(definition, index); !ok || id != toolkit.toolkitID {
+		if id, ok := agentrelease.ToolkitID(definition, index); !ok || objectids.ToolkitIDFromInt64(id) != toolkit.toolkitID {
 			return nil, errors.New("agent releases: the toolkit attachments changed while the release was recorded")
 		}
 		storedSHA, err := agentrelease.CanonicalSHA256(toolkit.settings)
@@ -402,7 +403,7 @@ func (s *AgentReleases) pinToolkits(ctx context.Context, tx sqlExecutor, project
 // resolves to; uuid is empty when it resolves to none.
 type releaseConfiguration struct {
 	uuid       string
-	projectID  int64
+	projectID  objectids.ProjectID
 	dataSHA256 string
 }
 
@@ -422,7 +423,7 @@ func appendSharedTitles(titles []string, references []agentrelease.Configuration
 // first, then a shared row of the public project. A title that resolves
 // to no row is absent from the answer (its zero value has no uuid). It
 // sends at most two statements per schema, whatever the number of titles.
-func (s *AgentReleases) lookupConfigurations(ctx context.Context, tx sqlExecutor, projectID int64, titles []string) (map[string]releaseConfiguration, error) {
+func (s *AgentReleases) lookupConfigurations(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, titles []string) (map[string]releaseConfiguration, error) {
 	found := map[string]releaseConfiguration{}
 	if len(titles) == 0 {
 		return found, nil
@@ -430,9 +431,9 @@ func (s *AgentReleases) lookupConfigurations(ctx context.Context, tx sqlExecutor
 	if err := readConfigurationsByTitle(ctx, tx, projectID, titles, false, found); err != nil {
 		return nil, err
 	}
-	public := int64(0)
+	public := objectids.ProjectID(0)
 	if s.publicProjectID != nil {
-		public = s.publicProjectID()
+		public = objectids.ProjectIDFromInt64(s.publicProjectID().Int64())
 	}
 	if public <= 0 || public == projectID {
 		return found, nil
@@ -456,8 +457,8 @@ func (s *AgentReleases) lookupConfigurations(ctx context.Context, tx sqlExecutor
 // several titles against one named project schema, one row per title,
 // written into found. A project with no configuration table holds no
 // configuration.
-func readConfigurationsByTitle(ctx context.Context, tx sqlExecutor, projectID int64, titles []string, sharedOnly bool, found map[string]releaseConfiguration) error {
-	schemaName, err := tenantschema.QuoteInt(projectID)
+func readConfigurationsByTitle(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, titles []string, sharedOnly bool, found map[string]releaseConfiguration) error {
+	schemaName, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return err
 	}
@@ -542,7 +543,7 @@ func scanRelease(row sqlRow, detail bool) (agentrelease.Release, error) {
 
 // readRelease reads one release of an application; detail adds the
 // definition and the pins.
-func readRelease(ctx context.Context, tx sqlExecutor, projectID, applicationID, releaseID int64, detail bool) (agentrelease.Release, error) {
+func readRelease(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64, detail bool) (agentrelease.Release, error) {
 	columns := releaseColumns
 	if detail {
 		columns += `, r.definition::text, r.toolkit_pins::text`
@@ -564,7 +565,7 @@ WHERE r.tenant_project_id = $1 AND r.application_id = $2 AND r.id = $3`,
 // (release_toolkit_drifted). The recertification routine reads it for the
 // certified release of every certified agent (ADR-0040 decision 5). A
 // release that is not there is not drifted.
-func (s *AgentReleases) ReleaseDrifted(ctx context.Context, projectID, applicationID, releaseID int64) (bool, error) {
+func (s *AgentReleases) ReleaseDrifted(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) (bool, error) {
 	if s == nil || s.projects == nil {
 		return false, errors.New("agent releases: no database")
 	}
@@ -591,7 +592,7 @@ func (s *AgentReleases) ReleaseDrifted(ctx context.Context, projectID, applicati
 // WithdrawVersions marks the releases of the unpublished versions withdrawn
 // and moves each affected application's published release to its newest
 // release still published, or removes it when none is.
-func (s *AgentReleases) WithdrawVersions(ctx context.Context, projectID int64, versionIDs []int64, actorID int64) error {
+func (s *AgentReleases) WithdrawVersions(ctx context.Context, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error {
 	if s == nil || s.projects == nil {
 		return errors.New("agent releases: no database")
 	}
@@ -606,7 +607,7 @@ func (s *AgentReleases) WithdrawVersions(ctx context.Context, projectID int64, v
 // WithdrawVersionsTx is WithdrawVersions inside the unpublish handler's
 // own transaction (eliteacore.ReleaseRecorder): the withdrawal commits with
 // the revert to draft or not at all.
-func (s *AgentReleases) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID int64, versionIDs []int64, actorID int64) error {
+func (s *AgentReleases) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error {
 	if s == nil {
 		return errors.New("agent releases: no database")
 	}
@@ -617,7 +618,7 @@ func (s *AgentReleases) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, proje
 }
 
 // withdrawVersions is WithdrawVersions' body in the caller's transaction.
-func withdrawVersions(ctx context.Context, tx sqlExecutor, projectID int64, versionIDs []int64, actorID int64) error {
+func withdrawVersions(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error {
 	rows, err := tx.Query(ctx, `
 UPDATE elitea_lifecycle.application_releases
 SET state = 'withdrawn', withdrawn_at = clock_timestamp(), withdrawn_by = $3
@@ -628,19 +629,19 @@ RETURNING application_id`, projectID, versionIDs, nullablePositive(actorID))
 	}
 	applications := map[int64]bool{}
 	for rows.Next() {
-		var application int64
+		var application objectids.ApplicationID
 		if err := rows.Scan(&application); err != nil {
 			rows.Close()
 			return fmt.Errorf("agent releases: withdraw: %w", err)
 		}
-		applications[application] = true
+		applications[application.Int64()] = true
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("agent releases: withdraw: %w", err)
 	}
 	for application := range applications {
-		if err := repointAfterWithdrawal(ctx, tx, projectID, application, actorID); err != nil {
+		if err := repointAfterWithdrawal(ctx, tx, projectID, objectids.ApplicationIDFromInt64(application), actorID); err != nil {
 			return err
 		}
 	}
@@ -650,7 +651,7 @@ RETURNING application_id`, projectID, versionIDs, nullablePositive(actorID))
 // repointAfterWithdrawal keeps the published release pointing at a release
 // still published: the current one when it still is, else the newest one,
 // else none.
-func repointAfterWithdrawal(ctx context.Context, tx sqlExecutor, projectID, applicationID, actorID int64) error {
+func repointAfterWithdrawal(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID int64) error {
 	var headState string
 	err := tx.QueryRow(ctx, `
 SELECT r.state
@@ -690,7 +691,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID,
 }
 
 // ListReleases lists the releases of an application, newest first.
-func (s *AgentReleases) ListReleases(ctx context.Context, projectID, applicationID int64) ([]agentrelease.Release, error) {
+func (s *AgentReleases) ListReleases(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentrelease.Release, error) {
 	if s == nil || s.projects == nil {
 		return nil, errors.New("agent releases: no database")
 	}
@@ -728,7 +729,7 @@ type ReleaseDetail struct {
 }
 
 // GetRelease reads one release with its definition, pins and diff.
-func (s *AgentReleases) GetRelease(ctx context.Context, projectID, applicationID, releaseID int64) (ReleaseDetail, error) {
+func (s *AgentReleases) GetRelease(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) (ReleaseDetail, error) {
 	if s == nil || s.projects == nil {
 		return ReleaseDetail{}, errors.New("agent releases: no database")
 	}
@@ -815,7 +816,7 @@ type RollbackOutcome struct {
 // published release, and the target's toolkit pins must still match: a
 // drifted release is refused, so a rollback never leaves the agent unable
 // to run.
-func (s *AgentReleases) Rollback(ctx context.Context, projectID, applicationID, releaseID, actorID int64, reason string) (RollbackOutcome, error) {
+func (s *AgentReleases) Rollback(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID, actorID int64, reason string) (RollbackOutcome, error) {
 	if s == nil || s.projects == nil {
 		return RollbackOutcome{}, errors.New("agent releases: no database")
 	}
@@ -865,7 +866,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`,
 }
 
 // ListRevisions lists the revisions of one version, newest first.
-func (s *AgentReleases) ListRevisions(ctx context.Context, projectID, applicationID, versionID int64) ([]agentrelease.Revision, error) {
+func (s *AgentReleases) ListRevisions(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) ([]agentrelease.Revision, error) {
 	if s == nil || s.projects == nil {
 		return nil, errors.New("agent releases: no database")
 	}
@@ -922,7 +923,7 @@ LIMIT $4`, projectID, applicationID, versionID, maxReleaseListRows)
 //
 // details is nil when the run executes the version row as read; otherwise
 // it is the release's definition (reconstructRelease).
-func resolveRunRelease(ctx context.Context, tx sqlExecutor, publicProjectID func() int64, projectID, applicationID, versionID int64, liveProjection []byte, explicitID int64) (*agentexecutionapp.ReleaseRun, []byte, error) {
+func resolveRunRelease(ctx context.Context, tx sqlExecutor, publicProjectID func() objectids.ProjectID, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, liveProjection []byte, explicitID int64) (*agentexecutionapp.ReleaseRun, []byte, error) {
 	if explicitID > 0 {
 		release, err := readRelease(ctx, tx, projectID, applicationID, explicitID, true)
 		if err != nil {
@@ -1017,7 +1018,7 @@ const subAgentToolkitType = "application"
 
 // liveIsRelease reports whether the version row the run read is the
 // release: the same row with the same definition digest.
-func liveIsRelease(projectID, applicationID, versionID int64, liveProjection []byte, release agentrelease.Release) bool {
+func liveIsRelease(projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, liveProjection []byte, release agentrelease.Release) bool {
 	if release.ApplicationVersionID != versionID {
 		return false
 	}
@@ -1030,7 +1031,7 @@ func liveIsRelease(projectID, applicationID, versionID int64, liveProjection []b
 // text PostgreSQL gives for it, and its definition digest must be the
 // release's: the run executes exactly the definition the release
 // addresses, or it is refused.
-func reconstructRelease(ctx context.Context, tx sqlExecutor, publicProjectID func() int64, release agentrelease.Release) ([]byte, error) {
+func reconstructRelease(ctx context.Context, tx sqlExecutor, publicProjectID func() objectids.ProjectID, release agentrelease.Release) ([]byte, error) {
 	definition, err := agentrelease.DecodeObject(release.Definition)
 	if err != nil {
 		return nil, agentrelease.ErrDefinitionUnreadable
@@ -1043,7 +1044,7 @@ func reconstructRelease(ctx context.Context, tx sqlExecutor, publicProjectID fun
 		return nil, err
 	}
 	for _, pin := range release.ToolkitPins {
-		if id, ok := agentrelease.ToolkitID(definition, pin.Index); !ok || id != pin.ToolkitID {
+		if id, ok := agentrelease.ToolkitID(definition, pin.Index); !ok || objectids.ToolkitIDFromInt64(id) != pin.ToolkitID {
 			return nil, &agentrelease.DriftError{ToolkitID: pin.ToolkitID, Reason: agentrelease.DriftToolkitSetChanged}
 		}
 		if !agentrelease.WithToolSettings(definition, pin.Index, projected[pin.Index]) {
@@ -1070,18 +1071,18 @@ func reconstructRelease(ctx context.Context, tx sqlExecutor, publicProjectID fun
 // receives each toolkit's projected settings by pin index. It runs inside
 // the start transaction, so it reads in batches: one statement for every
 // pinned toolkit row and at most two per schema for every configuration.
-func verifyReleasePins(ctx context.Context, tx sqlExecutor, publicProjectID func() int64, projectID int64, pins []agentrelease.ToolkitPin, projected map[int]any) error {
+func verifyReleasePins(ctx context.Context, tx sqlExecutor, publicProjectID func() objectids.ProjectID, projectID objectids.ProjectID, pins []agentrelease.ToolkitPin, projected map[int]any) error {
 	if len(pins) == 0 {
 		return nil
 	}
-	schemaName, err := tenantschema.QuoteInt(projectID)
+	schemaName, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return err
 	}
 	ids := make([]int64, 0, len(pins))
 	var titles []string
 	for _, pin := range pins {
-		ids = append(ids, pin.ToolkitID)
+		ids = append(ids, pin.ToolkitID.Int64())
 		for _, configuration := range pin.Configurations {
 			if !configuration.Private && !containsText(titles, configuration.Title) {
 				titles = append(titles, configuration.Title)
@@ -1098,7 +1099,7 @@ func verifyReleasePins(ctx context.Context, tx sqlExecutor, publicProjectID func
 		return err
 	}
 	for _, pin := range pins {
-		settings, ok := settingsByID[pin.ToolkitID]
+		settings, ok := settingsByID[pin.ToolkitID.Int64()]
 		if !ok {
 			return &agentrelease.DriftError{ToolkitID: pin.ToolkitID, Reason: agentrelease.DriftToolkitMissing}
 		}

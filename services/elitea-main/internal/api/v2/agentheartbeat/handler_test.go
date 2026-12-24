@@ -2,6 +2,7 @@ package agentheartbeat
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,7 +28,7 @@ type fakeStore struct {
 	stored *repos.HeartbeatSettings
 }
 
-func (f *fakeStore) GetHeartbeatSettings(context.Context, int64, int64) (repos.HeartbeatSettings, error) {
+func (f *fakeStore) GetHeartbeatSettings(context.Context, objectids.ProjectID, objectids.ApplicationID) (repos.HeartbeatSettings, error) {
 	if len(f.saved) == 0 {
 		if f.stored != nil {
 			return *f.stored, nil
@@ -38,16 +39,16 @@ func (f *fakeStore) GetHeartbeatSettings(context.Context, int64, int64) (repos.H
 	return repos.HeartbeatSettings{ApplicationID: 31, Enabled: last.Enabled, OwnerUserID: last.OwnerUserID, MandateID: last.MandateID}, nil
 }
 
-func (f *fakeStore) SaveHeartbeatSettings(_ context.Context, _, _ int64, update repos.HeartbeatSettingsUpdate) (repos.HeartbeatSettings, error) {
+func (f *fakeStore) SaveHeartbeatSettings(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, update repos.HeartbeatSettingsUpdate) (repos.HeartbeatSettings, error) {
 	f.saved = append(f.saved, update)
 	return repos.HeartbeatSettings{}, nil
 }
 
-func (f *fakeStore) ListHeartbeats(context.Context, int64, int64, int, int) ([]repos.HeartbeatEntry, int, error) {
+func (f *fakeStore) ListHeartbeats(context.Context, objectids.ProjectID, objectids.ApplicationID, int, int) ([]repos.HeartbeatEntry, int, error) {
 	return []repos.HeartbeatEntry{}, 0, nil
 }
 
-func (f *fakeStore) HeartbeatGovernanceOf(context.Context, int64, int64, int64) (repos.HeartbeatGovernance, error) {
+func (f *fakeStore) HeartbeatGovernanceOf(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (repos.HeartbeatGovernance, error) {
 	return f.governance, nil
 }
 
@@ -58,8 +59,12 @@ func (f *fakeStore) CurrentRelease(context.Context, heartbeat.Agent) (heartbeat.
 	return *f.release, true, nil
 }
 
-func (f *fakeStore) ProjectEnabled(context.Context, int64) (bool, error)         { return true, nil }
-func (f *fakeStore) SetProjectEnabled(context.Context, int64, int64, bool) error { return nil }
+func (f *fakeStore) ProjectEnabled(context.Context, objectids.ProjectID) (bool, error) {
+	return true, nil
+}
+func (f *fakeStore) SetProjectEnabled(context.Context, objectids.ProjectID, int64, bool) error {
+	return nil
+}
 func (f *fakeStore) Settings(context.Context) (platformconfig.ProactivitySettings, error) {
 	return f.platform, nil
 }

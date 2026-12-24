@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,7 +34,7 @@ type fakeReferences struct {
 	err error
 }
 
-func (f fakeReferences) CredentialReference(_ context.Context, tenantProjectID int64, id string) (credentialgrant.CredentialReference, error) {
+func (f fakeReferences) CredentialReference(_ context.Context, tenantProjectID objectids.ProjectID, id string) (credentialgrant.CredentialReference, error) {
 	if f.err != nil {
 		return credentialgrant.CredentialReference{}, f.err
 	}
@@ -48,7 +49,7 @@ type fakeGrants struct {
 	grants []credentialgrant.CredentialUseGrant
 }
 
-func (f fakeGrants) ActiveGrantsWithCapability(context.Context, int64, string, credentialgrant.Capability) ([]credentialgrant.CredentialUseGrant, error) {
+func (f fakeGrants) ActiveGrantsWithCapability(context.Context, objectids.ProjectID, string, credentialgrant.Capability) ([]credentialgrant.CredentialUseGrant, error) {
 	return f.grants, nil
 }
 
@@ -82,7 +83,7 @@ func (p *materialProber) Probe(_ context.Context, req credentialadapters.ProbeRe
 
 func reference() credentialgrant.CredentialReference {
 	return credentialgrant.CredentialReference{
-		ID: refID, TenantProjectID: tenant, Class: credentialgrant.ClassStaticSecret, Backend: "pgvault",
+		ID: refID, TenantProjectID: objectids.ProjectIDFromInt64(tenant), Class: credentialgrant.ClassStaticSecret, Backend: "pgvault",
 		Locator: "governed/jira/" + secretVal, ProviderType: "jira", TargetBindingID: targetID,
 		Generation: 3, State: credentialgrant.ReferenceActive,
 	}
@@ -90,7 +91,7 @@ func reference() credentialgrant.CredentialReference {
 
 func grantWith(caps ...credentialgrant.Capability) credentialgrant.CredentialUseGrant {
 	return credentialgrant.CredentialUseGrant{
-		ID: grantID, TenantProjectID: tenant, CredentialReferenceID: refID, TargetBindingID: targetID,
+		ID: grantID, TenantProjectID: objectids.ProjectIDFromInt64(tenant), CredentialReferenceID: refID, TargetBindingID: targetID,
 		Capabilities: caps, State: credentialgrant.GrantActive,
 	}
 }

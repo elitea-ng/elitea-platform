@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -164,7 +165,7 @@ VALUES (1, 216102, 'medium', $1, $2)`, grace, ada); err != nil {
 		{"an owner with no name is not offered", 216103, 3, nil},
 		{"an unknown agent has no one to ask", 999999, 3, nil},
 	} {
-		got, err := editors.EditorNames(ctx, 1, c.app, c.limit)
+		got, err := editors.EditorNames(ctx, 1, objectids.ApplicationID(c.app), c.limit)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -177,7 +178,7 @@ VALUES (1, 216102, 'medium', $1, $2)`, grace, ada); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[int64]string{216101: "Release helper", 999999: ""} {
-		got, err := editors.AgentName(ctx, 1, id)
+		got, err := editors.AgentName(ctx, 1, objectids.ApplicationID(id))
 		if err != nil || got != want {
 			t.Errorf("AgentName(%d) = %q, %v; want %q", id, got, err, want)
 		}

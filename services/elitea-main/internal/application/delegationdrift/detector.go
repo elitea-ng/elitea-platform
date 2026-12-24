@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
@@ -27,15 +28,15 @@ const MaxClosureDepth = 4
 
 // Store reads and writes the tracked grants.
 type Store interface {
-	ListTracked(ctx context.Context, projectID int64, calleeIDs []int64, callerID int64) ([]dg.Tracked, error)
-	ApplyDrift(ctx context.Context, projectID, grantID int64, expect dg.State, verdict dg.Verdict, closure dg.Closure) (dg.DriftApplied, error)
-	ConsumableFromCallers(ctx context.Context, projectID int64, callerIDs []int64) ([]dg.Grant, error)
+	ListTracked(ctx context.Context, projectID objectids.ProjectID, calleeIDs []int64, callerID int64) ([]dg.Tracked, error)
+	ApplyDrift(ctx context.Context, projectID objectids.ProjectID, grantID int64, expect dg.State, verdict dg.Verdict, closure dg.Closure) (dg.DriftApplied, error)
+	ConsumableFromCallers(ctx context.Context, projectID objectids.ProjectID, callerIDs []int64) ([]dg.Grant, error)
 }
 
 // Callees reads what a callee version holds now.
 type Callees interface {
-	Snapshot(ctx context.Context, projectID, applicationID, versionID int64) (dg.Callee, error)
-	AttachedVersions(ctx context.Context, projectID, callerID, calleeID int64) ([]int64, error)
+	Snapshot(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (dg.Callee, error)
+	AttachedVersions(ctx context.Context, projectID objectids.ProjectID, callerID, calleeID int64) ([]int64, error)
 }
 
 // Detector is the drift check.
@@ -62,13 +63,13 @@ type Result struct {
 }
 
 // CheckProject checks every approved and stale grant of the project.
-func (d *Detector) CheckProject(ctx context.Context, projectID int64) (Result, error) {
+func (d *Detector) CheckProject(ctx context.Context, projectID objectids.ProjectID) (Result, error) {
 	return d.check(ctx, projectID, nil, 0)
 }
 
 // CheckCallees checks the grants into the given callees: the check a change
 // to those agents asks for.
-func (d *Detector) CheckCallees(ctx context.Context, projectID int64, calleeIDs []int64) (Result, error) {
+func (d *Detector) CheckCallees(ctx context.Context, projectID objectids.ProjectID, calleeIDs []int64) (Result, error) {
 	if len(calleeIDs) == 0 {
 		return Result{}, nil
 	}
@@ -77,11 +78,11 @@ func (d *Detector) CheckCallees(ctx context.Context, projectID int64, calleeIDs 
 
 // CheckCaller checks the grants of one caller's edges: what the grant list of
 // the caller runs, so an editor who opens it never sees a stale view of drift.
-func (d *Detector) CheckCaller(ctx context.Context, projectID, callerID int64) (Result, error) {
+func (d *Detector) CheckCaller(ctx context.Context, projectID objectids.ProjectID, callerID int64) (Result, error) {
 	return d.check(ctx, projectID, nil, callerID)
 }
 
-func (d *Detector) check(ctx context.Context, projectID int64, calleeIDs []int64, callerID int64) (Result, error) {
+func (d *Detector) check(ctx context.Context, projectID objectids.ProjectID, calleeIDs []int64, callerID int64) (Result, error) {
 	tracked, err := d.store.ListTracked(ctx, projectID, calleeIDs, callerID)
 	if err != nil {
 		return Result{}, err
@@ -100,7 +101,7 @@ func (d *Detector) check(ctx context.Context, projectID int64, calleeIDs []int64
 	return result, errors.Join(errs...)
 }
 
-func (d *Detector) checkOne(ctx context.Context, projectID int64, item dg.Tracked, closures map[int64]dg.Closure, result *Result) error {
+func (d *Detector) checkOne(ctx context.Context, projectID objectids.ProjectID, item dg.Tracked, closures map[int64]dg.Closure, result *Result) error {
 	verdict, err := d.assess(ctx, projectID, item)
 	if err != nil {
 		return err
@@ -140,14 +141,14 @@ func (d *Detector) checkOne(ctx context.Context, projectID int64, item dg.Tracke
 // grant was taken from, when it attaches none) and answers the verdict of the
 // widest one: any attached version that holds more than the grant makes it
 // drift, and the grant comes back only when every one is within it.
-func (d *Detector) assess(ctx context.Context, projectID int64, item dg.Tracked) (dg.Verdict, error) {
+func (d *Detector) assess(ctx context.Context, projectID objectids.ProjectID, item dg.Tracked) (dg.Verdict, error) {
 	edge := item.Grant.Edge
 	versions, err := d.callees.AttachedVersions(ctx, projectID, edge.CallerEntityID, edge.CalleeEntityID)
 	if err != nil {
 		return dg.Verdict{}, err
 	}
 	if len(versions) == 0 {
-		versions = []int64{item.Grant.CalleeVersionID}
+		versions = []int64{item.Grant.CalleeVersionID.Int64()}
 	}
 	best := dg.Verdict{Action: dg.DriftNone}
 	rank := func(v dg.Verdict) int {
@@ -162,14 +163,14 @@ func (d *Detector) assess(ctx context.Context, projectID int64, item dg.Tracked)
 		return 0
 	}
 	for _, version := range versions {
-		callee, err := d.callees.Snapshot(ctx, projectID, edge.CalleeEntityID, version)
+		callee, err := d.callees.Snapshot(ctx, projectID, objectids.ApplicationIDFromInt64(edge.CalleeEntityID), objectids.ApplicationVersionIDFromInt64(version))
 		if errors.Is(err, dg.ErrCalleeNotFound) {
 			continue // a deleted version holds nothing, so it cannot widen anything
 		}
 		if err != nil {
 			return dg.Verdict{}, err
 		}
-		verdict := dg.Assess(item.Grant, callee.Set, version, item.Drift)
+		verdict := dg.Assess(item.Grant, callee.Set, objectids.ApplicationVersionIDFromInt64(version), item.Drift)
 		// The widest version decides; among equally wide ones the newest, so a
 		// re-approval reads the version that is most likely to run.
 		if rank(verdict) > rank(best) ||
@@ -182,7 +183,7 @@ func (d *Detector) assess(ctx context.Context, projectID int64, item dg.Tracked)
 
 // closure is the callees reachable from the edge's callee through approved
 // grants, to MaxClosureDepth, with the digest of the grant into each.
-func (d *Detector) closure(ctx context.Context, projectID, calleeID int64) (dg.Closure, error) {
+func (d *Detector) closure(ctx context.Context, projectID objectids.ProjectID, calleeID int64) (dg.Closure, error) {
 	closure := dg.Closure{}
 	seen := map[int64]bool{calleeID: true}
 	frontier := []int64{calleeID}

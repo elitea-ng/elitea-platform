@@ -81,6 +81,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialadapters"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
@@ -114,23 +115,23 @@ const (
 
 // migrateItem is one output line (--json: one object per line).
 type migrateItem struct {
-	Action                string `json:"action"`
-	Reason                string `json:"reason,omitempty"`
-	ProjectID             int64  `json:"project_id"`
-	ToolkitID             int64  `json:"toolkit_id"`
-	ToolkitType           string `json:"toolkit_type"`
-	ConfigurationUUID     string `json:"configuration_uuid"`
-	ConfigurationTitle    string `json:"configuration_title"`
-	ProviderType          string `json:"provider_type"`
-	Class                 string `json:"class"`
-	TargetIdentity        string `json:"target_identity"`
-	TargetBindingID       string `json:"target_binding_id"`
-	CredentialReferenceID string `json:"credential_reference_id"`
-	Backend               string `json:"backend"`
-	Locator               string `json:"locator"`
-	Generation            int64  `json:"generation"`
-	SecretLocation        string `json:"secret_location"`
-	State                 string `json:"state"`
+	Action                string              `json:"action"`
+	Reason                string              `json:"reason,omitempty"`
+	ProjectID             objectids.ProjectID `json:"project_id"`
+	ToolkitID             objectids.ToolkitID `json:"toolkit_id"`
+	ToolkitType           string              `json:"toolkit_type"`
+	ConfigurationUUID     string              `json:"configuration_uuid"`
+	ConfigurationTitle    string              `json:"configuration_title"`
+	ProviderType          string              `json:"provider_type"`
+	Class                 string              `json:"class"`
+	TargetIdentity        string              `json:"target_identity"`
+	TargetBindingID       string              `json:"target_binding_id"`
+	CredentialReferenceID string              `json:"credential_reference_id"`
+	Backend               string              `json:"backend"`
+	Locator               string              `json:"locator"`
+	Generation            int64               `json:"generation"`
+	SecretLocation        string              `json:"secret_location"`
+	State                 string              `json:"state"`
 	// Material is the key set the secret holds for a static secret:
 	// "token", or "token+username" for a composite basic-auth key map.
 	Material     string `json:"material,omitempty"`
@@ -256,7 +257,7 @@ func runCredentialGovernance(ctx context.Context, args []string, lookup func(str
 
 type migrateOptions struct {
 	apply          bool
-	projectID      int64
+	projectID      objectids.ProjectID
 	operator       string
 	copyToVault    bool
 	policyRevision string
@@ -276,7 +277,7 @@ func runMigrateReferences(ctx context.Context, args []string, lookup func(string
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return 2
 	}
-	opts := migrateOptions{apply: *apply, projectID: *project, operator: strings.TrimSpace(*operator),
+	opts := migrateOptions{apply: *apply, projectID: objectids.ProjectIDFromInt64(*project), operator: strings.TrimSpace(*operator),
 		copyToVault: *copyTo == "vault", policyRevision: strings.TrimSpace(*revision), json: *asJSON}
 	switch {
 	case *dryRun && *apply:
@@ -407,7 +408,7 @@ type referenceMigration struct {
 
 func (m *referenceMigration) projects(ctx context.Context) ([]int64, error) {
 	if m.opts.projectID > 0 {
-		return []int64{m.opts.projectID}, nil
+		return []int64{m.opts.projectID.Int64()}, nil
 	}
 	rows, err := m.pool.Query(ctx, `SELECT id::bigint FROM centry.project ORDER BY id`)
 	if err != nil {
@@ -555,7 +556,7 @@ func skip(item migrateItem, reason string) (migrateItem, bool, error) {
 // toolkit that holds no credential the rule knows about. A nil
 // configurations map is a project with no configuration table.
 func (m *referenceMigration) planToolkit(project int64, configurations map[string]migrateConfiguration, t migrateToolkit) (migrateItem, bool, error) {
-	item := migrateItem{ProjectID: project, ToolkitID: t.id, ToolkitType: t.toolkitType, ProviderType: t.toolkitType,
+	item := migrateItem{ProjectID: objectids.ProjectIDFromInt64(project), ToolkitID: objectids.ToolkitIDFromInt64(t.id), ToolkitType: t.toolkitType, ProviderType: t.toolkitType,
 		Backend: secretstore.BackendPGVault}
 	if t.unreadable {
 		// Never silently absent: the operator must see the toolkit the run
@@ -739,7 +740,7 @@ func (m *referenceMigration) findMigrated(ctx context.Context, project int64, mi
 	if rec, ok := m.migrated[key]; ok {
 		return rec, rec.ID != "", nil
 	}
-	rec, found, err := m.store.FindMigrated(ctx, project, migratedFrom)
+	rec, found, err := m.store.FindMigrated(ctx, objectids.ProjectIDFromInt64(project), migratedFrom)
 	if err != nil {
 		return repos.CredentialReferenceRecord{}, false, err
 	}
@@ -778,7 +779,7 @@ func copyPending(rec repos.CredentialReferenceRecord) bool {
 // generation 0). A rerun that finds a reference still at generation 0
 // completes its write under that same id.
 func (m *referenceMigration) settle(ctx context.Context, item *migrateItem) error {
-	existing, found, err := m.findMigrated(ctx, item.ProjectID, item.migratedFrom)
+	existing, found, err := m.findMigrated(ctx, item.ProjectID.Int64(), item.migratedFrom)
 	if err != nil {
 		return err
 	}
@@ -826,7 +827,7 @@ func (m *referenceMigration) settle(ctx context.Context, item *migrateItem) erro
 		}
 		created = true
 	}
-	m.remember(item.ProjectID, item.migratedFrom, rec)
+	m.remember(item.ProjectID.Int64(), item.migratedFrom, rec)
 	item.fill(rec)
 	item.action = migrateStaged
 	if !created {

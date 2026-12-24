@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -24,11 +25,8 @@ type stubProjectContextResolver struct {
 	projectIDs []int64
 }
 
-func (s *stubProjectContextResolver) ResolveCurrentProjectContext(
-	_ context.Context,
-	projectID int64,
-) (CurrentProjectContext, error) {
-	s.projectIDs = append(s.projectIDs, projectID)
+func (s *stubProjectContextResolver) ResolveCurrentProjectContext(_ context.Context, projectID objectids.ProjectID) (CurrentProjectContext, error) {
+	s.projectIDs = append(s.projectIDs, projectID.Int64())
 	if s.err != nil {
 		return CurrentProjectContext{}, s.err
 	}

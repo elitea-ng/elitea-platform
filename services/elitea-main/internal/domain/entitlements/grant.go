@@ -2,6 +2,7 @@ package entitlements
 
 import (
 	"encoding/csv"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"sort"
 	"strconv"
@@ -53,7 +54,7 @@ type Grant struct {
 	ScopeID   string
 	ScopeName string
 	// ProjectID is the project of a project or agent scope, 0 for platform.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// ScopeActive is false for a suspended project and its agents: the
 	// grant is dormant, not removed, and comes back on resume.
 	ScopeActive bool
@@ -82,7 +83,7 @@ var CSVHeader = []string{
 func (g Grant) Record() []string {
 	project := ""
 	if g.ProjectID > 0 {
-		project = strconv.FormatInt(g.ProjectID, 10)
+		project = strconv.FormatInt(g.ProjectID.Int64(), 10)
 	}
 	return []string{
 		strconv.FormatInt(g.UserID, 10), formulaSafe(g.UserName), formulaSafe(g.DisplayName),
@@ -159,7 +160,7 @@ type Group struct {
 	ScopeType   string
 	ScopeID     string
 	ScopeName   string
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ScopeActive bool
 	Role        string
 	RoleID      int64

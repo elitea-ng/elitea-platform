@@ -15,6 +15,7 @@ package mailer
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"slices"
 	"strings"
@@ -39,7 +40,7 @@ type SecuritySignal struct {
 	Severity string
 	Time     time.Time
 	// ProjectID is the project; 0 is the platform.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 }
 
 var (

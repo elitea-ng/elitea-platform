@@ -30,6 +30,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/sharedchat"
 )
 
@@ -296,7 +297,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	second := newGroup("second message")
 
 	t.Run("a full share returns every group", func(t *testing.T) {
-		name, messages, err := repo.SharedTranscript(ctx, "1", conversationID, nil)
+		name, messages, err := repo.SharedTranscript(ctx, "1", objectids.ConversationID(conversationID), nil)
 		if err != nil {
 			t.Fatalf("transcript: %v", err)
 		}
@@ -315,7 +316,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	})
 
 	t.Run("a partial share returns only the named groups", func(t *testing.T) {
-		_, messages, err := repo.SharedTranscript(ctx, "1", conversationID, []int64{second})
+		_, messages, err := repo.SharedTranscript(ctx, "1", objectids.ConversationID(conversationID), []int64{second})
 		if err != nil {
 			t.Fatalf("transcript: %v", err)
 		}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -42,13 +43,13 @@ var (
 // but a pointer preserves the Python handler's defensive missing-version
 // projection without weakening the PostgreSQL fixture.
 type CurrentApplicationSkill struct {
-	Name           string          `json:"name"`
-	Description    string          `json:"description"`
-	SkillID        int32           `json:"skill_id"`
-	VersionID      *int32          `json:"version_id"`
-	VersionName    string          `json:"version_name"`
-	VersionMissing bool            `json:"version_missing"`
-	IconMeta       json.RawMessage `json:"icon_meta"`
+	Name           string                    `json:"name"`
+	Description    string                    `json:"description"`
+	SkillID        objectids.SkillID         `json:"skill_id"`
+	VersionID      *objectids.SkillVersionID `json:"version_id"`
+	VersionName    string                    `json:"version_name"`
+	VersionMissing bool                      `json:"version_missing"`
+	IconMeta       json.RawMessage           `json:"icon_meta"`
 	// CreatedAt carries skills.created_at for the published `items` half of
 	// the envelope. It is `json:"-"` on purpose: the legacy dict has no such
 	// key, and adding one would break the byte parity the rest of this type
@@ -66,8 +67,8 @@ type CurrentApplicationSkill struct {
 type CurrentApplicationSkillsReader interface {
 	ListCurrentApplicationSkills(
 		context.Context,
-		int32,
-		int32,
+		objectids.ProjectID,
+		objectids.ApplicationVersionID,
 	) ([]CurrentApplicationSkill, error)
 }
 
@@ -89,8 +90,8 @@ func NewCurrentApplicationSkillsRepository(
 
 func (repository *CurrentApplicationSkillsRepository) ListCurrentApplicationSkills(
 	ctx context.Context,
-	projectID int32,
-	appVersionID int32,
+	projectID objectids.ProjectID,
+	appVersionID objectids.ApplicationVersionID,
 ) ([]CurrentApplicationSkill, error) {
 	if repository == nil || repository.tenants == nil || ctx == nil ||
 		projectID <= 0 || appVersionID <= 0 {
@@ -328,8 +329,8 @@ func (handler *currentApplicationSkillsHandler) list(
 
 	skills, err := handler.reader.ListCurrentApplicationSkills(
 		request.Context(),
-		projectID,
-		appVersionID,
+		objectids.ProjectIDFromInt64(int64(projectID)),
+		objectids.ApplicationVersionIDFromInt64(int64(appVersionID)),
 	)
 	if err != nil {
 		writeCurrentApplicationSkillsFailure(writer)

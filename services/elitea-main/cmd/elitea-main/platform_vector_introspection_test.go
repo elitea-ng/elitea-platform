@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 	"time"
@@ -67,9 +68,9 @@ func TestPlatformListenerServesVectorIntrospectionOnlyWhenAllowlisted(t *testing
 	expires := time.Now().Add(time.Hour)
 	dependencies := runtimecomposition.PlatformVectorIntrospection{
 		Validator: introspectionValidator{
-			"deepwiki-bearer":  {UserID: "5", TokenID: "1", TokenProjectID: ptrTo(int64(7)), TokenProjectActive: ptrTo(true)},
-			"inventory-bearer": {UserID: "5", TokenID: "2", TokenProjectID: ptrTo(int64(9)), TokenProjectActive: ptrTo(true)},
-			"a-pat":            {UserID: "5", TokenID: "3", TokenProjectID: ptrTo(int64(7)), TokenProjectActive: ptrTo(true)},
+			"deepwiki-bearer":  {UserID: "5", TokenID: "1", TokenProjectID: ptrTo(objectids.ProjectIDFromInt64(int64(7))), TokenProjectActive: ptrTo(true)},
+			"inventory-bearer": {UserID: "5", TokenID: "2", TokenProjectID: ptrTo(objectids.ProjectIDFromInt64(int64(9))), TokenProjectActive: ptrTo(true)},
+			"a-pat":            {UserID: "5", TokenID: "3", TokenProjectID: ptrTo(objectids.ProjectIDFromInt64(int64(7))), TokenProjectActive: ptrTo(true)},
 		},
 		CallbackFacts: introspectionFacts{
 			1: {UserID: 5, ProjectID: 7, ExpiresAt: expires, Provider: "deepwiki"},

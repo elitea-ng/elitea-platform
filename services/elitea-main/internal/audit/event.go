@@ -60,6 +60,7 @@ package audit
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 
@@ -86,7 +87,7 @@ type Event struct {
 	// when UserID is nil. A person is never named by a stored email: the
 	// readers resolve the current email of the account UserID names.
 	ActorLabel string
-	ProjectID  *int64
+	ProjectID  *objectids.ProjectID
 
 	// EventType is one of EventTypes (the EventType* constants).
 	EventType string
@@ -256,7 +257,7 @@ type Annotation struct {
 	EntityType string
 	EntityID   *int64
 	EntityName string
-	ProjectID  *int64
+	ProjectID  *objectids.ProjectID
 	// Actor names a NON-USER caller, for example `scim:<client name>` for a
 	// SCIM client. The middleware writes it into the row's actor_label
 	// (Event.ActorLabel) when the request carries no user principal, so the
@@ -447,7 +448,7 @@ func (s *AnnotationSlot) ElevationID() string {
 }
 
 // ID is a convenience for the pointer fields above.
-func ID(value int64) *int64 { return &value }
+func ID[T ~int64](value T) *T { return &value }
 
 type reasonCodeKey struct{}
 

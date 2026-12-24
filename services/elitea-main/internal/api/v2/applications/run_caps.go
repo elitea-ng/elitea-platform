@@ -2,6 +2,7 @@ package applications
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -42,7 +43,7 @@ func (h *Handler) checkRunCaps(w http.ResponseWriter, r *http.Request, projectID
 	}
 	project, _ := strconv.ParseInt(projectID, 10, 64)
 	application, _ := strconv.ParseInt(applicationID, 10, 64)
-	err := h.runCaps.Check(r.Context(), project, application, meta)
+	err := h.runCaps.Check(r.Context(), objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application), meta)
 	if err == nil {
 		return true
 	}

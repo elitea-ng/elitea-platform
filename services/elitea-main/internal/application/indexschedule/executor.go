@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 )
@@ -53,7 +54,7 @@ type ScheduledIndexStarter interface {
 // ProjectSystemIdentityPreflight verifies that the project already owns a
 // usable system "api" PAT. It must not return or retain bearer material.
 type ProjectSystemIdentityPreflight interface {
-	CheckProjectSystemIdentity(context.Context, int64) error
+	CheckProjectSystemIdentity(context.Context, objectids.ProjectID) error
 }
 
 // CurrentExecutor preserves the current index scheduling preparation order:
@@ -260,9 +261,9 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	inputs, err := executor.inputs.ResolveScheduled(
 		ctx,
 		indexingapp.StartRequest{
-			ProjectID:            candidate.ProjectID,
+			ProjectID:            candidate.ProjectID.Int64(),
 			ActorUserID:          accessUserID,
-			ToolkitID:            candidate.ToolkitID,
+			ToolkitID:            candidate.ToolkitID.Int64(),
 			ToolParameters:       parameters,
 			RequestedLLMSettings: json.RawMessage(`{}`),
 		},
@@ -294,9 +295,9 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	outcome, err := executor.start.StartScheduledIndexData(
 		ctx,
 		indexingapp.ScheduledStartRequest{
-			ProjectID:              candidate.ProjectID,
+			ProjectID:              candidate.ProjectID.Int64(),
 			AttributionActorUserID: candidate.Schedule.CreatedBy,
-			ToolkitID:              candidate.ToolkitID,
+			ToolkitID:              candidate.ToolkitID.Int64(),
 			Inputs:                 inputs,
 			IdempotencyKey:         idempotencyKey,
 			CorrelationID:          idempotencyKey,

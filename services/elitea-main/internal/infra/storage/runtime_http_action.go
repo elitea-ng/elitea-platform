@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
@@ -40,10 +41,10 @@ const (
 
 type HTTPActionInput struct {
 	Payload             []byte
-	ProjectID           int64
+	ProjectID           objectids.ProjectID
 	ActorID             int64
 	TenantID            string
-	ProjectionProjectID int64
+	ProjectionProjectID objectids.ProjectID
 	ClaimID             string
 	LeaseEpoch          uint64
 	Deadline            time.Time
@@ -147,8 +148,8 @@ func (a httpAdmitter) Admit(ctx context.Context, inv app.Invocation) (app.Admiss
 		return app.Admission{}, app.ErrUnauthorized
 	}
 	var application struct {
-		ID             int64 `json:"id"`
-		VersionID      int64 `json:"version_id"`
+		ID             int64                          `json:"id"`
+		VersionID      objectids.ApplicationVersionID `json:"version_id"`
 		VersionDetails struct {
 			Instructions string             `json:"instructions"`
 			Snapshot     app.FrozenSnapshot `json:"http_action_snapshot"`
@@ -162,7 +163,7 @@ func (a httpAdmitter) Admit(ctx context.Context, inv app.Invocation) (app.Admiss
 		return app.Admission{}, app.ErrUnauthorized
 	}
 	policy := guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: frozen.BlockedToolkits, BlockedTools: frozen.BlockedTools, SensitiveTools: frozen.SensitiveTools})
-	rootThread := app.RootGraphThread(input.TenantID, input.ProjectID, input.ProjectionProjectID, execution.GetThreadId())
+	rootThread := app.RootGraphThread(input.TenantID, input.ProjectID.Int64(), input.ProjectionProjectID.Int64(), execution.GetThreadId())
 
 	if inv.ScopeRef == nil {
 		// Root graph only; non-root threads without scope_ref fail closed and
@@ -174,7 +175,7 @@ func (a httpAdmitter) Admit(ctx context.Context, inv app.Invocation) (app.Admiss
 		if err != nil || owned {
 			return app.Admission{}, app.ErrUnauthorized
 		}
-		template, err := application.VersionDetails.Snapshot.Verify(application.ID, application.VersionID, application.VersionDetails.Instructions, inv)
+		template, err := application.VersionDetails.Snapshot.Verify(objectids.ApplicationIDFromInt64(application.ID), application.VersionID, application.VersionDetails.Instructions, inv)
 		if err != nil {
 			return app.Admission{}, app.ErrUnauthorized
 		}
@@ -200,7 +201,7 @@ func (a httpAdmitter) Admit(ctx context.Context, inv app.Invocation) (app.Admiss
 		!owner.AllowsNode(inv.NodeID) {
 		return app.Admission{}, app.ErrUnauthorized
 	}
-	template, err := VerifySavedChildHTTPSnapshot(owner, application.ID, application.VersionID, application.VersionDetails.Instructions, application.VersionDetails.Snapshot, inv)
+	template, err := VerifySavedChildHTTPSnapshot(owner, objectids.ApplicationIDFromInt64(application.ID), application.VersionID, application.VersionDetails.Instructions, application.VersionDetails.Snapshot, inv)
 	if err != nil {
 		return app.Admission{}, app.ErrUnauthorized
 	}
@@ -227,7 +228,7 @@ func (a httpAdmitter) Admit(ctx context.Context, inv app.Invocation) (app.Admiss
 // matching the exact root application, version, and instructions).
 func VerifySavedChildHTTPSnapshot(
 	owner scope.OwningDefinition,
-	rootAppID, rootVersionID int64,
+	rootAppID objectids.ApplicationID, rootVersionID objectids.ApplicationVersionID,
 	rootInstructions string,
 	rootSnapshot app.FrozenSnapshot,
 	inv app.Invocation,
@@ -239,11 +240,11 @@ func VerifySavedChildHTTPSnapshot(
 		Snapshot *app.FrozenSnapshot `json:"http_action_snapshot"`
 	}
 	if len(owner.PreRedemptionVersion) > 0 && json.Unmarshal(owner.PreRedemptionVersion, &childVersion) == nil && childVersion.Snapshot != nil {
-		return childVersion.Snapshot.Verify(int64(owner.ApplicationID), int64(owner.VersionID), owner.Instructions, inv)
+		return childVersion.Snapshot.Verify(objectids.ApplicationIDFromInt64(int64(owner.ApplicationID)), objectids.ApplicationVersionIDFromInt64(int64(owner.VersionID)), owner.Instructions, inv)
 	}
 	isDirectRootFanout := owner.MemberPath == "" && len(owner.Ancestors) == 0 &&
 		(owner.Family.Kind == "map_item" || owner.Family.Kind == "parallel_branch") &&
-		int64(owner.ApplicationID) == rootAppID && int64(owner.VersionID) == rootVersionID &&
+		objectids.ApplicationIDFromInt64(int64(owner.ApplicationID)) == rootAppID && objectids.ApplicationVersionIDFromInt64(int64(owner.VersionID)) == rootVersionID &&
 		owner.Instructions == rootInstructions
 	if isDirectRootFanout {
 		return rootSnapshot.Verify(rootAppID, rootVersionID, rootInstructions, inv)

@@ -41,6 +41,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -95,7 +96,7 @@ var errInvalidBody = errors.New("invalid tool-run request body")
 // the permission gate resolved.
 func DecodeRequest(
 	r *http.Request,
-	projectID, actorUserID, routeToolkitID int64,
+	projectID objectids.ProjectID, actorUserID int64, routeToolkitID objectids.ToolkitID,
 ) (toolkitcalltoolapp.RunRequest, error) {
 	decoder := json.NewDecoder(r.Body)
 	decoder.UseNumber()
@@ -108,7 +109,7 @@ func DecodeRequest(
 		return toolkitcalltoolapp.RunRequest{}, errInvalidBody
 	}
 	toolkitID := routeToolkitID
-	if toolkitID <= 0 {
+	if !toolkitID.Valid() {
 		var err error
 		if toolkitID, err = toolkitReferenceID(body.ToolkitConfig); err != nil {
 			return toolkitcalltoolapp.RunRequest{}, errInvalidBody
@@ -121,9 +122,9 @@ func DecodeRequest(
 	request := toolkitcalltoolapp.RunRequest{
 		RequestID:                 body.RequestID,
 		IdempotencyKey:            r.Header.Get("Idempotency-Key"),
-		ProjectID:                 projectID,
+		ProjectID:                 projectID.Int64(),
 		ActorUserID:               actorUserID,
-		ToolkitID:                 toolkitID,
+		ToolkitID:                 toolkitID.Int64(),
 		ToolName:                  strings.TrimSpace(body.ToolName),
 		Arguments:                 arguments,
 		LLMModel:                  body.LLMModel,
@@ -143,7 +144,7 @@ func WriteInvalidRequest(w http.ResponseWriter) {
 	})
 }
 
-func toolkitReferenceID(raw json.RawMessage) (int64, error) {
+func toolkitReferenceID(raw json.RawMessage) (objectids.ToolkitID, error) {
 	if len(raw) == 0 {
 		return 0, errInvalidBody
 	}
@@ -166,8 +167,8 @@ func toolkitReferenceID(raw json.RawMessage) (int64, error) {
 			return 0, errInvalidBody
 		}
 	}
-	id, err := strconv.ParseInt(text, 10, 64)
-	if err != nil || id <= 0 {
+	id, err := objectids.ParseToolkitID(text)
+	if err != nil || !id.Valid() {
 		return 0, errInvalidBody
 	}
 	return id, nil

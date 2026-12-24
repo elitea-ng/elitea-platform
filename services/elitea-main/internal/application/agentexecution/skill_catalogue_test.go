@@ -7,6 +7,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -23,10 +24,10 @@ type catalogueSkillsStub struct {
 	asked   []int64
 }
 
-func (stub *catalogueSkillsStub) ResolveCurrentProjectSkills(_ context.Context, _ int64, ids []int64) ([]CurrentProjectSkill, error) {
+func (stub *catalogueSkillsStub) ResolveCurrentProjectSkills(_ context.Context, _ objectids.ProjectID, ids []objectids.SkillID) ([]CurrentProjectSkill, error) {
 	out := make([]CurrentProjectSkill, 0, len(ids))
 	for _, id := range ids {
-		skill, ok := stub.skills[id]
+		skill, ok := stub.skills[id.Int64()]
 		if !ok {
 			return nil, ErrProjectSkillUnknown
 		}
@@ -35,7 +36,7 @@ func (stub *catalogueSkillsStub) ResolveCurrentProjectSkills(_ context.Context, 
 	return out, nil
 }
 
-func (stub *catalogueSkillsStub) ListActorVisibleProjectSkills(_ context.Context, _, person int64, _ int) ([]CurrentProjectSkill, error) {
+func (stub *catalogueSkillsStub) ListActorVisibleProjectSkills(_ context.Context, _ objectids.ProjectID, person int64, _ int) ([]CurrentProjectSkill, error) {
 	stub.asked = append(stub.asked, person)
 	return stub.visible[person], nil
 }
@@ -135,7 +136,7 @@ func TestTheCatalogueLeavesOutPinsAndObeysTheConversationSetting(t *testing.T) {
 	service, admissions := catalogueAgentService(t, `{"use_project_skills":true}`, store)
 	request := validCurrentApplicationStartRequest()
 	service.WithConversationSkills(&conversationSkillsStub{pinned: map[string]ConversationSkills{
-		request.ConversationUUID: {ProjectSkillIDs: []int64{14}},
+		request.ConversationUUID: {ProjectSkillIDs: []objectids.SkillID{14}},
 	}})
 	if _, err := service.StartCurrentApplication(context.Background(), request); err != nil {
 		t.Fatal(err)
@@ -150,7 +151,7 @@ func TestTheCatalogueLeavesOutPinsAndObeysTheConversationSetting(t *testing.T) {
 
 	off, offAdmissions := catalogueAgentService(t, `{"use_project_skills":true}`, catalogueStore())
 	off.WithConversationSkills(&conversationSkillsStub{pinned: map[string]ConversationSkills{
-		request.ConversationUUID: {ProjectSkillIDs: []int64{14}, CatalogueOff: true},
+		request.ConversationUUID: {ProjectSkillIDs: []objectids.SkillID{14}, CatalogueOff: true},
 	}})
 	if _, err := off.StartCurrentApplication(context.Background(), request); err != nil {
 		t.Fatal(err)
@@ -285,11 +286,11 @@ type windowListerStub struct {
 	rows  []CurrentProjectSkill
 }
 
-func (s *windowListerStub) ResolveCurrentProjectSkills(context.Context, int64, []int64) ([]CurrentProjectSkill, error) {
+func (s *windowListerStub) ResolveCurrentProjectSkills(context.Context, objectids.ProjectID, []objectids.SkillID) ([]CurrentProjectSkill, error) {
 	return nil, nil
 }
 
-func (s *windowListerStub) ListActorVisibleProjectSkills(_ context.Context, _, _ int64, limit int) ([]CurrentProjectSkill, error) {
+func (s *windowListerStub) ListActorVisibleProjectSkills(_ context.Context, _ objectids.ProjectID, _ int64, limit int) ([]CurrentProjectSkill, error) {
 	s.limit = limit
 	return s.rows, nil
 }

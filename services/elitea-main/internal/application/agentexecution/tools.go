@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"maps"
@@ -50,7 +51,7 @@ type CurrentApplicationVersionFallbackFreezer interface {
 }
 
 type CurrentApplicationVersionFreezeRequest struct {
-	ProjectID      int32
+	ProjectID      objectids.ProjectID
 	ActorUserID    int32
 	VersionDetails json.RawMessage
 	InternalTools  json.RawMessage
@@ -81,7 +82,7 @@ type CurrentApplicationVersionFreezeRequest struct {
 }
 
 type CurrentAgentToolkitNameRequest struct {
-	ProjectID   int32
+	ProjectID   objectids.ProjectID
 	UserID      int32
 	ToolkitType string
 	StoredName  *string
@@ -115,7 +116,7 @@ type CurrentApplicationToolSnapshotService struct {
 	models          CurrentAgentModelCatalog
 	guardrails      CurrentAgentGuardrailResolver
 	projectContext  CurrentProjectContextResolver
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 	// indexes freezes a toolkit's index catalog into the frozen tool object
 	// (ADR-0030 I1). nil on the Python indexing path, where the key is not
 	// written and the SDK worker serves the index tools.
@@ -196,7 +197,7 @@ func (service *CurrentApplicationToolSnapshotService) governedRun(
 // whose connector the project may not use, and writes an approved custom MCP
 // server's pinned tools into its frozen settings.
 type CurrentAgentConnectorGate interface {
-	ForProject(ctx context.Context, projectID int64, governedRun bool) (connectorapproval.View, error)
+	ForProject(ctx context.Context, projectID objectids.ProjectID, governedRun bool) (connectorapproval.View, error)
 }
 
 // WithConnectorGate makes the freeze apply the connector catalogue.
@@ -212,7 +213,7 @@ func (service *CurrentApplicationToolSnapshotService) WithConnectorGate(
 // (ELITEA_INDEXING_RUNTIME=rust). Every toolkit asked for is a key of the
 // answer; a toolkit with no indexes maps to an empty catalog.
 type CurrentAgentIndexCatalogResolver interface {
-	ToolkitIndexCatalogs(ctx context.Context, projectID int32, toolkitIDs []int32) (map[int32][]map[string]any, error)
+	ToolkitIndexCatalogs(ctx context.Context, projectID objectids.ProjectID, toolkitIDs []objectids.ToolkitID) (map[int32][]map[string]any, error)
 }
 
 // WithIndexCatalog makes the freezer write each I1 indexing toolkit's index
@@ -245,7 +246,7 @@ func NewCurrentApplicationToolSnapshotService(
 	models CurrentAgentModelCatalog,
 	guardrailPolicies CurrentAgentGuardrailResolver,
 	projectContext CurrentProjectContextResolver,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) (*CurrentApplicationToolSnapshotService, error) {
 	if settings == nil || names == nil || models == nil || guardrailPolicies == nil || projectContext == nil || publicProjectID <= 0 {
 		return nil, errors.New("current agent toolkit snapshot dependencies are required")
@@ -298,8 +299,8 @@ func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVe
 	// One catalogue read serves the agent's model, the summary model and
 	// the sub-agent models (#1936): the three used to read it apiece.
 	catalog, err := service.models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: request.ProjectID,
-		PublicProjectID: service.publicProjectID, IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: int32(request.ProjectID.Int64()),
+		PublicProjectID: int32(service.publicProjectID.Int64()), IncludeShared: true,
 	})
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
@@ -371,7 +372,7 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 			}
 			return nil, unsupportedStartBecause("run governance resolution", governanceErr)
 		}
-		connectors, err = service.connectors.ForProject(ctx, int64(request.ProjectID), governed)
+		connectors, err = service.connectors.ForProject(ctx, objectids.ProjectIDFromInt64(int64(request.ProjectID)), governed)
 		if err != nil {
 			if contextErr := ctx.Err(); contextErr != nil {
 				return nil, contextErr
@@ -449,7 +450,7 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 			configurationapp.CurrentToolkitSettingsRequest{
 				ToolkitType: toolType,
 				Settings:    settings,
-				ProjectID:   request.ProjectID,
+				ProjectID:   int32(request.ProjectID.Int64()),
 				UserID:      request.ActorUserID,
 				Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
 			},
@@ -520,7 +521,7 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 			if toolID > math.MaxInt32 {
 				return nil, unsupportedStart("a tool entry id exceeds the registry's range")
 			}
-			catalogToolkits = append(catalogToolkits, catalogToolkit{position: len(frozenTools), toolkitID: int32(toolID)})
+			catalogToolkits = append(catalogToolkits, catalogToolkit{position: len(frozenTools), toolkitID: objectids.ToolkitIDFromInt64(int64(int32(toolID)))})
 		}
 		frozenTools = append(frozenTools, tool)
 	}
@@ -546,7 +547,7 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 // catalogToolkit names one frozen I1 indexing toolkit awaiting its catalog.
 type catalogToolkit struct {
 	position  int
-	toolkitID int32
+	toolkitID objectids.ToolkitID
 }
 
 // freezeIndexCatalogs writes each I1 indexing toolkit's index catalog beside
@@ -564,16 +565,16 @@ type catalogToolkit struct {
 // failed turn.
 func (service *CurrentApplicationToolSnapshotService) freezeIndexCatalogs(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	frozenTools []any,
 	toolkits []catalogToolkit,
 ) error {
 	if len(toolkits) == 0 {
 		return nil
 	}
-	toolkitIDs := make([]int32, 0, len(toolkits))
+	toolkitIDs := make([]objectids.ToolkitID, 0, len(toolkits))
 	for _, toolkit := range toolkits {
-		toolkitIDs = append(toolkitIDs, toolkit.toolkitID)
+		toolkitIDs = append(toolkitIDs, objectids.ToolkitIDFromInt64(int64(int32(toolkit.toolkitID.Int64()))))
 	}
 	catalogs, err := service.indexes.ToolkitIndexCatalogs(ctx, projectID, toolkitIDs)
 	if err != nil {
@@ -593,7 +594,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeIndexCatalogs(
 		if !ok {
 			return unsupportedStart("a frozen indexing toolkit is not an object")
 		}
-		catalog, present := catalogs[toolkit.toolkitID]
+		catalog, present := catalogs[int32(toolkit.toolkitID.Int64())]
 		if !present || catalog == nil {
 			catalog = []map[string]any{}
 		}
@@ -661,7 +662,7 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 // no child configuration or credential material is copied into the command.
 func freezeCurrentAdhocApplicationReference(
 	tool map[string]any,
-	projectID int32,
+	projectID objectids.ProjectID,
 	actorUserID int32,
 ) (map[string]any, bool) {
 	toolID, hasToolID := tool["id"]
@@ -824,7 +825,7 @@ func emptyCurrentAgentJSONArray(value any) bool {
 
 func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	catalog configurationapp.CurrentModelCatalogResponse,
 	version map[string]any,
 ) (bool, error) {
@@ -843,7 +844,7 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	modelName, _ := settings["model_name"].(string)
 	modelProjectID, modelProjectSet := positiveCurrentAgentJSONInteger(settings["model_project_id"])
 	selected, found := selectCurrentAgentModel(
-		catalog.Items, modelName, modelProjectID, modelProjectSet, projectID, service.publicProjectID,
+		catalog.Items, modelName, objectids.ProjectIDFromInt64(modelProjectID), modelProjectSet, projectID, service.publicProjectID,
 	)
 	fellBack := false
 	if !found {
@@ -910,7 +911,7 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 // model was retired while paused.
 func (service *CurrentApplicationToolSnapshotService) RevalidateSummaryModel(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	current *runtimev1.SummaryModelSnapshotV1,
 	userDefault map[string]any,
 ) (*runtimev1.SummaryModelSnapshotV1, error) {
@@ -918,8 +919,8 @@ func (service *CurrentApplicationToolSnapshotService) RevalidateSummaryModel(
 		return current, nil
 	}
 	catalog, err := service.models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: projectID,
-		PublicProjectID: service.publicProjectID, IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: int32(projectID.Int64()),
+		PublicProjectID: int32(service.publicProjectID.Int64()), IncludeShared: true,
 	})
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
@@ -934,18 +935,18 @@ func (service *CurrentApplicationToolSnapshotService) RevalidateSummaryModel(
 // task model was retired from the catalog.
 func fallbackTaskCatalogModel(
 	catalog configurationapp.CurrentModelCatalogResponse,
-	projectID, publicProjectID int32,
+	projectID, publicProjectID objectids.ProjectID,
 ) (configurationapp.CurrentModelCatalogItem, bool) {
 	hasConfiguredDefault := catalog.DefaultModelName != nil && *catalog.DefaultModelName != ""
 	if hasConfiguredDefault && catalog.DefaultModelProjectID != nil && *catalog.DefaultModelProjectID > 0 {
 		if item, ok := selectCurrentAgentModel(
-			catalog.Items, *catalog.DefaultModelName, int64(*catalog.DefaultModelProjectID), true, projectID, publicProjectID,
+			catalog.Items, *catalog.DefaultModelName, objectids.ProjectIDFromInt64(int64(*catalog.DefaultModelProjectID)), true, projectID, publicProjectID,
 		); ok {
 			return item, true
 		}
 	}
 	for _, item := range catalog.Items {
-		if publicProjectID > 0 && item.ProjectID == publicProjectID && item.Shared && item.Default &&
+		if publicProjectID > 0 && objectids.ProjectIDFromInt64(int64(item.ProjectID)) == publicProjectID && item.Shared && item.Default &&
 			isAuthorizedCatalogModel(item, projectID, publicProjectID) {
 			return item, true
 		}
@@ -1000,7 +1001,7 @@ const currentAgentStoredDirectAgentType = "openai"
 //
 // It also removes `internal_mcp` from the version's internal-tool list — see
 // dropCurrentAgentInternalMCP.
-func normalizeCurrentAgentRuntimeProfile(ctx context.Context, version map[string]any, projectID int32) {
+func normalizeCurrentAgentRuntimeProfile(ctx context.Context, version map[string]any, projectID objectids.ProjectID) {
 	normalizeCurrentAgentTypeField(version)
 	tools, ok := version["tools"].([]any)
 	if !ok {
@@ -1023,24 +1024,24 @@ func normalizeCurrentAgentTypeField(holder map[string]any) {
 func selectCurrentAgentModel(
 	items []configurationapp.CurrentModelCatalogItem,
 	name string,
-	modelProjectID int64,
+	modelProjectID objectids.ProjectID,
 	modelProjectSet bool,
-	projectID int32,
-	publicProjectID int32,
+	projectID objectids.ProjectID,
+	publicProjectID objectids.ProjectID,
 ) (configurationapp.CurrentModelCatalogItem, bool) {
 	if name == "" || (modelProjectSet && (modelProjectID <= 0 || modelProjectID > math.MaxInt32)) {
 		return configurationapp.CurrentModelCatalogItem{}, false
 	}
 	if modelProjectSet {
 		for _, item := range items {
-			if item.Name == name && int64(item.ProjectID) == modelProjectID &&
+			if item.Name == name && objectids.ProjectIDFromInt64(int64(item.ProjectID)) == modelProjectID &&
 				isAuthorizedCatalogModel(item, projectID, publicProjectID) {
 				return item, true
 			}
 		}
 		return configurationapp.CurrentModelCatalogItem{}, false
 	}
-	for _, preferredProject := range []int32{projectID, publicProjectID} {
+	for _, preferredProject := range []int32{int32(projectID.Int64()), int32(publicProjectID.Int64())} {
 		for _, item := range items {
 			if item.Name == name && item.ProjectID == preferredProject &&
 				isAuthorizedCatalogModel(item, projectID, publicProjectID) {

@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/url"
 	"slices"
@@ -152,7 +153,7 @@ func TestTheHistoryListsAnAssignmentARemovalAndACentralOverrideInTimeOrder(t *te
 	t.Cleanup(func() { _ = recorder.Close(t.Context()) })
 	actor, project := h.admin, int64(77)
 	recorder.Record(t.Context(), audit.Event{
-		Timestamp: time.Now().UTC(), UserID: &actor, ProjectID: &project, EventType: "api", Action: "member.add",
+		Timestamp: time.Now().UTC(), UserID: &actor, ProjectID: new(objectids.ProjectIDFromInt64(project)), EventType: "api", Action: "member.add",
 		HTTPMethod: "POST", HTTPRoute: "/api/v2/admin/project_members/{mode}/{projectID}",
 		CredentialKind: audit.CredentialKindSession, CentralOverride: true,
 		ReasonCode: "recovery", Reason: "OVERRIDE-REASON-TEXT",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -36,7 +37,7 @@ func (service *CurrentApplicationStartService) WithDBActionRules(
 // zero DB rule queries and strip any stale snapshot.
 func (service *CurrentApplicationStartService) attachFrozenDBActionSnapshot(
 	ctx context.Context,
-	projectID, actorID, applicationID, versionID int64,
+	projectID objectids.ProjectID, actorID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	input *runtimev1.AgentExecutionInputV1,
 ) error {
 	return freezeDBActionSnapshotOnInput(
@@ -53,7 +54,7 @@ func (service *CurrentApplicationStartService) attachFrozenDBActionSnapshot(
 func freezeDBActionSnapshotOnInput(
 	ctx context.Context,
 	loader dbaction.RuleLoader,
-	projectID, actorID, applicationID, versionID int64,
+	projectID objectids.ProjectID, actorID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	input *runtimev1.AgentExecutionInputV1,
 ) error {
 	if input == nil || len(input.Application) == 0 {
@@ -193,8 +194,8 @@ func refreshFanoutWakeDBActionSnapshot(
 		loader,
 		target.Turn.ProjectID,
 		target.Turn.ActorUserID,
-		appID,
-		versionID,
+		objectids.ApplicationIDFromInt64(appID),
+		objectids.ApplicationVersionIDFromInt64(versionID),
 		input,
 	)
 	if err == nil {

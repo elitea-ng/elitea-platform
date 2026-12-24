@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conversationactivity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatactivity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -37,7 +38,7 @@ func NewConversationActivityRepo(pool *pgxpool.Pool) *ConversationActivityRepo {
 }
 
 // ConversationByUUID reads the conversation with that uuid.
-func (r *ConversationActivityRepo) ConversationByUUID(ctx context.Context, projectID int64, conversationUUID string) (conversationactivity.Snapshot, bool, error) {
+func (r *ConversationActivityRepo) ConversationByUUID(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) (conversationactivity.Snapshot, bool, error) {
 	if !validUUIDText(conversationUUID) {
 		return conversationactivity.Snapshot{}, false, nil
 	}
@@ -45,11 +46,11 @@ func (r *ConversationActivityRepo) ConversationByUUID(ctx context.Context, proje
 }
 
 // ConversationByMessage reads the conversation that holds the message group.
-func (r *ConversationActivityRepo) ConversationByMessage(ctx context.Context, projectID int64, messageUUID string) (conversationactivity.Snapshot, bool, error) {
+func (r *ConversationActivityRepo) ConversationByMessage(ctx context.Context, projectID objectids.ProjectID, messageUUID string) (conversationactivity.Snapshot, bool, error) {
 	if !validUUIDText(messageUUID) {
 		return conversationactivity.Snapshot{}, false, nil
 	}
-	s, err := tenantschema.Quote(strconv.FormatInt(projectID, 10))
+	s, err := tenantschema.Quote(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return conversationactivity.Snapshot{}, false, err
 	}
@@ -62,7 +63,7 @@ func (r *ConversationActivityRepo) ConversationByMessage(ctx context.Context, pr
 // projection project.
 func (r *ConversationActivityRepo) ConversationByExecution(ctx context.Context, executionID string) (conversationactivity.Snapshot, bool, error) {
 	var stream string
-	var projectID int64
+	var projectID objectids.ProjectID
 	err := r.pool.QueryRow(ctx, `SELECT binding.client_stream_id, job.projection_project_id
 		FROM elitea_runtime.agent_execution_jobs binding
 		JOIN elitea_runtime.execution_jobs job
@@ -80,14 +81,14 @@ func (r *ConversationActivityRepo) ConversationByExecution(ctx context.Context, 
 
 // snapshot reads one conversation selected by where (alias c, $1 bound to
 // arg) with its audience and activity.
-func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID int64, where string, arg any) (conversationactivity.Snapshot, bool, error) {
-	project := strconv.FormatInt(projectID, 10)
+func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objectids.ProjectID, where string, arg any) (conversationactivity.Snapshot, bool, error) {
+	project := strconv.FormatInt(projectID.Int64(), 10)
 	s, err := tenantschema.Quote(project)
 	if err != nil {
 		return conversationactivity.Snapshot{}, false, err
 	}
 	var (
-		id            int64
+		id            objectids.ConversationID
 		uuid, source  string
 		private       bool
 		hidden        bool
@@ -123,11 +124,11 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID int64
 			audience.Users = mergeUserIDs(audience.Users, admins)
 		}
 	}
-	activity, err := chatactivity.Load(ctx, r.pool, s, 0, []int64{id})
+	activity, err := chatactivity.Load(ctx, r.pool, s, 0, []int64{id.Int64()})
 	if err != nil {
 		return conversationactivity.Snapshot{}, false, err
 	}
-	a, ok := activity[id]
+	a, ok := activity[id.Int64()]
 	if !ok {
 		return conversationactivity.Snapshot{}, false, nil
 	}
@@ -148,7 +149,7 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID int64
 
 // projectAdmins reads the project's admins, by the role rule chatauthority
 // applies. An absent role projection has no admins.
-func (r *ConversationActivityRepo) projectAdmins(ctx context.Context, projectID int64) ([]int64, error) {
+func (r *ConversationActivityRepo) projectAdmins(ctx context.Context, projectID objectids.ProjectID) ([]int64, error) {
 	var present bool
 	if err := r.pool.QueryRow(ctx, `SELECT to_regclass('public.auth_core__project_user_role') IS NOT NULL
 		AND to_regclass('public.auth_core__project_role') IS NOT NULL`).Scan(&present); err != nil {

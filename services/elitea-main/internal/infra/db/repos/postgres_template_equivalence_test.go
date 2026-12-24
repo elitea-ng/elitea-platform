@@ -36,6 +36,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -299,7 +300,7 @@ func replayedEquivalencePool(t *testing.T, adminPool *pgxpool.Pool, adminConfig 
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("replay embedded shared migrations: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, postgresIntegrationTenant); err != nil {
+	if err := runner.ApplyTenant(ctx, objectids.ProjectID(postgresIntegrationTenant)); err != nil {
 		t.Fatalf("replay embedded tenant migrations: %v", err)
 	}
 	// The template build installs the naive clock probe after the corpus

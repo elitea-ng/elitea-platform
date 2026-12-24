@@ -3,6 +3,8 @@ package repos
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // #3757: the catalogue twin holds no skill rows, so a run from the Marketplace
@@ -40,7 +42,7 @@ func TestCatalogueRunCarriesTheSkillsOfThePublishersClone(t *testing.T) {
 		t.Fatalf("projects read = %v, want the catalogue (1) then the publisher's (9)", store.projects)
 	}
 	last := e.rowCalls[len(e.rowCalls)-1]
-	if len(last.args) != 3 || last.args[0] != int64(77) || last.args[1] != int64(5) || last.args[2] != int64(9) {
+	if len(last.args) != 3 || last.args[0] != objectids.ApplicationVersionID(77) || last.args[1] != objectids.ApplicationID(5) || last.args[2] != objectids.ProjectID(9) {
 		t.Fatalf("skills read args = %v, want clone 77 of application 5 in project 9", last.args)
 	}
 }

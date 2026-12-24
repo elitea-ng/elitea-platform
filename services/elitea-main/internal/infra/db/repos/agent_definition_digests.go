@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -30,7 +31,7 @@ const ReasonDefinitionDigestMismatch = "definition_digest_mismatch"
 // applicationVersionReader reads one stored application version
 // (*CurrentNestedApplicationVersionRepository).
 type applicationVersionReader interface {
-	ReadCurrentApplicationVersion(ctx context.Context, projectID, applicationID, versionID int64) (storage.CurrentApplicationVersionRecord, error)
+	ReadCurrentApplicationVersion(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (storage.CurrentApplicationVersionRecord, error)
 }
 
 // AgentDefinitionDigests computes canonical version definition digests and
@@ -55,7 +56,7 @@ func NewAgentDefinitionDigests(pool *pgxpool.Pool, audit securityaudit.Appender)
 // version. found is false when the tenant project holds no such version of
 // the application (a version of another project, the published catalogue's
 // included, is never read from this one).
-func (d *AgentDefinitionDigests) DefinitionDigest(ctx context.Context, tenantProjectID, applicationID, applicationVersionID int64) ([32]byte, bool, error) {
+func (d *AgentDefinitionDigests) DefinitionDigest(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, applicationVersionID objectids.ApplicationVersionID) ([32]byte, bool, error) {
 	if d == nil || d.versions == nil {
 		return [32]byte{}, false, errors.New("agent definition digests: no version reader")
 	}
@@ -80,7 +81,7 @@ func (d *AgentDefinitionDigests) DefinitionDigest(ctx context.Context, tenantPro
 // admission that bound no agent identity because the binding's digest is
 // not the version's (#1462). It names the binding and the version, never a
 // definition.
-func (d *AgentDefinitionDigests) RecordDefinitionMismatch(ctx context.Context, tenantProjectID int64, bindingID string, applicationID, applicationVersionID int64) error {
+func (d *AgentDefinitionDigests) RecordDefinitionMismatch(ctx context.Context, tenantProjectID objectids.ProjectID, bindingID string, applicationID objectids.ApplicationID, applicationVersionID objectids.ApplicationVersionID) error {
 	if d == nil || d.pool == nil || d.audit == nil {
 		return errors.New("agent definition digests: no audit appender")
 	}
@@ -90,10 +91,10 @@ func (d *AgentDefinitionDigests) RecordDefinitionMismatch(ctx context.Context, t
 			TenantProjectID: tenantProjectID,
 			Action:          "agent_identity_binding.bind",
 			Effect:          securityaudit.EffectDeny,
-			Reasons:         []string{ReasonDefinitionDigestMismatch, "application." + strconv.FormatInt(applicationID, 10)},
+			Reasons:         []string{ReasonDefinitionDigestMismatch, "application." + strconv.FormatInt(applicationID.Int64(), 10)},
 			AgentBindingID:  bindingID,
 			ResourceType:    "application_version",
-			ResourceID:      strconv.FormatInt(applicationVersionID, 10),
+			ResourceID:      strconv.FormatInt(applicationVersionID.Int64(), 10),
 		})
 	})
 }

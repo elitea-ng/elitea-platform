@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -28,19 +29,19 @@ type fakeRepo struct {
 	err      error
 }
 
-func (f *fakeRepo) List(context.Context, int64) ([]repos.HTTPActionRuleRecord, error) {
+func (f *fakeRepo) List(context.Context, objectids.ProjectID) ([]repos.HTTPActionRuleRecord, error) {
 	return []repos.HTTPActionRuleRecord{}, f.err
 }
-func (f *fakeRepo) Get(_ context.Context, projectID, ruleID int64) (repos.HTTPActionRuleRecord, error) {
+func (f *fakeRepo) Get(_ context.Context, projectID objectids.ProjectID, ruleID int64) (repos.HTTPActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.HTTPActionRuleRecord{}, f.err
 	}
 	return repos.HTTPActionRuleRecord{Rule: httpaction.Rule{ID: ruleID, ProjectID: projectID}}, nil
 }
-func (f *fakeRepo) ListNames(context.Context, int64) ([]repos.HTTPActionRuleName, error) {
+func (f *fakeRepo) ListNames(context.Context, objectids.ProjectID) ([]repos.HTTPActionRuleName, error) {
 	return []repos.HTTPActionRuleName{}, f.err
 }
-func (f *fakeRepo) Create(_ context.Context, projectID, actorID int64, rule httpaction.Rule) (repos.HTTPActionRuleRecord, error) {
+func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, actorID int64, rule httpaction.Rule) (repos.HTTPActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.HTTPActionRuleRecord{}, f.err
 	}
@@ -48,7 +49,7 @@ func (f *fakeRepo) Create(_ context.Context, projectID, actorID int64, rule http
 	rule.ID, rule.ProjectID, rule.Revision = 41, projectID, 1
 	return repos.HTTPActionRuleRecord{Rule: rule}, nil
 }
-func (f *fakeRepo) Update(_ context.Context, projectID, ruleID, actorID int64, rule httpaction.Rule, expected int64) (repos.HTTPActionRuleRecord, error) {
+func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID int64, actorID int64, rule httpaction.Rule, expected int64) (repos.HTTPActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.HTTPActionRuleRecord{}, f.err
 	}

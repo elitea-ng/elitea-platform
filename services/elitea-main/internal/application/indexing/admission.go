@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"time"
 
@@ -359,7 +360,7 @@ func (s *AdmissionService) Submit(ctx context.Context, request SubmitRequest) (A
 	if err != nil {
 		return AdmissionOutcome{}, err
 	}
-	binding.ToolkitID = request.ToolkitID
+	binding.ToolkitID = objectids.ToolkitIDFromInt64(int64(request.ToolkitID))
 	binding.IndexName = indexName
 	binding.Initiator = request.Initiator
 	executionID, commandID, outboxID, indexMetaID, err := s.allocateAdmissionIDs()

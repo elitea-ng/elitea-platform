@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
@@ -1289,7 +1290,7 @@ func (h *Handler) stampDelegationNotices(ctx context.Context, projectID string, 
 	if !ok {
 		return
 	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
+	project, err := objectids.ParseProjectID(projectID)
 	if err != nil {
 		return
 	}
@@ -1410,7 +1411,7 @@ func DeleteStoredAttachments(ctx context.Context, store storage.ObjectStore, att
 		// same degradation writeAttachmentBytes and DeleteAttachments apply.
 		return nil
 	}
-	projectID, err := strconv.ParseInt(projectIDStr, 10, 64)
+	projectID, err := objectids.ParseProjectID(projectIDStr)
 	if err != nil || projectID <= 0 {
 		return apierr.BadRequest("invalid project id")
 	}
@@ -2122,7 +2123,7 @@ func (h *Handler) deleteStoredAttachments(ctx context.Context, projectIDStr, con
 		return nil
 	}
 
-	projectID, err := strconv.ParseInt(projectIDStr, 10, 64)
+	projectID, err := objectids.ParseProjectID(projectIDStr)
 	if err != nil || projectID <= 0 {
 		return apierr.BadRequest("invalid project id")
 	}
@@ -2422,7 +2423,7 @@ func signalForeignConversation(r *http.Request, kind, id string, err error) {
 	if _, parseErr := uuid.Parse(id); parseErr != nil {
 		return
 	}
-	project, parseErr := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
+	project, parseErr := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
 	if parseErr != nil || project <= 0 {
 		return
 	}

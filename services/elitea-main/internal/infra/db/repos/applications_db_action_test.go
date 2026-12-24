@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 )
 
@@ -40,7 +41,7 @@ func (q *stubDBRuleQuerier) Query(context.Context, string, ...any) (pgx.Rows, er
 }
 func (q *stubDBRuleQuerier) QueryRow(_ context.Context, _ string, args ...any) pgx.Row {
 	q.calls++
-	projectID := args[0].(int64)
+	projectID := args[0].(objectids.ProjectID).Int64()
 	name := args[1].(string)
 	if byName, ok := q.rules[projectID]; ok {
 		if row, ok := byName[name]; ok {

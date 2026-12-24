@@ -33,6 +33,7 @@ package credentialbroker
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/google/uuid"
@@ -87,7 +88,7 @@ type ClaimedRun struct {
 	ClaimID     string
 	// WorkloadID is the SPIFFE id of the verified peer certificate.
 	WorkloadID      string
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	// ActorID is execution_jobs.actor_id.
 	ActorID string
 	// ConversationUUID and ResponseMessageID name the chat turn of an agent
@@ -104,7 +105,7 @@ type ClaimedRun struct {
 type BoundToolInvocation struct {
 	InvocationID          string
 	ToolCallID            string
-	ToolkitID             int64
+	ToolkitID             objectids.ToolkitID
 	OperationID           string
 	ResourceRef           string
 	ArgumentsDigest       [32]byte

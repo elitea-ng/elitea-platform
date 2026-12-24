@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // pairedRepo answers the agent-version check from a fixed table: version 9
 // belongs to agent 7, and only agent 7 is in the project.
 type pairedRepo struct{ *fakeRunRepo }
 
-func (pairedRepo) AgentVersionOwner(_ context.Context, _ string, applicationID, versionID int) (VersionOwner, error) {
+func (pairedRepo) AgentVersionOwner(_ context.Context, _ string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (VersionOwner, error) {
 	return VersionOwner{AgentInProject: applicationID == 7, VersionOfAgent: applicationID == 7 && versionID == 9}, nil
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -23,7 +24,7 @@ import (
 // version: the same one-active-binding rule the admission transaction binds
 // the security context with. None, or more than one, is found=false.
 type GovernedAgentBindings interface {
-	UsableBindingForVersion(ctx context.Context, tenantProjectID, applicationVersionID int64) (bindingID string, definitionDigest [32]byte, found bool, err error)
+	UsableBindingForVersion(ctx context.Context, tenantProjectID objectids.ProjectID, applicationVersionID objectids.ApplicationVersionID) (bindingID string, definitionDigest [32]byte, found bool, err error)
 }
 
 // GovernedDefinitions computes the canonical definition digest of an
@@ -32,14 +33,14 @@ type GovernedAgentBindings interface {
 // identity because a binding pins another digest. found is false when the
 // tenant project holds no such version.
 type GovernedDefinitions interface {
-	DefinitionDigest(ctx context.Context, tenantProjectID, applicationID, applicationVersionID int64) (digest [32]byte, found bool, err error)
-	RecordDefinitionMismatch(ctx context.Context, tenantProjectID int64, bindingID string, applicationID, applicationVersionID int64) error
+	DefinitionDigest(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, applicationVersionID objectids.ApplicationVersionID) (digest [32]byte, found bool, err error)
+	RecordDefinitionMismatch(ctx context.Context, tenantProjectID objectids.ProjectID, bindingID string, applicationID objectids.ApplicationID, applicationVersionID objectids.ApplicationVersionID) error
 }
 
 // GovernedToolkitSource reads a toolkit's STORED row (type and settings, with
 // configuration references unexpanded) from the run's project.
 type GovernedToolkitSource interface {
-	StoredToolkit(ctx context.Context, projectID, toolkitID int64) (toolkitType string, settings map[string]any, found bool, err error)
+	StoredToolkit(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (toolkitType string, settings map[string]any, found bool, err error)
 }
 
 // AgentAdmissionReplays reads a committed admission by its idempotency
@@ -55,8 +56,8 @@ type AgentAdmissionReplays interface {
 // after it checks the binding it binds is AgentBindingID (empty: none).
 type GovernedCredentialFreeze struct {
 	AgentBindingID       string
-	ApplicationID        int64
-	ApplicationVersionID int64
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	// DefinitionChecked is true when Freeze computed DefinitionDigest, the
 	// canonical digest of the version the run executes (#1462; zero when
 	// the version could not be read). The admission transaction then binds
@@ -70,7 +71,7 @@ type GovernedCredentialFreeze struct {
 
 // GovernedCredentialReference is one toolkit's frozen reference.
 type GovernedCredentialReference struct {
-	ToolkitID             int64
+	ToolkitID             objectids.ToolkitID
 	CredentialReferenceID string
 	TargetBindingID       string
 	Generation            int64
@@ -82,7 +83,7 @@ type GovernedCredentialReference struct {
 // project or a credential.
 type GovernedCredentialAdmissionError struct {
 	Code      string
-	ToolkitID int64
+	ToolkitID objectids.ToolkitID
 	err       error
 }
 
@@ -140,7 +141,7 @@ func (s *AdmissionService) WithGovernedCredentials(credentials *GovernedCredenti
 
 // governedApplication is the application and version an admission runs; zero
 // for an ad-hoc run.
-func governedApplication(request SubmitRequest) (int64, int64) {
+func governedApplication(request SubmitRequest) (objectids.ApplicationID, objectids.ApplicationVersionID) {
 	switch {
 	case request.CurrentTurn != nil:
 		return request.CurrentTurn.ApplicationID, request.CurrentTurn.ApplicationVersionID
@@ -186,7 +187,7 @@ func (g *GovernedCredentials) Freeze(ctx context.Context, request SubmitRequest)
 	// A release run binds the binding of the release's own version row
 	// (release.go); the admission transaction reads the same one.
 	versionID = bindingVersionID(request.Release, versionID)
-	bindingID, boundDigest, found, err := g.bindings.UsableBindingForVersion(ctx, tenant, versionID)
+	bindingID, boundDigest, found, err := g.bindings.UsableBindingForVersion(ctx, objectids.ProjectIDFromInt64(tenant), versionID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("governed credentials: read the agent binding: %w", err)
 	}
@@ -207,7 +208,7 @@ func (g *GovernedCredentials) Freeze(ctx context.Context, request SubmitRequest)
 			// the release's, whatever the version row holds now.
 			freeze.DefinitionChecked = true
 			freeze.DefinitionDigest = request.Release.DefinitionDigest
-		} else if err := g.checkDefinition(ctx, tenant, application, freeze); err != nil {
+		} else if err := g.checkDefinition(ctx, objectids.ProjectIDFromInt64(tenant), application, freeze); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -230,7 +231,7 @@ func (g *GovernedCredentials) Freeze(ctx context.Context, request SubmitRequest)
 		if idle {
 			return request.Input, freeze, nil
 		}
-		if err := g.definitions.RecordDefinitionMismatch(ctx, tenant, bindingID, applicationID, versionID); err != nil {
+		if err := g.definitions.RecordDefinitionMismatch(ctx, objectids.ProjectIDFromInt64(tenant), bindingID, applicationID, versionID); err != nil {
 			return nil, nil, fmt.Errorf("governed credentials: audit the definition digest mismatch: %w", err)
 		}
 		return request.Input, freeze, nil
@@ -308,7 +309,7 @@ func (g *GovernedCredentials) Freeze(ctx context.Context, request SubmitRequest)
 // admitted bytes), that source must have the same digest: a version edited
 // between the start and this read, or a continuation of an admission whose
 // definition was since edited, then digests to zero as well.
-func (g *GovernedCredentials) checkDefinition(ctx context.Context, tenant int64, application map[string]json.RawMessage, freeze *GovernedCredentialFreeze) error {
+func (g *GovernedCredentials) checkDefinition(ctx context.Context, tenant objectids.ProjectID, application map[string]json.RawMessage, freeze *GovernedCredentialFreeze) error {
 	digest, found, err := g.definitions.DefinitionDigest(ctx, tenant, freeze.ApplicationID, freeze.ApplicationVersionID)
 	if err != nil {
 		return fmt.Errorf("governed credentials: compute the definition digest: %w", err)
@@ -340,7 +341,7 @@ func (g *GovernedCredentials) freezeToolkit(ctx context.Context, tenant int64, b
 	if !ok {
 		return entry, nil, nil
 	}
-	toolkitType, stored, found, err := g.toolkits.StoredToolkit(ctx, tenant, toolkitID)
+	toolkitType, stored, found, err := g.toolkits.StoredToolkit(ctx, objectids.ProjectIDFromInt64(tenant), objectids.ToolkitIDFromInt64(toolkitID))
 	if err != nil {
 		return nil, nil, fmt.Errorf("governed credentials: read a stored toolkit: %w", err)
 	}
@@ -352,7 +353,7 @@ func (g *GovernedCredentials) freezeToolkit(ctx context.Context, tenant int64, b
 		if !ok {
 			return fmt.Errorf("governed credentials: resolve a toolkit credential: %w", err)
 		}
-		return &GovernedCredentialAdmissionError{Code: code, ToolkitID: toolkitID, err: err}
+		return &GovernedCredentialAdmissionError{Code: code, ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), err: err}
 	}
 	digest, err := credentialgrant.ToolkitDigest(toolkitType, stored)
 	if err != nil {
@@ -364,18 +365,18 @@ func (g *GovernedCredentials) freezeToolkit(ctx context.Context, tenant int64, b
 		// No configuration reference: a toolkit the agent binding binds is
 		// frozen at its digest alone (the broker resolves its reference from
 		// the one usable grant); an unbound one is not governed.
-		bound, err := g.resolver.BindToolkit(ctx, tenant, bindingID, toolkitID, digest)
+		bound, err := g.resolver.BindToolkit(ctx, tenant, bindingID, objectids.ToolkitIDFromInt64(toolkitID), digest)
 		if err != nil {
 			return nil, nil, refuse(err)
 		}
 		if !bound {
 			return entry, nil, nil
 		}
-		return entry, &GovernedCredentialReference{ToolkitID: toolkitID, ToolkitDigest: digest}, nil
+		return entry, &GovernedCredentialReference{ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), ToolkitDigest: digest}, nil
 	case len(refs) > 1:
 		return nil, nil, refuse(configurationapp.ErrGovernedReferenceAmbiguous)
 	}
-	resolution, err := g.resolver.Resolve(ctx, tenant, bindingID, toolkitID, digest, refs[0])
+	resolution, err := g.resolver.Resolve(ctx, objectids.ProjectIDFromInt64(tenant), bindingID, objectids.ToolkitIDFromInt64(toolkitID), digest, refs[0])
 	if err != nil {
 		return nil, nil, refuse(err)
 	}
@@ -399,7 +400,7 @@ func (g *GovernedCredentials) freezeToolkit(ctx context.Context, tenant int64, b
 		return nil, nil, err
 	}
 	return rewritten, &GovernedCredentialReference{
-		ToolkitID: toolkitID, CredentialReferenceID: resolution.CredentialReferenceID,
+		ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), CredentialReferenceID: resolution.CredentialReferenceID,
 		TargetBindingID: resolution.TargetBindingID, Generation: resolution.Generation, ToolkitDigest: digest,
 	}, nil
 }

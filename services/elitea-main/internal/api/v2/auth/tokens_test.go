@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -64,7 +65,7 @@ func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 	var gotOwnerID int64
 	var gotName *string
 	var gotExpires *time.Time
-	var gotProjectID *int64
+	var gotProjectID *objectids.ProjectID
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
@@ -209,7 +210,7 @@ func TestTokenCreateDistinguishesMissingAndExplicitNullName(t *testing.T) {
 // the project the key bills.
 func TestTokenCreateBindsRequestedProject(t *testing.T) {
 	const tokenUUID = "8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"
-	var gotProjectID *int64
+	var gotProjectID *objectids.ProjectID
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
@@ -255,7 +256,7 @@ func TestTokenCreateTreatsAbsentAndNullProjectAsUnbound(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var seen bool
-			var gotProjectID *int64
+			var gotProjectID *objectids.ProjectID
 			handler := &Handler{
 				tokens: tokenRepositoryStub{
 					createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
@@ -368,12 +369,12 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 		tokens: tokenRepositoryStub{
 			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
 				return []tokenRecord{
-					{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: &bound},
+					{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(objectids.ProjectIDFromInt64(int64(bound)))},
 					{ID: 12, UUID: stringAddress(tokenUUID), UserID: ownerID},
 				}, nil
 			},
 			getFunc: func(_ context.Context, ownerID int64, _ string) (tokenRecord, error) {
-				return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: &bound}, nil
+				return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(objectids.ProjectIDFromInt64(int64(bound)))}, nil
 			},
 		},
 	}

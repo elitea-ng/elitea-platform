@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -13,7 +14,7 @@ import (
 // and whether the version is one of that agent's. The run repository
 // implements it; the starter type-asserts it, as it does BudgetReader.
 type VersionOwnerReader interface {
-	AgentVersionOwner(ctx context.Context, projectID string, applicationID, versionID int) (VersionOwner, error)
+	AgentVersionOwner(ctx context.Context, projectID string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (VersionOwner, error)
 }
 
 // VersionOwner is what AgentVersionOwner found.

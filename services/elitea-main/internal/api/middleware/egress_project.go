@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
@@ -17,5 +18,5 @@ func withEgressProject(ctx context.Context, projectID string) context.Context {
 	if err != nil {
 		return ctx
 	}
-	return egress.WithProject(ctx, id)
+	return egress.WithProject(ctx, objectids.ProjectIDFromInt64(id))
 }

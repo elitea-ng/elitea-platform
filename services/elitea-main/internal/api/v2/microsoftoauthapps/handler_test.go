@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -24,8 +25,8 @@ type fakeSource struct {
 	}
 }
 
-func (f *fakeSource) Offers(_ context.Context, credentialType string, projectID int64) ([]microsoftapps.Offer, error) {
-	f.asked.credentialType, f.asked.projectID = credentialType, projectID
+func (f *fakeSource) Offers(_ context.Context, credentialType string, projectID objectids.ProjectID) ([]microsoftapps.Offer, error) {
+	f.asked.credentialType, f.asked.projectID = credentialType, projectID.Int64()
 	return f.offers, f.err
 }
 

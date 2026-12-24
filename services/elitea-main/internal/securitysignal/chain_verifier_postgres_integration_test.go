@@ -8,6 +8,7 @@ package securitysignal
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -127,7 +128,7 @@ func appendSecurityAudit(t *testing.T, pool *pgxpool.Pool, tenant int64, n int) 
 		// The fields of securityaudit's own sample event, without an id and
 		// a time: the appender gives them.
 		event := securityaudit.SecurityEvent{
-			Type: securityaudit.TypeDecision, Source: "elitea-main/integration", TenantProjectID: tenant,
+			Type: securityaudit.TypeDecision, Source: "elitea-main/integration", TenantProjectID: objectids.ProjectIDFromInt64(tenant),
 			Action: "credential.use", Effect: securityaudit.EffectDeny, Reasons: []string{"grant.missing"},
 			PrincipalRef: "user:7", ActorChain: []string{"agent:binding-1", "user:7"},
 			ActorFidelity: securityaudit.FidelityConfiguredAct, CallingApplicationID: "client-abc",

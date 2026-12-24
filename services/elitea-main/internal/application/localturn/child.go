@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ChildConversationSource marks the child conversations (a
@@ -24,7 +25,7 @@ var ErrChildTurnNotFound = errors.New("child turn not found")
 
 // ChildConversationRequest is one child start to prepare.
 type ChildConversationRequest struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorUserID int64
 	// ParentExecutionID is the live local turn the child runs under.
 	ParentExecutionID string
@@ -34,8 +35,8 @@ type ChildConversationRequest struct {
 	// InputSHA256 is the digest of the child's input and target; the same
 	// key with another input is a conflict.
 	InputSHA256   string
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	// Name is the conversation's title.
 	Name string
 }
@@ -104,11 +105,11 @@ type ChildTurnStore interface {
 	// key serialise; only one creates.
 	PrepareChildConversation(ctx context.Context, request ChildConversationRequest) (ChildConversation, error)
 	// RecordChildStart stamps the admitted turn on its conversation.
-	RecordChildStart(ctx context.Context, projectID int64, conversationUUID, executionID, responseMessageID string) error
+	RecordChildStart(ctx context.Context, projectID objectids.ProjectID, conversationUUID, executionID, responseMessageID string) error
 	// DiscardChildConversation removes a child conversation whose turn was
 	// never admitted (best effort).
-	DiscardChildConversation(ctx context.Context, projectID int64, conversationUUID string)
+	DiscardChildConversation(ctx context.Context, projectID objectids.ProjectID, conversationUUID string)
 	// ReadChildTurn reads the child turn the caller started under the parent
 	// turn with that execution id, or ErrChildTurnNotFound.
-	ReadChildTurn(ctx context.Context, projectID, actorUserID int64, parentExecutionID, childExecutionID string) (ChildTurnState, error)
+	ReadChildTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, parentExecutionID, childExecutionID string) (ChildTurnState, error)
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 )
 
@@ -60,7 +61,7 @@ func TestConnectorInventory_CreatesAuditedRequestsOnceAndKeepsFourEyes(t *testin
 	byKind := map[connectorapproval.TargetKind]connectorapproval.Request{}
 	for _, request := range outcome.Created {
 		if request.State != connectorapproval.StateSubmitted || request.Origin != connectorapproval.OriginInventory ||
-			request.RequestedBy != 0 || request.CreatedBy != admin || !slices.Equal(request.ProjectIDs, []int64{1}) {
+			request.RequestedBy != 0 || request.CreatedBy != admin || !slices.Equal(request.ProjectIDs, []objectids.ProjectID{1}) {
 			t.Fatalf("inventory request %+v", request)
 		}
 		byKind[request.TargetKind] = request
@@ -179,7 +180,7 @@ func TestConnectorInventory_RequestsTheUncoveredProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(outcome.Created) != 1 || !slices.Equal(outcome.Created[0].ProjectIDs, []int64{2, 3}) {
+	if len(outcome.Created) != 1 || !slices.Equal(outcome.Created[0].ProjectIDs, []objectids.ProjectID{2, 3}) {
 		t.Fatalf("outcome %+v, want one request for projects 2 and 3", outcome)
 	}
 	again, err := store.CreateInventoryRequests(t.Context(), 13)

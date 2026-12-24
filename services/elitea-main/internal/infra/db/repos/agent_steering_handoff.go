@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,7 +25,7 @@ const steeringEndedSQL = `NOT (job.desired_state = 'RUNNING'
      AND job.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING'))`
 
 // handOffRows reads the rows of one hand-off in queue order.
-func handOffRows(ctx context.Context, tx sqlExecutor, projectID int64, responseMessageID string, authorUserID int64, key string) ([]agentexecutionapp.SteeringMessage, error) {
+func handOffRows(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseMessageID string, authorUserID int64, key string) ([]agentexecutionapp.SteeringMessage, error) {
 	rows, err := tx.Query(ctx, `SELECT`+steeringColumns+steeringFrom+`
 WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
   AND message.author_user_id = $3 AND message.handoff_key = $4
@@ -47,7 +48,7 @@ ORDER BY message.queue_order`, projectID, responseMessageID, authorUserID, key)
 
 // takeTurnEnded moves the author's waiting rows of an ended answer to
 // handed_off and answers how many it took.
-func takeTurnEnded(ctx context.Context, tx sqlExecutor, projectID int64, responseMessageID string, authorUserID int64, key, by string, questionID *string) (int64, error) {
+func takeTurnEnded(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseMessageID string, authorUserID int64, key, by string, questionID *string) (int64, error) {
 	// The rows are locked in queue order first, so two concurrent takes wait
 	// on the same first row and the second one finds every row taken: a
 	// group is never split between a client and the server.
@@ -126,7 +127,7 @@ func (r *SteeringRepository) HandOffSteering(
 }
 
 type handOffCandidate struct {
-	projectID         int64
+	projectID         objectids.ProjectID
 	responseMessageID string
 	authorUserID      int64
 	// key is set for a hand-off whose turn has not started yet: the

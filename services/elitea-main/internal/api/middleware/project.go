@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"net/http"
 	"regexp"
@@ -123,10 +124,10 @@ type projectCtxKey struct{}
 // surfaced as signed identity headers on the proxied /llm request (BF0.2a).
 type ProjectContext struct {
 	// ProjectID is the caller's resolved project (virtual-key scope).
-	ProjectID int
+	ProjectID objectids.ProjectID
 	// PublicProjectID is the platform's shared/public project used as the
 	// model-alias fallback namespace.
-	PublicProjectID int
+	PublicProjectID objectids.ProjectID
 }
 
 // ProjectFromContext returns the resolved project context, if present.
@@ -153,7 +154,7 @@ type ProjectConfig struct {
 	Resolver PersonalProjectResolver
 	// PublicProjectID is the platform's shared project id. When zero it is read
 	// from the AI_PROJECT_ID environment variable, defaulting to 1.
-	PublicProjectID int
+	PublicProjectID objectids.ProjectID
 	// Membership admits a project the caller names. Two paths ask it: the
 	// selector header, and the system project-user name. A nil checker admits
 	// neither: the request proceeds on the caller's own project instead.
@@ -192,7 +193,7 @@ type ProjectConfig struct {
 func Project(cfg ProjectConfig) func(http.Handler) http.Handler {
 	publicProjectID := cfg.PublicProjectID
 	if publicProjectID == 0 {
-		publicProjectID = publicProjectIDFromEnv()
+		publicProjectID = objectids.ProjectIDFromInt64(int64(publicProjectIDFromEnv()))
 	}
 
 	return func(next http.Handler) http.Handler {
@@ -216,7 +217,7 @@ func Project(cfg ProjectConfig) func(http.Handler) http.Handler {
 			}
 
 			pc := ProjectContext{
-				ProjectID:       projectID,
+				ProjectID:       objectids.ProjectIDFromInt64(int64(projectID)),
 				PublicProjectID: publicProjectID,
 			}
 			next.ServeHTTP(w, r.WithContext(ContextWithProject(r.Context(), pc)))
@@ -338,7 +339,7 @@ func resolveSessionProject(
 	user auth.User,
 ) (int, bool) {
 	id := user.DefaultProjectID
-	if id <= 0 || id > math.MaxInt32 || !isEntitledToProject(ctx, cfg.Membership, user, int(id)) {
+	if id <= 0 || id > math.MaxInt32 || !isEntitledToProject(ctx, cfg.Membership, user, objectids.ProjectIDFromInt64(int64(int(id)))) {
 		writeJSONError(w, http.StatusForbidden, errTypePermission, string(faults.NativeAuthDefaultProjectUnavailable),
 			faults.NativeAuthDefaultProjectUnavailable.Sentence())
 		return 0, false
@@ -472,7 +473,7 @@ func admitProjectSelector(
 	if requestedID == resolvedID {
 		return resolvedID
 	}
-	if !isEntitledToProject(ctx, membership, user, requestedID) {
+	if !isEntitledToProject(ctx, membership, user, objectids.ProjectIDFromInt64(int64(requestedID))) {
 		// Served from the caller's own project as before; the project it
 		// asked for gets the signal when it exists and the caller is not a
 		// member (the consumer checks both: a failed check here is not
@@ -504,7 +505,7 @@ func isEntitledToProject(
 	ctx context.Context,
 	membership ProjectMembershipChecker,
 	user auth.User,
-	projectID int,
+	projectID objectids.ProjectID,
 ) bool {
 	if membership == nil {
 		return false
@@ -613,7 +614,7 @@ func positiveProjectID(value string) (int, bool) {
 // one scheduled removal.
 func resolveProjectID(ctx context.Context, cfg ProjectConfig, user auth.User) (int, error) {
 	if id, ok := projectIDFromUserName(user.Name); ok {
-		if isEntitledToProject(ctx, cfg.Membership, user, id) {
+		if isEntitledToProject(ctx, cfg.Membership, user, objectids.ProjectIDFromInt64(int64(id))) {
 			return id, nil
 		}
 		// The name asked for a project the caller may not use. Fall through to
@@ -658,8 +659,8 @@ func projectIDFromUserName(name string) (int, bool) {
 // the admin provider surface writes. Two copies of "read AI_PROJECT_ID, default
 // to 1" is exactly the drift that would let one surface publish a credential
 // into a schema another surface never reads.
-func PublicProjectID() int {
-	return publicProjectIDFromEnv()
+func PublicProjectID() objectids.ProjectID {
+	return objectids.ProjectIDFromInt64(int64(publicProjectIDFromEnv()))
 }
 
 // publicProjectIDFromEnv resolves the shared project id.

@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 )
 
@@ -74,7 +75,7 @@ var SignalReasons = []string{
 
 // signalRefusal hands one refusal to the request's signal sink. projectID is
 // a project the server resolved the trigger in, or 0.
-func signalRefusal(r *http.Request, projectID int64, reason string) {
+func signalRefusal(r *http.Request, projectID objectids.ProjectID, reason string) {
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind: accesssignal.KindAuthnFailed, ProjectID: projectID, Reason: reason, Plane: SignalPlane,
 	}))

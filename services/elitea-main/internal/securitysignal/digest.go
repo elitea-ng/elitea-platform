@@ -26,6 +26,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"hash"
 	"regexp"
 	"strconv"
@@ -167,7 +168,7 @@ func writeField(h hash.Hash, field string) {
 // gives them (decision 1).
 type DedupFields struct {
 	Type      string
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// Subject is the subject surrogate; empty for a signal with no subject.
 	Subject string
 	// Agent is the target agent (application) id; empty when none.
@@ -193,7 +194,7 @@ func (f DedupFields) values() []string {
 		clientKey = f.ClientKey
 	}
 	out := []string{
-		f.Type, strconv.FormatInt(f.ProjectID, 10), f.Subject, f.Agent,
+		f.Type, strconv.FormatInt(f.ProjectID.Int64(), 10), f.Subject, f.Agent,
 		component, name, typ, string(f.Disposition), clientKey,
 	}
 	return append(out, f.Labels...)
@@ -212,12 +213,12 @@ func DedupKey(ks KeySource, f DedupFields) (string, error) {
 // type, the owning partition and the subject surrogate, made with the
 // current deployment key. The partition keeps one window inside one owning
 // project, so a window never folds another project's ids.
-func subjectWindowKey(ks KeySource, signalType string, projectID int64, subject string) (string, error) {
+func subjectWindowKey(ks KeySource, signalType string, projectID objectids.ProjectID, subject string) (string, error) {
 	key, err := currentDigestKey(ks)
 	if err != nil {
 		return "", err
 	}
-	return keyedValue(key, windowSubjectLabel, signalType, strconv.FormatInt(projectID, 10), subject), nil
+	return keyedValue(key, windowSubjectLabel, signalType, strconv.FormatInt(projectID.Int64(), 10), subject), nil
 }
 
 // ContentDigest is the keyed digest of an untrusted part or a stored

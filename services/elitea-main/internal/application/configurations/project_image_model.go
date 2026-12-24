@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 )
 
@@ -42,13 +43,13 @@ func NewProjectImageModels(catalog ProjectImageCatalog, publicProjectID int32) (
 // runs, "" when the project has none. The name is the one the gateway
 // addresses from the project: the project's default when it has one, else the
 // platform default, else the first model of the catalogue.
-func (m *ProjectImageModels) ProjectImageModel(ctx context.Context, projectID int32) (string, error) {
+func (m *ProjectImageModels) ProjectImageModel(ctx context.Context, projectID objectids.ProjectID) (string, error) {
 	if m == nil || projectID <= 0 {
 		return "", nil
 	}
 	response, err := m.catalog.Get(ctx, CurrentModelCatalogQuery{
 		Section:         CurrentModelSectionImageGeneration,
-		ProjectID:       projectID,
+		ProjectID:       int32(projectID.Int64()),
 		PublicProjectID: m.publicProjectID,
 		IncludeShared:   true,
 	})

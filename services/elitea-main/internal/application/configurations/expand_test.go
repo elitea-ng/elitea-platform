@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -484,9 +485,9 @@ type currentExpansionScopeStub struct {
 	personalCalls int
 }
 
-func (s *currentExpansionScopeStub) PublicProjectID(context.Context) (int32, error) {
+func (s *currentExpansionScopeStub) PublicProjectID(context.Context) (objectids.ProjectID, error) {
 	s.publicCalls++
-	return s.publicID, s.publicErr
+	return objectids.ProjectIDFromInt64(int64(s.publicID)), s.publicErr
 }
 
 func (s *currentExpansionScopeStub) PersonalProjectID(context.Context, int32) (int32, error) {

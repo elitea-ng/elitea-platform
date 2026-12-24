@@ -59,7 +59,7 @@ func expectOne(t *testing.T, sink *accesssignaltest.Recorder, reason string, pro
 	}
 	r := got[0]
 	if r.Kind != accesssignal.KindAuthnFailed || r.Reason != reason || r.Plane != pipelinetriggers.SignalPlane ||
-		r.ProjectID != project || r.UserID != 0 || r.ClientKey != triggerClientKey ||
+		r.ProjectID.Int64() != project || r.UserID != 0 || r.ClientKey != triggerClientKey ||
 		!slices.Contains(pipelinetriggers.SignalReasons, r.Reason) {
 		t.Fatalf("signal = %+v, want %s in project %d", r, reason, project)
 	}

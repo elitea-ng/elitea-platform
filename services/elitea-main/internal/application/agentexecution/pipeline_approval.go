@@ -3,13 +3,14 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/approvalpolicy"
 )
 
 // PipelineChildVersions answers the frozen version of one saved child the
 // run reaches (an application tool), in the run's project.
-type PipelineChildVersions = func(ctx context.Context, applicationID, versionID int64) (json.RawMessage, error)
+type PipelineChildVersions = func(ctx context.Context, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (json.RawMessage, error)
 
 // PipelineApprovalAdmission checks the pipeline hitl rule of the approval
 // policy (ADR-0041 decision 5) when a run is admitted: under a policy that
@@ -23,7 +24,7 @@ type PipelineChildVersions = func(ctx context.Context, applicationID, versionID 
 type PipelineApprovalAdmission interface {
 	AdmitPipeline(
 		ctx context.Context,
-		projectID, applicationID int64,
+		projectID objectids.ProjectID, applicationID objectids.ApplicationID,
 		versionDetails json.RawMessage,
 		children PipelineChildVersions,
 	) error
@@ -33,7 +34,7 @@ type PipelineApprovalAdmission interface {
 // application version in the project's tenant schema. The check freezes it
 // with the run's own freezer, as the worker's child route does.
 type PipelineChildVersionSource interface {
-	ReadPipelineChildVersion(ctx context.Context, projectID, applicationID, versionID int64) (json.RawMessage, error)
+	ReadPipelineChildVersion(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (json.RawMessage, error)
 }
 
 // WithPipelineApproval attaches the pipeline hitl check and the reader of
@@ -59,7 +60,7 @@ func (service *CurrentApplicationStartService) WithPipelineApproval(
 func (service *CurrentApplicationStartService) freezeAdmitted(
 	ctx context.Context,
 	request CurrentApplicationVersionFreezeRequest,
-	applicationID int64,
+	applicationID objectids.ApplicationID,
 ) (json.RawMessage, error) {
 	frozen, _, err := service.freezeAdmittedWithFallback(ctx, request, applicationID)
 	return frozen, err
@@ -68,7 +69,7 @@ func (service *CurrentApplicationStartService) freezeAdmitted(
 func (service *CurrentApplicationStartService) freezeAdmittedWithFallback(
 	ctx context.Context,
 	request CurrentApplicationVersionFreezeRequest,
-	applicationID int64,
+	applicationID objectids.ApplicationID,
 ) (json.RawMessage, bool, error) {
 	var (
 		frozen   json.RawMessage
@@ -87,7 +88,7 @@ func (service *CurrentApplicationStartService) freezeAdmittedWithFallback(
 		return frozen, fellBack, nil
 	}
 	err = service.pipelineApproval.AdmitPipeline(
-		ctx, int64(request.ProjectID), applicationID, frozen,
+		ctx, objectids.ProjectIDFromInt64(int64(request.ProjectID)), applicationID, frozen,
 		service.pipelineChildVersions(request.ProjectID, request.ActorUserID),
 	)
 	if err != nil {
@@ -101,12 +102,12 @@ func (service *CurrentApplicationStartService) freezeAdmittedWithFallback(
 
 // pipelineChildVersions reads and freezes one saved child for the check, as
 // the run's actor in the run's project. Nil without a reader.
-func (service *CurrentApplicationStartService) pipelineChildVersions(projectID, actorUserID int32) PipelineChildVersions {
+func (service *CurrentApplicationStartService) pipelineChildVersions(projectID objectids.ProjectID, actorUserID int32) PipelineChildVersions {
 	if service.pipelineChildren == nil {
 		return nil
 	}
-	return func(ctx context.Context, applicationID, versionID int64) (json.RawMessage, error) {
-		saved, err := service.pipelineChildren.ReadPipelineChildVersion(ctx, int64(projectID), applicationID, versionID)
+	return func(ctx context.Context, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (json.RawMessage, error) {
+		saved, err := service.pipelineChildren.ReadPipelineChildVersion(ctx, objectids.ProjectIDFromInt64(int64(projectID)), applicationID, versionID)
 		if err != nil {
 			return nil, err
 		}

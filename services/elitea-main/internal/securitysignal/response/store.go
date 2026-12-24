@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"time"
 
@@ -106,7 +107,7 @@ type start struct {
 	cause          string
 	ruleID         string
 	causeEventID   string
-	causeProjectID int64
+	causeProjectID objectids.ProjectID
 	binding        rules.ResponseBinding
 	operatorID     int64
 	at             time.Time

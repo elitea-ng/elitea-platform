@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -24,7 +25,8 @@ func (c *memoryAuditCapture) Append(_ context.Context, _ pgx.Tx, e securityaudit
 func TestPurgeDeletedAgents_KeepsWithinThePeriodAndPurgesAfter(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project, gone, live, held int64 = 1, 990181, 990182, 990183
+	const gone, live, held int64 = 990181, 990182, 990183
+	const project objectids.ProjectID = 1
 	cleanup := func() {
 		for _, q := range []string{
 			`DELETE FROM p_1.agent_memory_entries WHERE application_id IN (990181, 990182, 990183)`,

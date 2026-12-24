@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -90,7 +91,7 @@ VALUES ($1, $2, 1, true, false) ON CONFLICT (id) DO NOTHING`, project, name); er
 		if _, err := h.pool.Exec(ctx, fmt.Sprintf(`SELECT create_tenant_schema('p_%d')`, project)); err != nil {
 			t.Fatalf("build tenant %d: %v", project, err)
 		}
-		if err := runner.ApplyTenant(ctx, int64(project)); err != nil {
+		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(int64(project))); err != nil {
 			t.Fatalf("apply tenant %d: %v", project, err)
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,7 @@ type scriptedRemover struct {
 	err     error
 }
 
-func (r *scriptedRemover) DeleteProjectData(_ context.Context, _ int64) (string, error) {
+func (r *scriptedRemover) DeleteProjectData(_ context.Context, _ objectids.ProjectID) (string, error) {
 	r.calls++
 	return r.summary, r.err
 }
@@ -87,7 +88,7 @@ func TestTheRowRecordsTheAppsAndAnUnwiredReplicaLeavesTheStepPending(t *testing.
 	if remover.calls != 1 {
 		t.Fatalf("engine called %d times by the delete's run", remover.calls)
 	}
-	entry := readJournal(ctx, t, pool, projectID)
+	entry := readJournal(ctx, t, pool, projectID.Int64())
 	if entry.Completed || entry.Attempts != 1 {
 		t.Fatalf("journal = %+v, want one failed run and the row open", entry)
 	}
@@ -112,7 +113,7 @@ func TestTheRowRecordsTheAppsAndAnUnwiredReplicaLeavesTheStepPending(t *testing.
 	if completed || err == nil || !errors.Is(err, projectprovisioning.ErrApplicationDataNotRemoved) {
 		t.Fatalf("unwired resume: completed=%v err=%v, want the step still owed", completed, err)
 	}
-	entry = readJournal(ctx, t, pool, projectID)
+	entry = readJournal(ctx, t, pool, projectID.Int64())
 	if entry.Completed || entry.Attempts != 2 || entry.LastError == nil || !strings.Contains(*entry.LastError, projectprovisioning.StepInventoryData) {
 		t.Fatalf("journal after the unwired run = %+v, want open, two attempts, the step named", entry)
 	}
@@ -128,7 +129,7 @@ func TestTheRowRecordsTheAppsAndAnUnwiredReplicaLeavesTheStepPending(t *testing.
 	if completed, err := deciding.ResumeDeletion(ctx, projectID); err != nil || !completed {
 		t.Fatalf("wired resume: completed=%v err=%v", completed, err)
 	}
-	entry = readJournal(ctx, t, pool, projectID)
+	entry = readJournal(ctx, t, pool, projectID.Int64())
 	if !entry.Completed || !journalDone(entry, projectprovisioning.StepInventoryData) {
 		t.Fatalf("journal = %+v, want complete with the step done", entry)
 	}
@@ -163,7 +164,7 @@ func TestTerminalEngineAnswersCloseTheStepWithTheReason(t *testing.T) {
 	if len(result.Pending) != 0 {
 		t.Fatalf("Pending = %v, want none", result.Pending)
 	}
-	entry := readJournal(ctx, t, pool, created.ProjectID)
+	entry := readJournal(ctx, t, pool, created.ProjectID.Int64())
 	if !entry.Completed {
 		t.Fatalf("journal = %+v, want complete", entry)
 	}

@@ -19,6 +19,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"time"
 )
@@ -68,7 +69,7 @@ type Session struct {
 	ExecutionID string
 	Generation  uint64
 	TenantID    string
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	// OwnerActorID is the run's owner (execution_jobs.actor_id).
 	OwnerActorID string
 	// ConversationUUID is the conversation the run answers; empty for none.

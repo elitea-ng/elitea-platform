@@ -44,6 +44,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -118,7 +119,7 @@ type SessionEnder interface {
 // ConversationReader answers whether principal may read the conversation
 // under the chat detail visibility rule.
 type ConversationReader interface {
-	MayReadConversation(ctx context.Context, projectID int64, conversationUUID string, principal auth.User) (bool, error)
+	MayReadConversation(ctx context.Context, projectID objectids.ProjectID, conversationUUID string, principal auth.User) (bool, error)
 }
 
 // ViewStream is one open BrowserView stream to a supervisor.
@@ -322,7 +323,7 @@ func (h *Handler) Authorize(ctx context.Context, session browsersession.Session,
 	if !ok || actor <= 0 {
 		return Access{}, nil
 	}
-	project := strconv.FormatInt(session.ProjectID, 10)
+	project := strconv.FormatInt(session.ProjectID.Int64(), 10)
 	resolution, err := h.permissions.ResolvePermissions(ctx, principal, auth.PermissionModeDefault, project)
 	if err != nil {
 		if errors.Is(err, auth.ErrPermissionDenied) || errors.Is(err, auth.ErrPrincipalInactive) {

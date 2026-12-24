@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"log/slog"
 	"net/url"
@@ -160,7 +161,7 @@ func pkce(t *testing.T) (verifier, challenge string) {
 }
 
 func (r *rig) start(kind string, mutate ...func(*StartRequest)) (StartResult, error) {
-	req := StartRequest{UserID: starter, ProjectID: projectID, CredentialID: credentialID, ClientKind: kind}
+	req := StartRequest{UserID: starter, ProjectID: objectids.ProjectIDFromInt64(projectID), CredentialID: credentialID, ClientKind: kind}
 	if kind != ClientWeb {
 		_, req.ClientChallenge = pkce(r.t)
 	}
@@ -186,7 +187,7 @@ func (r *rig) finish(res StartResult) Outcome {
 
 func (r *rig) redeem(o Outcome, user int64, verifier string) (Redeemed, error) {
 	return r.svc.Redeem(context.Background(), RedeemRequest{
-		UserID: user, ProjectID: projectID, Handoff: o.Handoff, State: o.State, ClientVerifier: verifier,
+		UserID: user, ProjectID: objectids.ProjectIDFromInt64(projectID), Handoff: o.Handoff, State: o.State, ClientVerifier: verifier,
 	})
 }
 
@@ -280,7 +281,7 @@ func TestALoginCSRFEndsInAHandoffNobodyCanRedeem(t *testing.T) {
 		mutate func(*Outcome, *RedeemRequest)
 	}{
 		{"another user", ClientWeb, func(_ *Outcome, q *RedeemRequest) { q.UserID = otherUser }},
-		{"another project", ClientWeb, func(_ *Outcome, q *RedeemRequest) { q.ProjectID = projectID + 1 }},
+		{"another project", ClientWeb, func(_ *Outcome, q *RedeemRequest) { q.ProjectID = objectids.ProjectIDFromInt64(projectID + 1) }},
 		{"another state", ClientWeb, func(_ *Outcome, q *RedeemRequest) { q.State = "some-other-state" }},
 		{"a verifier on a web sign-in", ClientWeb, func(_ *Outcome, q *RedeemRequest) { q.ClientVerifier = verifier }},
 		{"no verifier on desktop", ClientDesktop, func(_ *Outcome, q *RedeemRequest) { q.ClientVerifier = "" }},
@@ -292,7 +293,7 @@ func TestALoginCSRFEndsInAHandoffNobodyCanRedeem(t *testing.T) {
 			res, err := r.start(tc.kind)
 			require.NoError(t, err)
 			outcome := r.finish(res)
-			req := RedeemRequest{UserID: starter, ProjectID: projectID, Handoff: outcome.Handoff, State: outcome.State}
+			req := RedeemRequest{UserID: starter, ProjectID: objectids.ProjectIDFromInt64(projectID), Handoff: outcome.Handoff, State: outcome.State}
 			if tc.kind != ClientWeb {
 				req.ClientVerifier = verifier
 			}
@@ -301,7 +302,7 @@ func TestALoginCSRFEndsInAHandoffNobodyCanRedeem(t *testing.T) {
 			require.ErrorIs(t, err, ErrHandoffInvalid)
 			// A wrong proof deletes nothing: the starter, with the right one, still gets it.
 			require.Equal(t, 1, count(t, r.pool, "microsoft_login_handoffs"))
-			good := RedeemRequest{UserID: starter, ProjectID: projectID, Handoff: outcome.Handoff, State: outcome.State}
+			good := RedeemRequest{UserID: starter, ProjectID: objectids.ProjectIDFromInt64(projectID), Handoff: outcome.Handoff, State: outcome.State}
 			if tc.kind != ClientWeb {
 				good.ClientVerifier = verifier
 			}
@@ -468,7 +469,7 @@ func TestADefaultAppSignInKeepsTheSecretInMainAndAppliesTheCeiling(t *testing.T)
 	// The registry was asked at the start AND at the callback, with this project.
 	require.Len(t, r.apps.requests, 2)
 	for _, req := range r.apps.requests {
-		require.Equal(t, microsoftapps.Request{AppID: "bbbbbbbb-0000-4000-8000-000000000002", CredentialType: "outlook", ProjectID: projectID}, req)
+		require.Equal(t, microsoftapps.Request{AppID: "bbbbbbbb-0000-4000-8000-000000000002", CredentialType: "outlook", ProjectID: objectids.ProjectIDFromInt64(projectID)}, req)
 	}
 	require.Equal(t, []string{"login.microsoftonline.com/" + fixtureTenant + "/oauth2/v2.0/token"}, r.fx.secretHosts)
 	// The secret is in no response and no log.
@@ -618,10 +619,10 @@ func TestAStartRefusesWhatItCannotBind(t *testing.T) {
 			q.ClientKind, q.ClientChallenge, q.ReturnScheme = ClientMobile, challenge, "https"
 		}, CodeClientReturnInvalid},
 		{"a credential id that is not a uuid", func(q *StartRequest) { q.CredentialID = "1" }, CodeCredentialIDInvalid},
-		{"a credential of another project", func(q *StartRequest) { q.ProjectID = projectID + 1 }, CodeCredentialNotFound},
+		{"a credential of another project", func(q *StartRequest) { q.ProjectID = objectids.ProjectIDFromInt64(projectID + 1) }, CodeCredentialNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := StartRequest{UserID: starter, ProjectID: projectID, CredentialID: credentialID, ClientKind: ClientWeb}
+			req := StartRequest{UserID: starter, ProjectID: objectids.ProjectIDFromInt64(projectID), CredentialID: credentialID, ClientKind: ClientWeb}
 			tc.mutate(&req)
 			_, err := r.svc.Start(context.Background(), req)
 			var refusal *Refusal

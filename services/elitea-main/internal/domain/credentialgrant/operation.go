@@ -2,6 +2,7 @@ package credentialgrant
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 )
 
@@ -50,7 +51,7 @@ type GrantReader interface {
 // ReferenceReader reads a credential reference. No row (in the tenant
 // project) is ErrReferenceNotFound.
 type ReferenceReader interface {
-	CredentialReference(ctx context.Context, tenantProjectID int64, id string) (CredentialReference, error)
+	CredentialReference(ctx context.Context, tenantProjectID objectids.ProjectID, id string) (CredentialReference, error)
 }
 
 // ToolkitBindingReader reads the toolkit an agent binding may run. No row is
@@ -59,9 +60,9 @@ type ReferenceReader interface {
 // ErrTargetNotFound. The credential broker reads the target a released
 // credential is valid for (#1118).
 type TargetReader interface {
-	TargetBinding(ctx context.Context, tenantProjectID int64, id string) (TargetBinding, error)
+	TargetBinding(ctx context.Context, tenantProjectID objectids.ProjectID, id string) (TargetBinding, error)
 }
 
 type ToolkitBindingReader interface {
-	AgentToolkitBinding(ctx context.Context, agentBindingID string, toolkitID int64) (AgentToolkitBinding, error)
+	AgentToolkitBinding(ctx context.Context, agentBindingID string, toolkitID objectids.ToolkitID) (AgentToolkitBinding, error)
 }

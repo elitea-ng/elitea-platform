@@ -3,6 +3,7 @@ package credentialgrant
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -141,7 +142,7 @@ func (m *memoryStore) ListGrants(context.Context, ListFilter) ([]CredentialUseGr
 	return nil, nil
 }
 
-func (m *memoryStore) TransitionGrant(_ context.Context, tenant int64, id string, apply func(CredentialUseGrant) (CredentialUseGrant, error)) (CredentialUseGrant, error) {
+func (m *memoryStore) TransitionGrant(_ context.Context, tenant objectids.ProjectID, id string, apply func(CredentialUseGrant) (CredentialUseGrant, error)) (CredentialUseGrant, error) {
 	g, ok := m.grants[id]
 	if !ok || g.TenantProjectID != tenant {
 		return CredentialUseGrant{}, ErrGrantNotFound

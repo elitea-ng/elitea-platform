@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
@@ -54,7 +55,7 @@ var _ agentexecutionapp.CurrentProjectContextTextResolver = (*ProjectContextRepo
 // odd, for a feature the user may not even be using.
 func (r *ProjectContextRepo) ResolveCurrentProjectContext(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (agentexecutionapp.CurrentProjectContext, error) {
 	if r == nil || r.pool == nil {
 		return agentexecutionapp.CurrentProjectContext{}, errors.New("project context: no pool")

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -64,7 +65,7 @@ func (f *fakeHandoff) Release(_ context.Context, request handoffapp.ReleaseReque
 func (f *fakeHandoff) State(context.Context, handoffapp.Thread) (handoffapp.View, error) {
 	return f.view, f.err
 }
-func (f *fakeHandoff) EffectivePolicy(context.Context, int64) (handoffapp.Policy, error) {
+func (f *fakeHandoff) EffectivePolicy(context.Context, objectids.ProjectID) (handoffapp.Policy, error) {
 	return f.policy, f.err
 }
 func (f *fakeHandoff) Erase(_ context.Context, request handoffapp.EraseRequest) (handoffapp.Handoff, error) {
@@ -81,7 +82,7 @@ type fakeStore struct {
 func (f *fakeStore) RequestUpload(context.Context, workspacestore.UploadRequest) (workspacestore.UploadGrant, error) {
 	return f.grant, f.err
 }
-func (f *fakeStore) CompleteUpload(context.Context, int64, workspacestore.Caller, string, string, []workspacestore.CompletedPart) error {
+func (f *fakeStore) CompleteUpload(context.Context, objectids.ProjectID, workspacestore.Caller, string, string, []workspacestore.CompletedPart) error {
 	return f.err
 }
 func (f *fakeStore) Publish(_ context.Context, request workspacestore.PublishRequest) (workspacestore.PublishResult, error) {
@@ -100,7 +101,9 @@ func (f *fakeStore) OpenObject(context.Context, workspacestore.Thread, workspace
 func (f *fakeStore) ThreadBytes(context.Context, workspacestore.Thread) (int64, error) {
 	return 42, nil
 }
-func (f *fakeStore) ProjectBytes(context.Context, int64) (int64, error) { return 1000, nil }
+func (f *fakeStore) ProjectBytes(context.Context, objectids.ProjectID) (int64, error) {
+	return 1000, nil
+}
 
 type fakeConversations struct{ err error }
 

@@ -25,6 +25,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -62,7 +63,7 @@ type ParticipantCandidateStore interface {
 	// everyone), ordered by their sort key then id, strictly after `after`
 	// when it is non-nil. The sort key of each row is returned beside it so
 	// the caller can build the next cursor.
-	ListProjectMemberCandidates(ctx context.Context, projectID int64, query string, after *CandidateCursor, limit int) ([]ParticipantCandidate, []string, error)
+	ListProjectMemberCandidates(ctx context.Context, projectID objectids.ProjectID, query string, after *CandidateCursor, limit int) ([]ParticipantCandidate, []string, error)
 }
 
 // WithParticipantCandidates wires the candidate read. Left nil, the route
@@ -88,7 +89,7 @@ func (h *Handler) ListParticipantCandidates(w http.ResponseWriter, r *http.Reque
 		apierr.Write(w, apierr.NotImplemented("participant candidates are not available on this deployment"))
 		return
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
+	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
 	if err != nil || projectID <= 0 {
 		apierr.Write(w, apierr.BadRequest("invalid project id"))
 		return

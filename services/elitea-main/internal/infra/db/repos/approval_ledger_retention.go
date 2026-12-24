@@ -28,6 +28,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ApprovalLedgerExecer is the part of a pgx.Tx the ledger's retention and
@@ -212,7 +214,7 @@ SELECT p.project_id
 		if deleted >= limit {
 			break
 		}
-		n, err := s.purgeDeletedProjectApprovals(ctx, projectID, limit-deleted)
+		n, err := s.purgeDeletedProjectApprovals(ctx, objectids.ProjectIDFromInt64(projectID), limit-deleted)
 		if err != nil {
 			return deleted, err
 		}
@@ -221,7 +223,7 @@ SELECT p.project_id
 	return deleted, nil
 }
 
-func (s *RunSteps) purgeDeletedProjectApprovals(ctx context.Context, projectID int64, limit int) (int, error) {
+func (s *RunSteps) purgeDeletedProjectApprovals(ctx context.Context, projectID objectids.ProjectID, limit int) (int, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("deleted project approvals: begin: %w", err)

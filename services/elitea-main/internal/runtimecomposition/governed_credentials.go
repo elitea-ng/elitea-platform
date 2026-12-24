@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -55,11 +56,11 @@ type governedToolkitSource struct {
 	repository currentToolkitStore
 }
 
-func (s governedToolkitSource) StoredToolkit(ctx context.Context, projectID, toolkitID int64) (string, map[string]any, bool, error) {
+func (s governedToolkitSource) StoredToolkit(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (string, map[string]any, bool, error) {
 	if projectID <= 0 || projectID > math.MaxInt32 || toolkitID <= 0 || toolkitID > math.MaxInt32 {
 		return "", nil, false, nil
 	}
-	toolkit, found, err := readCurrentToolkit(ctx, s.repository, int32(projectID), int32(toolkitID))
+	toolkit, found, err := readCurrentToolkit(ctx, s.repository, objectids.ProjectIDFromInt64(int64(int32(projectID))), objectids.ToolkitIDFromInt64(int64(int32(toolkitID))))
 	if err != nil || !found {
 		return "", nil, false, err
 	}

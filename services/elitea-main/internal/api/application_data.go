@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
@@ -24,7 +25,7 @@ type ApplicationDataClient interface {
 	// DeleteToolkitData removes what the engine holds for one toolkit.
 	// platformops.ErrNotSupported is the answer of an application that keeps
 	// nothing per toolkit; ErrRetryLater one that holds it for now.
-	DeleteToolkitData(ctx context.Context, projectID, toolkitID int64) (platformops.ToolkitDeletion, error)
+	DeleteToolkitData(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (platformops.ToolkitDeletion, error)
 }
 
 // applicationDataOptions are the provisioner options that give the cleanup

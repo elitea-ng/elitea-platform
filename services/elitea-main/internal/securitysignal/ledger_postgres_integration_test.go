@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"sync"
@@ -131,7 +132,7 @@ func testEntry(projectID int64, n int) Entry {
 	return Entry{
 		EventID:   uuid.NewString(),
 		Time:      time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC).Add(time.Duration(n) * time.Millisecond),
-		ProjectID: projectID,
+		ProjectID: objectids.ProjectIDFromInt64(projectID),
 		Actor:     Actor{Type: "user", ID: testSurrogate, Role: "subject"},
 		Target:    &Target{Type: "application", ID: "42", ReleaseID: "8"},
 		Correlation: &Correlation{
@@ -598,7 +599,7 @@ func TestAppendAllLocksPartitionsInOrder(t *testing.T) {
 				}
 				if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 					rows, err := appender.AppendAll(ctx, tx, entries)
-					if err == nil && rows[0].Partition != PartitionFor(projects[0]) {
+					if err == nil && rows[0].Partition != PartitionFor(objectids.ProjectIDFromInt64(projects[0])) {
 						err = fmt.Errorf("rows out of input order")
 					}
 					return err

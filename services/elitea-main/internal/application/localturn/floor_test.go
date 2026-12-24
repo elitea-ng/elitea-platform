@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -76,7 +77,7 @@ type countingMemories struct {
 	recalls *int
 }
 
-func (m countingMemories) ResolveCurrentMemoryRecall(ctx context.Context, projectID, userID int64, input string) (agentexecutionapp.CurrentMemoryRecall, error) {
+func (m countingMemories) ResolveCurrentMemoryRecall(ctx context.Context, projectID objectids.ProjectID, userID int64, input string) (agentexecutionapp.CurrentMemoryRecall, error) {
 	*m.recalls++
 	return agentexecutionapp.CurrentMemoryRecall{Text: "recalled", Count: 2, IDs: []string{"a", "b"}}, nil
 }

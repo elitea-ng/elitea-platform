@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 
@@ -33,7 +34,7 @@ type Device struct {
 	Scopes []string `json:"scopes,omitempty"`
 	// DefaultProjectID is the project a model endpoint session bills to when
 	// a call names none; 0 for every other session.
-	DefaultProjectID int64 `json:"default_project_id,omitempty"`
+	DefaultProjectID objectids.ProjectID `json:"default_project_id,omitempty"`
 	// anchor is the live auth_core__token id; it decides `current`.
 	anchor *int64
 }

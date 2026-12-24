@@ -51,6 +51,7 @@ package gateway
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"time"
@@ -462,7 +463,7 @@ func scanUsageModel(scan func(...any) error) (UsageSlice, error) {
 }
 
 func scanUsageProject(scan func(...any) error) (UsageSlice, error) {
-	var projectID int64
+	var projectID objectids.ProjectID
 	var name string
 	var slice UsageSlice
 	if err := scan(&projectID, &name, &slice.Requests, &slice.PromptTokens,
@@ -470,7 +471,7 @@ func scanUsageProject(scan func(...any) error) (UsageSlice, error) {
 		&slice.ReasoningTokens); err != nil {
 		return UsageSlice{}, err
 	}
-	id := strconv.FormatInt(projectID, 10)
+	id := strconv.FormatInt(projectID.Int64(), 10)
 	slice.Key = "project:" + id
 	// An unresolvable id renders AS the id rather than as a blank cell or an
 	// invented "(deleted)": the row's spend is real, and the id is the only

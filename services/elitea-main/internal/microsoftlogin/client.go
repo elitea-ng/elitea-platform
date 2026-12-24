@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"strings"
 
@@ -27,7 +28,7 @@ var ErrCredentialNotFound = errors.New("microsoftlogin: no such credential in th
 
 // Credentials reads a saved credential in a project (the Configurations store).
 type Credentials interface {
-	Load(ctx context.Context, projectID int64, credentialID string) (Credential, error)
+	Load(ctx context.Context, projectID objectids.ProjectID, credentialID string) (Credential, error)
 }
 
 // Apps is the Default app registry (microsoftapps.Resolver) and the platform
@@ -116,7 +117,7 @@ func DefaultAppSignInScopes(descriptor microsoftauth.Descriptor, app microsoftap
 // app only while `microsoft.custom_apps` allows it, and the authority is always an
 // Entra authority. The sign-in start and the callback both call it, so a credential
 // that changed between the two is noticed.
-func (s *Service) resolveClient(ctx context.Context, projectID int64, credential Credential) (client, error) {
+func (s *Service) resolveClient(ctx context.Context, projectID objectids.ProjectID, credential Credential) (client, error) {
 	descriptor, known := microsoftauth.For(credential.Type)
 	if !known {
 		return client{}, refuse(CodeNotMicrosoft, "This credential type does not sign in with Microsoft.")
@@ -170,7 +171,7 @@ func (s *Service) resolveClient(ctx context.Context, projectID int64, credential
 	return out, nil
 }
 
-func (s *Service) resolveDefault(ctx context.Context, projectID int64, credential Credential, appID string) (microsoftapps.Resolved, error) {
+func (s *Service) resolveDefault(ctx context.Context, projectID objectids.ProjectID, credential Credential, appID string) (microsoftapps.Resolved, error) {
 	if s.apps == nil {
 		// No registry is composed: an app reference resolves to nothing, and
 		// falling back to another client would sign the person in as someone the

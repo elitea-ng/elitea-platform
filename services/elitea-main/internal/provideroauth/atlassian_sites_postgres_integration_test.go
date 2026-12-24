@@ -7,6 +7,7 @@ package provideroauth
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -56,8 +57,8 @@ func TestConsentForASiteTheTokenCannotReachStoresNoGrant(t *testing.T) {
 	client := jiraClient(t, srv.URL, tRedirect)
 	consent, err := NewConsent(ConsentConfig{
 		Grants: newTestGrants(t, pool), Clients: []*Client{client},
-		Targets:  fixedTargets{tTarget: {ID: tTarget, TenantProjectID: tTenant, ProviderType: "jira", TargetIdentity: "https://other.atlassian.net"}},
-		Bindings: fixedBindings{tBinding: {ID: tBinding, TenantProjectID: tTenant, State: agentidentity.BindingActive}},
+		Targets:  fixedTargets{tTarget: {ID: tTarget, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), ProviderType: "jira", TargetIdentity: "https://other.atlassian.net"}},
+		Bindings: fixedBindings{tBinding: {ID: tBinding, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), State: agentidentity.BindingActive}},
 	})
 	require.NoError(t, err)
 	ctx := context.Background()

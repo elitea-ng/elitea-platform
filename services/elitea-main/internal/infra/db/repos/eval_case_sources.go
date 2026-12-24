@@ -163,7 +163,7 @@ func (r *EvalDatasetsRepo) ListCaseTurns(
 	if err != nil {
 		return evaluation.CaseTurnPage{}, err
 	}
-	args := []any{projectID, strconv.Itoa(filter.ApplicationID), evalRunSources, evalNoCaseSources, filter.Limit + 1, filter.Offset}
+	args := []any{projectID, strconv.Itoa(int(filter.ApplicationID.Int64())), evalRunSources, evalNoCaseSources, filter.Limit + 1, filter.Offset}
 	visible, visibleArgs := access.Predicate(schema, "c", len(args)+1, chatauthority.Detail)
 	args = append(args, visibleArgs...)
 	where := []string{
@@ -265,7 +265,7 @@ func (r *EvalDatasetsRepo) AddCaseFromTurn(
 				evalConversationKind(evaluation.CaseTurnKindRuns, 3, 4) + ")",
 		}
 		if applicationID != nil {
-			args = append(args, strconv.Itoa(*applicationID))
+			args = append(args, strconv.FormatInt(applicationID.Int64(), 10))
 			where = append(where, fmt.Sprintf(`agent.entity_meta ->> 'id' = $%d`, len(args)))
 		}
 		var question, answer string

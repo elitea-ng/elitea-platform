@@ -41,6 +41,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 
@@ -122,13 +123,13 @@ func Code(err error) string {
 // Target is what an unattended run starts.
 type Target struct {
 	Origin          Origin
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	// ResourceID names the schedule, trigger or index schedule in audit
 	// events.
 	ResourceID string
 	// ApplicationVersionID is the version a pipeline schedule or trigger
 	// starts; 0 for an index schedule, whose binding the mandate supplies.
-	ApplicationVersionID int64
+	ApplicationVersionID objectids.ApplicationVersionID
 	// Cron is the schedule's expression; empty for a trigger.
 	Cron string
 	// Crons are further expressions the target fires on: the attach of an

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ type floorStoreStub struct {
 	calls int
 }
 
-func (stub *floorStoreStub) ConversationFloor(context.Context, int64, string) (ConversationFloor, error) {
+func (stub *floorStoreStub) ConversationFloor(context.Context, objectids.ProjectID, string) (ConversationFloor, error) {
 	stub.calls++
 	return stub.floor, stub.err
 }

@@ -3,6 +3,7 @@ package workerdelegation
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -37,9 +38,9 @@ type classesStub struct {
 	reads   int
 }
 
-func (s *classesStub) AgentDataClasses(_ context.Context, projectID, applicationID int64) ([]string, error) {
+func (s *classesStub) AgentDataClasses(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]string, error) {
 	s.reads++
-	return s.classes[[2]int64{projectID, applicationID}], nil
+	return s.classes[[2]int64{projectID.Int64(), applicationID.Int64()}], nil
 }
 
 func agentInput(t *testing.T, application string) []byte {

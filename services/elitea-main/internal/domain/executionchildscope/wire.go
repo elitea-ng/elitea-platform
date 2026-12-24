@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"sort"
 )
@@ -13,22 +14,22 @@ import (
 // Wire is produced by Main after exact family registration. It contains only
 // immutable selectors. Definitions are owned alongside it, never Worker state.
 type Wire struct {
-	SchemaVersion       string         `json:"schema_version"`
-	ScopeID             string         `json:"scope_id"`
-	Revision            uint64         `json:"revision"`
-	ExecutionID         string         `json:"execution_id"`
-	Generation          uint64         `json:"generation"`
-	TenantID            string         `json:"tenant_id"`
-	ResourceProjectID   int64          `json:"resource_project_id"`
-	ProjectionProjectID int64          `json:"projection_project_id"`
-	ActorID             int64          `json:"actor_id"`
-	RootInputSHA256     string         `json:"root_input_sha256"`
-	Parent              *Reference     `json:"parent,omitempty"`
-	Family              OriginalFamily `json:"family"`
-	Selected            SavedSelector  `json:"selected"`
-	Members             []Member       `json:"members"`
-	RequestedPurposes   []Purpose      `json:"requested_purposes"`
-	Purposes            []Purpose      `json:"purposes"`
+	SchemaVersion       string              `json:"schema_version"`
+	ScopeID             string              `json:"scope_id"`
+	Revision            uint64              `json:"revision"`
+	ExecutionID         string              `json:"execution_id"`
+	Generation          uint64              `json:"generation"`
+	TenantID            string              `json:"tenant_id"`
+	ResourceProjectID   objectids.ProjectID `json:"resource_project_id"`
+	ProjectionProjectID objectids.ProjectID `json:"projection_project_id"`
+	ActorID             int64               `json:"actor_id"`
+	RootInputSHA256     string              `json:"root_input_sha256"`
+	Parent              *Reference          `json:"parent,omitempty"`
+	Family              OriginalFamily      `json:"family"`
+	Selected            SavedSelector       `json:"selected"`
+	Members             []Member            `json:"members"`
+	RequestedPurposes   []Purpose           `json:"requested_purposes"`
+	Purposes            []Purpose           `json:"purposes"`
 }
 
 func (wire Wire) Reference() Reference {
@@ -211,7 +212,7 @@ func (wire Wire) OwningDefinition(raw, definition []byte, thread string, ancesto
 		return OwningDefinition{}, ErrDenied
 	}
 	member, err := wire.Member(thread)
-	if err != nil || len(definition) == 0 || len(definition) > MaxDefinitionBytes || FrozenDefinitionDigest(wire.ResourceProjectID, member.ApplicationID, member.VersionID, definition) != member.FrozenDefinitionSHA256 {
+	if err != nil || len(definition) == 0 || len(definition) > MaxDefinitionBytes || FrozenDefinitionDigest(wire.ResourceProjectID.Int64(), member.ApplicationID, member.VersionID, definition) != member.FrozenDefinitionSHA256 {
 		return OwningDefinition{}, ErrDenied
 	}
 	var fields map[string]json.RawMessage

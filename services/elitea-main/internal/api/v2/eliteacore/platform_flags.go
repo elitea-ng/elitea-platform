@@ -65,6 +65,7 @@ package eliteacore
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -191,12 +192,12 @@ type publishGuardrailState struct {
 // that an empty list means "no restrictions", would invert the control at
 // exactly the moment an operator first switches it on and has not yet added an
 // exemption.
-func (g publishGuardrailState) allows(projectID int64) bool {
+func (g publishGuardrailState) allows(projectID objectids.ProjectID) bool {
 	if !g.blocked {
 		return true
 	}
 	for _, allowed := range g.whitelist {
-		if allowed == projectID {
+		if objectids.ProjectIDFromInt64(allowed) == projectID {
 			return true
 		}
 	}

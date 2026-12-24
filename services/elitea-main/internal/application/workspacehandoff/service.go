@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"sync"
@@ -26,7 +27,7 @@ type ObjectEraser interface {
 // TurnCanceller stops a running cloud turn, the way the chat's stop control
 // does (agentexecution.CurrentAgentCancellationService).
 type TurnCanceller interface {
-	CancelCloudTurn(ctx context.Context, projectID, actorUserID int64, responseMessageID string) error
+	CancelCloudTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, responseMessageID string) error
 }
 
 // Service is the handoff state machine.
@@ -97,7 +98,7 @@ func validActor(id int64) bool { return id > 0 && id <= 2147483647 }
 // EffectivePolicy is the policy a send and every cloud turn claim use. It is
 // recomputed on every call, so turning the network off applies from the next
 // turn (decision 11).
-func (s *Service) EffectivePolicy(ctx context.Context, projectID int64) (Policy, error) {
+func (s *Service) EffectivePolicy(ctx context.Context, projectID objectids.ProjectID) (Policy, error) {
 	policy, err := s.policy.Effective(ctx, projectID)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "workspace handoff: policy unreadable", "project_id", projectID, "err", err)
@@ -239,7 +240,7 @@ func (s *Service) Begin(ctx context.Context, request BeginRequest) (BeginOutcome
 
 // CompleteRequest is contract §2.4.
 type CompleteRequest struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	HandoffID   string
 	ActorUserID int64
 	Epoch       int64
@@ -640,7 +641,7 @@ func (s *Service) eraseThread(ctx context.Context, handoff Handoff) error {
 	return s.repo.MarkErased(ctx, thread, handoff.Epoch)
 }
 
-func (s *Service) deleteEnv(ctx context.Context, projectID int64, name string) {
+func (s *Service) deleteEnv(ctx context.Context, projectID objectids.ProjectID, name string) {
 	if s.vault == nil || name == "" {
 		return
 	}

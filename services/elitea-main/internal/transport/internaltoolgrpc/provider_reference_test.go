@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/internaltoolgrpc"
 )
 
@@ -119,7 +120,7 @@ func inventoryBridge(t *testing.T) (*internaltoolgrpc.Server, *inventoryFake) {
 	return server, fake
 }
 
-func callInventory(server *internaltoolgrpc.Server, toolkit int64, tool string) error {
+func callInventory(server *internaltoolgrpc.Server, toolkit objectids.ToolkitID, tool string) error {
 	_, err := server.CallProviderTool(context.Background(), token7, internaltoolgrpc.ProviderToolCall{
 		ProjectID: 7, ToolkitID: toolkit, Tool: tool, Arguments: json.RawMessage(`{"query":"x"}`),
 	})
@@ -132,7 +133,7 @@ func callInventory(server *internaltoolgrpc.Server, toolkit int64, tool string) 
 func TestInventorySearchWithoutAnInventoryToolkitRefusesEveryTool(t *testing.T) {
 	defer internaltoolgrpc.SetProviderPollInterval(time.Millisecond)()
 	server, fake := inventoryBridge(t)
-	for _, toolkit := range []int64{51, 52} {
+	for _, toolkit := range []objectids.ToolkitID{51, 52} {
 		for _, tool := range inventorySearchTools {
 			err := callInventory(server, toolkit, tool)
 			if status.Code(err) != codes.FailedPrecondition {
@@ -158,7 +159,7 @@ func TestInventorySearchWithAnUnusableTargetRefusesAlike(t *testing.T) {
 	defer internaltoolgrpc.SetProviderPollInterval(time.Millisecond)()
 	server, fake := inventoryBridge(t)
 	var first string
-	for _, toolkit := range []int64{54, 55, 56, 58} {
+	for _, toolkit := range []objectids.ToolkitID{54, 55, 56, 58} {
 		for _, tool := range inventorySearchTools {
 			err := callInventory(server, toolkit, tool)
 			if status.Code(err) != codes.FailedPrecondition {
@@ -185,7 +186,7 @@ func TestInventorySearchWithAnUnusableTargetRefusesAlike(t *testing.T) {
 func TestInventorySearchWithAReadableTargetStillRuns(t *testing.T) {
 	defer internaltoolgrpc.SetProviderPollInterval(time.Millisecond)()
 	server, fake := inventoryBridge(t)
-	for _, toolkit := range []int64{53, 57} {
+	for _, toolkit := range []objectids.ToolkitID{53, 57} {
 		for _, tool := range inventorySearchTools {
 			result, err := server.CallProviderTool(context.Background(), token7, internaltoolgrpc.ProviderToolCall{
 				ProjectID: 7, ToolkitID: toolkit, Tool: tool, Arguments: json.RawMessage(`{"query":"x"}`),
@@ -215,7 +216,7 @@ func TestAGovernedInventorySearchGetsTheSameRefusal(t *testing.T) {
 	server.WithGovernedProviderHandler(&countingHandler{next: fake.handler(), swap: true})
 	ctx := asCaller(governedToken)
 	for _, tool := range []string{"search_knowledge_graph", "get_entity_details", "get_index_status"} {
-		for toolkit, code := range map[int64]faults.Code{51: faults.InventorySourceNotConfigured, 54: faults.InventorySourceUnavailable, 55: faults.InventorySourceUnavailable} {
+		for toolkit, code := range map[objectids.ToolkitID]faults.Code{51: faults.InventorySourceNotConfigured, 54: faults.InventorySourceUnavailable, 55: faults.InventorySourceUnavailable} {
 			_, err := server.CallProviderToolAs(ctx, internaltoolgrpc.ProviderToolCall{
 				ProjectID: 7, ToolkitID: toolkit, Tool: tool, Arguments: json.RawMessage(`{}`),
 			})

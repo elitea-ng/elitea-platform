@@ -17,10 +17,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 )
 
-const agentAnalyticsProject int64 = 1
+const agentAnalyticsProject objectids.ProjectID = 1
 
 func agentAnalyticsWindow() analytics.QueryParams {
 	now := time.Now().UTC()

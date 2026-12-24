@@ -3,6 +3,8 @@ package configurations
 import (
 	"math"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The snapshot carries int32 ids because id, project_id and author_id are
@@ -29,7 +31,7 @@ func TestConfigurationAdmissionSnapshotRefusesAnIDNoRowCanHold(t *testing.T) {
 			t.Parallel()
 
 			snapshot, ok := configurationAdmissionSnapshot(
-				testCase.id, "u", testCase.projectID, "t", "open_ai", "ai_credentials", nil, nil,
+				testCase.id, "u", objectids.ProjectIDFromInt64(int64(testCase.projectID)), "t", "open_ai", "ai_credentials", nil, nil,
 			)
 			if ok {
 				t.Fatalf("id %d project %d was admitted as id %d project %d",

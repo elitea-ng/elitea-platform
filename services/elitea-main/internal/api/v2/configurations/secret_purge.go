@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/jackc/pgx/v5"
 )
@@ -18,7 +19,7 @@ import (
 // implements both, and a sealer that does not purge keeps the earlier
 // behaviour: the row goes and the hidden secret stays.
 type SecretPurger interface {
-	PurgeProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID int64, names []string) error
+	PurgeProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, names []string) error
 }
 
 // purgeOrphanedHiddenSecrets deletes, from the project vault, every hidden
@@ -40,7 +41,7 @@ func (h *Handler) purgeOrphanedHiddenSecrets(
 	ctx context.Context,
 	tx pgx.Tx,
 	schema string,
-	projectID int64,
+	projectID objectids.ProjectID,
 	candidates []string,
 ) error {
 	if len(candidates) == 0 {

@@ -8,6 +8,7 @@ package indexschedule
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strings"
 	"time"
@@ -43,9 +44,9 @@ type Credentials struct {
 // Update is transport-decoded input after authentication and project RBAC.
 // RequestedUserID is -1 when the current payload omits user_id.
 type Update struct {
-	ProjectID       int64
+	ProjectID       objectids.ProjectID
 	ActorUserID     int64
-	ToolkitID       int64
+	ToolkitID       objectids.ToolkitID
 	IndexMetaID     string
 	Cron            string
 	Enabled         bool
@@ -66,9 +67,9 @@ type Schedule struct {
 }
 
 type Mutation struct {
-	ProjectID       int64
+	ProjectID       objectids.ProjectID
 	ActorUserID     int64
-	ToolkitID       int64
+	ToolkitID       objectids.ToolkitID
 	IndexMetaID     string
 	RequestedUserID int64
 	Schedule        Schedule

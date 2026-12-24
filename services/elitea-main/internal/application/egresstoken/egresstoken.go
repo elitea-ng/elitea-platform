@@ -113,7 +113,7 @@ func (m *Minter) PublicKey() ed25519.PublicKey { return m.signer.PublicKey() }
 // allowlist (a run with nothing to reach takes network `none`, not the proxy)
 // and every claim the verifier would refuse. The token is a credential: the
 // caller passes it to the sandbox only in the proxy URL and never logs it.
-func (m *Minter) Mint(executionID string, projectID int64, allowlist []string, ttl time.Duration) (string, error) {
+func (m *Minter) Mint(executionID string, projectID objectids.ProjectID, allowlist []string, ttl time.Duration) (string, error) {
 	if ttl < MinTTL || ttl > MaxTTL {
 		return "", fmt.Errorf("egresstoken: the ttl %s is outside %s..%s", ttl, MinTTL, MaxTTL)
 	}
@@ -127,7 +127,7 @@ func (m *Minter) Mint(executionID string, projectID int64, allowlist []string, t
 	now := m.now().Truncate(time.Second)
 	return m.signer.Sign(runtoken.Claims{
 		ExecutionID: executionID,
-		ProjectID:   objectids.ProjectIDFromInt64(projectID),
+		ProjectID:   projectID,
 		Allowlist:   append([]string(nil), allowlist...),
 		IssuedAt:    now,
 		NotBefore:   now,
@@ -141,7 +141,7 @@ func (m *Minter) Mint(executionID string, projectID int64, allowlist []string, t
 // still refuses private, loopback, link-local and metadata addresses. It
 // carries no allowlist. The same ttl bounds and credential rules as Mint
 // apply.
-func (m *Minter) MintOpen(executionID string, projectID int64, ttl time.Duration) (string, error) {
+func (m *Minter) MintOpen(executionID string, projectID objectids.ProjectID, ttl time.Duration) (string, error) {
 	if ttl < MinTTL || ttl > MaxTTL {
 		return "", fmt.Errorf("egresstoken: the ttl %s is outside %s..%s", ttl, MinTTL, MaxTTL)
 	}
@@ -152,7 +152,7 @@ func (m *Minter) MintOpen(executionID string, projectID int64, ttl time.Duration
 	now := m.now().Truncate(time.Second)
 	return m.signer.Sign(runtoken.Claims{
 		ExecutionID: executionID,
-		ProjectID:   objectids.ProjectIDFromInt64(projectID),
+		ProjectID:   projectID,
 		Open:        true,
 		IssuedAt:    now,
 		NotBefore:   now,

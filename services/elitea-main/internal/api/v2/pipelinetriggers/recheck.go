@@ -40,6 +40,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
 )
 
@@ -68,7 +69,7 @@ const (
 // targets for a repository and commit to now, debounced per target, and
 // answers how many it moved. It reads and writes no check state.
 type ExternalConditionRechecker interface {
-	Recheck(ctx context.Context, projectID int64, repository, sha string) (int, error)
+	Recheck(ctx context.Context, projectID objectids.ProjectID, repository, sha string) (int, error)
 }
 
 // WithExternalConditionRecheck lets a trigger of the recheck target do its
@@ -168,8 +169,8 @@ func recheckTarget(event string, raw []byte) (string, string, bool) {
 // trigger. The caller has checked the signature, the revocation and the event
 // filter; nothing here can start a run.
 func (h *Handler) handleRecheck(
-	w http.ResponseWriter, r *http.Request, schema string, projectID int64, trigger triggerRow, raw []byte, event string,
-	record func(status int, projectID, userID, versionID int64, reason string),
+	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, trigger triggerRow, raw []byte, event string,
+	record func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string),
 ) {
 	ignore := func(reason string) {
 		record(http.StatusNoContent, projectID, trigger.CreatedBy, trigger.VersionID, reason)

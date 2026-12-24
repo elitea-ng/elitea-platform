@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/sinkmarker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
@@ -103,7 +104,8 @@ func (s *RunSteps) RunContext(ctx context.Context, executionID string, generatio
 	var (
 		run                      runevidence.RunContext
 		actorID                  string
-		applicationID, releaseID *int64
+		applicationID            *objectids.ApplicationID
+		releaseID                *int64
 		digest                   []byte
 		stream, message, binding *string
 	)
@@ -139,12 +141,12 @@ func (s *RunSteps) RunContext(ctx context.Context, executionID string, generatio
 // settings.evidence_fields. A toolkit id that is not a saved toolkit of the
 // project (an internal toolkit) sets none. A value that is not a list of
 // strings keeps nothing: minimisation fails closed.
-func (s *RunSteps) EvidenceFields(ctx context.Context, projectID int64, toolkitID string) ([]string, bool, error) {
+func (s *RunSteps) EvidenceFields(ctx context.Context, projectID objectids.ProjectID, toolkitID string) ([]string, bool, error) {
 	id, err := strconv.ParseInt(toolkitID, 10, 32)
 	if err != nil || id <= 0 {
 		return nil, false, nil
 	}
-	project := strconv.FormatInt(projectID, 10)
+	project := strconv.FormatInt(projectID.Int64(), 10)
 	var present bool
 	if err := s.pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema(project)+".elitea_tools").Scan(&present); err != nil {
 		return nil, false, fmt.Errorf("run steps: toolkit lookup: %w", err)
@@ -252,7 +254,7 @@ func appendRunSteps(ctx context.Context, tx pgx.Tx, run runevidence.RunContext, 
 		nullableString(run.ConversationUUID), nullableString(run.MessageID)).Scan(&headProject, &lastSeq, &lastHash); err != nil {
 		return 0, fmt.Errorf("run steps: lock the run head: %w", err)
 	}
-	if headProject != run.ProjectID {
+	if objectids.ProjectIDFromInt64(headProject) != run.ProjectID {
 		return 0, fmt.Errorf("run steps: run %s belongs to another project", run.RunID)
 	}
 	ids := make([]string, len(records))
@@ -462,8 +464,9 @@ func (s *RunSteps) Anchor(ctx context.Context, runID string) error {
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	var (
-		project, lastSeq, anchoredSeq int64
-		lastHash                      []byte
+		project              objectids.ProjectID
+		lastSeq, anchoredSeq int64
+		lastHash             []byte
 	)
 	err = tx.QueryRow(ctx, `
 SELECT project_id, last_seq, last_hash, anchored_seq FROM elitea_runtime.run_step_heads
@@ -527,8 +530,8 @@ SELECT h.run_id FROM elitea_runtime.run_step_heads h
 // RunHead is a run's head row.
 type RunHead struct {
 	RunID            string
-	ProjectID        int64
-	ApplicationID    *int64
+	ProjectID        objectids.ProjectID
+	ApplicationID    *objectids.ApplicationID
 	ActorUserID      *int64
 	ConversationUUID string
 	MessageID        string
@@ -555,7 +558,7 @@ func scanHead(row pgx.Row) (RunHead, error) {
 }
 
 // Head reads a run's head in a project.
-func (s *RunSteps) Head(ctx context.Context, projectID int64, runID string) (RunHead, error) {
+func (s *RunSteps) Head(ctx context.Context, projectID objectids.ProjectID, runID string) (RunHead, error) {
 	h, err := scanHead(s.pool.QueryRow(ctx, `SELECT `+headColumns+`
   FROM elitea_runtime.run_step_heads WHERE run_id = $1 AND project_id = $2`, runID, projectID))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -610,7 +613,7 @@ func scanStep(row pgx.Row) (runevidence.Record, error) {
 const MaxStepsPerRunRead = 100000
 
 // Steps reads a run's steps in seq order.
-func (s *RunSteps) Steps(ctx context.Context, projectID int64, runID string) ([]runevidence.Record, error) {
+func (s *RunSteps) Steps(ctx context.Context, projectID objectids.ProjectID, runID string) ([]runevidence.Record, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+stepColumns+`
   FROM elitea_runtime.run_steps WHERE run_id = $1 AND project_id = $2 ORDER BY seq LIMIT $3`, runID, projectID, MaxStepsPerRunRead)
 	if err != nil {
@@ -641,7 +644,7 @@ const verifyPage = 1000
 // VerifyRun recomputes the run's chain against its head from ONE snapshot
 // (a REPEATABLE READ, READ ONLY transaction), so a step appended or a run
 // swept while the walk is in progress does not read as a break.
-func (s *RunSteps) VerifyRun(ctx context.Context, projectID int64, runID string) (RunVerification, error) {
+func (s *RunSteps) VerifyRun(ctx context.Context, projectID objectids.ProjectID, runID string) (RunVerification, error) {
 	var out RunVerification
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		head, err := scanHead(tx.QueryRow(ctx, `SELECT `+headColumns+`
@@ -686,7 +689,7 @@ func (s *RunSteps) VerifyRun(ctx context.Context, projectID int64, runID string)
 // runWalk is one VerifyRun walk over its snapshot.
 type runWalk struct {
 	tx        pgx.Tx
-	projectID int64
+	projectID objectids.ProjectID
 	runID     string
 	links     *chainlink.Resolver
 	verifier  runevidence.Verifier
@@ -753,7 +756,7 @@ func (w *runWalk) resume(ctx context.Context, brk *runevidence.Break, observed i
 }
 
 // StepsPage reads up to limit of a run's steps after afterSeq, in seq order.
-func (s *RunSteps) StepsPage(ctx context.Context, projectID int64, runID string, afterSeq int64, limit int) ([]runevidence.Record, error) {
+func (s *RunSteps) StepsPage(ctx context.Context, projectID objectids.ProjectID, runID string, afterSeq int64, limit int) ([]runevidence.Record, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+stepColumns+`
   FROM elitea_runtime.run_steps WHERE run_id = $1 AND project_id = $2 AND seq > $3 ORDER BY seq LIMIT $4`,
 		runID, projectID, afterSeq, limit)
@@ -768,7 +771,7 @@ func (s *RunSteps) StepsPage(ctx context.Context, projectID int64, runID string,
 }
 
 // Step reads one step of a run.
-func (s *RunSteps) Step(ctx context.Context, projectID int64, runID, stepID string) (runevidence.Record, error) {
+func (s *RunSteps) Step(ctx context.Context, projectID objectids.ProjectID, runID, stepID string) (runevidence.Record, error) {
 	if _, err := uuid.Parse(stepID); err != nil {
 		return runevidence.Record{}, ErrRunNotFound
 	}
@@ -809,7 +812,7 @@ type ConversationRun struct {
 const MaxConversationRuns = 1000
 
 // ConversationRuns lists a conversation's runs, newest first.
-func (s *RunSteps) ConversationRuns(ctx context.Context, projectID int64, conversationUUID string) ([]ConversationRun, error) {
+func (s *RunSteps) ConversationRuns(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) ([]ConversationRun, error) {
 	if _, err := uuid.Parse(conversationUUID); err != nil {
 		return []ConversationRun{}, nil
 	}
@@ -832,7 +835,7 @@ SELECT run_id, coalesce(message_id, ''), last_seq, created_at, updated_at, ancho
 // RecordContentRead writes the centry.audit_events row of one evidence
 // content read (who read which run's content), synchronously: a read the
 // trail cannot record is refused by the caller.
-func (s *RunSteps) RecordContentRead(ctx context.Context, userID, projectID int64, runID, stepID string, side runevidence.Side, route string) error {
+func (s *RunSteps) RecordContentRead(ctx context.Context, userID int64, projectID objectids.ProjectID, runID, stepID string, side runevidence.Side, route string) error {
 	name := truncateEvidence(runID+"/"+stepID+"/"+string(side), 256)
 	if _, err := s.pool.Exec(ctx, `
 INSERT INTO centry.audit_events
@@ -848,11 +851,12 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'GET run step content', 'GET', $3, 200
 // reference (ADR-0058 E7.1b): who read which side of which step, through
 // which route, for which signal, and (central route) the reason code.
 type ReferenceRead struct {
-	UserID, ProjectID int64
-	RunID, StepID     string
-	Side              runevidence.Side
-	Route             string
-	SignalID          int64
+	UserID        int64
+	ProjectID     objectids.ProjectID
+	RunID, StepID string
+	Side          runevidence.Side
+	Route         string
+	SignalID      int64
 	// ReasonCode is required on the central route; there the read also
 	// appends one ai.elitea.security.v1.evidence.read event.
 	ReasonCode string
@@ -928,7 +932,7 @@ func (s *RunSteps) EvidenceProjects(ctx context.Context) ([]int64, error) {
 }
 
 // ExpireContent implements runevidence.RetentionStore.
-func (s *RunSteps) ExpireContent(ctx context.Context, projectID int64, cutoff time.Time, policy string, limit int) (int, error) {
+func (s *RunSteps) ExpireContent(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time, policy string, limit int) (int, error) {
 	tag, err := s.pool.Exec(ctx, `
 WITH doomed AS (
     SELECT st.id FROM elitea_runtime.run_steps st
@@ -951,7 +955,7 @@ UPDATE elitea_runtime.run_steps st
 }
 
 // HeldContent implements runevidence.RetentionStore.
-func (s *RunSteps) HeldContent(ctx context.Context, projectID int64, cutoff time.Time) (int64, error) {
+func (s *RunSteps) HeldContent(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time) (int64, error) {
 	var n int64
 	if err := s.pool.QueryRow(ctx, `
 SELECT count(*) FROM elitea_runtime.run_steps st
@@ -1064,7 +1068,7 @@ func untilArg(wait runevidence.ExportWait) *time.Time {
 }
 
 // ExpiredRuns implements runevidence.RetentionStore.
-func (s *RunSteps) ExpiredRuns(ctx context.Context, projectID int64, cutoff time.Time, wait runevidence.ExportWait, limit int) ([]string, error) {
+func (s *RunSteps) ExpiredRuns(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time, wait runevidence.ExportWait, limit int) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT h.run_id FROM elitea_runtime.run_step_heads h
  WHERE h.project_id = $1 AND h.updated_at < $2
@@ -1079,7 +1083,7 @@ SELECT h.run_id FROM elitea_runtime.run_step_heads h
 }
 
 // HeldRuns implements runevidence.RetentionStore.
-func (s *RunSteps) HeldRuns(ctx context.Context, projectID int64, cutoff time.Time) (int64, error) {
+func (s *RunSteps) HeldRuns(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time) (int64, error) {
 	var n int64
 	if err := s.pool.QueryRow(ctx, `
 SELECT count(*) FROM elitea_runtime.run_step_heads h
@@ -1091,7 +1095,7 @@ SELECT count(*) FROM elitea_runtime.run_step_heads h
 
 // HeldRunIDs implements runevidence.HeldRunLister: the runs of the project
 // last updated before cutoff that an active legal hold covers.
-func (s *RunSteps) HeldRunIDs(ctx context.Context, projectID int64, cutoff time.Time) ([]string, error) {
+func (s *RunSteps) HeldRunIDs(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT h.run_id FROM elitea_runtime.run_step_heads h
  WHERE h.project_id = $1 AND h.updated_at < $2 AND `+runHeldSQL, projectID, cutoff.UTC())

@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -39,7 +40,7 @@ func adhocSkillsService(t *testing.T, stub *projectSkillResolverStub) (*CurrentA
 	return service.WithProjectSkills(stub), admissions
 }
 
-func adhocRequestWithPicks(text string, ids ...int64) CurrentAdhocStartRequest {
+func adhocRequestWithPicks(text string, ids ...objectids.SkillID) CurrentAdhocStartRequest {
 	request := validCurrentAdhocStartRequest()
 	request.UserInput = text
 	request.ProjectSkillIDs = ids
@@ -199,7 +200,7 @@ func TestCurrentAdhocStartRefusesTooManyAndTooLargeSkills(t *testing.T) {
 }
 
 func TestAdhocRequestValidateRefusesMalformedProjectSkillIDs(t *testing.T) {
-	for name, ids := range map[string][]int64{"zero": {0}, "negative": {-1}, "past int32": {1 << 31}, "repeat": {3, 3}} {
+	for name, ids := range map[string][]objectids.SkillID{"zero": {0}, "negative": {-1}, "past int32": {1 << 31}, "repeat": {3, 3}} {
 		request := validCurrentAdhocStartRequest()
 		request.ProjectSkillIDs = ids
 		if err := request.Validate(); !errors.Is(err, ErrInvalidCurrentAgentStart) {

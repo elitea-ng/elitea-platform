@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -86,11 +87,11 @@ type nestedStub struct {
 	calls *int
 }
 
-func (n nestedStub) NestedApplicationTools(_ context.Context, project, app, version int64) (json.RawMessage, error) {
+func (n nestedStub) NestedApplicationTools(_ context.Context, project objectids.ProjectID, app objectids.ApplicationID, version objectids.ApplicationVersionID) (json.RawMessage, error) {
 	if n.calls != nil {
 		*n.calls++
 	}
-	return n.tools[[3]int64{project, app, version}], nil
+	return n.tools[[3]int64{project.Int64(), app.Int64(), version.Int64()}], nil
 }
 
 type auditStub struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"unicode/utf8"
 )
@@ -30,7 +31,7 @@ type ResumeRecord struct {
 // suspensions of that project.
 type ListFilter struct {
 	ActiveOnly bool
-	ProjectID  int64
+	ProjectID  objectids.ProjectID
 	Limit      int
 }
 
@@ -90,7 +91,7 @@ type Actor struct {
 	// safety.suspend on that surface.
 	PlatformAdmin bool
 	// ProjectID is the project of the project surface; 0 on the admin one.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 }
 
 // CreateRequest is one suspend.

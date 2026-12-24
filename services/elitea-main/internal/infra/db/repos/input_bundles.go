@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -100,7 +101,7 @@ WHERE c.execution_id = $1
 	return &decoded, nil
 }
 
-func insertInputBundle(ctx context.Context, tx sqlExecutor, resourceProjectID int64, actorID string, bundle executiondomain.InputBundle, createdAt time.Time) error {
+func insertInputBundle(ctx context.Context, tx sqlExecutor, resourceProjectID objectids.ProjectID, actorID string, bundle executiondomain.InputBundle, createdAt time.Time) error {
 	if err := bundle.Validate(); err != nil {
 		return err
 	}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -683,7 +684,7 @@ func (p pgErrorAccounts) ResolveAccount(context.Context, pgx.Tx, string) (int64,
 
 type failingAuthors struct{}
 
-func (failingAuthors) ResolveAuthor(context.Context, pgx.Tx, int64, SourceRecord) (int64, bool, error) {
+func (failingAuthors) ResolveAuthor(context.Context, pgx.Tx, objectids.ProjectID, SourceRecord) (int64, bool, error) {
 	return 0, false, errors.New("database unavailable")
 }
 

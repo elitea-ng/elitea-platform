@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -40,11 +41,11 @@ func (r *Runner) ApplyAgentState(ctx context.Context) error {
 
 // ApplyTenant verifies an existing project and applies the tenant history to
 // its legacy p_<project-id> schema with a transaction-local search_path.
-func (r *Runner) ApplyTenant(ctx context.Context, projectID int64) error {
+func (r *Runner) ApplyTenant(ctx context.Context, projectID objectids.ProjectID) error {
 	if projectID <= 0 {
 		return fmt.Errorf("migrate: project ID must be positive")
 	}
-	schema, err := tenantschema.NameInt(projectID)
+	schema, err := tenantschema.NameInt(projectID.Int64())
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
@@ -64,7 +65,7 @@ SELECT
 	if !schemaExists {
 		return fmt.Errorf("migrate: tenant schema %s does not exist", schema)
 	}
-	return r.apply(ctx, ScopeTenant, strconv.FormatInt(projectID, 10), schema)
+	return r.apply(ctx, ScopeTenant, strconv.FormatInt(projectID.Int64(), 10), schema)
 }
 
 // Deadlock retry. A history is applied in ONE transaction, so by the time the

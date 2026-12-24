@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -116,7 +117,7 @@ SELECT COALESCE((
 
 // idleArmSource is what the arm reads of a settled execution.
 type idleArmSource struct {
-	projectID           int64
+	projectID           objectids.ProjectID
 	participantID       int64
 	conversationUUID    string
 	responseMessageID   string
@@ -149,7 +150,7 @@ func (r *AgentIdleCompactionsRepository) ArmIdleCompaction(
 		if err != nil || !found {
 			return err
 		}
-		schema, err := tenantSchema(strconv.FormatInt(source.projectID, 10))
+		schema, err := tenantSchema(strconv.FormatInt(source.projectID.Int64(), 10))
 		if err != nil {
 			return nil
 		}
@@ -157,7 +158,7 @@ func (r *AgentIdleCompactionsRepository) ArmIdleCompaction(
 		// turn locks it for update in its admission, so either this arm
 		// commits first and that turn cancels the row, or the turn commits
 		// first and the latest-execution check below sees it.
-		var conversationID int64
+		var conversationID objectids.ConversationID
 		err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid FOR SHARE`, schema),
 			source.conversationUUID).Scan(&conversationID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -264,7 +265,7 @@ WHERE job.execution_id = $1 AND job.generation = $2 AND job.state = 'SUCCEEDED'
 	if participant == nil || *participant <= 0 || project <= 0 {
 		return idleArmSource{}, false, nil
 	}
-	source.projectID, source.participantID = int64(project), int64(*participant)
+	source.projectID, source.participantID = objectids.ProjectIDFromInt64(int64(project)), int64(*participant)
 	return source, true, nil
 }
 
@@ -274,7 +275,7 @@ WHERE job.execution_id = $1 AND job.generation = $2 AND job.state = 'SUCCEEDED'
 // the measurement names it, and the start is not older than its admission
 // (an older one belongs to a run this execution continued). Zero values when
 // the answer has none.
-func readIdleArmMeasurement(ctx context.Context, tx pgx.Tx, schema string, conversationID int64, source idleArmSource, executionID string) (uint64, time.Time, error) {
+func readIdleArmMeasurement(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, source idleArmSource, executionID string) (uint64, time.Time, error) {
 	var raw []byte
 	var started *time.Time
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
@@ -346,7 +347,7 @@ WHERE idle_execution_id = $1 AND state = 'ADMITTED'`, executionID, skipCode); er
 
 type claimedIdleCompaction struct {
 	key              string
-	projectID        int64
+	projectID        objectids.ProjectID
 	conversationUUID string
 	participantID    int64
 	sourceExecution  string
@@ -500,7 +501,9 @@ func (r *AgentIdleCompactionsRepository) loadIdleCompactionTarget(ctx context.Co
 	var target agentexecutionapp.IdleCompactionTarget
 	var triggerOrigin, threadID string
 	var resourceProject, projectionProject int32
-	var applicationID, releaseID, releaseVersionID *int64
+	var applicationID *objectids.ApplicationID
+	var releaseID *int64
+	var releaseVersionID *objectids.ApplicationVersionID
 	var releaseDigest []byte
 	// The source's release (shared 0198) with its version row and digest:
 	// the idle run binds the agent identity the source bound (issue 1776).
@@ -537,15 +540,15 @@ WHERE job.execution_id = $1 AND job.generation = $2
 	if parseErr != nil || actorID <= 0 || actorID > math.MaxInt32 {
 		return target, agentexecutionapp.IdleCompactionSkipSourceInvalid, nil
 	}
-	application := int64(0)
+	application := objectids.ApplicationID(0)
 	if applicationID != nil {
-		application = *applicationID
+		application = objectids.ApplicationIDFromInt64((*applicationID).Int64())
 	}
 	if (target.CapabilityID == executiondomain.AgentApplicationCapability) != (application > 0) ||
 		(target.CapabilityID != executiondomain.AgentApplicationCapability && target.CapabilityID != executiondomain.AgentAdhocCapability) {
 		return target, agentexecutionapp.IdleCompactionSkipSourceInvalid, nil
 	}
-	versionID, ok := idleSourceVersion(target.FrozenInput, application)
+	versionID, ok := idleSourceVersion(target.FrozenInput, application.Int64())
 	if !ok {
 		// Every admission path freezes application.version_id (start.go
 		// writes it; continuations and the governed freeze keep the frozen
@@ -567,11 +570,11 @@ WHERE job.execution_id = $1 AND job.generation = $2
 			ID: *releaseID, ApplicationVersionID: *releaseVersionID, DefinitionDigest: [32]byte(releaseDigest),
 		}
 	}
-	target.Turn.ApplicationVersionID = versionID
+	target.Turn.ApplicationVersionID = objectids.ApplicationVersionIDFromInt64(versionID)
 	// The thread the worker's session lives under: the one the answer
 	// recorded (as a fan-out wake reads it), else the frozen request's. A
 	// source with neither has no session to compact.
-	schema, err := tenantSchema(strconv.FormatInt(row.projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(row.projectID.Int64(), 10))
 	if err != nil {
 		return target, agentexecutionapp.IdleCompactionSkipSourceInvalid, nil
 	}
@@ -630,14 +633,14 @@ func idleSourceVersion(frozen []byte, application int64) (int64, bool) {
 		return 0, false
 	}
 	var app struct {
-		ID        int64 `json:"id"`
-		VersionID int64 `json:"version_id"`
+		ID        int64                          `json:"id"`
+		VersionID objectids.ApplicationVersionID `json:"version_id"`
 	}
 	if json.Unmarshal(input.GetApplication(), &app) != nil || app.ID != application ||
 		app.VersionID <= 0 || app.VersionID > math.MaxInt32 {
 		return 0, false
 	}
-	return app.VersionID, true
+	return app.VersionID.Int64(), true
 }
 
 // SkipIdleCompaction ends a QUEUED row SKIPPED with code. A row that is no
@@ -748,7 +751,7 @@ WHERE execution_id = $1 AND NOT idle_compaction`, executionID); err != nil {
 // writer that holds this job waits for the conversation: the frames of an idle
 // run write its row only, and a delete or a Stop finds jobs by the task_id of
 // an answer, which an idle run never is.
-func cancelParticipantIdleCompactions(ctx context.Context, tx sqlExecutor, projectID int64, conversationUUID string, participantID int64) error {
+func cancelParticipantIdleCompactions(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationUUID string, participantID int64) error {
 	if _, err := tx.Exec(ctx, `
 SELECT 1 FROM elitea_runtime.execution_jobs
 WHERE execution_id IN (
@@ -813,16 +816,16 @@ func isIdleCompactionRun(ctx context.Context, tx sqlExecutor, executionID string
 // idle run on its row (result_context), in the encoding agent_context.go
 // writes on an answer. Every other frame of an idle run has no transcript
 // projection: it is in the replay log only.
-func projectIdleCompactionContext(ctx context.Context, tx sqlExecutor, projectID int64, frame outputapp.NodeEventFrame) error {
+func projectIdleCompactionContext(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
 	event, measurement, ok, err := decodeRootAgentContextFrame(frame)
 	if err != nil || !ok {
 		return err
 	}
-	projectDatabaseID, valid := currentAgentDatabaseID(projectID)
+	projectDatabaseID, valid := currentAgentDatabaseID(projectID.Int64())
 	if !valid {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
 	if err != nil {
 		return err
 	}
@@ -868,11 +871,11 @@ type AgentContextRow struct {
 // later turn of the agent writes a later answer. The answer's agent is its
 // job's participant_id, else its author_participant_id. Rows are in
 // participant order. An unknown conversation answers no rows.
-func (r *AgentIdleCompactionsRepository) LatestAgentContexts(ctx context.Context, projectID int64, conversationUUID string) ([]AgentContextRow, error) {
+func (r *AgentIdleCompactionsRepository) LatestAgentContexts(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) ([]AgentContextRow, error) {
 	if r == nil || r.pool == nil || projectID <= 0 || !validConversationUUID(conversationUUID) {
 		return nil, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -96,7 +97,7 @@ const (
 // returned on a miss too, for SaveAttachmentExtraction.
 func (repository *CurrentAttachmentObjectRepository) LoadAttachmentExtraction(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	bucket string,
 	name string,
 	extractorVersion string,

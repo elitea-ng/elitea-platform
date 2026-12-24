@@ -3,6 +3,7 @@ package workspacehandoff
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
@@ -30,7 +31,7 @@ func (r replayRepo) StartCloudTurn(context.Context, Thread, int64, string, strin
 
 type countingStateEvents struct{ events []StateEvent }
 
-func (c *countingStateEvents) HandoffChanged(_ context.Context, _ int64, _ []int64, event StateEvent) {
+func (c *countingStateEvents) HandoffChanged(_ context.Context, _ objectids.ProjectID, _ []int64, event StateEvent) {
 	c.events = append(c.events, event)
 }
 

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -267,8 +268,8 @@ func currentNotificationProjectID(value string) (string, bool) {
 			return "", false
 		}
 	}
-	projectID, err := strconv.ParseInt(value, 10, 64)
-	return value, err == nil && projectID > 0
+	projectID, err := objectids.ParseProjectID(value)
+	return value, err == nil && projectID.Valid()
 }
 
 func currentNotificationCursor(request *http.Request) (int64, bool, error) {
@@ -292,16 +293,16 @@ func currentNotificationCursor(request *http.Request) (int64, bool, error) {
 }
 
 type currentNotificationPayload struct {
-	ID        int32           `json:"id"`
-	UUID      string          `json:"uuid"`
-	IsSeen    bool            `json:"is_seen"`
-	ProjectID int32           `json:"project_id"`
-	Scope     string          `json:"scope"`
-	UserID    int32           `json:"user_id"`
-	Meta      json.RawMessage `json:"meta"`
-	CreatedAt string          `json:"created_at"`
-	UpdatedAt *string         `json:"updated_at"`
-	EventType string          `json:"event_type"`
+	ID        int32               `json:"id"`
+	UUID      string              `json:"uuid"`
+	IsSeen    bool                `json:"is_seen"`
+	ProjectID objectids.ProjectID `json:"project_id"`
+	Scope     string              `json:"scope"`
+	UserID    int32               `json:"user_id"`
+	Meta      json.RawMessage     `json:"meta"`
+	CreatedAt string              `json:"created_at"`
+	UpdatedAt *string             `json:"updated_at"`
+	EventType string              `json:"event_type"`
 }
 
 func writeCurrentNotificationReady(writer http.ResponseWriter, cursor int64) error {
