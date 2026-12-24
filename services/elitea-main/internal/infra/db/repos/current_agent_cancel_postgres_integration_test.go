@@ -155,7 +155,7 @@ WHERE execution_id = $1
 			var remainingResponses int
 			if err := pool.QueryRow(t.Context(), `
 SELECT count(*)
-FROM p_1.chat_message_group
+FROM p_00000000000000000000000000000001.chat_message_group
 WHERE uuid = $1`, responseMessageID).Scan(&remainingResponses); err != nil {
 				t.Fatal(err)
 			}
@@ -790,7 +790,7 @@ INSERT INTO chat_messages_text (id, content) SELECT id, 'Once upon a' FROM item`
 		var isError *string
 		if err := pool.QueryRow(t.Context(), `
 SELECT is_streaming, meta ->> 'is_error'
-FROM p_1.chat_message_group WHERE uuid = $1`, responseMessageID).Scan(&isStreaming, &isError); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1`, responseMessageID).Scan(&isStreaming, &isError); err != nil {
 			t.Fatal(err)
 		}
 		if isStreaming || isError == nil || *isError != "false" {
@@ -820,7 +820,7 @@ FROM p_1.chat_message_group WHERE uuid = $1`, responseMessageID).Scan(&isStreami
 	// older stop left it (no is_error), so a terminal that missed the row
 	// could not pass by leaving the Stop projection's value in place.
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.chat_message_group SET meta = meta - 'is_error' WHERE uuid = $1`, responseMessageID); err != nil {
+UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = meta - 'is_error' WHERE uuid = $1`, responseMessageID); err != nil {
 		t.Fatal(err)
 	}
 	// The terminal matches its response through the binding's client_stream_id,
@@ -915,10 +915,10 @@ func TestPostgresCurrentAgentStopOfARegenerationBeforeOutputKeepsTheTurn(t *test
 		var isStreaming bool
 		var isError *string
 		if err := pool.QueryRow(t.Context(), `
-SELECT (SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid),
-       (SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $2),
-       COALESCE((SELECT is_streaming FROM p_1.chat_message_group WHERE uuid = $2), TRUE),
-       (SELECT meta ->> 'is_error' FROM p_1.chat_message_group WHERE uuid = $2)`,
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $2),
+       COALESCE((SELECT is_streaming FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $2), TRUE),
+       (SELECT meta ->> 'is_error' FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $2)`,
 			questionID, responseMessageID).Scan(&questions, &responses, &isStreaming, &isError); err != nil {
 			t.Fatal(err)
 		}

@@ -190,8 +190,8 @@ CREATE TABLE IF NOT EXISTS centry.project (id INTEGER PRIMARY KEY, suspended BOO
 INSERT INTO centry.project (id) VALUES (7) ON CONFLICT DO NOTHING;
 INSERT INTO public.auth_core__user (id, email) VALUES (41, 'member@example.test'), (42, 'other@example.test');
 CREATE SCHEMA IF NOT EXISTS p_7;
-CREATE TABLE IF NOT EXISTS p_7.applications (id INTEGER PRIMARY KEY);
-INSERT INTO p_7.applications (id) VALUES (3) ON CONFLICT DO NOTHING`)
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000007.applications (id INTEGER PRIMARY KEY);
+INSERT INTO p_00000000000000000000000000000007.applications (id) VALUES (3) ON CONFLICT DO NOTHING`)
 	require.NoError(t, err)
 	seedProjectAdmin(t, pool, 7, 41)
 

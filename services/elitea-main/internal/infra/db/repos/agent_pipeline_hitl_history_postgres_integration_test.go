@@ -241,10 +241,10 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 			}
 			var groups int
 			var decision, task string
-			err = pool.QueryRow(ctx, tq(`SELECT (SELECT count(*) FROM p_1.chat_message_group WHERE conversation_id=1),dt.content,c.task_id
-    FROM p_1.chat_message_group d JOIN p_1.chat_message_items di ON di.message_group_id=d.id
-    JOIN p_1.chat_messages_text dt ON dt.id=di.id
-    JOIN p_1.chat_message_group c ON c.reply_to_id=d.id
+			err = pool.QueryRow(ctx, tq(`SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id=1),dt.content,c.task_id
+    FROM p_00000000000000000000000000000001.chat_message_group d JOIN p_00000000000000000000000000000001.chat_message_items di ON di.message_group_id=d.id
+    JOIN p_00000000000000000000000000000001.chat_messages_text dt ON dt.id=di.id
+    JOIN p_00000000000000000000000000000001.chat_message_group c ON c.reply_to_id=d.id
     WHERE d.uuid=$1 AND c.uuid=$2`), uuid.MustParse(turn.PipelineDecisionID()), uuid.MustParse(turn.ProjectionResponseID())).Scan(&groups, &decision, &task)
 			if err != nil {
 				t.Fatal(err)

@@ -30,13 +30,13 @@ func tagTestApplication(t *testing.T, repo *ApplicationsRepo, pool *pgxpool.Pool
 	for _, tag := range tags {
 		var tagID int
 		if err := pool.QueryRow(testContext(t), `
-INSERT INTO p_1.tags (name) VALUES ($1)
+INSERT INTO p_00000000000000000000000000000001.tags (name) VALUES ($1)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
 RETURNING id`, tag).Scan(&tagID); err != nil {
 			t.Fatalf("seed tag %q: %v", tag, err)
 		}
 		if _, err := pool.Exec(testContext(t), `
-INSERT INTO p_1.application_version_tag_association (version_id, tag_id)
+INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id)
 VALUES ($1, $2)`, app.Versions[0].ID, tagID); err != nil {
 			t.Fatalf("associate tag %q: %v", tag, err)
 		}
@@ -104,19 +104,19 @@ func TestApplicationsRepoPostgres_ListUnionsTheTagsOfEveryVersion(t *testing.T) 
 
 	var secondVersionID int
 	if err := pool.QueryRow(testContext(t), `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, agent_type, created_at)
+INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, agent_type, created_at)
 VALUES ($1, 'v1', 'draft', 1, 'openai', now() AT TIME ZONE 'UTC') RETURNING id`, app.ID).Scan(&secondVersionID); err != nil {
 		t.Fatalf("seed the second version: %v", err)
 	}
 	for _, tag := range []string{"shared", "only-on-v1"} {
 		var tagID int
 		if err := pool.QueryRow(testContext(t), `
-INSERT INTO p_1.tags (name) VALUES ($1)
+INSERT INTO p_00000000000000000000000000000001.tags (name) VALUES ($1)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, tag).Scan(&tagID); err != nil {
 			t.Fatalf("seed tag %q: %v", tag, err)
 		}
 		if _, err := pool.Exec(testContext(t), `
-INSERT INTO p_1.application_version_tag_association (version_id, tag_id) VALUES ($1, $2)`,
+INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id) VALUES ($1, $2)`,
 			secondVersionID, tagID); err != nil {
 			t.Fatalf("associate tag %q: %v", tag, err)
 		}
@@ -167,7 +167,7 @@ func TestApplicationsRepoPostgres_ListFiltersByTag(t *testing.T) {
 
 	// A tag ID is accepted as well, which is the only form legacy took.
 	var financeID int
-	if err := pool.QueryRow(testContext(t), `SELECT id FROM p_1.tags WHERE name = 'finance'`).Scan(&financeID); err != nil {
+	if err := pool.QueryRow(testContext(t), `SELECT id FROM p_00000000000000000000000000000001.tags WHERE name = 'finance'`).Scan(&financeID); err != nil {
 		t.Fatalf("read the tag id: %v", err)
 	}
 	byID := listedTags(t, repo, applications.ListRequest{Tags: strconv.Itoa(financeID)})

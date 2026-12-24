@@ -103,7 +103,7 @@ func TestPostgresDelegationRefusalGivesOneSignal(t *testing.T) {
 	var notices int
 	if err := pool.QueryRow(t.Context(), tq(`
 SELECT jsonb_array_length(COALESCE(meta -> 'delegation_notices_v1', '[]'::jsonb))
-FROM p_1.chat_message_group WHERE id = $1`), currentResponseGroupID(t, pool, responseID)).Scan(&notices); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`), currentResponseGroupID(t, pool, responseID)).Scan(&notices); err != nil {
 		t.Fatal(err)
 	}
 	if notices != 1 {
@@ -152,7 +152,7 @@ func TestPostgresDelegationRefusalHookNeverFailsTheFrame(t *testing.T) {
 			var notices int
 			if err := pool.QueryRow(t.Context(), tq(`
 SELECT jsonb_array_length(COALESCE(meta -> 'delegation_notices_v1', '[]'::jsonb))
-FROM p_1.chat_message_group WHERE id = $1`), currentResponseGroupID(t, pool, responseID)).Scan(&notices); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`), currentResponseGroupID(t, pool, responseID)).Scan(&notices); err != nil {
 				t.Fatal(err)
 			}
 			if notices != 1 {

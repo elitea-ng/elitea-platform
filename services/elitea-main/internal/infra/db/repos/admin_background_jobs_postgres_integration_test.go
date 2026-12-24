@@ -326,13 +326,13 @@ func TestAdminBackgroundJobs_IncludesEveryProjectsEvaluationRuns(t *testing.T) {
 
 	var datasetID int64
 	if err := pool.QueryRow(t.Context(), `
-INSERT INTO p_1.eval_datasets (name, description)
+INSERT INTO p_00000000000000000000000000000001.eval_datasets (name, description)
 VALUES ('admin tasks fixture', '') RETURNING id`).Scan(&datasetID); err != nil {
 		t.Fatalf("seed eval dataset: %v", err)
 	}
 	var runID int64
 	if err := pool.QueryRow(t.Context(), `
-INSERT INTO p_1.eval_runs (dataset_id, status, created_by)
+INSERT INTO p_00000000000000000000000000000001.eval_runs (dataset_id, status, created_by)
 VALUES ($1, 'running', 42) RETURNING id`, datasetID).Scan(&runID); err != nil {
 		t.Fatalf("seed eval run: %v", err)
 	}

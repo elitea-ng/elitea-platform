@@ -57,7 +57,7 @@ func TestDBActionCredentialsMaterializeJSONRoundTripAndHardening(t *testing.T) {
 	}
 	spy := &spyDBUnsecreter{}
 	creds := &DBActionCredentials{unsecreter: spy}
-	mat, err := creds.MaterializeSQLCredential(context.Background(), 1, dbaction.DialectPostgres, unmarshaledFloat)
+	mat, err := creds.MaterializeSQLCredential(context.Background(), objectids.ProjectIDFromTestNumber(1), dbaction.DialectPostgres, unmarshaledFloat)
 	if err != nil {
 		t.Fatalf("MaterializeSQLCredential(float64 JSON): %v", err)
 	}
@@ -76,7 +76,7 @@ func TestDBActionCredentialsMaterializeJSONRoundTripAndHardening(t *testing.T) {
 	if err := dec.Decode(&unmarshaledNumber); err != nil {
 		t.Fatal(err)
 	}
-	matNum, err := creds.MaterializeSQLCredential(context.Background(), 1, dbaction.DialectPostgres, unmarshaledNumber)
+	matNum, err := creds.MaterializeSQLCredential(context.Background(), objectids.ProjectIDFromTestNumber(1), dbaction.DialectPostgres, unmarshaledNumber)
 	if err != nil {
 		t.Fatalf("MaterializeSQLCredential(json.Number): %v", err)
 	}
@@ -85,11 +85,11 @@ func TestDBActionCredentialsMaterializeJSONRoundTripAndHardening(t *testing.T) {
 	// 3. Canceled and deadline-exceeded contexts are preserved (not collapsed into ErrUnavailable).
 	canceledCtx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := creds.MaterializeSQLCredential(canceledCtx, 1, dbaction.DialectPostgres, unmarshaledFloat); !errors.Is(err, context.Canceled) {
+	if _, err := creds.MaterializeSQLCredential(canceledCtx, objectids.ProjectIDFromTestNumber(1), dbaction.DialectPostgres, unmarshaledFloat); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled ctx err = %v, want context.Canceled", err)
 	}
 	deadlineCreds := &DBActionCredentials{unsecreter: &spyDBUnsecreter{err: context.DeadlineExceeded}}
-	if _, err := deadlineCreds.MaterializeSQLCredential(context.Background(), 1, dbaction.DialectPostgres, unmarshaledFloat); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := deadlineCreds.MaterializeSQLCredential(context.Background(), objectids.ProjectIDFromTestNumber(1), dbaction.DialectPostgres, unmarshaledFloat); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("deadline err = %v, want context.DeadlineExceeded", err)
 	}
 
@@ -116,7 +116,7 @@ func TestDBActionCredentialsMaterializeJSONRoundTripAndHardening(t *testing.T) {
 				copyMap[k] = v
 			}
 			tc.mutate(copyMap)
-			if _, err := creds.MaterializeSQLCredential(context.Background(), 1, dbaction.DialectPostgres, copyMap); !errors.Is(err, dbaction.ErrPolicyDenied) {
+			if _, err := creds.MaterializeSQLCredential(context.Background(), objectids.ProjectIDFromTestNumber(1), dbaction.DialectPostgres, copyMap); !errors.Is(err, dbaction.ErrPolicyDenied) {
 				t.Fatalf("%s: err = %v, want ErrPolicyDenied", tc.name, err)
 			}
 		})

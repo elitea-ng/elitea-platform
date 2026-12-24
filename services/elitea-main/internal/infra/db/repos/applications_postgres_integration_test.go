@@ -141,7 +141,7 @@ func TestApplicationsRepoPostgres_CreateStoresTheProjectAsOwnerAndThePrincipalAs
 	var ownerID, authorID int64
 	if err := pool.QueryRow(ctx, `
 		SELECT a.owner_id, v.author_id
-		FROM p_1.applications a JOIN p_1.application_versions v ON v.application_id = a.id
+		FROM p_00000000000000000000000000000001.applications a JOIN p_00000000000000000000000000000001.application_versions v ON v.application_id = a.id
 		WHERE a.id = $1`, app.ID).Scan(&ownerID, &authorID); err != nil {
 		t.Fatalf("read back owner: %v", err)
 	}
@@ -172,7 +172,7 @@ func TestApplicationsRepoPostgres_CreateRefusesAnUnauthenticatedOwner(t *testing
 	}
 
 	var count int
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_1.applications`).Scan(&count); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_00000000000000000000000000000001.applications`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 0 {
@@ -192,7 +192,7 @@ func TestApplicationsRepoPostgres_CreateReturnsTheSerialIDAndTheUUIDSeparately(t
 	var serialID int64
 	var uuid string
 	if err := pool.QueryRow(ctx,
-		`SELECT id, uuid::text FROM p_1.applications WHERE name = 'identifiers'`).Scan(&serialID, &uuid); err != nil {
+		`SELECT id, uuid::text FROM p_00000000000000000000000000000001.applications WHERE name = 'identifiers'`).Scan(&serialID, &uuid); err != nil {
 		t.Fatalf("read back row: %v", err)
 	}
 	if app.ID != fmt.Sprint(serialID) {
@@ -225,7 +225,7 @@ func TestApplicationsRepoPostgres_CreateCommitsApplicationAndVersionTogether(t *
 	ctx := testContext(t)
 	// The restored platform schema requires metadata without a server default.
 	// This pool belongs to a disposable integration database.
-	if _, err := pool.Exec(ctx, `ALTER TABLE p_1.applications ALTER COLUMN meta DROP DEFAULT, ALTER COLUMN meta SET NOT NULL`); err != nil {
+	if _, err := pool.Exec(ctx, `ALTER TABLE p_00000000000000000000000000000001.applications ALTER COLUMN meta DROP DEFAULT, ALTER COLUMN meta SET NOT NULL`); err != nil {
 		t.Fatalf("require explicit application metadata: %v", err)
 	}
 	seedUser(t, pool, 1, "one@elitea.ai")
@@ -295,7 +295,7 @@ func TestApplicationsRepoPostgres_CreateRollsBackWhenTheInitialVersionFails(t *t
 
 	var count int
 	if err := pool.QueryRow(ctx,
-		`SELECT COUNT(*) FROM p_1.applications WHERE name = 'half-created'`).Scan(&count); err != nil {
+		`SELECT COUNT(*) FROM p_00000000000000000000000000000001.applications WHERE name = 'half-created'`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 0 {
@@ -311,13 +311,13 @@ func TestApplicationsRepoPostgres_NonNumericProjectIDNeverReachesSQL(t *testing.
 	repo, pool := newApplicationsTestRepo(t)
 	ctx := testContext(t)
 
-	if _, err := pool.Exec(ctx, `CREATE TABLE p_1.injection_canary (id int)`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.injection_canary (id int)`); err != nil {
 		t.Fatalf("create canary: %v", err)
 	}
 
 	hostile := []string{
-		`1"."applications"; DROP TABLE p_1.injection_canary; SELECT * FROM "p_1"."applications`,
-		`1; DROP TABLE p_1.injection_canary; --`,
+		`1"."applications"; DROP TABLE p_00000000000000000000000000000001.injection_canary; SELECT * FROM "p_1"."applications`,
+		`1; DROP TABLE p_00000000000000000000000000000001.injection_canary; --`,
 		`1 OR 1=1`,
 		`p_1`,
 		``,
@@ -620,22 +620,22 @@ func TestApplicationsRepoPostgres_DeleteRemovesTheApplicationAndItsVersions(t *t
 	app := createTestApplication(t, repo, "doomed", 1, &applications.Version{Name: "base"})
 	versionID := app.Versions[0].ID
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO p_1.application_variables (application_version_id, name, value, created_at) VALUES ($1, 'k', 'v', now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at) VALUES ($1, 'k', 'v', now() AT TIME ZONE 'UTC')`,
 		versionID); err != nil {
 		t.Fatalf("seed variable: %v", err)
 	}
 
 	// The previous implementation opened Delete with an unconditional
-	// DELETE FROM p_1.application_tools — a table 001_initial.sql never
+	// DELETE FROM p_00000000000000000000000000000001.application_tools — a table 001_initial.sql never
 	// creates — so every delete failed with 42P01.
 	if err := repo.Delete(ctx, testProjectID, app.ID); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 
 	for label, query := range map[string]string{
-		"applications":          `SELECT COUNT(*) FROM p_1.applications WHERE id = $1`,
-		"application_versions":  `SELECT COUNT(*) FROM p_1.application_versions WHERE application_id = $1`,
-		"application_variables": `SELECT COUNT(*) FROM p_1.application_variables WHERE application_version_id IN (SELECT id FROM p_1.application_versions WHERE application_id = $1)`,
+		"applications":          `SELECT COUNT(*) FROM p_00000000000000000000000000000001.applications WHERE id = $1`,
+		"application_versions":  `SELECT COUNT(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`,
+		"application_variables": `SELECT COUNT(*) FROM p_00000000000000000000000000000001.application_variables WHERE application_version_id IN (SELECT id FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1)`,
 	} {
 		var count int
 		if err := pool.QueryRow(ctx, query, app.ID).Scan(&count); err != nil {
@@ -655,9 +655,9 @@ func TestApplicationsRepoPostgres_DeleteClearsApplicationToolsWhenThatTableExist
 	// application_tools exists only in legacy-migrated databases, and has no
 	// cascade there. Recreate that shape to prove Delete still clears it.
 	if _, err := pool.Exec(ctx, `
-		CREATE TABLE p_1.application_tools (
+		CREATE TABLE p_00000000000000000000000000000001.application_tools (
 			id SERIAL PRIMARY KEY,
-			application_version_id INTEGER NOT NULL REFERENCES p_1.application_versions(id),
+			application_version_id INTEGER NOT NULL REFERENCES p_00000000000000000000000000000001.application_versions(id),
 			name VARCHAR, type VARCHAR, settings JSONB DEFAULT '{}'::jsonb
 		)`); err != nil {
 		t.Fatalf("create legacy application_tools: %v", err)
@@ -665,7 +665,7 @@ func TestApplicationsRepoPostgres_DeleteClearsApplicationToolsWhenThatTableExist
 
 	app := createTestApplication(t, repo, "with-tools", 1, &applications.Version{Name: "base"})
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO p_1.application_tools (application_version_id, name, type) VALUES ($1, 'n', 't')`,
+		`INSERT INTO p_00000000000000000000000000000001.application_tools (application_version_id, name, type) VALUES ($1, 'n', 't')`,
 		app.Versions[0].ID); err != nil {
 		t.Fatalf("seed application_tools: %v", err)
 	}
@@ -674,7 +674,7 @@ func TestApplicationsRepoPostgres_DeleteClearsApplicationToolsWhenThatTableExist
 		t.Fatalf("delete: %v", err)
 	}
 	var count int
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_1.application_tools`).Scan(&count); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM p_00000000000000000000000000000001.application_tools`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 0 {
@@ -718,7 +718,7 @@ func TestApplicationsRepoPostgres_CreateVersionPersistsEveryColumn(t *testing.T)
 	if err := pool.QueryRow(ctx, `
 		SELECT agent_type, instructions, welcome_message,
 		       llm_settings::text, conversation_starters::text, meta::text, author_id
-		FROM p_1.application_versions WHERE id = $1`, created.ID).Scan(
+		FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, created.ID).Scan(
 		&agentType, &instructions, &welcome, &llm, &starters, &meta, &authorID); err != nil {
 		t.Fatalf("read back version: %v", err)
 	}
@@ -928,7 +928,7 @@ func TestApplicationsRepoPostgres_ListVersionsIsNewestFirstAndScopedToTheApplica
 		t.Error("UpdateVersion crossed the application boundary")
 	}
 	var nameAfter string
-	if err := pool.QueryRow(ctx, `SELECT name FROM p_1.application_versions WHERE id = $1`, second.ID).Scan(&nameAfter); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT name FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, second.ID).Scan(&nameAfter); err != nil {
 		t.Fatal(err)
 	}
 	if nameAfter != "v2" {
@@ -997,7 +997,7 @@ func TestApplicationsRepoPostgres_SetDefaultVersionRoundTripsThroughApplicationM
 	// selectDefaultVersion reads.
 	var storedDefault string
 	if err := pool.QueryRow(ctx,
-		`SELECT COALESCE(meta->>'default_version_id', '') FROM p_1.applications WHERE id = $1`,
+		`SELECT COALESCE(meta->>'default_version_id', '') FROM p_00000000000000000000000000000001.applications WHERE id = $1`,
 		app.ID).Scan(&storedDefault); err != nil {
 		t.Fatalf("read meta: %v", err)
 	}
@@ -1042,7 +1042,7 @@ func TestApplicationsRepoPostgres_SetDefaultVersionRejectsAForeignVersion(t *tes
 		t.Fatal("set default accepted a version belonging to another application")
 	}
 	var meta string
-	if err := pool.QueryRow(ctx, `SELECT meta::text FROM p_1.applications WHERE id = $1`, app.ID).Scan(&meta); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT meta::text FROM p_00000000000000000000000000000001.applications WHERE id = $1`, app.ID).Scan(&meta); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(meta, "default_version_id") {
@@ -1068,12 +1068,12 @@ func TestApplicationsRepoPostgres_BatchReplaceVersionRemapsToolsAndOptionallyDel
 
 	var toolID int
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', 1, 1, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', 1, 1, now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&toolID); err != nil {
 		t.Fatalf("seed tool: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id)
+		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id)
 		VALUES ($1, 'application', $2)`, oldVersion.ID, toolID); err != nil {
 		t.Fatalf("seed mapping: %v", err)
 	}
@@ -1083,7 +1083,7 @@ func TestApplicationsRepoPostgres_BatchReplaceVersionRemapsToolsAndOptionallyDel
 	}
 	var mappedTo string
 	if err := pool.QueryRow(ctx,
-		`SELECT entity_version_id::text FROM p_1.entity_tool_mapping WHERE tool_id = $1`, toolID).Scan(&mappedTo); err != nil {
+		`SELECT entity_version_id::text FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE tool_id = $1`, toolID).Scan(&mappedTo); err != nil {
 		t.Fatalf("read mapping: %v", err)
 	}
 	if mappedTo != newVersion.ID {
@@ -1151,7 +1151,7 @@ func TestApplicationsRepoPostgres_WritingTheDerivedVersionConfigIsRejected(t *te
 
 	var count int
 	if err := pool.QueryRow(ctx,
-		`SELECT COUNT(*) FROM p_1.application_versions WHERE name LIKE 'cfg-%'`).Scan(&count); err != nil {
+		`SELECT COUNT(*) FROM p_00000000000000000000000000000001.application_versions WHERE name LIKE 'cfg-%'`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 0 {
@@ -1168,13 +1168,13 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 	other := createTestApplication(t, repo, "copy-tools-other", 1, &applications.Version{Name: "base"})
 	var toolID int
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', 1, 1, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', 1, 1, now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&toolID); err != nil {
 		t.Fatalf("seed tool: %v", err)
 	}
 	for _, version := range []applications.Version{app.Versions[0], other.Versions[0]} {
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, selected_tools)
+			INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, selected_tools)
 			VALUES ($1::integer, 'application', $2, '["a","b"]'::jsonb)`,
 			version.ID, toolID); err != nil {
 			t.Fatalf("seed mapping: %v", err)
@@ -1190,7 +1190,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 	var count int
 	var selected string
 	if err := pool.QueryRow(ctx, `
-		SELECT count(*), coalesce(max(selected_tools::text), '') FROM p_1.entity_tool_mapping WHERE entity_version_id = $1::integer`,
+		SELECT count(*), coalesce(max(selected_tools::text), '') FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1::integer`,
 		copied.ID).Scan(&count, &selected); err != nil {
 		t.Fatal(err)
 	}
@@ -1205,7 +1205,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.entity_tool_mapping WHERE entity_version_id = $1::integer`, foreign.ID).Scan(&count); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1::integer`, foreign.ID).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 0 {
@@ -1241,12 +1241,12 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappi
 	app := createTestApplication(t, repo, "copy-tools-entity-id", 1, &applications.Version{Name: "base"})
 	var toolID int
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', 1, 1, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', 1, 1, now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&toolID); err != nil {
 		t.Fatalf("seed tool: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools)
+		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools)
 		VALUES ($1::integer, $2::integer, 'agent', $3, '["a"]'::jsonb)`,
 		app.Versions[0].ID, app.ID, toolID); err != nil {
 		t.Fatalf("seed mapping: %v", err)
@@ -1261,7 +1261,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappi
 	var count int
 	var entityID string
 	if err := pool.QueryRow(ctx, `
-		SELECT count(*), coalesce(max(entity_id)::text, '') FROM p_1.entity_tool_mapping WHERE entity_version_id = $1::integer`,
+		SELECT count(*), coalesce(max(entity_id)::text, '') FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1::integer`,
 		copied.ID).Scan(&count, &entityID); err != nil {
 		t.Fatal(err)
 	}
@@ -1286,14 +1286,14 @@ func attachAgentForTest(t *testing.T, pool *pgxpool.Pool, parentVersionID string
 	ctx := testContext(t)
 	var toolID int
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
 		VALUES ($1, 'application', '', jsonb_build_object('application_id', $2::integer, 'application_version_id', $3::integer),
 		        '{}'::jsonb, 1, 1, now() AT TIME ZONE 'UTC')
 		RETURNING id`, child.Name, mustAtoi(t, child.ID), mustAtoi(t, child.Versions[0].ID)).Scan(&toolID); err != nil {
 		t.Fatalf("seed agent tool %s: %v", child.Name, err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, created_at)
+		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, created_at)
 		VALUES ($1::integer, 'agent', $2, now() AT TIME ZONE 'UTC')`, parentVersionID, toolID); err != nil {
 		t.Fatalf("seed agent mapping %s: %v", child.Name, err)
 	}
@@ -1337,7 +1337,7 @@ func TestApplicationsRepoPostgres_CreateVersionRefusesCopiedToolsPastTheNestingL
 		t.Errorf("refusal %q does not name the deepest agent", apiErr.Message)
 	}
 	var count int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.application_versions WHERE application_id = $1::integer AND name = 'as-agent'`,
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1::integer AND name = 'as-agent'`,
 		pipeline.ID).Scan(&count); err != nil {
 		t.Fatal(err)
 	}

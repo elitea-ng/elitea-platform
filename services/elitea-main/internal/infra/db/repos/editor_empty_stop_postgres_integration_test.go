@@ -154,7 +154,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		}
 		// Change only the synthetic conversation source to exercise ordinary
 		// compatibility against the same production admission and Stop path.
-		if _, err := pool.Exec(t.Context(), `UPDATE p_1.chat_conversations SET source='elitea' WHERE uuid=$1`, c.UUID); err != nil {
+		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET source='elitea' WHERE uuid=$1`, c.UUID); err != nil {
 			t.Fatal(err)
 		}
 		cancelRepo := editorEmptyStopCancelRepo(t, pool)
@@ -163,7 +163,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 			t.Fatalf("ordinary empty Stop: %+v %v", stopped, err)
 		}
 		var groups int
-		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_1.chat_message_group WHERE uuid::text IN ($1,$2)`, request.ClientMessageID, request.CurrentTurn.QuestionID).Scan(&groups); err != nil || groups != 0 {
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text IN ($1,$2)`, request.ClientMessageID, request.CurrentTurn.QuestionID).Scan(&groups); err != nil || groups != 0 {
 			t.Fatalf("ordinary empty pair retained: %d %v", groups, err)
 		}
 		editorEmptyStopRetire(t, jobs)
@@ -255,9 +255,9 @@ func editorEmptyStopPair(t *testing.T, pool *pgxpool.Pool, request agentapp.Subm
 	var gotStreaming bool
 	var items, traces int
 	err := pool.QueryRow(t.Context(), `SELECT response.id,question.id,response.uuid::text,question.uuid::text,response.task_id,response.meta->>'execution_generation',response.is_streaming,
- (SELECT count(*) FROM p_1.chat_message_items i WHERE i.message_group_id=response.id),
- (SELECT count(*) FROM p_1.chat_message_trace_step s WHERE s.message_group_id=response.id)
- FROM p_1.chat_message_group response JOIN p_1.chat_message_group question ON question.id=response.reply_to_id AND question.conversation_id=response.conversation_id WHERE response.uuid=$1`, request.ClientMessageID).
+ (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_items i WHERE i.message_group_id=response.id),
+ (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_trace_step s WHERE s.message_group_id=response.id)
+ FROM p_00000000000000000000000000000001.chat_message_group response JOIN p_00000000000000000000000000000001.chat_message_group question ON question.id=response.reply_to_id AND question.conversation_id=response.conversation_id WHERE response.uuid=$1`, request.ClientMessageID).
 		Scan(&responseGroup, &questionGroup, &responseID, &questionID, &executionID, &generation, &gotStreaming, &items, &traces)
 	if err != nil || responseID != request.ClientMessageID || questionID != request.CurrentTurn.QuestionID || executionID != outcome.ExecutionID || generation != request.CurrentTurn.QuestionID || gotStreaming != streaming || items != 0 || traces != 0 {
 		t.Fatalf("original empty pair changed: response=%s question=%s execution=%s generation=%s streaming=%t items=%d traces=%d error=%v", responseID, questionID, executionID, generation, gotStreaming, items, traces, err)

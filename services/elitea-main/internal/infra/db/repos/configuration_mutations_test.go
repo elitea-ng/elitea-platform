@@ -39,7 +39,7 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 		escaped = store
 		created, err := store.InsertConfiguration(context.Background(), configurationapp.CurrentConfigurationCreate{
 			UUID:        row.ConfigurationUuid,
-			ProjectID:   7,
+			ProjectID:   objectids.ProjectIDFromTestNumber(7),
 			Label:       row.Label,
 			EliteaTitle: row.EliteaTitle,
 			Type:        row.Type,
@@ -193,7 +193,7 @@ func TestCurrentConfigurationMutationRepositoryOrdersUpdateAndDeleteRevisions(t 
 					return err
 				}
 				updated, err := store.ReplaceConfiguration(ctx, configurationapp.CurrentConfigurationReplace{
-					ProjectID: 7, ConfigurationID: 21, Label: existing.Label,
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 21, Label: existing.Label,
 					EliteaTitle: existing.EliteaTitle, Data: map[string]any{"updated": true}, Meta: existing.Meta,
 					Shared: existing.Shared, StatusOK: existing.StatusOK, StatusLogs: existing.StatusLogs,
 				})
@@ -281,7 +281,7 @@ func TestCurrentConfigurationMutationRepositoryKeepsHistoricalRawDataOutOfUpdate
 			return err
 		}
 		updated, err := store.ReplaceConfiguration(context.Background(), configurationapp.CurrentConfigurationReplace{
-			ProjectID: 7, ConfigurationID: 21, Label: existing.Label,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 21, Label: existing.Label,
 			EliteaTitle: existing.EliteaTitle, Data: existing.Data, Meta: existing.Meta,
 			Shared: existing.Shared, StatusOK: existing.StatusOK, StatusLogs: existing.StatusLogs,
 		})
@@ -348,7 +348,7 @@ func TestCurrentLifecycleSnapshotKeepsAdmittedPromptBounded(t *testing.T) {
 		Operation: configurationapp.CurrentConfigurationUpdated,
 		ActorID:   42,
 		After: &configurationapp.CurrentConfigurationLifecycleSnapshot{
-			ID: 1, UUID: "00000000-0000-0000-0000-000000000001", ProjectID: 7,
+			ID: 1, UUID: "00000000-0000-0000-0000-000000000001", ProjectID: objectids.ProjectIDFromTestNumber(7),
 			EliteaTitle: "service_prompt", Type: "service_prompt", Section: "settings", Source: "user",
 			Data: map[string]any{"prompt": prompt},
 		},
@@ -406,7 +406,7 @@ func newCurrentConfigurationMutationRepositoryForTest(
 func currentMutationCreateInput() configurationapp.CurrentConfigurationCreate {
 	return configurationapp.CurrentConfigurationCreate{
 		UUID:        "00000000-0000-0000-0000-000000000021",
-		ProjectID:   7,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: "github-team",
 		Type:        "github",
 		Section:     "credentials",

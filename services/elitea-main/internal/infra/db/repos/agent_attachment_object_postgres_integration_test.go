@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"testing"
 	"time"
@@ -112,9 +113,9 @@ func TestCurrentAttachmentObjectRepositoryEnforcesItsPostgresGates(t *testing.T)
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 
+	project := objectids.ProjectIDFromTestNumber(90211)
+	otherProject := objectids.ProjectIDFromTestNumber(90212)
 	const (
-		project      = int64(90211)
-		otherProject = int64(90212)
 		bucketName   = "chat-attachments"
 		conversation = "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1"
 	)

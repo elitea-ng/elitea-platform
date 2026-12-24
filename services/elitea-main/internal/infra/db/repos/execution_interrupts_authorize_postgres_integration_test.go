@@ -49,7 +49,7 @@ func newAuthorizeHarness(t *testing.T) *authorizeHarness {
 func (h *authorizeHarness) grant(projectID, actorID int32, toolkitID int64, resource string) string {
 	h.t.Helper()
 	reference, err := h.tokens.Save(h.t.Context(),
-		mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorID: actorID, ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), Resource: resource},
+		mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID)), ActorID: actorID, ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(toolkitID)), Resource: resource},
 		mcpoauth.AccessToken{AccessToken: "test-only-fu250-marker", TokenType: "Bearer"}, time.Now().Add(time.Hour))
 	if err != nil {
 		h.t.Fatalf("save grant: %v", err)
@@ -61,9 +61,9 @@ func (h *authorizeHarness) grant(projectID, actorID int32, toolkitID int64, reso
 // the response's project transaction as wake admission does.
 func (h *authorizeHarness) wakeReferences(response string) ([]*runtimev1.McpTokenReferenceV1, error) {
 	var references []*runtimev1.McpTokenReferenceV1
-	err := h.repo.projects.WithinProjectTx(h.t.Context(), 1, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(h.t.Context(), objectids.ProjectIDFromTestNumber(1), pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		var err error
-		references, err = wakeDelegatedCredentials(h.t.Context(), tx, response, 1)
+		references, err = wakeDelegatedCredentials(h.t.Context(), tx, response, objectids.ProjectIDFromTestNumber(1))
 		return err
 	})
 	return references, err
@@ -73,7 +73,7 @@ func (h *authorizeHarness) authorize(actor int64, response, key, reference strin
 	h.t.Helper()
 	_, canonical := decisionBody(h.t, "authorize-"+key+reference, "authorize", "", reference)
 	_, err := h.repo.Decide(h.t.Context(), domain.DecideInput{
-		Selector: domain.Selector{ProjectID: 1, ActorUserID: actor, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
+		Selector: domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: actor, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
 	})
 	return err
 }
@@ -108,7 +108,7 @@ func TestAuthorizeAcceptsOnlyTheRunActorsOwnGrantForThisCard(t *testing.T) {
 	otherProject := h.grant(2, int32(interruptAsker), authorizeToolkit, authorizeResource)
 	revoked := h.grant(1, int32(interruptAsker), authorizeToolkit, authorizeResource)
 	if err := h.tokens.Revoke(t.Context(), revoked, mcpoauth.TokenBinding{
-		ProjectID: 1, ActorID: int32(interruptAsker), ToolkitID: objectids.ToolkitIDFromInt64(authorizeToolkit), Resource: authorizeResource,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: int32(interruptAsker), ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(authorizeToolkit)), Resource: authorizeResource,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestAnOlderCardOrNoGrantStoreRefusesAuthorize(t *testing.T) {
 	key = bare.raise(response, authorizeCard)
 	_, canonical := decisionBody(t, "no-store", "authorize", "", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	_, err := bare.repo.Decide(t.Context(), domain.DecideInput{
-		Selector: domain.Selector{ProjectID: 1, ActorUserID: interruptAsker, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
+		Selector: domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ResponseMessageID: response}, InterruptKey: key, Canonical: canonical,
 	})
 	if !errors.Is(err, domain.ErrCredentialRefused) {
 		t.Fatalf("no grant store: %v", err)
@@ -197,7 +197,7 @@ func TestListOffersAuthorizeOnlyToTheRunActor(t *testing.T) {
 	h.raise(response, authorizeCard)
 	h.raise(response, "fanout-interrupt-card-v1.delegated-auth.json")
 	offered := func(viewer int64) []bool {
-		listed, err := h.repo.List(t.Context(), domain.Selector{ProjectID: 1, ActorUserID: viewer, ResponseMessageID: response})
+		listed, err := h.repo.List(t.Context(), domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: viewer, ResponseMessageID: response})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -246,7 +246,7 @@ func TestAWakeCarriesOnlyDecidedAuthorizeReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(references) != 1 || references[0].GetReference() != own || references[0].GetToolkitId() != uint64(authorizeToolkit) ||
+	if len(references) != 1 || references[0].GetReference() != own || references[0].GetToolkitId() != objectids.ToolkitIDFromTestNumber(uint64(authorizeToolkit)).String() ||
 		references[0].GetResource() != authorizeResource || references[0].GetRevision() != 1 {
 		t.Fatalf("wake references: %v", references)
 	}

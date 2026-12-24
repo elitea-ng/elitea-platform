@@ -355,8 +355,8 @@ func writeBackStoredContent(t *testing.T, tx pgx.Tx, itemID string) string {
 	var stored string
 	if err := tx.QueryRow(t.Context(), `
 SELECT attachment.content::text
-FROM p_1.chat_messages_attachment AS attachment
-JOIN p_1.chat_message_items AS item ON item.id = attachment.id
+FROM p_00000000000000000000000000000001.chat_messages_attachment AS attachment
+JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.id = attachment.id
 WHERE item.uuid = $1::uuid`, itemID).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}

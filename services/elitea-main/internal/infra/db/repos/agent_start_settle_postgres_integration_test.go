@@ -197,7 +197,7 @@ func TestPostgresCurrentApplicationTurnResolvesAfterAHITLResume(t *testing.T) {
 	// carrying the ids of the interrupts the user decided.
 	if _, err := pool.Exec(t.Context(), `
 WITH response_group AS (
-    UPDATE p_1.chat_message_group
+    UPDATE p_00000000000000000000000000000001.chat_message_group
     SET is_streaming = FALSE,
         meta = (meta - 'hitl_interrupt' - 'hitl_interrupts')
             || jsonb_build_object(
@@ -211,12 +211,12 @@ WITH response_group AS (
     WHERE uuid = $1
     RETURNING id
 ), response_item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, response_group.id, now() AT TIME ZONE 'UTC'
     FROM response_group
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_text (id, content)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content)
 SELECT response_item.id, 'MOCK: resumed "User answered: Staging"'
 FROM response_item`, responseID); err != nil {
 		t.Fatal(err)
@@ -246,7 +246,7 @@ FROM response_item`, responseID); err != nil {
 	)
 	if _, err := pool.Exec(t.Context(), `
 WITH response_group AS (
-    UPDATE p_1.chat_message_group
+    UPDATE p_00000000000000000000000000000001.chat_message_group
     SET is_streaming = FALSE,
         meta = (meta - 'hitl_interrupt' - 'hitl_interrupts')
             || jsonb_build_object(
@@ -256,12 +256,12 @@ WITH response_group AS (
     WHERE uuid = $1
     RETURNING id
 ), response_item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, response_group.id, now() AT TIME ZONE 'UTC'
     FROM response_group
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_text (id, content)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content)
 SELECT response_item.id, 'MOCK: resumed "User answered: Staging"'
 FROM response_item`, adhocResponse); err != nil {
 		t.Fatal(err)
@@ -359,7 +359,7 @@ func commitPostgresCurrentStreamingAdhocTurn(
 func settlePostgresCurrentResponse(t *testing.T, pool *pgxpool.Pool, responseID pgtype.UUID) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.chat_message_group
+UPDATE p_00000000000000000000000000000001.chat_message_group
 SET is_streaming = FALSE,
     updated_at = clock_timestamp() AT TIME ZONE 'UTC'
 WHERE uuid = $1`, responseID); err != nil {

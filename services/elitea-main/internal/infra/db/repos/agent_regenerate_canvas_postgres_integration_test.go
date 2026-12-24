@@ -95,8 +95,8 @@ func TestPostgresRegeneratingACanvasAnswerKeepsTheEditedCanvas(t *testing.T) {
 	var versions int
 	if err := pool.QueryRow(ctx, `
 SELECT count(*)
-FROM p_1.chat_canvas_versions AS version
-JOIN p_1.chat_message_items AS item ON item.id = version.canvas_item_id
+FROM p_00000000000000000000000000000001.chat_canvas_versions AS version
+JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.id = version.canvas_item_id
 WHERE item.uuid = $1::uuid`, canvasUUID).Scan(&versions); err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +108,8 @@ WHERE item.uuid = $1::uuid`, canvasUUID).Scan(&versions); err != nil {
 	//    the old words are gone.
 	rows, err := pool.Query(ctx, `
 SELECT item.item_type, item.order_index, COALESCE(text_item.content, '')
-FROM p_1.chat_message_items AS item
-LEFT JOIN p_1.chat_messages_text AS text_item ON text_item.id = item.id
+FROM p_00000000000000000000000000000001.chat_message_items AS item
+LEFT JOIN p_00000000000000000000000000000001.chat_messages_text AS text_item ON text_item.id = item.id
 WHERE item.message_group_id = $1
 ORDER BY item.order_index, item.id`, groupID)
 	if err != nil {

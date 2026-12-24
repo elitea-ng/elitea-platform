@@ -30,12 +30,12 @@ const refTestBinding = "0192f5e2-7c3a-7b1e-8a9d-000000001241"
 func newRefTestID() string { return uuid.NewString() }
 
 // seedRefTenant creates the tenant tables these tests read: the repos
-// template has no p_7.elitea_tools.
+// template has no p_00000000000000000000000000000007.elitea_tools.
 func seedRefTenant(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(), `
 CREATE SCHEMA IF NOT EXISTS p_7;
-CREATE TABLE IF NOT EXISTS p_7.elitea_tools (
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000007.elitea_tools (
     id serial PRIMARY KEY, type varchar NOT NULL, name varchar(128),
     settings jsonb NOT NULL DEFAULT '{}'::jsonb, meta jsonb NOT NULL DEFAULT '{}'::jsonb)`)
 	require.NoError(t, err)
@@ -45,7 +45,7 @@ func refTestToolkit(t *testing.T, pool *pgxpool.Pool, toolkitType, settings stri
 	t.Helper()
 	var id int64
 	require.NoError(t, pool.QueryRow(context.Background(),
-		`INSERT INTO p_7.elitea_tools (type, name, settings) VALUES ($1, 't', $2::jsonb) RETURNING id`,
+		`INSERT INTO p_00000000000000000000000000000007.elitea_tools (type, name, settings) VALUES ($1, 't', $2::jsonb) RETURNING id`,
 		toolkitType, settings).Scan(&id))
 	return id
 }
@@ -286,7 +286,7 @@ func TestCredentialReferenceWriteRollsBackWhenItsAuditAppendFails(t *testing.T) 
 func readRefTestSettings(t *testing.T, pool *pgxpool.Pool, toolkit int64) map[string]any {
 	t.Helper()
 	var raw []byte
-	require.NoError(t, pool.QueryRow(context.Background(), `SELECT settings::text FROM p_7.elitea_tools WHERE id = $1`, toolkit).Scan(&raw))
+	require.NoError(t, pool.QueryRow(context.Background(), `SELECT settings::text FROM p_00000000000000000000000000000007.elitea_tools WHERE id = $1`, toolkit).Scan(&raw))
 	decoded, err := decodeCurrentToolkitJSON(raw, "settings")
 	require.NoError(t, err)
 	return decoded.(map[string]any)

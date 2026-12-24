@@ -131,7 +131,7 @@ func TestPostgresAgentToolOutputChunksPersistAcrossTransactions(t *testing.T) {
 	}
 	var saved string
 	var count int
-	if err := pool.QueryRow(t.Context(), tq(`SELECT count(*),max(tool_output) FROM p_1.chat_message_trace_step WHERE run_id='large-result'`)).Scan(&count, &saved); err != nil {
+	if err := pool.QueryRow(t.Context(), tq(`SELECT count(*),max(tool_output) FROM p_00000000000000000000000000000001.chat_message_trace_step WHERE run_id='large-result'`)).Scan(&count, &saved); err != nil {
 		t.Fatal(err)
 	}
 	if count != 1 || saved != output {

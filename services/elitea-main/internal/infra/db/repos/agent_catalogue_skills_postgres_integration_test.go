@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // #3757: a run from the Marketplace reads the skills the publisher froze into
@@ -24,64 +26,64 @@ import (
 // in the origin the publish wrote on them.
 func seedCataloguePublisherSkills(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), `
--- The catalogue application is the twin of the publisher's application 231.
-INSERT INTO p_2.applications (id, name, shared_owner_id, shared_id) VALUES (131, 'twin', 3, 231);
-INSERT INTO p_3.applications (id, name) VALUES (231, 'agent'), (232, 'other agent');
-INSERT INTO p_2.applications (id, name, shared_owner_id, shared_id) VALUES (132, 'gone', 99, 231);
-UPDATE p_2.application_versions SET shared_owner_id = 3, shared_id = 241 WHERE id = 141;
+	db := dbtest.On(pool)
+	p2, p3 := db.Schema(catalogueTurnCatalogueProject), db.Schema(catalogueTurnStrangerProject)
+	// The catalogue application is the twin of the publisher's application 231.
+	db.Exec(t, fmt.Sprintf(`
+UPDATE %[1]s.applications SET name = 'twin', shared_owner_id = %[3]s, shared_id = %[4]s WHERE id = %[5]s;
+INSERT INTO %[1]s.applications (id, name, owner_id, shared_owner_id, shared_id) VALUES (%[6]s, 'gone', %[7]s, %[8]s, %[4]s);
+UPDATE %[1]s.application_versions SET shared_owner_id = %[3]s, shared_id = %[9]s WHERE id = %[10]s;
+INSERT INTO %[2]s.applications (id, name, owner_id) VALUES (%[11]s, 'other agent', %[3]s);
 
-INSERT INTO p_3.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+INSERT INTO %[2]s.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES
-  (242, 231, 'draft', 'draft', 11, '80000000-0000-4000-8000-000000000342', '{}'::jsonb, 'draft', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-  (243, 232, 'other', 'published', 11, '80000000-0000-4000-8000-000000000343', '{}'::jsonb, 'other agent', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_3.skills (id, name, description) VALUES
-  (1, 'house-rule', 'the frozen one'), (2, 'draft-only', 'only on the draft'), (3, 'other-agent', 'of another agent'), (4, 'a-pipeline-skill', 'not an agent attachment');
-INSERT INTO p_3.skill_versions (id, skill_id, name, instructions) VALUES
-  (11, 1, 'base', 'LIVE EDITED TEXT, after the publish'),
-  (12, 1, 'frozen-copy', 'FROZEN TOKEN-A'),
-  (21, 2, 'base', 'DRAFT TOKEN-B'),
-  (31, 3, 'base', 'OTHER AGENT TOKEN-C'),
-  (41, 4, 'base', 'PIPELINE TOKEN-D');
-INSERT INTO p_3.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id) VALUES
-  (241, 'agent', 1, 12), (242, 'agent', 2, 21), (243, 'agent', 3, 31), (241, 'pipeline', 4, 41);
+  (%[12]s, %[4]s, 'draft', 'draft', 11, '{}'::jsonb, 'draft', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+  (%[13]s, %[11]s, 'other', 'published', 11, '{}'::jsonb, 'other agent', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+INSERT INTO %[2]s.skills (id, name, description, owner_id, author_id) VALUES
+  (%[14]s, 'house-rule', 'the frozen one', %[3]s, 11), (%[15]s, 'draft-only', 'only on the draft', %[3]s, 11),
+  (%[16]s, 'other-agent', 'of another agent', %[3]s, 11), (%[17]s, 'a-pipeline-skill', 'not an agent attachment', %[3]s, 11);
+INSERT INTO %[2]s.skill_versions (id, skill_id, name, instructions, author_id) VALUES
+  (%[18]s, %[14]s, 'base', 'LIVE EDITED TEXT, after the publish', 11),
+  (%[19]s, %[14]s, 'frozen-copy', 'FROZEN TOKEN-A', 11),
+  (%[20]s, %[15]s, 'base', 'DRAFT TOKEN-B', 11),
+  (%[21]s, %[16]s, 'base', 'OTHER AGENT TOKEN-C', 11),
+  (%[22]s, %[17]s, 'base', 'PIPELINE TOKEN-D', 11);
+INSERT INTO %[2]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id) VALUES
+  (%[9]s, 'agent', %[14]s, %[19]s), (%[12]s, 'agent', %[15]s, %[20]s), (%[13]s, 'agent', %[16]s, %[21]s), (%[9]s, 'pipeline', %[17]s, %[22]s);
 -- What the publisher's project holds that the version does not: a toolkit with a secret and a package file.
-INSERT INTO p_3.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
-  VALUES (351, 'github', 'repo', 'repo', '{"token":"SECRET-VALUE"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-CREATE TABLE p_3.skill_version_files (id SERIAL PRIMARY KEY, skill_version_id INTEGER NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL);
-INSERT INTO p_3.skill_version_files (skill_version_id, path, content) VALUES (12, 'scripts/run.sh', 'PACKAGE-FILE-BODY');
+INSERT INTO %[2]s.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
+  VALUES (%[23]s, 'github', 'repo', 'repo', '{"token":"SECRET-VALUE"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+CREATE TABLE %[2]s.skill_version_files (id SERIAL PRIMARY KEY, skill_version_id UUID NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL);
+INSERT INTO %[2]s.skill_version_files (skill_version_id, path, content) VALUES (%[19]s, 'scripts/run.sh', 'PACKAGE-FILE-BODY');
 
-INSERT INTO p_2.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, instructions,
-    conversation_starters, welcome_message, agent_type, meta, pipeline_settings, shared_owner_id, shared_id, created_at) VALUES
-  (149, 132, 'publisher-project-gone', 'published', 11, '80000000-0000-4000-8000-000000000249', '{}'::jsonb, 'twin',
-    '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, 99, 241, now() AT TIME ZONE 'UTC');
 -- The catalogue twins: the origin is what the publish wrote in shared_owner_id / shared_id.
-INSERT INTO p_2.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+INSERT INTO %[1]s.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, shared_owner_id, shared_id, created_at) VALUES
-  (144, 131, 'tampered-meta', 'published', 11, '80000000-0000-4000-8000-000000000244', '{}'::jsonb, 'twin',
-    '[]'::json, '', 'agent', '{"source_project_id":3,"source_version_id":"243"}'::jsonb, '{}'::jsonb, 3, 241, now() AT TIME ZONE 'UTC'),
-  (145, 131, 'unpublished-clone', 'published', 11, '80000000-0000-4000-8000-000000000245', '{}'::jsonb, 'twin',
-    '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, 3, 242, now() AT TIME ZONE 'UTC'),
-  (146, 131, 'gone-clone', 'published', 11, '80000000-0000-4000-8000-000000000246', '{}'::jsonb, 'twin',
-    '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, 3, 999, now() AT TIME ZONE 'UTC'),
-  (147, 131, 'no-origin', 'published', 11, '80000000-0000-4000-8000-000000000247', '{}'::jsonb, 'twin',
-    '[]'::json, '', 'agent', '{"source_project_id":3,"source_version_id":"241"}'::jsonb, '{}'::jsonb, NULL, NULL, now() AT TIME ZONE 'UTC'),
-  (148, 131, 'other-agents-clone', 'published', 11, '80000000-0000-4000-8000-000000000248', '{}'::jsonb, 'twin',
-    '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, 3, 243, now() AT TIME ZONE 'UTC');`); err != nil {
-		t.Fatal(err)
-	}
+  (%[24]s, %[6]s, 'publisher-project-gone', 'published', 11, '{}'::jsonb, 'twin',
+    '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, %[8]s, %[9]s, now() AT TIME ZONE 'UTC'),
+  (%[25]s, %[5]s, 'tampered-meta', 'published', 11, '{}'::jsonb, 'twin',
+    '[]'::json, '', 'agent', jsonb_build_object('source_project_id', %[3]s::text, 'source_version_id', %[13]s::text), '{}'::jsonb, %[3]s, %[9]s, now() AT TIME ZONE 'UTC'),
+  (%[26]s, %[5]s, 'unpublished-clone', 'published', 11, '{}'::jsonb, 'twin',
+    '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, %[3]s, %[12]s, now() AT TIME ZONE 'UTC'),
+  (%[27]s, %[5]s, 'gone-clone', 'published', 11, '{}'::jsonb, 'twin',
+    '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, %[3]s, %[28]s, now() AT TIME ZONE 'UTC'),
+  (%[29]s, %[5]s, 'no-origin', 'published', 11, '{}'::jsonb, 'twin',
+    '[]'::json, '', 'agent', jsonb_build_object('source_project_id', %[3]s::text, 'source_version_id', %[9]s::text), '{}'::jsonb, NULL, NULL, now() AT TIME ZONE 'UTC'),
+  (%[30]s, %[5]s, 'other-agents-clone', 'published', 11, '{}'::jsonb, 'twin',
+    '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, %[3]s, %[13]s, now() AT TIME ZONE 'UTC');`,
+		p2, p3, "'00000000-0000-0000-0000-000000000003'", "'00000000-0000-0000-0000-000000000231'", "'00000000-0000-0000-0000-000000000131'", "'00000000-0000-0000-0000-000000000132'", "'00000000-0000-0000-0000-000000000003'", "'00000000-0000-0000-0000-000000000099'", "'00000000-0000-0000-0000-000000000241'", "'00000000-0000-0000-0000-000000000141'", "'00000000-0000-0000-0000-000000000232'", "'00000000-0000-0000-0000-000000000242'", "'00000000-0000-0000-0000-000000000243'", "'00000000-0000-0000-0000-000000000001'", "'00000000-0000-0000-0000-000000000002'", "'00000000-0000-0000-0000-000000000003'", "'00000000-0000-0000-0000-000000000004'", "'00000000-0000-0000-0000-000000000011'", "'00000000-0000-0000-0000-000000000012'", "'00000000-0000-0000-0000-000000000021'", "'00000000-0000-0000-0000-000000000031'", "'00000000-0000-0000-0000-000000000041'", "'00000000-0000-0000-0000-000000000351'", "'00000000-0000-0000-0000-000000000149'", "'00000000-0000-0000-0000-000000000144'", "'00000000-0000-0000-0000-000000000145'", "'00000000-0000-0000-0000-000000000146'", "'00000000-0000-0000-0000-000000000999'", "'00000000-0000-0000-0000-000000000147'", "'00000000-0000-0000-0000-000000000148'"))
 }
 
 type catalogueSkill map[string]any
 
-func catalogueRunSkills(t *testing.T, pool *pgxpool.Pool, versionID int32) (runtime []catalogueSkill, source []catalogueSkill, raw string) {
+func catalogueRunSkills(t *testing.T, pool *pgxpool.Pool, versionID uint64) (runtime []catalogueSkill, source []catalogueSkill, raw string) {
 	t.Helper()
 	repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)
 	if err != nil {
 		t.Fatal(err)
 	}
 	runtimeDetails, sourceDetails, err := repository.resolveCatalogueApplicationSourceAndRuntime(
-		context.Background(), currentCatalogueApplicationReference{applicationID: objectids.ApplicationIDFromTestNumber(uint64(int64(catalogueApplicationOf(versionID)))), versionID: objectids.ApplicationVersionIDFromTestNumber(uint64(int64(versionID)))})
+		context.Background(), currentCatalogueApplicationReference{applicationID: objectids.ApplicationIDFromTestNumber(catalogueApplicationOf(versionID)), versionID: objectids.ApplicationVersionIDFromTestNumber(versionID)})
 	if err != nil {
 		t.Fatalf("version %d: %v", versionID, err)
 	}
@@ -169,7 +171,7 @@ func TestPostgresCatalogueRunGivesNoSkillsWithoutAPublishedOrigin(t *testing.T) 
 	seedCataloguePublisherSkills(t, pool)
 
 	// 145: the clone was unpublished (a draft); 146: its id is gone; 147: the twin has no origin columns.
-	for versionID, why := range map[int32]string{145: "an unpublished clone", 146: "a clone that does not exist", 147: "a twin with no origin"} {
+	for versionID, why := range map[uint64]string{145: "an unpublished clone", 146: "a clone that does not exist", 147: "a twin with no origin"} {
 		if runtime, _, _ := catalogueRunSkills(t, pool, versionID); len(runtime) != 0 {
 			t.Fatalf("%s gave skills %v", why, skillNames(runtime))
 		}
@@ -179,7 +181,7 @@ func TestPostgresCatalogueRunGivesNoSkillsWithoutAPublishedOrigin(t *testing.T) 
 		t.Fatalf("a deleted publisher project gave skills %v", skillNames(runtime))
 	}
 	// Unpublishing the clone of 141 takes its skills away at once.
-	if _, err := pool.Exec(t.Context(), `UPDATE p_3.application_versions SET status = 'draft' WHERE id = 241`); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE `+dbtest.On(pool).Schema(catalogueTurnStrangerProject)+`.application_versions SET status = 'draft' WHERE id = '00000000-0000-0000-0000-000000000241'`); err != nil {
 		t.Fatal(err)
 	}
 	if runtime, _, _ := catalogueRunSkills(t, pool, 141); len(runtime) != 0 {
@@ -228,7 +230,7 @@ func TestPostgresCatalogueRunUsesTheSkillsOnceAcrossRepeatedReads(t *testing.T) 
 }
 
 // catalogueApplicationOf is the twin application a fixture twin version belongs to.
-func catalogueApplicationOf(versionID int32) int32 {
+func catalogueApplicationOf(versionID uint64) uint64 {
 	if versionID == 149 {
 		return 132
 	}

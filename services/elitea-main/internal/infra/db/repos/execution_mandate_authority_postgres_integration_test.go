@@ -220,7 +220,7 @@ func TestPostgresIndexScheduleTargetReadsItsCrons(t *testing.T) {
 	// elitea_tools is created with the tenant schema itself (001_initial.sql),
 	// not by the ledgered corpus this template is built from.
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE p_1.elitea_tools (
+CREATE TABLE p_00000000000000000000000000000001.elitea_tools (
     id SERIAL PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
     type VARCHAR(64) NOT NULL,
@@ -231,7 +231,7 @@ CREATE TABLE p_1.elitea_tools (
     meta JSONB DEFAULT '{}'::jsonb,
     settings JSONB DEFAULT '{}'::jsonb
 );
-INSERT INTO p_1.elitea_tools (id, name, type, owner_id, author_id, meta, created_at) VALUES
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, owner_id, author_id, meta, created_at) VALUES
     (941, 'repo', 'github', 1, 1,
      '{"indexes_meta":{"docs":{"schedules":{"-1":{"cron":"0 3 * * *","enabled":true},"17":{"cron":"30 2 * * *","enabled":true}}},"empty":{}}}',
      now() AT TIME ZONE 'UTC')`); err != nil {
@@ -281,13 +281,13 @@ func TestPostgresUnattendedRunMandatesAudit(t *testing.T) {
 	// The template's application_versions holds only what the tenant history
 	// alters; the schedule's foreign key needs nothing more than the id.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.application_versions (id) VALUES (932);
-INSERT INTO p_1.pipeline_schedules (application_id, version_id, cron, active, user_input, author_id)
+INSERT INTO p_00000000000000000000000000000001.application_versions (id) VALUES (932);
+INSERT INTO p_00000000000000000000000000000001.pipeline_schedules (application_id, version_id, cron, active, user_input, author_id)
 VALUES (931, 932, '0 * * * *', true, 'scheduled', 41);`); err != nil {
 		t.Fatal(err)
 	}
 	var indexTable bool
-	if err := pool.QueryRow(ctx, `SELECT to_regclass('p_1.index_schedule_mandates') IS NOT NULL`).Scan(&indexTable); err != nil || !indexTable {
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('p_00000000000000000000000000000001.index_schedule_mandates') IS NOT NULL`).Scan(&indexTable); err != nil || !indexTable {
 		t.Fatalf("tenant 0158 not applied: %v %v", indexTable, err)
 	}
 
@@ -301,7 +301,7 @@ VALUES (931, 932, '0 * * * *', true, 'scheduled', 41);`); err != nil {
 		t.Fatal(err)
 	}
 	var attached *string
-	if err := pool.QueryRow(ctx, `SELECT mandate_id FROM p_1.pipeline_schedules WHERE version_id = 932`).Scan(&attached); err != nil ||
+	if err := pool.QueryRow(ctx, `SELECT mandate_id FROM p_00000000000000000000000000000001.pipeline_schedules WHERE version_id = 932`).Scan(&attached); err != nil ||
 		attached == nil || *attached != unattendedAutonomous {
 		t.Fatalf("mandate_id = %v err=%v", attached, err)
 	}
@@ -362,8 +362,8 @@ func TestPostgresThreadScheduleAttachReadsThePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.application_versions (id) VALUES (942);
-INSERT INTO p_1.pipeline_schedules
+INSERT INTO p_00000000000000000000000000000001.application_versions (id) VALUES (942);
+INSERT INTO p_00000000000000000000000000000001.pipeline_schedules
     (application_id, version_id, cron, active, user_input, author_id,
      target_kind, target_conversation_uuid, target_prompt)
 VALUES (941, 942, '0 * * * *', true, 'stale input', 41,

@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 	"time"
@@ -81,7 +82,7 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 	authorID := int32(42)
 	created, err := repository.Create(ctx, configurationapp.CurrentConfigurationCreate{
 		UUID:        "00000000-0000-0000-0000-000000000201",
-		ProjectID:   2,
+		ProjectID:   objectids.ProjectIDFromTestNumber(2),
 		Label:       &label,
 		EliteaTitle: "project_two_github",
 		Type:        "github",
@@ -100,7 +101,7 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create project configuration: %v", err)
 	}
-	if created.ID != 1 || created.UUID != "00000000-0000-0000-0000-000000000201" || created.ProjectID != 2 ||
+	if created.ID != 1 || created.UUID != "00000000-0000-0000-0000-000000000201" || created.ProjectID != objectids.ProjectIDFromTestNumber(2) ||
 		created.Label == nil || *created.Label != label || created.EliteaTitle != "project_two_github" ||
 		created.Type != "github" || created.Section != "credentials" || !created.Shared || !created.StatusOK ||
 		created.StatusLogs == nil || *created.StatusLogs != statusLogs || created.Source != "user" ||
@@ -125,15 +126,15 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read same row ID from project two: %v", err)
 	}
-	if projectOne.ProjectID != 1 || projectOne.EliteaTitle != "integration_fixture" ||
-		projectTwo.ProjectID != 2 || projectTwo.EliteaTitle != "project_two_github" {
+	if projectOne.ProjectID != objectids.ProjectIDFromTestNumber(1) || projectOne.EliteaTitle != "integration_fixture" ||
+		projectTwo.ProjectID != objectids.ProjectIDFromTestNumber(2) || projectTwo.EliteaTitle != "project_two_github" {
 		t.Fatalf("tenant isolation failed: project one=%#v project two=%#v", projectOne, projectTwo)
 	}
 
 	companionLabel := "project-two-confluence"
 	companion, err := repository.Create(ctx, configurationapp.CurrentConfigurationCreate{
 		UUID:        "00000000-0000-0000-0000-000000000202",
-		ProjectID:   2,
+		ProjectID:   objectids.ProjectIDFromTestNumber(2),
 		Label:       &companionLabel,
 		EliteaTitle: "project_two_confluence",
 		Type:        "confluence",
@@ -163,7 +164,7 @@ INSERT INTO centry.social_pins (
 	}
 
 	nilFilter := configurationapp.CurrentConfigurationListFilter{
-		ProjectID: 2,
+		ProjectID: objectids.ProjectIDFromTestNumber(2),
 		Offset:    0,
 		Limit:     20,
 		SortBy:    "id",
@@ -194,7 +195,7 @@ INSERT INTO centry.social_pins (
 			t.Fatalf("filtered count: %d %v", total, err)
 		}
 		selected, err := repository.List(ctx, filter)
-		if err != nil || len(selected) != 1 || selected[0].ID != projectTwo.ID || selected[0].ProjectID != 2 {
+		if err != nil || len(selected) != 1 || selected[0].ID != projectTwo.ID || selected[0].ProjectID != objectids.ProjectIDFromTestNumber(2) {
 			t.Fatalf("filtered rows: %#v %v", selected, err)
 		}
 		filter.Offset = 1
@@ -209,7 +210,7 @@ INSERT INTO centry.social_pins (
 		}
 	}
 	pinnedPage, err := repository.List(ctx, configurationapp.CurrentConfigurationListFilter{
-		ProjectID: 2,
+		ProjectID: objectids.ProjectIDFromTestNumber(2),
 		Offset:    0,
 		Limit:     1,
 		SortBy:    "id",
@@ -220,7 +221,7 @@ INSERT INTO centry.social_pins (
 	}
 
 	publicSharedFilter := configurationapp.CurrentConfigurationListFilter{
-		ProjectID:  1,
+		ProjectID:  objectids.ProjectIDFromTestNumber(1),
 		Offset:     0,
 		Limit:      20,
 		SortBy:     "id",
@@ -235,7 +236,7 @@ INSERT INTO centry.social_pins (
 	if err != nil {
 		t.Fatalf("list public shared configurations: %v", err)
 	}
-	if sharedTotal != 1 || len(sharedItems) != 1 || sharedItems[0].ProjectID != 1 ||
+	if sharedTotal != 1 || len(sharedItems) != 1 || sharedItems[0].ProjectID != objectids.ProjectIDFromTestNumber(1) ||
 		sharedItems[0].EliteaTitle != "public_shared_github" || !sharedItems[0].Shared {
 		t.Fatalf("public shared page total=%d items=%#v", sharedTotal, sharedItems)
 	}
@@ -243,7 +244,7 @@ INSERT INTO centry.social_pins (
 	duplicateTitle := "duplicate_uuid"
 	_, err = repository.Create(ctx, configurationapp.CurrentConfigurationCreate{
 		UUID:        created.UUID,
-		ProjectID:   2,
+		ProjectID:   objectids.ProjectIDFromTestNumber(2),
 		EliteaTitle: duplicateTitle,
 		Type:        "github",
 		Section:     "credentials",
@@ -258,7 +259,7 @@ INSERT INTO centry.social_pins (
 	replacementLabel := "project-two-github-updated"
 	replacementLogs := "recheck required"
 	replaced, err := repository.Replace(ctx, configurationapp.CurrentConfigurationReplace{
-		ProjectID:       2,
+		ProjectID:       objectids.ProjectIDFromTestNumber(2),
 		ConfigurationID: created.ID,
 		Label:           &replacementLabel,
 		EliteaTitle:     "project_two_github_updated",
@@ -271,7 +272,7 @@ INSERT INTO centry.social_pins (
 	if err != nil {
 		t.Fatalf("replace configuration: %v", err)
 	}
-	if replaced.ID != created.ID || replaced.UUID != created.UUID || replaced.ProjectID != 2 ||
+	if replaced.ID != created.ID || replaced.UUID != created.UUID || replaced.ProjectID != objectids.ProjectIDFromTestNumber(2) ||
 		replaced.Label == nil || *replaced.Label != replacementLabel || replaced.EliteaTitle != "project_two_github_updated" ||
 		replaced.Type != created.Type || replaced.Section != created.Section || replaced.Shared || replaced.StatusOK ||
 		replaced.StatusLogs == nil || *replaced.StatusLogs != replacementLogs || replaced.Source != created.Source ||
@@ -301,7 +302,7 @@ INSERT INTO centry.social_pins (
 
 	if _, err := repository.Create(ctx, configurationapp.CurrentConfigurationCreate{
 		UUID:        "00000000-0000-0000-0000-000000000203",
-		ProjectID:   2,
+		ProjectID:   objectids.ProjectIDFromTestNumber(2),
 		EliteaTitle: "project_two_openai_model",
 		Type:        "openai",
 		Section:     "llm",
@@ -312,7 +313,7 @@ INSERT INTO centry.social_pins (
 		t.Fatalf("create cross-section configuration: %v", err)
 	}
 	typesFilter := configurationapp.CurrentConfigurationTypesFilter{
-		ProjectID: 2,
+		ProjectID: objectids.ProjectIDFromTestNumber(2),
 		Section:   "credentials",
 		MaxRows:   configurationapp.MaxCurrentConfigurationTypes + 1,
 	}
@@ -325,7 +326,7 @@ INSERT INTO centry.social_pins (
 	if err != nil || !reflect.DeepEqual(allTypes, []string{"confluence", "openai"}) {
 		t.Fatalf("project-two all types=%v err=%v", allTypes, err)
 	}
-	typesFilter.ProjectID = 1
+	typesFilter.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	typesFilter.Section = "credentials"
 	// Two rows seed project 1's credentials section: postgresIntegrationSeedSQL's
 	// own base fixture ("integration_fixture", type=openapi) and this test's own

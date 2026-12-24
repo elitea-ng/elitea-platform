@@ -94,7 +94,7 @@ func newWakeHarness(t *testing.T) *wakeHarness {
 		t.Fatal(err)
 	}
 	w := &wakeHarness{interruptHarness: h, jobs: jobs, admissions: admissions, admitter: admitter, logs: logs, generations: map[string]string{}}
-	if err := h.pool.QueryRow(t.Context(), `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`, h.conversationID).Scan(&w.conversation); err != nil {
+	if err := h.pool.QueryRow(t.Context(), `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, h.conversationID).Scan(&w.conversation); err != nil {
 		t.Fatal(err)
 	}
 	return w
@@ -133,7 +133,7 @@ SET content_bytes = $2, content_digest = $3, content_size = $4, semantic_role = 
 WHERE input_bundle_id = $1`, "bundle-"+executionID, encoded, digest[:], len(encoded))
 	w.exec(`UPDATE elitea_runtime.agent_execution_jobs SET client_stream_id = $2, client_execution_generation = $3
 WHERE execution_id = $1`, executionID, w.conversation, generation)
-	w.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE, task_id = $2::text,
+	w.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, task_id = $2::text,
 meta = jsonb_build_object('thread_id', 'thread-' || $2::text, 'execution_generation', $3::text,
     'fanout_parked_v1', '{"decision_revision_seen":0,"pending":[],"schema":"elitea.pipeline.fanout-parked.v1"}'::jsonb)
 WHERE uuid = $1::uuid`, responseID, executionID, generation)
@@ -189,7 +189,7 @@ WHERE execution_id = $1`, w.executions[response])
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup
@@ -341,7 +341,7 @@ WHERE binding.execution_id = $1`, wakeExecution).Scan(&sio, &stream, &generation
 	var streaming bool
 	var task string
 	var parked bool
-	if err := w.pool.QueryRow(t.Context(), `SELECT is_streaming, task_id, meta ? 'fanout_parked_v1' FROM p_1.chat_message_group WHERE uuid = $1::uuid`,
+	if err := w.pool.QueryRow(t.Context(), `SELECT is_streaming, task_id, meta ? 'fanout_parked_v1' FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`,
 		response).Scan(&streaming, &task, &parked); err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +516,7 @@ func (w *wakeHarness) parkedTerminal(responseID string, payload []byte) (*curren
 // its terminal frame.
 func (w *wakeHarness) running(responseID string) {
 	w.parkable(responseID)
-	w.exec(`UPDATE p_1.chat_message_group SET is_streaming = TRUE, meta = meta - 'fanout_parked_v1' WHERE uuid = $1::uuid`, responseID)
+	w.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = TRUE, meta = meta - 'fanout_parked_v1' WHERE uuid = $1::uuid`, responseID)
 }
 
 func parkedPayload(seen int64, cards ...[2]string) []byte {
@@ -560,7 +560,7 @@ func TestParkedTerminalSettlesInTheTerminalTransaction(t *testing.T) {
 	var stored []byte
 	var streaming bool
 	if err := w.pool.QueryRow(t.Context(), `SELECT convert_to((meta -> 'fanout_parked_v1')::text, 'UTF8'), is_streaming
-FROM p_1.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&stored, &streaming); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&stored, &streaming); err != nil {
 		t.Fatal(err)
 	}
 	var storedValue, payloadValue any
@@ -593,7 +593,7 @@ closed_at = clock_timestamp() WHERE root_response_id = $1::uuid AND interrupt_ke
 			!errors.Is(err, outputapp.ErrAgentExecutionResultMismatch) {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if n := w.count(`SELECT count(*) FROM p_1.chat_message_group WHERE uuid = $1::uuid AND is_streaming AND NOT meta ? 'fanout_parked_v1'`, refused); n != 1 {
+		if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid AND is_streaming AND NOT meta ? 'fanout_parked_v1'`, refused); n != 1 {
 			t.Fatalf("%s: a refused park changed the response", name)
 		}
 		if n := w.count(`SELECT count(*) FROM elitea_runtime.execution_interrupt_responses WHERE root_response_id = $1::uuid AND parked_execution_id IS NOT NULL`, refused); n != 0 {
@@ -879,8 +879,8 @@ WHERE root_response_id = $1::uuid AND state = 'ADMITTED'`, response).Scan(&wakeE
 	}
 
 	// A reader who leaves the conversation is no longer addressed.
-	w.exec(`DELETE FROM p_1.chat_participant_mapping WHERE conversation_id = $1 AND participant_id IN (
-  SELECT id FROM p_1.chat_participants WHERE entity_name = 'user' AND entity_meta->>'id' = '11')`, w.conversationID)
+	w.exec(`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1 AND participant_id IN (
+  SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name = 'user' AND entity_meta->>'id' = '11')`, w.conversationID)
 	if _, err := w.decide(interruptOwner, response, guard, "live-b", "approve", ""); err != nil {
 		t.Fatal(err)
 	}

@@ -42,18 +42,18 @@ func TestPostgresCurrentFastFollowUpTurnKeepsQuestionAnswerOrder(t *testing.T) {
 	)
 	if _, err := pool.Exec(t.Context(), `
 WITH response_group AS (
-    UPDATE p_1.chat_message_group
+    UPDATE p_00000000000000000000000000000001.chat_message_group
     SET is_streaming = FALSE,
         meta = meta || jsonb_build_object('is_error', FALSE, 'error', '')
     WHERE uuid = $1
     RETURNING id
 ), response_item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, response_group.id, now() AT TIME ZONE 'UTC'
     FROM response_group
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_text (id, content)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content)
 SELECT response_item.id, 'first answer'
 FROM response_item`, first); err != nil {
 		t.Fatal(err)

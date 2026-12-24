@@ -32,11 +32,11 @@ func seedCredentialReviewFixture(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(t.Context(), `
 ALTER TABLE centry.project ADD COLUMN owner_id INTEGER NOT NULL DEFAULT 11;
 -- The real tenant mapping's timestamps and upsert key (001_initial.sql).
-ALTER TABLE p_1.entity_tool_mapping
+ALTER TABLE p_00000000000000000000000000000001.entity_tool_mapping
     ADD COLUMN created_at TIMESTAMP, ADD COLUMN updated_at TIMESTAMP,
     ADD CONSTRAINT _entity_tool_unique UNIQUE (entity_version_id, tool_id, entity_type);
 -- Toolkit 51 was attached 60 days ago, longer than the 30-day window.
-UPDATE p_1.entity_tool_mapping SET created_at = (now() - interval '60 days') AT TIME ZONE 'UTC';
+UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET created_at = (now() - interval '60 days') AT TIME ZONE 'UTC';
 CREATE TABLE IF NOT EXISTS public.auth_core__token (
     id SERIAL PRIMARY KEY, uuid VARCHAR(36) UNIQUE, expires TIMESTAMP,
     user_id INTEGER, name TEXT
@@ -50,7 +50,7 @@ INSERT INTO elitea_identity.token_lifecycle (token_id, issued_at) VALUES
 -- A toolkit naming a vault secret by placeholder: the value is never in
 -- the database, the configuration value below is a stored secret the
 -- inventory must not return either.
-UPDATE p_1.elitea_tools
+UPDATE p_00000000000000000000000000000001.elitea_tools
 SET settings = settings || '{"api_key":"{{secret.aha_token}}"}'::jsonb
 WHERE id = 51;`); err != nil {
 		t.Fatal(err)
@@ -344,8 +344,8 @@ func TestPermissionTrimming_ReportFromStepsAndAuditedRemoval(t *testing.T) {
 	seedCredentialReviewFixture(t, pool)
 	// The agent selects both tools of the toolkit.
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.elitea_tools SET settings = settings || '{"selected_tools":["list_products","list_features"]}'::jsonb WHERE id = 51;
-UPDATE p_1.entity_tool_mapping SET selected_tools = '["list_products","list_features"]'::jsonb
+UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = settings || '{"selected_tools":["list_products","list_features"]}'::jsonb WHERE id = 51;
+UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET selected_tools = '["list_products","list_features"]'::jsonb
 WHERE entity_version_id = 41 AND tool_id = 51;`); err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ WHERE entity_version_id = 41 AND tool_id = 51;`); err != nil {
 	}
 	var selected string
 	if err := pool.QueryRow(t.Context(), `
-SELECT selected_tools::text FROM p_1.entity_tool_mapping WHERE entity_version_id = 41 AND tool_id = 51`).Scan(&selected); err != nil {
+SELECT selected_tools::text FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = 41 AND tool_id = 51`).Scan(&selected); err != nil {
 		t.Fatal(err)
 	}
 	if selected != `["list_products"]` {
@@ -409,14 +409,14 @@ VALUES (1, 31, 'tool', '41/51/list_products', now() - interval '60 days', now())
 		t.Fatalf("removing the last tool = %v", err)
 	}
 	// A published version is refused by the shared relation guard.
-	if _, err := pool.Exec(t.Context(), `UPDATE p_1.application_versions SET status = 'published' WHERE id = 41`); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'published' WHERE id = 41`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
 		Key: "41/51", ActorID: 11}); err == nil {
 		t.Fatal("a published version's toolkit was removed")
 	}
-	if _, err := pool.Exec(t.Context(), `UPDATE p_1.application_versions SET status = 'draft' WHERE id = 41`); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'draft' WHERE id = 41`); err != nil {
 		t.Fatal(err)
 	}
 	// The toolkit's list_products ran two days ago: it is not a candidate,
@@ -435,7 +435,7 @@ VALUES (1, 31, 'tool', '41/51/list_products', now() - interval '60 days', now())
 		t.Fatal(err)
 	}
 	var mappings int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_1.entity_tool_mapping WHERE entity_version_id = 41`).Scan(&mappings); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = 41`).Scan(&mappings); err != nil {
 		t.Fatal(err)
 	}
 	if mappings != 0 {
@@ -483,9 +483,9 @@ SELECT count(*) FROM centry.notifications WHERE event_type = $1`, PermissionTrim
 	// A second toolkit attached today and unused: too new to judge, so no
 	// candidate and no notice.
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_1.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
 VALUES (52, 'github', 'repo', 'GitHub', '{}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at)
 VALUES (52, 31, 41, 'agent', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +499,7 @@ VALUES (52, 31, 41, 'agent', now() AT TIME ZONE 'UTC');`); err != nil {
 	// Once it has been attached for the window: one new notification,
 	// naming only the new candidate.
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.entity_tool_mapping SET created_at = (now() - interval '31 days') AT TIME ZONE 'UTC' WHERE tool_id = 52`); err != nil {
+UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET created_at = (now() - interval '31 days') AT TIME ZONE 'UTC' WHERE tool_id = 52`); err != nil {
 		t.Fatal(err)
 	}
 	third, err := trimming.TrimmingPass(t.Context())
@@ -530,9 +530,9 @@ func TestPermissionTrimming_GrantsYoungerThanTheWindowAreNotCandidates(t *testin
 	ctx := t.Context()
 	// The selection was edited yesterday; a project egress entry exists.
 	if _, err := pool.Exec(ctx, `
-UPDATE p_1.entity_tool_mapping SET updated_at = (now() - interval '1 day') AT TIME ZONE 'UTC'
+UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET updated_at = (now() - interval '1 day') AT TIME ZONE 'UTC'
 WHERE entity_version_id = 41 AND tool_id = 51;
-INSERT INTO p_1.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('70000000-0000-4000-8000-000000001501', 1, 'Egress', 'worker_egress', 'worker_egress', 'project',
         '{"allowlist":["api.unused.example"]}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)

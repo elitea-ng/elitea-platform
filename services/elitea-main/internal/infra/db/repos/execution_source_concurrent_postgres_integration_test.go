@@ -87,7 +87,7 @@ func TestPostgresCaptureWaitsForTheSameDefinitionBeingStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = first.Rollback(t.Context()) }()
-	stored, err := captureMainSourceReference(t.Context(), pgxExecutor{queryer: first}, 1, 11, 0, 0, definition)
+	stored, err := captureMainSourceReference(t.Context(), pgxExecutor{queryer: first}, objectids.ProjectIDFromTestNumber(1), 11, objectids.ApplicationID{}, objectids.ApplicationVersionID{}, definition)
 	if err != nil {
 		t.Fatal(err)
 	}

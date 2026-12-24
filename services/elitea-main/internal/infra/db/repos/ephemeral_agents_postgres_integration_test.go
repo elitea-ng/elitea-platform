@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,7 @@ func TestEphemeralAgentsOneRowPerSpawn(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	const execution = "exec-ephemeral-1614"
-	seedEgressExecution(t, pool, execution, 7, 31)
+	seedEgressExecution(t, pool, execution, objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31))
 	store, err := NewEphemeralAgents(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +114,7 @@ func TestEphemeralAgentsRecordDepthAndParent(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	const execution = "exec-ephemeral-1872"
-	seedEgressExecution(t, pool, execution, 7, 31)
+	seedEgressExecution(t, pool, execution, objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(31))
 	store, err := NewEphemeralAgents(pool)
 	if err != nil {
 		t.Fatal(err)

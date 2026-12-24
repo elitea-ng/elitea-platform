@@ -25,8 +25,8 @@ func secondApproverSetting(t *testing.T, pool *pgxpool.Pool, on bool) {
 	if _, err := pool.Exec(t.Context(), tq(`
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
-ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS application_id uuid;
-ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS author_id integer;
+ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS application_id uuid;
+ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS author_id integer;
 CREATE TABLE IF NOT EXISTS centry.platform_config (
     section VARCHAR(64) NOT NULL, key VARCHAR(128) NOT NULL, value JSONB NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT now(), updated_by VARCHAR(255), PRIMARY KEY (section, key));
@@ -94,7 +94,7 @@ func TestDelegationSecondApproverOnRefusesTheProposerOnEveryApprovalPath(t *test
 		t.Fatalf("a refused approval must not approve: %+v", got)
 	}
 	// The table refuses the same write past the code.
-	_, err := pool.Exec(ctx, tq(`UPDATE p_1.delegation_grants SET state = 'approved', approved_by = 7, approved_at = now() WHERE id = $1`), grant.ID)
+	_, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.delegation_grants SET state = 'approved', approved_by = 7, approved_at = now() WHERE id = $1`), grant.ID)
 	if err == nil {
 		t.Fatal("the table must refuse a stamped grant approved by its proposer")
 	}
@@ -215,7 +215,7 @@ func TestDelegationSecondApproverFailedAuthorReadRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, tq(`ALTER TABLE p_1.application_versions RENAME TO application_versions_gone`)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`ALTER TABLE p_00000000000000000000000000000001.application_versions RENAME TO application_versions_gone`)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.Approve(ctx, pn(1), grant.ID, 9, nil, secondApproverAccess()); err == nil {
@@ -225,7 +225,7 @@ func TestDelegationSecondApproverFailedAuthorReadRefuses(t *testing.T) {
 		t.Fatalf("a refused approval must not approve: %+v", got)
 	}
 	// Nobody on record (the table reads fine and holds no author) still approves.
-	if _, err := pool.Exec(ctx, tq(`ALTER TABLE p_1.application_versions_gone RENAME TO application_versions`)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`ALTER TABLE p_00000000000000000000000000000001.application_versions_gone RENAME TO application_versions`)); err != nil {
 		t.Fatal(err)
 	}
 	if approved, err := store.Approve(ctx, pn(1), grant.ID, 9, nil, secondApproverAccess()); err != nil || approved.State != dg.StateApproved {
@@ -268,7 +268,7 @@ func TestDelegationSecondApproverUnstampedGrantComparesTheLastAuthor(t *testing.
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	secondApproverSetting(t, pool, false)
-	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_1.application_versions (application_id, author_id) VALUES ('00000000-0000-0000-0000-000000000002', 12)`)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, author_id) VALUES ('00000000-0000-0000-0000-000000000002', 12)`)); err != nil {
 		t.Fatal(err)
 	}
 	grant := proposeFor(t, ctx, store, na(2))

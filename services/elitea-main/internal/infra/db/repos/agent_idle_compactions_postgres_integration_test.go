@@ -45,17 +45,17 @@ func newIdleHarness(t *testing.T) *idleHarness {
 	}
 	h := &idleHarness{wakeHarness: w, idle: idle, admitter: admitter}
 	if err := w.pool.QueryRow(t.Context(), tq(`
-SELECT participant.id FROM p_1.chat_participants participant
-JOIN p_1.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
+SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
+JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
 WHERE participant.entity_name = 'application'`), w.conversationID).Scan(&h.agent); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.pool.QueryRow(t.Context(), tq(`
 WITH participant AS (
-  INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'application', '{"id": 2}'::jsonb) RETURNING id),
 mapped AS (
-  INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+  INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
   SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant)
 SELECT id FROM participant`), w.conversationID).Scan(&h.peer); err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ SET client_stream_id = $2, client_execution_generation = $3, participant_id = $4
 WHERE execution_id = $1`, executionID, h.conversation, generation, participant)
 	h.exec(`UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = clock_timestamp()
 WHERE execution_id = $1`, executionID)
-	h.exec(tq(`UPDATE p_1.chat_message_group SET is_streaming = FALSE, task_id = $2::text,
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, task_id = $2::text,
 updated_at = clock_timestamp() AT TIME ZONE 'UTC',
 meta = jsonb_build_object('thread_id', 'thread-' || $2::text, 'execution_generation', $3::text,
     'runtime_context', jsonb_build_object('execution_id', $2::text, 'generation', 1,
@@ -145,7 +145,7 @@ func (h *idleHarness) responseSnapshot(responseID string) string {
 	var snapshot string
 	if err := h.pool.QueryRow(h.t.Context(), tq(`
 SELECT meta::text || '|' || COALESCE(updated_at::text, '') || '|' || is_streaming::text || '|' || COALESCE(task_id, '')
-FROM p_1.chat_message_group WHERE uuid = $1::uuid`), responseID).Scan(&snapshot); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), responseID).Scan(&snapshot); err != nil {
 		h.t.Fatal(err)
 	}
 	return snapshot
@@ -338,7 +338,7 @@ func TestIdleCompactionNewerAnswerSupersedesTheQueuedCheck(t *testing.T) {
 	}
 	// A small context, a non-Anthropic model or a paused answer is not armed.
 	small := h.settledAnswer(h.newResponse(), h.agent)
-	h.exec(tq(`UPDATE p_1.chat_message_group
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group
 SET meta = jsonb_set(meta, '{runtime_context,measurement,estimated_input_tokens}', '1000')
 WHERE task_id = $1`), small)
 	if h.arm(small) {
@@ -400,7 +400,7 @@ WHERE execution_id = $1`, peerRun, h.conversation, h.peer)
 	h.exec(`UPDATE elitea_runtime.execution_jobs SET state = 'RUNNING' WHERE execution_id = $1`, peerRun)
 	responseID := h.newResponse()
 	source := h.settledAnswer(responseID, h.agent)
-	h.exec(tq(`UPDATE p_1.chat_message_group SET meta = jsonb_set(meta, '{thread_id}', to_jsonb($2::text))
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = jsonb_set(meta, '{thread_id}', to_jsonb($2::text))
 WHERE uuid = $1::uuid`), responseID, agentexecutionapp.ParticipantSessionThreadID(h.conversation, h.agent))
 	if !h.arm(source) {
 		t.Fatal("the agent's check did not arm")
@@ -418,7 +418,7 @@ func TestIdleCompactionWaitsForTheAgentsOwnIdleRunOnAParticipantSessionThread(t 
 	h := newIdleHarness(t)
 	onOwnThread := func(responseID string) string {
 		source := h.settledAnswer(responseID, h.agent)
-		h.exec(tq(`UPDATE p_1.chat_message_group SET meta = jsonb_set(meta, '{thread_id}', to_jsonb($2::text))
+		h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = jsonb_set(meta, '{thread_id}', to_jsonb($2::text))
 WHERE uuid = $1::uuid`), responseID, agentexecutionapp.ParticipantSessionThreadID(h.conversation, h.agent))
 		return source
 	}

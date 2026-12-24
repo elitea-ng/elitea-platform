@@ -260,7 +260,7 @@ func TestEditorLifecyclePostgresTracePagination(t *testing.T) {
 			t.Fatal(err)
 		}
 		var group int64
-		if err := pool.QueryRow(t.Context(), "SELECT id FROM p_1.chat_message_group WHERE uuid=$1", request.ClientMessageID).Scan(&group); err != nil {
+		if err := pool.QueryRow(t.Context(), "SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid=$1", request.ClientMessageID).Scan(&group); err != nil {
 			t.Fatal(err)
 		}
 		receipts[outcome.ExecutionID] = receipt{request, outcome, group}

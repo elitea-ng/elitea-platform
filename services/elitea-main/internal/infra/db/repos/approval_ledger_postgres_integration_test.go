@@ -151,7 +151,7 @@ SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event_type = $1`
 func (h *interruptHarness) conversationUUID() string {
 	h.t.Helper()
 	var id string
-	if err := h.pool.QueryRow(h.t.Context(), tq(`SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`),
+	if err := h.pool.QueryRow(h.t.Context(), tq(`SELECT uuid::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`),
 		h.conversationID).Scan(&id); err != nil {
 		h.t.Fatal(err)
 	}
@@ -525,7 +525,7 @@ WHERE id = $1`, groupID, executionID, rootLedgerPauses); err != nil {
 func (h *interruptHarness) responseMeta(responseID string) map[string]any {
 	h.t.Helper()
 	var raw []byte
-	if err := h.pool.QueryRow(h.t.Context(), tq(`SELECT meta FROM p_1.chat_message_group WHERE uuid = $1::uuid`),
+	if err := h.pool.QueryRow(h.t.Context(), tq(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`),
 		responseID).Scan(&raw); err != nil {
 		h.t.Fatal(err)
 	}

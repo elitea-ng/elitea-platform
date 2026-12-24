@@ -32,13 +32,13 @@ func TestPostgresDelegationNoticeFoldsOntoTheAnswer(t *testing.T) {
 	seedCurrentAgentResponseGroup(t, pool, conversationID, responseID, clientGeneration, admitted.ExecutionID)
 	groupID := currentResponseGroupID(t, pool, responseID)
 	if _, err := pool.Exec(t.Context(), tq(`
-UPDATE p_1.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"grounding":{"version":1}}'::jsonb WHERE id = $1`), groupID); err != nil {
+UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"grounding":{"version":1}}'::jsonb WHERE id = $1`), groupID); err != nil {
 		t.Fatal(err)
 	}
 	// The calling agent is a saved one: the stored notice names it, whatever label the worker sent.
-	if _, err := pool.Exec(t.Context(), tq(`CREATE TABLE IF NOT EXISTS p_1.applications (
+	if _, err := pool.Exec(t.Context(), tq(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id UUID NOT NULL);
-INSERT INTO p_1.applications (id, name, description, owner_id) VALUES ('00000000-0000-0000-0000-000000000002', 'Real Agent2', 'fixture', '00000000-0000-0000-0000-000000000001')`)); err != nil {
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ('00000000-0000-0000-0000-000000000002', 'Real Agent2', 'fixture', '00000000-0000-0000-0000-000000000001')`)); err != nil {
 		t.Fatal(err)
 	}
 	store, err := newPostgresSharedStore(pool)
@@ -78,7 +78,7 @@ INSERT INTO p_1.applications (id, name, description, owner_id) VALUES ('00000000
 
 	var meta []byte
 	if err := pool.QueryRow(t.Context(), tq(`
-SELECT COALESCE(meta -> 'delegation_notices_v1', 'null'::jsonb) FROM p_1.chat_message_group WHERE id = $1`), groupID).Scan(&meta); err != nil {
+SELECT COALESCE(meta -> 'delegation_notices_v1', 'null'::jsonb) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`), groupID).Scan(&meta); err != nil {
 		t.Fatal(err)
 	}
 	notices := delegationnotice.Decode(meta)
@@ -95,7 +95,7 @@ SELECT COALESCE(meta -> 'delegation_notices_v1', 'null'::jsonb) FROM p_1.chat_me
 		t.Fatalf("an unknown key was stored: %s", meta)
 	}
 	var grounding bool
-	if err := pool.QueryRow(t.Context(), tq(`SELECT meta ? 'grounding' FROM p_1.chat_message_group WHERE id = $1`), groupID).Scan(&grounding); err != nil {
+	if err := pool.QueryRow(t.Context(), tq(`SELECT meta ? 'grounding' FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`), groupID).Scan(&grounding); err != nil {
 		t.Fatal(err)
 	}
 	if !grounding {
@@ -116,7 +116,7 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 	seedAuthCoreTables(t, pool)
 	ctx := t.Context()
 	// The application tables belong to the agent editor, not the ledgered schema.
-	if _, err := pool.Exec(ctx, tq(`CREATE TABLE IF NOT EXISTS p_1.applications (
+	if _, err := pool.Exec(ctx, tq(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id UUID NOT NULL)`)); err != nil {
 		t.Fatal(err)
 	}
@@ -138,12 +138,12 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 		id    objectids.ApplicationID
 		owner int64
 	}{{na(216101), ada}, {na(216102), ada}, {na(216103), nameless}} {
-		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_1.applications (id, name, description, owner_id) VALUES ($1, 'Fixture', 'fixture', $2)`),
+		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ($1, 'Fixture', 'fixture', $2)`),
 			app.id, pn(1)); err != nil {
 			t.Fatal(err)
 		}
 		// The agent's person is the author of its newest version: the owner column names the project.
-		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_1.application_versions (application_id, name, status, author_id, llm_settings, instructions,
+		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ($1, 'base', 'draft', $2, '{}'::jsonb, '', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`),
 			app.id, app.owner); err != nil {
@@ -181,7 +181,7 @@ VALUES ($3, $4, 'medium', $1, $2)`, grace, ada, pn(1), na(216102)); err != nil {
 		}
 	}
 	// A live frame names the calling agent by its saved name (#2276); a gone one keeps the worker's label.
-	if _, err := pool.Exec(ctx, tq(`UPDATE p_1.applications SET name = 'Release helper' WHERE id = $1`), na(216101)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.applications SET name = 'Release helper' WHERE id = $1`), na(216101)); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[objectids.ApplicationID]string{na(216101): "Release helper", na(999999): ""} {

@@ -33,7 +33,7 @@ func setCalleeTools(t *testing.T, pool *pgxpool.Pool, tools ...string) {
 	}
 	list += `]`
 	if _, err := pool.Exec(t.Context(), tq(`
-UPDATE p_1.elitea_tools SET settings = jsonb_set(settings, '{selected_tools}', $1::jsonb) WHERE id = '00000000-0000-0000-0000-000000000051'`), list); err != nil {
+UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = jsonb_set(settings, '{selected_tools}', $1::jsonb) WHERE id = '00000000-0000-0000-0000-000000000051'`), list); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -43,14 +43,14 @@ UPDATE p_1.elitea_tools SET settings = jsonb_set(settings, '{selected_tools}', $
 func attachFixtureCallee(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), tq(`
-INSERT INTO p_1.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
+INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'base', 'draft', 12, '{}'::jsonb, '', '[]'::json, '', 'agent',
     '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
 VALUES ('00000000-0000-0000-0000-000000000052', 'application', 'parent', 'the parent agent', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, 12,
     '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type)
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type)
 VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-000000000042', 'agent')`)); err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +373,7 @@ func TestMarketplaceChangeApprovesAndReapprovesTheInternalEdges(t *testing.T) {
 	// Approvers who hold access to nothing the callee lists approve nothing: the
 	// grant stays pending, and the change itself goes on.
 	setCalleeTools(t, pool, "list_products", "list_releases", "delete_product")
-	if _, err := pool.Exec(ctx, tq(`UPDATE p_1.delegation_grants SET state = 'revoked', revoked_at = now() WHERE id = $1`), next.ID); err != nil {
+	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.delegation_grants SET state = 'revoked', revoked_at = now() WHERE id = $1`), next.ID); err != nil {
 		t.Fatal(err)
 	}
 	appender, err := securityaudit.NewPostgresAppender("elitea-main-test")

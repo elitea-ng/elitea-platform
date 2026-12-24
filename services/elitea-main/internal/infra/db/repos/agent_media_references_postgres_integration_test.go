@@ -21,11 +21,11 @@ func TestAgentMediaReferencesReadEveryPlaceAURLIsKept(t *testing.T) {
 
 	pack := `{"schema":"elitea.avatar_pack/v1","slots":{"still":{"url":"` + url(1, file("a")) + `","media_type":"image/png"}}}`
 	icon := `{"icon_meta":{"url":"` + url(7, file("b")) + `"}}`
-	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_1.applications (id, name, description, owner_id) VALUES ($1, 'Avatar Agent', 'fixture', 11)`), na(61)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ($1, 'Avatar Agent', 'fixture', 11)`), na(61)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, tq(`
-INSERT INTO p_1.application_versions (
+INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, avatar_pack, created_at
 ) VALUES (
@@ -37,17 +37,17 @@ INSERT INTO p_1.application_versions (
 	// A participant's icon snapshot.
 	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, tq(`
-INSERT INTO p_1.chat_conversations (name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, source, created_at)
 VALUES ('refs', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id`)).Scan(&conversationID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, tq(`
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'application', 'jsonb_build_object('id', $3::text, 'project_id', $4::text))
     RETURNING id
 )
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 SELECT $1, participant.id, jsonb_build_object('icon_meta', jsonb_build_object('url', $2::text)), now() AT TIME ZONE 'UTC' FROM participant`),
 		conversationID, url(1, file("c")), na(61).String(), pn(1).String()); err != nil {
 		t.Fatal(err)

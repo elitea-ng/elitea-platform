@@ -127,7 +127,7 @@ func TestPostgresCurrentApplicationTurnWithoutAttachmentsWritesOnlyItsTextItem(t
 	var count int
 	if err := tx.QueryRow(
 		t.Context(),
-		`SELECT count(*) FROM p_1.chat_messages_attachment`,
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_attachment`,
 	).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
@@ -237,9 +237,9 @@ func readCurrentAgentQuestionItems(
 		SELECT mi.order_index, mi.item_type,
 		       COALESCE(ma.name, ''), COALESCE(ma.bucket, ''),
 		       COALESCE(ma.attachment_type, ''), COALESCE(ma.content::text, '')
-		FROM p_1.chat_message_items mi
-		JOIN p_1.chat_message_group mg ON mg.id = mi.message_group_id
-		LEFT JOIN p_1.chat_messages_attachment ma ON ma.id = mi.id
+		FROM p_00000000000000000000000000000001.chat_message_items mi
+		JOIN p_00000000000000000000000000000001.chat_message_group mg ON mg.id = mi.message_group_id
+		LEFT JOIN p_00000000000000000000000000000001.chat_messages_attachment ma ON ma.id = mi.id
 		WHERE mg.uuid = $1::uuid
 		ORDER BY mi.order_index`, questionID)
 	if err != nil {

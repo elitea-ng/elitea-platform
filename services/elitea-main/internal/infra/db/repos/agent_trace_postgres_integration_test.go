@@ -66,8 +66,8 @@ func TestPostgresCurrentAgentTraceUsesExistingTenantAccumulatorAndStableRows(t *
 	var firstID int64
 	if err := pool.QueryRow(t.Context(), tq(`
 SELECT trace.id
-FROM p_1.chat_message_trace_step AS trace
-JOIN p_1.chat_message_group AS message_group
+FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace
+JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
 WHERE message_group.uuid::text = $1
   AND trace.kind = 'tool_call'
@@ -107,8 +107,8 @@ SELECT
     max(trace.thinking) FILTER (WHERE trace.kind = 'thinking_step'),
     max(trace.model_name) FILTER (WHERE trace.kind = 'thinking_step'),
     max(trace.attrs::text) FILTER (WHERE trace.kind = 'thinking_step')
-FROM p_1.chat_message_trace_step AS trace
-JOIN p_1.chat_message_group AS message_group
+FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace
+JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
 WHERE message_group.uuid::text = $1`), responseID).Scan(
 		&toolID,
@@ -133,7 +133,7 @@ WHERE message_group.uuid::text = $1`), responseID).Scan(
 	var invokedSkills string
 	if err := pool.QueryRow(t.Context(), tq(`
 SELECT message_group.meta -> 'invoked_skills'
-FROM p_1.chat_message_group AS message_group
+FROM p_00000000000000000000000000000001.chat_message_group AS message_group
 WHERE message_group.uuid::text = $1`), responseID).Scan(&invokedSkills); err != nil {
 		t.Fatal(err)
 	}
@@ -299,17 +299,17 @@ func seedCurrentAgentResponseGroup(
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), tq(`
 WITH conversation AS (
-    INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
     VALUES ($1, 'trace', 7, 'agent', now() AT TIME ZONE 'UTC')
     RETURNING id
 ),
 participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES ('40000000-0000-4000-8000-000000000011', 'application',
             '{"id":7,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
-INSERT INTO p_1.chat_message_group (
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (
     uuid, author_participant_id, conversation_id, meta, is_streaming, task_id
 , created_at)
 SELECT $2, participant.id, conversation.id,

@@ -37,7 +37,7 @@ func newGovernedDelegationStores(t *testing.T, pool *pgxpool.Pool, governed bool
 	t.Helper()
 	seedAgentReleaseFixture(t, pool)
 	if _, err := pool.Exec(t.Context(), tq(`
-INSERT INTO p_1.applications (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000000032', 'Caller A', 1), ('00000000-0000-0000-0000-000000000033', 'Caller B', 1)`)); err != nil {
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000000032', 'Caller A', 1), ('00000000-0000-0000-0000-000000000033', 'Caller B', 1)`)); err != nil {
 		t.Fatal(err)
 	}
 	lifecycle := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())

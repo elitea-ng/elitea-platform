@@ -23,7 +23,7 @@ import (
 
 func seedBrowserSessionRun(t *testing.T, pool *pgxpool.Pool, executionID, actor string, conversation string) {
 	t.Helper()
-	seedEgressExecution(t, pool, executionID, 9, 0)
+	seedEgressExecution(t, pool, executionID, objectids.ProjectIDFromTestNumber(9), objectids.ApplicationID{})
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.execution_jobs SET actor_id = $2::text WHERE execution_id = $1::text`, executionID, actor); err != nil {
 		t.Fatalf("seed the owner: %v", err)

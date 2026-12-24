@@ -49,7 +49,7 @@ VALUES ($1, $2, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::timestampt
 	}
 	setMeta := func(id, meta string) {
 		t.Helper()
-		if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET meta = $2::jsonb WHERE application_id = $1`, id, meta); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET meta = $2::jsonb WHERE application_id = $1`, id, meta); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -112,7 +112,7 @@ VALUES ($1, $2, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::timestampt
 		t.Errorf("a new version of an installed agent: %v, want 409", err)
 	}
 	var baseVersion string
-	if err := pool.QueryRow(ctx, `SELECT id::text FROM p_1.application_versions WHERE application_id = $1`, installed.ID).Scan(&baseVersion); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`, installed.ID).Scan(&baseVersion); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.DeleteVersion(ctx, "1", installed.ID, baseVersion); apiStatus(err) != 409 {
@@ -141,10 +141,10 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 		t.Fatal(err)
 	}
 	var blue int
-	if err = pool.QueryRow(ctx, `INSERT INTO p_1.tags(name) VALUES('blue') RETURNING id`).Scan(&blue); err != nil {
+	if err = pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.tags(name) VALUES('blue') RETURNING id`).Scan(&blue); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, `INSERT INTO p_1.application_version_tag_association(version_id,tag_id) VALUES($1,$2)`, published.ID, blue); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.application_version_tag_association(version_id,tag_id) VALUES($1,$2)`, published.ID, blue); err != nil {
 		t.Fatal(err)
 	}
 	for _, like := range []struct {
@@ -152,7 +152,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 		user int
 		date string
 	}{{alpha.ID, 1, "2026-01-10"}, {alpha.ID, 2, "2026-01-11"}, {beta.ID, 2, "2026-02-10"}, {gamma.ID, 1, "2026-03-10"}} {
-		if _, err = pool.Exec(ctx, `INSERT INTO p_1.social_likes(entity_name,entity_id,user_id,created_at) VALUES('application',$1,$2,$3::timestamp)`, like.id, like.user, like.date); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.social_likes(entity_name,entity_id,user_id,created_at) VALUES('application',$1,$2,$3::timestamp)`, like.id, like.user, like.date); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -202,14 +202,14 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 	if likes.Rows[0].ID != alpha.ID {
 		t.Fatal("likes sort did not place two likes first")
 	}
-	if _, err = pool.Exec(ctx, `CREATE TABLE p_1.entity_folders(id integer PRIMARY KEY);
- CREATE TABLE p_1.social_folder_items(folder_id integer,entity text,entity_id integer);
- CREATE TABLE p_1.folder_access_overrides(folder_id integer,user_id integer,access_level text);
- INSERT INTO p_1.entity_folders VALUES(1);
- INSERT INTO p_1.folder_access_overrides VALUES(1,1,'no_access');`); err != nil {
+	if _, err = pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.entity_folders(id integer PRIMARY KEY);
+ CREATE TABLE p_00000000000000000000000000000001.social_folder_items(folder_id integer,entity text,entity_id integer);
+ CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides(folder_id integer,user_id integer,access_level text);
+ INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES(1);
+ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES(1,1,'no_access');`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, `INSERT INTO p_1.social_folder_items VALUES(1,'agent',$1),(1,'pipeline',$2)`, beta.ID, gamma.ID); err != nil {
+	if _, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES(1,'agent',$1),(1,'pipeline',$2)`, beta.ID, gamma.ID); err != nil {
 		t.Fatal(err)
 	}
 	hidden, err := repo.List(ctx, applications.ListRequest{ProjectID: testProjectID, PageSize: 1, IDs: []objectids.ApplicationID{mustAppID(t, alpha.ID), mustAppID(t, beta.ID), mustAppID(t, gamma.ID)}})

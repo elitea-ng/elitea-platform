@@ -20,7 +20,7 @@ func TestChatParticipantKindsStampedOnInsertAndServedByEveryRead(t *testing.T) {
 	var conversationID int
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'kinds', 7, 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id, uuid::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
@@ -30,11 +30,11 @@ RETURNING id, uuid::text`).Scan(&conversationID, &conversationUUID); err != nil 
 		var id int
 		if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES (gen_random_uuid(), $1, '{"id": 42, "project_id": 1}'::jsonb)
     RETURNING id
 ), mapping AS (
-    INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
     SELECT $2, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant
 )
 SELECT id FROM participant`, entityName, conversationID).Scan(&id); err != nil {
@@ -43,7 +43,7 @@ SELECT id FROM participant`, entityName, conversationID).Scan(&id); err != nil {
 		return id
 	}
 	human, agent, toolkit := participant("user"), participant("application"), participant("toolkit")
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_participant_mapping SET persona = '{"display_name":"Mira","role":"CI lead"}'
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET persona = '{"display_name":"Mira","role":"CI lead"}'
 WHERE participant_id = $1`, agent); err != nil {
 		t.Fatal(err)
 	}
@@ -53,15 +53,15 @@ WHERE participant_id = $1`, agent); err != nil {
 		var uuid string
 		if err := pool.QueryRow(ctx, `
 WITH grp AS (
-    INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, sent_to_id, reply_to_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, sent_to_id, reply_to_id, created_at)
     VALUES (gen_random_uuid(), $1, $2, NULLIF($3, 0), NULLIF($4, 0), now() AT TIME ZONE 'UTC')
     RETURNING id, uuid
 ), item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 ), text AS (
-    INSERT INTO p_1.chat_messages_text (id, content) SELECT item.id, 'text' FROM item
+    INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) SELECT item.id, 'text' FROM item
 )
 SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&id, &uuid); err != nil {
 			t.Fatal(err)
@@ -150,7 +150,7 @@ SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&
 	// A writer that names one addressee gets the sent_to_id of this release.
 	var sentTo *int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, addressed_to, visibility, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, addressed_to, visibility, created_at)
 VALUES (gen_random_uuid(), $1, $2, ARRAY[$3::integer], 'side', now() AT TIME ZONE 'UTC')
 RETURNING sent_to_id`, agent, conversationID, human).Scan(&sentTo); err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ RETURNING sent_to_id`, agent, conversationID, human).Scan(&sentTo); err != nil {
 		t.Fatalf("sent_to_id = %v, want %d", sentTo, human)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, visibility, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, visibility, created_at)
 VALUES (gen_random_uuid(), $1, $2, 'loud', now() AT TIME ZONE 'UTC')`, agent, conversationID); err == nil {
 		t.Fatal("an unknown visibility was stored")
 	}

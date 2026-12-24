@@ -31,8 +31,8 @@ func TestAvatarPackRoundTripsAndReachesTheParticipantPersona(t *testing.T) {
 		}
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.applications (id, name, description, owner_id) VALUES (61, 'Avatar Agent', 'fixture', 11);
-INSERT INTO p_1.application_versions (
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES (61, 'Avatar Agent', 'fixture', 11);
+INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, uuid, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
 ) VALUES (
@@ -60,17 +60,17 @@ INSERT INTO p_1.application_versions (
 
 	var conversationID int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'avatar', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'application', '{"id": 61, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071"}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant`, conversationID); err != nil {
 		t.Fatal(err)
 	}
@@ -78,11 +78,11 @@ SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071
 	// different agent: it must not get this version's pack.
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'application', '{"id": 61, "project_id": "00000000-0000-0000-0000-000000000002"}'::jsonb)
     RETURNING id
 )
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071"}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant`, conversationID); err != nil {
 		t.Fatal(err)
 	}
@@ -90,16 +90,16 @@ SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071
 	// A participant of THIS project whose agent is another application, bound
 	// (wrongly) to version 71: the version is not its agent's, so no pack
 	// (#1856 keeps the same-application guard through the fold).
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.applications (id, name, description, owner_id) VALUES (62, 'Other Agent', 'fixture', 11)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES (62, 'Other Agent', 'fixture', 11)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'application', '{"id": 62, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071"}'::jsonb, now() AT TIME ZONE 'UTC' FROM participant`, conversationID); err != nil {
 		t.Fatal(err)
 	}

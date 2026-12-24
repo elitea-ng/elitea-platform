@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,6 +12,7 @@ import (
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func TestCurrentConfigurationsRepositoryFindByEliteaTitleIsProviderNeutral(t *testing.T) {
@@ -43,7 +42,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleIsProviderNeutral(t *te
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !found || configuration.ProjectID != 73 || configuration.Type != test.configurationType ||
+			if !found || configuration.ProjectID != objectids.ProjectIDFromTestNumber(73) || configuration.Type != test.configurationType ||
 				configuration.UUID != "11111111-1111-1111-1111-111111111111" {
 				t.Fatalf("configuration=%#v found=%t", configuration, found)
 			}
@@ -52,7 +51,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleIsProviderNeutral(t *te
 			}) {
 				t.Fatalf("query params=%#v", queries.findParams)
 			}
-			if !reflect.DeepEqual(projects.projectIDs, []int64{73}) || len(projects.options) != 1 ||
+			if !reflect.DeepEqual(projects.projectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(73)}) || len(projects.options) != 1 ||
 				projects.options[0].AccessMode != pgx.ReadOnly {
 				t.Fatalf("project transaction IDs=%v options=%#v", projects.projectIDs, projects.options)
 			}
@@ -119,7 +118,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleEnforcesScopeAndAbsence
 			queries := &currentConfigurationQueriesStub{findRow: test.row, findErr: test.queryErr}
 			repository := newCurrentConfigurationsRepositoryForTest(t, &currentConfigurationProjectStore{}, queries)
 			configuration, found, err := repository.FindByEliteaTitle(
-				context.Background(), objectids.ProjectIDFromInt64(int64(test.projectID)), test.title, test.sharedOnly,
+				context.Background(), test.projectID, test.title, test.sharedOnly,
 			)
 			if (err != nil) != test.wantErr || found != test.wantFound {
 				t.Fatalf("configuration=%#v found=%t err=%v", configuration, found, err)
@@ -151,7 +150,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleValidatesBeforeDatabase
 		{name: "long title", ctx: context.Background(), projectID: objectids.ProjectIDFromTestNumber(7), title: strings.Repeat("x", configurationapp.MaxCurrentExpansionIdentifierLength+1), want: configurationapp.ErrInvalidCurrentExpansion},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, _, err := repository.FindByEliteaTitle(test.ctx, objectids.ProjectIDFromInt64(int64(test.projectID)), test.title, false)
+			_, _, err := repository.FindByEliteaTitle(test.ctx, test.projectID, test.title, false)
 			if !errors.Is(err, test.want) {
 				t.Fatalf("error=%v want=%v", err, test.want)
 			}
@@ -167,7 +166,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleValidatesBeforeDatabase
 }
 
 func TestCurrentExpansionScopeUsesInjectedPublicAndCurrentPersonalResolution(t *testing.T) {
-	queries := &currentExpansionScopeQueriesStub{projectID: 73}
+	queries := &currentExpansionScopeQueriesStub{projectID: objectids.ProjectIDFromTestNumber(73)}
 	repository, err := newCurrentExpansionScopeRepository(queries, objectids.ProjectIDFromTestNumber(41))
 	if err != nil {
 		t.Fatal(err)
@@ -175,11 +174,11 @@ func TestCurrentExpansionScopeUsesInjectedPublicAndCurrentPersonalResolution(t *
 
 	publicProjectID, err := repository.PublicProjectID(context.Background())
 	if err != nil || publicProjectID != objectids.ProjectIDFromTestNumber(41) {
-		t.Fatalf("public project=%d err=%v", publicProjectID, err)
+		t.Fatalf("public project=%s err=%v", publicProjectID, err)
 	}
 	personalProjectID, err := repository.PersonalProjectID(context.Background(), 100)
-	if err != nil || personalProjectID != 73 {
-		t.Fatalf("personal project=%d err=%v", personalProjectID, err)
+	if err != nil || personalProjectID != objectids.ProjectIDFromTestNumber(73) {
+		t.Fatalf("personal project=%s err=%v", personalProjectID, err)
 	}
 	if !reflect.DeepEqual(queries.userIDs, []int32{100}) {
 		t.Fatalf("personal lookup user IDs=%v", queries.userIDs)
@@ -191,13 +190,13 @@ func TestCurrentExpansionScopeAbsenceFailureAndCancellation(t *testing.T) {
 		name      string
 		ctx       context.Context
 		userID    int32
-		projectID int32
+		projectID objectids.ProjectID
 		queryErr  error
 		want      error
 	}{
 		{name: "missing", ctx: context.Background(), userID: 100, queryErr: pgx.ErrNoRows, want: ErrCurrentPersonalProjectNotFound},
 		{name: "invalid user", ctx: context.Background(), userID: 0, want: configurationapp.ErrInvalidCurrentExpansion},
-		{name: "invalid row", ctx: context.Background(), userID: 100, projectID: 0, want: errors.New("invalid row")},
+		{name: "invalid row", ctx: context.Background(), userID: 100, projectID: objectids.ProjectID{}, want: errors.New("invalid row")},
 		{name: "query cancellation", ctx: context.Background(), userID: 100, queryErr: context.DeadlineExceeded, want: context.DeadlineExceeded},
 	}
 
@@ -209,8 +208,8 @@ func TestCurrentExpansionScopeAbsenceFailureAndCancellation(t *testing.T) {
 				t.Fatal(err)
 			}
 			projectID, err := repository.PersonalProjectID(test.ctx, test.userID)
-			if projectID != 0 {
-				t.Fatalf("failure returned project ID %d", projectID)
+			if !projectID.IsZero() {
+				t.Fatalf("failure returned project ID %s", projectID)
 			}
 			if test.name == "invalid row" {
 				if err == nil || strings.Contains(err.Error(), "100") {
@@ -239,12 +238,15 @@ func TestCurrentExpansionScopeAbsenceFailureAndCancellation(t *testing.T) {
 }
 
 type currentExpansionScopeQueriesStub struct {
-	projectID int32
+	projectID objectids.ProjectID
 	err       error
 	userIDs   []int32
 }
 
-func (s *currentExpansionScopeQueriesStub) ResolveCurrentPersonalProjectID(_ context.Context, userID int32) (int32, error) {
+func (s *currentExpansionScopeQueriesStub) ResolveCurrentPersonalProjectID(_ context.Context, userID int32) (pgtype.UUID, error) {
 	s.userIDs = append(s.userIDs, userID)
-	return s.projectID, s.err
+	if s.projectID.IsZero() {
+		return pgtype.UUID{}, s.err
+	}
+	return objectids.PG(s.projectID), s.err
 }

@@ -87,14 +87,14 @@ func newHeartbeatHarness(t *testing.T, block map[string]any, personal bool) *hea
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(), tq(`UPDATE p_1.application_versions SET meta = $1::jsonb WHERE id = 41`), string(meta)); err != nil {
+	if _, err := pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.application_versions SET meta = $1::jsonb WHERE id = 41`), string(meta)); err != nil {
 		t.Fatal(err)
 	}
 	releases, _ := newReleaseTestStores(t, pool)
 	releaseTestPublish(t, pool, releases, 41, 42, "v1")
 	// The heartbeat reads the goals of the RELEASED version.
 	if _, err := pool.Exec(t.Context(), tq(`
-UPDATE p_1.application_versions
+UPDATE p_00000000000000000000000000000001.application_versions
 SET soul = '{"proactive_goals":["Answer every open question of the team"]}'::jsonb WHERE id = 42`)); err != nil {
 		t.Fatal(err)
 	}
@@ -103,26 +103,26 @@ SET soul = '{"proactive_goals":["Answer every open question of the team"]}'::jso
 		name = "project_user_11"
 	}
 	if _, err := pool.Exec(t.Context(), tq(`
-SELECT setval(pg_get_serial_sequence('p_1.chat_conversations', 'id'), 100);
-SELECT setval(pg_get_serial_sequence('p_1.chat_participants', 'id'), 100);
+SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_conversations', 'id'), 100);
+SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participants', 'id'), 100);
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
 UPDATE centry.project SET name = '`)+name+tq(`' WHERE id = 1;
-INSERT INTO p_1.agent_heartbeat_settings (application_id, enabled, owner_user_id, next_wake_at)
+INSERT INTO p_00000000000000000000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id, next_wake_at)
 VALUES (31, TRUE, 11, clock_timestamp() - interval '1 minute');`)); err != nil {
 		t.Fatal(err)
 	}
 	// A new message of the team in the agent's conversation.
 	if _, err := pool.Exec(t.Context(), tq(`
 WITH message AS (
-    INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
     VALUES (gen_random_uuid(), 20, 1, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC' - interval '5 minutes')
     RETURNING id
 ), item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, id, now() AT TIME ZONE 'UTC' FROM message
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_text (id, content) SELECT id, 'Can somebody check the failed nightly build?' FROM item`)); err != nil {
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) SELECT id, 'Can somebody check the failed nightly build?' FROM item`)); err != nil {
 		t.Fatal(err)
 	}
 	return &heartbeatHarness{
@@ -215,10 +215,10 @@ func (h *heartbeatHarness) homeMessages() ([]string, int) {
 	h.t.Helper()
 	rows, err := h.pool.Query(h.t.Context(), tq(`
 SELECT text.content
-FROM p_1.chat_message_group AS message
-JOIN p_1.chat_conversations AS conversation ON conversation.id = message.conversation_id
-JOIN p_1.chat_message_items AS item ON item.message_group_id = message.id
-JOIN p_1.chat_messages_text AS text ON text.id = item.id
+FROM p_00000000000000000000000000000001.chat_message_group AS message
+JOIN p_00000000000000000000000000000001.chat_conversations AS conversation ON conversation.id = message.conversation_id
+JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.message_group_id = message.id
+JOIN p_00000000000000000000000000000001.chat_messages_text AS text ON text.id = item.id
 WHERE conversation.source = 'agent_heartbeat' AND message.cause = 'heartbeat'
 ORDER BY message.id`))
 	if err != nil {
@@ -238,7 +238,7 @@ ORDER BY message.id`))
 
 func (h *heartbeatHarness) attachMandate() {
 	h.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(42))
-	h.exec(tq(`UPDATE p_1.agent_heartbeat_settings SET mandate_id = '7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f' WHERE application_id = 31`))
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET mandate_id = '7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f' WHERE application_id = 31`))
 	h.mandates.PutMandate("7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f", objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", 11)
 }
 
@@ -269,7 +269,7 @@ func TestAgentHeartbeat_NoOpWritesOnlyARow(t *testing.T) {
 		t.Fatalf("the clock did not move: %+v", settings)
 	}
 	// The cursor moved past the message: the next digest is empty.
-	h.exec(tq(`UPDATE p_1.agent_heartbeat_settings SET next_wake_at = clock_timestamp() - interval '1 minute'`))
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET next_wake_at = clock_timestamp() - interval '1 minute'`))
 	h.scan()
 	if second := h.completer.requests[1].User; strings.Contains(second, "failed nightly build") {
 		t.Fatalf("the second digest read the same message again: %s", second)
@@ -300,9 +300,9 @@ func TestAgentHeartbeat_NotifyPostsToTheHomeThread(t *testing.T) {
 		t.Fatalf("notification meta = %s", meta)
 	}
 	// A second notify reuses the home thread.
-	h.exec(tq(`UPDATE p_1.agent_heartbeat_settings SET next_wake_at = clock_timestamp() - interval '1 minute'`))
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET next_wake_at = clock_timestamp() - interval '1 minute'`))
 	h.scan()
-	if n := h.count(tq(`SELECT count(*) FROM p_1.chat_conversations WHERE source = 'agent_heartbeat'`)); n != 1 {
+	if n := h.count(tq(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE source = 'agent_heartbeat'`)); n != 1 {
 		t.Fatalf("home threads = %d", n)
 	}
 }
@@ -360,7 +360,7 @@ func TestAgentHeartbeat_MandateOfAnotherPersonDegrades(t *testing.T) {
 	h.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(42))
 	id := uuid.NewString()
 	h.mandates.PutMandate(id, objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", 99)
-	h.exec(tq(`UPDATE p_1.agent_heartbeat_settings SET mandate_id = $1::uuid`), id)
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET mandate_id = $1::uuid`), id)
 	h.completer.answer = `{"decision":"act","reason":"r","message":"m"}`
 	h.scan()
 	if row := h.onlyRow(); row.outcome != heartbeat.OutcomeActDegraded || row.reasonCode != heartbeat.ReasonMandateNotOwner {
@@ -509,7 +509,7 @@ INSERT INTO elitea_lifecycle.change_requests
     (tenant_project_id, application_id, kind, state, risk_tier, candidate_version_id, version_name,
      summary, proposed_by, required_approvals, release_id)
 VALUES (1, 31, 'release', 'published', 'medium', 41, 'v1', 'Reviewed.', 7, 1, $1)`, releaseID)
-	h.exec(tq(`UPDATE p_1.agent_heartbeat_settings SET next_wake_at = clock_timestamp() - interval '1 minute'`))
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET next_wake_at = clock_timestamp() - interval '1 minute'`))
 	h.scan()
 	if len(h.completer.requests) != 1 {
 		t.Fatalf("a reviewed medium-tier agent did not wake: %+v", h.settings())
@@ -575,11 +575,11 @@ func TestAgentHeartbeat_ClaimLetsOnePassWake(t *testing.T) {
 func TestAgentHeartbeat_AParkedActSkipsTheWake(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "interval": "1h"}, true)
 	h.exec(tq(`
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, meta, created_at)
 VALUES (gen_random_uuid(), 'home', 11, 'agent_heartbeat', '{"heartbeat_application_id":"31"}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), 21, id, '{"hitl_interrupt":{"id":"x"}}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'
-FROM p_1.chat_conversations WHERE name = 'home'`))
+FROM p_00000000000000000000000000000001.chat_conversations WHERE name = 'home'`))
 	active, err := h.store.RunActive(t.Context(), heartbeat.Agent{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)})
 	if err != nil || !active {
 		t.Fatalf("a parked act = %v, %v", active, err)
@@ -595,26 +595,26 @@ FROM p_1.chat_conversations WHERE name = 'home'`))
 func TestAgentHeartbeat_TheDigestSkipsOthersPrivateChats(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "interval": "1h"}, true)
 	h.exec(tq(`
-INSERT INTO p_1.chat_conversations (id, uuid, name, author_id, is_private, source, meta, created_at) VALUES
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, uuid, name, author_id, is_private, source, meta, created_at) VALUES
     (90, gen_random_uuid(), 'private of 12', 12, TRUE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     (91, gen_random_uuid(), 'shared by 12', 12, FALSE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.chat_participants (id, uuid, entity_name, entity_meta) VALUES
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, uuid, entity_name, entity_meta) VALUES
     (95, gen_random_uuid(), 'user', '{"id":12}'::jsonb);
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
     (90, 95, '{}'::jsonb, now() AT TIME ZONE 'UTC'), (90, 21, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     (91, 95, '{}'::jsonb, now() AT TIME ZONE 'UTC'), (91, 21, '{}'::jsonb, now() AT TIME ZONE 'UTC');`))
 	for conversation, text := range map[int]string{90: "my salary is secret", 91: "the release is blocked"} {
 		h.exec(tq(`
 WITH message AS (
-    INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
     VALUES (gen_random_uuid(), 95, $1, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC' - interval '4 minutes')
     RETURNING id
 ), item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, id, now() AT TIME ZONE 'UTC' FROM message
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_text (id, content) SELECT id, $2 FROM item`), conversation, text)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) SELECT id, $2 FROM item`), conversation, text)
 	}
 	h.scan()
 	digest := h.completer.requests[0].User

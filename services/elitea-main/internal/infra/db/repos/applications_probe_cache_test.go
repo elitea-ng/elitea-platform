@@ -71,7 +71,7 @@ func TestApplicationsRepoCachesTenantSchemaProbesPerSchema(t *testing.T) {
 	p2, err := tenantSchema("2")
 	require.NoError(t, err)
 	require.Equal(t, `"p_1"`, p1)
-	orphansTable := "p_1.agent_memory_orphans"
+	orphansTable := "p_00000000000000000000000000000001.agent_memory_orphans"
 	exec := &scriptedExecutor{
 		rowResults: []scriptedRow{
 			{values: []any{false}},         // p_1 entity_id = false (not cached)

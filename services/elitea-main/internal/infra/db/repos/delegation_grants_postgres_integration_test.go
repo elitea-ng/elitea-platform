@@ -133,7 +133,7 @@ func TestDelegationGrantLifecycleAndAudit(t *testing.T) {
 
 	// The stored digest column is the digest of the stored set.
 	var stored string
-	if err := pool.QueryRow(ctx, tq(`SELECT digest FROM p_1.delegation_grants WHERE id = $1`), approved.ID).Scan(&stored); err != nil || stored != approved.GrantSet.Digest() {
+	if err := pool.QueryRow(ctx, tq(`SELECT digest FROM p_00000000000000000000000000000001.delegation_grants WHERE id = $1`), approved.ID).Scan(&stored); err != nil || stored != approved.GrantSet.Digest() {
 		t.Fatalf("stored digest %q vs set %q: %v", stored, approved.GrantSet.Digest(), err)
 	}
 
@@ -201,7 +201,7 @@ func TestDelegationGrantMakerCheckerInCodeAndInTheTable(t *testing.T) {
 		t.Fatalf("a refused approval must not approve: %+v", got)
 	}
 	// CHECK: the same write, past the code, is refused by the table.
-	_, err = pool.Exec(ctx, tq(`UPDATE p_1.delegation_grants SET state = 'approved', approved_by = 7, approved_at = now() WHERE id = $1`), grant.ID)
+	_, err = pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.delegation_grants SET state = 'approved', approved_by = 7, approved_at = now() WHERE id = $1`), grant.ID)
 	if err == nil {
 		t.Fatal("the table must refuse a governed grant approved by its proposer")
 	}
@@ -221,7 +221,7 @@ func TestDelegationGrantMakerCheckerInCodeAndInTheTable(t *testing.T) {
 		t.Fatalf("governed with no proposer: %v", err)
 	}
 	if _, err := pool.Exec(ctx, tq(`
-INSERT INTO p_1.delegation_grants (project_id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id,
+INSERT INTO p_00000000000000000000000000000001.delegation_grants (project_id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id,
   requested_set, requested_digest, grant_set, digest, governed, origin)
 VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', 'sub_agent', '00000000-0000-0000-0000-000000000005', '{}', repeat('a', 64), '{}', repeat('a', 64), true, 'migration')`)); err == nil {
 		t.Fatal("the table must refuse a governed grant with no proposer")
@@ -363,7 +363,7 @@ func TestDelegationGrantTableRefusesBadRows(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	insert := tq(`
-INSERT INTO p_1.delegation_grants (project_id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id,
+INSERT INTO p_00000000000000000000000000000001.delegation_grants (project_id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id,
   requested_set, requested_digest, grant_set, digest, state, origin)
 VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, '00000000-0000-0000-0000-000000000005', '{}', repeat('a', 64), '{}', repeat('a', 64), $4, 'attach')`)
 	for name, args := range map[string][]any{

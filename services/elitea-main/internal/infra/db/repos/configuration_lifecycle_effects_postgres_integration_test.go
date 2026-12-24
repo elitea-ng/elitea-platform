@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"testing"
 	"time"
@@ -20,7 +21,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 	defer cancel()
 
 	updated, err := repository.SetCurrentConfigurationLifecycleStatus(ctx, configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID: 1, ConfigurationID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: 11,
 		ConfigurationUUID: "11111111-1111-4111-8111-111111111111",
 		StatusOK:          false,
 	})
@@ -28,7 +29,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 		t.Fatalf("set exact status updated=%t error=%v", updated, err)
 	}
 	updated, err = repository.SetCurrentConfigurationLifecycleStatus(ctx, configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID: 1, ConfigurationID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: 11,
 		ConfigurationUUID: "22222222-2222-4222-8222-222222222222",
 		StatusOK:          true,
 	})
@@ -52,7 +53,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(toolkits) != 2 || toolkits[0].ToolkitID != 2 || toolkits[1].ToolkitID != 5 {
+	if len(toolkits) != 2 || toolkits[0].ToolkitID != objectids.ToolkitIDFromTestNumber(2) || toolkits[1].ToolkitID != objectids.ToolkitIDFromTestNumber(5) {
 		t.Fatalf("toolkits=%#v", toolkits)
 	}
 
@@ -60,15 +61,15 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(projectIDs) != 2 || projectIDs[0] != 1 || projectIDs[1] != 4 {
+	if len(projectIDs) != 2 || projectIDs[0] != objectids.ProjectIDFromTestNumber(1) || projectIDs[1] != objectids.ProjectIDFromTestNumber(4) {
 		t.Fatalf("active projects=%v", projectIDs)
 	}
 
 	replaced, err := repository.ReplaceCurrentDeletedLLMApplicationReferences(
 		ctx,
 		configurationapp.CurrentDeletedLLMReferenceReplacement{
-			ProjectID: 1, DeletedModelName: "old-model", DefaultModelName: "default-model",
-			DefaultModelProjectID: 4, MaxRows: 10,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), DeletedModelName: "old-model", DefaultModelName: "default-model",
+			DefaultModelProjectID: objectids.ProjectIDFromTestNumber(4), MaxRows: 10,
 		},
 	)
 	if err != nil || replaced != 2 {
@@ -126,8 +127,8 @@ func TestCurrentConfigurationLifecycleEffectsPostgresOverflowMakesNoPartialUpdat
 	replaced, err := repository.ReplaceCurrentDeletedLLMApplicationReferences(
 		ctx,
 		configurationapp.CurrentDeletedLLMReferenceReplacement{
-			ProjectID: 1, DeletedModelName: "old-model", DefaultModelName: "default-model",
-			DefaultModelProjectID: 4, MaxRows: 1,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), DeletedModelName: "old-model", DefaultModelName: "default-model",
+			DefaultModelProjectID: objectids.ProjectIDFromTestNumber(4), MaxRows: 1,
 		},
 	)
 	if !errors.Is(err, configurationapp.ErrCurrentConfigurationLifecycleInternalLimit) || replaced != 0 {
@@ -174,7 +175,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresCASConcurrency(t *testing.T
 			updated, err := repository.CompareAndSwapCurrentConfigurationRenameToolkit(
 				ctx,
 				configurationapp.CurrentConfigurationRenameToolkitUpdate{
-					ProjectID: 1, ToolkitID: 2, ExpectedVersion: toolkit.Version,
+					ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(2), ExpectedVersion: toolkit.Version,
 					Settings: settings[index],
 				},
 			)

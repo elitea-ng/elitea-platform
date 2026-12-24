@@ -84,12 +84,12 @@ func editorLifecycleSnapshot(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	var snapshot string
 	err := pool.QueryRow(t.Context(), `SELECT jsonb_build_object(
-      'conversations',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY c.id),'[]') FROM p_1.chat_conversations c),
-      'participants',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY p.id),'[]') FROM p_1.chat_participants p),
-      'mapping',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM p_1.chat_participant_mapping m),
-      'groups',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM p_1.chat_message_group m),
-      'items',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM p_1.chat_message_items m),
-      'text',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM p_1.chat_messages_text m),
+      'conversations',(SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY c.id),'[]') FROM p_00000000000000000000000000000001.chat_conversations c),
+      'participants',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY p.id),'[]') FROM p_00000000000000000000000000000001.chat_participants p),
+      'mapping',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM p_00000000000000000000000000000001.chat_participant_mapping m),
+      'groups',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM p_00000000000000000000000000000001.chat_message_group m),
+      'items',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM p_00000000000000000000000000000001.chat_message_items m),
+      'text',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM p_00000000000000000000000000000001.chat_messages_text m),
       'jobs',(SELECT COALESCE(jsonb_agg(to_jsonb(j) ORDER BY j.execution_id,j.generation),'[]') FROM elitea_runtime.execution_jobs j),
       'outbox',(SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY o.outbox_id),'[]') FROM elitea_runtime.command_outbox o),
       'bindings',(SELECT COALESCE(jsonb_agg(to_jsonb(b) ORDER BY b.execution_id,b.generation),'[]') FROM elitea_runtime.agent_execution_jobs b),
@@ -239,11 +239,11 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 
 	t.Run("participant_failure_rolls_back_atomic_initial_scope", func(t *testing.T) {
 		f := newEditorLifecycleFixture(t, pool)
-		if _, err := pool.Exec(t.Context(), `CREATE FUNCTION public.editor_lifecycle_reject_mapping() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF EXISTS (SELECT 1 FROM p_1.chat_conversations WHERE id=NEW.conversation_id AND meta->>'editor_test_fault'='participant-mapping') THEN RAISE EXCEPTION 'private fixture participant fault'; END IF; RETURN NEW; END $$; CREATE TRIGGER editor_lifecycle_reject_mapping BEFORE INSERT ON p_1.chat_participant_mapping FOR EACH ROW EXECUTE FUNCTION public.editor_lifecycle_reject_mapping()`); err != nil {
+		if _, err := pool.Exec(t.Context(), `CREATE FUNCTION public.editor_lifecycle_reject_mapping() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_conversations WHERE id=NEW.conversation_id AND meta->>'editor_test_fault'='participant-mapping') THEN RAISE EXCEPTION 'private fixture participant fault'; END IF; RETURN NEW; END $$; CREATE TRIGGER editor_lifecycle_reject_mapping BEFORE INSERT ON p_00000000000000000000000000000001.chat_participant_mapping FOR EACH ROW EXECUTE FUNCTION public.editor_lifecycle_reject_mapping()`); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() {
-			if _, err := pool.Exec(context.WithoutCancel(t.Context()), `DROP TRIGGER editor_lifecycle_reject_mapping ON p_1.chat_participant_mapping; DROP FUNCTION public.editor_lifecycle_reject_mapping()`); err != nil {
+			if _, err := pool.Exec(context.WithoutCancel(t.Context()), `DROP TRIGGER editor_lifecycle_reject_mapping ON p_00000000000000000000000000000001.chat_participant_mapping; DROP FUNCTION public.editor_lifecycle_reject_mapping()`); err != nil {
 				t.Errorf("remove exact fixture fault: %v", err)
 			}
 		})
@@ -332,7 +332,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 			}
 		}
 		var jobs, outbox, bundles, groups int
-		if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM elitea_runtime.execution_jobs WHERE idempotency_key=$1),(SELECT count(*) FROM elitea_runtime.command_outbox WHERE execution_id=$2),(SELECT count(*) FROM elitea_runtime.input_bundles b JOIN elitea_runtime.execution_jobs j USING(input_bundle_id) WHERE j.execution_id=$2),(SELECT count(*) FROM p_1.chat_message_group WHERE conversation_id=$3::integer)`, request.IdempotencyKey, winner.ExecutionID, c.ID).Scan(&jobs, &outbox, &bundles, &groups); err != nil {
+		if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM elitea_runtime.execution_jobs WHERE idempotency_key=$1),(SELECT count(*) FROM elitea_runtime.command_outbox WHERE execution_id=$2),(SELECT count(*) FROM elitea_runtime.input_bundles b JOIN elitea_runtime.execution_jobs j USING(input_bundle_id) WHERE j.execution_id=$2),(SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id=$3::integer)`, request.IdempotencyKey, winner.ExecutionID, c.ID).Scan(&jobs, &outbox, &bundles, &groups); err != nil {
 			t.Fatal(err)
 		}
 		if jobs != 1 || outbox != 1 || bundles != 1 || groups != 2 {
@@ -487,7 +487,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				// The read projection uses the metadata key; it does not authorize this fixture receipt.
-				tag, err := pool.Exec(t.Context(), `UPDATE p_1.chat_message_group SET is_streaming=$2,task_id=$3,
+				tag, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming=$2,task_id=$3,
 meta=meta || jsonb_build_object('execution_generation',$4::text,'node_recovery_required_v1',jsonb_build_object('fixture','code-recovery-pause'))
 WHERE uuid=$1::uuid`, request.ClientMessageID, test.streaming, test.executionID, test.generation)
 				if err != nil || tag.RowsAffected() != 1 {
@@ -504,7 +504,7 @@ WHERE uuid=$1::uuid`, request.ClientMessageID, test.streaming, test.executionID,
 		}
 		// FU-284: a response parked on fan-out cards is PAUSED as well.
 		t.Run("parked_fanout", func(t *testing.T) {
-			tag, err := pool.Exec(t.Context(), `UPDATE p_1.chat_message_group SET is_streaming=FALSE,task_id=$2,
+			tag, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming=FALSE,task_id=$2,
 meta=(meta - 'node_recovery_required_v1') || jsonb_build_object('execution_generation',$3::text,'fanout_parked_v1',jsonb_build_object('open',1))
 WHERE uuid=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.CurrentTurn.QuestionID)
 			if err != nil || tag.RowsAffected() != 1 {

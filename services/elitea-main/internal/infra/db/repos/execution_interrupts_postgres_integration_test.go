@@ -111,22 +111,22 @@ func (h *interruptHarness) seedConversation() int64 {
 	h.t.Helper()
 	var conversationID int64
 	if err := h.pool.QueryRow(h.t.Context(), `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'interrupts', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
 		h.t.Fatal(err)
 	}
 	for _, user := range []int64{interruptOwner, interruptAsker, interruptSuspended} {
 		h.exec(`
 WITH participant AS (
-  INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::bigint)) RETURNING id)
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID, user)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID, user)
 	}
 	h.exec(`
 WITH participant AS (
-  INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'application', '{"id": 1}'::jsonb) RETURNING id)
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID)
 	return conversationID
 }
 
@@ -137,18 +137,18 @@ func (h *interruptHarness) newResponse() string {
 	var responseID string
 	if err := h.pool.QueryRow(h.t.Context(), `
 WITH asker AS (
-  SELECT participant.id FROM p_1.chat_participants participant
-  JOIN p_1.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
+  SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
+  JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
   WHERE participant.entity_name = 'user' AND participant.entity_meta->>'id' = '8'
 ), agent AS (
-  SELECT participant.id FROM p_1.chat_participants participant
-  JOIN p_1.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
+  SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
+  JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
   WHERE participant.entity_name = 'application'
 ), question AS (
-  INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+  INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
   SELECT gen_random_uuid(), asker.id, $1, now() AT TIME ZONE 'UTC' FROM asker RETURNING id
 )
-INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), agent.id, $1, question.id, true, now() AT TIME ZONE 'UTC' FROM agent, question
 RETURNING uuid::text`, h.conversationID).Scan(&responseID); err != nil {
 		h.t.Fatal(err)
@@ -665,22 +665,22 @@ func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
 			t.Errorf("%s list: %v, want ErrNotAllowed", name, err)
 		}
 	}
-	selector := func(project, actor int64) domain.Selector {
+	selector := func(project objectids.ProjectID, actor int64) domain.Selector {
 		return domain.Selector{ProjectID: project, ActorUserID: actor, ResponseMessageID: response}
 	}
-	refused("outsider (member, not a participant)", selector(1, interruptOutsider))
-	refused("foreign actor (other project only)", selector(1, interruptForeigner))
-	refused("foreign project (owner's own grant there)", selector(2, interruptOwner))
-	refused("suspended participant", selector(1, interruptSuspended))
+	refused("outsider (member, not a participant)", selector(objectids.ProjectIDFromTestNumber(1), interruptOutsider))
+	refused("foreign actor (other project only)", selector(objectids.ProjectIDFromTestNumber(1), interruptForeigner))
+	refused("foreign project (owner's own grant there)", selector(objectids.ProjectIDFromTestNumber(2), interruptOwner))
+	refused("suspended participant", selector(objectids.ProjectIDFromTestNumber(1), interruptSuspended))
 	refused("unknown response", domain.Selector{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptOwner, ResponseMessageID: "10000000-0000-4000-8000-000000000098"})
 
 	// The question's author loses their participant mapping: refused.
-	h.exec(`DELETE FROM p_1.chat_participant_mapping mapping USING p_1.chat_participants participant
+	h.exec(`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping mapping USING p_00000000000000000000000000000001.chat_participants participant
 WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '8'`)
-	refused("removed member", selector(1, interruptAsker))
+	refused("removed member", selector(objectids.ProjectIDFromTestNumber(1), interruptAsker))
 	// The owner loses the project grant: refused, though still the owner.
 	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 7`)
-	refused("revoked role", selector(1, interruptOwner))
+	refused("revoked role", selector(objectids.ProjectIDFromTestNumber(1), interruptOwner))
 	if got := h.row(response, key); got.state != "PENDING" || got.revision != 1 {
 		t.Fatalf("row changed by a refused caller: %+v", got)
 	}
@@ -1231,7 +1231,7 @@ func TestDecideWaitsForAnInFlightDecision(t *testing.T) {
 	}
 	defer func() { _ = winner.Rollback(context.Background()) }()
 	for _, statement := range []string{
-		`SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
+		`SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
 		`UPDATE elitea_runtime.execution_interrupts SET state = 'DECIDED', revision = 2, request_id = $3,
  decision_json = $4, decided_by = 7, decided_at = clock_timestamp() WHERE root_response_id = $1::uuid AND interrupt_key = $2`,
 		`UPDATE elitea_runtime.execution_interrupt_responses SET decision_revision = decision_revision + 1 WHERE root_response_id = $1::uuid`,
@@ -1286,7 +1286,7 @@ func TestDecideRechecksMembershipAfterTheLockWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -1295,7 +1295,7 @@ func TestDecideRechecksMembershipAfterTheLockWait(t *testing.T) {
 		done <- err
 	}()
 	h.waitForLockWaiters(1)
-	h.exec(`DELETE FROM p_1.chat_participant_mapping mapping USING p_1.chat_participants participant
+	h.exec(`DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping mapping USING p_00000000000000000000000000000001.chat_participants participant
 WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '8'`)
 	if err := holder.Commit(t.Context()); err != nil {
 		t.Fatal(err)
@@ -1480,7 +1480,7 @@ func TestDecideByOutsiderNeverWaitsForTheResponseLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)

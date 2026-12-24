@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ import (
 
 func rootCaptureFixture(t *testing.T) (app.RootSourceCaptureRequest, scope.SourceWire) {
 	t.Helper()
-	request := app.RootSourceCaptureRequest{ProjectID: g7Project(7), ActorID: 11, ApplicationID: 31, VersionID: 41, VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"pipeline","instructions":"Original YAML","meta":{"debug":false},"request":184467440737095516170000000000000001}`)}
+	request := app.RootSourceCaptureRequest{ProjectID: g7Project(7), ActorID: 11, ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(41), VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"pipeline","instructions":"Original YAML","meta":{"debug":false},"request":184467440737095516170000000000000001}`)}
 	wire, err := scope.NewSourceWire(g7Project(7), 11, g7App(31), g7Version(41), request.VersionDetails)
 	if err != nil {
 		t.Fatal(err)

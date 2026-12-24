@@ -107,7 +107,7 @@ VALUES ($1, $1, 0, 'root')`, root); err != nil {
 func TestBrowserTriggerOriginReadsTheJob(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-browser-origin", 9, 0)
+	seedEgressExecution(t, pool, "exec-browser-origin", objectids.ProjectIDFromTestNumber(9), objectids.ApplicationID{})
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.execution_jobs SET trigger_origin = 'schedule' WHERE execution_id = 'exec-browser-origin'`); err != nil {
 		t.Fatal(err)
 	}

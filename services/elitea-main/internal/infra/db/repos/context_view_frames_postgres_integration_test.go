@@ -118,7 +118,7 @@ func TestContextViewFramesReadBackEveryAnswer(t *testing.T) {
 	legacyEntries := view(reader)
 	encoded, _ := json.Marshal(legacyEntries)
 	if _, err := pool.Exec(ctx, tq(`
-INSERT INTO p_1.chat_message_context_views
+INSERT INTO p_00000000000000000000000000000001.chat_message_context_views
     (message_group_uuid, reader_participant_id, history, include_side_talk, window_tokens, digest, entries)
 VALUES ($1::uuid, $2, 'full', 'party', 8192, $3, $4::jsonb)`), legacy, reader, digest, encoded); err != nil {
 		t.Fatal(err)
@@ -140,14 +140,14 @@ VALUES ($1::uuid, $2, 'full', 'party', 8192, $3, $4::jsonb)`), legacy, reader, d
 
 	var legacyFrame *int64
 	var legacyStored string
-	if err := pool.QueryRow(ctx, tq(`SELECT frame_id, entries::text FROM p_1.chat_message_context_views WHERE message_group_uuid = $1::uuid`),
+	if err := pool.QueryRow(ctx, tq(`SELECT frame_id, entries::text FROM p_00000000000000000000000000000001.chat_message_context_views WHERE message_group_uuid = $1::uuid`),
 		legacy).Scan(&legacyFrame, &legacyStored); err != nil || legacyFrame == nil || legacyStored != "[]" {
 		t.Fatalf("the legacy row is the chain base: frame %v entries %s err %v", legacyFrame, legacyStored, err)
 	}
 	var keyframes, maxDepth, frames int
 	if err := pool.QueryRow(ctx, tq(`
 SELECT count(*) FILTER (WHERE base_frame_id IS NULL), max(depth), count(*)
-FROM p_1.chat_message_context_view_frames WHERE reader_participant_id = $1`), reader).Scan(&keyframes, &maxDepth, &frames); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_context_view_frames WHERE reader_participant_id = $1`), reader).Scan(&keyframes, &maxDepth, &frames); err != nil {
 		t.Fatal(err)
 	}
 	if keyframes != 2 || maxDepth != contextViewKeyframeInterval-1 {
@@ -165,7 +165,7 @@ FROM p_1.chat_message_context_view_frames WHERE reader_participant_id = $1`), re
 
 	// A message deleted since: the views that held it keep it, authorless.
 	gone := transcript[4]
-	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_1.chat_message_group WHERE uuid = $1::uuid`), gone); err != nil {
+	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), gone); err != nil {
 		t.Fatal(err)
 	}
 	deleted[gone] = true
@@ -181,7 +181,7 @@ FROM p_1.chat_message_context_view_frames WHERE reader_participant_id = $1`), re
 	// A deleted base answer: its view row goes with it, its frame stays as
 	// the base of the frames built on it.
 	base := answers[len(answers)-3]
-	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_1.chat_message_group WHERE uuid = $1::uuid`), base); err != nil {
+	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), base); err != nil {
 		t.Fatal(err)
 	}
 	deleted[base] = true
@@ -210,10 +210,10 @@ FROM p_1.chat_message_context_view_frames WHERE reader_participant_id = $1`), re
 
 	// Deleting the conversation takes every frame with it (its messages
 	// first: this schema's message key does not cascade).
-	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_1.chat_message_group WHERE conversation_id = $1::int`), conversationID); err != nil {
+	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1::int`), conversationID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_1.chat_conversations WHERE id = $1::int`), conversationID); err != nil {
+	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::int`), conversationID); err != nil {
 		t.Fatal(err)
 	}
 	if left := countContextViewFrames(t, pool, reader) + countContextViewFrames(t, pool, second); left != 0 {
@@ -225,7 +225,7 @@ func countContextViewFrames(t *testing.T, pool *pgxpool.Pool, reader int) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(),
-		tq(`SELECT count(*) FROM p_1.chat_message_context_view_frames WHERE reader_participant_id = $1`), reader).Scan(&n); err != nil {
+		tq(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_context_view_frames WHERE reader_participant_id = $1`), reader).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

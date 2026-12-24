@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -34,39 +32,39 @@ func TestCurrentExpansionAdaptersPostgresParity(t *testing.T) {
 
 	publicProjectID, err := scope.PublicProjectID(ctx)
 	if err != nil || publicProjectID != objectids.ProjectIDFromTestNumber(41) {
-		t.Fatalf("injected public project=%d err=%v", publicProjectID, err)
+		t.Fatalf("injected public project=%s err=%v", publicProjectID, err)
 	}
 
 	team, found, err := finder.FindByEliteaTitle(ctx, objectids.ProjectIDFromTestNumber(7), "github_exact", false)
-	if err != nil || !found || team.ProjectID != 7 || team.Type != "github" ||
+	if err != nil || !found || team.ProjectID != objectids.ProjectIDFromTestNumber(7) || team.Type != "github" ||
 		team.Data["large"] != json.Number("9007199254740993") {
 		t.Fatalf("team configuration=%#v found=%t err=%v", team, found, err)
 	}
 	for _, nonExact := range []string{"github", "GitHub_exact", "github_exact "} {
 		configuration, found, err := finder.FindByEliteaTitle(ctx, objectids.ProjectIDFromTestNumber(7), nonExact, false)
-		if err != nil || found || configuration.ProjectID != 0 {
+		if err != nil || found || !configuration.ProjectID.IsZero() {
 			t.Fatalf("non-exact title %q returned configuration=%#v found=%t err=%v", nonExact, configuration, found, err)
 		}
 	}
 
 	shared, found, err := finder.FindByEliteaTitle(ctx, objectids.ProjectIDFromTestNumber(41), "public_shared", true)
-	if err != nil || !found || shared.ProjectID != 41 || shared.Type != "openapi" {
+	if err != nil || !found || shared.ProjectID != objectids.ProjectIDFromTestNumber(41) || shared.Type != "openapi" {
 		t.Fatalf("public shared configuration=%#v found=%t err=%v", shared, found, err)
 	}
 	privatePublic, found, err := finder.FindByEliteaTitle(ctx, objectids.ProjectIDFromTestNumber(41), "public_private", true)
-	if err != nil || found || privatePublic.ProjectID != 0 {
+	if err != nil || found || !privatePublic.ProjectID.IsZero() {
 		t.Fatalf("non-shared public row escaped filter: configuration=%#v found=%t err=%v", privatePublic, found, err)
 	}
 
-	assertCurrentPersonalProject(t, ctx, scope, 100, 73)
-	assertCurrentPersonalProject(t, ctx, scope, 103, 41)
+	assertCurrentPersonalProject(t, ctx, scope, 100, objectids.ProjectIDFromTestNumber(73))
+	assertCurrentPersonalProject(t, ctx, scope, 103, objectids.ProjectIDFromTestNumber(41))
 	// Current auth_get_user does not filter suspended users; preserve that
 	// behavior for the canonical system-user fallback.
-	assertCurrentPersonalProject(t, ctx, scope, 104, 73)
+	assertCurrentPersonalProject(t, ctx, scope, 104, objectids.ProjectIDFromTestNumber(73))
 	for _, userID := range []int32{101, 102, 105} {
 		projectID, err := scope.PersonalProjectID(ctx, userID)
-		if projectID != 0 || !errors.Is(err, ErrCurrentPersonalProjectNotFound) {
-			t.Fatalf("user %d personal project=%d err=%v", userID, projectID, err)
+		if !projectID.IsZero() || !errors.Is(err, ErrCurrentPersonalProjectNotFound) {
+			t.Fatalf("user %d personal project=%s err=%v", userID, projectID, err)
 		}
 	}
 }
@@ -76,12 +74,12 @@ func assertCurrentPersonalProject(
 	ctx context.Context,
 	scope *CurrentExpansionScopeRepository,
 	userID int32,
-	want int32,
+	want objectids.ProjectID,
 ) {
 	t.Helper()
 	projectID, err := scope.PersonalProjectID(ctx, userID)
-	if err != nil || projectID != objectids.ProjectIDFromInt64(int64(want)) {
-		t.Fatalf("user %d personal project=%d want=%d err=%v", userID, projectID, want, err)
+	if err != nil || projectID != want {
+		t.Fatalf("user %d personal project=%s want=%s err=%v", userID, projectID, want, err)
 	}
 }
 
@@ -92,7 +90,7 @@ func prepareCurrentExpansionPostgres(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(ctx, `
 CREATE SCHEMA centry;
 CREATE TABLE centry.project (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY,
     name VARCHAR(256) NOT NULL,
     owner_id INTEGER NOT NULL,
     secrets_json JSON,
@@ -112,7 +110,7 @@ CREATE UNIQUE INDEX ix_auth_core__user_email
     ON public.auth_core__user (email);
 CREATE TABLE public.auth_core__project_user_role (
     id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     user_id INTEGER,
     role_id INTEGER
 );
@@ -128,11 +126,11 @@ INSERT INTO centry.project (
 
 INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
     (100, 'member@example.invalid', 'member', false),
-    (101, 'system_user_7@centry.user', ':system:project:7:', false),
+    (101, 'system_user_00000000-0000-0000-0000-000000000007@centry.user', ':system:project:7:', false),
     (102, 'ordinary@example.invalid', 'ordinary', false),
-	(103, 'system_user_41@centry.user', ':system:project:41:', false),
-	(104, 'system_user_73@centry.user', ':system:project:73:', true),
-    (105, 'system_user_7@centryXuser', ':system:project:malformed:', false);
+	(103, 'system_user_00000000-0000-0000-0000-000000000041@centry.user', ':system:project:41:', false),
+	(104, 'system_user_00000000-0000-0000-0000-000000000073@centry.user', ':system:project:73:', true),
+    (105, 'system_user_00000000-0000-0000-0000-000000000007@centryXuser', ':system:project:malformed:', false);
 
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
     (1, '00000000-0000-0000-0000-000000000073', 100, 10),
@@ -143,7 +141,7 @@ CREATE SCHEMA p_00000000000000000000000000000007;
 CREATE TABLE p_00000000000000000000000000000007.configuration (
     id SERIAL PRIMARY KEY,
     uuid UUID NOT NULL UNIQUE,
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     label VARCHAR,
     elitea_title VARCHAR NOT NULL UNIQUE,
     type VARCHAR NOT NULL,

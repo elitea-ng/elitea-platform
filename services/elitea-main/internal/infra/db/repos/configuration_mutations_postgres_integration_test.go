@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"sync"
 	"testing"
@@ -116,7 +117,7 @@ func currentPostgresCreateInput(configurationUUID, title, secretName string) con
 	authorID := int32(42)
 	return configurationapp.CurrentConfigurationCreate{
 		UUID:        configurationUUID,
-		ProjectID:   1,
+		ProjectID:   objectids.ProjectIDFromTestNumber(1),
 		Label:       &label,
 		EliteaTitle: title,
 		Type:        "github",
@@ -241,7 +242,7 @@ func concurrentCurrentConfigurationUpdates(
 					return err
 				}
 				updated, err := store.ReplaceConfiguration(ctx, configurationapp.CurrentConfigurationReplace{
-					ProjectID:       1,
+					ProjectID:       objectids.ProjectIDFromTestNumber(1),
 					ConfigurationID: 1,
 					Label:           &marker,
 					EliteaTitle:     existing.EliteaTitle,

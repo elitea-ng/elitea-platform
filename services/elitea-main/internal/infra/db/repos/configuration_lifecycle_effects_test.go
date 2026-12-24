@@ -21,7 +21,7 @@ func TestCurrentConfigurationLifecycleEffectsStatusUsesExactTenantFence(t *testi
 	projects := &currentConfigurationLifecycleEffectsProjectStore{}
 	repository := mustCurrentConfigurationLifecycleEffectsRepository(t, projects, queries, &currentConfigurationLifecycleEffectsSharedQueriesStub{})
 	target := configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID:         7,
+		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		ConfigurationID:   41,
 		ConfigurationUUID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 		StatusOK:          true,
@@ -70,7 +70,7 @@ func TestCurrentConfigurationLifecycleEffectsRenameScanIsBoundedAndDetached(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(toolkits) != 2 || toolkits[0].ToolkitID != 2 || toolkits[1].ToolkitID != 5 ||
+	if len(toolkits) != 2 || toolkits[0].ToolkitID != objectids.ToolkitIDFromTestNumber(2) || toolkits[1].ToolkitID != objectids.ToolkitIDFromTestNumber(5) ||
 		!bytes.Equal(toolkits[0].Settings, first) {
 		t.Fatalf("toolkits=%#v", toolkits)
 	}
@@ -115,7 +115,7 @@ func TestCurrentConfigurationLifecycleEffectsRenameGetAndCAS(t *testing.T) {
 	repository := mustCurrentConfigurationLifecycleEffectsRepository(t, projects, queries, &currentConfigurationLifecycleEffectsSharedQueriesStub{})
 
 	toolkit, found, err := repository.GetCurrentConfigurationRenameToolkit(context.Background(), g7Project(7), g7Toolkit(17))
-	if err != nil || !found || toolkit.ToolkitID != 17 || !bytes.Equal(toolkit.Settings, settings) {
+	if err != nil || !found || toolkit.ToolkitID != objectids.ToolkitIDFromTestNumber(17) || !bytes.Equal(toolkit.Settings, settings) {
 		t.Fatalf("toolkit=%#v found=%t error=%v", toolkit, found, err)
 	}
 	if queries.getParams.ToolkitID != g7Toolkit(17) || queries.getParams.MaxSettingsBytes != configurationapp.MaxCurrentConfigurationRenameSettingsBytes {
@@ -130,7 +130,7 @@ func TestCurrentConfigurationLifecycleEffectsRenameGetAndCAS(t *testing.T) {
 	updated, err := repository.CompareAndSwapCurrentConfigurationRenameToolkit(
 		context.Background(),
 		configurationapp.CurrentConfigurationRenameToolkitUpdate{
-			ProjectID: 7, ToolkitID: 17, ExpectedVersion: currentConfigurationLifecycleEffectsVersion,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(17), ExpectedVersion: currentConfigurationLifecycleEffectsVersion,
 			Settings: updatedSettings,
 		},
 	)
@@ -147,7 +147,7 @@ func TestCurrentConfigurationLifecycleEffectsRenameGetAndCAS(t *testing.T) {
 	updated, err = repository.CompareAndSwapCurrentConfigurationRenameToolkit(
 		context.Background(),
 		configurationapp.CurrentConfigurationRenameToolkitUpdate{
-			ProjectID: 7, ToolkitID: 17, ExpectedVersion: currentConfigurationLifecycleEffectsVersion,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(17), ExpectedVersion: currentConfigurationLifecycleEffectsVersion,
 			Settings: updatedSettings,
 		},
 	)
@@ -163,7 +163,7 @@ func TestCurrentConfigurationLifecycleEffectsRenameGetAndCAS(t *testing.T) {
 }
 
 func TestCurrentConfigurationLifecycleEffectsListsOnlyBoundedActiveProjects(t *testing.T) {
-	shared := &currentConfigurationLifecycleEffectsSharedQueriesStub{projectIDs: []int32{1, 7, 12}}
+	shared := &currentConfigurationLifecycleEffectsSharedQueriesStub{projectIDs: testProjectIDs(1, 7, 12)}
 	repository := mustCurrentConfigurationLifecycleEffectsRepository(
 		t, &currentConfigurationLifecycleEffectsProjectStore{}, &currentConfigurationLifecycleEffectsProjectQueriesStub{}, shared,
 	)
@@ -172,15 +172,15 @@ func TestCurrentConfigurationLifecycleEffectsListsOnlyBoundedActiveProjects(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shared.projectLimit != 4 || len(projectIDs) != 3 || projectIDs[2] != 12 {
+	if shared.projectLimit != 4 || len(projectIDs) != 3 || projectIDs[2] != objectids.ProjectIDFromTestNumber(12) {
 		t.Fatalf("limit=%d project IDs=%v", shared.projectLimit, projectIDs)
 	}
-	shared.projectIDs[0] = 99
-	if projectIDs[0] != 1 {
+	shared.projectIDs[0] = objectids.ProjectIDFromTestNumber(99)
+	if projectIDs[0] != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatal("returned project IDs alias the generated query result")
 	}
 
-	shared.projectIDs = []int32{7, 7}
+	shared.projectIDs = testProjectIDs(7, 7)
 	if _, err := repository.ListActiveCurrentProjectIDs(context.Background(), 2); !errors.Is(err, configurationapp.ErrCurrentConfigurationLifecycleInternalUnavailable) {
 		t.Fatalf("duplicate project error=%v", err)
 	}
@@ -193,8 +193,8 @@ func TestCurrentConfigurationLifecycleEffectsApplicationReplacementIsAtomicAndBo
 	projects := &currentConfigurationLifecycleEffectsProjectStore{}
 	repository := mustCurrentConfigurationLifecycleEffectsRepository(t, projects, queries, &currentConfigurationLifecycleEffectsSharedQueriesStub{})
 	replacement := configurationapp.CurrentDeletedLLMReferenceReplacement{
-		ProjectID: 7, DeletedModelName: "old-model", DefaultModelName: "default-model",
-		DefaultModelProjectID: 1, MaxRows: 3,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), DeletedModelName: "old-model", DefaultModelName: "default-model",
+		DefaultModelProjectID: objectids.ProjectIDFromTestNumber(1), MaxRows: 3,
 	}
 
 	updated, err := repository.ReplaceCurrentDeletedLLMApplicationReferences(context.Background(), replacement)
@@ -242,7 +242,7 @@ func TestCurrentConfigurationLifecycleEffectsRejectsInvalidRequestsAndPreservesC
 	cancel()
 	before := queries.statusCalls
 	_, err := repository.SetCurrentConfigurationLifecycleStatus(canceled, configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID: 7, ConfigurationID: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 1,
 		ConfigurationUUID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 	})
 	if !errors.Is(err, context.Canceled) || queries.statusCalls != before {
@@ -251,7 +251,7 @@ func TestCurrentConfigurationLifecycleEffectsRejectsInvalidRequestsAndPreservesC
 
 	queries.statusErr = errors.New("password=TEST_ONLY_DO_NOT_EMIT")
 	_, err = repository.SetCurrentConfigurationLifecycleStatus(context.Background(), configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID: 7, ConfigurationID: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 1,
 		ConfigurationUUID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 	})
 	if !errors.Is(err, configurationapp.ErrCurrentConfigurationLifecycleInternalUnavailable) || strings.Contains(err.Error(), "password") {
@@ -400,14 +400,22 @@ func (s *currentConfigurationLifecycleEffectsProjectQueriesStub) ReplaceCurrentD
 
 type currentConfigurationLifecycleEffectsSharedQueriesStub struct {
 	projectLimit int32
-	projectIDs   []int32
+	projectIDs   []objectids.ProjectID
 	err          error
 }
 
 func (s *currentConfigurationLifecycleEffectsSharedQueriesStub) ListActiveCurrentProjectIDs(
 	_ context.Context,
 	limit int32,
-) ([]int32, error) {
+) ([]objectids.ProjectID, error) {
 	s.projectLimit = limit
 	return s.projectIDs, s.err
+}
+
+func testProjectIDs(numbers ...uint64) []objectids.ProjectID {
+	ids := make([]objectids.ProjectID, 0, len(numbers))
+	for _, number := range numbers {
+		ids = append(ids, objectids.ProjectIDFromTestNumber(number))
+	}
+	return ids
 }

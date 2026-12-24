@@ -320,7 +320,7 @@ func TestPostgresCanvasHistoryKeepsTheNewestWithinBudgetAndMarksTheRest(t *testi
 	// of those per-canvas lookups is served by.
 	var indexed bool
 	if err := tx.QueryRow(t.Context(),
-		`SELECT to_regclass('p_1.chat_canvas_versions_item_newest_idx') IS NOT NULL`).Scan(&indexed); err != nil {
+		`SELECT to_regclass('p_00000000000000000000000000000001.chat_canvas_versions_item_newest_idx') IS NOT NULL`).Scan(&indexed); err != nil {
 		t.Fatal(err)
 	}
 	if !indexed {

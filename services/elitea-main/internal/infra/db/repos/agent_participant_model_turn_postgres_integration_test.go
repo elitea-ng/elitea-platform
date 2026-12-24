@@ -33,8 +33,8 @@ func TestPostgresCurrentApplicationTurnRunsAPublishedAgentOnThePickedModel(t *te
 	seedCurrentAgentContinuationSchema(t, pool)
 	seedCurrentAgentCatalogueSchemas(t, pool)
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.chat_participant_mapping
-SET entity_settings = '{"version_id":141,"variables":[],"llm_settings":{"model_name":"GPT-6-Luna","model_project_id":null,"max_tokens":2048,"temperature":null}}'::jsonb
+UPDATE p_00000000000000000000000000000001.chat_participant_mapping
+SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000141","variables":[],"llm_settings":{"model_name":"GPT-6-Luna","model_project_id":null,"max_tokens":2048,"temperature":null}}'::jsonb
 WHERE participant_id = 25;`); err != nil {
 		t.Fatal(err)
 	}
@@ -70,9 +70,9 @@ func TestPostgresCurrentApplicationTurnRunsAPublishedPipelineOnThePickedModel(t 
 	seedCurrentAgentContinuationSchema(t, pool)
 	seedCurrentAgentCatalogueSchemas(t, pool)
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_2.application_versions SET agent_type = 'pipeline', instructions = 'state: {}' WHERE id = 141;
-UPDATE p_1.chat_participant_mapping
-SET entity_settings = '{"version_id":141,"variables":[],"llm_settings":{"model_name":"GPT-6-Luna"}}'::jsonb
+UPDATE p_00000000000000000000000000000002.application_versions SET agent_type = 'pipeline', instructions = 'state: {}' WHERE id = '00000000-0000-0000-0000-000000000141';
+UPDATE p_00000000000000000000000000000001.chat_participant_mapping
+SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000141","variables":[],"llm_settings":{"model_name":"GPT-6-Luna"}}'::jsonb
 WHERE participant_id = 25;`); err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +99,8 @@ func TestPostgresCurrentApplicationTurnClearedChoiceKeepsThePublishedAgentsModel
 			seedCurrentAgentContinuationSchema(t, pool)
 			seedCurrentAgentCatalogueSchemas(t, pool)
 			if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.chat_participant_mapping
-SET entity_settings = jsonb_build_object('version_id', 141, 'variables', '[]'::jsonb, 'llm_settings', $1::jsonb)
+UPDATE p_00000000000000000000000000000001.chat_participant_mapping
+SET entity_settings = jsonb_build_object('version_id', '00000000-0000-0000-0000-000000000141'::text, 'variables', '[]'::jsonb, 'llm_settings', $1::jsonb)
 WHERE participant_id = 25;`, stored); err != nil {
 				t.Fatal(err)
 			}
@@ -114,7 +114,7 @@ WHERE participant_id = 25;`, stored); err != nil {
 			}
 			model := resolvedVersionModel(t, target.VersionDetails)
 			if model.ModelName != "shared" || model.ModelProjectID == nil || *model.ModelProjectID != catalogueTurnCatalogueProject {
-				t.Fatalf("model = %+v, want the agent's own shared model of project %d", model, catalogueTurnCatalogueProject)
+				t.Fatalf("model = %+v, want the agent's own shared model of project %s", model, catalogueTurnCatalogueProject)
 			}
 		})
 	}
@@ -127,10 +127,10 @@ func TestPostgresCurrentApplicationTurnOwnProjectAgentKeepsItsModel(t *testing.T
 	// participant-settings route never writes one that differs, and the
 	// turn must not honour one written some other way.
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_1.chat_participant_mapping
-SET entity_settings = '{"version_id":41,"variables":[],"llm_settings":{"model_name":"other"}}'::jsonb
+UPDATE p_00000000000000000000000000000001.chat_participant_mapping
+SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[],"llm_settings":{"model_name":"other"}}'::jsonb
 WHERE participant_id = 21;
-UPDATE p_1.application_versions SET status = 'published' WHERE id = 41;`); err != nil {
+UPDATE p_00000000000000000000000000000001.application_versions SET status = 'published' WHERE id = '00000000-0000-0000-0000-000000000041';`); err != nil {
 		t.Fatal(err)
 	}
 	repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)

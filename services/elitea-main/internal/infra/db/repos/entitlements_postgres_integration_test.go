@@ -86,8 +86,8 @@ INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) VALUES
     (202, 105, 303), (202, 105, 304);
 
 CREATE SCHEMA p_201;
-CREATE TABLE p_201.applications (id integer PRIMARY KEY, name text);
-INSERT INTO p_201.applications (id, name) VALUES (31, 'Support Bot');
+CREATE TABLE p_00000000000000000000000000000201.applications (id integer PRIMARY KEY, name text);
+INSERT INTO p_00000000000000000000000000000201.applications (id, name) VALUES (31, 'Support Bot');
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, business_owner_id, technical_owner_id)
 VALUES (201, 31, 102, 101);`)
 	if err != nil {

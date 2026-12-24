@@ -48,7 +48,7 @@ func TestCurrentConfigurationLifecycleOutboxClaimPreservesSnapshotAndBindings(t 
 		t.Fatalf("events=%#v", events)
 	}
 	event := events[0]
-	if event.EventID != queries.claimRows[0].EventID || event.ProjectID != 7 ||
+	if event.EventID != queries.claimRows[0].EventID || event.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		event.ConfigurationUUID != queries.claimRows[0].ConfigurationUuid || event.Revision != 3 ||
 		event.Operation != configurationapp.CurrentConfigurationUpdated || event.ActorID != 42 ||
 		event.AttemptCount != 2 || event.LeaseToken != "lease.batch-1" ||

@@ -27,8 +27,8 @@ func TestCurrentEmbeddingBindingResolvesFromTenantPostgres(t *testing.T) {
 INSERT INTO centry.project (id, create_success, suspended)
 VALUES (2, TRUE, FALSE);
 CREATE SCHEMA p_2;
-CREATE TABLE p_2.configuration (LIKE p_1.configuration INCLUDING ALL);
-INSERT INTO p_1.configuration (
+CREATE TABLE p_00000000000000000000000000000002.configuration (LIKE p_00000000000000000000000000000001.configuration INCLUDING ALL);
+INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
@@ -45,7 +45,7 @@ INSERT INTO p_1.configuration (
 		t.Fatal(err)
 	}
 
-	resolver, err := indexingapp.NewCurrentEmbeddingBindingResolver(configurations, 1)
+	resolver, err := indexingapp.NewCurrentEmbeddingBindingResolver(configurations, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,20 +53,20 @@ INSERT INTO p_1.configuration (
 	// The caller's project p_2 holds no such row, so the shared public-project
 	// row backs the binding — and the wire name stays unprefixed, because the
 	// gateway resolves the project from the edge identity.
-	binding, err := resolver.Resolve(ctx, 2, "text-embedding-current", nil)
+	binding, err := resolver.Resolve(ctx, objectids.ProjectIDFromTestNumber(2), "text-embedding-current", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if binding.ModelName != "text-embedding-current" ||
 		binding.ResolvedModelGroup != "text-embedding-current" ||
 		binding.Route != "raw" ||
-		binding.ConfigurationProjectID != 1 ||
+		binding.ConfigurationProjectID != objectids.ProjectIDFromTestNumber(1) ||
 		binding.ConfigurationUUID != "00000000-0000-0000-0000-000000000107" ||
 		binding.ConfigurationDigest.IsZero() {
 		t.Fatalf("binding=%#v", binding)
 	}
-	preferredPublicProject := objectids.ProjectID(1)
-	if _, err := resolver.Resolve(ctx, 2, "private-embedding", &preferredPublicProject); !errors.Is(
+	preferredPublicProject := objectids.ProjectIDFromTestNumber(1)
+	if _, err := resolver.Resolve(ctx, objectids.ProjectIDFromTestNumber(2), "private-embedding", &preferredPublicProject); !errors.Is(
 		err,
 		indexingapp.ErrCurrentEmbeddingBindingUnavailable,
 	) {
@@ -75,7 +75,7 @@ INSERT INTO p_1.configuration (
 
 	// A project-local row of the same name must win over the shared one.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_2.configuration (
+INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
@@ -86,11 +86,11 @@ INSERT INTO p_2.configuration (
 , now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
-	local, err := resolver.Resolve(ctx, 2, "text-embedding-current", nil)
+	local, err := resolver.Resolve(ctx, objectids.ProjectIDFromTestNumber(2), "text-embedding-current", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if local.ConfigurationProjectID != 2 ||
+	if local.ConfigurationProjectID != objectids.ProjectIDFromTestNumber(2) ||
 		local.ConfigurationUUID != "00000000-0000-0000-0000-000000000207" ||
 		local.ConfigurationDigest == binding.ConfigurationDigest {
 		t.Fatalf("project-local row lost to the shared duplicate: %#v", local)
@@ -99,7 +99,7 @@ INSERT INTO p_2.configuration (
 	// Two mutable rows sharing one model name stay an ambiguous catalog, not a
 	// silent pick of the first: the LIMIT 2 sentinel must reach the caller.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_2.configuration (
+INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
@@ -110,7 +110,7 @@ INSERT INTO p_2.configuration (
 , now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := resolver.Resolve(ctx, 2, "text-embedding-current", nil); !errors.Is(
+	if _, err := resolver.Resolve(ctx, objectids.ProjectIDFromTestNumber(2), "text-embedding-current", nil); !errors.Is(
 		err,
 		indexingapp.ErrCurrentEmbeddingBindingAmbiguous,
 	) {
@@ -126,8 +126,8 @@ func TestPostgresServiceBackedCurrentModelCatalogBoundsBeforeJSONProjection(t *t
 INSERT INTO centry.project (id, create_success, suspended)
 VALUES (2, TRUE, FALSE);
 CREATE SCHEMA p_2;
-CREATE TABLE p_2.configuration (LIKE p_1.configuration INCLUDING ALL);
-INSERT INTO p_2.configuration (
+CREATE TABLE p_00000000000000000000000000000002.configuration (LIKE p_00000000000000000000000000000001.configuration INCLUDING ALL);
+INSERT INTO p_00000000000000000000000000000002.configuration (
     uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at)
@@ -154,7 +154,7 @@ FROM generate_series(1, 40) AS value`); err != nil {
 	}
 	if _, err := repository.List(
 		ctx,
-		2,
+		objectids.ProjectIDFromTestNumber(2),
 		configurationapp.CurrentModelSectionEmbedding,
 		false,
 	); !errors.Is(err, errCurrentModelCatalogTooLarge) {
@@ -162,8 +162,8 @@ FROM generate_series(1, 40) AS value`); err != nil {
 	}
 
 	if _, err := pool.Exec(ctx, `
-TRUNCATE p_2.configuration RESTART IDENTITY;
-INSERT INTO p_2.configuration (
+TRUNCATE p_00000000000000000000000000000002.configuration RESTART IDENTITY;
+INSERT INTO p_00000000000000000000000000000002.configuration (
     uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at)
@@ -183,7 +183,7 @@ FROM generate_series(1, 10001) AS value`); err != nil {
 	}
 	if _, err := repository.List(
 		ctx,
-		2,
+		objectids.ProjectIDFromTestNumber(2),
 		configurationapp.CurrentModelSectionEmbedding,
 		false,
 	); !errors.Is(err, errCurrentModelCatalogTooLarge) {
@@ -191,8 +191,8 @@ FROM generate_series(1, 10001) AS value`); err != nil {
 	}
 
 	if _, err := pool.Exec(ctx, `
-TRUNCATE p_2.configuration RESTART IDENTITY;
-INSERT INTO p_2.configuration (
+TRUNCATE p_00000000000000000000000000000002.configuration RESTART IDENTITY;
+INSERT INTO p_00000000000000000000000000000002.configuration (
     uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
@@ -215,7 +215,7 @@ INSERT INTO p_2.configuration (
 	}
 	items, err := repository.List(
 		ctx,
-		2,
+		objectids.ProjectIDFromTestNumber(2),
 		configurationapp.CurrentModelSectionEmbedding,
 		false,
 	)
