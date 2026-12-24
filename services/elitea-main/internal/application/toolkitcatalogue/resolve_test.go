@@ -26,7 +26,7 @@ func policy(toolkitType string, availability Availability) Policy {
 func grant(toolkitType string, projectID int64, availability Availability) Grant {
 	return Grant{
 		ToolkitType:  toolkitType,
-		ProjectID:    objectids.ProjectIDFromInt64(projectID),
+		ProjectID:    objectids.ProjectIDFromTestNumber(uint64(projectID)),
 		Availability: availability,
 		Reason:       "a recorded grant reason",
 		GrantedBy:    "operator@example.com",
@@ -39,7 +39,7 @@ func grant(toolkitType string, projectID int64, availability Availability) Grant
 func TestNoRowsServesEveryType(t *testing.T) {
 	t.Parallel()
 
-	filter := BuildFilter(7, nil, nil)
+	filter := BuildFilter(objectids.ProjectIDFromTestNumber(7), nil, nil)
 
 	require.True(t, filter.Allows("github"))
 	require.True(t, filter.Allows("a type nobody has ever heard of"))
@@ -122,7 +122,7 @@ func TestResolutionOrder(t *testing.T) {
 		testCase := testCase
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			filter := BuildFilter(7, testCase.policies, testCase.grants)
+			filter := BuildFilter(objectids.ProjectIDFromTestNumber(7), testCase.policies, testCase.grants)
 			require.Equal(t, testCase.wantAllowed, filter.Allows("github"))
 			decision := filter.Decision("github")
 			require.Equal(t, testCase.wantAllowed, decision.Allowed)
@@ -139,7 +139,7 @@ func TestResolutionOrder(t *testing.T) {
 func TestUnknownTypeIsAllowed(t *testing.T) {
 	t.Parallel()
 
-	filter := BuildFilter(7, []Policy{policy("github", AvailabilityDisabled)}, nil)
+	filter := BuildFilter(objectids.ProjectIDFromTestNumber(7), []Policy{policy("github", AvailabilityDisabled)}, nil)
 	require.False(t, filter.Allows("github"))
 	require.True(t, filter.Allows("salesforce"))
 	require.Equal(t, 1, filter.Len())
@@ -207,8 +207,8 @@ func TestHostIntelDeniedWithoutGrant(t *testing.T) {
 	for name, filter := range map[string]Filter{
 		"zero":           {},
 		"empty":          EmptyFilter(),
-		"no policy rows": BuildFilter(7, nil, nil),
-		"other policy":   BuildFilter(7, []Policy{{ToolkitType: "github", Availability: AvailabilityEnabled}}, nil),
+		"no policy rows": BuildFilter(objectids.ProjectIDFromTestNumber(7), nil, nil),
+		"other policy":   BuildFilter(objectids.ProjectIDFromTestNumber(7), []Policy{{ToolkitType: "github", Availability: AvailabilityEnabled}}, nil),
 	} {
 		if filter.Allows("host_intel") {
 			t.Fatalf("%s: host_intel allowed without a grant", name)
@@ -221,11 +221,11 @@ func TestHostIntelDeniedWithoutGrant(t *testing.T) {
 		}
 	}
 	policies := []Policy{{ToolkitType: "host_intel", Availability: AvailabilityRestricted}}
-	grants := []Grant{{ToolkitType: "host_intel", ProjectID: 7, Availability: AvailabilityEnabled}}
-	if !BuildFilter(7, policies, grants).Allows("host_intel") {
+	grants := []Grant{{ToolkitType: "host_intel", ProjectID: objectids.ProjectIDFromTestNumber(7), Availability: AvailabilityEnabled}}
+	if !BuildFilter(objectids.ProjectIDFromTestNumber(7), policies, grants).Allows("host_intel") {
 		t.Fatal("a project grant must admit host_intel")
 	}
-	if BuildFilter(8, policies, grants).Allows("host_intel") {
+	if BuildFilter(objectids.ProjectIDFromTestNumber(8), policies, grants).Allows("host_intel") {
 		t.Fatal("another project's grant must not admit host_intel")
 	}
 }
