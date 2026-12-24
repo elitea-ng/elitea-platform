@@ -280,7 +280,30 @@ var idFormsByRule = []string{
 // story that does them. A line of such an object keeps the decision "stays" and
 // says in waiting_for which story it waits for.
 var waitingObjects = map[string]string{
-	"user": "#4674", "role": "#4674", "project_role": "#4674", "scope": "#4674", "group": "#4674", "token": "#4674",
+	"agent_heartbeat": "#4682", "agent_proposal": "#4682", "application_variable": "#4681",
+	"attestation": "#4674", "automatic_action": "#4682", "bucket": "#4683", "canvas_item": "#4679",
+	"canvas_version": "#4679", "change_request": "#4682", "change_request_approval": "#4682",
+	"chat_folder": "#4679", "configuration": "#4681", "connector_request": "#4683", "context_frame": "#4679",
+	"conversation_skill": "#4681", "db_action_rule": "#4681", "delegation_grant": "#4674",
+	"eval_case_run": "#4680", "eval_dataset": "#4680", "eval_dataset_case": "#4680", "eval_dimension": "#4680",
+	"eval_human_score": "#4680", "eval_result": "#4680", "eval_run": "#4680", "eval_suite": "#4680",
+	"group": "#4674", "http_action_rule": "#4681", "identity_provider": "#4674", "index_meta": "#4681",
+	"legal_hold": "#4674", "listing": "#4682", "listing_feedback": "#4682", "mcp_prebuilt_server": "#4683",
+	"mcp_server": "#4683", "mcp_tool": "#4683", "memory_entry": "#4681", "message_feedback": "#4679",
+	"message_group": "#4679", "message_item": "#4679", "moderation_state": "#4683",
+	"monitoring_consent": "#4682", "monitoring_run": "#4680", "monitoring_turn": "#4680",
+	"native_authorization": "#4674", "notification": "#4683", "participant": "#4679",
+	"pipeline_schedule": "#4681", "pipeline_trigger": "#4681", "project_folder": "#4681",
+	"project_quota": "#4683", "project_role": "#4674", "release": "#4682", "release_gate": "#4682",
+	"retention_policy": "#4683", "role": "#4674", "run_cap_override": "#4681", "run_step": "#4683",
+	"schedule": "#4683", "scim_client": "#4674", "scim_group_binding": "#4674", "scope": "#4674",
+	"security_signal": "#4683", "security_signal_digest": "#4683", "security_signal_response": "#4683",
+	"security_signal_review": "#4683", "security_signal_route": "#4683", "security_signal_window": "#4683",
+	"shared_chat_link": "#4679", "skill_trust": "#4681", "skill_version_file": "#4681",
+	"social_feedback": "#4681", "social_like": "#4681", "social_pin": "#4681", "social_user": "#4681",
+	"statistic": "#4683", "stored_object": "#4683", "suspension": "#4683", "tag": "#4681", "token": "#4674",
+	"trace_step": "#4679", "user": "#4674", "version_revision": "#4682", "webhook_delivery": "#4681",
+	"workforce_proposal": "#4682",
 }
 
 func TestIDColumnMarkersAreComplete(t *testing.T) {
@@ -473,14 +496,20 @@ func TestProviderLinesMatchTheServiceSchemas(t *testing.T) {
 			require.Truef(t, exists, "the list has a line for a column that the %s history does not make: %s", provider, key)
 			require.Equalf(t, column.Type, entry.Type, "%s", key)
 		}
+		var missing []string
 		for key, column := range old {
 			schema, _, _ := strings.Cut(column.Table, ".")
 			if !slices.Contains(schemas, schema) || (schema == "public" && !owned[column.Table]) || !needsIDEntry(column) {
 				continue
 			}
-			_, ok := listed[key]
-			require.Truef(t, ok, "an integer id column of %s without a line in the list: %s", provider, key)
+			if _, ok := listed[key]; !ok {
+				line, err := json.Marshal(map[string]string{"scope": column.Scope, "table": column.Table, "column": column.Column, "type": column.Type})
+				require.NoError(t, err)
+				missing = append(missing, string(line))
+			}
 		}
+		sort.Strings(missing)
+		require.Emptyf(t, missing, "an id column of %s without a line in the list", provider)
 		for _, schema := range schemas {
 			require.True(t, hasSchema(old, schema), "the %s history makes nothing in the schema %s", provider, schema)
 		}
@@ -490,8 +519,9 @@ func TestProviderLinesMatchTheServiceSchemas(t *testing.T) {
 			column, exists := fresh[key]
 			require.Truef(t, exists, "%s", key)
 			want := "uuid"
-			if entry.Type == "text" {
-				want = "text"
+			if entry.Type == "text" || entry.Decision != "moves" {
+				// A text id, and a column that stays (it waits for epic #4672 or is not an object), keep their type.
+				want = entry.Type
 			}
 			require.Equalf(t, want, column.Type, "a new install of %s makes the column %s with this type", provider, key)
 		}
