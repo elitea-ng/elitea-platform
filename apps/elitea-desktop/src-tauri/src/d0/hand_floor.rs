@@ -20,6 +20,7 @@
 //! `workspace-runner`'s `TOOLS` (its contract test documents the
 //! exclusion), as the other host-only toolsets are.
 
+use elitea_object_ids::ProjectId;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -27,7 +28,6 @@ use adk_core::{Tool, ToolContext, Toolset};
 use adk_tool::BasicToolset;
 use async_trait::async_trait;
 use elitea_agent_runtime::hand_floor;
-use elitea_object_ids::ProjectId;
 use serde_json::{Value, json};
 
 use super::api::{FloorAgent, PlatformApi};
@@ -274,11 +274,15 @@ impl Tool for HandFloorTool {
 /// a failure only leaves them to Main's own sweep.
 pub fn skip_hands(
     api: Arc<PlatformApi>,
-    project_id: ProjectId,
+    project_id: impl Into<Option<ProjectId>>,
     question: String,
     hand_ids: Vec<String>,
     code: &'static str,
 ) {
+    // An exchange that never queued a hand-off has no project to tell Main about.
+    let Some(project_id) = project_id.into() else {
+        return;
+    };
     if hand_ids.is_empty() {
         return;
     }

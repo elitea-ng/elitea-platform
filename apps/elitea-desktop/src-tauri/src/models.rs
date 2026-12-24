@@ -6,6 +6,7 @@
 //!
 //! Nothing is downloaded until the person picks a model and confirms.
 
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,7 +17,6 @@ use elitea_local_embed::catalog::{self, HUGGING_FACE, ModelSpec};
 use elitea_local_embed::manager::{ModelState, ModelStore, Progress};
 use elitea_local_index::embed_caps::EmbedCaps;
 use elitea_local_index::embedding::EmbedStatus;
-use elitea_object_ids::ProjectId;
 use serde::Serialize;
 use serde_json::json;
 use tauri::State;
@@ -629,6 +629,7 @@ pub async fn index_embeddings_rebuild(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::guid;
     use serde_json::Value;
 
     struct Policy(Mutex<Option<Value>>);
@@ -756,30 +757,27 @@ mod tests {
     async fn a_remote_choice_needs_the_policy_and_a_project() {
         let (_dir, host) = host(json!({"allowed": true, "local_index": true}));
         assert_eq!(
-            host.resolve_choice(Some(ProjectId::from_i64(1)), "local:multilingual-e5-small")
+            host.resolve_choice(Some(guid(1)), "local:multilingual-e5-small")
                 .await
                 .unwrap(),
             "local:multilingual-e5-small"
         );
         assert_eq!(
-            host.resolve_choice(Some(ProjectId::from_i64(1)), "remote:8:m")
+            host.resolve_choice(Some(guid(1)), "remote:8:m")
                 .await
                 .unwrap(),
             "remote:8:m",
             "already probed"
         );
         assert_eq!(
-            host.resolve_choice(
-                Some(ProjectId::from_i64(1)),
-                "remote:text-embedding-3-small"
-            )
-            .await
-            .unwrap_err()
-            .code,
+            host.resolve_choice(Some(guid(1)), "remote:text-embedding-3-small")
+                .await
+                .unwrap_err()
+                .code,
             "embeddings_not_allowed"
         );
         assert_eq!(
-            host.resolve_choice(Some(ProjectId::from_i64(1)), "remote:bad name")
+            host.resolve_choice(Some(guid(1)), "remote:bad name")
                 .await
                 .unwrap_err()
                 .code,

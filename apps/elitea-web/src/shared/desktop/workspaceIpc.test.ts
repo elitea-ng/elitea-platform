@@ -197,6 +197,27 @@ describe('createFakeWorkspaceIpc', () => {
     expect(await ipc.threadHistory('w1', '00000042-0000-4000-8001-000000000000')).toEqual([]);
   });
 
+  it('drops a saved model choice and a project skill pick that hold an old number before it starts a turn', async () => {
+    const invoke = vi.fn().mockResolvedValue({ turn_id: 't1' });
+    const ipc = createWorkspaceIpc(invoke, noListen);
+    const good = '00000003-0000-4000-8001-000000000000';
+    const base = { workspace_id: 'w1', project_id: '00000007-0000-4000-8001-000000000000', conversation_id: 'c1', application_id: good, version_id: '00000009-0000-4000-8001-000000000000', prompt: 'hi', plan_mode: false, mentions: [] };
+    await ipc.startTurn({
+      ...base,
+      skills: ['Style', { source: 'project', id: '12' }, { source: 'project', id: good.toUpperCase() }],
+      agent_models: [
+        { application_id: '5', name: 'old' },
+        { application_id: good.toUpperCase(), name: 'kept' },
+      ],
+    });
+    await ipc.startTurn({ ...base, skills: [], agent_models: [{ application_id: '5', name: 'old' }] });
+    const [, first] = invoke.mock.calls[0] as [string, { skills: unknown[]; agent_models: unknown[] }];
+    expect(first.skills).toEqual(['Style', { source: 'project', id: good }]);
+    expect(first.agent_models).toEqual([{ application_id: good, name: 'kept' }]);
+    const [, second] = invoke.mock.calls[1] as [string, Record<string, unknown>];
+    expect(second).not.toHaveProperty('agent_models');
+  });
+
   it('delivers emitted events to subscribers until they unsubscribe', async () => {
     const ipc = createFakeWorkspaceIpc();
     const seen: number[] = [];

@@ -121,14 +121,14 @@ impl RestStore {
     pub fn new(
         client: reqwest::Client,
         origin: &str,
-        project_id: i64,
+        project_id: ProjectId,
         conversation_uuid: &str,
         tokens: Arc<dyn TokenSource>,
     ) -> Self {
         Self {
             client,
             origin: origin.trim_end_matches('/').to_owned(),
-            project_id: ProjectId::from_i64(project_id),
+            project_id,
             conversation_uuid: conversation_uuid.to_owned(),
             tokens,
             headers: Vec::new(),

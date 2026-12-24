@@ -20,10 +20,9 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { SocketClientContext, createSocketClient } from '@/shared/api/socket/client';
 import type { SocketIoFactory } from '@/shared/api/socket/client';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
-import { readDraft, writeDraft } from '@/shared/lib/composerDrafts';
 import { server } from '@/test/setup';
 
-import { chatDraftKey, rememberConversationDraftIds } from './ChatBox.draft';
+import { chatDraftKey } from './ChatBox.draft';
 import { unwrapChatBoxConversation } from './ChatBox.props';
 
 const BASE = '/api/v2';
@@ -109,26 +108,6 @@ describe('chatDraftKey', () => {
     expect(unwrapChatBoxConversation({ pendingId: '00000013-0000-4000-8001-000000000000' }).pendingConversationId).toBe('00000013-0000-4000-8001-000000000000');
     // No conversation in the URL: still the project's new chat.
     expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: undefined, scratch: [] })).toBe('chat:00000007-0000-4000-8001-000000000000:new');
-  });
-
-  it('a uuid deep link keeps one key from the first render through the load, and the draft is shared with the id the conversation loads under (#2229)', () => {
-    const uuid = '0b9f8c1e-5d6a-4c7b-9e21-3a4b5c6d7e8f';
-    const loading = chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: uuid, scratch: [] });
-    const loaded = chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', pendingConversationId: uuid, scratch: [] });
-    expect(loading).toBe(`chat:00000007-0000-4000-8001-000000000000:${uuid}`);
-    expect(loaded).toBe(loading);
-    writeDraft('chat:00000007-0000-4000-8001-000000000000:00000012-0000-4000-8001-000000000000', 'typed in the numeric form');
-    rememberConversationDraftIds({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', conversationUuid: uuid, scratch: [] });
-    expect(readDraft(`chat:00000007-0000-4000-8001-000000000000:${uuid}`)).toBe('typed in the numeric form');
-  });
-
-  it('a deep link by the conversation id names the conversation from the first render and registers its uuid on load (#2229)', () => {
-    expect(chatDraftKey({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: undefined, pendingConversationId: '00000012-0000-4000-8001-000000000000', scratch: [] })).toBe('chat:00000007-0000-4000-8001-000000000000:00000012-0000-4000-8001-000000000000');
-    writeDraft('chat:00000007-0000-4000-8001-000000000000:u-x', 'typed under the uuid');
-    rememberConversationDraftIds({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', conversationUuid: 'u-x', scratch: [] });
-    expect(readDraft('chat:00000007-0000-4000-8001-000000000000:00000012-0000-4000-8001-000000000000')).toBe('typed under the uuid');
-    rememberConversationDraftIds({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: '00000012-0000-4000-8001-000000000000', conversationUuid: 'u-y', scratch: [{ editorTest: true }] });
-    expect(readDraft('chat:00000007-0000-4000-8001-000000000000:u-y')).toBe('');
   });
 
   it('keeps no draft for an editor test chat or without a project', () => {

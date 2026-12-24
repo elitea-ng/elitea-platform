@@ -21,11 +21,10 @@
 //! most [`EXCHANGE_WALL_CLOCK`] from its first turn; past it no later turn
 //! starts ([`Exchanges::expired`]).
 
+use elitea_object_ids::ProjectId;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-
-use elitea_object_ids::ProjectId;
 
 use super::api::{FloorAgent, FloorStarted, HandedTo};
 use super::events::TurnEvents;
@@ -113,8 +112,8 @@ struct Exchange {
     /// per-message limit.
     consult_count: usize,
     started: Instant,
-    /// The project of the queued hand-offs (Main's skip route).
-    project_id: ProjectId,
+    /// The project of the queued hand-offs (Main's skip route); `None` until one is queued.
+    project_id: Option<ProjectId>,
 }
 
 impl Exchange {
@@ -132,7 +131,7 @@ impl Exchange {
             consults: Vec::new(),
             consult_count: 0,
             started: Instant::now(),
-            project_id: ProjectId::default(),
+            project_id: None,
         }
     }
 
@@ -216,8 +215,8 @@ pub struct Stopped {
     /// The hand-offs Main queued that will not start now: Main records them
     /// `stopped_by_person`.
     pub hands: Vec<String>,
-    /// Their project.
-    pub project_id: ProjectId,
+    /// Their project; `None` when none was queued.
+    pub project_id: Option<ProjectId>,
 }
 
 /// What a Skip did.
@@ -229,8 +228,8 @@ pub struct Skipped {
     /// The hand-off skipped, when the agent was a queued hand-off: Main
     /// records it `skipped_by_person`. With its message.
     pub hand: Option<(String, String)>,
-    /// The hand-off's project.
-    pub project_id: ProjectId,
+    /// The hand-off's project; `None` when none was queued.
+    pub project_id: Option<ProjectId>,
 }
 
 /// The person's controls over the host's exchanges.
@@ -299,7 +298,7 @@ impl Exchanges {
         if exchange.stopped {
             return None;
         }
-        exchange.project_id = project_id;
+        exchange.project_id = Some(project_id);
         exchange.hands.extend(handed.iter().map(|hand| Hand {
             hand_id: hand.hand_id.clone(),
             participant_id: hand.participant_id,
@@ -631,6 +630,7 @@ impl Exchanges {
 mod tests {
     use super::*;
     use crate::d0::events::{TurnEvents, VecEmitter};
+    use crate::testutil::{guid, guid_text};
 
     fn floor(position: usize) -> FloorStarted {
         FloorStarted {
@@ -661,8 +661,8 @@ mod tests {
             name: String::new(),
             cloud: false,
             workspace_id: "w1".into(),
-            project_id: ProjectId::from_i64(1),
-            conversation_id: serde_json::json!(42),
+            project_id: guid(1),
+            conversation_id: serde_json::json!(guid_text(42)),
             conversation_uuid: "u".into(),
             bypass: false,
             full_auto: false,
@@ -766,12 +766,7 @@ mod tests {
         let exchanges = Exchanges::default();
         exchanges.begin("t1", &floor(1), events());
         let remaining = exchanges
-            .push_hands(
-                "q1",
-                77,
-                ProjectId::from_i64(1),
-                &[handed("h1", 88), handed("h2", 99)],
-            )
+            .push_hands("q1", 77, guid(1), &[handed("h1", 88), handed("h2", 99)])
             .expect("open");
         assert_eq!(remaining, vec![99, 88, 99]);
         // Skipping 99 skips the routed agent first, then its hand-off.
@@ -807,13 +802,13 @@ mod tests {
     fn a_stop_names_the_queued_hand_offs_and_starts_none() {
         let exchanges = Exchanges::default();
         exchanges.begin("t1", &floor(2), events());
-        exchanges.push_hands("q1", 99, ProjectId::from_i64(1), &[handed("h1", 77)]);
+        exchanges.push_hands("q1", 99, guid(1), &[handed("h1", 77)]);
         let stopped = exchanges.stop("t1").expect("known");
         assert_eq!(stopped.hands, vec!["h1".to_owned()]);
         assert_eq!(stopped.question_id, "q1");
         assert!(
             exchanges
-                .push_hands("q1", 99, ProjectId::from_i64(1), &[handed("h2", 88)])
+                .push_hands("q1", 99, guid(1), &[handed("h2", 88)])
                 .is_none()
         );
         assert!(exchanges.next_hand(next(0, 0)).is_none());

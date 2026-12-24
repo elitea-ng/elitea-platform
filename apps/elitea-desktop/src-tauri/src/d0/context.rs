@@ -34,6 +34,7 @@
 //!   its own when its phase changes (a compaction starts or ends):
 //!   estimates, never content.
 
+use elitea_object_ids::ProjectId;
 use std::sync::{Arc, Mutex};
 
 use adk_core::{Content, Event, EventCompaction, LlmRequest, Part};
@@ -49,7 +50,6 @@ use elitea_agent_runtime::context_management::{
 use elitea_agent_runtime::context_status::{ContextPhase, ModelContextStatus};
 use elitea_agent_runtime::host::ModelRequest;
 use elitea_agent_runtime::request::ModelContextLimits;
-use elitea_object_ids::ProjectId;
 use serde_json::{Map, Value};
 
 use super::api::PlatformApi;
@@ -705,6 +705,7 @@ fn touches_of(name: &str, inputs: &Value, touched: &mut Vec<FileTouch>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{guid, guid_text};
     use serde_json::json;
 
     #[test]
@@ -777,14 +778,14 @@ mod tests {
             Catalogue::from_body(
                 &json!({
                     "items": [
-                        {"name": "agent", "project_id": 1, "context_window": 200_000, "max_output_tokens": 32_000},
-                        {"name": "small", "project_id": 1, "context_window": low_window,
+                        {"name": "agent", "project_id": guid_text(1), "context_window": 200_000, "max_output_tokens": 32_000},
+                        {"name": "small", "project_id": guid_text(1), "context_window": low_window,
                          "max_output_tokens": 8_000, "openai_compatible": false},
                     ],
                     "low_tier_default_model_name": "small",
-                    "low_tier_default_model_project_id": 1,
+                    "low_tier_default_model_project_id": guid_text(1),
                 }),
-                ProjectId::from_i64(1),
+                guid(1),
             )
         };
         let facts = facts_of(&catalogue(json!(200_000)), "agent");
@@ -810,14 +811,14 @@ mod tests {
         let capped = Catalogue::from_body(
             &json!({
                 "items": [
-                    {"name": "agent", "project_id": 1, "context_window": 200_000, "max_output_tokens": 32_000},
-                    {"name": "small", "project_id": 1, "context_window": 200_000,
+                    {"name": "agent", "project_id": guid_text(1), "context_window": 200_000, "max_output_tokens": 32_000},
+                    {"name": "small", "project_id": guid_text(1), "context_window": 200_000,
                      "max_output_tokens": 8_000, "max_input_tokens": 64_000},
                 ],
                 "low_tier_default_model_name": "small",
-                "low_tier_default_model_project_id": 1,
+                "low_tier_default_model_project_id": guid_text(1),
             }),
-            ProjectId::from_i64(1),
+            guid(1),
         );
         let capped = facts_of(&capped, "agent");
         assert!(capped.summary_model(&capped.limits).is_none());

@@ -18,13 +18,13 @@
 //! answered when the turn ends, with the turn's stop reason. A prompt the
 //! turn did not take runs as the next turn of the session.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, LenientId, ProjectId};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use reqwest::Method;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -95,23 +95,23 @@ impl Defaults {
     ///
     /// # Errors
     ///
-    /// A variable that is set but is not an id (1 to 2147483647).
+    /// A variable that is set but is not an id (a GUID; an old number is refused).
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
-        let id = |name: &str| -> Result<Option<i64>, String> {
+        fn id<T: LenientId>(
+            get: &impl Fn(&str) -> Option<String>,
+            name: &str,
+        ) -> Result<Option<T>, String> {
             let Some(raw) = get(name).filter(|raw| !raw.trim().is_empty()) else {
                 return Ok(None);
             };
-            raw.trim()
-                .parse::<i64>()
-                .ok()
-                .filter(|id| (1..=i64::from(i32::MAX)).contains(id))
+            T::lenient_text(raw.trim())
                 .map(Some)
-                .ok_or_else(|| format!("{name} must be an id (1 to 2147483647)"))
-        };
+                .ok_or_else(|| format!("{name} must be an id (a GUID)"))
+        }
         Ok(Self {
-            project_id: id("ELITEA_PROJECT_ID")?.map(ProjectId::from_i64),
-            application_id: id("ELITEA_AGENT_ID")?.map(ApplicationId::from_i64),
-            version_id: id("ELITEA_AGENT_VERSION_ID")?.map(ApplicationVersionId::from_i64),
+            project_id: id(&get, "ELITEA_PROJECT_ID")?,
+            application_id: id(&get, "ELITEA_AGENT_ID")?,
+            version_id: id(&get, "ELITEA_AGENT_VERSION_ID")?,
         })
     }
 }
@@ -920,15 +920,9 @@ impl Connection {
                 if !(200..300).contains(&answer.status) {
                     return Err(answer_refusal(answer.status, &answer.body));
                 }
-                answer
-                    .body
-                    .get("id")
-                    .and_then(Value::as_i64)
-                    .map(ApplicationVersionId::from_i64)
-                    .filter(|id| id.is_valid())
-                    .ok_or_else(|| {
-                        RpcError::refused("agent_version_unknown", "The agent has no version.")
-                    })?
+                ApplicationVersionId::from_field(&answer.body, "id").ok_or_else(|| {
+                    RpcError::refused("agent_version_unknown", "The agent has no version.")
+                })?
             }
         };
         let application = api
@@ -955,12 +949,9 @@ impl Connection {
             .get("versions")
             .and_then(Value::as_array)
             .and_then(|versions| {
-                versions.iter().find(|v| {
-                    v.get("id")
-                        .and_then(Value::as_i64)
-                        .map(ApplicationVersionId::from_i64)
-                        == Some(version_id)
-                })
+                versions
+                    .iter()
+                    .find(|v| ApplicationVersionId::from_field(v, "id") == Some(version_id))
             })
             .and_then(|version| version.get("agent_type"))
             .and_then(Value::as_str)

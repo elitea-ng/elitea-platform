@@ -1,5 +1,6 @@
 use std::os::unix::fs::PermissionsExt as _;
 
+use crate::testutil::{guid, guid_text};
 use adk_core::{Content, FunctionResponseData};
 use serde_json::json;
 
@@ -9,7 +10,7 @@ fn identity(user: i64, deployment: &str) -> SessionIdentity {
     SessionIdentity {
         deployment: deployment.to_owned(),
         user_id: user,
-        project_id: ProjectId::from_i64(1),
+        project_id: guid(1),
         conversation_uuid: "99999999-2222-4333-8444-555555555555".to_owned(),
         reader: None,
     }
@@ -182,7 +183,7 @@ fn keys_isolate_users_and_deployments() {
     assert_ne!(base.key(), other.key());
     // The workspace and project are not part of the key.
     let mut project = base.clone();
-    project.project_id = ProjectId::from_i64(77);
+    project.project_id = 77;
     assert_eq!(base.key(), project.key());
     // Separated: user 1 + uuid "2…" never collides with user 12 + uuid "…".
     assert_ne!(session_key("d", 1, "2abc"), session_key("d", 12, "abc"),);
@@ -1270,19 +1271,10 @@ async fn a_thread_keeps_its_nonce_until_a_reseed_and_threads_do_not_share_one() 
     assert!(!format!("{reseeded:?}").contains(&reseeded.hex()));
 }
 
-/// #1187: a partial take-back's seed boundary survives a schema-1 store's
-/// upgrade, adds up, and goes with the conversation.
+/// #1187: a partial take-back's seed boundary adds up and goes with the conversation.
 #[tokio::test]
-async fn the_seed_boundary_is_kept_and_upgraded_from_schema_one() {
+async fn the_seed_boundary_adds_up_and_goes_with_the_conversation() {
     let dir = tempfile::tempdir().unwrap();
-    {
-        let store = SessionStore::open(dir.path()).unwrap();
-        store
-            .call_blocking("t", |conn| {
-                conn.execute_batch("DROP TABLE seed_skips; PRAGMA user_version = 1;")
-            })
-            .unwrap();
-    }
     let store = SessionStore::open(dir.path()).unwrap();
     let who = identity(7, "https://a.example");
     let key = who.key();
@@ -1307,6 +1299,49 @@ async fn the_seed_boundary_is_kept_and_upgraded_from_schema_one() {
         .await
         .unwrap();
     assert_eq!(store.seed_skips(&key).await.unwrap(), Vec::<i64>::new());
+}
+
+/// ADR-0068: a store of the previous version (schema 2, a number as the project) opens. The
+/// first start clears it, and the file then works with GUIDs.
+#[tokio::test]
+async fn a_store_of_the_previous_version_opens_and_is_cleared() {
+    let dir = tempfile::tempdir().unwrap();
+    let who = identity(7, "https://a.example");
+    let key = who.key();
+    {
+        let store = SessionStore::open(dir.path()).unwrap();
+        store.open_session(&who, "fp").await.unwrap();
+        store
+            .skip_on_seed(&who.deployment, 7, &who.conversation_uuid, vec![21])
+            .await
+            .unwrap();
+        store
+            .call_blocking("t", |conn| {
+                conn.execute_batch("UPDATE sessions SET project_id = '1'; PRAGMA user_version = 2;")
+            })
+            .unwrap();
+    }
+    let store = SessionStore::open(dir.path()).unwrap();
+    let version: i64 = store
+        .call_blocking("t", |conn| {
+            conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+        })
+        .unwrap();
+    assert_eq!(version, SCHEMA_VERSION);
+    let rows: i64 = store
+        .call_blocking("t", |conn| {
+            conn.query_row("SELECT COUNT(*) FROM sessions", [], |row| row.get(0))
+        })
+        .unwrap();
+    assert_eq!(rows, 0, "the old sessions are gone");
+    assert_eq!(store.seed_skips(&key).await.unwrap(), Vec::<i64>::new());
+    store.open_session(&who, "fp").await.unwrap();
+    let project: String = store
+        .call_blocking("t", |conn| {
+            conn.query_row("SELECT project_id FROM sessions", [], |row| row.get(0))
+        })
+        .unwrap();
+    assert_eq!(project, guid_text(1));
 }
 
 #[test]

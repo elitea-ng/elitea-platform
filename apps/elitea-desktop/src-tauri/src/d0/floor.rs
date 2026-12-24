@@ -59,9 +59,9 @@
 //! on the handing turn and `turn_continued` (kind [`HANDED_KIND`]) when the
 //! receiver starts; a loop guard's stop is a `floor_stopped` with `guard`.
 
+use elitea_object_ids::{ApplicationId, ProjectId};
 use std::collections::BTreeMap;
 
-use elitea_object_ids::{ApplicationId, ProjectId};
 use serde_json::{Value, json};
 
 use super::definition::ModelChoice;
@@ -469,14 +469,14 @@ pub fn status(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use elitea_object_ids::ApplicationVersionId;
+    use crate::testutil::{guid, guid_text};
 
     fn answering(agents: usize) -> super::super::api::AnsweringParticipant {
         super::super::api::AnsweringParticipant {
             id: 77,
-            application_id: ApplicationId::from_i64(5),
+            application_id: guid(5),
             conversation_uuid: "99999999-2222-4333-8444-555555555555".into(),
-            numeric_id: Some(42),
+            chat_id: Some(guid(42)),
             message_count: None,
             agents,
             cloud: false,
@@ -487,10 +487,10 @@ mod tests {
     fn turn(unattended: Option<super::super::unattended::UnattendedTurn>) -> TurnRequest {
         TurnRequest {
             workspace_id: "w1".into(),
-            project_id: ProjectId::from_i64(1),
-            conversation_id: json!(42),
-            application_id: ApplicationId::from_i64(5),
-            version_id: ApplicationVersionId::from_i64(9),
+            project_id: guid(1),
+            conversation_id: json!(guid_text(42)),
+            application_id: guid(5),
+            version_id: guid(9),
             prompt: "Continue".into(),
             plan_mode: false,
             bypass: false,
@@ -543,22 +543,22 @@ mod tests {
     fn the_messages_later_turns_carry_each_agents_model_choice() {
         let choice = ModelChoice::parse("gpt-5", Some("high")).unwrap();
         let request = TurnRequest {
-            agent_models: std::iter::once((ApplicationId::from_i64(6), choice.clone())).collect(),
+            agent_models: std::iter::once((guid(6), choice.clone())).collect(),
             ..turn(None)
         };
         let hand = FloorNext::template(&request, "q-1", "u-1");
         assert_eq!(
-            hand.agent_models.get(&ApplicationId::from_i64(6)),
+            hand.agent_models.get(&guid::<ApplicationId>(6)),
             Some(&choice)
         );
-        assert!(!hand.agent_models.contains_key(&ApplicationId::from_i64(5)));
+        assert!(!hand.agent_models.contains_key(&guid::<ApplicationId>(5)));
     }
 
     #[test]
     fn a_cloud_agent_gets_the_conversation_text_under_each_authors_name() {
         let participants = vec![
             json!({"id": 70, "entity_name": "user", "entity_meta": {"id": 1}}),
-            json!({"id": 77, "entity_name": "application", "entity_meta": {"id": 5, "name": "Coder"}}),
+            json!({"id": 77, "entity_name": "application", "entity_meta": {"id": guid_text(5), "name": "Coder"}}),
         ];
         let groups = vec![
             json!({"id": 1, "author_participant_id": 70, "message_items": [{"item_type": "text_message", "item_details": {"content": "Fix the test"}}]}),

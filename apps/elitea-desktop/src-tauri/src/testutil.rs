@@ -196,3 +196,40 @@ impl log::Log for CaptureLog {
 pub fn capture_log() {
     let _ = log::set_logger(&CaptureLog).map(|()| log::set_max_level(log::LevelFilter::Trace));
 }
+
+/// An id type that a test can build from a small number.
+pub trait TestId: Sized {
+    fn from_number(n: u128) -> Self;
+}
+
+macro_rules! test_ids {
+    ($($kind:ident),+ $(,)?) => {
+        $(impl TestId for elitea_object_ids::$kind {
+            fn from_number(n: u128) -> Self {
+                Self::from_test_number(n)
+            }
+        })+
+    };
+}
+
+test_ids!(
+    ProjectId,
+    ConversationId,
+    ApplicationId,
+    ApplicationVersionId,
+    ToolkitId,
+    SkillId,
+    SkillVersionId,
+    AgentTeamId,
+);
+
+/// A GUID for a test: `guid(42)` is `00000000-0000-0000-0000-000000000042`, and the kind of id
+/// comes from where it is used. `0` is the nil GUID; do not use it.
+pub fn guid<T: TestId>(n: u128) -> T {
+    T::from_number(n)
+}
+
+/// The same GUID as text, for a JSON fixture (every kind writes the same text).
+pub fn guid_text(n: u128) -> String {
+    elitea_object_ids::ProjectId::from_test_number(n).to_string()
+}
