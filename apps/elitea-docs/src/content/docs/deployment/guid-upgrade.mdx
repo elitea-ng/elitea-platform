@@ -99,10 +99,10 @@ The log is JSON, one line per event. Read it from the Job or the service:
 <Tabs>
 <Tab title="Helm and Argo CD">
 ```bash
-kubectl -n elitea logs job/elitea-main-upgrade        # the window
-kubectl -n elitea logs job/elitea-main-upgrade-open   # the open step and the table
+kubectl -n elitea logs -f job/elitea-main-upgrade      # the window: read it while it runs
+kubectl -n elitea logs job/elitea-main-upgrade-open    # the open step and the table
 ```
-Both Jobs are kept after they end, so the log can be read. A failed Job is kept for the same reason.
+The Job `elitea-main-upgrade` is deleted by Helm when it succeeds (a failed one is kept), so follow it while it runs, or send the pod logs to your log store before you start. The Job `elitea-main-upgrade-open` is kept, and it prints the table of the window.
 </Tab>
 <Tab title="compose">
 ```bash
