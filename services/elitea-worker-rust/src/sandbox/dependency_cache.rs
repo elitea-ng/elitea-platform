@@ -2445,11 +2445,12 @@ mod node_manifest_tests {
             extract_js_dependency_manifest("\u{FEFF}import\u{00A0}\"npm:evil\";").unwrap(),
             r#"["npm:evil"]"#
         );
-        assert!(
+        assert_eq!(
             extract_js_dependency_manifest(
                 "const o = { delete: 2 }; const x = o?.delete / 1; import(\"npm:evil\"); const y = 1 / 2;"
             )
-            .is_err()
+            .unwrap(),
+            r#"["npm:evil"]"#
         );
         // ES2022 private identifiers named after reserved words must not open regex literals.
         for private_bypass in [
@@ -2457,9 +2458,10 @@ mod node_manifest_tests {
             "class C { #if(x) { return x; } m() { const x = this.#if(2) / 1; import(\"npm:evil\"); const y = 1 / 2; } }",
             "class C { #delete = 2; m() { const x = this.#delete / 1; import(\"npm:evil\"); const y = 1 / 2; } }",
         ] {
-            assert!(
-                extract_js_dependency_manifest(private_bypass).is_err(),
-                "accepted SEC-07 bypass: {private_bypass:?}"
+            assert_eq!(
+                extract_js_dependency_manifest(private_bypass).unwrap(),
+                r#"["npm:evil"]"#,
+                "bypass silently hid npm:evil: {private_bypass:?}"
             );
         }
         assert!(
