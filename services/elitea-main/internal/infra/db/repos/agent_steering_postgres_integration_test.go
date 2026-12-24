@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -633,5 +634,29 @@ INSERT INTO elitea_runtime.execution_claims (
 	})
 	if err != nil || len(remEffects) != 1 {
 		t.Fatalf("RemoveSteering err=%v effects=%+v", err, remEffects)
+	}
+}
+
+// A participant whose project_id is not a GUID (a row of the old form) must not
+// make the cast of the other rows fail: the target is read, not refused by the
+// database.
+func TestPostgresSteeringReadsATargetWhoseProjectIDIsNotAGUID(t *testing.T) {
+	repository, pool := newSteeringIntegrationRepository(t)
+	response := seedSteeringTurn(t, pool, "04", "execution-steer-oldform", "RUNNING")
+	target := steeringTarget(response)
+	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
+		_, err := tx.Exec(t.Context(), `UPDATE chat_participants SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"7"') WHERE entity_name = 'application'`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
+		SteeringTarget: target, IdempotencyKey: "oldform-1", Content: "a row of the old form",
+	}); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) {
+			t.Fatalf("the database refused the read: %v", err)
+		}
 	}
 }

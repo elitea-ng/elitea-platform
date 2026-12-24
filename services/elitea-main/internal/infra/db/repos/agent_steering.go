@@ -97,10 +97,11 @@ LEFT JOIN chat_participants AS target_participant
   ON target_participant.id = target_mapping.participant_id
 LEFT JOIN application_versions AS target_version
   ON target_participant.entity_name = 'application'
- AND (
-     NOT (target_participant.entity_meta ->> 'project_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-     OR (target_participant.entity_meta ->> 'project_id')::uuid = $2::uuid
- )
+ AND CASE
+         WHEN target_participant.entity_meta ->> 'project_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         THEN (target_participant.entity_meta ->> 'project_id')::uuid = $2::uuid
+         ELSE TRUE
+     END
  AND target_mapping.entity_settings ->> 'version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
  AND target_version.id = (target_mapping.entity_settings ->> 'version_id')::uuid
 WHERE response.uuid = $1::uuid

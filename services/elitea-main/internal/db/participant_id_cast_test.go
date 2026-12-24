@@ -17,6 +17,35 @@ import (
 // Compare the text: entity_meta ->> 'id' = $1::bigint::text.
 var participantIDCastCompared = regexp.MustCompile(`entity_meta\s*->>\s*'id'\)\s*::\s*(bigint|integer|int)\s*(=|<>|IN\b)`)
 
+// A cast that follows an OR is not protected by the test of its form before the OR:
+// PostgreSQL promises no order between the arms of a condition. Use
+// CASE WHEN <regex> THEN <cast> ELSE ... END.
+var castAfterOr = regexp.MustCompile(`\bOR\s+\(*\w+\.(entity_meta|entity_settings|meta|settings)\s*->>\s*'[a-z_]+'\)\s*::\s*(uuid|bigint|integer|int)\b`)
+
+func TestNoQueryCastsAnIDOfMoreThanOneFormAfterAnOr(t *testing.T) {
+	files := 0
+	for _, root := range []string{"queries", filepath.Join("..", "infra"), filepath.Join("..", "api"), filepath.Join("..", "agentmonitoring")} {
+		require.NoError(t, filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || strings.HasSuffix(path, "_test.go") ||
+				!strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, ".sql") {
+				return err
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			files++
+			for _, line := range strings.Split(string(raw), "\n") {
+				if castAfterOr.MatchString(line) {
+					t.Errorf("%s: %s", path, strings.TrimSpace(line))
+				}
+			}
+			return nil
+		}))
+	}
+	require.Greater(t, files, 100)
+}
+
 func TestNoQueryComparesAParticipantIDAsANumber(t *testing.T) {
 	files := 0
 	for _, root := range []string{"queries", filepath.Join("..", "infra"), filepath.Join("..", "api"), filepath.Join("..", "agentmonitoring")} {
