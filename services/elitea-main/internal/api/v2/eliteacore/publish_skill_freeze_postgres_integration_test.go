@@ -73,7 +73,7 @@ func TestPublishedAgentKeepsTheSkillTextItWasPublishedWith(t *testing.T) {
 
 	// The author edits the skill after the publish, through the editor's save.
 	skillsRepo := repos.NewSkillsRepo(pool)
-	if _, err := skillsRepo.UpdateVersion(ctx, "1", fixture.skillID.String(), fixture.skillVersionID.String(), skills.Skill{
+	if _, err := skillsRepo.UpdateVersion(ctx, projectOf(1).String(), fixture.skillID.String(), fixture.skillVersionID.String(), skills.Skill{
 		Name: "qa5-ship-a", Description: "seeded", Instructions: freezeTextEdited,
 	}); err != nil {
 		t.Fatalf("edit the skill: %v", err)
@@ -87,7 +87,7 @@ func TestPublishedAgentKeepsTheSkillTextItWasPublishedWith(t *testing.T) {
 	}
 
 	// The skill lists no extra version: the copy is part of the published agent.
-	skill, err := skillsRepo.Get(ctx, "1", fixture.skillID.String())
+	skill, err := skillsRepo.Get(ctx, projectOf(1).String(), fixture.skillID.String())
 	if err != nil {
 		t.Fatalf("read the skill: %v", err)
 	}
@@ -101,12 +101,12 @@ func TestPublishedAgentKeepsTheSkillTextItWasPublishedWith(t *testing.T) {
 
 	// The copy can be neither edited nor deleted by id.
 	frozenID := pinnedSkillVersionID(t, ctx, pool, publishedVersionID)
-	if _, err := skillsRepo.UpdateVersion(ctx, "1", fixture.skillID.String(), frozenID.String(), skills.Skill{
+	if _, err := skillsRepo.UpdateVersion(ctx, projectOf(1).String(), fixture.skillID.String(), frozenID.String(), skills.Skill{
 		Name: "qa5-ship-a", Description: "seeded", Instructions: "Seal: SHIP-A-3",
 	}); !isConflict(err) {
 		t.Fatalf("editing the frozen copy answered %v, want a conflict", err)
 	}
-	if err := skillsRepo.DeleteVersion(ctx, "1", fixture.skillID.String(), frozenID.String()); !isConflict(err) {
+	if err := skillsRepo.DeleteVersion(ctx, projectOf(1).String(), fixture.skillID.String(), frozenID.String()); !isConflict(err) {
 		t.Fatalf("deleting the frozen copy answered %v, want a conflict", err)
 	}
 	if got := chatSkillTexts(t, ctx, pool, publishedVersionID); len(got) != 1 || got[0] != freezeTextAtPublish {
@@ -153,7 +153,7 @@ func TestPublishJudgesTheFrozenSkillText(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 	// ...and the skill is saved with placeholder text before the publish.
-	if _, err := repos.NewSkillsRepo(pool).UpdateVersion(ctx, "1", fixture.skillID.String(), fixture.skillVersionID.String(), skills.Skill{
+	if _, err := repos.NewSkillsRepo(pool).UpdateVersion(ctx, projectOf(1).String(), fixture.skillID.String(), fixture.skillVersionID.String(), skills.Skill{
 		Name: "qa5-ship-a", Description: "seeded", Instructions: "TODO: write the steps",
 	}); err != nil {
 		t.Fatalf("edit the skill: %v", err)
@@ -387,7 +387,7 @@ func TestFreezeHelpersLeaveASchemaWithoutSkillStatusAlone(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-CREATE SCHEMA p_977;
+CREATE SCHEMA p_00000000000000000000000000000977;
 CREATE TABLE p_00000000000000000000000000000977.skills (id UUID PRIMARY KEY, name VARCHAR NOT NULL);
 CREATE TABLE p_00000000000000000000000000000977.skill_versions (id UUID PRIMARY KEY, skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000977.skills(id), name VARCHAR NOT NULL, instructions TEXT NOT NULL);
 CREATE TABLE p_00000000000000000000000000000977.entity_skill_mapping (id SERIAL PRIMARY KEY, entity_version_id UUID NOT NULL, entity_type VARCHAR NOT NULL, skill_id UUID NOT NULL, skill_version_id UUID, updated_at TIMESTAMP);
