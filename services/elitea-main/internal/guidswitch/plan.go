@@ -201,6 +201,7 @@ func BuildPlan(ctx context.Context, pool *pgxpool.Pool, entries []Entry, rules R
 		}
 	}
 	catalog := map[string]catalogColumn{} // "schema.table.column", the shared tables
+	haveTable := map[string]bool{}        // "schema.table", the shared tables that exist
 	rows, err := pool.Query(ctx, `
 SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod)
   FROM unnest($1::text[], $2::text[]) AS want(schema_name, table_name)
@@ -216,6 +217,7 @@ SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod)
 			return nil, report, err
 		}
 		catalog[schema+"."+table+"."+column] = catalogColumn{typ}
+		haveTable[schema+"."+table] = true
 	}
 	if err := rows.Err(); err != nil {
 		return nil, report, err
@@ -282,6 +284,12 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 	byTable := map[string]*Table{}
 	for _, e := range entries {
 		if !e.Moves() {
+			continue
+		}
+		// The table of a service that has no database table here (it is not
+		// installed, or it keeps its tables in a database of its own) has nothing to
+		// convert. A table that exists must have the column, as any other.
+		if e.FromProvider() && e.Scope == ScopeShared && !haveTable[e.Table] {
 			continue
 		}
 		report.Moving++
@@ -391,6 +399,12 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 		}
 		t.Columns = append(t.Columns, c)
 	}
+	for _, t := range byTable {
+		// A text column that holds a project is rewritten after the other columns
+		// of its table: they may read the number in it to find the project of the
+		// row (Rules.Scope).
+		sort.SliceStable(t.Columns, func(i, j int) bool { return !isTextProject(t.Columns[i]) && isTextProject(t.Columns[j]) })
+	}
 	sortTables := func(ts []*Table) {
 		sort.Slice(ts, func(i, j int) bool { return ts[i].Schema+"."+ts[i].Name < ts[j].Schema+"."+ts[j].Name })
 	}
@@ -399,6 +413,9 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 	sort.Slice(report.Problems, func(i, j int) bool { return report.Problems[i].Column < report.Problems[j].Column })
 	return plan, report, nil
 }
+
+// isTextProject says that the column holds the number of a project as text.
+func isTextProject(c *Column) bool { return c.Class == ClassText && c.Kind == KindProject }
 
 // ownTable gives the kind whose table this line is, or "".
 func ownTable(e Entry) string {
@@ -450,7 +467,16 @@ func projectNumbers(ctx context.Context, q interface {
 	if err := q.QueryRow(ctx, `SELECT to_regclass('elitea_switch.guid_map') IS NOT NULL`).Scan(&haveMap); err != nil {
 		return nil, err
 	}
-	source := `SELECT id FROM centry.project`
+	// A database without the table of projects (the database of a service that
+	// keeps its tables apart) lists the projects only through the map.
+	var haveProjects bool
+	if err := q.QueryRow(ctx, `SELECT to_regclass('centry.project') IS NOT NULL`).Scan(&haveProjects); err != nil {
+		return nil, err
+	}
+	source := `SELECT NULL::bigint WHERE false`
+	if haveProjects {
+		source = `SELECT id FROM centry.project`
+	}
 	if haveMap {
 		var projects int64
 		if err := q.QueryRow(ctx, `SELECT count(*) FROM elitea_switch.guid_map WHERE kind = 'project'`).Scan(&projects); err != nil {

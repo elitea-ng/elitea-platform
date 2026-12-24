@@ -98,7 +98,11 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 	}
 	moving := map[string]Entry{}
 	ownTables := map[string]bool{}
+	providerTables := map[string]bool{}
 	for _, e := range entries {
+		if e.FromProvider() {
+			providerTables[e.Table] = true
+		}
 		// A column left to a plug-in step keeps its type until that step runs. The
 		// agent-state columns are not left to one: the upgrade converts them in the
 		// same run, on an empty database too, so a fresh install that has them as
@@ -167,8 +171,22 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 		}
 		check(key, have, want)
 	}
+	// The tables of a service that shares the database are made by the migrations of
+	// that service, which run after the upgrade. A fresh install of this database has
+	// none of them yet.
+	ofProvider := func(key string) bool {
+		kind, rest, _ := strings.Cut(key, " ")
+		table := rest
+		if kind != "table" {
+			if kind != "column" && kind != "constraint" && kind != "index" && kind != "trigger" {
+				return false
+			}
+			table, _, _ = cutLast(rest, ".")
+		}
+		return providerTables[table] || providerOwnTable(table)
+	}
 	for key := range converted {
-		if _, ok := fresh[key]; !ok && !addedBySwitch[key] {
+		if _, ok := fresh[key]; !ok && !addedBySwitch[key] && !ofProvider(key) {
 			diffs = append(diffs, fmt.Sprintf("%s: only in the converted database", key))
 		}
 	}
@@ -215,4 +233,31 @@ func withoutRetypedFunctions(s Signature) Signature {
 		out[key] = value
 	}
 	return out
+}
+
+// providerOwnTables are the tables of the services that hold no id and so have no line
+// in the list: the ledger of the migrations, the table of runs and the fleet of
+// hosts. The schemas that only a service uses are named by providerSchemas.
+var providerOwnTables = map[string]bool{
+	"public.schema_migrations": true,
+	"public.invocations":       true,
+	"public.invocation_events": true,
+	"public.host_replicas":     true,
+	"public.host_stop_fences":  true,
+}
+
+// providerSchemas are the schemas that only a service uses.
+var providerSchemas = []string{"deepwiki_build.", "inventory_graph."}
+
+// providerOwnTable says that the table belongs to a service whose migrations make it.
+func providerOwnTable(table string) bool {
+	if providerOwnTables[table] {
+		return true
+	}
+	for _, prefix := range providerSchemas {
+		if strings.HasPrefix(table, prefix) {
+			return true
+		}
+	}
+	return false
 }

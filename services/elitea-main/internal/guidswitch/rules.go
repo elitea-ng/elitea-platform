@@ -31,6 +31,9 @@ type ScopeVia struct {
 	Key string
 }
 
+// refreshRowProject is the project of a row whose project is a number in text.
+const refreshRowProject = `CASE WHEN project_id ~ '^[0-9]{1,18}$' THEN project_id::bigint END`
+
 // DefaultRules are the decisions for the columns that the list leaves open. They
 // come from the writers of the columns and from ADR-0068. The command reads
 // them first and then the file of -rules, which can replace one key.
@@ -114,6 +117,13 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			"shared centry.platform_config.value $ (key = support_agent_id)":   platform("platform_support_project", "support_agent_project_id"),
 		},
 		Scope: map[string]string{
+			// The poller of Inventory sources keeps the project, the Inventory toolkit and
+			// the source toolkit of a row as text, so the project of the row is the number
+			// in its own project_id. The project column is rewritten last (BuildPlan).
+			"shared elitea_runtime.inventory_refresh_sources.toolkit_id": refreshRowProject,
+			"shared elitea_runtime.inventory_refresh_sources.source_id":  refreshRowProject,
+			"shared elitea_runtime.inventory_refresh_grants.toolkit_id":  refreshRowProject,
+			"shared elitea_runtime.inventory_refresh_grants.source_id":   refreshRowProject,
 			// The table has two project columns. The toolkits of a run are in the
 			// resource project.
 			"shared elitea_runtime.execution_jobs.memory_toolkit_ids": `resource_project_id`,

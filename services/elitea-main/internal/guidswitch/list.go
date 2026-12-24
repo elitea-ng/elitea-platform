@@ -35,7 +35,20 @@ type Entry struct {
 	Object    string `json:"object"`
 	Decision  string `json:"decision"`
 	OnDeleted string `json:"on_deleted"`
+	// Provider names the service that owns the table with its own migrations
+	// (ProviderDeepWiki, ProviderInventory). Its tables are in the main database
+	// only when the service shares it, and the service creates them when its own
+	// migrations run, so the table may be missing: the line then does nothing.
+	// When the service has a database of its own, the upgrade converts that
+	// database with the lines of its name (ConvertProvider).
+	Provider string `json:"provider,omitempty"`
 }
+
+// The services that own tables with their own migrations.
+const (
+	ProviderDeepWiki  = "deepwiki"
+	ProviderInventory = "inventory"
+)
 
 // Key names the column the way the list does.
 func (e Entry) Key() string {
@@ -44,6 +57,9 @@ func (e Entry) Key() string {
 	}
 	return e.Scope + " " + e.Table + "." + e.Column
 }
+
+// FromProvider reports that the table belongs to a service and may be missing.
+func (e Entry) FromProvider() bool { return e.Provider != "" }
 
 // Moves reports that the column or path becomes a GUID.
 func (e Entry) Moves() bool { return e.Decision == "moves" }
@@ -75,6 +91,14 @@ func LoadList(raw []byte) ([]Entry, error) {
 		case ScopeShared, ScopeProject, ScopeAgentState:
 		default:
 			return nil, fmt.Errorf("guidswitch: the list has the scope %q at %s", e.Scope, e.Key())
+		}
+		switch e.Provider {
+		case "", ProviderDeepWiki, ProviderInventory:
+		default:
+			return nil, fmt.Errorf("guidswitch: the list has the provider %q at %s", e.Provider, e.Key())
+		}
+		if e.Provider != "" && e.Scope != ScopeShared {
+			return nil, fmt.Errorf("guidswitch: the line of a provider table is in the scope %q at %s: only shared tables have providers", e.Scope, e.Key())
 		}
 		if e.Decision != "moves" && e.Decision != "stays" {
 			return nil, fmt.Errorf("guidswitch: the list has the decision %q at %s", e.Decision, e.Key())

@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -56,6 +58,7 @@ type idColumn struct {
 	Object    string `json:"object"`
 	Decision  string `json:"decision"`
 	OnDeleted string `json:"on_deleted"`
+	Provider  string `json:"provider"`
 }
 
 func (c idColumn) key() string { return c.Scope + " " + c.Table + "." + c.Column }
@@ -88,6 +91,11 @@ func TestIDColumnListMatchesTheMigratedDatabase(t *testing.T) {
 	var problems []string
 	for _, entry := range entries {
 		column, exists := catalogue[entry.key()]
+		if !exists && entry.Provider != "" {
+			// A service makes its own tables, and the test reads them with the
+			// history of that service (TestProviderLinesMatchTheServiceSchemas).
+			continue
+		}
 		if !exists {
 			problems = append(problems, "in the list and not in the database, remove the line: "+entry.key())
 			continue
@@ -198,4 +206,127 @@ func newAgentStatePool(t *testing.T, ctx context.Context, pool *pgxpool.Pool) *p
 	})
 	require.NoError(t, migrate.New(statePool, migrations.Files).ApplyAgentState(ctx))
 	return statePool
+}
+
+// providerHistories are the migrations of the services that keep their tables
+// in the platform database or in one of their own. The two files that give the
+// columns the uuid type are not part of the history of the old release, so a
+// database that ran the rest has the columns that the upgrade converts.
+var providerHistories = map[string]string{
+	"deepwiki":  "../../elitea-deepwiki-engine/migrations",
+	"inventory": "../../elitea-inventory-engine/migrations",
+}
+
+// providerSchemas are the schemas that a service owns. DeepWiki shares public
+// with the platform; its tables are named in the list.
+var providerSchemas = map[string][]string{
+	"deepwiki":  {"public", "deepwiki_build"},
+	"inventory": {"inventory_graph"},
+}
+
+// newProviderPool applies the history of one service, without the migration that
+// gives its id columns the uuid type, to an empty database. With withGUIDs it
+// applies that migration too, as a new install does.
+func newProviderPool(t *testing.T, ctx context.Context, admin *pgxpool.Pool, provider string, withGUIDs bool) *pgxpool.Pool {
+	t.Helper()
+	name := fmt.Sprintf("elitea_provider_%s_%d_%d", provider, os.Getpid(), time.Now().UnixNano())
+	quoted := pgx.Identifier{name}.Sanitize()
+	_, err := admin.Exec(ctx, "CREATE DATABASE "+quoted)
+	require.NoError(t, err)
+	config := admin.Config()
+	config.ConnConfig.Database = name
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		pool.Close()
+		dropCtx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+		defer cancel()
+		if _, err := admin.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
+			t.Errorf("drop the %s database: %v", provider, err)
+		}
+	})
+	files, err := filepath.Glob(filepath.Join(providerHistories[provider], "*.sql"))
+	require.NoError(t, err)
+	sort.Strings(files)
+	require.NotEmpty(t, files)
+	for _, file := range files {
+		if strings.HasSuffix(file, "_guid_ids.sql") && !withGUIDs {
+			continue
+		}
+		text, err := os.ReadFile(file)
+		require.NoError(t, err)
+		_, err = pool.Exec(ctx, string(text))
+		require.NoErrorf(t, err, "apply %s", filepath.Base(file))
+	}
+	return pool
+}
+
+// TestProviderLinesMatchTheServiceSchemas holds the lines of the services in the
+// list to the schemas that the services make: every integer id column of their
+// tables is listed with the right type, every line names a column that exists,
+// and after the service's own migration every listed id column is a uuid (the
+// new install).
+func TestProviderLinesMatchTheServiceSchemas(t *testing.T) {
+	admin := newMigratedPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	raw, err := os.ReadFile(idColumnsPath)
+	require.NoError(t, err)
+	var entries []idColumn
+	require.NoError(t, json.Unmarshal(raw, &entries))
+
+	for provider, schemas := range providerSchemas {
+		listed := map[string]idColumn{}
+		for _, entry := range entries {
+			if entry.Provider == provider {
+				listed[entry.key()] = entry
+			}
+		}
+		require.NotEmpty(t, listed, provider)
+		// DeepWiki shares the schema public with the platform, so only the tables that
+		// the list names are its own there.
+		owned := map[string]bool{}
+		for _, entry := range listed {
+			owned[entry.Table] = true
+		}
+
+		old := readCatalogue(t, ctx, newProviderPool(t, ctx, admin, provider, false), idScopeShared)
+		for key, entry := range listed {
+			column, exists := old[key]
+			require.Truef(t, exists, "the list has a line for a column that the %s history does not make: %s", provider, key)
+			require.Equalf(t, column.Type, entry.Type, "%s", key)
+		}
+		for key, column := range old {
+			schema, _, _ := strings.Cut(column.Table, ".")
+			if !slices.Contains(schemas, schema) || (schema == "public" && !owned[column.Table]) || !needsIDEntry(column) {
+				continue
+			}
+			_, ok := listed[key]
+			require.Truef(t, ok, "an integer id column of %s without a line in the list: %s", provider, key)
+		}
+		for _, schema := range schemas {
+			require.True(t, hasSchema(old, schema), "the %s history makes nothing in the schema %s", provider, schema)
+		}
+
+		fresh := readCatalogue(t, ctx, newProviderPool(t, ctx, admin, provider, true), idScopeShared)
+		for key, entry := range listed {
+			column, exists := fresh[key]
+			require.Truef(t, exists, "%s", key)
+			want := "uuid"
+			if entry.Type == "text" {
+				want = "text"
+			}
+			require.Equalf(t, want, column.Type, "a new install of %s makes the column %s with this type", provider, key)
+		}
+	}
+}
+
+func hasSchema(columns map[string]catalogueColumn, schema string) bool {
+	for _, c := range columns {
+		if strings.HasPrefix(c.Table, schema+".") {
+			return true
+		}
+	}
+	return false
 }
