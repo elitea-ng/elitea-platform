@@ -141,17 +141,20 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
     // The decision INVALIDATES the queue query (useDecideAppRequest), and
     // the page is still filtered to the "Pending" tab — the request this
     // journey just approved is no longer pending, so the refetch this
-    // triggers drops its row from THAT view before "Project #N created" can
+    // triggers drops its row from THAT view before "Project created:" can
     // ever render there. Switch to "Approved" first, the way an operator
     // checking their own decision's outcome would.
     await adminPage.getByRole('tab', { name: 'Approved' }).click();
     const approvedRow = adminPage.getByRole('row').filter({ hasText: projectName });
     await expect(approvedRow).toHaveCount(1, { timeout: 15_000 });
 
-    // The queue itself shows the project id, not just the network response.
-    await expect(approvedRow.getByText(`Project #${decidedBody.created_project_id} created`)).toBeVisible({
-      timeout: 10_000,
-    });
+    // The queue itself names the new project, not just the network response:
+    // its name once the project list knows it, else the first 8 characters of
+    // its GUID (ProjectRef).
+    await expect(approvedRow.getByText('Project created:')).toContainText(
+      new RegExp(`${projectName}|${decidedBody.created_project_id.slice(0, 8)}`),
+      { timeout: 10_000 },
+    );
   } finally {
     await adminContext.close();
   }

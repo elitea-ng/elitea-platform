@@ -191,12 +191,12 @@ async fn live_harness() -> LiveHarness {
         Arc::new(LiveCreds(live.origin.clone(), live.token.clone()));
     let history = Arc::new(HistoryStore::open(app.path()).unwrap());
     let sessions = Arc::new(crate::sessions::DesktopStateStore::open(app.path()).unwrap());
-    let http = crate::net::SharedHttp::new("0.1.0");
+    let http = crate::net::SharedHttp::new(env!("CARGO_PKG_VERSION"));
     let agents = Arc::new(
         AgentHost::new(HostDeps {
             http: http.clone(),
             credentials: credentials.clone(),
-            client_version: "0.1.0".into(),
+            client_version: env!("CARGO_PKG_VERSION").into(),
             policy: policy.clone(),
             workspaces: workspaces.clone(),
             emitter: Arc::new(VecEmitter::default()),
@@ -223,7 +223,7 @@ async fn live_harness() -> LiveHarness {
             agents,
             http,
             credentials,
-            client_version: "0.1.0".into(),
+            client_version: env!("CARGO_PKG_VERSION").into(),
             workspaces,
             policy,
             history: Some(history.clone()),

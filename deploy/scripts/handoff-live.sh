@@ -136,7 +136,7 @@ WITH anchor AS (
 ), session AS (
   INSERT INTO elitea_auth.native_sessions
       (user_id, token_id, client_id, device_name, platform, client_version, idle_timeout_seconds)
-  SELECT ${uid}, anchor.id, 'handoff-live', 'handoff live run', 'linux', '0.1.0', 86400 FROM anchor
+  SELECT ${uid}, anchor.id, 'handoff-live', 'handoff live run', 'linux', '2.0.0', 86400 FROM anchor
   RETURNING id
 )
 INSERT INTO elitea_auth.native_access_tokens (token_hash, session_id, expires_at)
