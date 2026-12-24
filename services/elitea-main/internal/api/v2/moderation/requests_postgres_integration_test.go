@@ -922,7 +922,7 @@ func configurationSnapshot(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT elitea_title || '/' || type || '/' || section || '/status_ok=' || status_ok
-FROM p_1.configuration ORDER BY id`)
+FROM p_00000000000000000000000000000001.configuration ORDER BY id`)
 	if err != nil {
 		t.Fatalf("read configurations: %v", err)
 	}
@@ -1199,7 +1199,7 @@ func TestApprovingAModelConnectionProvisionsNothing(t *testing.T) {
 
 	var provisioned int
 	if err := pool.QueryRow(context.Background(), `
-SELECT COUNT(*) FROM p_1.configuration
+SELECT COUNT(*) FROM p_00000000000000000000000000000001.configuration
 WHERE type ILIKE '%anthropic%' OR label ILIKE '%anthropic%'
    OR elitea_title ILIKE '%anthropic%' OR data::text ILIKE '%claude%'`).Scan(&provisioned); err != nil {
 		t.Fatalf("look for a provisioned configuration: %v", err)
@@ -1225,7 +1225,7 @@ WHERE type ILIKE '%anthropic%' OR label ILIKE '%anthropic%'
 	// so this IS "anywhere" on this database.
 	var verified int
 	if err := pool.QueryRow(context.Background(),
-		`SELECT COUNT(*) FROM p_1.configuration WHERE status_ok`).Scan(&verified); err != nil {
+		`SELECT COUNT(*) FROM p_00000000000000000000000000000001.configuration WHERE status_ok`).Scan(&verified); err != nil {
 		t.Fatalf("count verified configurations: %v", err)
 	}
 	if verified != 1 {
