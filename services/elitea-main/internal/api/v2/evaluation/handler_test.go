@@ -245,9 +245,14 @@ func TestListPassesTheAgentFilterThrough(t *testing.T) {
 		t.Fatalf("include_platform defaults to true, got %+v", repo.lastFilter)
 	}
 
-	bad := do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001?agent_id=all", "")
-	if bad.Code != http.StatusBadRequest {
-		t.Fatalf("a non-integer agent_id must be refused, got %d", bad.Code)
+	// A number, upper case, the nil GUID and a GUID nobody has all answer the
+	// same: an empty list, and the repository is not asked.
+	for _, raw := range []string{"all", "42", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
+		repo.lastFilter = evaluation.ListFilter{}
+		bad := do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001?agent_id="+raw, "")
+		if bad.Code != http.StatusOK || !strings.Contains(bad.Body.String(), `"rows":[]`) || repo.lastFilter.ApplicationID != nil {
+			t.Fatalf("agent_id=%s: code %d body %s filter %+v", raw, bad.Code, bad.Body.String(), repo.lastFilter)
+		}
 	}
 }
 

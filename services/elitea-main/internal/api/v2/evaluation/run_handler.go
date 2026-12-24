@@ -66,9 +66,10 @@ func (h *RunHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	filter := RunListFilter{Limit: DefaultRunListLimit}
 	if raw := r.URL.Query().Get("application_id"); raw != "" {
-		parsed, err := objectids.ParseApplicationID(raw)
-		if err != nil {
-			apierr.Write(w, apierr.BadRequest("application_id must be an integer"))
+		parsed, ok := objectids.Param[objectids.ApplicationID](raw)
+		if !ok {
+			// Not a GUID answers like a GUID nobody has: no runs.
+			writeJSON(w, http.StatusOK, runListResponse{Rows: []Run{}})
 			return
 		}
 		filter.ApplicationID = &parsed
