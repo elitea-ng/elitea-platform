@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -121,16 +122,16 @@ type ClaimConfigurationLifecycleEventsParams struct {
 }
 
 type ClaimConfigurationLifecycleEventsRow struct {
-	EventID           string `db:"event_id" json:"event_id"`
-	ResourceProjectID int32  `db:"resource_project_id" json:"resource_project_id"`
-	ConfigurationUuid string `db:"configuration_uuid" json:"configuration_uuid"`
-	Revision          int64  `db:"revision" json:"revision"`
-	Operation         string `db:"operation" json:"operation"`
-	ActorID           int32  `db:"actor_id" json:"actor_id"`
-	SanitizedSnapshot []byte `db:"sanitized_snapshot" json:"sanitized_snapshot"`
-	SnapshotDigest    []byte `db:"snapshot_digest" json:"snapshot_digest"`
-	AttemptCount      int32  `db:"attempt_count" json:"attempt_count"`
-	LeaseToken        string `db:"lease_token" json:"lease_token"`
+	EventID           string      `db:"event_id" json:"event_id"`
+	ResourceProjectID pgtype.UUID `db:"resource_project_id" json:"resource_project_id"`
+	ConfigurationUuid string      `db:"configuration_uuid" json:"configuration_uuid"`
+	Revision          int64       `db:"revision" json:"revision"`
+	Operation         string      `db:"operation" json:"operation"`
+	ActorID           int32       `db:"actor_id" json:"actor_id"`
+	SanitizedSnapshot []byte      `db:"sanitized_snapshot" json:"sanitized_snapshot"`
+	SnapshotDigest    []byte      `db:"snapshot_digest" json:"snapshot_digest"`
+	AttemptCount      int32       `db:"attempt_count" json:"attempt_count"`
+	LeaseToken        string      `db:"lease_token" json:"lease_token"`
 }
 
 // Claim only the oldest unfinished revision for each configuration. A lower
@@ -173,15 +174,15 @@ func (q *Queries) ClaimConfigurationLifecycleEvents(ctx context.Context, arg Cla
 const getLatestConfigurationLifecycleRevision = `-- name: GetLatestConfigurationLifecycleRevision :one
 SELECT revision
 FROM elitea_runtime.configuration_lifecycle_outbox
-WHERE resource_project_id = $1::integer
+WHERE resource_project_id = $1
   AND configuration_uuid = $2::text::uuid
 ORDER BY revision DESC
 LIMIT 1
 `
 
 type GetLatestConfigurationLifecycleRevisionParams struct {
-	ProjectID         int32  `db:"project_id" json:"project_id"`
-	ConfigurationUuid string `db:"configuration_uuid" json:"configuration_uuid"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
 }
 
 // The project vault row serializes configuration mutations for one project,
@@ -206,7 +207,7 @@ INSERT INTO elitea_runtime.configuration_lifecycle_outbox (
     snapshot_digest
 ) VALUES (
     $1::text::uuid,
-    $2::integer,
+    $2,
     $3::text::uuid,
     $4::bigint,
     $5::text,
@@ -217,14 +218,14 @@ INSERT INTO elitea_runtime.configuration_lifecycle_outbox (
 `
 
 type InsertConfigurationLifecycleEventParams struct {
-	EventID           string `db:"event_id" json:"event_id"`
-	ProjectID         int32  `db:"project_id" json:"project_id"`
-	ConfigurationUuid string `db:"configuration_uuid" json:"configuration_uuid"`
-	Revision          int64  `db:"revision" json:"revision"`
-	Operation         string `db:"operation" json:"operation"`
-	ActorID           int32  `db:"actor_id" json:"actor_id"`
-	SanitizedSnapshot []byte `db:"sanitized_snapshot" json:"sanitized_snapshot"`
-	SnapshotDigest    []byte `db:"snapshot_digest" json:"snapshot_digest"`
+	EventID           string              `db:"event_id" json:"event_id"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	Revision          int64               `db:"revision" json:"revision"`
+	Operation         string              `db:"operation" json:"operation"`
+	ActorID           int32               `db:"actor_id" json:"actor_id"`
+	SanitizedSnapshot []byte              `db:"sanitized_snapshot" json:"sanitized_snapshot"`
+	SnapshotDigest    []byte              `db:"snapshot_digest" json:"snapshot_digest"`
 }
 
 func (q *Queries) InsertConfigurationLifecycleEvent(ctx context.Context, arg InsertConfigurationLifecycleEventParams) error {
@@ -262,33 +263,33 @@ SELECT id,
        false AS is_pinned
 FROM configuration
 WHERE id = $1::integer
-  AND project_id = $2::integer
+  AND project_id = $2
 FOR UPDATE
 `
 
 type LockCurrentConfigurationForMutationParams struct {
-	ConfigurationID int32 `db:"configuration_id" json:"configuration_id"`
-	ProjectID       int32 `db:"project_id" json:"project_id"`
+	ConfigurationID int32               `db:"configuration_id" json:"configuration_id"`
+	ProjectID       objectids.ProjectID `db:"project_id" json:"project_id"`
 }
 
 type LockCurrentConfigurationForMutationRow struct {
-	ID                int32            `db:"id" json:"id"`
-	ConfigurationUuid string           `db:"configuration_uuid" json:"configuration_uuid"`
-	ProjectID         int32            `db:"project_id" json:"project_id"`
-	Label             *string          `db:"label" json:"label"`
-	EliteaTitle       string           `db:"elitea_title" json:"elitea_title"`
-	Type              string           `db:"type" json:"type"`
-	Section           string           `db:"section" json:"section"`
-	Data              []byte           `db:"data" json:"data"`
-	Meta              []byte           `db:"meta" json:"meta"`
-	Shared            bool             `db:"shared" json:"shared"`
-	StatusOk          bool             `db:"status_ok" json:"status_ok"`
-	StatusLogs        *string          `db:"status_logs" json:"status_logs"`
-	Source            string           `db:"source" json:"source"`
-	AuthorID          *int32           `db:"author_id" json:"author_id"`
-	CreatedAt         pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt         pgtype.Timestamp `db:"updated_at" json:"updated_at"`
-	IsPinned          bool             `db:"is_pinned" json:"is_pinned"`
+	ID                int32               `db:"id" json:"id"`
+	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
+	Label             *string             `db:"label" json:"label"`
+	EliteaTitle       string              `db:"elitea_title" json:"elitea_title"`
+	Type              string              `db:"type" json:"type"`
+	Section           string              `db:"section" json:"section"`
+	Data              []byte              `db:"data" json:"data"`
+	Meta              []byte              `db:"meta" json:"meta"`
+	Shared            bool                `db:"shared" json:"shared"`
+	StatusOk          bool                `db:"status_ok" json:"status_ok"`
+	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
+	Source            string              `db:"source" json:"source"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
+	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
+	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
+	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`
 }
 
 // The unqualified configuration relation is intentional. These queries run

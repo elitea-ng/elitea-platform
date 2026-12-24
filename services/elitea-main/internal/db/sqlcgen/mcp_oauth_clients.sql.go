@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -18,14 +19,14 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertMCPOAuthClientParams struct {
-	ID                   string             `db:"id" json:"id"`
-	ProjectID            int32              `db:"project_id" json:"project_id"`
-	ActorID              int32              `db:"actor_id" json:"actor_id"`
-	ClientID             string             `db:"client_id" json:"client_id"`
-	TokenEndpoint        string             `db:"token_endpoint" json:"token_endpoint"`
-	Resource             string             `db:"resource" json:"resource"`
-	EncryptedCredentials []byte             `db:"encrypted_credentials" json:"encrypted_credentials"`
-	SecretExpiresAt      pgtype.Timestamptz `db:"secret_expires_at" json:"secret_expires_at"`
+	ID                   string              `db:"id" json:"id"`
+	ProjectID            objectids.ProjectID `db:"project_id" json:"project_id"`
+	ActorID              int32               `db:"actor_id" json:"actor_id"`
+	ClientID             string              `db:"client_id" json:"client_id"`
+	TokenEndpoint        string              `db:"token_endpoint" json:"token_endpoint"`
+	Resource             string              `db:"resource" json:"resource"`
+	EncryptedCredentials []byte              `db:"encrypted_credentials" json:"encrypted_credentials"`
+	SecretExpiresAt      pgtype.Timestamptz  `db:"secret_expires_at" json:"secret_expires_at"`
 }
 
 func (q *Queries) InsertMCPOAuthClient(ctx context.Context, arg InsertMCPOAuthClientParams) error {
@@ -53,12 +54,12 @@ RETURNING encrypted_credentials
 `
 
 type LoadMCPOAuthClientParams struct {
-	ID            string `db:"id" json:"id"`
-	ProjectID     int32  `db:"project_id" json:"project_id"`
-	ActorID       int32  `db:"actor_id" json:"actor_id"`
-	ClientID      string `db:"client_id" json:"client_id"`
-	TokenEndpoint string `db:"token_endpoint" json:"token_endpoint"`
-	Resource      string `db:"resource" json:"resource"`
+	ID            string              `db:"id" json:"id"`
+	ProjectID     objectids.ProjectID `db:"project_id" json:"project_id"`
+	ActorID       int32               `db:"actor_id" json:"actor_id"`
+	ClientID      string              `db:"client_id" json:"client_id"`
+	TokenEndpoint string              `db:"token_endpoint" json:"token_endpoint"`
+	Resource      string              `db:"resource" json:"resource"`
 }
 
 func (q *Queries) LoadMCPOAuthClient(ctx context.Context, arg LoadMCPOAuthClientParams) ([]byte, error) {

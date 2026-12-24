@@ -8,7 +8,7 @@
 CREATE TABLE configuration (
     id serial PRIMARY KEY,
     uuid uuid NOT NULL UNIQUE,
-    project_id integer NOT NULL,
+    project_id uuid NOT NULL,
     label varchar,
     elitea_title varchar NOT NULL UNIQUE,
     type varchar NOT NULL,

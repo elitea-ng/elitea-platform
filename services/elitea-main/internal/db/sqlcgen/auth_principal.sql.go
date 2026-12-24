@@ -7,6 +7,8 @@ package sqlcgen
 
 import (
 	"context"
+
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const getActivePATPrincipalByID = `-- name: GetActivePATPrincipalByID :one
@@ -29,11 +31,11 @@ WHERE token.id = $1::integer
 `
 
 type GetActivePATPrincipalByIDRow struct {
-	TokenID            int32  `db:"token_id" json:"token_id"`
-	UserID             int32  `db:"user_id" json:"user_id"`
-	Email              string `db:"email" json:"email"`
-	ProjectID          *int32 `db:"project_id" json:"project_id"`
-	BoundProjectActive bool   `db:"bound_project_active" json:"bound_project_active"`
+	TokenID            int32               `db:"token_id" json:"token_id"`
+	UserID             int32               `db:"user_id" json:"user_id"`
+	Email              string              `db:"email" json:"email"`
+	ProjectID          objectids.ProjectID `db:"project_id" json:"project_id"`
+	BoundProjectActive bool                `db:"bound_project_active" json:"bound_project_active"`
 }
 
 // The project binding is reloaded with the principal, exactly as

@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -90,12 +91,12 @@ func (q *Queries) CreatePATForActiveUser(ctx context.Context, arg CreatePATForAc
 
 const createTokenProjectBinding = `-- name: CreateTokenProjectBinding :exec
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id)
-VALUES ($1::integer, $2::integer)
+VALUES ($1::integer, $2)
 `
 
 type CreateTokenProjectBindingParams struct {
-	TokenID   int32 `db:"token_id" json:"token_id"`
-	ProjectID int32 `db:"project_id" json:"project_id"`
+	TokenID   int32               `db:"token_id" json:"token_id"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
 }
 
 // A binding is written once, in the same transaction as the token INSERT, and
@@ -168,15 +169,15 @@ WHERE token.id = $1::integer
 `
 
 type GetActivePATPrincipalByIDForSecretRow struct {
-	TokenID            int32    `db:"token_id" json:"token_id"`
-	UserID             int32    `db:"user_id" json:"user_id"`
-	Email              string   `db:"email" json:"email"`
-	ProjectID          *int32   `db:"project_id" json:"project_id"`
-	BoundProjectActive bool     `db:"bound_project_active" json:"bound_project_active"`
-	AdminAccess        string   `db:"admin_access" json:"admin_access"`
-	AdminScopes        []string `db:"admin_scopes" json:"admin_scopes"`
-	SecretHash         []byte   `db:"secret_hash" json:"secret_hash"`
-	Purpose            *string  `db:"purpose" json:"purpose"`
+	TokenID            int32               `db:"token_id" json:"token_id"`
+	UserID             int32               `db:"user_id" json:"user_id"`
+	Email              string              `db:"email" json:"email"`
+	ProjectID          objectids.ProjectID `db:"project_id" json:"project_id"`
+	BoundProjectActive bool                `db:"bound_project_active" json:"bound_project_active"`
+	AdminAccess        string              `db:"admin_access" json:"admin_access"`
+	AdminScopes        []string            `db:"admin_scopes" json:"admin_scopes"`
+	SecretHash         []byte              `db:"secret_hash" json:"secret_hash"`
+	Purpose            *string             `db:"purpose" json:"purpose"`
 }
 
 // The v2 validator's single query (issue 2960): the same principal row as
@@ -226,13 +227,13 @@ WHERE token.uuid = $1::text
 `
 
 type GetActivePATPrincipalByUUIDRow struct {
-	TokenID            int32    `db:"token_id" json:"token_id"`
-	UserID             int32    `db:"user_id" json:"user_id"`
-	Email              string   `db:"email" json:"email"`
-	ProjectID          *int32   `db:"project_id" json:"project_id"`
-	BoundProjectActive bool     `db:"bound_project_active" json:"bound_project_active"`
-	AdminAccess        string   `db:"admin_access" json:"admin_access"`
-	AdminScopes        []string `db:"admin_scopes" json:"admin_scopes"`
+	TokenID            int32               `db:"token_id" json:"token_id"`
+	UserID             int32               `db:"user_id" json:"user_id"`
+	Email              string              `db:"email" json:"email"`
+	ProjectID          objectids.ProjectID `db:"project_id" json:"project_id"`
+	BoundProjectActive bool                `db:"bound_project_active" json:"bound_project_active"`
+	AdminAccess        string              `db:"admin_access" json:"admin_access"`
+	AdminScopes        []string            `db:"admin_scopes" json:"admin_scopes"`
 }
 
 // This is the single query the credential validator runs for every request.
@@ -278,7 +279,7 @@ JOIN public.auth_core__project_user_role AS assignment
 JOIN public.auth_core__project_role AS project_role
   ON project_role.id = assignment.role_id
  AND project_role.project_id = project.id
-WHERE project.id = $1::integer
+WHERE project.id = $1
   AND project.create_success = true
   AND project.suspended = false
   AND owner.suspended = false
@@ -287,16 +288,16 @@ LIMIT 1
 `
 
 type GetActiveProjectSystemIdentityRow struct {
-	ProjectID int32  `db:"project_id" json:"project_id"`
-	UserID    int32  `db:"user_id" json:"user_id"`
-	Email     string `db:"email" json:"email"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
+	UserID    int32               `db:"user_id" json:"user_id"`
+	Email     string              `db:"email" json:"email"`
 }
 
 // The project system identity a scheduled run acts as (issue 2961): the
 // system user of an active project, with its project role. Nothing here
 // reads a token: authsvc.PurposeTokenMinter mints a new short-lived token
 // for the identity it answers, so no stored row is signed again.
-func (q *Queries) GetActiveProjectSystemIdentity(ctx context.Context, projectID int32) (GetActiveProjectSystemIdentityRow, error) {
+func (q *Queries) GetActiveProjectSystemIdentity(ctx context.Context, projectID objectids.ProjectID) (GetActiveProjectSystemIdentityRow, error) {
 	row := q.db.QueryRow(ctx, getActiveProjectSystemIdentity, projectID)
 	var i GetActiveProjectSystemIdentityRow
 	err := row.Scan(&i.ProjectID, &i.UserID, &i.Email)
@@ -329,15 +330,15 @@ type GetOwnedPATParams struct {
 }
 
 type GetOwnedPATRow struct {
-	ID          int32            `db:"id" json:"id"`
-	Uuid        *string          `db:"uuid" json:"uuid"`
-	Expires     pgtype.Timestamp `db:"expires" json:"expires"`
-	UserID      int32            `db:"user_id" json:"user_id"`
-	Name        *string          `db:"name" json:"name"`
-	ProjectID   *int32           `db:"project_id" json:"project_id"`
-	AdminAccess string           `db:"admin_access" json:"admin_access"`
-	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
-	Hashed      bool             `db:"hashed" json:"hashed"`
+	ID          int32               `db:"id" json:"id"`
+	Uuid        *string             `db:"uuid" json:"uuid"`
+	Expires     pgtype.Timestamp    `db:"expires" json:"expires"`
+	UserID      int32               `db:"user_id" json:"user_id"`
+	Name        *string             `db:"name" json:"name"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
+	AdminAccess string              `db:"admin_access" json:"admin_access"`
+	AdminScopes []string            `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool                `db:"hashed" json:"hashed"`
 }
 
 func (q *Queries) GetOwnedPAT(ctx context.Context, arg GetOwnedPATParams) (GetOwnedPATRow, error) {
@@ -380,15 +381,15 @@ ORDER BY token.id
 `
 
 type ListOwnedPATsRow struct {
-	ID          int32            `db:"id" json:"id"`
-	Uuid        *string          `db:"uuid" json:"uuid"`
-	Expires     pgtype.Timestamp `db:"expires" json:"expires"`
-	UserID      int32            `db:"user_id" json:"user_id"`
-	Name        *string          `db:"name" json:"name"`
-	ProjectID   *int32           `db:"project_id" json:"project_id"`
-	AdminAccess string           `db:"admin_access" json:"admin_access"`
-	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
-	Hashed      bool             `db:"hashed" json:"hashed"`
+	ID          int32               `db:"id" json:"id"`
+	Uuid        *string             `db:"uuid" json:"uuid"`
+	Expires     pgtype.Timestamp    `db:"expires" json:"expires"`
+	UserID      int32               `db:"user_id" json:"user_id"`
+	Name        *string             `db:"name" json:"name"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
+	AdminAccess string              `db:"admin_access" json:"admin_access"`
+	AdminScopes []string            `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool                `db:"hashed" json:"hashed"`
 }
 
 // The LEFT JOIN onto elitea_identity.token_project_binding is what lets a user

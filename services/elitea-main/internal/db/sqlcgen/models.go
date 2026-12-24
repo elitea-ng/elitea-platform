@@ -5,45 +5,45 @@
 package sqlcgen
 
 import (
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Application struct {
-	ID          int32            `db:"id" json:"id"`
-	Name        string           `db:"name" json:"name"`
-	Description *string          `db:"description" json:"description"`
-	OwnerID     int32            `db:"owner_id" json:"owner_id"`
-	UpdatedAt   pgtype.Timestamp `db:"updated_at" json:"updated_at"`
+	ID          objectids.ApplicationID `db:"id" json:"id"`
+	Name        string                  `db:"name" json:"name"`
+	Description *string                 `db:"description" json:"description"`
+	OwnerID     objectids.ProjectID     `db:"owner_id" json:"owner_id"`
+	UpdatedAt   pgtype.Timestamp        `db:"updated_at" json:"updated_at"`
 }
 
 type ApplicationVariable struct {
-	ID                   int32            `db:"id" json:"id"`
-	ApplicationVersionID int32            `db:"application_version_id" json:"application_version_id"`
-	Name                 string           `db:"name" json:"name"`
-	Value                *string          `db:"value" json:"value"`
-	CreatedAt            pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt            pgtype.Timestamp `db:"updated_at" json:"updated_at"`
+	ID                   int32                          `db:"id" json:"id"`
+	ApplicationVersionID objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
+	Name                 string                         `db:"name" json:"name"`
+	Value                *string                        `db:"value" json:"value"`
+	CreatedAt            pgtype.Timestamp               `db:"created_at" json:"created_at"`
+	UpdatedAt            pgtype.Timestamp               `db:"updated_at" json:"updated_at"`
 }
 
 type ApplicationVersion struct {
-	ID                   int32            `db:"id" json:"id"`
-	ApplicationID        int32            `db:"application_id" json:"application_id"`
-	Name                 string           `db:"name" json:"name"`
-	Status               string           `db:"status" json:"status"`
-	AuthorID             int32            `db:"author_id" json:"author_id"`
-	Uuid                 pgtype.UUID      `db:"uuid" json:"uuid"`
-	CreatedAt            pgtype.Timestamp `db:"created_at" json:"created_at"`
-	SharedOwnerID        *int32           `db:"shared_owner_id" json:"shared_owner_id"`
-	SharedID             *int32           `db:"shared_id" json:"shared_id"`
-	LlmSettings          []byte           `db:"llm_settings" json:"llm_settings"`
-	Instructions         *string          `db:"instructions" json:"instructions"`
-	ConversationStarters []byte           `db:"conversation_starters" json:"conversation_starters"`
-	WelcomeMessage       string           `db:"welcome_message" json:"welcome_message"`
-	AgentType            string           `db:"agent_type" json:"agent_type"`
-	Meta                 []byte           `db:"meta" json:"meta"`
-	PipelineSettings     []byte           `db:"pipeline_settings" json:"pipeline_settings"`
-	Soul                 []byte           `db:"soul" json:"soul"`
-	AvatarPack           []byte           `db:"avatar_pack" json:"avatar_pack"`
+	ID                   objectids.ApplicationVersionID  `db:"id" json:"id"`
+	ApplicationID        objectids.ApplicationID         `db:"application_id" json:"application_id"`
+	Name                 string                          `db:"name" json:"name"`
+	Status               string                          `db:"status" json:"status"`
+	AuthorID             int32                           `db:"author_id" json:"author_id"`
+	CreatedAt            pgtype.Timestamp                `db:"created_at" json:"created_at"`
+	SharedOwnerID        *objectids.ProjectID            `db:"shared_owner_id" json:"shared_owner_id"`
+	SharedID             *objectids.ApplicationVersionID `db:"shared_id" json:"shared_id"`
+	LlmSettings          []byte                          `db:"llm_settings" json:"llm_settings"`
+	Instructions         *string                         `db:"instructions" json:"instructions"`
+	ConversationStarters []byte                          `db:"conversation_starters" json:"conversation_starters"`
+	WelcomeMessage       string                          `db:"welcome_message" json:"welcome_message"`
+	AgentType            string                          `db:"agent_type" json:"agent_type"`
+	Meta                 []byte                          `db:"meta" json:"meta"`
+	PipelineSettings     []byte                          `db:"pipeline_settings" json:"pipeline_settings"`
+	Soul                 []byte                          `db:"soul" json:"soul"`
+	AvatarPack           []byte                          `db:"avatar_pack" json:"avatar_pack"`
 }
 
 type AuthCoreGroup struct {
@@ -64,23 +64,23 @@ type AuthCoreGroupProvider struct {
 }
 
 type AuthCoreProjectRole struct {
-	ID        int32  `db:"id" json:"id"`
-	ProjectID int32  `db:"project_id" json:"project_id"`
-	Name      string `db:"name" json:"name"`
+	ID        int32               `db:"id" json:"id"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
+	Name      string              `db:"name" json:"name"`
 }
 
 type AuthCoreProjectRolePermission struct {
-	ID         int32  `db:"id" json:"id"`
-	ProjectID  int32  `db:"project_id" json:"project_id"`
-	RoleID     *int32 `db:"role_id" json:"role_id"`
-	Permission string `db:"permission" json:"permission"`
+	ID         int32               `db:"id" json:"id"`
+	ProjectID  objectids.ProjectID `db:"project_id" json:"project_id"`
+	RoleID     *int32              `db:"role_id" json:"role_id"`
+	Permission string              `db:"permission" json:"permission"`
 }
 
 type AuthCoreProjectUserRole struct {
-	ID        int32  `db:"id" json:"id"`
-	ProjectID int32  `db:"project_id" json:"project_id"`
-	UserID    *int32 `db:"user_id" json:"user_id"`
-	RoleID    *int32 `db:"role_id" json:"role_id"`
+	ID        int32               `db:"id" json:"id"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
+	UserID    *int32              `db:"user_id" json:"user_id"`
+	RoleID    *int32              `db:"role_id" json:"role_id"`
 }
 
 type AuthCoreRole struct {
@@ -163,16 +163,16 @@ type CentryAuditEvent struct {
 }
 
 type CentryNotification struct {
-	ID        int32              `db:"id" json:"id"`
-	Uuid      pgtype.UUID        `db:"uuid" json:"uuid"`
-	IsSeen    bool               `db:"is_seen" json:"is_seen"`
-	ProjectID *int32             `db:"project_id" json:"project_id"`
-	UserID    int32              `db:"user_id" json:"user_id"`
-	Meta      []byte             `db:"meta" json:"meta"`
-	EventType string             `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	SyncAt    pgtype.Timestamptz `db:"sync_at" json:"sync_at"`
+	ID        int32                `db:"id" json:"id"`
+	Uuid      pgtype.UUID          `db:"uuid" json:"uuid"`
+	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
+	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
+	UserID    int32                `db:"user_id" json:"user_id"`
+	Meta      []byte               `db:"meta" json:"meta"`
+	EventType string               `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz   `db:"updated_at" json:"updated_at"`
+	SyncAt    pgtype.Timestamptz   `db:"sync_at" json:"sync_at"`
 }
 
 type CentryNotificationTombstone struct {
@@ -184,14 +184,14 @@ type CentryNotificationTombstone struct {
 }
 
 type CentryProject struct {
-	ID             int32    `db:"id" json:"id"`
-	Name           string   `db:"name" json:"name"`
-	OwnerID        int32    `db:"owner_id" json:"owner_id"`
-	SecretsJson    []byte   `db:"secrets_json" json:"secrets_json"`
-	Plugins        []string `db:"plugins" json:"plugins"`
-	KeycloakGroups []byte   `db:"keycloak_groups" json:"keycloak_groups"`
-	CreateSuccess  bool     `db:"create_success" json:"create_success"`
-	Suspended      bool     `db:"suspended" json:"suspended"`
+	ID             objectids.ProjectID `db:"id" json:"id"`
+	Name           string              `db:"name" json:"name"`
+	OwnerID        int32               `db:"owner_id" json:"owner_id"`
+	SecretsJson    []byte              `db:"secrets_json" json:"secrets_json"`
+	Plugins        []string            `db:"plugins" json:"plugins"`
+	KeycloakGroups []byte              `db:"keycloak_groups" json:"keycloak_groups"`
+	CreateSuccess  bool                `db:"create_success" json:"create_success"`
+	Suspended      bool                `db:"suspended" json:"suspended"`
 }
 
 type CentryProjectGroup struct {
@@ -200,36 +200,36 @@ type CentryProjectGroup struct {
 }
 
 type CentryProjectGroupAssociation struct {
-	ProjectID *int32 `db:"project_id" json:"project_id"`
-	GroupID   *int32 `db:"group_id" json:"group_id"`
+	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
+	GroupID   *int32               `db:"group_id" json:"group_id"`
 }
 
 type CentryProjectQuotum struct {
-	ID                     int32            `db:"id" json:"id"`
-	ProjectID              int32            `db:"project_id" json:"project_id"`
-	DataRetentionLimit     *int32           `db:"data_retention_limit" json:"data_retention_limit"`
-	TestDurationLimit      *int32           `db:"test_duration_limit" json:"test_duration_limit"`
-	CpuLimit               *int32           `db:"cpu_limit" json:"cpu_limit"`
-	MemoryLimit            *int32           `db:"memory_limit" json:"memory_limit"`
-	LastUpdateTime         pgtype.Timestamp `db:"last_update_time" json:"last_update_time"`
-	DastScans              *int32           `db:"dast_scans" json:"dast_scans"`
-	SastScans              *int32           `db:"sast_scans" json:"sast_scans"`
-	VcuHardLimit           *int32           `db:"vcu_hard_limit" json:"vcu_hard_limit"`
-	VcuSoftLimit           *int32           `db:"vcu_soft_limit" json:"vcu_soft_limit"`
-	VcuLimitTotalBlock     bool             `db:"vcu_limit_total_block" json:"vcu_limit_total_block"`
-	StorageHardLimit       *int32           `db:"storage_hard_limit" json:"storage_hard_limit"`
-	StorageSoftLimit       *int32           `db:"storage_soft_limit" json:"storage_soft_limit"`
-	StorageLimitTotalBlock bool             `db:"storage_limit_total_block" json:"storage_limit_total_block"`
+	ID                     int32               `db:"id" json:"id"`
+	ProjectID              objectids.ProjectID `db:"project_id" json:"project_id"`
+	DataRetentionLimit     *int32              `db:"data_retention_limit" json:"data_retention_limit"`
+	TestDurationLimit      *int32              `db:"test_duration_limit" json:"test_duration_limit"`
+	CpuLimit               *int32              `db:"cpu_limit" json:"cpu_limit"`
+	MemoryLimit            *int32              `db:"memory_limit" json:"memory_limit"`
+	LastUpdateTime         pgtype.Timestamp    `db:"last_update_time" json:"last_update_time"`
+	DastScans              *int32              `db:"dast_scans" json:"dast_scans"`
+	SastScans              *int32              `db:"sast_scans" json:"sast_scans"`
+	VcuHardLimit           *int32              `db:"vcu_hard_limit" json:"vcu_hard_limit"`
+	VcuSoftLimit           *int32              `db:"vcu_soft_limit" json:"vcu_soft_limit"`
+	VcuLimitTotalBlock     bool                `db:"vcu_limit_total_block" json:"vcu_limit_total_block"`
+	StorageHardLimit       *int32              `db:"storage_hard_limit" json:"storage_hard_limit"`
+	StorageSoftLimit       *int32              `db:"storage_soft_limit" json:"storage_soft_limit"`
+	StorageLimitTotalBlock bool                `db:"storage_limit_total_block" json:"storage_limit_total_block"`
 }
 
 type CentrySocialPin struct {
-	ID        int32            `db:"id" json:"id"`
-	Entity    string           `db:"entity" json:"entity"`
-	UserID    int32            `db:"user_id" json:"user_id"`
-	ProjectID *int32           `db:"project_id" json:"project_id"`
-	EntityID  int32            `db:"entity_id" json:"entity_id"`
-	CreatedAt pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamp `db:"updated_at" json:"updated_at"`
+	ID        int32                `db:"id" json:"id"`
+	Entity    string               `db:"entity" json:"entity"`
+	UserID    int32                `db:"user_id" json:"user_id"`
+	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
+	EntityID  objectids.ObjectID   `db:"entity_id" json:"entity_id"`
+	CreatedAt pgtype.Timestamp     `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamp     `db:"updated_at" json:"updated_at"`
 }
 
 type CentrySocialUser struct {
@@ -244,16 +244,16 @@ type CentrySocialUser struct {
 }
 
 type CentryStatistic struct {
-	ID                    int32            `db:"id" json:"id"`
-	ProjectID             int32            `db:"project_id" json:"project_id"`
-	StartTime             pgtype.Timestamp `db:"start_time" json:"start_time"`
-	VuhUsed               *int32           `db:"vuh_used" json:"vuh_used"`
-	PerformanceTestRuns   *int32           `db:"performance_test_runs" json:"performance_test_runs"`
-	SastScans             *int32           `db:"sast_scans" json:"sast_scans"`
-	DastScans             *int32           `db:"dast_scans" json:"dast_scans"`
-	PublicPoolWorkers     *int32           `db:"public_pool_workers" json:"public_pool_workers"`
-	UiPerformanceTestRuns *int32           `db:"ui_performance_test_runs" json:"ui_performance_test_runs"`
-	TasksExecutions       *int32           `db:"tasks_executions" json:"tasks_executions"`
+	ID                    int32               `db:"id" json:"id"`
+	ProjectID             objectids.ProjectID `db:"project_id" json:"project_id"`
+	StartTime             pgtype.Timestamp    `db:"start_time" json:"start_time"`
+	VuhUsed               *int32              `db:"vuh_used" json:"vuh_used"`
+	PerformanceTestRuns   *int32              `db:"performance_test_runs" json:"performance_test_runs"`
+	SastScans             *int32              `db:"sast_scans" json:"sast_scans"`
+	DastScans             *int32              `db:"dast_scans" json:"dast_scans"`
+	PublicPoolWorkers     *int32              `db:"public_pool_workers" json:"public_pool_workers"`
+	UiPerformanceTestRuns *int32              `db:"ui_performance_test_runs" json:"ui_performance_test_runs"`
+	TasksExecutions       *int32              `db:"tasks_executions" json:"tasks_executions"`
 }
 
 type ChatCanvasVersion struct {
@@ -265,34 +265,33 @@ type ChatCanvasVersion struct {
 }
 
 type ChatConversation struct {
-	ID           int32            `db:"id" json:"id"`
-	Uuid         pgtype.UUID      `db:"uuid" json:"uuid"`
-	Name         string           `db:"name" json:"name"`
-	IsPrivate    bool             `db:"is_private" json:"is_private"`
-	AuthorID     int32            `db:"author_id" json:"author_id"`
-	Meta         []byte           `db:"meta" json:"meta"`
-	Source       string           `db:"source" json:"source"`
-	Instructions *string          `db:"instructions" json:"instructions"`
-	CreatedAt    pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt    pgtype.Timestamp `db:"updated_at" json:"updated_at"`
+	ID           objectids.ConversationID `db:"id" json:"id"`
+	Name         string                   `db:"name" json:"name"`
+	IsPrivate    bool                     `db:"is_private" json:"is_private"`
+	AuthorID     int32                    `db:"author_id" json:"author_id"`
+	Meta         []byte                   `db:"meta" json:"meta"`
+	Source       string                   `db:"source" json:"source"`
+	Instructions *string                  `db:"instructions" json:"instructions"`
+	CreatedAt    pgtype.Timestamp         `db:"created_at" json:"created_at"`
+	UpdatedAt    pgtype.Timestamp         `db:"updated_at" json:"updated_at"`
 }
 
 type ChatMessageGroup struct {
-	ID                  int32            `db:"id" json:"id"`
-	Uuid                pgtype.UUID      `db:"uuid" json:"uuid"`
-	AuthorParticipantID int32            `db:"author_participant_id" json:"author_participant_id"`
-	ConversationID      int32            `db:"conversation_id" json:"conversation_id"`
-	SentToID            *int32           `db:"sent_to_id" json:"sent_to_id"`
-	ReplyToID           *int32           `db:"reply_to_id" json:"reply_to_id"`
-	Meta                []byte           `db:"meta" json:"meta"`
-	IsStreaming         bool             `db:"is_streaming" json:"is_streaming"`
-	CreatedAt           pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt           pgtype.Timestamp `db:"updated_at" json:"updated_at"`
-	TaskID              *string          `db:"task_id" json:"task_id"`
-	AuthorKind          *string          `db:"author_kind" json:"author_kind"`
-	AddressedTo         []int32          `db:"addressed_to" json:"addressed_to"`
-	Visibility          string           `db:"visibility" json:"visibility"`
-	Cause               *string          `db:"cause" json:"cause"`
+	ID                  int32                    `db:"id" json:"id"`
+	Uuid                pgtype.UUID              `db:"uuid" json:"uuid"`
+	AuthorParticipantID int32                    `db:"author_participant_id" json:"author_participant_id"`
+	ConversationID      objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	SentToID            *int32                   `db:"sent_to_id" json:"sent_to_id"`
+	ReplyToID           *int32                   `db:"reply_to_id" json:"reply_to_id"`
+	Meta                []byte                   `db:"meta" json:"meta"`
+	IsStreaming         bool                     `db:"is_streaming" json:"is_streaming"`
+	CreatedAt           pgtype.Timestamp         `db:"created_at" json:"created_at"`
+	UpdatedAt           pgtype.Timestamp         `db:"updated_at" json:"updated_at"`
+	TaskID              *string                  `db:"task_id" json:"task_id"`
+	AuthorKind          *string                  `db:"author_kind" json:"author_kind"`
+	AddressedTo         []int32                  `db:"addressed_to" json:"addressed_to"`
+	Visibility          string                   `db:"visibility" json:"visibility"`
+	Cause               *string                  `db:"cause" json:"cause"`
 }
 
 type ChatMessageItem struct {
@@ -363,32 +362,32 @@ type ChatParticipant struct {
 }
 
 type ChatParticipantMapping struct {
-	ID             int32            `db:"id" json:"id"`
-	ConversationID int32            `db:"conversation_id" json:"conversation_id"`
-	ParticipantID  int32            `db:"participant_id" json:"participant_id"`
-	EntitySettings []byte           `db:"entity_settings" json:"entity_settings"`
-	CreatedAt      pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt      pgtype.Timestamp `db:"updated_at" json:"updated_at"`
-	Persona        []byte           `db:"persona" json:"persona"`
+	ID             int32                    `db:"id" json:"id"`
+	ConversationID objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
+	ParticipantID  int32                    `db:"participant_id" json:"participant_id"`
+	EntitySettings []byte                   `db:"entity_settings" json:"entity_settings"`
+	CreatedAt      pgtype.Timestamp         `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamp         `db:"updated_at" json:"updated_at"`
+	Persona        []byte                   `db:"persona" json:"persona"`
 }
 
 type Configuration struct {
-	ID          int32            `db:"id" json:"id"`
-	Uuid        pgtype.UUID      `db:"uuid" json:"uuid"`
-	ProjectID   int32            `db:"project_id" json:"project_id"`
-	Label       *string          `db:"label" json:"label"`
-	EliteaTitle string           `db:"elitea_title" json:"elitea_title"`
-	Type        string           `db:"type" json:"type"`
-	Section     string           `db:"section" json:"section"`
-	Data        []byte           `db:"data" json:"data"`
-	Meta        []byte           `db:"meta" json:"meta"`
-	Shared      bool             `db:"shared" json:"shared"`
-	StatusOk    bool             `db:"status_ok" json:"status_ok"`
-	StatusLogs  *string          `db:"status_logs" json:"status_logs"`
-	Source      string           `db:"source" json:"source"`
-	AuthorID    *int32           `db:"author_id" json:"author_id"`
-	CreatedAt   pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt   pgtype.Timestamp `db:"updated_at" json:"updated_at"`
+	ID          int32               `db:"id" json:"id"`
+	Uuid        pgtype.UUID         `db:"uuid" json:"uuid"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
+	Label       *string             `db:"label" json:"label"`
+	EliteaTitle string              `db:"elitea_title" json:"elitea_title"`
+	Type        string              `db:"type" json:"type"`
+	Section     string              `db:"section" json:"section"`
+	Data        []byte              `db:"data" json:"data"`
+	Meta        []byte              `db:"meta" json:"meta"`
+	Shared      bool                `db:"shared" json:"shared"`
+	StatusOk    bool                `db:"status_ok" json:"status_ok"`
+	StatusLogs  *string             `db:"status_logs" json:"status_logs"`
+	Source      string              `db:"source" json:"source"`
+	AuthorID    *int32              `db:"author_id" json:"author_id"`
+	CreatedAt   pgtype.Timestamp    `db:"created_at" json:"created_at"`
+	UpdatedAt   pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
 }
 
 type EliteaAuthAdminElevation struct {
@@ -428,21 +427,21 @@ type EliteaAuthAdminRoleGrant struct {
 }
 
 type EliteaAuthMcpOauthClient struct {
-	ID                   string             `db:"id" json:"id"`
-	ProjectID            int32              `db:"project_id" json:"project_id"`
-	ActorID              int32              `db:"actor_id" json:"actor_id"`
-	ClientID             string             `db:"client_id" json:"client_id"`
-	TokenEndpoint        string             `db:"token_endpoint" json:"token_endpoint"`
-	Resource             string             `db:"resource" json:"resource"`
-	EncryptedCredentials []byte             `db:"encrypted_credentials" json:"encrypted_credentials"`
-	SecretExpiresAt      pgtype.Timestamptz `db:"secret_expires_at" json:"secret_expires_at"`
-	IdleExpiresAt        pgtype.Timestamptz `db:"idle_expires_at" json:"idle_expires_at"`
+	ID                   string              `db:"id" json:"id"`
+	ProjectID            objectids.ProjectID `db:"project_id" json:"project_id"`
+	ActorID              int32               `db:"actor_id" json:"actor_id"`
+	ClientID             string              `db:"client_id" json:"client_id"`
+	TokenEndpoint        string              `db:"token_endpoint" json:"token_endpoint"`
+	Resource             string              `db:"resource" json:"resource"`
+	EncryptedCredentials []byte              `db:"encrypted_credentials" json:"encrypted_credentials"`
+	SecretExpiresAt      pgtype.Timestamptz  `db:"secret_expires_at" json:"secret_expires_at"`
+	IdleExpiresAt        pgtype.Timestamptz  `db:"idle_expires_at" json:"idle_expires_at"`
 }
 
 type EliteaIdentityTokenProjectBinding struct {
-	TokenID   int32              `db:"token_id" json:"token_id"`
-	ProjectID int32              `db:"project_id" json:"project_id"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	TokenID   int32               `db:"token_id" json:"token_id"`
+	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
+	CreatedAt pgtype.Timestamptz  `db:"created_at" json:"created_at"`
 }
 
 type EliteaRuntimeAgentAdmissionReservation struct {
@@ -504,25 +503,25 @@ type EliteaRuntimeCommandOutbox struct {
 }
 
 type EliteaRuntimeConfigurationLifecycleOutbox struct {
-	EventID           pgtype.UUID        `db:"event_id" json:"event_id"`
-	ResourceProjectID int32              `db:"resource_project_id" json:"resource_project_id"`
-	ConfigurationUuid pgtype.UUID        `db:"configuration_uuid" json:"configuration_uuid"`
-	Revision          int64              `db:"revision" json:"revision"`
-	Operation         string             `db:"operation" json:"operation"`
-	ActorID           int32              `db:"actor_id" json:"actor_id"`
-	SanitizedSnapshot []byte             `db:"sanitized_snapshot" json:"sanitized_snapshot"`
-	SnapshotDigest    []byte             `db:"snapshot_digest" json:"snapshot_digest"`
-	State             string             `db:"state" json:"state"`
-	AttemptCount      int32              `db:"attempt_count" json:"attempt_count"`
-	AvailableAt       pgtype.Timestamptz `db:"available_at" json:"available_at"`
-	LastAttemptAt     pgtype.Timestamptz `db:"last_attempt_at" json:"last_attempt_at"`
-	LeaseOwner        *string            `db:"lease_owner" json:"lease_owner"`
-	LeaseExpiresAt    pgtype.Timestamptz `db:"lease_expires_at" json:"lease_expires_at"`
-	DeliveredAt       pgtype.Timestamptz `db:"delivered_at" json:"delivered_at"`
-	DeadAt            pgtype.Timestamptz `db:"dead_at" json:"dead_at"`
-	LastErrorCode     *string            `db:"last_error_code" json:"last_error_code"`
-	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt         pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	EventID           pgtype.UUID         `db:"event_id" json:"event_id"`
+	ResourceProjectID objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ConfigurationUuid pgtype.UUID         `db:"configuration_uuid" json:"configuration_uuid"`
+	Revision          int64               `db:"revision" json:"revision"`
+	Operation         string              `db:"operation" json:"operation"`
+	ActorID           int32               `db:"actor_id" json:"actor_id"`
+	SanitizedSnapshot []byte              `db:"sanitized_snapshot" json:"sanitized_snapshot"`
+	SnapshotDigest    []byte              `db:"snapshot_digest" json:"snapshot_digest"`
+	State             string              `db:"state" json:"state"`
+	AttemptCount      int32               `db:"attempt_count" json:"attempt_count"`
+	AvailableAt       pgtype.Timestamptz  `db:"available_at" json:"available_at"`
+	LastAttemptAt     pgtype.Timestamptz  `db:"last_attempt_at" json:"last_attempt_at"`
+	LeaseOwner        *string             `db:"lease_owner" json:"lease_owner"`
+	LeaseExpiresAt    pgtype.Timestamptz  `db:"lease_expires_at" json:"lease_expires_at"`
+	DeliveredAt       pgtype.Timestamptz  `db:"delivered_at" json:"delivered_at"`
+	DeadAt            pgtype.Timestamptz  `db:"dead_at" json:"dead_at"`
+	LastErrorCode     *string             `db:"last_error_code" json:"last_error_code"`
+	CreatedAt         pgtype.Timestamptz  `db:"created_at" json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz  `db:"updated_at" json:"updated_at"`
 }
 
 type EliteaRuntimeExecutionAdmissionPolicy struct {
@@ -549,119 +548,119 @@ type EliteaRuntimeExecutionClaim struct {
 }
 
 type EliteaRuntimeExecutionJob struct {
-	ExecutionID             string             `db:"execution_id" json:"execution_id"`
-	Generation              int64              `db:"generation" json:"generation"`
-	CommandID               string             `db:"command_id" json:"command_id"`
-	TenantID                string             `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID       int32              `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID     int32              `db:"projection_project_id" json:"projection_project_id"`
-	ActorID                 string             `db:"actor_id" json:"actor_id"`
-	PrincipalRef            string             `db:"principal_ref" json:"principal_ref"`
-	CapabilityID            string             `db:"capability_id" json:"capability_id"`
-	CapabilityVersion       string             `db:"capability_version" json:"capability_version"`
-	InputBundleID           string             `db:"input_bundle_id" json:"input_bundle_id"`
-	RequestDigest           []byte             `db:"request_digest" json:"request_digest"`
-	IdempotencyScope        string             `db:"idempotency_scope" json:"idempotency_scope"`
-	IdempotencyKey          string             `db:"idempotency_key" json:"idempotency_key"`
-	ConfigurationRevisionID *string            `db:"configuration_revision_id" json:"configuration_revision_id"`
-	ConfigurationType       *string            `db:"configuration_type" json:"configuration_type"`
-	CatalogRevision         *string            `db:"catalog_revision" json:"catalog_revision"`
-	CatalogDigest           []byte             `db:"catalog_digest" json:"catalog_digest"`
-	SchemaID                *string            `db:"schema_id" json:"schema_id"`
-	SchemaRevision          *string            `db:"schema_revision" json:"schema_revision"`
-	SchemaDigest            []byte             `db:"schema_digest" json:"schema_digest"`
-	SettingsEntryID         *string            `db:"settings_entry_id" json:"settings_entry_id"`
-	State                   string             `db:"state" json:"state"`
-	DesiredState            string             `db:"desired_state" json:"desired_state"`
-	InvocationState         string             `db:"invocation_state" json:"invocation_state"`
-	AdmittedAt              pgtype.Timestamptz `db:"admitted_at" json:"admitted_at"`
-	SettledAt               pgtype.Timestamptz `db:"settled_at" json:"settled_at"`
-	TerminalErrorCode       *string            `db:"terminal_error_code" json:"terminal_error_code"`
-	TriggerOrigin           string             `db:"trigger_origin" json:"trigger_origin"`
-	MemoryToolkitIds        []int64            `db:"memory_toolkit_ids" json:"memory_toolkit_ids"`
+	ExecutionID             string                `db:"execution_id" json:"execution_id"`
+	Generation              int64                 `db:"generation" json:"generation"`
+	CommandID               string                `db:"command_id" json:"command_id"`
+	TenantID                string                `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID       objectids.ProjectID   `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID     objectids.ProjectID   `db:"projection_project_id" json:"projection_project_id"`
+	ActorID                 string                `db:"actor_id" json:"actor_id"`
+	PrincipalRef            string                `db:"principal_ref" json:"principal_ref"`
+	CapabilityID            string                `db:"capability_id" json:"capability_id"`
+	CapabilityVersion       string                `db:"capability_version" json:"capability_version"`
+	InputBundleID           string                `db:"input_bundle_id" json:"input_bundle_id"`
+	RequestDigest           []byte                `db:"request_digest" json:"request_digest"`
+	IdempotencyScope        string                `db:"idempotency_scope" json:"idempotency_scope"`
+	IdempotencyKey          string                `db:"idempotency_key" json:"idempotency_key"`
+	ConfigurationRevisionID *string               `db:"configuration_revision_id" json:"configuration_revision_id"`
+	ConfigurationType       *string               `db:"configuration_type" json:"configuration_type"`
+	CatalogRevision         *string               `db:"catalog_revision" json:"catalog_revision"`
+	CatalogDigest           []byte                `db:"catalog_digest" json:"catalog_digest"`
+	SchemaID                *string               `db:"schema_id" json:"schema_id"`
+	SchemaRevision          *string               `db:"schema_revision" json:"schema_revision"`
+	SchemaDigest            []byte                `db:"schema_digest" json:"schema_digest"`
+	SettingsEntryID         *string               `db:"settings_entry_id" json:"settings_entry_id"`
+	State                   string                `db:"state" json:"state"`
+	DesiredState            string                `db:"desired_state" json:"desired_state"`
+	InvocationState         string                `db:"invocation_state" json:"invocation_state"`
+	AdmittedAt              pgtype.Timestamptz    `db:"admitted_at" json:"admitted_at"`
+	SettledAt               pgtype.Timestamptz    `db:"settled_at" json:"settled_at"`
+	TerminalErrorCode       *string               `db:"terminal_error_code" json:"terminal_error_code"`
+	TriggerOrigin           string                `db:"trigger_origin" json:"trigger_origin"`
+	MemoryToolkitIds        []objectids.ToolkitID `db:"memory_toolkit_ids" json:"memory_toolkit_ids"`
 }
 
 type EliteaRuntimeExecutionReplayEvent struct {
-	Cursor              int64              `db:"cursor" json:"cursor"`
-	EventID             string             `db:"event_id" json:"event_id"`
-	ExecutionID         string             `db:"execution_id" json:"execution_id"`
-	Generation          int64              `db:"generation" json:"generation"`
-	ProjectionProjectID int32              `db:"projection_project_id" json:"projection_project_id"`
-	EventType           string             `db:"event_type" json:"event_type"`
-	EventBytes          []byte             `db:"event_bytes" json:"event_bytes"`
-	EventDigest         []byte             `db:"event_digest" json:"event_digest"`
-	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	Cursor              int64               `db:"cursor" json:"cursor"`
+	EventID             string              `db:"event_id" json:"event_id"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	EventType           string              `db:"event_type" json:"event_type"`
+	EventBytes          []byte              `db:"event_bytes" json:"event_bytes"`
+	EventDigest         []byte              `db:"event_digest" json:"event_digest"`
+	CreatedAt           pgtype.Timestamptz  `db:"created_at" json:"created_at"`
 }
 
 type EliteaRuntimeExecutionReplayState struct {
-	ExecutionID            string             `db:"execution_id" json:"execution_id"`
-	Generation             int64              `db:"generation" json:"generation"`
-	ProjectionProjectID    int32              `db:"projection_project_id" json:"projection_project_id"`
-	LastNodeSequence       int64              `db:"last_node_sequence" json:"last_node_sequence"`
-	LastNodeEventID        *string            `db:"last_node_event_id" json:"last_node_event_id"`
-	LastNodeEventBytes     []byte             `db:"last_node_event_bytes" json:"last_node_event_bytes"`
-	LastNodeEventDigest    []byte             `db:"last_node_event_digest" json:"last_node_event_digest"`
-	LastNodeCursor         *int64             `db:"last_node_cursor" json:"last_node_cursor"`
-	PrunedThroughCursor    int64              `db:"pruned_through_cursor" json:"pruned_through_cursor"`
-	RetainedProgressEvents int64              `db:"retained_progress_events" json:"retained_progress_events"`
-	RetainedProgressBytes  int64              `db:"retained_progress_bytes" json:"retained_progress_bytes"`
-	UpdatedAt              pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ExecutionID            string              `db:"execution_id" json:"execution_id"`
+	Generation             int64               `db:"generation" json:"generation"`
+	ProjectionProjectID    objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	LastNodeSequence       int64               `db:"last_node_sequence" json:"last_node_sequence"`
+	LastNodeEventID        *string             `db:"last_node_event_id" json:"last_node_event_id"`
+	LastNodeEventBytes     []byte              `db:"last_node_event_bytes" json:"last_node_event_bytes"`
+	LastNodeEventDigest    []byte              `db:"last_node_event_digest" json:"last_node_event_digest"`
+	LastNodeCursor         *int64              `db:"last_node_cursor" json:"last_node_cursor"`
+	PrunedThroughCursor    int64               `db:"pruned_through_cursor" json:"pruned_through_cursor"`
+	RetainedProgressEvents int64               `db:"retained_progress_events" json:"retained_progress_events"`
+	RetainedProgressBytes  int64               `db:"retained_progress_bytes" json:"retained_progress_bytes"`
+	UpdatedAt              pgtype.Timestamptz  `db:"updated_at" json:"updated_at"`
 }
 
 type EliteaRuntimeIndexGenerationCounter struct {
-	ResourceProjectID int32              `db:"resource_project_id" json:"resource_project_id"`
-	ToolkitID         int32              `db:"toolkit_id" json:"toolkit_id"`
-	IndexName         string             `db:"index_name" json:"index_name"`
-	LastGeneration    int64              `db:"last_generation" json:"last_generation"`
-	UpdatedAt         pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ResourceProjectID objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ToolkitID         objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
+	IndexName         string              `db:"index_name" json:"index_name"`
+	LastGeneration    int64               `db:"last_generation" json:"last_generation"`
+	UpdatedAt         pgtype.Timestamptz  `db:"updated_at" json:"updated_at"`
 }
 
 type EliteaRuntimeIndexIngestJob struct {
-	ExecutionID                           string             `db:"execution_id" json:"execution_id"`
-	Generation                            int64              `db:"generation" json:"generation"`
-	IndexGeneration                       int64              `db:"index_generation" json:"index_generation"`
-	CapabilityID                          string             `db:"capability_id" json:"capability_id"`
-	InputBundleID                         string             `db:"input_bundle_id" json:"input_bundle_id"`
-	ToolkitConfigurationEntryID           string             `db:"toolkit_configuration_entry_id" json:"toolkit_configuration_entry_id"`
-	ToolParametersEntryID                 string             `db:"tool_parameters_entry_id" json:"tool_parameters_entry_id"`
-	LlmModelEntryID                       *string            `db:"llm_model_entry_id" json:"llm_model_entry_id"`
-	LlmConfigurationEntryID               *string            `db:"llm_configuration_entry_id" json:"llm_configuration_entry_id"`
-	McpTokensEntryID                      *string            `db:"mcp_tokens_entry_id" json:"mcp_tokens_entry_id"`
-	EmbeddingBindingEntryID               *string            `db:"embedding_binding_entry_id" json:"embedding_binding_entry_id"`
-	ClientStreamID                        *string            `db:"client_stream_id" json:"client_stream_id"`
-	ClientMessageID                       *string            `db:"client_message_id" json:"client_message_id"`
-	SioEvent                              *string            `db:"sio_event" json:"sio_event"`
-	IndexMetaID                           *string            `db:"index_meta_id" json:"index_meta_id"`
-	IndexMetaCorrelationID                *string            `db:"index_meta_correlation_id" json:"index_meta_correlation_id"`
-	IndexMetaInitializedAt                pgtype.Timestamptz `db:"index_meta_initialized_at" json:"index_meta_initialized_at"`
-	IndexMetaInitializationStatus         string             `db:"index_meta_initialization_status" json:"index_meta_initialization_status"`
-	IndexMetaInitializationClaimToken     *string            `db:"index_meta_initialization_claim_token" json:"index_meta_initialization_claim_token"`
-	IndexMetaInitializationClaimExpiresAt pgtype.Timestamptz `db:"index_meta_initialization_claim_expires_at" json:"index_meta_initialization_claim_expires_at"`
-	IndexMetaInitializationAttemptCount   int32              `db:"index_meta_initialization_attempt_count" json:"index_meta_initialization_attempt_count"`
-	IndexMetaInitializationNextAttemptAt  pgtype.Timestamptz `db:"index_meta_initialization_next_attempt_at" json:"index_meta_initialization_next_attempt_at"`
-	IndexMetaInitializationLastErrorCode  *string            `db:"index_meta_initialization_last_error_code" json:"index_meta_initialization_last_error_code"`
-	IndexMetaInitializationResolvedAt     pgtype.Timestamptz `db:"index_meta_initialization_resolved_at" json:"index_meta_initialization_resolved_at"`
-	IndexMetaInitializationFailedAt       pgtype.Timestamptz `db:"index_meta_initialization_failed_at" json:"index_meta_initialization_failed_at"`
-	IndexMetaTerminalState                *string            `db:"index_meta_terminal_state" json:"index_meta_terminal_state"`
-	IndexMetaTerminalOccurredAt           pgtype.Timestamptz `db:"index_meta_terminal_occurred_at" json:"index_meta_terminal_occurred_at"`
-	IndexMetaTerminalStatus               *string            `db:"index_meta_terminal_status" json:"index_meta_terminal_status"`
-	IndexMetaTerminalClaimToken           *string            `db:"index_meta_terminal_claim_token" json:"index_meta_terminal_claim_token"`
-	IndexMetaTerminalClaimExpiresAt       pgtype.Timestamptz `db:"index_meta_terminal_claim_expires_at" json:"index_meta_terminal_claim_expires_at"`
-	IndexMetaTerminalAttemptCount         *int32             `db:"index_meta_terminal_attempt_count" json:"index_meta_terminal_attempt_count"`
-	IndexMetaTerminalNextAttemptAt        pgtype.Timestamptz `db:"index_meta_terminal_next_attempt_at" json:"index_meta_terminal_next_attempt_at"`
-	IndexMetaTerminalLastErrorCode        *string            `db:"index_meta_terminal_last_error_code" json:"index_meta_terminal_last_error_code"`
-	IndexMetaTerminalizedAt               pgtype.Timestamptz `db:"index_meta_terminalized_at" json:"index_meta_terminalized_at"`
-	IndexManualStopRequestedAt            pgtype.Timestamptz `db:"index_manual_stop_requested_at" json:"index_manual_stop_requested_at"`
-	IndexManualCleanupStatus              *string            `db:"index_manual_cleanup_status" json:"index_manual_cleanup_status"`
-	IndexManualCleanupClaimToken          *string            `db:"index_manual_cleanup_claim_token" json:"index_manual_cleanup_claim_token"`
-	IndexManualCleanupClaimExpiresAt      pgtype.Timestamptz `db:"index_manual_cleanup_claim_expires_at" json:"index_manual_cleanup_claim_expires_at"`
-	IndexManualCleanupAttemptCount        *int32             `db:"index_manual_cleanup_attempt_count" json:"index_manual_cleanup_attempt_count"`
-	IndexManualCleanupNextAttemptAt       pgtype.Timestamptz `db:"index_manual_cleanup_next_attempt_at" json:"index_manual_cleanup_next_attempt_at"`
-	IndexManualCleanupLastErrorCode       *string            `db:"index_manual_cleanup_last_error_code" json:"index_manual_cleanup_last_error_code"`
-	IndexManualCleanupResolvedAt          pgtype.Timestamptz `db:"index_manual_cleanup_resolved_at" json:"index_manual_cleanup_resolved_at"`
-	ToolkitID                             int32              `db:"toolkit_id" json:"toolkit_id"`
-	IndexName                             string             `db:"index_name" json:"index_name"`
-	Initiator                             string             `db:"initiator" json:"initiator"`
+	ExecutionID                           string              `db:"execution_id" json:"execution_id"`
+	Generation                            int64               `db:"generation" json:"generation"`
+	IndexGeneration                       int64               `db:"index_generation" json:"index_generation"`
+	CapabilityID                          string              `db:"capability_id" json:"capability_id"`
+	InputBundleID                         string              `db:"input_bundle_id" json:"input_bundle_id"`
+	ToolkitConfigurationEntryID           string              `db:"toolkit_configuration_entry_id" json:"toolkit_configuration_entry_id"`
+	ToolParametersEntryID                 string              `db:"tool_parameters_entry_id" json:"tool_parameters_entry_id"`
+	LlmModelEntryID                       *string             `db:"llm_model_entry_id" json:"llm_model_entry_id"`
+	LlmConfigurationEntryID               *string             `db:"llm_configuration_entry_id" json:"llm_configuration_entry_id"`
+	McpTokensEntryID                      *string             `db:"mcp_tokens_entry_id" json:"mcp_tokens_entry_id"`
+	EmbeddingBindingEntryID               *string             `db:"embedding_binding_entry_id" json:"embedding_binding_entry_id"`
+	ClientStreamID                        *string             `db:"client_stream_id" json:"client_stream_id"`
+	ClientMessageID                       *string             `db:"client_message_id" json:"client_message_id"`
+	SioEvent                              *string             `db:"sio_event" json:"sio_event"`
+	IndexMetaID                           *string             `db:"index_meta_id" json:"index_meta_id"`
+	IndexMetaCorrelationID                *string             `db:"index_meta_correlation_id" json:"index_meta_correlation_id"`
+	IndexMetaInitializedAt                pgtype.Timestamptz  `db:"index_meta_initialized_at" json:"index_meta_initialized_at"`
+	IndexMetaInitializationStatus         string              `db:"index_meta_initialization_status" json:"index_meta_initialization_status"`
+	IndexMetaInitializationClaimToken     *string             `db:"index_meta_initialization_claim_token" json:"index_meta_initialization_claim_token"`
+	IndexMetaInitializationClaimExpiresAt pgtype.Timestamptz  `db:"index_meta_initialization_claim_expires_at" json:"index_meta_initialization_claim_expires_at"`
+	IndexMetaInitializationAttemptCount   int32               `db:"index_meta_initialization_attempt_count" json:"index_meta_initialization_attempt_count"`
+	IndexMetaInitializationNextAttemptAt  pgtype.Timestamptz  `db:"index_meta_initialization_next_attempt_at" json:"index_meta_initialization_next_attempt_at"`
+	IndexMetaInitializationLastErrorCode  *string             `db:"index_meta_initialization_last_error_code" json:"index_meta_initialization_last_error_code"`
+	IndexMetaInitializationResolvedAt     pgtype.Timestamptz  `db:"index_meta_initialization_resolved_at" json:"index_meta_initialization_resolved_at"`
+	IndexMetaInitializationFailedAt       pgtype.Timestamptz  `db:"index_meta_initialization_failed_at" json:"index_meta_initialization_failed_at"`
+	IndexMetaTerminalState                *string             `db:"index_meta_terminal_state" json:"index_meta_terminal_state"`
+	IndexMetaTerminalOccurredAt           pgtype.Timestamptz  `db:"index_meta_terminal_occurred_at" json:"index_meta_terminal_occurred_at"`
+	IndexMetaTerminalStatus               *string             `db:"index_meta_terminal_status" json:"index_meta_terminal_status"`
+	IndexMetaTerminalClaimToken           *string             `db:"index_meta_terminal_claim_token" json:"index_meta_terminal_claim_token"`
+	IndexMetaTerminalClaimExpiresAt       pgtype.Timestamptz  `db:"index_meta_terminal_claim_expires_at" json:"index_meta_terminal_claim_expires_at"`
+	IndexMetaTerminalAttemptCount         *int32              `db:"index_meta_terminal_attempt_count" json:"index_meta_terminal_attempt_count"`
+	IndexMetaTerminalNextAttemptAt        pgtype.Timestamptz  `db:"index_meta_terminal_next_attempt_at" json:"index_meta_terminal_next_attempt_at"`
+	IndexMetaTerminalLastErrorCode        *string             `db:"index_meta_terminal_last_error_code" json:"index_meta_terminal_last_error_code"`
+	IndexMetaTerminalizedAt               pgtype.Timestamptz  `db:"index_meta_terminalized_at" json:"index_meta_terminalized_at"`
+	IndexManualStopRequestedAt            pgtype.Timestamptz  `db:"index_manual_stop_requested_at" json:"index_manual_stop_requested_at"`
+	IndexManualCleanupStatus              *string             `db:"index_manual_cleanup_status" json:"index_manual_cleanup_status"`
+	IndexManualCleanupClaimToken          *string             `db:"index_manual_cleanup_claim_token" json:"index_manual_cleanup_claim_token"`
+	IndexManualCleanupClaimExpiresAt      pgtype.Timestamptz  `db:"index_manual_cleanup_claim_expires_at" json:"index_manual_cleanup_claim_expires_at"`
+	IndexManualCleanupAttemptCount        *int32              `db:"index_manual_cleanup_attempt_count" json:"index_manual_cleanup_attempt_count"`
+	IndexManualCleanupNextAttemptAt       pgtype.Timestamptz  `db:"index_manual_cleanup_next_attempt_at" json:"index_manual_cleanup_next_attempt_at"`
+	IndexManualCleanupLastErrorCode       *string             `db:"index_manual_cleanup_last_error_code" json:"index_manual_cleanup_last_error_code"`
+	IndexManualCleanupResolvedAt          pgtype.Timestamptz  `db:"index_manual_cleanup_resolved_at" json:"index_manual_cleanup_resolved_at"`
+	ToolkitID                             objectids.ToolkitID `db:"toolkit_id" json:"toolkit_id"`
+	IndexName                             string              `db:"index_name" json:"index_name"`
+	Initiator                             string              `db:"initiator" json:"initiator"`
 }
 
 type EliteaRuntimeIndexIngestResult struct {
@@ -679,30 +678,30 @@ type EliteaRuntimeIndexIngestResult struct {
 }
 
 type EliteaRuntimeIndexResultArtifact struct {
-	ArtifactID        string             `db:"artifact_id" json:"artifact_id"`
-	ImmutableVersion  string             `db:"immutable_version" json:"immutable_version"`
-	ExecutionID       string             `db:"execution_id" json:"execution_id"`
-	Generation        int64              `db:"generation" json:"generation"`
-	ResourceProjectID int32              `db:"resource_project_id" json:"resource_project_id"`
-	MediaType         string             `db:"media_type" json:"media_type"`
-	ByteLength        int64              `db:"byte_length" json:"byte_length"`
-	Digest            []byte             `db:"digest" json:"digest"`
-	Classification    string             `db:"classification" json:"classification"`
-	StorageRecordID   string             `db:"storage_record_id" json:"storage_record_id"`
-	BytesVerifiedAt   pgtype.Timestamptz `db:"bytes_verified_at" json:"bytes_verified_at"`
-	MetadataCreatedAt pgtype.Timestamptz `db:"metadata_created_at" json:"metadata_created_at"`
+	ArtifactID        string              `db:"artifact_id" json:"artifact_id"`
+	ImmutableVersion  string              `db:"immutable_version" json:"immutable_version"`
+	ExecutionID       string              `db:"execution_id" json:"execution_id"`
+	Generation        int64               `db:"generation" json:"generation"`
+	ResourceProjectID objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	MediaType         string              `db:"media_type" json:"media_type"`
+	ByteLength        int64               `db:"byte_length" json:"byte_length"`
+	Digest            []byte              `db:"digest" json:"digest"`
+	Classification    string              `db:"classification" json:"classification"`
+	StorageRecordID   string              `db:"storage_record_id" json:"storage_record_id"`
+	BytesVerifiedAt   pgtype.Timestamptz  `db:"bytes_verified_at" json:"bytes_verified_at"`
+	MetadataCreatedAt pgtype.Timestamptz  `db:"metadata_created_at" json:"metadata_created_at"`
 }
 
 type EliteaRuntimeInputBundle struct {
-	InputBundleID     string             `db:"input_bundle_id" json:"input_bundle_id"`
-	ImmutableVersion  string             `db:"immutable_version" json:"immutable_version"`
-	MediaType         string             `db:"media_type" json:"media_type"`
-	ResourceProjectID int32              `db:"resource_project_id" json:"resource_project_id"`
-	ManifestDigest    []byte             `db:"manifest_digest" json:"manifest_digest"`
-	ManifestSize      int64              `db:"manifest_size" json:"manifest_size"`
-	ManifestBytes     []byte             `db:"manifest_bytes" json:"manifest_bytes"`
-	CreatedBy         string             `db:"created_by" json:"created_by"`
-	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	InputBundleID     string              `db:"input_bundle_id" json:"input_bundle_id"`
+	ImmutableVersion  string              `db:"immutable_version" json:"immutable_version"`
+	MediaType         string              `db:"media_type" json:"media_type"`
+	ResourceProjectID objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ManifestDigest    []byte              `db:"manifest_digest" json:"manifest_digest"`
+	ManifestSize      int64               `db:"manifest_size" json:"manifest_size"`
+	ManifestBytes     []byte              `db:"manifest_bytes" json:"manifest_bytes"`
+	CreatedBy         string              `db:"created_by" json:"created_by"`
+	CreatedAt         pgtype.Timestamptz  `db:"created_at" json:"created_at"`
 }
 
 type EliteaRuntimeInputBundleEntry struct {
@@ -771,31 +770,31 @@ type EliteaRuntimeToolkitExecuteReadResult struct {
 }
 
 type EliteaStorageAttachmentChunk struct {
-	ProjectID      int64              `db:"project_id" json:"project_id"`
-	ConversationID string             `db:"conversation_id" json:"conversation_id"`
-	FileID         string             `db:"file_id" json:"file_id"`
-	ChunkIndex     int32              `db:"chunk_index" json:"chunk_index"`
-	TotalChunks    int32              `db:"total_chunks" json:"total_chunks"`
-	FileName       string             `db:"file_name" json:"file_name"`
-	ContentType    string             `db:"content_type" json:"content_type"`
-	Bytes          []byte             `db:"bytes" json:"bytes"`
-	ReceivedAt     pgtype.Timestamptz `db:"received_at" json:"received_at"`
+	ProjectID      objectids.ProjectID `db:"project_id" json:"project_id"`
+	ConversationID string              `db:"conversation_id" json:"conversation_id"`
+	FileID         string              `db:"file_id" json:"file_id"`
+	ChunkIndex     int32               `db:"chunk_index" json:"chunk_index"`
+	TotalChunks    int32               `db:"total_chunks" json:"total_chunks"`
+	FileName       string              `db:"file_name" json:"file_name"`
+	ContentType    string              `db:"content_type" json:"content_type"`
+	Bytes          []byte              `db:"bytes" json:"bytes"`
+	ReceivedAt     pgtype.Timestamptz  `db:"received_at" json:"received_at"`
 }
 
 type EliteaStorageBucket struct {
-	ID            int64              `db:"id" json:"id"`
-	ProjectID     int64              `db:"project_id" json:"project_id"`
-	Name          string             `db:"name" json:"name"`
-	DisplayName   string             `db:"display_name" json:"display_name"`
-	BucketType    string             `db:"bucket_type" json:"bucket_type"`
-	IsPinned      bool               `db:"is_pinned" json:"is_pinned"`
-	Tags          []byte             `db:"tags" json:"tags"`
-	RetentionDays *int32             `db:"retention_days" json:"retention_days"`
-	ExpiresAt     pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	NotifiedAt    pgtype.Timestamptz `db:"notified_at" json:"notified_at"`
-	CreatedAt     pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt     pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	DeletedAt     pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
+	ID            int64               `db:"id" json:"id"`
+	ProjectID     objectids.ProjectID `db:"project_id" json:"project_id"`
+	Name          string              `db:"name" json:"name"`
+	DisplayName   string              `db:"display_name" json:"display_name"`
+	BucketType    string              `db:"bucket_type" json:"bucket_type"`
+	IsPinned      bool                `db:"is_pinned" json:"is_pinned"`
+	Tags          []byte              `db:"tags" json:"tags"`
+	RetentionDays *int32              `db:"retention_days" json:"retention_days"`
+	ExpiresAt     pgtype.Timestamptz  `db:"expires_at" json:"expires_at"`
+	NotifiedAt    pgtype.Timestamptz  `db:"notified_at" json:"notified_at"`
+	CreatedAt     pgtype.Timestamptz  `db:"created_at" json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz  `db:"updated_at" json:"updated_at"`
+	DeletedAt     pgtype.Timestamptz  `db:"deleted_at" json:"deleted_at"`
 }
 
 type EliteaStorageObject struct {
@@ -814,43 +813,43 @@ type EliteaStorageObject struct {
 }
 
 type EliteaStorageProjectStoragePolicy struct {
-	ProjectID            int64              `db:"project_id" json:"project_id"`
-	MaxObjectBytes       *int64             `db:"max_object_bytes" json:"max_object_bytes"`
-	MaxTotalBytes        *int64             `db:"max_total_bytes" json:"max_total_bytes"`
-	RetentionDefaultDays *int32             `db:"retention_default_days" json:"retention_default_days"`
-	RetentionMaxDays     *int32             `db:"retention_max_days" json:"retention_max_days"`
-	AttachmentBucket     *string            `db:"attachment_bucket" json:"attachment_bucket"`
-	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	ProjectID            objectids.ProjectID `db:"project_id" json:"project_id"`
+	MaxObjectBytes       *int64              `db:"max_object_bytes" json:"max_object_bytes"`
+	MaxTotalBytes        *int64              `db:"max_total_bytes" json:"max_total_bytes"`
+	RetentionDefaultDays *int32              `db:"retention_default_days" json:"retention_default_days"`
+	RetentionMaxDays     *int32              `db:"retention_max_days" json:"retention_max_days"`
+	AttachmentBucket     *string             `db:"attachment_bucket" json:"attachment_bucket"`
+	UpdatedAt            pgtype.Timestamptz  `db:"updated_at" json:"updated_at"`
 }
 
 type EliteaStorageTransferGrant struct {
-	ID          pgtype.UUID        `db:"id" json:"id"`
-	ProjectID   int64              `db:"project_id" json:"project_id"`
-	BucketID    int64              `db:"bucket_id" json:"bucket_id"`
-	Key         string             `db:"key" json:"key"`
-	Method      string             `db:"method" json:"method"`
-	ContentType string             `db:"content_type" json:"content_type"`
-	MaxBytes    int64              `db:"max_bytes" json:"max_bytes"`
-	DigestAlg   *string            `db:"digest_alg" json:"digest_alg"`
-	Digest      []byte             `db:"digest" json:"digest"`
-	ExpiresAt   pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	ConsumedAt  pgtype.Timestamptz `db:"consumed_at" json:"consumed_at"`
-	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UploadID    *string            `db:"upload_id" json:"upload_id"`
+	ID          pgtype.UUID         `db:"id" json:"id"`
+	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
+	BucketID    int64               `db:"bucket_id" json:"bucket_id"`
+	Key         string              `db:"key" json:"key"`
+	Method      string              `db:"method" json:"method"`
+	ContentType string              `db:"content_type" json:"content_type"`
+	MaxBytes    int64               `db:"max_bytes" json:"max_bytes"`
+	DigestAlg   *string             `db:"digest_alg" json:"digest_alg"`
+	Digest      []byte              `db:"digest" json:"digest"`
+	ExpiresAt   pgtype.Timestamptz  `db:"expires_at" json:"expires_at"`
+	ConsumedAt  pgtype.Timestamptz  `db:"consumed_at" json:"consumed_at"`
+	CreatedAt   pgtype.Timestamptz  `db:"created_at" json:"created_at"`
+	UploadID    *string             `db:"upload_id" json:"upload_id"`
 }
 
 type EliteaTool struct {
-	ID            int32            `db:"id" json:"id"`
-	CreatedAt     pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt     pgtype.Timestamp `db:"updated_at" json:"updated_at"`
-	Type          string           `db:"type" json:"type"`
-	Name          *string          `db:"name" json:"name"`
-	Description   *string          `db:"description" json:"description"`
-	Settings      []byte           `db:"settings" json:"settings"`
-	AuthorID      int32            `db:"author_id" json:"author_id"`
-	SharedOwnerID *int32           `db:"shared_owner_id" json:"shared_owner_id"`
-	SharedID      *int32           `db:"shared_id" json:"shared_id"`
-	Meta          []byte           `db:"meta" json:"meta"`
+	ID            objectids.ToolkitID  `db:"id" json:"id"`
+	CreatedAt     pgtype.Timestamp     `db:"created_at" json:"created_at"`
+	UpdatedAt     pgtype.Timestamp     `db:"updated_at" json:"updated_at"`
+	Type          string               `db:"type" json:"type"`
+	Name          *string              `db:"name" json:"name"`
+	Description   *string              `db:"description" json:"description"`
+	Settings      []byte               `db:"settings" json:"settings"`
+	AuthorID      int32                `db:"author_id" json:"author_id"`
+	SharedOwnerID *objectids.ProjectID `db:"shared_owner_id" json:"shared_owner_id"`
+	SharedID      *objectids.ToolkitID `db:"shared_id" json:"shared_id"`
+	Meta          []byte               `db:"meta" json:"meta"`
 }
 
 type EntityFolder struct {
@@ -859,24 +858,24 @@ type EntityFolder struct {
 }
 
 type EntitySkillMapping struct {
-	ID              int32            `db:"id" json:"id"`
-	EntityVersionID int32            `db:"entity_version_id" json:"entity_version_id"`
-	EntityType      string           `db:"entity_type" json:"entity_type"`
-	SkillID         int32            `db:"skill_id" json:"skill_id"`
-	SkillVersionID  *int32           `db:"skill_version_id" json:"skill_version_id"`
-	CreatedAt       pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt       pgtype.Timestamp `db:"updated_at" json:"updated_at"`
+	ID              int32                          `db:"id" json:"id"`
+	EntityVersionID objectids.ApplicationVersionID `db:"entity_version_id" json:"entity_version_id"`
+	EntityType      string                         `db:"entity_type" json:"entity_type"`
+	SkillID         objectids.SkillID              `db:"skill_id" json:"skill_id"`
+	SkillVersionID  *objectids.SkillVersionID      `db:"skill_version_id" json:"skill_version_id"`
+	CreatedAt       pgtype.Timestamp               `db:"created_at" json:"created_at"`
+	UpdatedAt       pgtype.Timestamp               `db:"updated_at" json:"updated_at"`
 }
 
 type EntityToolMapping struct {
-	ID              int32            `db:"id" json:"id"`
-	ToolID          int32            `db:"tool_id" json:"tool_id"`
-	EntityID        int32            `db:"entity_id" json:"entity_id"`
-	EntityVersionID int32            `db:"entity_version_id" json:"entity_version_id"`
-	EntityType      string           `db:"entity_type" json:"entity_type"`
-	CreatedAt       pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt       pgtype.Timestamp `db:"updated_at" json:"updated_at"`
-	SelectedTools   []byte           `db:"selected_tools" json:"selected_tools"`
+	ID              int32                          `db:"id" json:"id"`
+	ToolID          objectids.ToolkitID            `db:"tool_id" json:"tool_id"`
+	EntityID        objectids.ApplicationID        `db:"entity_id" json:"entity_id"`
+	EntityVersionID objectids.ApplicationVersionID `db:"entity_version_id" json:"entity_version_id"`
+	EntityType      string                         `db:"entity_type" json:"entity_type"`
+	CreatedAt       pgtype.Timestamp               `db:"created_at" json:"created_at"`
+	UpdatedAt       pgtype.Timestamp               `db:"updated_at" json:"updated_at"`
+	SelectedTools   []byte                         `db:"selected_tools" json:"selected_tools"`
 }
 
 type FolderAccessOverride struct {
@@ -887,30 +886,28 @@ type FolderAccessOverride struct {
 }
 
 type Skill struct {
-	ID          int32            `db:"id" json:"id"`
-	Name        string           `db:"name" json:"name"`
-	Description string           `db:"description" json:"description"`
-	OwnerID     int32            `db:"owner_id" json:"owner_id"`
-	AuthorID    int32            `db:"author_id" json:"author_id"`
-	CreatedAt   pgtype.Timestamp `db:"created_at" json:"created_at"`
-	Uuid        pgtype.UUID      `db:"uuid" json:"uuid"`
-	Meta        []byte           `db:"meta" json:"meta"`
+	ID          objectids.SkillID   `db:"id" json:"id"`
+	Name        string              `db:"name" json:"name"`
+	Description string              `db:"description" json:"description"`
+	OwnerID     objectids.ProjectID `db:"owner_id" json:"owner_id"`
+	AuthorID    int32               `db:"author_id" json:"author_id"`
+	CreatedAt   pgtype.Timestamp    `db:"created_at" json:"created_at"`
+	Meta        []byte              `db:"meta" json:"meta"`
 }
 
 type SkillVersion struct {
-	ID           int32            `db:"id" json:"id"`
-	SkillID      int32            `db:"skill_id" json:"skill_id"`
-	Name         string           `db:"name" json:"name"`
-	Instructions string           `db:"instructions" json:"instructions"`
-	AuthorID     int32            `db:"author_id" json:"author_id"`
-	CreatedAt    pgtype.Timestamp `db:"created_at" json:"created_at"`
-	Uuid         pgtype.UUID      `db:"uuid" json:"uuid"`
-	Meta         []byte           `db:"meta" json:"meta"`
+	ID           objectids.SkillVersionID `db:"id" json:"id"`
+	SkillID      objectids.SkillID        `db:"skill_id" json:"skill_id"`
+	Name         string                   `db:"name" json:"name"`
+	Instructions string                   `db:"instructions" json:"instructions"`
+	AuthorID     int32                    `db:"author_id" json:"author_id"`
+	CreatedAt    pgtype.Timestamp         `db:"created_at" json:"created_at"`
+	Meta         []byte                   `db:"meta" json:"meta"`
 }
 
 type SocialFolderItem struct {
-	ID       int32  `db:"id" json:"id"`
-	FolderID int32  `db:"folder_id" json:"folder_id"`
-	Entity   string `db:"entity" json:"entity"`
-	EntityID int32  `db:"entity_id" json:"entity_id"`
+	ID       int32              `db:"id" json:"id"`
+	FolderID int32              `db:"folder_id" json:"folder_id"`
+	Entity   string             `db:"entity" json:"entity"`
+	EntityID objectids.ObjectID `db:"entity_id" json:"entity_id"`
 }

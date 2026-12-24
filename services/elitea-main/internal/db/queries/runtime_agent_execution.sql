@@ -29,8 +29,8 @@ INSERT INTO elitea_runtime.execution_jobs (
     sqlc.arg(generation)::bigint,
     sqlc.arg(command_id)::text,
     sqlc.arg(tenant_id)::text,
-    sqlc.arg(resource_project_id)::integer,
-    sqlc.arg(projection_project_id)::integer,
+    sqlc.arg(resource_project_id),
+    sqlc.arg(projection_project_id),
     sqlc.arg(actor_id)::text,
     sqlc.arg(principal_ref)::text,
     sqlc.arg(capability_id)::text,
@@ -47,7 +47,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     COALESCE(NULLIF(sqlc.arg(trigger_origin)::text, ''), 'manual'),
     -- shared/0166: the memory toolkits of the server-frozen toolkit set,
     -- computed at admission. Never NULL.
-    COALESCE(sqlc.arg(memory_toolkit_ids)::bigint[], '{}')
+    COALESCE(sqlc.arg(memory_toolkit_ids)::uuid[], '{}')
 )
 ON CONFLICT (idempotency_scope, idempotency_key) DO NOTHING
 RETURNING execution_id;
@@ -180,7 +180,7 @@ SELECT last_node_cursor,
 FROM elitea_runtime.execution_replay_state
 WHERE execution_id = sqlc.arg(execution_id)::text
   AND generation = sqlc.arg(generation)::bigint
-  AND projection_project_id = sqlc.arg(projection_project_id)::integer
+  AND projection_project_id = sqlc.arg(projection_project_id)
 FOR UPDATE;
 
 -- name: GetCurrentAgentTraceBinding :one
@@ -195,8 +195,8 @@ JOIN elitea_runtime.agent_execution_jobs AS a
  AND a.capability_id = j.capability_id
 WHERE j.execution_id = sqlc.arg(execution_id)::text
   AND j.generation = sqlc.arg(generation)::bigint
-  AND j.resource_project_id = sqlc.arg(project_id)::integer
-  AND j.projection_project_id = sqlc.arg(project_id)::integer
+  AND j.resource_project_id = sqlc.arg(project_id)
+  AND j.projection_project_id = sqlc.arg(project_id)
   AND j.capability_id IN (
       'agent.execute.application.v1',
       'agent.execute.adhoc.v1'

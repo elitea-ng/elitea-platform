@@ -9,10 +9,10 @@ INSERT INTO elitea_storage.transfer_grants (
     id, project_id, bucket_id, key, method, content_type, max_bytes,
     digest_alg, digest, upload_id, expires_at
 ) VALUES (
-    sqlc.arg('id')::text::uuid, sqlc.arg('project_id')::bigint, sqlc.arg('bucket_id')::bigint,
-    sqlc.arg('key')::text, sqlc.arg('method')::text, sqlc.arg('content_type')::text,
-    sqlc.arg('max_bytes')::bigint, sqlc.narg('digest_alg')::text, sqlc.narg('digest')::bytea,
-    sqlc.narg('upload_id')::text, sqlc.arg('expires_at')::timestamptz
+    sqlc.arg(id)::text::uuid, sqlc.arg(project_id), sqlc.arg(bucket_id)::bigint,
+    sqlc.arg(key)::text, sqlc.arg(method)::text, sqlc.arg(content_type)::text,
+    sqlc.arg(max_bytes)::bigint, sqlc.narg(digest_alg)::text, sqlc.narg(digest)::bytea,
+    sqlc.narg(upload_id)::text, sqlc.arg(expires_at)::timestamptz
 )
 RETURNING id::text AS id, project_id, bucket_id, key, method, content_type, max_bytes,
     digest_alg, digest, upload_id, expires_at, consumed_at, created_at;
@@ -25,7 +25,7 @@ RETURNING id::text AS id, project_id, bucket_id, key, method, content_type, max_
 SELECT id::text AS id, project_id, bucket_id, key, method, content_type, max_bytes,
     digest_alg, digest, upload_id, expires_at, consumed_at, created_at
 FROM elitea_storage.transfer_grants
-WHERE id = sqlc.arg('id')::text::uuid AND project_id = sqlc.arg('project_id')::bigint
+WHERE transfer_grants.id = sqlc.arg(id)::text::uuid AND transfer_grants.project_id = sqlc.arg(project_id)
   -- A workspace-store grant (ADR-0034) is not an artifact grant: the artifact
   -- routes answer it as absent.
   AND NOT EXISTS (SELECT 1 FROM elitea_storage.buckets b
@@ -44,7 +44,7 @@ WHERE id = sqlc.arg('id')::text::uuid AND project_id = sqlc.arg('project_id')::b
 SELECT id::text AS id, project_id, bucket_id, key, method, content_type, max_bytes,
     digest_alg, digest, upload_id, expires_at, consumed_at, created_at
 FROM elitea_storage.transfer_grants
-WHERE id = sqlc.arg('id')::text::uuid
+WHERE id = sqlc.arg(id)::text::uuid
   AND NOT EXISTS (SELECT 1 FROM elitea_storage.buckets b
                   WHERE b.id = transfer_grants.bucket_id AND b.bucket_type = 'workspace');
 
@@ -58,7 +58,7 @@ WHERE id = sqlc.arg('id')::text::uuid
 -- AbortMultipartUpload.
 UPDATE elitea_storage.transfer_grants
 SET consumed_at = now()
-WHERE id = sqlc.arg('id')::text::uuid AND consumed_at IS NULL;
+WHERE id = sqlc.arg(id)::text::uuid AND consumed_at IS NULL;
 
 -- name: ClaimArtifactTransferGrantForCommit :one
 -- The same single-use stamp as MarkArtifactTransferGrantConsumed, taken
@@ -68,7 +68,7 @@ WHERE id = sqlc.arg('id')::text::uuid AND consumed_at IS NULL;
 -- claimed by a commit in flight).
 UPDATE elitea_storage.transfer_grants
 SET consumed_at = clock_timestamp()
-WHERE id = sqlc.arg('id')::text::uuid AND consumed_at IS NULL
+WHERE id = sqlc.arg(id)::text::uuid AND consumed_at IS NULL
 RETURNING consumed_at;
 
 -- name: ReleaseArtifactTransferGrantClaim :execrows
@@ -77,8 +77,8 @@ RETURNING consumed_at;
 -- it a no-op on anything but this commit's own claim.
 UPDATE elitea_storage.transfer_grants
 SET consumed_at = NULL
-WHERE id = sqlc.arg('id')::text::uuid
-  AND consumed_at = sqlc.arg('claimed_at')::timestamptz;
+WHERE id = sqlc.arg(id)::text::uuid
+  AND consumed_at = sqlc.arg(claimed_at)::timestamptz;
 
 -- name: ClaimExpiredArtifactTransferGrants :many
 -- Claims a bounded batch of expired, unconsumed grants for the retention
@@ -108,13 +108,13 @@ UPDATE elitea_storage.transfer_grants
 SET consumed_at = now()
 WHERE id IN (
     SELECT id FROM elitea_storage.transfer_grants
-    WHERE consumed_at IS NULL AND expires_at < sqlc.arg('older_than')::timestamptz
+    WHERE consumed_at IS NULL AND expires_at < sqlc.arg(older_than)::timestamptz
       -- Workspace-store grants are reclaimed by the workspace sweeper, which
       -- knows which objects a published segment still needs (ADR-0034).
       AND NOT EXISTS (SELECT 1 FROM elitea_storage.buckets b
                       WHERE b.id = transfer_grants.bucket_id AND b.bucket_type = 'workspace')
     ORDER BY expires_at
-    LIMIT sqlc.arg('row_limit')::int
+    LIMIT sqlc.arg(row_limit)::int
     FOR UPDATE SKIP LOCKED
 )
 RETURNING id::text AS id, project_id, bucket_id, key, method, upload_id, expires_at;
@@ -137,11 +137,11 @@ FROM elitea_storage.transfer_grants
 WHERE consumed_at IS NOT NULL
   AND key = id::text || '.upload'
   AND upload_id IS NULL
-  AND expires_at < sqlc.arg('older_than')::timestamptz
+  AND expires_at < sqlc.arg(older_than)::timestamptz
   AND NOT EXISTS (SELECT 1 FROM elitea_storage.buckets b
                   WHERE b.id = transfer_grants.bucket_id AND b.bucket_type = 'workspace')
 ORDER BY expires_at
-LIMIT sqlc.arg('row_limit')::int;
+LIMIT sqlc.arg(row_limit)::int;
 
 -- name: ClearArtifactGrantStaging :exec
 -- Run after the staging object is gone. The row is kept (a late commit still
@@ -149,4 +149,4 @@ LIMIT sqlc.arg('row_limit')::int;
 -- ListExpiredArtifactGrantStaging.
 UPDATE elitea_storage.transfer_grants
 SET key = id::text
-WHERE id = sqlc.arg('id')::text::uuid AND key = sqlc.arg('key')::text;
+WHERE id = sqlc.arg(id)::text::uuid AND key = sqlc.arg(key)::text;

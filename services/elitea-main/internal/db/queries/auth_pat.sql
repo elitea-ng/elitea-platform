@@ -84,7 +84,7 @@ RETURNING
 -- (spec-llm-project-scope §4).
 -- name: CreateTokenProjectBinding :exec
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id)
-VALUES (sqlc.arg(token_id)::integer, sqlc.arg(project_id)::integer);
+VALUES (sqlc.arg(token_id)::integer, sqlc.arg(project_id));
 
 -- The list and get responses read the binding back through the LEFT JOIN
 -- above, so no point-read query exists. A separate read would be a second round
@@ -198,7 +198,7 @@ JOIN public.auth_core__project_user_role AS assignment
 JOIN public.auth_core__project_role AS project_role
   ON project_role.id = assignment.role_id
  AND project_role.project_id = project.id
-WHERE project.id = sqlc.arg(project_id)::integer
+WHERE project.id = sqlc.arg(project_id)
   AND project.create_success = true
   AND project.suspended = false
   AND owner.suspended = false

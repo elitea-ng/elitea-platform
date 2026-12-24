@@ -2,9 +2,9 @@
 SELECT conversation.id AS conversation_id,
        author_participant.id AS author_participant_id,
        target_participant.id AS target_participant_id,
-       (target_participant.entity_meta ->> 'id')::integer AS application_id,
-       (target_participant.entity_meta ->> 'project_id')::integer AS application_project_id,
-       (target_mapping.entity_settings ->> 'version_id')::integer AS application_version_id,
+       (target_participant.entity_meta ->> 'id')::uuid AS application_id,
+       (target_participant.entity_meta ->> 'project_id')::uuid AS application_project_id,
+       (target_mapping.entity_settings ->> 'version_id')::uuid AS application_version_id,
        COALESCE(target_mapping.entity_settings -> 'variables', '[]'::jsonb)::text AS application_variables_json,
        COALESCE(current_history.chat_history, '[]'::jsonb)::text AS chat_history_json,
        COALESCE(current_history.chat_history_refs, '[]'::jsonb)::text AS chat_history_refs_json,
@@ -100,12 +100,12 @@ SELECT conversation.id AS conversation_id,
                                FROM application_versions AS child_application_version
                                WHERE child_application_version.id = CASE
                                    WHEN tool.settings ->> 'application_version_id' ~ '^[1-9][0-9]*$'
-                                   THEN (tool.settings ->> 'application_version_id')::integer
+                                   THEN (tool.settings ->> 'application_version_id')::uuid
                                    ELSE NULL
                                END
                                  AND child_application_version.application_id = CASE
                                    WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
-                                   THEN (tool.settings ->> 'application_id')::integer
+                                   THEN (tool.settings ->> 'application_id')::uuid
                                    ELSE NULL
                                END
                            )
@@ -126,7 +126,7 @@ SELECT conversation.id AS conversation_id,
                  ON tool.type = 'application'
                 AND child_application.id = CASE
                     WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
-                    THEN (tool.settings ->> 'application_id')::integer
+                    THEN (tool.settings ->> 'application_id')::uuid
                     ELSE NULL
                 END
                LEFT JOIN LATERAL (
@@ -298,8 +298,8 @@ JOIN chat_participants AS target_participant
 -- refusal, and admits the missing row ONLY for a participant whose project is
 -- the catalogue project and is not the conversation's own.
 LEFT JOIN application_versions AS application_version
-  ON application_version.id = (target_mapping.entity_settings ->> 'version_id')::integer
- AND application_version.application_id = (target_participant.entity_meta ->> 'id')::integer
+  ON application_version.id = (target_mapping.entity_settings ->> 'version_id')::uuid
+ AND application_version.application_id = (target_participant.entity_meta ->> 'id')::uuid
 -- Chat history for this turn: one entry per prior message group, whose
 -- `content` is the group's items flattened into ONE LangChain content array.
 --
@@ -800,7 +800,7 @@ LEFT JOIN LATERAL (
                    'name', participant_tool.name,
                    'description', participant_tool.description,
                    'author_id', participant_tool.author_id,
-                   'project_id', sqlc.arg(project_id)::integer,
+                   'project_id', sqlc.arg(project_id)::uuid,
                    'settings', participant_tool.settings,
                    'meta', participant_tool.meta,
                    'created_at', participant_tool.created_at,
@@ -822,10 +822,10 @@ LEFT JOIN LATERAL (
     JOIN elitea_tools AS participant_tool
       ON participant_tool.id::text = participant_toolkit.entity_meta ->> 'id'
     WHERE participant_toolkit_mapping.conversation_id = conversation.id
-      AND participant_toolkit.entity_meta ->> 'project_id' = (sqlc.arg(project_id)::integer)::text
+      AND participant_toolkit.entity_meta ->> 'project_id' = (sqlc.arg(project_id)::uuid)::text
       AND participant_tool.type <> 'application'
 ) AS participant_tools ON TRUE
-WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+WHERE conversation.id = sqlc.arg(conversation_id)
   -- THE TENANCY BOUNDARY, AND THE ONE HOLE IN IT.
   --
   -- First branch: the agent lives in the project the turn runs in. That is
@@ -844,13 +844,13 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
   -- own schema. A DRAFT in the catalogue project is refused there.
   AND (
       (
-          (target_participant.entity_meta ->> 'project_id')::integer = sqlc.arg(project_id)::integer
+          (target_participant.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
           AND application_version.id IS NOT NULL
       )
       OR (
-          (target_participant.entity_meta ->> 'project_id')::integer <> sqlc.arg(project_id)::integer
-          AND (target_participant.entity_meta ->> 'project_id')::integer
-              = sqlc.arg(catalogue_project_id)::integer
+          (target_participant.entity_meta ->> 'project_id')::uuid <> sqlc.arg(project_id)::uuid
+          AND (target_participant.entity_meta ->> 'project_id')::uuid
+              = sqlc.arg(catalogue_project_id)::uuid
       )
   )
   AND jsonb_typeof(COALESCE(conversation.meta -> 'internal_tools', '[]'::jsonb)) = 'array'
@@ -952,7 +952,7 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
       WHERE invalid_toolkit_mapping.conversation_id = conversation.id
         AND (
             invalid_toolkit_participant.entity_meta ->> 'project_id'
-                IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
+                IS DISTINCT FROM (sqlc.arg(project_id)::uuid)::text
             OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
             OR invalid_toolkit.type = 'application'
         )
@@ -1074,7 +1074,7 @@ SELECT application_version.id AS application_version_id,
              AND child_tool.type = 'application'
        ), '[]'::jsonb)::text AS child_applications_json
 FROM application_versions AS application_version
-WHERE application_version.id = sqlc.arg(application_version_id)::integer;
+WHERE application_version.id = sqlc.arg(application_version_id);
 
 -- name: ResolveCurrentApplicationVersionDetails :one
 SELECT application_version.id AS application_version_id,
@@ -1148,12 +1148,12 @@ SELECT application_version.id AS application_version_id,
                                FROM application_versions AS child_application_version
                                WHERE child_application_version.id = CASE
                                    WHEN tool.settings ->> 'application_version_id' ~ '^[1-9][0-9]*$'
-                                   THEN (tool.settings ->> 'application_version_id')::integer
+                                   THEN (tool.settings ->> 'application_version_id')::uuid
                                    ELSE NULL
                                END
                                  AND child_application_version.application_id = CASE
                                    WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
-                                   THEN (tool.settings ->> 'application_id')::integer
+                                   THEN (tool.settings ->> 'application_id')::uuid
                                    ELSE NULL
                                END
                            )
@@ -1174,7 +1174,7 @@ SELECT application_version.id AS application_version_id,
                  ON tool.type = 'application'
                 AND child_application.id = CASE
                     WHEN tool.settings ->> 'application_id' ~ '^[1-9][0-9]*$'
-                    THEN (tool.settings ->> 'application_id')::integer
+                    THEN (tool.settings ->> 'application_id')::uuid
                     ELSE NULL
                 END
                LEFT JOIN LATERAL (
@@ -1343,8 +1343,8 @@ SELECT application_version.id AS application_version_id,
 -- `materializeCurrentApplicationToolNestedSkills` refuses on the start path
 -- (internal/infra/db/repos/agent_nesting.go).
 FROM application_versions AS application_version
-WHERE application_version.id = sqlc.arg(application_version_id)::integer
-  AND application_version.application_id = sqlc.arg(application_id)::integer;
+WHERE application_version.id = sqlc.arg(application_version_id)
+  AND application_version.application_id = sqlc.arg(application_id);
 
 -- name: ResolveCurrentAdhocTurn :one
 SELECT conversation.id AS conversation_id,
@@ -1390,7 +1390,7 @@ LEFT JOIN LATERAL (
                    'name', tool.name,
                    'description', tool.description,
                    'author_id', tool.author_id,
-                   'project_id', sqlc.arg(project_id)::integer,
+                   'project_id', sqlc.arg(project_id)::uuid,
                    'settings', tool.settings,
                    'meta', tool.meta,
                    'created_at', tool.created_at,
@@ -1410,7 +1410,7 @@ LEFT JOIN LATERAL (
         JOIN elitea_tools AS tool
           ON tool.id::text = toolkit_participant.entity_meta ->> 'id'
         WHERE toolkit_mapping.conversation_id = conversation.id
-          AND toolkit_participant.entity_meta ->> 'project_id' = (sqlc.arg(project_id)::integer)::text
+          AND toolkit_participant.entity_meta ->> 'project_id' = (sqlc.arg(project_id)::uuid)::text
 
         UNION ALL
 
@@ -1421,7 +1421,7 @@ LEFT JOIN LATERAL (
                    'description', COALESCE(application_participant.meta ->> 'description', ''),
                    'author_id', sqlc.arg(actor_user_id)::bigint,
                    'participant_id', application_participant.id,
-                   'project_id', sqlc.arg(project_id)::integer,
+                   'project_id', sqlc.arg(project_id)::uuid,
                    'settings', jsonb_build_object(
                        'variables', '[]'::jsonb,
                        'application_id', application_version.application_id,
@@ -1445,7 +1445,7 @@ LEFT JOIN LATERAL (
          AND application_version.id::text = application_mapping.entity_settings ->> 'version_id'
         WHERE application_mapping.conversation_id = conversation.id
           AND application_participant.entity_meta ->> 'project_id'
-              = (sqlc.arg(project_id)::integer)::text
+              = (sqlc.arg(project_id)::uuid)::text
           AND COALESCE(application_participant.meta ->> 'name', '') <> ''
           -- Admitted by the same rule as the conversation's own list: `internal_mcp`
           -- is dropped from the snapshot by the freeze
@@ -1958,7 +1958,7 @@ LEFT JOIN LATERAL (
     ) AS history_group
     WHERE jsonb_array_length(history_group.content) > 0
 ) AS current_history ON TRUE
-WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+WHERE conversation.id = sqlc.arg(conversation_id)
   AND jsonb_typeof(COALESCE(conversation.meta -> 'internal_tools', '[]'::jsonb)) = 'array'
   AND NOT EXISTS (
       SELECT 1
@@ -2017,7 +2017,7 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
       WHERE invalid_toolkit_mapping.conversation_id = conversation.id
         AND (
             invalid_toolkit_participant.entity_meta ->> 'project_id'
-                IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
+                IS DISTINCT FROM (sqlc.arg(project_id)::uuid)::text
             OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
             OR invalid_toolkit.type = 'application'
         )
@@ -2036,7 +2036,7 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
       WHERE invalid_application_mapping.conversation_id = conversation.id
         AND (
             invalid_application_participant.entity_meta ->> 'project_id'
-                IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
+                IS DISTINCT FROM (sqlc.arg(project_id)::uuid)::text
             OR COALESCE(invalid_application_participant.meta ->> 'name', '') = ''
             OR invalid_application_version.id IS NULL
             OR jsonb_typeof(COALESCE(invalid_application_version.meta -> 'internal_tools', '[]'::jsonb)) <> 'array'
@@ -2156,7 +2156,7 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
                       AND historical_context.context_data ->> 'user_id'
                           = sqlc.arg(actor_user_id)::bigint::text
                       AND historical_context.context_data ->> 'project_id'
-                          = sqlc.arg(project_id)::integer::text
+                          = sqlc.arg(project_id)::uuid::text
                       AND historical_context.context_data - 'user_id' - 'project_id' = '{}'::jsonb
                 )
             )
@@ -2182,7 +2182,7 @@ JOIN chat_participant_mapping AS mapping
 JOIN chat_participants AS participant
   ON participant.id = mapping.participant_id
  AND participant.entity_name = 'application'
-WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid;
+WHERE conversation.id = sqlc.arg(conversation_id);
 
 -- name: CurrentConversationResponseSettling :one
 --
@@ -2216,12 +2216,12 @@ SELECT EXISTS (
     FROM chat_conversations AS conversation
     JOIN chat_message_group AS response
       ON response.conversation_id = conversation.id
-    WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+    WHERE conversation.id = sqlc.arg(conversation_id)
       AND response.is_streaming
 )::boolean AS settling;
 
 -- name: ResolveCurrentRegeneration :one
-SELECT conversation.uuid AS conversation_uuid,
+SELECT conversation.id AS conversation_id,
        question.uuid AS question_id,
        response.author_participant_id AS target_participant_id,
        response.is_streaming AS response_is_streaming,
@@ -2314,7 +2314,7 @@ WHERE response.uuid = sqlc.arg(response_message_id)::uuid
       response_author.entity_name = 'dummy'
       OR (
           response_author.entity_name = 'application'
-          AND (response_author.entity_meta ->> 'project_id')::integer = sqlc.arg(project_id)::integer
+          AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
       )
   )
   AND NOT EXISTS (
@@ -2349,11 +2349,11 @@ WHERE response.uuid = sqlc.arg(response_message_id)::uuid
 -- name: LockCurrentAgentConversation :one
 SELECT id
 FROM chat_conversations
-WHERE uuid = sqlc.arg(conversation_uuid)::uuid
+WHERE id = sqlc.arg(conversation_id)
 FOR UPDATE;
 
 -- name: ResolveCurrentContinuation :one
-SELECT conversation.uuid AS conversation_uuid,
+SELECT conversation.id AS conversation_id,
        question.uuid AS question_id,
        response.author_participant_id AS target_participant_id,
        CASE response_author.entity_name
@@ -2383,8 +2383,8 @@ LEFT JOIN chat_participant_mapping AS application_mapping
   ON application_mapping.conversation_id = conversation.id
  AND application_mapping.participant_id = response_author.id
 LEFT JOIN application_versions AS application_version
-  ON application_version.id = (application_mapping.entity_settings ->> 'version_id')::integer
- AND application_version.application_id = (response_author.entity_meta ->> 'id')::integer
+  ON application_version.id = (application_mapping.entity_settings ->> 'version_id')::uuid
+ AND application_version.application_id = (response_author.entity_meta ->> 'id')::uuid
  AND response_author.entity_name = 'application'
 JOIN chat_participant_mapping AS actor_mapping
   ON actor_mapping.conversation_id = conversation.id
@@ -2410,7 +2410,7 @@ CROSS JOIN LATERAL (
         ELSE '[]'::jsonb
     END AS value
 ) AS pending_hitl
-WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+WHERE conversation.id = sqlc.arg(conversation_id)
   AND response.uuid = sqlc.arg(response_message_id)::uuid
   AND NOT response.is_streaming
   AND (
@@ -2421,7 +2421,7 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
       response_author.entity_name = 'dummy'
       OR (
           response_author.entity_name = 'application'
-          AND (response_author.entity_meta ->> 'project_id')::integer = sqlc.arg(project_id)::integer
+          AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
       )
   )
   AND jsonb_array_length(pending_hitl.value) BETWEEN 1 AND 16
@@ -2439,7 +2439,7 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
 ;
 
 -- name: ResolveCurrentOutputLimitContinuation :one
-SELECT conversation.uuid AS conversation_uuid,
+SELECT conversation.id AS conversation_id,
        question.uuid AS question_id,
        response.author_participant_id AS target_participant_id,
        CASE response_author.entity_name
@@ -2489,7 +2489,7 @@ JOIN LATERAL (
     WHERE item.message_group_id = response.id
       AND item.item_type = 'text_message'
 ) AS response_text ON TRUE
-WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+WHERE conversation.id = sqlc.arg(conversation_id)
   AND response.uuid = sqlc.arg(response_message_id)::uuid
   AND NOT response.is_streaming
   AND response.meta -> 'output_limit_reached' = 'true'::jsonb
@@ -2508,7 +2508,7 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
       response_author.entity_name = 'dummy'
       OR (
           response_author.entity_name = 'application'
-          AND (response_author.entity_meta ->> 'project_id')::integer = sqlc.arg(project_id)::integer
+          AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
       )
   );
 
@@ -2531,11 +2531,11 @@ WITH resolved AS MATERIALIZED (
       ON application_mapping.conversation_id = conversation.id
      AND application_mapping.participant_id = response_author.id
     LEFT JOIN application_versions AS application_version
-      ON application_version.id = sqlc.arg(application_version_id)::integer
-     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::integer
-     AND application_version.application_id = sqlc.arg(application_id)::integer
-     AND application_version.application_id = (response_author.entity_meta ->> 'id')::integer
-    WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+      ON application_version.id = sqlc.arg(application_version_id)
+     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::uuid
+     AND application_version.application_id = sqlc.arg(application_id)
+     AND application_version.application_id = (response_author.entity_meta ->> 'id')::uuid
+    WHERE conversation.id = sqlc.arg(conversation_id)
       AND response.uuid = sqlc.arg(response_message_id)::uuid
       AND question.uuid = sqlc.arg(question_id)::uuid
       AND NOT response.is_streaming
@@ -2555,13 +2555,13 @@ WITH resolved AS MATERIALIZED (
           (
               sqlc.arg(continuation_kind)::text = 'adhoc'
               AND response_author.entity_name = 'dummy'
-              AND sqlc.arg(application_id)::integer = 0
-              AND sqlc.arg(application_version_id)::integer = 0
+              AND sqlc.arg(application_id) = '00000000-0000-0000-0000-000000000000'::uuid
+              AND sqlc.arg(application_version_id) = '00000000-0000-0000-0000-000000000000'::uuid
           )
           OR (
               sqlc.arg(continuation_kind)::text = 'application'
               AND response_author.entity_name = 'application'
-              AND (response_author.entity_meta ->> 'project_id')::integer = sqlc.arg(project_id)::integer
+              AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
               AND application_version.id IS NOT NULL
           )
       )
@@ -2601,10 +2601,10 @@ WITH resolved AS MATERIALIZED (
       ON application_mapping.conversation_id = conversation.id
      AND application_mapping.participant_id = response_author.id
     LEFT JOIN application_versions AS application_version
-      ON application_version.id = sqlc.arg(application_version_id)::integer
-     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::integer
-     AND application_version.application_id = sqlc.arg(application_id)::integer
-     AND application_version.application_id = (response_author.entity_meta ->> 'id')::integer
+      ON application_version.id = sqlc.arg(application_version_id)
+     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::uuid
+     AND application_version.application_id = sqlc.arg(application_id)
+     AND application_version.application_id = (response_author.entity_meta ->> 'id')::uuid
     CROSS JOIN LATERAL (
         SELECT CASE
             WHEN jsonb_typeof(response.meta -> 'hitl_interrupts') = 'array'
@@ -2621,7 +2621,7 @@ WITH resolved AS MATERIALIZED (
             ELSE '[]'::jsonb
         END AS value
     ) AS submitted
-    WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+    WHERE conversation.id = sqlc.arg(conversation_id)
       AND response.uuid = sqlc.arg(response_message_id)::uuid
       AND question.uuid = sqlc.arg(question_id)::uuid
       AND NOT response.is_streaming
@@ -2672,13 +2672,13 @@ WITH resolved AS MATERIALIZED (
           (
               sqlc.arg(continuation_kind)::text = 'adhoc'
               AND response_author.entity_name = 'dummy'
-              AND sqlc.arg(application_id)::integer = 0
-              AND sqlc.arg(application_version_id)::integer = 0
+              AND sqlc.arg(application_id) = '00000000-0000-0000-0000-000000000000'::uuid
+              AND sqlc.arg(application_version_id) = '00000000-0000-0000-0000-000000000000'::uuid
           )
           OR (
               sqlc.arg(continuation_kind)::text = 'application'
               AND response_author.entity_name = 'application'
-              AND (response_author.entity_meta ->> 'project_id')::integer = sqlc.arg(project_id)::integer
+              AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
               AND application_version.id IS NOT NULL
           )
       )
@@ -2710,7 +2710,7 @@ SELECT updated.id AS response_message_group_id,
 FROM updated JOIN resolved ON resolved.id = updated.id;
 
 -- name: ResolveCurrentAuthorizationContinuation :one
-SELECT conversation.uuid AS conversation_uuid,
+SELECT conversation.id AS conversation_id,
        question.uuid AS question_id,
        response.author_participant_id AS target_participant_id,
        CASE response_author.entity_name
@@ -2766,7 +2766,7 @@ CROSS JOIN LATERAL (
         ELSE '[]'::jsonb
     END AS value
 ) AS pending_authorization
-WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+WHERE conversation.id = sqlc.arg(conversation_id)
   AND response.uuid = sqlc.arg(response_message_id)::uuid
   AND NOT response.is_streaming
   AND (
@@ -2777,7 +2777,7 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
       response_author.entity_name = 'dummy'
       OR (
           response_author.entity_name = 'application'
-          AND (response_author.entity_meta ->> 'project_id')::integer = sqlc.arg(project_id)::integer
+          AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
       )
   )
   AND jsonb_typeof(response.meta -> 'authorization_requests') = 'array'
@@ -2819,10 +2819,10 @@ WITH resolved AS MATERIALIZED (
       ON application_mapping.conversation_id = conversation.id
      AND application_mapping.participant_id = response_author.id
     LEFT JOIN application_versions AS application_version
-      ON application_version.id = sqlc.arg(application_version_id)::integer
-     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::integer
-     AND application_version.application_id = sqlc.arg(application_id)::integer
-     AND application_version.application_id = (response_author.entity_meta ->> 'id')::integer
+      ON application_version.id = sqlc.arg(application_version_id)
+     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::uuid
+     AND application_version.application_id = sqlc.arg(application_id)
+     AND application_version.application_id = (response_author.entity_meta ->> 'id')::uuid
     -- Same CASE, same reason as ResolveCurrentAuthorizationContinuation above,
     -- and the same shape `pending` already has in ResumeCurrentAgentHITL: the
     -- `jsonb_typeof` qual below is a rule, not a guard, and every array
@@ -2843,7 +2843,7 @@ WITH resolved AS MATERIALIZED (
             ELSE '[]'::jsonb
         END AS value
     ) AS submitted
-    WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+    WHERE conversation.id = sqlc.arg(conversation_id)
       AND response.uuid = sqlc.arg(response_message_id)::uuid
       AND question.uuid = sqlc.arg(question_id)::uuid
       AND NOT response.is_streaming
@@ -2902,13 +2902,13 @@ WITH resolved AS MATERIALIZED (
           (
               sqlc.arg(continuation_kind)::text = 'adhoc'
               AND response_author.entity_name = 'dummy'
-              AND sqlc.arg(application_id)::integer = 0
-              AND sqlc.arg(application_version_id)::integer = 0
+              AND sqlc.arg(application_id) = '00000000-0000-0000-0000-000000000000'::uuid
+              AND sqlc.arg(application_version_id) = '00000000-0000-0000-0000-000000000000'::uuid
           )
           OR (
               sqlc.arg(continuation_kind)::text = 'application'
               AND response_author.entity_name = 'application'
-              AND (response_author.entity_meta ->> 'project_id')::integer = sqlc.arg(project_id)::integer
+              AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
               AND application_version.id IS NOT NULL
           )
       )
@@ -2970,7 +2970,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participants AS question_author
       ON question_author.id = question.author_participant_id
      AND question_author.entity_name = 'user'
-    WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+    WHERE conversation.id = sqlc.arg(conversation_id)
       AND question.uuid = sqlc.arg(question_id)::uuid
       AND (
           conversation.author_id = sqlc.arg(actor_user_id)::bigint
@@ -3024,11 +3024,11 @@ WITH resolved AS MATERIALIZED (
       ON application_mapping.conversation_id = conversation.id
      AND application_mapping.participant_id = response_author.id
     LEFT JOIN application_versions AS application_version
-      ON application_version.id = sqlc.arg(application_version_id)::integer
-     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::integer
-     AND application_version.application_id = sqlc.arg(application_id)::integer
-     AND application_version.application_id = (response_author.entity_meta ->> 'id')::integer
-    WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+      ON application_version.id = sqlc.arg(application_version_id)
+     AND application_version.id = (application_mapping.entity_settings ->> 'version_id')::uuid
+     AND application_version.application_id = sqlc.arg(application_id)
+     AND application_version.application_id = (response_author.entity_meta ->> 'id')::uuid
+    WHERE conversation.id = sqlc.arg(conversation_id)
       AND response.uuid = sqlc.arg(response_message_id)::uuid
       AND question.uuid = sqlc.arg(question_id)::uuid
       AND NOT response.is_streaming
@@ -3040,13 +3040,13 @@ WITH resolved AS MATERIALIZED (
           (
               sqlc.arg(regeneration_kind)::text = 'adhoc'
               AND response_author.entity_name = 'dummy'
-              AND sqlc.arg(application_id)::integer = 0
-              AND sqlc.arg(application_version_id)::integer = 0
+              AND sqlc.arg(application_id) = '00000000-0000-0000-0000-000000000000'::uuid
+              AND sqlc.arg(application_version_id) = '00000000-0000-0000-0000-000000000000'::uuid
           )
           OR (
               sqlc.arg(regeneration_kind)::text = 'application'
               AND response_author.entity_name = 'application'
-              AND (response_author.entity_meta ->> 'project_id')::integer = sqlc.arg(project_id)::integer
+              AND (response_author.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
               AND application_version.id IS NOT NULL
           )
       )
@@ -3195,10 +3195,10 @@ WITH resolved AS MATERIALIZED (
     -- disagreed with the participant it names; without the restatement the
     -- catalogue branch would take those two ids on trust from the caller.
     LEFT JOIN application_versions AS application_version
-      ON application_version.id = sqlc.arg(application_version_id)::integer
-     AND application_version.id = (target_mapping.entity_settings ->> 'version_id')::integer
-     AND application_version.application_id = sqlc.arg(application_id)::integer
-     AND application_version.application_id = (target_participant.entity_meta ->> 'id')::integer
+      ON application_version.id = sqlc.arg(application_version_id)
+     AND application_version.id = (target_mapping.entity_settings ->> 'version_id')::uuid
+     AND application_version.application_id = sqlc.arg(application_id)
+     AND application_version.application_id = (target_participant.entity_meta ->> 'id')::uuid
     -- ADR-0050 decision 7d (issue 1611): an agent-to-agent turn's question
     -- is the handing agent's message, authored by that agent of the
     -- conversation. NULL: the person asks, as before.
@@ -3214,22 +3214,22 @@ WITH resolved AS MATERIALIZED (
       ON reused_question.conversation_id = conversation.id
      AND reused_question.uuid = sqlc.narg(reply_to_question_id)::uuid
      AND reused_question.author_participant_id = author_participant.id
-    WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+    WHERE conversation.id = sqlc.arg(conversation_id)
       AND (sqlc.narg(question_author_participant_id)::integer IS NULL OR question_author.id IS NOT NULL)
       AND (sqlc.narg(reply_to_question_id)::uuid IS NULL OR reused_question.id IS NOT NULL)
       AND (
           (
-              (target_participant.entity_meta ->> 'project_id')::integer = sqlc.arg(project_id)::integer
+              (target_participant.entity_meta ->> 'project_id')::uuid = sqlc.arg(project_id)::uuid
               AND application_version.id IS NOT NULL
           )
           OR (
-              (target_participant.entity_meta ->> 'project_id')::integer <> sqlc.arg(project_id)::integer
-              AND (target_participant.entity_meta ->> 'project_id')::integer
-                  = sqlc.arg(catalogue_project_id)::integer
-              AND (target_mapping.entity_settings ->> 'version_id')::integer
-                  = sqlc.arg(application_version_id)::integer
-              AND (target_participant.entity_meta ->> 'id')::integer
-                  = sqlc.arg(application_id)::integer
+              (target_participant.entity_meta ->> 'project_id')::uuid <> sqlc.arg(project_id)::uuid
+              AND (target_participant.entity_meta ->> 'project_id')::uuid
+                  = sqlc.arg(catalogue_project_id)::uuid
+              AND (target_mapping.entity_settings ->> 'version_id')::uuid
+                  = sqlc.arg(application_version_id)::uuid
+              AND (target_participant.entity_meta ->> 'id')::uuid
+                  = sqlc.arg(application_id)::uuid
           )
       )
       AND jsonb_typeof(COALESCE(conversation.meta -> 'internal_tools', '[]'::jsonb)) = 'array'
@@ -3323,7 +3323,7 @@ WITH resolved AS MATERIALIZED (
           WHERE invalid_toolkit_mapping.conversation_id = conversation.id
             AND (
                 invalid_toolkit_participant.entity_meta ->> 'project_id'
-                    IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
+                    IS DISTINCT FROM (sqlc.arg(project_id)::uuid)::text
                 OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
                 OR invalid_toolkit.type = 'application'
             )
@@ -3473,7 +3473,7 @@ FROM chat_message_group AS message_group
 JOIN chat_conversations AS conversation
   ON conversation.id = message_group.conversation_id
 WHERE message_group.uuid::text = sqlc.arg(message_id)::text
-  AND conversation.uuid::text = sqlc.arg(conversation_id)::text
+  AND conversation.id::text = sqlc.arg(conversation_id)::text
   AND message_group.task_id = sqlc.arg(execution_id)::text
   AND message_group.meta ->> 'execution_generation'
       = sqlc.arg(execution_generation)::text
@@ -3607,7 +3607,7 @@ WITH resolved AS MATERIALIZED (
     JOIN chat_participants AS target_participant
       ON target_participant.id = target_mapping.participant_id
      AND target_participant.entity_name = 'dummy'
-    WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
+    WHERE conversation.id = sqlc.arg(conversation_id)
       AND jsonb_typeof(COALESCE(conversation.meta -> 'internal_tools', '[]'::jsonb)) = 'array'
       AND NOT EXISTS (
           SELECT 1
@@ -3666,7 +3666,7 @@ WITH resolved AS MATERIALIZED (
           WHERE invalid_toolkit_mapping.conversation_id = conversation.id
             AND (
                 invalid_toolkit_participant.entity_meta ->> 'project_id'
-                    IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
+                    IS DISTINCT FROM (sqlc.arg(project_id)::uuid)::text
                 OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
                 OR invalid_toolkit.type = 'application'
             )
@@ -3685,7 +3685,7 @@ WITH resolved AS MATERIALIZED (
           WHERE invalid_application_mapping.conversation_id = conversation.id
             AND (
                 invalid_application_participant.entity_meta ->> 'project_id'
-                    IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
+                    IS DISTINCT FROM (sqlc.arg(project_id)::uuid)::text
                 OR COALESCE(invalid_application_participant.meta ->> 'name', '') = ''
                 OR invalid_application_version.id IS NULL
                 OR jsonb_typeof(COALESCE(invalid_application_version.meta -> 'internal_tools', '[]'::jsonb)) <> 'array'
@@ -3766,7 +3766,7 @@ WITH resolved AS MATERIALIZED (
                           AND historical_context.context_data ->> 'user_id'
                               = sqlc.arg(actor_user_id)::bigint::text
                           AND historical_context.context_data ->> 'project_id'
-                              = sqlc.arg(project_id)::integer::text
+                              = sqlc.arg(project_id)::uuid::text
                           AND historical_context.context_data - 'user_id' - 'project_id' = '{}'::jsonb
                     )
                 )

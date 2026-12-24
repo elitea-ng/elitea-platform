@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -38,17 +39,17 @@ type GetExpectedToolkitAvailableToolsHeaderParams struct {
 }
 
 type GetExpectedToolkitAvailableToolsHeaderRow struct {
-	TenantID                     string `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID            int32  `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID          int32  `db:"projection_project_id" json:"projection_project_id"`
-	CapabilityID                 string `db:"capability_id" json:"capability_id"`
-	PreparedSignedEnvelopeBytes  []byte `db:"prepared_signed_envelope_bytes" json:"prepared_signed_envelope_bytes"`
-	PreparedSignedEnvelopeDigest []byte `db:"prepared_signed_envelope_digest" json:"prepared_signed_envelope_digest"`
-	CommandID                    string `db:"command_id" json:"command_id"`
-	ExecutionID                  string `db:"execution_id" json:"execution_id"`
-	Generation                   int64  `db:"generation" json:"generation"`
-	InputBundleID                string `db:"input_bundle_id" json:"input_bundle_id"`
-	InputBundleDigest            []byte `db:"input_bundle_digest" json:"input_bundle_digest"`
+	TenantID                     string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID            objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID          objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	CapabilityID                 string              `db:"capability_id" json:"capability_id"`
+	PreparedSignedEnvelopeBytes  []byte              `db:"prepared_signed_envelope_bytes" json:"prepared_signed_envelope_bytes"`
+	PreparedSignedEnvelopeDigest []byte              `db:"prepared_signed_envelope_digest" json:"prepared_signed_envelope_digest"`
+	CommandID                    string              `db:"command_id" json:"command_id"`
+	ExecutionID                  string              `db:"execution_id" json:"execution_id"`
+	Generation                   int64               `db:"generation" json:"generation"`
+	InputBundleID                string              `db:"input_bundle_id" json:"input_bundle_id"`
+	InputBundleDigest            []byte              `db:"input_bundle_digest" json:"input_bundle_digest"`
 }
 
 func (q *Queries) GetExpectedToolkitAvailableToolsHeader(ctx context.Context, arg GetExpectedToolkitAvailableToolsHeaderParams) (GetExpectedToolkitAvailableToolsHeaderRow, error) {
@@ -239,8 +240,8 @@ INSERT INTO elitea_runtime.execution_jobs (
     $2::bigint,
     $3::text,
     $4::text,
-    $5::integer,
-    $6::integer,
+    $5,
+    $6,
     $7::text,
     $8::text,
     'toolkit.available_tools.v1',
@@ -258,21 +259,21 @@ RETURNING execution_id
 `
 
 type InsertToolkitAvailableToolsJobParams struct {
-	ExecutionID         string             `db:"execution_id" json:"execution_id"`
-	Generation          int64              `db:"generation" json:"generation"`
-	CommandID           string             `db:"command_id" json:"command_id"`
-	TenantID            string             `db:"tenant_id" json:"tenant_id"`
-	ResourceProjectID   int32              `db:"resource_project_id" json:"resource_project_id"`
-	ProjectionProjectID int32              `db:"projection_project_id" json:"projection_project_id"`
-	ActorID             string             `db:"actor_id" json:"actor_id"`
-	PrincipalRef        string             `db:"principal_ref" json:"principal_ref"`
-	CapabilityVersion   string             `db:"capability_version" json:"capability_version"`
-	InputBundleID       string             `db:"input_bundle_id" json:"input_bundle_id"`
-	RequestDigest       []byte             `db:"request_digest" json:"request_digest"`
-	IdempotencyScope    string             `db:"idempotency_scope" json:"idempotency_scope"`
-	IdempotencyKey      string             `db:"idempotency_key" json:"idempotency_key"`
-	State               string             `db:"state" json:"state"`
-	AdmittedAt          pgtype.Timestamptz `db:"admitted_at" json:"admitted_at"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	CommandID           string              `db:"command_id" json:"command_id"`
+	TenantID            string              `db:"tenant_id" json:"tenant_id"`
+	ResourceProjectID   objectids.ProjectID `db:"resource_project_id" json:"resource_project_id"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	ActorID             string              `db:"actor_id" json:"actor_id"`
+	PrincipalRef        string              `db:"principal_ref" json:"principal_ref"`
+	CapabilityVersion   string              `db:"capability_version" json:"capability_version"`
+	InputBundleID       string              `db:"input_bundle_id" json:"input_bundle_id"`
+	RequestDigest       []byte              `db:"request_digest" json:"request_digest"`
+	IdempotencyScope    string              `db:"idempotency_scope" json:"idempotency_scope"`
+	IdempotencyKey      string              `db:"idempotency_key" json:"idempotency_key"`
+	State               string              `db:"state" json:"state"`
+	AdmittedAt          pgtype.Timestamptz  `db:"admitted_at" json:"admitted_at"`
 }
 
 func (q *Queries) InsertToolkitAvailableToolsJob(ctx context.Context, arg InsertToolkitAvailableToolsJobParams) (string, error) {
@@ -331,11 +332,11 @@ type LockExpiredNoAuthorityToolkitAvailableToolsExecutionsParams struct {
 }
 
 type LockExpiredNoAuthorityToolkitAvailableToolsExecutionsRow struct {
-	OutboxID            string `db:"outbox_id" json:"outbox_id"`
-	ExecutionID         string `db:"execution_id" json:"execution_id"`
-	Generation          int64  `db:"generation" json:"generation"`
-	ProjectionProjectID int32  `db:"projection_project_id" json:"projection_project_id"`
-	DesiredState        string `db:"desired_state" json:"desired_state"`
+	OutboxID            string              `db:"outbox_id" json:"outbox_id"`
+	ExecutionID         string              `db:"execution_id" json:"execution_id"`
+	Generation          int64               `db:"generation" json:"generation"`
+	ProjectionProjectID objectids.ProjectID `db:"projection_project_id" json:"projection_project_id"`
+	DesiredState        string              `db:"desired_state" json:"desired_state"`
 }
 
 func (q *Queries) LockExpiredNoAuthorityToolkitAvailableToolsExecutions(ctx context.Context, arg LockExpiredNoAuthorityToolkitAvailableToolsExecutionsParams) ([]LockExpiredNoAuthorityToolkitAvailableToolsExecutionsRow, error) {

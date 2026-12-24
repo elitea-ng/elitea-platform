@@ -148,6 +148,11 @@ jobs:
       - uses: sqlc-dev/setup-sqlc@v5
         with:
           sqlc-version: "1.31.1"
+      # The schema that sqlc reads is the schema after the switch to GUIDs (ADR-0068),
+      # derived from migrations/id_columns.json. A column that moves must be uuid
+      # there and have its objectids override in sqlc.yaml.
+      - name: The sqlc schema is the schema after the switch
+        run: node scripts/guid-switch/sqlc-schema.mjs --check
       - name: Generate and vet type-safe SQL
         working-directory: services/elitea-main
         run: |
