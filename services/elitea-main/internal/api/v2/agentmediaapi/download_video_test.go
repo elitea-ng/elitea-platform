@@ -29,14 +29,14 @@ func TestDownloadServesVideoLoopsWithTheirTypeAndRangesWithoutACredential(t *tes
 		data := []byte("not really a " + extension + " but bytes enough to range over")
 		sum := sha256.Sum256(data)
 		file := hex.EncodeToString(sum[:]) + "." + extension
-		ref, err := storage.NewObjectRef("7", Bucket, file)
+		ref, err := storage.NewObjectRef("00000000-0000-0000-0000-000000000007", Bucket, file)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := store.Put(context.Background(), ref, bytes.NewReader(data), storage.PutOptions{ContentType: want}); err != nil {
 			t.Fatal(err)
 		}
-		url := agentmedia.URLOf("7", file)
+		url := agentmedia.URLOf("00000000-0000-0000-0000-000000000007", file)
 
 		whole := httptest.NewRecorder()
 		r.ServeHTTP(whole, httptest.NewRequest(http.MethodGet, url, nil))
