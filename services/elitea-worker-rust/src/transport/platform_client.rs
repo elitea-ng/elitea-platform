@@ -94,8 +94,8 @@ impl PlatformClient {
     pub(crate) async fn resolve_application_version(
         &self,
         authority: &ClaimBoundRuntimeContextAuthority,
-        application_id: u64,
-        version_id: u64,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
     ) -> Result<RuntimeApplicationVersion, RuntimeContextError> {
         self.runtime_context
             .load_application_version(authority, application_id, version_id)

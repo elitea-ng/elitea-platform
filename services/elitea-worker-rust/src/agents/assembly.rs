@@ -716,7 +716,7 @@ impl OrdinaryNoToolProfile {
     }
 
     #[must_use]
-    pub(crate) const fn model_project_id(&self) -> u32 {
+    pub(crate) const fn model_project_id(&self) -> ProjectId {
         self.model_project_id
     }
 
@@ -1954,7 +1954,7 @@ fn validate_model(
         .filter(|value| bounded_text(value, MAX_MODEL_NAME_BYTES))
         .ok_or_else(invalid_profile)?
         .to_owned();
-    let model_project_id = positive_u32(settings.get("model_project_id"))?;
+    let model_project_id = project_guid(settings.get("model_project_id"))?;
     let selected_tokens = normalized_max_tokens(settings.get("max_tokens"))?;
     let max_tokens = match settings.get("max_tokens_auto") {
         Some(Value::Bool(true)) => None,
@@ -2015,6 +2015,15 @@ fn check_temperature(
 fn anthropic_model_name(model_name: &str) -> bool {
     let model_name = model_name.to_ascii_lowercase();
     model_name.contains("anthropic") || model_name.contains("claude")
+}
+
+/// The project that owns the model: canonical GUID text, never the all-zero GUID.
+fn project_guid(value: Option<&Value>) -> Result<ProjectId, NativeAgentAssemblyError> {
+    value
+        .and_then(Value::as_str)
+        .and_then(|text| text.parse::<ProjectId>().ok())
+        .filter(|id| id.is_valid())
+        .ok_or_else(invalid_profile)
 }
 
 fn positive_u32(value: Option<&Value>) -> Result<u32, NativeAgentAssemblyError> {

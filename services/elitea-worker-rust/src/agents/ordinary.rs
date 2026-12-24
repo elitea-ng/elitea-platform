@@ -1768,7 +1768,10 @@ impl OrdinaryNativeAgentAssembler {
         );
         let (adapter, adapter_name) = model_adapter(profile);
         tracing::Span::current().record("model_adapter", adapter_name);
-        tracing::Span::current().record("model_project_id", profile.model_project_id());
+        tracing::Span::current().record(
+            "model_project_id",
+            tracing::field::display(profile.model_project_id()),
+        );
         tracing::Span::current().record("stage", "model_binding");
         let bound = self
             .model_facade
