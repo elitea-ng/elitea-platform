@@ -12,14 +12,9 @@ import (
 	"os"
 	"strings"
 	"unicode/utf8"
-<<<<<<< 138edabe31162335fa6ee753f1ac2345c2cff415
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-||||||| 387f6c50430a3b63aede87e2420fde8ea8820d81
-=======
-
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
->>>>>>> 1488c2262c5cb74b015959555864a04ee170c2ee
 )
 
 const (

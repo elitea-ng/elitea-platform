@@ -1990,7 +1990,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// are the limit of five, a partial unique index the one default) and
 	// chat_template_participants, which store ids, not names. No permission:
 	// the project settings write and the project read already exist.
-<<<<<<< 138edabe31162335fa6ee753f1ac2345c2cff415
+	//
+	// 418: shared/0418_sandbox_dependency_cache.sql, project-scoped
+	// content-addressed dependency bundle cache index:
+	// elitea_runtime.sandbox_dependency_cache, with TTL expiry, per-project
+	// quota eviction, and fenced two-phase garbage collection. No permission:
+	// access is strictly bound to an active verified execution claim.
 	//
 	// 431: shared/0431_execution_platform_upgrade_cancel_reason.sql, the
 	// cancel_reason platform_upgrade of a run that the switch to GUIDs ends
@@ -2002,17 +2007,6 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// GUID partitions and what an old chain is closed to (issue 4480). No
 	// permission.
 	require.EqualValues(t, 432, Head(shared))
-||||||| 387f6c50430a3b63aede87e2420fde8ea8820d81
-	require.EqualValues(t, 417, Head(shared))
-=======
-	//
-	// 418: shared/0418_sandbox_dependency_cache.sql, project-scoped
-	// content-addressed dependency bundle cache index:
-	// elitea_runtime.sandbox_dependency_cache, with TTL expiry, per-project
-	// quota eviction, and fenced two-phase garbage collection. No permission:
-	// access is strictly bound to an active verified execution claim.
-	require.EqualValues(t, 418, Head(shared))
->>>>>>> 1488c2262c5cb74b015959555864a04ee170c2ee
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
