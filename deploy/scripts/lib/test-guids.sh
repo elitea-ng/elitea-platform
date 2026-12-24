@@ -22,3 +22,19 @@ test_guid() {
 
 # The name of the project that an installation creates itself. Its GUID is random.
 TEST_DEFAULT_PROJECT_NAME="Default Project"
+
+# test_default_project_query: the SQL that finds the project an installation
+# creates itself, by its name (a fresh install gives it a random GUID). Run it
+# with psql -tA; it prints one GUID, or nothing when there is no such project.
+test_default_project_query() {
+  printf "SELECT id FROM centry.project WHERE name = '%s' ORDER BY create_success DESC, id LIMIT 1" "$TEST_DEFAULT_PROJECT_NAME"
+}
+
+# test_schema <guid>: the tenant schema of a project, p_ and its 32 hexadecimal digits.
+test_schema() {
+  case "${1:-}" in
+    ????????-????-????-????-????????????) ;;
+    *) echo "test_schema: '${1:-}' is not a GUID" >&2; return 1 ;;
+  esac
+  printf 'p_%s\n' "$(printf '%s' "$1" | tr -d '-' | tr 'A-F' 'a-f')"
+}

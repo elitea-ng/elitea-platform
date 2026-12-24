@@ -61,6 +61,17 @@ describe('the shell writing', () => {
     expect(shell('test_guid 0099').stdout.trim()).toBe(testGuid(99));
   });
 
+  it('gives the tenant schema of a project: p_ and the 32 digits', () => {
+    const out = shell('test_schema 9934BFD2-0b3d-4790-bb6f-091c68589e7e');
+    expect(out.status).toBe(0);
+    expect(out.stdout.trim()).toBe('p_9934bfd20b3d4790bb6f091c68589e7e');
+    expect(shell('test_schema 42').status).not.toBe(0);
+  });
+
+  it('asks for the default project by its name', () => {
+    expect(shell('test_default_project_query').stdout).toContain(`name = '${DEFAULT_PROJECT_NAME}'`);
+  });
+
   it('names the default project as the TypeScript does', () => {
     expect(shell('printf %s "$TEST_DEFAULT_PROJECT_NAME"').stdout).toBe(DEFAULT_PROJECT_NAME);
   });
