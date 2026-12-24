@@ -2,12 +2,11 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { closestCenter, DndContext, DragOverlay, pointerWithin, rectIntersection, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext } from '@dnd-kit/sortable';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Snackbar from '@mui/material/Snackbar';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { useEntityFolderMutations, useEntityFolders, type EntityFolderKind } from '@/entities/entity-folder';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 import { t } from '@/shared/i18n';
 import { buildDndAnnouncements, dndInstructions, droppableKeyboardCoordinates, useGroupDnd } from '@/shared/lib/dnd';
 import { visuallyHidden } from '@/shared/lib/visuallyHidden';
@@ -173,23 +172,13 @@ function ActiveDnd({
       <Box component="output" data-testid="entity-folder-dnd-status" sx={visuallyHidden}>
         {status}
       </Box>
-      <Snackbar
-        open={error !== undefined}
-        autoHideDuration={6000}
+      <ErrorToast
+        message={error}
         onClose={() => {
           setError(undefined);
         }}
-      >
-        <Alert
-          severity="error"
-          data-testid="entity-folder-dnd-error"
-          onClose={() => {
-            setError(undefined);
-          }}
-        >
-          {error}
-        </Alert>
-      </Snackbar>
+        testId="entity-folder-dnd-error"
+      />
     </DndContext>
   );
 }

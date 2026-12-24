@@ -13,11 +13,11 @@
 import type { ReactNode } from 'react';
 
 import Drawer from '@mui/material/Drawer';
-import Snackbar from '@mui/material/Snackbar';
 
 import { CanvasEditor } from '@/features/chat-messages';
 
 import type { UseFileCanvasResult } from './useFileCanvas';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 export interface FileCanvasDrawerProps {
   readonly fileCanvas: UseFileCanvasResult;
@@ -50,12 +50,10 @@ export function FileCanvasDrawer({ fileCanvas, projectId, viewerId }: FileCanvas
         </Drawer>
       )}
       {fileCanvas.error !== undefined && (
-        <Snackbar
-          open
-          autoHideDuration={6000}
-          onClose={fileCanvas.onDismissFileCanvasError}
+        <ErrorToast
           message={fileCanvas.error}
-          data-testid="chat-file-canvas-error"
+          onClose={fileCanvas.onDismissFileCanvasError}
+          testId="chat-file-canvas-error"
         />
       )}
     </>

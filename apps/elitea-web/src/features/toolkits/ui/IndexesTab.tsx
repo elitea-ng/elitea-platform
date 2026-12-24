@@ -72,8 +72,8 @@ import { useCallback, useMemo, useState } from 'react';
 
 import Alert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
-import Snackbar from '@mui/material/Snackbar';
 
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 
 import { addToolkitConversationParticipant, createToolkitConversation, useToolkitLlmModels } from '../api/toolkitChatSession';
@@ -368,22 +368,7 @@ export function IndexesTab(props: IndexesTabProps): ReactNode {
         * and `IndexesContainer.tsx` each disclose for their own swallowed
         * errors) — so a local Snackbar shows this one.
         */}
-      {notice !== undefined && (
-        <Snackbar
-          open
-          autoHideDuration={6000}
-          onClose={dismissNotice}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        >
-          <Alert
-            severity={notice.severity}
-            onClose={dismissNotice}
-            variant="filled"
-          >
-            {notice.message}
-          </Alert>
-        </Snackbar>
-      )}
+      <ResultToast toast={notice} onClose={dismissNotice} />
     </>
   );
 }

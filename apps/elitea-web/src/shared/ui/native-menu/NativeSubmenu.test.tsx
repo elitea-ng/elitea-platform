@@ -76,6 +76,15 @@ describe('NativeSubmenu', () => {
     expect(onPick).toHaveBeenCalledWith('Español');
   });
 
+  it('is not a tooltip: a tooltip may not stand in the list of a menu', async () => {
+    const user = userEvent.setup();
+    render(<Harness onPick={vi.fn()} />);
+    await user.hover(screen.getByTestId('language'));
+    const row = await screen.findByRole('menuitem', { name: 'Español' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(row.closest('[role="tooltip"]')).toBeNull();
+  });
+
   it('keeps the empty icon column by default, and drops it for a menu without icons (#1966)', () => {
     render(
       <Menu open anchorEl={document.body} onClose={() => undefined}>

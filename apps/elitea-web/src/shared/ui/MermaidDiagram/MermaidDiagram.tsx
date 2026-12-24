@@ -162,7 +162,7 @@ function DiagramErrorMessage({ error }: { readonly error: MermaidDiagramError })
     >
       <Typography
         variant="labelMedium"
-        color="error"
+        color="role.danger"
       >
         {error.summary}
       </Typography>

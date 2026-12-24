@@ -24,6 +24,7 @@ import type { Theme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
+import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 import type { BrowserViewConnection, OpenBrowserViewOptions } from '@/shared/api/browserView/client';
 import { MODIFIER } from '@/shared/api/browserView/protocol';
 import type { BrowserViewFrameHeader } from '@/shared/api/browserView/protocol';
@@ -107,9 +108,10 @@ function Toolbar({ state, connection, onHandBack }: { readonly state: BrowserVie
   const driving = state.canControl && connection !== null;
   return (
     <Box data-testid="cloud-browser-toolbar" sx={(theme: Theme) => ({ display: 'flex', alignItems: 'center', gap: 0.75, paddingX: 1, paddingY: 0.5, borderBottom: `1px solid ${theme.vars.palette.divider}`, flexShrink: 0 })}>
-      <Tooltip title={state.title}>
-        <Typography variant="bodySmall" data-testid="cloud-browser-address" aria-label={t('cloudBrowser.address', 'Address')} noWrap sx={(theme: Theme) => ({ flex: 1, minWidth: 0, paddingX: 1, height: '1.75rem', lineHeight: '1.75rem', borderRadius: 'var(--el-shape-radiusSm, 4px)', background: theme.vars.palette.background.default })}>
-          {state.url}
+      <Tooltip title={state.title} describeChild>
+        <Typography variant="bodySmall" component="span" noWrap sx={(theme: Theme) => ({ flex: 1, minWidth: 0, paddingX: 1, height: '1.75rem', lineHeight: '1.75rem', borderRadius: 'var(--el-shape-radiusSm, 4px)', background: theme.vars.palette.background.default })}>
+          <Box component="span" sx={visuallyHidden}>{t('cloudBrowser.address', 'Address')}</Box>
+          <span data-testid="cloud-browser-address">{state.url}</span>
         </Typography>
       </Tooltip>
       <BrowserControlPill state={pillState(state)} testId="cloud-browser-pill" />
@@ -210,7 +212,17 @@ function PageCanvas({ canvas, title, input, shown }: { readonly canvas: React.Re
       aria-label={title === '' ? t('cloudBrowser.page', 'The cloud browser page') : title}
       data-testid="cloud-browser-canvas"
       {...input}
-      sx={{ display: shown ? 'block' : 'none', maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', cursor: driving ? 'pointer' : 'default', outline: 'none', touchAction: 'none' }}
+      sx={(theme: Theme) => ({
+        display: shown ? 'block' : 'none',
+        maxWidth: '100%',
+        maxHeight: '100%',
+        objectFit: 'contain',
+        cursor: driving ? 'pointer' : 'default',
+        touchAction: 'none',
+        // A click puts the focus on the page, and the keys go to it: the ring says so.
+        outline: 'none',
+        '&:focus': { outline: `0.125rem solid ${theme.vars.palette.role.primary}`, outlineOffset: '-0.125rem' },
+      })}
     />
   );
 }

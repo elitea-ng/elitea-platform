@@ -14,15 +14,15 @@
  */
 import type { ReactNode } from 'react';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import Snackbar from '@mui/material/Snackbar';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 
+import Alert from '@mui/material/Alert';
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 
@@ -112,11 +112,7 @@ function MemoryPanelBody({ projectId, applicationId }: { readonly projectId: str
         }}
         data-testid="agent-memory-clear-dialog"
       />
-      <Snackbar open={panel.notice !== undefined} autoHideDuration={6000} onClose={panel.closeNotice}>
-        <Alert severity={panel.notice?.severity ?? 'success'} onClose={panel.closeNotice} data-testid="agent-memory-notice">
-          {panel.notice?.message}
-        </Alert>
-      </Snackbar>
+      <ResultToast toast={panel.notice} onClose={panel.closeNotice} testIds={{ success: 'agent-memory-notice', error: 'agent-memory-notice' }} />
     </Box>
   );
 }

@@ -228,14 +228,13 @@ function DefaultIconsSection({
         {t('shared.iconPicker.defaultSection', 'Default')}
       </Typography>
       <Box sx={cx.iconGrid}>
-        {!selectedIcon?.url && !selectedIcon?.name ? (
-          <IconTile
-            isSelected
-            onClick={() => { onSelectIcon(null); }}
-          >
-            <IconPlaceholder name={placeholderName} />
-          </IconTile>
-        ) : null}
+        {/* Always there: with an icon chosen, this tile is the way back to the letter. */}
+        <IconTile
+          isSelected={!selectedIcon?.url && !selectedIcon?.name}
+          onClick={() => { onSelectIcon(null); }}
+        >
+          <IconPlaceholder name={placeholderName} />
+        </IconTile>
         {!loading &&
           defaultIcons.map((icon) => (
             <IconTile
@@ -279,7 +278,7 @@ function UploadedIconsSection({
       <Box sx={cx.iconGrid}>
         {loading && (
           <Box sx={cx.loader}>
-            <CircularProgress size={24} />
+            <CircularProgress size={24} aria-label={t('shared.iconPicker.loadingAria', 'Loading icons')} />
           </Box>
         )}
         {uploadedIcons.map((icon) => (
@@ -323,7 +322,7 @@ function UploadIconButton({
         size="small"
         aria-label={t('shared.iconPicker.upload', 'Upload an icon')}
       >
-        {isUploading ? <CircularProgress size={16} /> : <ArrowUpwardIcon />}
+        {isUploading ? <CircularProgress size={16} aria-label={t('shared.iconPicker.uploadingAria', 'Uploading the icon')} /> : <ArrowUpwardIcon />}
       </IconButton>
     </Box>
   );

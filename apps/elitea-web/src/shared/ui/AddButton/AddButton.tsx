@@ -12,6 +12,8 @@ import { t } from '@/shared/i18n';
 /** @public shared/ui component API — consumed once a features/widgets/pages caller exists (none does yet in this pass). */
 export interface AddButtonProps {
   onAdd?: () => void;
+  /** The button is shown but does not act (and its tooltip stays reachable). */
+  disabled?: boolean;
   /** Also doubles as the button's accessible name (it renders icon-only). */
   tooltip?: string;
   sx?: SxProps<Theme>;
@@ -36,7 +38,7 @@ export interface AddButtonProps {
  * itself, same pattern `ViewRunHistoryButton` already used in the baseline.
  */
 export const AddButton = forwardRef<HTMLButtonElement, AddButtonProps>(function AddButton(
-  { onAdd, tooltip, sx },
+  { onAdd, tooltip, sx, disabled = false },
   ref,
 ) {
   const label = tooltip ?? t('shared.ui.addButton.tooltip', 'Add');
@@ -44,25 +46,31 @@ export const AddButton = forwardRef<HTMLButtonElement, AddButtonProps>(function 
     onAdd?.();
   }, [onAdd]);
 
+  const button = (
+    <IconButton
+      ref={ref}
+      disableRipple
+      color="primary"
+      aria-label={label}
+      disabled={disabled}
+      onClick={handleClick}
+      sx={combineSx(sx)}
+    >
+      <SvgIcon
+        component={PlusIcon}
+        inheritViewBox
+        sx={{ width: '1rem', height: '1rem', flexShrink: 0 }}
+      />
+    </IconButton>
+  );
+
   return (
     <Tooltip
       title={label}
       placement="top"
     >
-      <IconButton
-        ref={ref}
-        disableRipple
-        color="primary"
-        aria-label={label}
-        onClick={handleClick}
-        sx={combineSx(sx)}
-      >
-        <SvgIcon
-          component={PlusIcon}
-          inheritViewBox
-          sx={{ width: '1rem', height: '1rem', flexShrink: 0 }}
-        />
-      </IconButton>
+      {/* A disabled button takes no pointer events, so the tooltip needs an element around it to hear the pointer. */}
+      {disabled ? <span>{button}</span> : button}
     </Tooltip>
   );
 });

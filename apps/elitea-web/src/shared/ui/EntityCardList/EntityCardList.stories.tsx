@@ -122,15 +122,12 @@ export const Cards: Story = {
   },
 };
 
-/**
- * `stringToColor` can give a light colour, and the initials on it are light too: 2.95:1 for this name (4.5:1 is
- * necessary). The fix is in the component, so the check is relaxed for this story only (#4623).
- */
+/** `stringToColor` can give a light colour (this name gives one): the initials are black or white, whichever reads better on it. */
 export const InitialsOnLightColours: Story = {
   args: { items: [agent('notes', 'Release notes', { authors: [{ name: 'Maria Novak' }] })] },
-  parameters: { a11y: { test: 'todo' } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByTestId('entity-card-author-avatar')).toHaveTextContent('MN');
+    const avatar = within(canvasElement).getByTestId('entity-card-author-avatar');
+    await expect(avatar).toHaveTextContent('MN');
   },
 };
 
@@ -271,6 +268,17 @@ export const TableSortsByKeyboard: Story = {
       'aria-sort',
       'ascending',
     );
+  },
+};
+
+/** The name of a row is its button: the keyboard opens the row with it. */
+export const TableOpensByKeyboard: Story = {
+  args: { view: 'table' },
+  play: async ({ canvasElement }) => {
+    const name = within(canvasElement).getByRole('button', { name: 'Release notes' });
+    name.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(onOpen).toHaveBeenCalledWith('notes');
   },
 };
 

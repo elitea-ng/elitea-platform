@@ -234,7 +234,9 @@ describe('useAnalyticsToolDetailQuery (API-012) — the defect fix', () => {
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useAnalyticsToolDetailQuery('7', 'tk1', RANGE), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(capturedSearch).toBe('?toolkit_id=tk1');
+    expect(new URLSearchParams(capturedSearch).get('toolkit_id')).toBe('tk1');
+    expect(new URLSearchParams(capturedSearch).get('date_from')).toBe(RANGE.dateFrom);
+    expect(new URLSearchParams(capturedSearch).get('date_to')).toBe(RANGE.dateTo);
     expect(capturedSearch).not.toContain('tool_id=');
     expect(capturedSearch).not.toContain('tool_name');
   });
@@ -274,7 +276,9 @@ describe('useAnalyticsAgentDetailQuery (API-014) — the defect fix', () => {
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useAnalyticsAgentDetailQuery('7', 'app1', RANGE), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(capturedSearch).toBe('?application_id=app1');
+    expect(new URLSearchParams(capturedSearch).get('application_id')).toBe('app1');
+    expect(new URLSearchParams(capturedSearch).get('date_from')).toBe(RANGE.dateFrom);
+    expect(new URLSearchParams(capturedSearch).get('date_to')).toBe(RANGE.dateTo);
     expect(capturedSearch).not.toContain('entity_id');
   });
 
