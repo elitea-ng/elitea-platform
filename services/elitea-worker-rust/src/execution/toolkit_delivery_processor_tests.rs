@@ -93,7 +93,7 @@ impl CallInputs {
     fn artifact(tool_arguments: &Value) -> Self {
         Self {
             settings: serde_json::to_vec(&json!({
-                "id": 12, "type": "artifact", "toolkit_name": "files",
+                "id": "00000000-0000-0000-0000-000000000012", "type": "artifact", "toolkit_name": "files",
                 "settings": {"bucket": "agent-artifacts", "selected_tools": []}
             }))
             .expect("settings"),
@@ -152,7 +152,7 @@ fn call_command(tool: &str, inputs: &CallInputs) -> (Vec<u8>, ClaimCommandRespon
             settings_entry_id: "toolkit-settings".to_owned(),
             tool_name: tool.to_owned(),
             arguments_entry_id: "toolkit-arguments".to_owned(),
-            toolkit_id: "12".to_owned(),
+            toolkit_id: "00000000-0000-0000-0000-000000000012".to_owned(),
             toolkit_version: "1".to_owned(),
             attribution_execution_id: String::new(),
         },
@@ -391,7 +391,7 @@ impl CommandRetirementClient for CallBus {
 struct ArtifactRoutes {
     /// The claim's resource project: Main answers inside it, and the worker
     /// refuses an answer about any other.
-    project_id: u64,
+    project_id: String,
     paths: Mutex<Vec<String>>,
     claim_headers: Mutex<Vec<bool>>,
 }
@@ -501,12 +501,7 @@ async fn run_call(tool: &str, arguments: &Value) -> CallRun {
         .receipt
         .as_ref()
         .and_then(|receipt| receipt.identity.as_ref())
-        .map(|identity| {
-            identity
-                .resource_project_id
-                .parse()
-                .expect("numeric project")
-        })
+        .map(|identity| identity.resource_project_id.clone())
         .expect("claim project");
     let trace = Arc::new(Mutex::new(Vec::new()));
     let control = Arc::new(

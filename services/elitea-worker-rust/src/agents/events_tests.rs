@@ -1,6 +1,7 @@
 use adk_rust::graph::interrupt::{GraphInterruptPayload, INTERRUPT_METADATA_KEY};
 use adk_rust::{Content, Event, FinishReason, Part, ToolConfirmationDecision};
 use chrono::{TimeZone, Utc};
+use elitea_object_ids::{ApplicationId, ToolkitId};
 use serde_json::{Value, json};
 
 use super::events::{
@@ -1507,7 +1508,10 @@ fn tool_calls_and_results_follow_the_current_browser_lifecycle() {
 #[test]
 fn toolkit_tool_frames_name_their_toolkit() {
     let catalog = ToolkitAttributionCatalog::from_bindings(
-        [("my_github", Some(17), "github"), ("docs_mcp", None, "mcp")],
+        [
+            ("my_github", Some(ToolkitId::from_test_number(17)), "github"),
+            ("docs_mcp", None, "mcp"),
+        ],
         [
             ("my_github", "get_commits", "get_commits"),
             ("docs_mcp", "search", "docs_mcp_search"),
@@ -1557,7 +1561,10 @@ fn toolkit_tool_frames_name_their_toolkit() {
     for metadata in [&github["metadata"], &github["tool_meta"]["metadata"]] {
         assert_eq!(metadata["toolkit_name"], "my_github");
         assert_eq!(metadata["toolkit_type"], "github");
-        assert_eq!(metadata["toolkit_id"], 17);
+        assert_eq!(
+            metadata["toolkit_id"],
+            ToolkitId::from_test_number(17).to_string()
+        );
     }
     let mcp = &starts[1]["response_metadata"]["tool_meta"]["metadata"];
     assert_eq!(mcp["toolkit_name"], "docs_mcp");
@@ -3188,8 +3195,8 @@ fn evidence(
             narrowed,
         }),
         edge: Some(DelegationEdge {
-            caller: 2,
-            callee: 1,
+            caller: Some(ApplicationId::from_test_number(2)),
+            callee: ApplicationId::from_test_number(1),
         }),
     }
 }
@@ -3269,7 +3276,7 @@ fn a_refused_delegation_projects_a_notice_and_the_model_keeps_its_error() {
     );
     assert_eq!(
         notice["edge"],
-        json!({"caller_id": 2, "caller_name": "root-agent", "callee_id": 1, "callee_name": "Agent1", "kind": "agent_tool"})
+        json!({"caller_id": ApplicationId::from_test_number(2), "caller_name": "root-agent", "callee_id": ApplicationId::from_test_number(1), "callee_name": "Agent1", "kind": "agent_tool"})
     );
     assert!(
         frames[0].to_string().contains("DELEGATION_GRANT_MISSING"),
@@ -3346,7 +3353,7 @@ fn a_refused_pipeline_node_carries_a_pipeline_node_notice() {
     );
     assert_eq!(
         notice.value["edge"],
-        json!({"caller_id": 2, "callee_id": 1, "callee_name": "lint", "kind": "pipeline_node"})
+        json!({"caller_id": ApplicationId::from_test_number(2), "callee_id": ApplicationId::from_test_number(1), "callee_name": "lint", "kind": "pipeline_node"})
     );
 }
 

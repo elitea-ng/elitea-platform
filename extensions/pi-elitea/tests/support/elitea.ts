@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
-import { NIL_OBJECT_ID } from "../../src/core/ids.ts";
+import { NIL_OBJECT_ID } from "../../../../libs/ts/elitea-client-core/src/ids.ts";
 import { AGENT as AGENT_ID, CHAT, PROJECT as PROJECT_ID } from "./ids.ts";
 import { json, startStub, type StubRequest } from "./stub.ts";
 

@@ -2,6 +2,7 @@ import { FIXTURE_ORIGIN, TOKEN_REJECTED_BODY, opaqueToken, tokenResponse } from 
 import { uploadAttachment } from '@/api/attachments/upload';
 import { memoryDisk, readMultipart } from '@/api/attachments/uploadHarness';
 import { createApiClient } from '@/api/client';
+import { getClientVersion } from '@/api/clientVersion';
 import type { BaseFetch } from '@/api/middleware';
 import { __resetNativeSessionForTests, __setNativeSessionDepsForTests, startNativeSession } from '@/auth/nativeSession';
 import { TokenResponseSchema, type TokenOutcome } from '@/auth/tokenEndpoint';
@@ -77,5 +78,5 @@ it('a 401 mid-upload refreshes the token and resends the same chunk, then goes o
     ['2', ACCESS_2],
   ]);
   // Every request carried the client version and the bearer only in a header.
-  expect(seen.every((s) => s.version === '0.1.0')).toBe(true);
+  expect(seen.every((s) => s.version === getClientVersion())).toBe(true);
 });

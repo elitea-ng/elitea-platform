@@ -416,8 +416,8 @@ impl ClaimScopedEliteaContext {
     }
 
     #[cfg(test)]
-    pub(crate) fn fixture(project_id: ProjectId, token: &str) -> Self {
-        Self::fixture_with_execution_id(project_id, token, "0123456789abcdef0123456789abcdef")
+    pub(crate) fn fixture(project_number: u128, token: &str) -> Self {
+        Self::fixture_with_execution_id(project_number, token, "0123456789abcdef0123456789abcdef")
     }
 
     #[cfg(test)]
@@ -434,12 +434,12 @@ impl ClaimScopedEliteaContext {
 
     #[cfg(test)]
     pub(super) fn fixture_with_execution_id(
-        project_id: ProjectId,
+        project_number: u128,
         token: &str,
         execution_id: &str,
     ) -> Self {
         Self {
-            project_id,
+            project_id: ProjectId::from_test_number(project_number),
             token: Zeroizing::new(token.to_owned()),
             execution_id: execution_id.to_owned(),
             workspace: None,

@@ -179,6 +179,7 @@ fn a_child_binds_the_named_model_or_none() {
     use crate::agents::assembly::SummaryModelProfile;
     use crate::agents::request::{ModelContextLimits, SummaryModelSnapshot};
     use crate::transport::model_facade::{ModelAdapterKind, ModelInvocation};
+    use elitea_object_ids::ProjectId;
 
     let snapshot = SummaryModelSnapshot {
         llm_settings: serde_json::json!({
@@ -214,21 +215,35 @@ fn a_child_binds_the_named_model_or_none() {
     };
     let models = vec![small];
     for own in [None, Some("agent-model")] {
-        let (adapter, project, invocation) =
-            super::child_invocation(&agent, ModelAdapterKind::OpenAiCompatible, 4, &models, own)
-                .expect("the agent's model");
-        assert_eq!((adapter, project), (ModelAdapterKind::OpenAiCompatible, 4));
+        let (adapter, project, invocation) = super::child_invocation(
+            &agent,
+            ModelAdapterKind::OpenAiCompatible,
+            ProjectId::from_test_number(4),
+            &models,
+            own,
+        )
+        .expect("the agent's model");
+        assert_eq!(
+            (adapter, project),
+            (
+                ModelAdapterKind::OpenAiCompatible,
+                ProjectId::from_test_number(4)
+            )
+        );
         assert_eq!(invocation.model_name, "agent-model");
     }
     let (adapter, project, invocation) = super::child_invocation(
         &agent,
         ModelAdapterKind::OpenAiCompatible,
-        4,
+        ProjectId::from_test_number(4),
         &models,
         Some("claude-small"),
     )
     .expect("the named model");
-    assert_eq!((adapter, project), (ModelAdapterKind::Anthropic, 9));
+    assert_eq!(
+        (adapter, project),
+        (ModelAdapterKind::Anthropic, ProjectId::from_test_number(9))
+    );
     assert_eq!(invocation.model_name, "claude-small");
     assert_eq!(invocation.max_tokens, Some(1024));
     assert_eq!(invocation.temperature, Some(0.2));
@@ -244,7 +259,7 @@ fn a_child_binds_the_named_model_or_none() {
         super::child_invocation(
             &agent,
             ModelAdapterKind::OpenAiCompatible,
-            4,
+            ProjectId::from_test_number(4),
             &models,
             Some("gpt-unknown")
         )

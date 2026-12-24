@@ -8,6 +8,7 @@
 //! (only the changed document's chunks are rewritten; the removed
 //! document's chunks go).
 
+use elitea_object_ids::ProjectId;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -180,7 +181,7 @@ struct Harness {
 }
 
 async fn harness(transport: Arc<Recorded>) -> Harness {
-    let fake = FakeVector::new(&[(TOKEN, 1)]);
+    let fake = FakeVector::new(&[(TOKEN, ProjectId::from_test_number(1))]);
     let (address, server) = fake.clone().serve().await.expect("serve");
     let mut config = ClientConfig::new(format!("http://{address}"));
     config.allow_insecure = true;

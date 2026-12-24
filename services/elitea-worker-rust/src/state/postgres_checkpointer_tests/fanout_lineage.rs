@@ -965,8 +965,12 @@ async fn scoped_claim(
             database.pool.clone(),
             CheckpointWriterAuthority::new(
                 tenant.to_owned(),
-                resource_project,
-                resource_project,
+                elitea_object_ids::ProjectId::from_test_number(u128::from(
+                    resource_project.unsigned_abs(),
+                )),
+                elitea_object_ids::ProjectId::from_test_number(u128::from(
+                    resource_project.unsigned_abs(),
+                )),
                 APPLICATION_CAPABILITY_ID,
                 definition,
                 ROOT.to_owned(),

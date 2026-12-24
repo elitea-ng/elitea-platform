@@ -124,7 +124,10 @@ impl AgentFrontierProof {
         Self {
             node: node.to_owned(),
             alias: "release-agent".to_owned(),
-            application: (3, 4),
+            application: (
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4),
+            ),
             step,
             call_id: call_id.map(str::to_owned),
             agent_definition: Some([9; 32]),
@@ -182,7 +185,7 @@ impl PipelineStateServices {
         checkpoint: &Checkpoint,
         node: &str,
         alias: &str,
-        application: (u64, u64),
+        application: (ApplicationId, ApplicationVersionId),
     ) -> Result<AgentFrontierProof, NativeAgentAssemblyError> {
         let refuse = |code: elitea_faults::Code| refused(plan, node, code);
         let mut proof = AgentFrontierProof {
@@ -484,7 +487,10 @@ mod tests {
             proof(2, Some("call-1"), AgentFrontierClass::Completed),
         ];
         let mut other_agent = base.clone();
-        other_agent.application = (3, 5);
+        other_agent.application = (
+            ApplicationId::from_test_number(3),
+            ApplicationVersionId::from_test_number(5),
+        );
         changed.push(other_agent);
         let mut other_alias = base.clone();
         other_alias.alias = "other-agent".into();

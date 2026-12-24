@@ -189,8 +189,8 @@ fn writer_at(
 ) -> CheckpointWriterAuthority {
     CheckpointWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        1,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(1),
         APPLICATION_CAPABILITY_ID,
         definition_digest,
         "thread-1".to_owned(),
@@ -843,7 +843,13 @@ async fn sandbox_preparation_receipts_preserve_exact_metadata_after_replacement(
     use crate::sandbox::ledger::{JobLedger, JobScope, LedgerError, Phase};
     let isolated = preparation_receipt_database().await;
     let ledger = JobLedger::new(isolated.pool.clone());
-    let scope = JobScope::new("preparation-test".into(), 2, [91; 32], [92; 32]).unwrap();
+    let scope = JobScope::new(
+        "preparation-test".into(),
+        ProjectId::from_test_number(2),
+        [91; 32],
+        [92; 32],
+    )
+    .unwrap();
     let bundle = preparation_receipt_bundle("example==1");
     let different = preparation_receipt_bundle("example==2");
     ledger.reserve(&scope).await.unwrap();
@@ -883,15 +889,39 @@ async fn sandbox_preparation_receipts_preserve_exact_metadata_after_replacement(
         ledger.record_preparation_bundle(&old, &different).await,
         Err(LedgerError::Conflict)
     ));
-    let conflict = JobScope::new("preparation-test".into(), 2, [91; 32], [93; 32]).unwrap();
+    let conflict = JobScope::new(
+        "preparation-test".into(),
+        ProjectId::from_test_number(2),
+        [91; 32],
+        [93; 32],
+    )
+    .unwrap();
     assert!(matches!(
         ledger.read_preparation_bundle(&conflict).await,
         Err(LedgerError::Conflict)
     ));
     for foreign in [
-        JobScope::new("other-tenant".into(), 2, [91; 32], [92; 32]).unwrap(),
-        JobScope::new("preparation-test".into(), 3, [91; 32], [92; 32]).unwrap(),
-        JobScope::new("preparation-test".into(), 2, [94; 32], [92; 32]).unwrap(),
+        JobScope::new(
+            "other-tenant".into(),
+            ProjectId::from_test_number(2),
+            [91; 32],
+            [92; 32],
+        )
+        .unwrap(),
+        JobScope::new(
+            "preparation-test".into(),
+            ProjectId::from_test_number(3),
+            [91; 32],
+            [92; 32],
+        )
+        .unwrap(),
+        JobScope::new(
+            "preparation-test".into(),
+            ProjectId::from_test_number(2),
+            [94; 32],
+            [92; 32],
+        )
+        .unwrap(),
     ] {
         assert!(matches!(
             ledger.read_preparation_bundle(&foreign).await,
@@ -980,7 +1010,13 @@ async fn sandbox_preparation_receipts_fence_cancellation_and_terminal_rows() {
         (96, Phase::Uncertain, "sandbox.publication_unknown"),
         (97, Phase::Cancelled, "sandbox.cancelled"),
     ] {
-        let scope = JobScope::new("preparation-test".into(), 2, [key; 32], [98; 32]).unwrap();
+        let scope = JobScope::new(
+            "preparation-test".into(),
+            ProjectId::from_test_number(2),
+            [key; 32],
+            [98; 32],
+        )
+        .unwrap();
         ledger.reserve(&scope).await.unwrap();
         let lease = ledger
             .claim(&scope, "preparation-supervisor".into(), 30)
@@ -1047,7 +1083,13 @@ async fn sandbox_preparation_receipts_validate_recorded_body_and_schema_bound() 
     use crate::sandbox::ledger::{JobLedger, JobScope, LedgerError};
     let isolated = preparation_receipt_database().await;
     let ledger = JobLedger::new(isolated.pool.clone());
-    let scope = JobScope::new("preparation-test".into(), 2, [99; 32], [100; 32]).unwrap();
+    let scope = JobScope::new(
+        "preparation-test".into(),
+        ProjectId::from_test_number(2),
+        [99; 32],
+        [100; 32],
+    )
+    .unwrap();
     ledger.reserve(&scope).await.unwrap();
     // The bound measures stored bytes, including multibyte text.
     for maximum in ["x".repeat(128 * 1024), "é".repeat(64 * 1024)] {
@@ -1150,14 +1192,32 @@ async fn sandbox_receipts_fence_stale_owners_and_preserve_terminal_results() {
     .await
     .unwrap();
     let ledger = JobLedger::new(isolated.pool.clone());
-    let scope = JobScope::new("sandbox-test".into(), 2, [1; 32], [2; 32]).unwrap();
+    let scope = JobScope::new(
+        "sandbox-test".into(),
+        ProjectId::from_test_number(2),
+        [1; 32],
+        [2; 32],
+    )
+    .unwrap();
     assert_eq!(ledger.reserve(&scope).await.unwrap().phase, Phase::Reserved);
-    let conflict = JobScope::new("sandbox-test".into(), 2, [1; 32], [3; 32]).unwrap();
+    let conflict = JobScope::new(
+        "sandbox-test".into(),
+        ProjectId::from_test_number(2),
+        [1; 32],
+        [3; 32],
+    )
+    .unwrap();
     assert!(matches!(
         ledger.reserve(&conflict).await,
         Err(LedgerError::Conflict)
     ));
-    let foreign = JobScope::new("other-tenant".into(), 2, [1; 32], [2; 32]).unwrap();
+    let foreign = JobScope::new(
+        "other-tenant".into(),
+        ProjectId::from_test_number(2),
+        [1; 32],
+        [2; 32],
+    )
+    .unwrap();
     assert!(matches!(
         ledger.read(&foreign).await,
         Err(LedgerError::Missing)
@@ -1257,7 +1317,13 @@ async fn sandbox_receipts_fence_stale_owners_and_preserve_terminal_results() {
         Err(LedgerError::Fenced)
     ));
 
-    let uncertain_scope = JobScope::new("sandbox-test".into(), 2, [4; 32], [5; 32]).unwrap();
+    let uncertain_scope = JobScope::new(
+        "sandbox-test".into(),
+        ProjectId::from_test_number(2),
+        [4; 32],
+        [5; 32],
+    )
+    .unwrap();
     ledger.reserve(&uncertain_scope).await.unwrap();
     let lease = ledger
         .claim(&uncertain_scope, "owner".into(), 30)
@@ -1286,7 +1352,13 @@ async fn sandbox_receipts_fence_stale_owners_and_preserve_terminal_results() {
             .is_none()
     );
     // Stop before dispatch survives a new ledger instance and forbids execution.
-    let stop_scope = JobScope::new("sandbox-test".into(), 2, [6; 32], [7; 32]).unwrap();
+    let stop_scope = JobScope::new(
+        "sandbox-test".into(),
+        ProjectId::from_test_number(2),
+        [6; 32],
+        [7; 32],
+    )
+    .unwrap();
     ledger
         .request_cancellation(&stop_scope, "recovered-process")
         .await
@@ -1356,7 +1428,13 @@ async fn sandbox_receipts_fence_stale_owners_and_preserve_terminal_results() {
     );
     assert!(!ledger.cancellation_requested(&scope).await.unwrap());
     // Completion and stop contend on the same row. Exactly one outcome wins.
-    let race = JobScope::new("sandbox-test".into(), 2, [8; 32], [9; 32]).unwrap();
+    let race = JobScope::new(
+        "sandbox-test".into(),
+        ProjectId::from_test_number(2),
+        [8; 32],
+        [9; 32],
+    )
+    .unwrap();
     ledger.reserve(&race).await.unwrap();
     let lease = ledger
         .claim(&race, "race-owner".into(), 30)
@@ -1382,7 +1460,13 @@ async fn sandbox_receipts_fence_stale_owners_and_preserve_terminal_results() {
     }
     // Stop fencing can supersede a live DISPATCHED owner, but not a provision
     // still in flight under a live RESERVED lease.
-    let force = JobScope::new("sandbox-test".into(), 2, [31; 32], [32; 32]).unwrap();
+    let force = JobScope::new(
+        "sandbox-test".into(),
+        ProjectId::from_test_number(2),
+        [31; 32],
+        [32; 32],
+    )
+    .unwrap();
     ledger.reserve(&force).await.unwrap();
     let old = ledger
         .claim(&force, "old-dispatch".into(), 60)
@@ -1420,7 +1504,13 @@ async fn sandbox_receipts_fence_stale_owners_and_preserve_terminal_results() {
         .finish(&stop, Phase::Cancelled, None, Some("sandbox.cancelled"))
         .await
         .unwrap();
-    let preparing = JobScope::new("sandbox-test".into(), 2, [33; 32], [34; 32]).unwrap();
+    let preparing = JobScope::new(
+        "sandbox-test".into(),
+        ProjectId::from_test_number(2),
+        [33; 32],
+        [34; 32],
+    )
+    .unwrap();
     ledger.reserve(&preparing).await.unwrap();
     let preparation = ledger
         .claim(&preparing, "preparing".into(), 60)
@@ -1519,7 +1609,13 @@ async fn sandbox_supervisor_recovers_dispatched_job_and_persists_before_cleanup(
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let scope = JobScope::new(format!("supervisor-test-{unique}"), 2, [7; 32], [8; 32]).unwrap();
+    let scope = JobScope::new(
+        format!("supervisor-test-{unique}"),
+        ProjectId::from_test_number(2),
+        [7; 32],
+        [8; 32],
+    )
+    .unwrap();
     let identity = scope.runtime_identity().unwrap();
     let ledger = JobLedger::new(isolated.pool.clone());
     ledger.reserve(&scope).await.unwrap();
@@ -1596,8 +1692,13 @@ async fn sandbox_supervisor_recovers_dispatched_job_and_persists_before_cleanup(
     assert!(ledger.renew(&lease, 60).await.is_err());
     // Crash after the database dispatch commit but before the Docker signal.
     // Recovery must execute the prepared runtime, not wait until its deadline.
-    let unsignaled =
-        JobScope::new(format!("supervisor-test-{unique}"), 2, [11; 32], [12; 32]).unwrap();
+    let unsignaled = JobScope::new(
+        format!("supervisor-test-{unique}"),
+        ProjectId::from_test_number(2),
+        [11; 32],
+        [12; 32],
+    )
+    .unwrap();
     let unsignaled_identity = unsignaled.runtime_identity().unwrap();
     ledger.reserve(&unsignaled).await.unwrap();
     let unsignaled_lease = ledger
@@ -1646,8 +1747,13 @@ async fn sandbox_supervisor_recovers_dispatched_job_and_persists_before_cleanup(
     );
     assert!(ledger.renew(&unsignaled_lease, 60).await.is_err());
     // A durable stop survives owner loss before the execution signal.
-    let stopped =
-        JobScope::new(format!("supervisor-test-{unique}"), 2, [21; 32], [22; 32]).unwrap();
+    let stopped = JobScope::new(
+        format!("supervisor-test-{unique}"),
+        ProjectId::from_test_number(2),
+        [21; 32],
+        [22; 32],
+    )
+    .unwrap();
     let stopped_identity = stopped.runtime_identity().unwrap();
     ledger.reserve(&stopped).await.unwrap();
     runtime
@@ -1683,8 +1789,13 @@ async fn sandbox_supervisor_recovers_dispatched_job_and_persists_before_cleanup(
             .is_none()
     );
     // Stop a dispatched runtime, then recover with a replacement lease owner.
-    let running =
-        JobScope::new(format!("supervisor-test-{unique}"), 2, [23; 32], [24; 32]).unwrap();
+    let running = JobScope::new(
+        format!("supervisor-test-{unique}"),
+        ProjectId::from_test_number(2),
+        [23; 32],
+        [24; 32],
+    )
+    .unwrap();
     let running_identity = running.runtime_identity().unwrap();
     ledger.reserve(&running).await.unwrap();
     let running_lease = ledger
@@ -1737,8 +1848,13 @@ async fn sandbox_supervisor_recovers_dispatched_job_and_persists_before_cleanup(
     );
 
     // Lost dispatch acknowledgement must not reset the outer job deadline.
-    let abandoned =
-        JobScope::new(format!("supervisor-test-{unique}"), 2, [9; 32], [10; 32]).unwrap();
+    let abandoned = JobScope::new(
+        format!("supervisor-test-{unique}"),
+        ProjectId::from_test_number(2),
+        [9; 32],
+        [10; 32],
+    )
+    .unwrap();
     let abandoned_identity = abandoned.runtime_identity().unwrap();
     ledger.reserve(&abandoned).await.unwrap();
     let abandoned_lease = ledger
@@ -1918,7 +2034,7 @@ async fn sandbox_submission(over_tls: bool) {
         revision: 1,
         cancel_only: false,
         tenant_id: "fixture-tenant".into(),
-        project_id: ProjectId::from_test_number(2),
+        project_id: ProjectId::from_test_number(2).to_string(),
         execution_id: format!("fixture-execution-{now}"),
         activation_id: "node-1".into(),
         request_digest: request.fingerprint().unwrap().to_vec(),
@@ -2024,7 +2140,7 @@ async fn sandbox_submission(over_tls: bool) {
         // The listener must discover it without receiving any cancellation RPC.
         let pending_stop = crate::sandbox::ledger::JobScope::new(
             "listener-stop-recovery".into(),
-            2,
+            ProjectId::from_test_number(2),
             [91; 32],
             [92; 32],
         )

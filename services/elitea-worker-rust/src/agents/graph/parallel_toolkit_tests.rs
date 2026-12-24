@@ -26,6 +26,7 @@ use elitea_agent_runtime::graph::http_action::{
 };
 use elitea_agent_runtime::graph::node_recovery::NodeRecoveryPolicy;
 use elitea_agent_runtime::graph::node_settings::NodeSettingsRefusal;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use ring::digest;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
@@ -453,8 +454,8 @@ fn snapshot_for_nodes(yaml: &str, nodes: &[(&str, &str)]) -> Arc<HttpActionFroze
     }
     let mut snapshot = HttpActionFrozenSnapshotV2 {
         schema_version: HTTP_ACTION_SNAPSHOT_SCHEMA.to_owned(),
-        application_id: "31".to_owned(),
-        version_id: "41".to_owned(),
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         instructions_digest,
         nodes: frozen_nodes,
     };

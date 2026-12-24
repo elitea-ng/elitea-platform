@@ -1,3 +1,4 @@
+use elitea_object_ids::ToolkitId;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -423,8 +424,14 @@ async fn invocation_local_session_runs_one_real_adk_turn_and_projects_the_exact_
             assert_eq!(value["content"], "native response");
             assert_eq!(value["stream_id"], "conversation-1");
             assert_eq!(value["message_id"], "message-1");
-            assert_eq!(value["response_metadata"]["project_id"], 17);
-            assert_eq!(value["response_metadata"]["chat_project_id"], 9);
+            assert_eq!(
+                value["response_metadata"]["project_id"],
+                "00000000-0000-0000-0000-000000000017"
+            );
+            assert_eq!(
+                value["response_metadata"]["chat_project_id"],
+                "00000000-0000-0000-0000-000000000009"
+            );
         }
     }
     assert_eq!(
@@ -3269,7 +3276,7 @@ async fn a_fresh_session_is_seeded_with_a_notice_for_every_skipped_application_c
 #[allow(clippy::too_many_lines)] // One ordered fixture: materialize, assemble, then both notices.
 async fn a_fresh_session_names_a_toolkit_refused_for_its_settings() {
     let version = serde_json::json!({"tools": [{
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "jira",
         "toolkit_name": "tracker",
         "settings": {
@@ -3393,7 +3400,7 @@ async fn a_fresh_session_names_a_toolkit_refused_for_its_settings() {
 #[tokio::test]
 async fn a_toolkit_without_its_credential_is_named_and_the_turn_assembles() {
     let version = serde_json::json!({"tools": [{
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "jira",
         "toolkit_name": "qa5-tk-bad",
         "settings": {"selected_tools": ["search_using_jql"]}
@@ -5096,7 +5103,7 @@ async fn wait_toolsets(
     ))
     .with_external_waits(waits.clone());
     let version = json!({"tools": [{
-        "id": 31, "type": "github", "toolkit_name": "team-github",
+        "id": "00000000-0000-0000-0000-000000000031", "type": "github", "toolkit_name": "team-github",
         "settings": {
             "github_configuration": {
                 "configuration_type": "github",
@@ -5253,7 +5260,7 @@ async fn an_admitted_wait_pauses_after_the_other_calls_and_resumes_with_its_resu
     let interrupt_id = assert_wait_card(&frames);
     let asked = host.asked.lock().expect("asked").clone();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].toolkit_id, 31);
+    assert_eq!(asked[0].toolkit_id, ToolkitId::from_test_number(31));
     assert_eq!(asked[0].tool_call_id, "call-wait");
     Box::pin(resume_wait(request, profile, sessions, &interrupt_id)).await;
 }

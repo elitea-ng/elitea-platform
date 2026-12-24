@@ -179,7 +179,7 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
         AgentExecutionKind::Application => (
             object(json!({"kwargs": {"openai_compatible": true}})),
             object(json!({
-                "id": 11,
+                "id": "00000000-0000-0000-0000-000000000011",
                 "version_id": "00000000-0000-0000-0000-000000000022",
                 "variables": [],
                 "version_details": {

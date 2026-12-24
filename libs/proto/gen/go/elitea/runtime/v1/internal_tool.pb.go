@@ -1072,7 +1072,7 @@ type AdmitDelegatedLaunchRequestV1 struct {
 	Kind              string                 `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
 	Id                string                 `protobuf:"bytes,17,opt,name=id,proto3" json:"id,omitempty"`
 	VersionId         string                 `protobuf:"bytes,18,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
-	ActiveAncestorIds []int64                `protobuf:"varint,7,rep,packed,name=active_ancestor_ids,json=activeAncestorIds,proto3" json:"active_ancestor_ids,omitempty"`
+	ActiveAncestorIds []string               `protobuf:"bytes,19,rep,name=active_ancestor_ids,json=activeAncestorIds,proto3" json:"active_ancestor_ids,omitempty"`
 	CurrentDepth      uint32                 `protobuf:"varint,8,opt,name=current_depth,json=currentDepth,proto3" json:"current_depth,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
@@ -1150,7 +1150,7 @@ func (x *AdmitDelegatedLaunchRequestV1) GetVersionId() string {
 	return ""
 }
 
-func (x *AdmitDelegatedLaunchRequestV1) GetActiveAncestorIds() []int64 {
+func (x *AdmitDelegatedLaunchRequestV1) GetActiveAncestorIds() []string {
 	if x != nil {
 		return x.ActiveAncestorIds
 	}
@@ -2024,7 +2024,7 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x14\n" +
 	"\x05trust\x18\x05 \x01(\tR\x05trust\x12\x1b\n" +
 	"\tspec_json\x18\x06 \x01(\fR\bspecJson\x12\x1c\n" +
-	"\ttruncated\x18\a \x01(\bR\ttruncatedJ\x04\b\b\x10\x10J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\xcb\x02\n" +
+	"\ttruncated\x18\a \x01(\bR\ttruncatedJ\x04\b\b\x10\x10J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\xd1\x02\n" +
 	"\x1dAdmitDelegatedLaunchRequestV1\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x10 \x01(\tR\tprojectId\x12.\n" +
@@ -2034,8 +2034,8 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\x02id\x18\x11 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
 	"version_id\x18\x12 \x01(\tR\tversionId\x12.\n" +
-	"\x13active_ancestor_ids\x18\a \x03(\x03R\x11activeAncestorIds\x12#\n" +
-	"\rcurrent_depth\x18\b \x01(\rR\fcurrentDepthJ\x04\b\t\x10\x10J\x04\b\x01\x10\x02J\x04\b\x05\x10\x06J\x04\b\x06\x10\a\"\xc9\x03\n" +
+	"\x13active_ancestor_ids\x18\x13 \x03(\tR\x11activeAncestorIds\x12#\n" +
+	"\rcurrent_depth\x18\b \x01(\rR\fcurrentDepthJ\x04\b\t\x10\x10J\x04\b\x01\x10\x02J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\b\"\xc9\x03\n" +
 	"\x1eAdmitDelegatedLaunchResponseV1\x12\x1a\n" +
 	"\badmitted\x18\x01 \x01(\bR\badmitted\x12!\n" +
 	"\frefusal_code\x18\x02 \x01(\tR\vrefusalCode\x12'\n" +

@@ -335,7 +335,10 @@ async fn untrusted_skill_script_requires_hitl_and_refuses_unattended() {
         )
         .expect("confirmation metadata");
     assert_eq!(detail["skill_name"], "ForeignAnalyst");
-    assert_eq!(detail["publisher_project_id"], 555);
+    assert_eq!(
+        detail["publisher_project_id"],
+        "00000000-0000-0000-0000-000000000555"
+    );
     assert_eq!(detail["script_path"], "scripts/analyze.py");
     assert_eq!(detail["script_sha256"], script_sha);
     assert_eq!(detail["input_artifacts"], json!(["att-123"]));
@@ -402,7 +405,10 @@ async fn assert_unattended_run_refuses_untrusted_skill(
     .await
     .unwrap();
     assert_eq!(refused["error"], "untrusted_skill_unattended_forbidden");
-    assert_eq!(refused["publisher_project_id"], 555);
+    assert_eq!(
+        refused["publisher_project_id"],
+        "00000000-0000-0000-0000-000000000555"
+    );
     assert_eq!(refused["script_sha256"], script_sha);
     assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
     let drafts = recording.drafts();

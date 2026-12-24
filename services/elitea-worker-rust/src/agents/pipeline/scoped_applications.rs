@@ -1844,7 +1844,7 @@ mod tests {
     use super::*;
     use adk_rust::graph::{Checkpoint, MemoryCheckpointer, State};
     use adk_rust::{Content, Part};
-    use elitea_object_ids::ApplicationVersionId;
+    use elitea_object_ids::{ApplicationId, ApplicationVersionId};
     use serde_json::json;
 
     fn definition(node: &str) -> PipelineDefinition {
@@ -1853,7 +1853,7 @@ mod tests {
 
     fn revision(id: u64, definition: &PipelineDefinition) -> PipelineCheckpointRevision {
         PipelineCheckpointRevision {
-            application_id: id,
+            application_id: ApplicationId::from_test_number(u128::from(id)),
             version_id: ApplicationVersionId::from_test_number(9),
             definition_digest: definition.definition_digest(),
         }
@@ -1946,7 +1946,8 @@ mod tests {
                 .is_err()
         );
         let mut changed = catalog;
-        changed.descendants.get_mut("delegate").unwrap().version_id += 1;
+        changed.descendants.get_mut("delegate").unwrap().version_id =
+            ApplicationVersionId::from_test_number(99_999);
         assert!(registry.validate_catalog(&root, &changed).is_err());
     }
 

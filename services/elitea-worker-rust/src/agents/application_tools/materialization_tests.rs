@@ -15,6 +15,7 @@ use crate::transport::openai_compatible_facade::{
 use crate::transport::runtime_context::{RuntimeContextClient, RuntimeContextConfig};
 use adk_rust::graph::Checkpointer as _;
 use bytes::Bytes;
+use elitea_object_ids::ToolkitId;
 use http::Response;
 use http_body_util::Full;
 use std::sync::Mutex as StdMutex;
@@ -27,6 +28,18 @@ const PLAIN_GRAPH: &str = "state: {input: str, messages: list, answer: str}\nent
 const DELEGATE_GRAPH: &str = "state: {input: str, messages: list, answer: str}\nentry_point: delegate\nnodes:\n  - id: delegate\n    type: agent\n    tool: worker\n    input_mapping: {task: {type: variable, value: input}}\n    output: [answer]\n    transition: END\n";
 
 type Identity = (u64, u64);
+
+/// The test number a GUID of `from_test_number` carries: its last twelve digits.
+fn test_number(guid: &str) -> Option<u64> {
+    if !guid
+        .parse::<ApplicationId>()
+        .is_ok_and(ApplicationId::is_valid)
+    {
+        return None;
+    }
+    guid.get(24..)?.parse::<u64>().ok()
+}
+
 struct FrozenVersions {
     versions: BTreeMap<Identity, Value>,
     fingerprints: BTreeMap<Identity, String>,
@@ -43,8 +56,8 @@ impl ContextRoutes for FrozenVersions {
             let parts = path.split('/').collect::<Vec<_>>();
             let identity = parts
                 .get(parts.len() - 3)
-                .and_then(|v| v.parse::<u64>().ok())
-                .zip(parts.last().and_then(|v| v.parse::<u64>().ok()))
+                .and_then(|v| test_number(v))
+                .zip(parts.last().and_then(|v| test_number(v)))
                 .ok_or_else(|| tonic::Status::unavailable("fixture route"))?;
             self.reads.lock().unwrap().push(identity);
             let version = self
@@ -52,7 +65,8 @@ impl ContextRoutes for FrozenVersions {
                 .get(&identity)
                 .ok_or_else(|| tonic::Status::unavailable("fixture version"))?;
             let mut value = json!({"schema_version":"elitea.runtime.application-version.v1", "project_id": "00000000-0000-0000-0000-000000000017",
-                "application_id":identity.0,"version_id":identity.1,"version_details":version});
+                "application_id":ApplicationId::from_test_number(u128::from(identity.0)),
+                "version_id":ApplicationVersionId::from_test_number(u128::from(identity.1)),"version_details":version});
             if let Some(fingerprint) = self.fingerprints.get(&identity) {
                 value["frozen_definition_sha256"] = json!(fingerprint);
             }
@@ -65,8 +79,10 @@ impl ContextRoutes for FrozenVersions {
     }
 }
 fn reference(identity: Identity, kind: &str, alias: &str) -> Value {
-    json!({"id":identity.0,"type":"application","name":alias,"toolkit_name":alias,
-        "agent_type":kind,"author_id":11,"settings":{"application_id":identity.0,"application_version_id":identity.1},
+    json!({"id":ToolkitId::from_test_number(u128::from(identity.0)),"type":"application","name":alias,"toolkit_name":alias,
+        "agent_type":kind,"author_id":11,"settings":{
+            "application_id":ApplicationId::from_test_number(u128::from(identity.0)),
+            "application_version_id":ApplicationVersionId::from_test_number(u128::from(identity.1))},
         "meta":{},"variables":[],"is_pinned":false,"created_at":"2026-08-21T10:00:00Z"})
 }
 fn version(kind: &str, instructions: &str, tools: Vec<Value>) -> Value {
@@ -288,7 +304,10 @@ impl Fixture {
             policy,
             &fallback,
             sender,
-            application,
+            (
+                ApplicationId::from_test_number(u128::from(application.0)),
+                ApplicationVersionId::from_test_number(u128::from(application.1)),
+            ),
             None,
             model_sessions,
             None,
@@ -481,8 +500,14 @@ async fn same_agent_alias_retains_distinct_saved_versions_and_definitions() {
             .await
             .unwrap();
         let fingerprint = runtime.unwrap().tools[0].saved_agent_fingerprint.unwrap();
-        assert_eq!(fingerprint.application_id(), identity.0);
-        assert_eq!(fingerprint.version_id(), identity.1);
+        assert_eq!(
+            fingerprint.application_id(),
+            ApplicationId::from_test_number(u128::from(identity.0))
+        );
+        assert_eq!(
+            fingerprint.version_id(),
+            ApplicationVersionId::from_test_number(u128::from(identity.1))
+        );
         fingerprints.push(fingerprint);
         assert!(fixture.models.lock().unwrap().is_empty());
     }
@@ -1410,8 +1435,8 @@ fn composition_bounds_match_the_shared_contract() {
 
 // ADR-0044 decision 3 (#1501): delegation narrows and is bounded.
 
-fn toolkit(id: u64, kind: &str, name: &str, settings: &Value) -> Value {
-    json!({"id":id,"type":kind,"name":name,"toolkit_name":name,"settings":settings,"meta":{}})
+fn toolkit(id: u128, kind: &str, name: &str, settings: &Value) -> Value {
+    json!({"id":ToolkitId::from_test_number(id),"type":kind,"name":name,"toolkit_name":name,"settings":settings,"meta":{}})
 }
 
 fn caller_scope(tools: &[Value], classes: &[&str]) -> DelegationScope {
@@ -1973,8 +1998,8 @@ async fn agent_diamond_isolates_differing_narrowed_grants() {
         let grants = GrantSet::from_callee(&[], &class_set);
         (
             EdgeKey {
-                caller,
-                callee: 7,
+                caller: ApplicationId::from_test_number(u128::from(caller)),
+                callee: ApplicationId::from_test_number(7),
                 kind: EdgeKind::AgentTool,
             },
             DelegationGrant::new(id, grants.digest(), grants).unwrap(),
@@ -1982,7 +2007,10 @@ async fn agent_diamond_isolates_differing_narrowed_grants() {
     };
     let policy = DelegationPolicy::new(6, NarrowingMode::Enforce, ["public".to_owned()])
         .unwrap()
-        .with_grants(0, [edge(1, 1, &["pii"])])
+        .with_grants(
+            Some(ApplicationId::from_test_number(99)),
+            [edge(1, 1, &["pii"])],
+        )
         .unwrap();
     let fixture = Fixture::with_data_classes(versions, BTreeMap::from([((7, 8), vec!["pii"])]));
     let root_grants = GrantSet::from_callee(&[], &BTreeSet::from(["public".to_owned()]));

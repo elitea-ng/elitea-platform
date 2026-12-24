@@ -181,7 +181,7 @@ async fn sealed_as(ledger: &JobLedger, owner: String) -> Sealed {
 }
 async fn status(ledger: &JobLedger, scope: &JobScope) -> (bool, Option<String>) {
     let row = sqlx::query("SELECT code_recovery_cleanup_at IS NOT NULL AS done,code_recovery_cleanup_failure FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3")
-        .bind(&scope.tenant).bind(scope.project).bind(scope.key.as_slice()).fetch_one(&ledger.pool).await.unwrap();
+        .bind(&scope.tenant).bind(scope.project.as_uuid()).bind(scope.key.as_slice()).fetch_one(&ledger.pool).await.unwrap();
     (
         row.try_get("done").unwrap(),
         row.try_get("code_recovery_cleanup_failure").unwrap(),
@@ -338,7 +338,7 @@ async fn cleanup_lease_expiry_fences_prior_writer_and_never_becomes_execution_au
             .is_none()
     );
     sqlx::query("UPDATE elitea_runtime.sandbox_jobs SET lease_until=clock_timestamp()-interval '1 second' WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3")
-        .bind(&fixture.scope.tenant).bind(fixture.scope.project).bind(fixture.scope.key.as_slice()).execute(&ledger.pool).await.unwrap();
+        .bind(&fixture.scope.tenant).bind(fixture.scope.project.as_uuid()).bind(fixture.scope.key.as_slice()).execute(&ledger.pool).await.unwrap();
     let second = ledger
         .claim_code_no_effect_cleanup(&fixture.scope, owner, 30)
         .await

@@ -82,7 +82,7 @@ impl WorkspaceRunGrants for TestGrants {
         let claims = SandboxJobGrantClaimsV1 {
             revision: 1,
             tenant_id: "tenant".into(),
-            project_id: ProjectId::from_test_number(2),
+            project_id: ProjectId::from_test_number(2).to_string(),
             execution_id: self.execution_id.clone(),
             activation_id: activation_id.to_owned(),
             request_digest: digest.to_vec(),

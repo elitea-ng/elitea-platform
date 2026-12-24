@@ -221,7 +221,8 @@ async fn run_ingestion_over_the_socket_builds_the_graph_and_reports_status() {
         .unwrap_or_default()
         .to_owned();
     assert!(
-        text.starts_with("Removed ") && text.ends_with(" entities from toolkit 5"),
+        text.starts_with("Removed ")
+            && text.ends_with(&format!(" entities from toolkit {}", guid(5))),
         "{removed:?}"
     );
     let (graph, _) = store::load(&pool, key)

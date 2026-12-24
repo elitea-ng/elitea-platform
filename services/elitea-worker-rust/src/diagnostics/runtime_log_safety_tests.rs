@@ -222,7 +222,7 @@ async fn drive_artifact_tool() {
 /// A toolkit family this runtime does not serve is skipped with a warning.
 async fn drive_toolkit_skip() {
     let toolkit: Value = json!({
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "unsupported_family",
         "toolkit_name": "TOOLKIT-NAME-SECRET",
         "settings": {

@@ -15,6 +15,7 @@ use crate::state::{
     CheckpointLimits, CheckpointWriterAuthority, PostgresCheckpointer, TestStateWriterLease,
 };
 use adk_rust::graph::{Checkpointer, CompiledGraph};
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
@@ -49,8 +50,8 @@ async fn claim(
     let fence = [u8::try_from(attempt).unwrap(); 32];
     let writer = CheckpointWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        2,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(2),
         "agent.execute.application.v1",
         definition.definition_digest(),
         thread.to_owned(),

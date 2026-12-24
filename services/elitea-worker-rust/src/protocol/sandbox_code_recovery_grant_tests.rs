@@ -67,7 +67,7 @@ pub(super) fn claims(
     let keyhex = crate::sandbox::code_recovery::original_job_key(&execution, &dispatch);
     let scope = JobScope::new(
         "code-owner-fixture".into(),
-        1,
+        ProjectId::from_test_number(1),
         decode32(&keyhex).unwrap(),
         request,
     )

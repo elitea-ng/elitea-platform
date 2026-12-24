@@ -18,6 +18,7 @@ use crate::agents::graph::application::{
 use crate::agents::pipeline::saved_code_child::{
     SAVED_CODE_CHILD_SCOPE_SCHEMA, SavedCodeFanoutMember, SavedCodeOwner,
 };
+use elitea_object_ids::ProjectId;
 use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 
 /// The saved pipeline (23, 29): `validate (Code) → route_quality (Router) →
@@ -157,8 +158,8 @@ async fn compiled(
     let fence = [u8::try_from(attempt).unwrap(); 32];
     let writer = CheckpointWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        2,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(2),
         "agent.execute.application.v1",
         root.definition_digest(),
         thread.to_owned(),
@@ -197,7 +198,12 @@ async fn compiled(
     let participant = PipelineNodeRuntimes::default()
         .with_code(h.runtime.clone())
         .with_direct_tool_recovery(journals.clone())
-        .with_saved_code_owner(SavedCodeOwner::new(23, 29, &FROZEN, saved.code_node_ids()));
+        .with_saved_code_owner(SavedCodeOwner::new(
+            ApplicationId::from_test_number(23),
+            ApplicationVersionId::from_test_number(29),
+            &FROZEN,
+            saved.code_node_ids(),
+        ));
     let (events, receiver) = crate::agents::graph::node_events::pipeline_node_event_channel();
     // The chat projector's part: the saved child's node events are drained.
     tokio::spawn(async move {
@@ -250,8 +256,14 @@ fn assert_saved_scopes(h: &Harness, agents: &[&str], fanout: Option<(&str, &str)
     assert!(!scopes.is_empty(), "no visit was registered");
     for scope in scopes {
         assert_eq!(scope["schema"], SAVED_CODE_CHILD_SCOPE_SCHEMA, "{scope}");
-        assert_eq!(scope["application_id"], 23);
-        assert_eq!(scope["version_id"], 29);
+        assert_eq!(
+            scope["application_id"],
+            ApplicationId::from_test_number(23).to_string()
+        );
+        assert_eq!(
+            scope["version_id"],
+            ApplicationVersionId::from_test_number(29).to_string()
+        );
         assert_eq!(scope["definition_sha256"], "ab".repeat(32));
         let agent = scope["agent_node_id"].as_str().unwrap();
         assert!(agents.contains(&agent), "{scope}");
@@ -705,8 +717,8 @@ async fn activate_nested_pg_authorities(
     let fence = [u8::try_from(attempt).unwrap(); 32];
     let writer = CheckpointWriterAuthority::new(
         "tenant-1".to_owned(),
-        1,
-        2,
+        ProjectId::from_test_number(1),
+        ProjectId::from_test_number(2),
         "agent.execute.application.v1",
         root_digest,
         thread.to_owned(),
@@ -831,9 +843,14 @@ async fn compile_depth2_direct_attempt(
         &["p1_agent", "p1_agent/p2_agent"],
     )
     .await;
-    let p2_owner = SavedChildHttpOwner::new(23, 29, &P2_FROZEN, p2_def.unowned_code_node_ids())
-        .with_action_kinds(false, false)
-        .with_code_capabilities(true, false, false, false);
+    let p2_owner = SavedChildHttpOwner::new(
+        ApplicationId::from_test_number(23),
+        ApplicationVersionId::from_test_number(29),
+        &P2_FROZEN,
+        p2_def.unowned_code_node_ids(),
+    )
+    .with_action_kinds(false, false)
+    .with_code_capabilities(true, false, false, false);
     let p2_runtimes = PipelineNodeRuntimes::default()
         .with_code(h.runtime.clone())
         .with_direct_tool_recovery(pg.1.clone())
@@ -848,10 +865,14 @@ async fn compile_depth2_direct_attempt(
         )],
         &pg.2,
     );
-    let mut p1_owner =
-        SavedChildHttpOwner::new(13, 19, &P1_FROZEN, std::collections::BTreeSet::new())
-            .with_action_kinds(false, false)
-            .with_code_capabilities(true, false, false, false);
+    let mut p1_owner = SavedChildHttpOwner::new(
+        ApplicationId::from_test_number(13),
+        ApplicationVersionId::from_test_number(19),
+        &P1_FROZEN,
+        std::collections::BTreeSet::new(),
+    )
+    .with_action_kinds(false, false)
+    .with_code_capabilities(true, false, false, false);
     p1_owner.push_member_spec(SavedChildMemberSpec {
         member_path: "p2_agent".to_owned(),
         frozen_definition_sha256: "ab".repeat(32),
@@ -869,8 +890,8 @@ async fn compile_depth2_direct_attempt(
             })
             .with_saved_http_owner(p1_owner)
             .with_saved_code_owner(SavedCodeOwner::new(
-                13,
-                19,
+                ApplicationId::from_test_number(13),
+                ApplicationVersionId::from_test_number(19),
                 &P1_FROZEN,
                 p1_def.code_node_ids(),
             ))
@@ -982,8 +1003,8 @@ async fn compile_etl_map_attempt(
     )
     .await;
     let batch_owner = SavedChildHttpOwner::new(
-        23,
-        29,
+        ApplicationId::from_test_number(23),
+        ApplicationVersionId::from_test_number(29),
         &BATCH_FROZEN,
         silver_batch_def.unowned_code_node_ids(),
     )
@@ -1004,8 +1025,8 @@ async fn compile_etl_map_attempt(
         &pg.2,
     );
     let mut clean_owner = SavedChildHttpOwner::new(
-        13,
-        19,
+        ApplicationId::from_test_number(13),
+        ApplicationVersionId::from_test_number(19),
         &CLEAN_FROZEN,
         std::collections::BTreeSet::from(["per_batch".to_owned()]),
     )
@@ -1028,8 +1049,8 @@ async fn compile_etl_map_attempt(
             })
             .with_saved_http_owner(clean_owner)
             .with_saved_code_owner(SavedCodeOwner::new(
-                13,
-                19,
+                ApplicationId::from_test_number(13),
+                ApplicationVersionId::from_test_number(19),
                 &CLEAN_FROZEN,
                 silver_clean_def.code_node_ids(),
             ))
@@ -1119,9 +1140,14 @@ fn saved_code_leaf_runtimes(
     scope_path: &str,
 ) -> PipelineNodeRuntimes {
     use crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner;
-    let owner = SavedChildHttpOwner::new(app_id, version_id, frozen, def.unowned_code_node_ids())
-        .with_action_kinds(false, false)
-        .with_code_capabilities(true, false, false, false);
+    let owner = SavedChildHttpOwner::new(
+        ApplicationId::from_test_number(u128::from(app_id)),
+        ApplicationVersionId::from_test_number(u128::from(version_id)),
+        frozen,
+        def.unowned_code_node_ids(),
+    )
+    .with_action_kinds(false, false)
+    .with_code_capabilities(true, false, false, false);
     PipelineNodeRuntimes::default()
         .with_code(h.runtime.clone())
         .with_direct_tool_recovery(journals)
@@ -1136,8 +1162,8 @@ fn build_gold_build_owner(
         SavedChildHttpOwner, SavedChildMemberSpec,
     };
     let mut gold_owner = SavedChildHttpOwner::new(
-        13,
-        19,
+        ApplicationId::from_test_number(13),
+        ApplicationVersionId::from_test_number(19),
         gold_frozen,
         std::collections::BTreeSet::from(["load_both".to_owned()]),
     )
@@ -1219,8 +1245,8 @@ async fn compile_etl_parallel_attempt(
             })
             .with_saved_http_owner(gold_owner)
             .with_saved_code_owner(SavedCodeOwner::new(
-                13,
-                19,
+                ApplicationId::from_test_number(13),
+                ApplicationVersionId::from_test_number(19),
                 &GOLD_FROZEN,
                 gold_build_def.code_node_ids(),
             ))

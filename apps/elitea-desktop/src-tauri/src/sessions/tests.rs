@@ -183,7 +183,7 @@ fn keys_isolate_users_and_deployments() {
     assert_ne!(base.key(), other.key());
     // The workspace and project are not part of the key.
     let mut project = base.clone();
-    project.project_id = 77;
+    project.project_id = guid(77);
     assert_eq!(base.key(), project.key());
     // Separated: user 1 + uuid "2…" never collides with user 12 + uuid "…".
     assert_ne!(session_key("d", 1, "2abc"), session_key("d", 12, "abc"),);

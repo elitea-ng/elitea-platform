@@ -205,13 +205,19 @@ mod tests {
         ];
         let (tenants, projects, keys) = split_excluded_scopes(&scopes);
         assert_eq!(tenants, vec!["tenant-a", "tenant-b"]);
-        assert_eq!(projects, vec![1, 2]);
+        assert_eq!(
+            projects,
+            vec![
+                ProjectId::from_test_number(1).as_uuid(),
+                ProjectId::from_test_number(2).as_uuid()
+            ]
+        );
         assert_eq!(keys, vec![same_key.as_slice(), same_key.as_slice()]);
 
         let excess: Vec<_> = (0..(MAX_EXCLUDED_SCOPES + 64))
             .map(|i| ExcludedRuntimeCleanupScope {
                 tenant_id: format!("tenant-{i}"),
-                project_id: ProjectId::try_from(i).unwrap_or(0),
+                project_id: ProjectId::from_test_number(u128::try_from(i).unwrap_or(0) + 1),
                 job_key: vec![u8::try_from(i % 256).unwrap_or(0); 32],
             })
             .collect();

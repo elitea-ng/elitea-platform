@@ -120,8 +120,11 @@ pub(super) fn platform(thread: Thread) -> impl Fn(&Req) -> Res {
             pipeline["version_details"]["agent_type"] = json!("pipeline");
             return Res::json(200, &pipeline);
         }
-        for (application, version) in [(guid(5), guid(9)), (guid(6), guid(10)), (guid(7), guid(11))]
-        {
+        for (application, version) in [
+            (guid::<ApplicationId>(5), guid::<ApplicationVersionId>(9)),
+            (guid(6), guid(10)),
+            (guid(7), guid(11)),
+        ] {
             if path
                 == format!(
                     "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/{application}/{version}"

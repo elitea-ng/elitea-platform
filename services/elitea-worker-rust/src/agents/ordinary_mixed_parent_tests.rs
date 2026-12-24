@@ -15,6 +15,7 @@ use adk_rust::tool::BasicToolset;
 use adk_rust::{Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use bytes::Bytes;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use http::Response;
 use http_body_util::Full;
 use tonic::body::Body;
@@ -58,16 +59,24 @@ impl ContextRoutes for FactoryRoutes {
     }
 }
 
+fn version_route(application_number: u128, version_number: u128) -> String {
+    format!(
+        "applications/{}/versions/{}",
+        ApplicationId::from_test_number(application_number),
+        ApplicationVersionId::from_test_number(version_number)
+    )
+}
+
 fn version_reply(
-    application_id: u64,
-    version_id: u64,
+    application_number: u128,
+    version_number: u128,
     details: serde_json::Value,
 ) -> serde_json::Value {
     let mut reply = serde_json::json!({
         "schema_version": "elitea.runtime.application-version.v1",
         "project_id": "00000000-0000-0000-0000-000000000017",
-        "application_id": application_id,
-        "version_id": version_id,
+        "application_id": ApplicationId::from_test_number(application_number),
+        "version_id": ApplicationVersionId::from_test_number(version_number),
     });
     reply["version_details"] = details;
     reply
@@ -82,7 +91,7 @@ fn member(instructions: &str, model: &str, internal_tools: &[&str]) -> serde_jso
 fn factory_runtime_context() -> RuntimeContextClient {
     let versions = BTreeMap::from([
         (
-            "applications/31/versions/41".to_owned(),
+            version_route(31, 41),
             version_reply(
                 31,
                 41,
@@ -90,7 +99,7 @@ fn factory_runtime_context() -> RuntimeContextClient {
             ),
         ),
         (
-            "applications/32/versions/42".to_owned(),
+            version_route(32, 42),
             version_reply(
                 32,
                 42,
@@ -98,7 +107,7 @@ fn factory_runtime_context() -> RuntimeContextClient {
             ),
         ),
         (
-            "applications/33/versions/43".to_owned(),
+            version_route(33, 43),
             version_reply(33, 43, {
                 // The Docs Writer delegates once more, to a Style Checker.
                 let mut docs = member("Write the docs.", "docs-model", &["planner"]);
@@ -108,7 +117,7 @@ fn factory_runtime_context() -> RuntimeContextClient {
             }),
         ),
         (
-            "applications/34/versions/44".to_owned(),
+            version_route(34, 44),
             version_reply(
                 34,
                 44,
@@ -132,7 +141,7 @@ fn factory_runtime_context() -> RuntimeContextClient {
 
 fn github_toolkit() -> serde_json::Value {
     serde_json::json!({
-        "id": 92,
+        "id": "00000000-0000-0000-0000-000000000092",
         "type": "mcp",
         "toolkit_name": "github",
         "settings": {

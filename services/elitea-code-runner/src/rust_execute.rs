@@ -456,7 +456,7 @@ mod platform_compiled_identity_tests {
     fn compiled_broker_request_keeps_execute_digest_distinct_from_prepared_fingerprint() {
         let original = original_execute();
         let expected = code_platform_launch::digest(
-            "312c8d6750b7e3bb147caf6a1894062cd0da5fb955155d61fea553280532c92c",
+            "7d0ad909025a8f15b4c77a96a59b25bf36cf2cf054db4b322931d2b21d042905",
         )
         .unwrap();
         assert_eq!(

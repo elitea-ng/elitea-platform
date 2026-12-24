@@ -162,7 +162,7 @@ mod tests {
             json!({ PROJECT_ARG: "42" }),
             json!({ PROJECT_ARG: 42 }),
             json!({ PROJECT_ARG: "00000000-0000-0000-0000-000000000000" }),
-            json!({ PROJECT_ARG: project(42).to_string().to_uppercase() }),
+            json!({ PROJECT_ARG: project(0xabc).to_string().to_uppercase() }),
             json!({ PROJECT_ARG: "1 OR 1=1" }),
             json!({ PROJECT_ARG: null }),
             json!({ "project_id": project(42).to_string() }),

@@ -973,7 +973,7 @@ mod tests {
                     revision: 1,
                     cancel_only: false,
                     tenant_id: "hydration-fixture".into(),
-                    project_id: ProjectId::from_test_number(1),
+                    project_id: ProjectId::from_test_number(1).to_string(),
                     execution_id: "1".repeat(32),
                     activation_id: "2".repeat(64),
                     request_digest: job.fingerprint().unwrap().to_vec(),
@@ -1262,7 +1262,7 @@ mod tests {
                     ..f.execute.clone()
                 },
                 SandboxJobGrantClaimsV1 {
-                    project_id: ProjectId::from_test_number(2),
+                    project_id: ProjectId::from_test_number(2).to_string(),
                     ..f.execute.clone()
                 },
                 SandboxJobGrantClaimsV1 {

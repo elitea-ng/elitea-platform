@@ -6914,7 +6914,10 @@ mod public_application_metadata_tests {
         assert_eq!(projected["id"], 83);
         assert_eq!(projected["version_details"]["id"], 90);
         assert_eq!(projected["version_details"]["agent_type"], "pipeline");
-        assert_eq!(projected["version_details"]["skills"][0]["version_id"], 8);
+        assert_eq!(
+            projected["version_details"]["skills"][0]["version_id"],
+            "00000000-0000-0000-0000-000000000008"
+        );
         assert!(projected.get("instructions").is_none());
         assert!(projected["version_details"].get("instructions").is_none());
         assert!(

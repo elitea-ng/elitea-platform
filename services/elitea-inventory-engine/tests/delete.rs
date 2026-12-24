@@ -1040,7 +1040,11 @@ async fn the_orphans_command_is_a_dry_run_unless_asked() {
     );
     assert!(ok, "{err}");
     assert!(
-        out.contains("deleted project 3 toolkit 30: 3 entities"),
+        out.contains(&format!(
+            "deleted project {} toolkit {}: 3 entities",
+            guid(3),
+            guid(30)
+        )),
         "{out}"
     );
     assert_eq!(rows(&pool, key(3, 30)).await, [0; 5]);
@@ -1191,7 +1195,7 @@ async fn an_orphan_holding_vectors_is_left_to_the_platform() {
     commit(&graphs, key(6, 60), &graph("project gone")).await;
     sqlx::query(
         "UPDATE inventory_graph.graphs SET vector_generation = gen_random_uuid()::text
-          WHERE project_id IN (5, 6)",
+          WHERE project_id IN ('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000006')",
     )
     .execute(&pool)
     .await
@@ -1298,7 +1302,10 @@ async fn the_orphans_command_refuses_a_stale_or_future_list_and_skips_newer_grap
         ],
     );
     assert_eq!(code, Some(0), "{err}");
-    assert!(out.contains("deleted project 3 toolkit 30"), "{out}");
+    assert!(
+        out.contains(&format!("deleted project {} toolkit {}", guid(3), guid(30))),
+        "{out}"
+    );
     assert_eq!(rows(&pool, key(3, 30)).await, [0; 5]);
     assert_eq!(
         rows(&pool, key(3, 31)).await,
@@ -1365,7 +1372,7 @@ async fn the_orphans_command_exits_non_zero_when_a_deletion_fails() {
     );
     assert_eq!(code, Some(1), "{out} {err}");
     assert!(
-        err.contains("toolkit 31") && err.contains("refused by the test"),
+        err.contains(&format!("toolkit {}", guid(31))) && err.contains("refused by the test"),
         "{err}"
     );
     assert_eq!(

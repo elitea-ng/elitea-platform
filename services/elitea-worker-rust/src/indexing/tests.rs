@@ -4,6 +4,7 @@
 //! clean run, the embedding-space fence, the gateway's refusal classes, a
 //! failure after the store was touched, Stop, and the bounded record.
 
+use elitea_object_ids::ProjectId;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -187,7 +188,7 @@ async fn harness_failing(
     fail_with: Option<StatusCode>,
     fail_marker: Option<&'static str>,
 ) -> Harness {
-    let fake = FakeVector::new(&[(TOKEN, 1)]);
+    let fake = FakeVector::new(&[(TOKEN, ProjectId::from_test_number(1))]);
     let (address, server) = fake.clone().serve().await.expect("serve");
     let mut config = ClientConfig::new(format!("http://{address}"));
     config.allow_insecure = true;

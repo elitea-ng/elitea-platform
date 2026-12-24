@@ -147,12 +147,13 @@ impl PostgresCheckpointer {
 mod tests {
     use super::*;
     use crate::state::postgres_checkpointer::APPLICATION_CAPABILITY_ID;
+    use elitea_object_ids::ProjectId;
 
     fn authority(execution: &str, generation: u64, claim: u64) -> CheckpointWriterAuthority {
         CheckpointWriterAuthority::new(
             "tenant-1".to_owned(),
-            7,
-            8,
+            ProjectId::from_test_number(7),
+            ProjectId::from_test_number(8),
             APPLICATION_CAPABILITY_ID,
             [0x11; 32],
             "root-thread".to_owned(),

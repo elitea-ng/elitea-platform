@@ -693,7 +693,7 @@ fn check_private(file: &fs::File) -> Result<(), HostError> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use crate::testutil::guid;
+    use crate::testutil::{guid, guid_text};
 
     #[test]
     fn a_workspaces_file_of_the_previous_version_opens_without_its_project() {

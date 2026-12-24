@@ -1237,7 +1237,7 @@ mod tests {
             max_wait: Duration::from_secs(1),
         };
         let started = Instant::now();
-        let vectors = embed_remote_with(&deps, (1, "m"), &["a"], None, backoff, &|| false)
+        let vectors = embed_remote_with(&deps, (guid(1), "m"), &["a"], None, backoff, &|| false)
             .await
             .unwrap();
         assert_eq!(vectors.len(), 1);
@@ -1259,7 +1259,7 @@ mod tests {
             base: Duration::from_millis(5),
             max_wait: Duration::from_secs(1),
         };
-        let error = embed_remote_with(&deps, (1, "m"), &["a"], None, backoff, &|| false)
+        let error = embed_remote_with(&deps, (guid(1), "m"), &["a"], None, backoff, &|| false)
             .await
             .unwrap_err();
         assert_eq!(server.seen().len(), 3, "the try and two retries");
@@ -1277,9 +1277,16 @@ mod tests {
         let app = tempfile::tempdir().unwrap();
         let deps = deps_for(server.origin.clone(), app.path());
         let started = Instant::now();
-        let error = embed_remote_with(&deps, (1, "m"), &["a"], None, Backoff::DOCUMENTS, &|| false)
-            .await
-            .unwrap_err();
+        let error = embed_remote_with(
+            &deps,
+            (guid(1), "m"),
+            &["a"],
+            None,
+            Backoff::DOCUMENTS,
+            &|| false,
+        )
+        .await
+        .unwrap_err();
         assert_eq!(
             error,
             EmbedError::RateLimited {
@@ -1305,7 +1312,7 @@ mod tests {
         let stopper = stop.clone();
         let error = embed_remote_with(
             &deps,
-            (1, "m"),
+            (guid(1), "m"),
             &["a"],
             None,
             Backoff::DOCUMENTS,

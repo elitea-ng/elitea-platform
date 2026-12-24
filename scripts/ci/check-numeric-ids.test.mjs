@@ -51,6 +51,11 @@ test('a new integer id in TypeScript fails', () => {
   assert.deepEqual(grows('apps/elitea-web/src/a.ts', '', 'export interface A {\n  conversationId: number;\n}\n'), ['ts']);
 });
 
+test('a repeated integer list of ancestor ids in a proto file fails', () => {
+  assert.deepEqual(grows('libs/proto/a/v1/a.proto', '', 'message A {\n  repeated int64 active_ancestor_ids = 7;\n}\n'), ['proto']);
+  assert.deepEqual(names('libs/proto/a/v1/a.proto', 'message A {\n  repeated string active_ancestor_ids = 19;\n}\n'), []);
+});
+
 test('a new integer id in a proto file fails', () => {
   assert.deepEqual(grows('libs/proto/a/v1/a.proto', '', 'message A {\n  int64 skill_id = 1;\n}\n'), ['proto']);
 });

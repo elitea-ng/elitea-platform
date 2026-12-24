@@ -1986,8 +1986,8 @@ mod tests {
     fn authority(thread_id: &str) -> CheckpointWriterAuthority {
         CheckpointWriterAuthority::new(
             "tenant-1".to_owned(),
-            1,
-            1,
+            ProjectId::from_test_number(1),
+            ProjectId::from_test_number(1),
             APPLICATION_CAPABILITY_ID,
             [0x42; 32],
             thread_id.to_owned(),
@@ -2062,8 +2062,8 @@ mod tests {
         assert!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                1,
-                1,
+                ProjectId::from_test_number(1),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 "thread-1".to_owned(),
@@ -2082,8 +2082,8 @@ mod tests {
         assert!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                0,
-                1,
+                ProjectId::from_test_number(0),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 "thread-1".to_owned(),
@@ -2102,8 +2102,8 @@ mod tests {
         assert!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                1,
-                1,
+                ProjectId::from_test_number(1),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 "wrong\nthread".to_owned(),
@@ -2324,8 +2324,8 @@ mod tests {
         assert!(matches!(
             CheckpointWriterAuthority::new(
                 "tenant-1".to_owned(),
-                1,
-                1,
+                ProjectId::from_test_number(1),
+                ProjectId::from_test_number(1),
                 APPLICATION_CAPABILITY_ID,
                 [0x42; 32],
                 over.clone(),

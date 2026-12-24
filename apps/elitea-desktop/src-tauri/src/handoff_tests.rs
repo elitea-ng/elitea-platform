@@ -1370,8 +1370,9 @@ async fn a_retried_release_marks_the_session_for_reseeding() {
     assert_eq!(seeds(&h), 1, "one seed from the server");
 }
 
+/// ADR-0068: the ids of a version 1 history are old numbers, so it opens empty.
 #[test]
-fn a_version_1_history_gains_the_turn_origin_column() {
+fn a_version_1_history_opens_empty() {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let app = dir.path().join("app");
@@ -1403,9 +1404,13 @@ fn a_version_1_history_gains_the_turn_origin_column() {
         origin: "https://x".into(),
         user_id: 7,
     };
-    let turns = store.thread(&owner, "w", "c").unwrap();
-    assert_eq!(turns.len(), 1);
-    assert_eq!(turns[0].origin, "local");
+    assert!(store.thread(&owner, "w", "c").unwrap().is_empty());
+    drop(store);
+    let version: i64 = rusqlite::Connection::open(&path)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, crate::history::SCHEMA_VERSION);
 }
 
 /// Taking back up to turn 1 of 2 imports only turn 1 into the local
@@ -2260,7 +2265,7 @@ async fn an_abandon_never_deletes_a_completed_handoff() {
     let h = harness().await;
     h.platform.lock().unwrap().state = "CLOUD_IDLE".into();
     h.platform.lock().unwrap().epoch = 3;
-    h.host.abandon(1, CONVERSATION).await;
+    h.host.abandon(guid(1), CONVERSATION).await;
     assert_eq!(h.platform.lock().unwrap().deletes, 0);
 }
 

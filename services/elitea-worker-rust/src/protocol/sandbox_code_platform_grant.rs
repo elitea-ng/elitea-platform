@@ -1,9 +1,9 @@
-use super::*;
-use crate::sandbox::code_platform_owner::CodePlatformBinding;
 #[allow(
     clippy::wildcard_imports,
     reason = "Share the owner module imports with runtime code and its existing tests."
 )]
+use super::*;
+use crate::sandbox::code_platform_owner::CodePlatformBinding;
 use elitea_object_ids::ProjectId;
 const DOMAIN: &[u8] = b"elitea.sandbox.platform-broker-owner-grant.ed25519.v1\0";
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]

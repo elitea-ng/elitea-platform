@@ -10,6 +10,7 @@ use adk_rust::tool::BasicToolset;
 use adk_rust::{Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use bytes::Bytes;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 use http::Response;
 use http_body_util::Full;
 use tonic::body::Body;
@@ -297,15 +298,15 @@ fn runtime_context_with_recursive_sensitive_child(
 }
 
 fn application_version_response(
-    application_id: u64,
-    version_id: u64,
+    application_number: u128,
+    version_number: u128,
     version_details: serde_json::Value,
 ) -> RuntimeContextReply {
     let mut response = serde_json::json!({
         "schema_version": "elitea.runtime.application-version.v1",
         "project_id": "00000000-0000-0000-0000-000000000017",
-        "application_id": application_id,
-        "version_id": version_id,
+        "application_id": ApplicationId::from_test_number(application_number),
+        "version_id": ApplicationVersionId::from_test_number(version_number),
         "version_details": null
     });
     response["version_details"] = version_details;
@@ -547,7 +548,7 @@ fn recursive_sensitive_outcomes() -> Vec<TestModelGatewayOutcome> {
 
 fn attach_local_gitlab_tool(request: &mut super::request::AgentExecutionRequest) {
     let tool = serde_json::json!({
-        "id": 91,
+        "id": "00000000-0000-0000-0000-000000000091",
         "type": "gitlab_org",
         "toolkit_name": "release_repository",
         "settings": {
@@ -577,7 +578,7 @@ fn attach_local_gitlab_tool(request: &mut super::request::AgentExecutionRequest)
 
 fn remote_mcp_tool() -> serde_json::Value {
     serde_json::json!({
-        "id": 92,
+        "id": "00000000-0000-0000-0000-000000000092",
         "type": "mcp",
         "toolkit_name": "release intelligence",
         "settings": {
@@ -615,7 +616,7 @@ fn attach_remote_mcp_tool(request: &mut super::request::AgentExecutionRequest) {
 fn attach_colliding_remote_mcp_tools(request: &mut super::request::AgentExecutionRequest) {
     let tools = serde_json::json!([
         {
-            "id": 92,
+            "id": "00000000-0000-0000-0000-000000000092",
             "type": "mcp",
             "toolkit_name": "release intelligence",
             "settings": {
@@ -628,7 +629,7 @@ fn attach_colliding_remote_mcp_tools(request: &mut super::request::AgentExecutio
             }
         },
         {
-            "id": 93,
+            "id": "00000000-0000-0000-0000-000000000093",
             "type": "mcp",
             "toolkit_name": "audit intelligence",
             "settings": {
@@ -869,20 +870,20 @@ fn recursive_sensitive_harness(
 }
 
 fn stored_application_reference(
-    tool_id: u64,
-    application_id: u64,
-    version_id: u64,
+    tool_number: u128,
+    application_number: u128,
+    version_number: u128,
     name: &str,
 ) -> serde_json::Value {
     serde_json::json!({
-        "id": tool_id,
+        "id": ToolkitId::from_test_number(tool_number),
         "type": "application",
         "name": name,
         "description": "Evaluates release readiness and summarizes concrete risks.",
         "author_id": 11,
         "settings": {
-            "application_id": application_id,
-            "application_version_id": version_id
+            "application_id": ApplicationId::from_test_number(application_number),
+            "application_version_id": ApplicationVersionId::from_test_number(version_number)
         },
         "meta": {},
         "created_at": "2026-08-19T10:00:00Z",
@@ -898,9 +899,9 @@ fn stored_application_reference(
 }
 
 fn adhoc_application_reference(
-    application_id: u64,
-    version_id: u64,
-    project_id: u64,
+    application_number: u128,
+    version_number: u128,
+    project_number: u128,
 ) -> serde_json::Value {
     serde_json::json!({
         "id": null,
@@ -909,8 +910,8 @@ fn adhoc_application_reference(
         "description": "A participant-bound saved agent.",
         "author_id": 11,
         "settings": {
-            "application_id": application_id,
-            "application_version_id": version_id,
+            "application_id": ApplicationId::from_test_number(application_number),
+            "application_version_id": ApplicationVersionId::from_test_number(version_number),
             "variables": [],
             "selected_tools": []
         },
@@ -918,7 +919,7 @@ fn adhoc_application_reference(
         "toolkit_name": "cross-project-agent",
         "agent_type": "agent",
         "participant_id": 71,
-        "project_id": project_id
+        "project_id": ProjectId::from_test_number(project_number)
     })
 }
 
@@ -950,7 +951,7 @@ fn attach_nested_agent(request: &mut super::request::AgentExecutionRequest) {
 fn nested_agent_version(
     instructions: &str,
     model_name: &str,
-    model_project_id: u64,
+    model_project_number: u128,
     tools: Vec<serde_json::Value>,
 ) -> serde_json::Value {
     let mut version = serde_json::json!({
@@ -961,7 +962,7 @@ fn nested_agent_version(
         "tools": [],
         "llm_settings": {
             "model_name": model_name,
-            "model_project_id": model_project_id,
+            "model_project_id": ProjectId::from_test_number(model_project_number),
             "max_tokens": 2048,
             "reasoning_effort": null,
             "temperature": 0.2,
@@ -2004,7 +2005,7 @@ async fn toolkits_sharing_a_tool_name_reach_the_model_with_distinct_names() {
 fn attach_toolkits_sharing_read_file(request: &mut super::request::AgentExecutionRequest) {
     let tools = serde_json::json!([
         {
-            "id": 95,
+            "id": "00000000-0000-0000-0000-000000000095",
             "type": "github",
             "toolkit_name": "qa5-tk-j6-ghread",
             "settings": {
@@ -2021,7 +2022,7 @@ fn attach_toolkits_sharing_read_file(request: &mut super::request::AgentExecutio
             }
         },
         {
-            "id": 96,
+            "id": "00000000-0000-0000-0000-000000000096",
             "type": "artifact",
             "toolkit_name": "qa5-tk-j6-art2",
             "settings": {
@@ -2777,7 +2778,10 @@ async fn saved_agent_is_resolved_once_and_runs_as_an_adk_agent_tool() {
     assert_eq!(context_calls.load(Ordering::Acquire), 2);
     assert_eq!(
         *context_paths.lock().expect("runtime-context paths"),
-        ["elitea-client-token", "applications/31/versions/41",]
+        [
+            "elitea-client-token",
+            "applications/00000000-0000-0000-0000-000000000031/versions/00000000-0000-0000-0000-000000000041",
+        ]
     );
     let _ = invocation
         .project_start(chrono::Utc::now())
@@ -4400,7 +4404,7 @@ async fn nested_agent_tier_limit_fails_before_fetching_the_seventh_tier() {
     assert!(
         paths
             .iter()
-            .all(|path| !path.starts_with("applications/36/"))
+            .all(|path| !path.starts_with("applications/00000000-0000-0000-0000-000000000036/"))
     );
     assert!(captured.lock().expect("captured model requests").is_empty());
 }
@@ -4889,12 +4893,13 @@ async fn ordinary_model_checkpoint_proof(with_instructions: bool) {
 /// picked: the same `type: "application"` entry a sub-agent produces, with
 /// `agent_type: "pipeline"`.
 fn stored_pipeline_reference(
-    tool_id: u64,
-    application_id: u64,
-    version_id: u64,
+    tool_number: u128,
+    application_number: u128,
+    version_number: u128,
     name: &str,
 ) -> serde_json::Value {
-    let mut reference = stored_application_reference(tool_id, application_id, version_id, name);
+    let mut reference =
+        stored_application_reference(tool_number, application_number, version_number, name);
     reference["agent_type"] = serde_json::json!("pipeline");
     reference["description"] = serde_json::json!("Reviews a change and pauses for approval.");
     reference
@@ -5052,7 +5057,7 @@ async fn an_unbuildable_attached_pipeline_is_skipped_and_the_agent_still_answers
 async fn an_attachment_past_the_byte_budget_is_left_out_and_the_agent_still_answers() {
     const EACH: usize = 900_000;
     let mut request = ordinary_request(AgentExecutionKind::Application);
-    let references = (0..5u64)
+    let references = (0..5_u128)
         .map(|index| {
             stored_application_reference(
                 60 + index,
@@ -5068,7 +5073,7 @@ async fn an_attachment_past_the_byte_budget_is_left_out_and_the_agent_still_answ
         "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
     }))]);
-    for index in 0..5u64 {
+    for index in 0..5_u128 {
         let mut version = nested_agent_version("Worker.", "model-w", 23, Vec::new());
         version["meta"] = serde_json::json!({"padding": "x".repeat(EACH)});
         responses.push_back(application_version_response(
@@ -5433,7 +5438,7 @@ fn the_index_tool_host_is_built_only_for_a_snapshot_carrying_a_catalog() {
     }]);
     let github = |indexes: Option<&serde_json::Value>, toolkit_type: &str| {
         let mut toolkit = serde_json::json!({
-            "id": 41,
+            "id": "00000000-0000-0000-0000-000000000041",
             "type": toolkit_type,
             "toolkit_name": "repo",
             "settings": {
@@ -7683,7 +7688,7 @@ fn two_mcp_request(
     let mut request = ordinary_request(kind);
     let release = remote_mcp_tool();
     let mut audit = remote_mcp_tool();
-    audit["id"] = serde_json::json!(93);
+    audit["id"] = serde_json::json!(ToolkitId::from_test_number(93));
     audit["toolkit_name"] = serde_json::json!("audit intelligence");
     let mut tools = vec![release, audit];
     if discovery_only {

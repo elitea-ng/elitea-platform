@@ -802,8 +802,17 @@ mod tests {
         ));
         let root = AgentMemoryAuthority::new(platform, authority, Arc::clone(&untrusted))
             .with_recalled(Arc::clone(&root_recalled));
-        let nested = root.for_nested_target(30, 40);
-        assert_eq!(nested.nested_target, Some((30, 40)));
+        let nested = root.for_nested_target(
+            ApplicationId::from_test_number(30),
+            ApplicationVersionId::from_test_number(40),
+        );
+        assert_eq!(
+            nested.nested_target,
+            Some((
+                ApplicationId::from_test_number(30),
+                ApplicationVersionId::from_test_number(40)
+            ))
+        );
         // Child cannot cite root's N·TAG, and child recalls never pollute root.
         assert_eq!(nested.recalled.cited("7·r00ttag123"), None);
         assert_eq!(nested.recalled.forget_target("7·r00ttag123"), None);

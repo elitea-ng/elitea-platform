@@ -938,7 +938,8 @@ mod tests {
 
     #[test]
     fn a_bad_line_is_an_error_not_a_skip() {
-        let upper = guid(1).to_uppercase();
+        // `guid(1)` holds only digits, which upper-casing leaves alone: this one has letters.
+        let upper = "00000000-0000-0000-0000-0000000000AB".to_owned();
         let nil = guid(0);
         for bad in ["abc", "0", "-4", "1", upper.as_str(), nil.as_str()] {
             assert!(parse_project_ids(bad).is_err(), "{bad}");
@@ -1100,14 +1101,21 @@ mod tests {
         GraphArguments::parse(command, &owned)
     }
 
+    /// The canonical GUID text of toolkit test number `n`.
+    fn toolkit(n: u128) -> String {
+        ToolkitId::from_test_number(n).to_string()
+    }
+
     #[test]
     fn graph_arguments_parse_and_refuse() {
+        let (project, application) = (guid(3), toolkit(42));
+        let inline = format!("--application-id={application}");
         let parsed = parse(
             "import-graph",
             &[
                 "--project-id",
-                "3",
-                "--application-id=42",
+                &project,
+                &inline,
                 "--file",
                 "g.json",
                 "--replace-ingestion-state",
@@ -1117,39 +1125,60 @@ mod tests {
             parsed,
             Ok(GraphArguments {
                 import: true,
-                key: GraphKey::new(3, 42).expect("key"),
+                key: GraphKey::new(
+                    ProjectId::from_test_number(3),
+                    ToolkitId::from_test_number(42)
+                )
+                .expect("key"),
                 file: Some("g.json".to_owned()),
                 replace_state: true,
             })
         );
+        let other = toolkit(4);
         let stdin = parse(
             "export-graph",
-            &["--project-id", "3", "--toolkit-id", "4", "-"],
+            &["--project-id", &project, "--toolkit-id", &other, "-"],
         );
         assert_eq!(stdin.map(|a| (a.import, a.file)), Ok((false, None)));
+        let (one, nil) = (guid(1), guid(0));
         for (command, arguments, needle) in [
             (
                 "import-graph",
-                &["--project-id", "3"][..],
+                &["--project-id", project.as_str()][..],
                 "needs --application-id",
             ),
             (
                 "import-graph",
-                &["--project-id", "x", "--application-id", "1"][..],
-                "must be an integer",
+                &["--project-id", "x", "--application-id", one.as_str()][..],
+                "must be a canonical GUID",
             ),
             (
                 "import-graph",
-                &["--project-id", "0", "--application-id", "1"][..],
-                "positive",
+                &["--project-id", "3", "--application-id", one.as_str()][..],
+                "must be a canonical GUID",
+            ),
+            (
+                "import-graph",
+                &["--project-id", one.as_str(), "--application-id", "1"][..],
+                "must be a canonical GUID",
+            ),
+            (
+                "import-graph",
+                &[
+                    "--project-id",
+                    nil.as_str(),
+                    "--application-id",
+                    one.as_str(),
+                ][..],
+                "nil GUID",
             ),
             (
                 "export-graph",
                 &[
                     "--project-id",
-                    "1",
+                    one.as_str(),
                     "--application-id",
-                    "1",
+                    one.as_str(),
                     "--replace-ingestion-state",
                 ][..],
                 "unknown argument",

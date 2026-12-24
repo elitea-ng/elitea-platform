@@ -277,7 +277,7 @@ async fn a_publish_replaces_only_its_own_projects_rows() {
 
     // Deleting B's wiki row removes B's whole graph and nothing of A's.
     sqlx::query("DELETE FROM wikis WHERE project_id = $1 AND wiki_id = $2")
-        .bind(B)
+        .bind(common::project(B).uuid())
         .bind(WIKI)
         .execute(&pool)
         .await
@@ -328,9 +328,9 @@ fn arguments(value: &Value) -> serde_json::Map<String, Value> {
 }
 
 /// `ask` as the runner calls it, with the project the host stamped.
-async fn ask(pool: &PgPool, project: Option<i32>, mut payload: Value) -> Result<Value, ErrorType> {
+async fn ask(pool: &PgPool, project: Option<u128>, mut payload: Value) -> Result<Value, ErrorType> {
     if let Some(project) = project {
-        payload[PROJECT_ARG] = json!(project.to_string());
+        payload[PROJECT_ARG] = json!(common::guid(project));
     }
     payload["llm_settings"] =
         json!({"api_base": "http://127.0.0.1:1/llm/v1", "api_key": "k", "model_name": "m"});

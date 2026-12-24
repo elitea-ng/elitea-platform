@@ -33,12 +33,13 @@ use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, KeyUsage
 use tonic::transport::{Certificate, Channel, ClientTlsConfig, Identity, Server};
 use tonic::{Code, Request};
 
-/// The canonical GUID text of test number `n`.
-/// A project id as a request writes it: 0 is none (the token's own project).
+/// A project id as a request writes it: 0 is none (the token's own project,
+/// or no project at all for an administrator).
 fn wire_project(n: i64) -> String {
     if n == 0 { String::new() } else { guid(n) }
 }
 
+/// The canonical GUID text of test number `n`.
 fn guid(n: i64) -> String {
     guid_uuid(n).to_string()
 }
@@ -1853,7 +1854,7 @@ async fn an_administrator_deletes_a_namespace_and_a_project_idempotently() {
     assert_eq!(h.truth(PROJECT_B).await, 4);
 
     let whole = |project_id: i64, namespace: &str| pb::DeleteRequest {
-        project_id: guid(project_id),
+        project_id: wire_project(project_id),
         space: None,
         namespace: Some(Harness::namespace(namespace)),
         selector: Some(pb::delete_request::Selector::WholeNamespace(
@@ -5247,7 +5248,7 @@ async fn inventory_is_isolated_by_source_and_by_project() {
         .expect_err("forged upsert");
     assert_eq!(status.code(), Code::PermissionDenied);
     let whole = |project_id: i64| pb::DeleteRequest {
-        project_id: guid(project_id),
+        project_id: wire_project(project_id),
         space: None,
         namespace: Some(inventory_namespace(NAMESPACE_A)),
         selector: Some(pb::delete_request::Selector::WholeNamespace(
@@ -5513,7 +5514,7 @@ async fn a_project_id_that_is_not_a_canonical_guid_is_refused() {
     let own = guid(PROJECT_A);
     for bad in [
         "101".to_owned(),
-        own.to_uppercase(),
+        guid(PROJECT_B).to_uppercase(),
         own.replace('-', ""),
         "00000000-0000-0000-0000-000000000000".to_owned(),
     ] {

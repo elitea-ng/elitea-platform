@@ -665,7 +665,7 @@ mod tests {
     }
 
     fn identity(job: &PreparedJob) -> adk_sandbox::workspace::docker::CodeJobIdentity {
-        job.scope("tenant".into(), 2, [1; 32])
+        job.scope("tenant".into(), ProjectId::from_test_number(2), [1; 32])
             .unwrap()
             .runtime_identity()
             .unwrap()

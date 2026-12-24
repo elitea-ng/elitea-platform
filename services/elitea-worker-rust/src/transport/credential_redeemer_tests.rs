@@ -141,7 +141,7 @@ async fn a_redemption_carries_the_claim_scope_and_security_context_digest() {
     let sent = request.invocation.as_ref().expect("invocation");
     assert_eq!(sent.operation_id, "jira.issue.read");
     assert_eq!(sent.resource_ref, "jira:issue/ENG-7");
-    assert_eq!(sent.toolkit_id, 31);
+    assert_eq!(sent.toolkit_id, ToolkitId::from_test_number(31).to_string());
     assert_eq!(
         sent.arguments_digest
             .as_ref()
@@ -204,7 +204,7 @@ async fn a_governed_toolkit_call_redeems_once_and_never_asks_for_the_client_toke
         .toolset(&GovernedToolkitSpec::new(
             "tracker",
             "jira",
-            Some(31),
+            Some(ToolkitId::from_test_number(31)),
             &settings,
             &policy,
         ))

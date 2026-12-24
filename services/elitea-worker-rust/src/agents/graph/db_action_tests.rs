@@ -290,8 +290,8 @@ fn test_snapshot(
     };
     Arc::new(DbActionFrozenSnapshotV1::from_test_rule(
         elitea_object_ids::ProjectId::from_test_number(7),
-        "31",
-        "41",
+        ApplicationId::from_test_number(31),
+        ApplicationVersionId::from_test_number(41),
         name,
         dialect,
         "warehouse",

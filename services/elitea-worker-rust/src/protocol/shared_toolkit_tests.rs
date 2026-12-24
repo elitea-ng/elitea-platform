@@ -96,7 +96,7 @@ fn fixture(kind: ToolkitCommandKind) -> (WorkerCommandV1, ClaimCommandResponseV1
                     settings_entry_id: "toolkit-settings".into(),
                     tool_name: "echo".into(),
                     arguments_entry_id: "toolkit-arguments".into(),
-                    toolkit_id: "12".into(),
+                    toolkit_id: "00000000-0000-0000-0000-000000000012".into(),
                     toolkit_version: "1".into(),
                     attribution_execution_id: String::new(),
                 }),
@@ -111,7 +111,7 @@ fn fixture(kind: ToolkitCommandKind) -> (WorkerCommandV1, ClaimCommandResponseV1
             command.capability_command =
                 Some(worker_command_v1::CapabilityCommand::ToolkitAvailableTools(
                     ToolkitAvailableToolsCommandV1 {
-                        toolkit_id: "19".into(),
+                        toolkit_id: "00000000-0000-0000-0000-000000000019".into(),
                         toolkit_type: "openapi".into(),
                         settings_entry_id: "toolkit-settings".into(),
                     },
@@ -567,7 +567,7 @@ fn authorization_result(claim: &AcceptedAgentClaim) -> ToolkitCallToolResultV1 {
     summary.authorization_required = Some(ToolkitAuthorizationRequiredV1 {
         toolkit_name: "configured toolkit".into(),
         toolkit_type: "openapi".into(),
-        toolkit_id: "12".into(),
+        toolkit_id: "00000000-0000-0000-0000-000000000012".into(),
         server_url: "https://provider.example.test/mcp".into(),
         resource_metadata_url: "https://provider.example.test/.well-known/oauth-protected-resource"
             .into(),
@@ -577,7 +577,7 @@ fn authorization_result(claim: &AcceptedAgentClaim) -> ToolkitCallToolResultV1 {
                 "authorization_endpoint": "https://login.example.test/authorize",
                 "token_endpoint": "https://login.example.test/token"
             },
-            "toolkit_id": "12"
+            "toolkit_id": "00000000-0000-0000-0000-000000000012"
         }))
         .unwrap(),
     });
@@ -682,13 +682,13 @@ fn shared_toolkit_authorization_result_rejects_wrong_identity_unsafe_urls_and_se
             .unwrap();
         match mutation {
             0 => challenge.toolkit_type = "mcp".into(),
-            1 => challenge.toolkit_id = "13".into(),
+            1 => challenge.toolkit_id = "00000000-0000-0000-0000-000000000013".into(),
             2 => challenge.toolkit_name = "invalid\nname".into(),
             3 => challenge.server_url = "http://provider.example.test".into(),
             4 => challenge.server_url = "https://user:secret@provider.example.test".into(),
             5 => challenge.resource_metadata_url = "https://provider.example.test/#fragment".into(),
             6 => challenge.server_url = "https://provider.example.test/\nsecret".into(),
-            7 => challenge.resource_metadata_json = br#"{"toolkit_id":"13"}"#.to_vec(),
+            7 => challenge.resource_metadata_json = br#"{"toolkit_id":"00000000-0000-0000-0000-000000000013"}"#.to_vec(),
             8 => challenge.resource_metadata_json = br#"{"www_authenticate":"Bearer private"}"#.to_vec(),
             9 => challenge.resource_metadata_json = br#"{"authorization_servers":["https://login.example.test"],"provided_settings":{"mcp_client_id":"public-client","mcp_client_secret":"private-secret"}}"#.to_vec(),
             10 => challenge.resource_metadata_json = b"null".to_vec(),

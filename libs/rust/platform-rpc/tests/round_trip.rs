@@ -326,7 +326,10 @@ async fn a_toolkit_invocation_skips_progress() {
         .await
         .expect("invoke");
     assert_eq!(result, Bytes::from_static(br#"{"ok":true,"result":"x"}"#));
-    assert_eq!(tools.calls()[0].scope, "12");
+    assert_eq!(
+        tools.calls()[0].scope,
+        "00000000-0000-0000-0000-000000000012"
+    );
 }
 
 #[tokio::test]
@@ -384,7 +387,12 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
     let client = InternalToolClient::new(serve(None, Some(tools.clone())));
     let bearer = Bearer::new("actor").expect("bearer");
     let listing = client
-        .list_provider_tools(&bearer, None, project(7), "41")
+        .list_provider_tools(
+            &bearer,
+            None,
+            project(7),
+            "00000000-0000-0000-0000-000000000041",
+        )
         .await
         .expect("listing");
     assert_eq!(listing.toolkit_type, "wikis_query");
@@ -407,7 +415,7 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
     assert_eq!(result.result, "an answer");
     let calls = tools.calls();
     assert_eq!(calls[1].project_id, project(7));
-    assert_eq!(calls[1].scope, "41");
+    assert_eq!(calls[1].scope, "00000000-0000-0000-0000-000000000041");
     assert_eq!(calls[1].bearer, "actor");
 
     let refusing = FakeInternalTools::new("actor").refusing(403, r#"{"error":"no access"}"#);

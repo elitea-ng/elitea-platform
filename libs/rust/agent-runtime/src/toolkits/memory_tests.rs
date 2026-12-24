@@ -252,7 +252,11 @@ async fn a_call_reaches_the_host_with_its_namespace_and_a_failure_is_the_result_
     assert_eq!(recorded[0].0, MemoryToolName::ManageMemory);
     assert_eq!(recorded[0].1, "team-a");
     assert_eq!(recorded[0].2["content"], "likes tea");
-    assert_eq!(recorded[0].4, 7, "the host is told which toolkit");
+    assert_eq!(
+        recorded[0].4,
+        ToolkitId::from_test_number(7),
+        "the host is told which toolkit"
+    );
 
     let (failing, _) = lend(true, true);
     let toolset = build_memory_toolset(

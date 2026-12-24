@@ -425,7 +425,7 @@ mod tests {
         .unwrap();
         let binding = SnapshotProfile::new(template.binding)
             .unwrap()
-            .binding(&job, "tenant", 2)
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
             .unwrap();
         let control = Control {
             revision: 1,
@@ -448,7 +448,7 @@ mod tests {
         let claims = RustCompiledSnapshotGrantClaimsV1 {
             revision: 4,
             tenant_id: "tenant".into(),
-            project_id: ProjectId::from_test_number(2),
+            project_id: ProjectId::from_test_number(2).to_string(),
             execution_id: "execution-1".into(),
             activation_id: "activation-1".into(),
             request_digest: control
@@ -550,7 +550,7 @@ mod tests {
         let job = job.with_workspace(workspace.binding().unwrap()).unwrap();
         control.binding = crate::sandbox::compiled_snapshot::SnapshotProfile::new(control.binding)
             .unwrap()
-            .binding(&job, "tenant", 2)
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
             .unwrap();
         control.snapshot_key_sha256 = control.binding.key().unwrap();
         claims.execution_id = "1".repeat(32);
@@ -686,7 +686,7 @@ mod tests {
         control.binding.policy_revision = "cargo-broker-execute-v1".into();
         control.binding = SnapshotProfile::new(control.binding)
             .unwrap()
-            .binding(&job, "tenant", 2)
+            .binding(&job, "tenant", ProjectId::from_test_number(2))
             .unwrap();
         control.snapshot_key_sha256 = control.binding.key().unwrap();
         claims.execution_id = "1".repeat(32);
@@ -807,7 +807,7 @@ mod tests {
             let mut changed = claims.clone();
             match altered {
                 0 => changed.tenant_id = "other".into(),
-                1 => changed.project_id = 3,
+                1 => changed.project_id = ProjectId::from_test_number(3).to_string(),
                 2 => changed.descriptor_sha256 = vec![8; 32],
                 3 => changed.base_prepared_request_sha256 = vec![8; 32],
                 4 => changed.snapshot_key_sha256 = vec![8; 32],

@@ -13,6 +13,7 @@ import { resetPolicy } from '@/security/policy';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { AGENT, VERSION } from '@/test/ids';
 
 // Issue 1835: the thread draws the answering agent's avatar pack, and only from a server that
 // speaks client contract 1.46: from `persona.avatar_pack_v1` (1.49, #1881), else from the object a
@@ -98,13 +99,13 @@ describe('avatar packs in the thread', () => {
 
   it("downloads the primary agent's still once when its icon is the same file (issue 1882)", async () => {
     const still = `/api/v2/agent_media/${P}/${'c'.repeat(64)}.png`;
-    server.on('GET', `/elitea_core/application/prompt_lib/${P}/1`, {
+    server.on('GET', `/elitea_core/application/prompt_lib/${P}/${AGENT}`, {
       status: 200,
-      body: { id: 1, name: 'Elitea Tool Agent', version_details: { id: 1, meta: { icon_meta: { url: still } } } },
+      body: { id: AGENT, name: 'Elitea Tool Agent', version_details: { id: VERSION, meta: { icon_meta: { url: still } } } },
     });
     await open('1.49', { still });
     await waitFor(() => expect(images().some((uri) => isStillFile(uri, still))).toBe(true));
-    await waitFor(() => expect(server.requests.some((r) => r.url.pathname.endsWith(`/application/prompt_lib/${P}/1`))).toBe(true));
+    await waitFor(() => expect(server.requests.some((r) => r.url.pathname.endsWith(`/application/prompt_lib/${P}/${AGENT}`))).toBe(true));
     expect(mediaRequests(still)).toHaveLength(1);
   });
 

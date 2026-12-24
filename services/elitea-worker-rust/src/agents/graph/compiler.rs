@@ -5670,6 +5670,7 @@ mod branch_journal_tests {
 
 #[cfg(test)]
 mod nested_saved_code_scope_tests {
+    use elitea_object_ids::{ApplicationId, ApplicationVersionId};
     use std::collections::BTreeSet;
     use std::sync::{Arc, Mutex};
 
@@ -5748,9 +5749,14 @@ mod nested_saved_code_scope_tests {
         let yaml = "entry_point: run\nstate:\n  x: {type: str, value: ''}\nnodes:\n  - id: run\n    type: code\n    language: python\n    code: 'return 1'\n    input: [x]\n    output: [x]\n    transition: END\n";
         let def = PipelineDefinition::from_yaml(yaml).unwrap();
         let journals: Arc<dyn NodeRecoveryFactory> = Arc::new(Journals);
-        let owner = SavedChildHttpOwner::new(11, 12, &[0x11; 32], BTreeSet::from(["run".into()]))
-            .with_action_kinds(false, false)
-            .with_code_capabilities(true, false, false, false);
+        let owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(11),
+            ApplicationVersionId::from_test_number(12),
+            &[0x11; 32],
+            BTreeSet::from(["run".into()]),
+        )
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, false);
 
         for scoped_runtimes in [
             PipelineNodeRuntimes::default()
@@ -5804,10 +5810,14 @@ mod nested_saved_code_scope_tests {
             revision: 1,
             digest_sha256: "bb".repeat(32),
         };
-        let mut owner =
-            SavedChildHttpOwner::new(23, 29, &[0x11; 32], BTreeSet::from(["p1_code".to_owned()]))
-                .with_action_kinds(false, false)
-                .with_code_capabilities(true, false, false, false);
+        let mut owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(23),
+            ApplicationVersionId::from_test_number(29),
+            &[0x11; 32],
+            BTreeSet::from(["p1_code".to_owned()]),
+        )
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, false);
         owner.push_member_spec(
             crate::agents::pipeline::saved_child_scope_provider::SavedChildMemberSpec {
                 member_path: "p2_agent".to_owned(),
@@ -5824,8 +5834,8 @@ mod nested_saved_code_scope_tests {
         .with_saved_child_registrar(Arc::new(StaticRegistrar(scope_ref.clone())))
         .with_saved_http_owner(owner)
         .with_saved_code_owner(SavedCodeOwner::new(
-            23,
-            29,
+            ApplicationId::from_test_number(23),
+            ApplicationVersionId::from_test_number(29),
             &[0x11; 32],
             BTreeSet::from(["p1_code".to_owned()]),
         ))

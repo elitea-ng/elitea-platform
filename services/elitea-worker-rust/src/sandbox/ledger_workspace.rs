@@ -153,7 +153,13 @@ mod tests {
     use super::*;
     #[test]
     fn provenance_cannot_cross_scope_or_accept_forged_runtime_and_volume() {
-        let scope = JobScope::new("tenant".into(), 7, [1; 32], [2; 32]).unwrap();
+        let scope = JobScope::new(
+            "tenant".into(),
+            ProjectId::from_test_number(7),
+            [1; 32],
+            [2; 32],
+        )
+        .unwrap();
         let job = scope.runtime_identity().unwrap();
         let base = WorkspaceRuntimeReceipt {
             revision: 1,
@@ -173,7 +179,7 @@ mod tests {
         for field in 0..6 {
             let mut changed = base.clone();
             match field {
-                0 => changed.project_id = 8,
+                0 => changed.project_id = ProjectId::from_test_number(8),
                 1 => changed.job_key = "e".repeat(64),
                 2 => changed.request_digest = "f".repeat(64),
                 3 => changed.volume_name = "foreign-volume".into(),

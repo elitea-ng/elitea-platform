@@ -77,7 +77,9 @@ fn exact_main_manifest_selects_one_profile_and_preserves_every_digest() {
         crate::sandbox::compiled_snapshot::prepared_fingerprint(&job.to_transport().unwrap());
     expected.source_sha256 = ContentSha256::of(b"pub fn run() {}");
     assert_eq!(
-        selected.binding(&job, "tenant-release", 7).unwrap(),
+        selected
+            .binding(&job, "tenant-release", ProjectId::from_test_number(7))
+            .unwrap(),
         expected
     );
 }

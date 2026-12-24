@@ -941,7 +941,8 @@ mod tests {
             // A number names no graph, whatever its value.
             json!({"project_id": 3, "application_id": 17}),
             json!({"project_id": "3", "application_id": "17"}),
-            json!({"project_id": p.to_uppercase(), "application_id": t}),
+            // `p` holds only digits, which upper-casing leaves alone: this id has letters.
+            json!({"project_id": "00000000-0000-0000-0000-0000000000AB", "application_id": t}),
             json!({"project_id": "00000000-0000-0000-0000-000000000000", "application_id": t}),
             json!({"project_id": p, "application_id": "00000000-0000-0000-0000-000000000000"}),
         ] {

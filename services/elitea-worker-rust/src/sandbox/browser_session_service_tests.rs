@@ -83,7 +83,7 @@ fn grant(
     let claims = SandboxJobGrantClaimsV1 {
         revision: 1,
         tenant_id: "tenant".into(),
-        project_id: ProjectId::from_test_number(2),
+        project_id: ProjectId::from_test_number(2).to_string(),
         execution_id: execution.to_owned(),
         activation_id: name.to_owned(),
         request_digest: digest.to_vec(),

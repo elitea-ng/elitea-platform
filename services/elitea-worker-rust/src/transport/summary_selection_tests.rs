@@ -11,6 +11,7 @@ use adk_rust::{
     BaseEventsSummarizer as _, Content, Event, agent::LlmEventSummarizer, futures::StreamExt as _,
 };
 use bytes::Bytes;
+use elitea_object_ids::ProjectId;
 use http_body_util::Full;
 use serde_json::{Map, Value, json};
 use tonic::body::Body;
@@ -71,7 +72,7 @@ async fn dedicated_summary_uses_its_own_adapter_and_keeps_execution_billing_and_
             .bind_with_summary(
                 adapter,
                 &ClaimScopedEliteaContext::fixture(17, "summary-fixture-token"),
-                17,
+                ProjectId::from_test_number(17),
                 invocation,
                 Some(&selection(summary_native)),
             )
@@ -168,7 +169,7 @@ async fn dedicated_summary_enforces_its_smaller_input_limit_before_dispatch() {
         .bind_with_summary(
             ModelAdapterKind::OpenAiCompatible,
             &ClaimScopedEliteaContext::fixture(17, "fixture"),
-            17,
+            ProjectId::from_test_number(17),
             test_model_facade_invocation(),
             Some(&profile),
         )

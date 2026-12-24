@@ -7812,7 +7812,10 @@ mod tests {
             assert_ne!(id, other);
         }
         assert_eq!(
-            application_tool_name((3, 4)),
+            application_tool_name((
+                ApplicationId::from_test_number(3),
+                ApplicationVersionId::from_test_number(4)
+            )),
             "elitea_agent_51a94c5a8a50dbba37972889"
         );
     }
