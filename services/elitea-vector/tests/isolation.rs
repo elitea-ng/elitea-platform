@@ -5775,6 +5775,26 @@ mod key_move {
         groups.remove(0)
     }
 
+    /// The points of [`NAMESPACE_B`] that a hybrid search for "other" finds.
+    async fn hybrid_other(h: &mut Harness) -> Vec<pb::ScoredPoint> {
+        h.worker
+            .hybrid_search(with_token(
+                TOKEN_A_WIKI,
+                pb::HybridSearchRequest {
+                    scope: Some(wiki_scope(&[NAMESPACE_B])),
+                    space: Some(h.space()),
+                    vector: vec![0.0, 0.0, 1.0, 0.0],
+                    text: "other".to_owned(),
+                    limit: 10,
+                    ..pb::HybridSearchRequest::default()
+                },
+            ))
+            .await
+            .expect("hybrid")
+            .into_inner()
+            .points
+    }
+
     #[tokio::test]
     async fn old_points_move_with_their_vectors_and_the_old_points_stay_until_the_clean_up() {
         let _ = require_qdrant!();
@@ -5831,23 +5851,7 @@ mod key_move {
         assert_eq!(found[0].document_key, "doc-1");
         assert!(found[0].score > 0.99, "{}", found[0].score);
         assert!(found.iter().all(|point| point.namespace_id == NAMESPACE_B));
-        let hybrid = h
-            .worker
-            .hybrid_search(with_token(
-                TOKEN_A_WIKI,
-                pb::HybridSearchRequest {
-                    scope: Some(wiki_scope(&[NAMESPACE_B])),
-                    space: Some(h.space()),
-                    vector: vec![0.0, 0.0, 1.0, 0.0],
-                    text: "other".to_owned(),
-                    limit: 10,
-                    ..pb::HybridSearchRequest::default()
-                },
-            ))
-            .await
-            .expect("hybrid")
-            .into_inner()
-            .points;
+        let hybrid = hybrid_other(&mut h).await;
         assert_eq!(hybrid[0].document_key, "doc-2");
 
         // A repeat writes the same points.

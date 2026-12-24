@@ -874,8 +874,8 @@ mod tests {
 
     fn edge_grant(
         id: u64,
-        caller: u64,
-        callee: u64,
+        from: u64,
+        to: u64,
         tool: &Value,
     ) -> (
         elitea_agent_runtime::delegation::EdgeKey,
@@ -885,8 +885,8 @@ mod tests {
         let grant_set = GrantSet::from_tools(std::slice::from_ref(tool));
         (
             EdgeKey {
-                caller: ApplicationId::from_test_number(u128::from(caller)),
-                callee: ApplicationId::from_test_number(u128::from(callee)),
+                caller: ApplicationId::from_test_number(u128::from(from)),
+                callee: ApplicationId::from_test_number(u128::from(to)),
                 kind: EdgeKind::PipelineNode,
             },
             DelegationGrant::new(id, grant_set.digest(), grant_set).unwrap(),
