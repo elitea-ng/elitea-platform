@@ -129,6 +129,7 @@ import { useSession } from '@/state/session';
 import { useOutboxItems } from '@/sync/appOutbox';
 import { isOfflineCopy } from '@/sync/offlineReads';
 import type { OutboxItem } from '@/sync/outbox';
+import { parseObjectId, type ObjectId } from '@/api/ids';
 
 type Row =
   | { kind: 'persisted'; key: string; message: ChatMessage }
@@ -315,12 +316,12 @@ export function ThreadView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pause?.kind, pause?.messageId]);
   // Tool history of the persisted answers (1.1), fetched for the loaded groups.
-  const numericId = Number(detail?.id);
+  const conversationRef = parseObjectId(detail?.id);
   // A fresh array each render is fine: the query is keyed by the ids, not the array.
   const answerGroups = messages.filter((m) => m.role === 'assistant' && m.groupId !== null).map((m) => m.groupId as number);
   const traces = useMessageTraces(
     projectId,
-    Number.isSafeInteger(numericId) && numericId > 0 ? numericId : null,
+    conversationRef,
     answerGroups,
     contractAtLeast1_1 && !isOfflineCopy(detail),
   );
@@ -328,14 +329,14 @@ export function ThreadView({
   // its unread check), again when an answer lands or a turn ends while it is on screen.
   useMarkConversationRead({
     projectId,
-    conversationId: Number.isSafeInteger(numericId) && numericId > 0 ? numericId : null,
+    conversationId: conversationRef,
     revision: readRevision(messages, live?.settled === true),
     enabled: contract112 && inFront && !isOfflineCopy(detail),
   });
   // Client contract 1.24: a new chat is named from its first exchange once the answer is in.
   useAutoConversationName({
     projectId,
-    conversationId: Number.isSafeInteger(numericId) && numericId > 0 ? numericId : null,
+    conversationId: conversationRef,
     detail,
     messages,
     enabled: speaksContract(workspace?.discovery, 1, 24) && online && !isOfflineCopy(detail) && live?.settled !== false,
@@ -421,22 +422,22 @@ export function ThreadView({
     paused: pause !== null,
   });
   const canFork = (message: ChatMessage | null): boolean => {
-    if (message === null || !forkAvailable || projectId === null || !Number.isSafeInteger(numericId) || numericId <= 0) return false;
+    if (message === null || !forkAvailable || projectId === null || conversationRef === null) return false;
     // A Local work thread's fork is the desktop's (it copies its local turn history itself).
     if (localWork.thread !== null || message.uuid === null || message.isStreaming || forking) return false;
     return forkable.has(message.key);
   };
-  const openConversation = (id: number) => {
+  const openConversation = (id: ObjectId) => {
     if (chrome === 'pane') selectChat({ workspaceId, projectId }, id);
     else router.push({ pathname: '/c/[id]', params: { id: String(id) } });
   };
   const forkFrom = async (message: ChatMessage) => {
-    if (!canFork(message) || projectId === null || message.uuid === null) return;
+    if (!canFork(message) || projectId === null || conversationRef === null || message.uuid === null) return;
     setForking(true);
     setThreadNote(null);
     try {
       const scope = { workspaceId, projectId };
-      const result = await runFork(queryClient, projectId, numericId, { messageId: message.uuid });
+      const result = await runFork(queryClient, projectId, conversationRef, { messageId: message.uuid });
       if (!result.ok) {
         setThreadNote(result.message);
         return;
@@ -627,7 +628,7 @@ export function ThreadView({
   };
 
   // "#": find an agent, add it (pinned to its version) and address it (1.1, online).
-  const conversationNumericId = Number.isSafeInteger(numericId) && numericId > 0 ? String(numericId) : null;
+  const conversationNumericId = conversationRef === null ? null : String(conversationRef);
   const canManage = contractAtLeast1_1 && online && conversationNumericId !== null && projectId !== null && !isOfflineCopy(detail);
   const [trigger, setTrigger] = useState<ActiveTrigger | null>(null);
   // Not next to toolkits: the server refuses a turn that mixes them.
@@ -637,8 +638,11 @@ export function ThreadView({
   // "~": the addressed agent's skills; "/": a model chat's toolkits, then their tools (text only).
   const toolkits: ToolkitOption[] = (detail?.participants ?? [])
     .filter((p) => p?.entity_name === 'toolkit')
-    .map((p) => ({ toolkitId: Number(p.entity_meta?.id), name: participantName(p) ?? '' }))
-    .filter((t) => Number.isSafeInteger(t.toolkitId) && t.toolkitId > 0 && t.name !== '');
+    .flatMap((p) => {
+      const toolkitId = parseObjectId(p.entity_meta?.id);
+      const name = participantName(p) ?? '';
+      return toolkitId === null || name === '' ? [] : [{ toolkitId, name }];
+    });
   const skillVersion = target.ok && target.kind === 'agent' ? target.agent.versionId : null;
   const offerSkills = contractAtLeast1_1 && skillVersion !== null;
   const offerTools = contractAtLeast1_1 && target.ok && target.kind === 'model' && toolkits.length > 0;

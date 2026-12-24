@@ -4,13 +4,13 @@
  * progress channel. Wire shapes are the host's (snake_case) and are not
  * renamed here. Failures reject with a `HandoffIpcError`: the host's
  * `{code, message, details}`, where `details` carries the secret findings
- * (`secret_found`, `include_confirm_required`), the cap breakdown (`handoff_too_large`) or the server's
- * quota figures.
+ * (`secret_found`, `include_confirm_required`), the cap breakdown (`handoff_too_large`) or the quota figures.
  */
 import type { WorkspaceHandoffContinued, WorkspaceHandoffState } from '@/shared/api/generated/model';
 
 import type { HostInvoke } from './hostBridge';
 import { tauriListen, WorkspaceIpcError, type ChangedFile, type ListenFn, type TauriEventInternals } from './workspaceIpc';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Why a path is not sent: the platform's or the project's exclusions, the
@@ -310,7 +310,7 @@ export interface HandoffIpc {
   /** Stop a running send; the thread is `LOCAL` again and the send rejects `handoff_cancelled`. */
   cancel(conversationUuid: string): Promise<{ cancelled: boolean }>;
   /** `projectId`: for a thread this desktop holds no record of. */
-  status(conversationUuid: string, projectId?: number): Promise<HandoffStatus>;
+  status(conversationUuid: string, projectId?: ProjectId): Promise<HandoffStatus>;
   /** Many threads at once (the sidebar), by UUID; from the host's records. */
   statusMany(conversationUuids: readonly string[]): Promise<Record<string, HandoffStatus>>;
   settingsGet(workspaceId: string): Promise<HandoffSettingsAnswer>;
@@ -325,7 +325,7 @@ export interface HandoffIpc {
   /** Restore the folder to before a take back. */
   undo(checkpointId: string): Promise<{ restored: string[] }>;
   /** Erase the cloud copy; the local folder is kept. */
-  erase(conversationUuid: string, projectId?: number): Promise<unknown>;
+  erase(conversationUuid: string, projectId?: ProjectId): Promise<unknown>;
   /** A `run_finished` notification arrived: the host takes back a thread sent with "Take back when done" (fire and forget). */
   runFinished(conversationUuid: string, origin: string | undefined, outcome: string | undefined): Promise<void>;
   /** Subscribe to `handoff://event`; resolves once the subscription is live, with its unsubscribe. */
@@ -347,8 +347,8 @@ export function createHandoffIpc(hostInvoke: HostInvoke, listen: ListenFn): Hand
     (args === undefined ? hostInvoke<T>(command) : hostInvoke<T>(command, args)).catch((error: unknown) => {
       throw toHandoffIpcError(error);
     });
-  const withProject = (uuid: string, projectId: number | undefined): Record<string, unknown> =>
-    projectId === undefined ? { conversation_uuid: uuid } : { conversation_uuid: uuid, project_id: projectId };
+  const withProject = (uuid: string, projectId: ProjectId | undefined): Record<string, unknown> =>
+    projectId === undefined ? { conversation_uuid: uuid } : { conversation_uuid: uuid, project_id: wireId(projectId) };
   return {
     allowed: async () => handoffAllowedBy((await invoke<{ policy: Record<string, unknown> | null }>('host_state')).policy),
     preview: (workspaceId, uuid, leave) =>

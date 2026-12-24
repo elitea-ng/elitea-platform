@@ -554,6 +554,118 @@
       "owner": "elitea-main"
     },
     {
+      "code": "inventory.source_not_configured",
+      "sentence": "This Inventory Search toolkit has no Inventory toolkit chosen, so it has no index to read and no answer from it means anything.",
+      "action": "Open the toolkit and set its Inventory Toolkit field (inventory_toolkit) to an Inventory toolkit that has been ingested.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.source_unavailable",
+      "sentence": "The Inventory toolkit chosen on this Inventory Search toolkit does not exist or you cannot read it.",
+      "action": "Open the toolkit and set its Inventory Toolkit field (inventory_toolkit) to an Inventory toolkit you can read.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_actor_lost_access",
+      "sentence": "The person whose access runs this source's automatic refresh can no longer use it.",
+      "action": "Ask a project administrator to restore that person's access, or turn the automatic refresh off for this source.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_credential_unavailable",
+      "sentence": "The credential of this source's toolkit cannot be used for the automatic refresh.",
+      "action": "Share the credential with the person who switched the automatic refresh on, or choose another one in the source toolkit.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_source_unsupported",
+      "sentence": "The automatic refresh follows GitHub repositories only, and this source is another kind.",
+      "action": "Run the ingestion by hand, or turn the automatic refresh off for this source.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_not_indexed",
+      "sentence": "This source has no completed run yet, so the automatic refresh waits for the first one.",
+      "action": "Run the ingestion once by hand; the refresh follows the branch after that.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_confirmation_required",
+      "sentence": "The refresh would read more than the confirmation threshold allows, so it was recorded and not run.",
+      "action": "Narrow the source's patterns, or run the ingestion by hand and confirm it.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_branch_unavailable",
+      "sentence": "GitHub did not give the head of this source's branch.",
+      "action": "Check that the branch exists and that the source's credential can read the repository.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_run_failed",
+      "sentence": "The last automatic refresh run ended with an error and was not repeated.",
+      "action": "Fix the cause shown by the last run, then run the ingestion by hand.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_not_confirmed",
+      "sentence": "No person has confirmed automatic refresh for this source since it last changed, so it does not run.",
+      "action": "Switch automatic refresh on again for the source and save the toolkit.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_source_changed",
+      "sentence": "The source toolkit changed where it reads from after automatic refresh was switched on, so refresh stopped.",
+      "action": "Check the source toolkit, then switch automatic refresh off and on again to confirm it.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_host_not_allowed",
+      "sentence": "This deployment may not read from the repository host of this source, so refresh does not run.",
+      "action": "Ask an operator to add the host to the Inventory git allowlist, or use another source.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_run_stuck",
+      "sentence": "A run of this source has held the graph for far longer than a run takes, so no new refresh can start.",
+      "action": "Ask an operator to check the Inventory engine, then run the ingestion by hand.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.refresh_source_missing",
+      "sentence": "The source toolkit of this source is gone or is not visible to the person who switched refresh on, so there is no branch to follow.",
+      "action": "Remove the source from the Inventory toolkit, or choose a source toolkit that exists.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "inventory.not_enabled",
       "sentence": "Inventory is not enabled in this deployment.",
       "action": "Ask an administrator to configure the Inventory service if it is needed.",
@@ -629,6 +741,22 @@
       "code": "toolkit.always_draft_invalid",
       "sentence": "The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved.",
       "action": "Turn the setting on or off in the toolkit form, then save again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.allowed_targets_invalid",
+      "sentence": "The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved.",
+      "action": "Write each entry in the form this toolkit type shows in the field, then save again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.default_target_outside_allowed_targets",
+      "sentence": "The toolkit's default repository or project is not in its list of allowed targets, so the toolkit was not saved.",
+      "action": "Add the default to the list of allowed targets, or change the default, then save again.",
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"

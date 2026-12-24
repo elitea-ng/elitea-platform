@@ -14,6 +14,7 @@ import { triggerBlobDownload } from '@/shared/lib/download';
 import { EMPTY_MEMORY_FILTERS, MEMORY_PAGE_SIZE, type MemoryFilters } from '../lib/memoryFilters';
 import type { MemoryRowAction } from '../ui/MemoryEntryRow';
 import { readAllAgentMemory, useAgentMemoryList, useAgentMemoryWrites } from './useAgentMemory';
+import type { AgentId } from '@elitea/client-core/ids';
 
 const NO_ROWS: readonly AgentMemoryEntry[] = [];
 
@@ -24,7 +25,7 @@ function useCurrentUserId(): number | undefined {
   return Number.isSafeInteger(id) && id > 0 ? id : undefined;
 }
 
-export function useMemoryPanel(projectId: string, applicationId: number) {
+export function useMemoryPanel(projectId: string, applicationId: AgentId) {
   const userId = useCurrentUserId();
   const [filters, setFiltersState] = useState<MemoryFilters>(EMPTY_MEMORY_FILTERS);
   const [offset, setOffset] = useState(0);

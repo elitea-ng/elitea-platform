@@ -29,6 +29,7 @@ import { ensureAudioContext, scheduleFromQueue, stopModelAudio } from './useMode
 import { streamSpeech } from './useModelTtsEngine.stream';
 import type { ModelTtsRefs } from './useModelTtsEngine.types';
 import type { TtsEngineHandle, TtsModel, TtsSpokenRange, TtsStatus, TtsVoiceConfig } from './useTextToSpeech.types';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Every `ModelTtsRefs` member, in one `useRef`-per-field factory. Each
@@ -90,7 +91,7 @@ export interface UseModelTtsEngineParams {
   readonly status: TtsStatus;
   readonly ttsModel: TtsModel | null | undefined;
   /** The project the user works in: the `/llm` edge bills it (`X-Project-Id`). */
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly voiceConfig: TtsVoiceConfig | undefined;
   readonly setStatus: (status: TtsStatus) => void;
   readonly setSpokenRange: (range: TtsSpokenRange | null) => void;
@@ -104,7 +105,7 @@ export interface UseModelTtsEngineParams {
 const DEFAULT_SPEECH_VOICE = 'alloy';
 
 /** Everything one speech request carries except the sentence itself. */
-function speechRequestFor(model: TtsModel, projectId: string | number, voiceConfig: TtsVoiceConfig | undefined): Omit<SpeechRequest, 'input'> {
+function speechRequestFor(model: TtsModel, projectId: ProjectId, voiceConfig: TtsVoiceConfig | undefined): Omit<SpeechRequest, 'input'> {
   return {
     projectId,
     model: model.name,

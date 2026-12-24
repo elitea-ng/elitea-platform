@@ -1,4 +1,5 @@
 import { splitAppLink } from '@/linking/appLinkPath';
+import { type ObjectId, parseObjectId } from '@/api/ids';
 
 /**
  * The deep link of a security signal notification (ADR-0058 E5.6b, E5.16).
@@ -13,7 +14,7 @@ import { splitAppLink } from '@/linking/appLinkPath';
  * A link outside them is never followed: the screen only ever calls the route
  * the link's scope names, so it never asks for a signal the viewer cannot read.
  */
-export type SignalScope = { kind: 'central' } | { kind: 'project'; projectId: number };
+export type SignalScope = { kind: 'central' } | { kind: 'project'; projectId: ObjectId };
 
 export interface SignalLink {
   signalId: string;
@@ -22,12 +23,11 @@ export interface SignalLink {
 
 /** A signal event id is a UUID; anything else is not linked. */
 export const SIGNAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PROJECT_ID = /^[1-9][0-9]{0,14}$/;
 
 /** The scope a link's query names, or null when it names none the app reads. */
 export function scopeOf(scope: string | null | undefined, project: string | null | undefined): SignalScope | null {
   if (scope === 'central') return { kind: 'central' };
-  if (scope === 'project' && typeof project === 'string' && PROJECT_ID.test(project)) return { kind: 'project', projectId: Number(project) };
+  if (scope === 'project' && typeof project === 'string' && parseObjectId(project) !== null) return { kind: 'project', projectId: parseObjectId(project) as ObjectId };
   return null;
 }
 

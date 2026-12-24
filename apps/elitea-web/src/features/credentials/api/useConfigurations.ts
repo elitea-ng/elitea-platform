@@ -56,6 +56,7 @@ import type {
   StoredConnectionCheckRow,
   UpdateConfigurationBody,
 } from './configurations';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Root key every credentials query/mutation shares — the invalidation
@@ -136,7 +137,7 @@ export function useConfigurationsList(
 export function useCreateConfiguration(): UseMutationResult<
   ConfigurationWire,
   Error,
-  { projectId: string | number; body: CreateConfigurationBody }
+  { projectId: ProjectId; body: CreateConfigurationBody }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -174,7 +175,7 @@ function isResolvedId(id: string | number | undefined): boolean {
 }
 
 export function useConfigurationDetail(
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
   configId: string | number | undefined,
   options: Pick<UseQueryOptions<ConfigurationWire>, 'enabled'> = {},
 ): UseQueryResult<ConfigurationWire> {
@@ -190,7 +191,7 @@ export function useConfigurationDetail(
 export function useUpdateConfiguration(): UseMutationResult<
   ConfigurationWire,
   Error,
-  { projectId: string | number; configId: string | number; body: UpdateConfigurationBody }
+  { projectId: ProjectId; configId: string | number; body: UpdateConfigurationBody }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -209,7 +210,7 @@ export function useUpdateConfiguration(): UseMutationResult<
 export function useDeleteConfiguration(): UseMutationResult<
   unknown,
   Error,
-  { projectId: string | number; configId: string | number }
+  { projectId: ProjectId; configId: string | number }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -225,7 +226,7 @@ export function useDeleteConfiguration(): UseMutationResult<
 export function useTestConfigurationConnection(): UseMutationResult<
   { readonly error?: string } & Record<string, unknown>,
   Error,
-  { projectId: string | number; configType: string; body: Readonly<Record<string, unknown>> }
+  { projectId: ProjectId; configType: string; body: Readonly<Record<string, unknown>> }
 > {
   return useMutation({
     mutationFn: ({ projectId, configType, body }) => testConfigurationConnection(projectId, configType, body),
@@ -237,7 +238,7 @@ export function useTestConfigurationConnection(): UseMutationResult<
 export function useBatchTestConfigurationConnection(): UseMutationResult<
   BatchTestResultRow[],
   Error,
-  { projectId: string | number; items: readonly BatchTestConnectionItem[] }
+  { projectId: ProjectId; items: readonly BatchTestConnectionItem[] }
 > {
   return useMutation({
     mutationFn: ({ projectId, items }) => batchTestConfigurationConnection(projectId, items),
@@ -267,7 +268,7 @@ export function useBatchTestConfigurationConnection(): UseMutationResult<
 export function useCheckStoredConfigurationConnection(): UseMutationResult<
   StoredConnectionCheckResult,
   Error,
-  { projectId: string | number; configId: string | number }
+  { projectId: ProjectId; configId: string | number }
 > {
   return useMutation({
     mutationFn: ({ projectId, configId }) => checkStoredConfigurationConnection(projectId, configId),
@@ -286,7 +287,7 @@ export function useCheckStoredConfigurationConnection(): UseMutationResult<
 export function useBatchCheckStoredConfigurationConnections(): UseMutationResult<
   StoredConnectionCheckRow[],
   Error,
-  { projectId: string | number; configurationIds: readonly string[] }
+  { projectId: ProjectId; configurationIds: readonly string[] }
 > {
   return useMutation({
     mutationFn: ({ projectId, configurationIds }) => batchCheckStoredConfigurationConnections(projectId, configurationIds),

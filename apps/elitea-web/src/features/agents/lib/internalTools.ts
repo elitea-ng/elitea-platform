@@ -16,6 +16,7 @@ import type { SvgIconComponent } from '@/shared/ui/icons/svg-icon.types';
 
 import { useIsMcpVisible } from '../api/useIsMcpVisible';
 import { productName } from '@/shared/brand';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/[fsd]/shared/lib/constants/
@@ -227,7 +228,7 @@ export interface UseAvailableInternalToolsOptions {
    * The project the answer is about (client contract 1.147): an image model the project holds itself turns image
    * generation on for that project. Absent: the deployment's answer.
    */
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
 }
 
 /**

@@ -1,3 +1,4 @@
+import type { ObjectId } from '@/api/ids';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
@@ -13,7 +14,7 @@ import { ProjectsSheet } from '@/features/projects/ProjectsSheet';
 export default function DesignProjectsRoute() {
   const params = useLocalSearchParams<{ brand?: string }>();
   const [brand] = useState(() => GALLERY_BRANDS[parseGalleryParams(params).brand]);
-  const [selected, setSelected] = useState(90504);
+  const [selected, setSelected] = useState<ObjectId>(90504);
   if (!__DEV__) return <Redirect href="/" />;
   const sheet = (
     <ProjectsSheet

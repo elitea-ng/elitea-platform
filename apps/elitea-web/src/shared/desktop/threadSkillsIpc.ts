@@ -5,11 +5,12 @@
  */
 
 import { threadInstructionsCommands, type ThreadInstructionsCommands } from './threadInstructionsIpc';
+import { wireId, type ProjectId, type SkillId } from '@elitea/client-core/ids';
 
 /** One project skill pinned to a thread. */
 interface ThreadSkillPin {
-  projectId: number;
-  skillId: number;
+  projectId: ProjectId;
+  skillId: SkillId;
 }
 
 /** A pin as the host lists it: `available` is false when the person can no longer read the skill (deleted, or access lost). */
@@ -28,14 +29,14 @@ export interface ThreadSkillCommands extends ThreadInstructionsCommands {
    */
   pinThreadSkill(workspaceId: string, conversationId: string, pin: ThreadSkillPin): Promise<void>;
   /** `thread_skill_unpin`: resolves whether the skill was pinned. */
-  unpinThreadSkill(workspaceId: string, conversationId: string, skillId: number): Promise<boolean>;
+  unpinThreadSkill(workspaceId: string, conversationId: string, skillId: SkillId): Promise<boolean>;
 }
 
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
 interface WirePin {
-  project_id: number;
-  skill_id: number;
+  project_id: ProjectId;
+  skill_id: SkillId;
   available: boolean;
 }
 
@@ -49,8 +50,8 @@ export function threadSkillCommands(invoke: Invoke): ThreadSkillCommands {
         available: pin.available,
       })),
     pinThreadSkill: (workspaceId, conversationId, pin) =>
-      invoke<void>('thread_skill_pin', { workspace_id: workspaceId, conversation_id: conversationId, project_id: pin.projectId, skill_id: pin.skillId }),
+      invoke<void>('thread_skill_pin', { workspace_id: workspaceId, conversation_id: conversationId, project_id: wireId(pin.projectId), skill_id: wireId(pin.skillId) }),
     unpinThreadSkill: (workspaceId, conversationId, skillId) =>
-      invoke<boolean>('thread_skill_unpin', { workspace_id: workspaceId, conversation_id: conversationId, skill_id: skillId }),
+      invoke<boolean>('thread_skill_unpin', { workspace_id: workspaceId, conversation_id: conversationId, skill_id: wireId(skillId) }),
   };
 }

@@ -9,6 +9,7 @@ import { useMutation, useQuery, type UseMutationResult, type UseQueryResult } fr
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 
 import type { ChatParticipantWire } from '../lib/wire';
+import { wireId, type ChatId, type ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -35,7 +36,7 @@ export interface ConversationWire {
 /* manifest: conversation.create */
 
 export interface ConversationCreateParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly name: string;
   readonly is_private: boolean;
   readonly source?: string;
@@ -62,7 +63,7 @@ export function useConversationCreateMutation(): UseMutationResult<ConversationW
 /* manifest: conversation.edit */
 
 export interface ConversationEditParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly id: string | number;
   readonly name?: string;
   readonly is_private?: boolean;
@@ -86,7 +87,7 @@ export function useConversationEditMutation(): UseMutationResult<ConversationWir
 /* manifest: conversation.delete */
 
 export interface DeleteConversationParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly id: string | number;
 }
 
@@ -102,7 +103,7 @@ export function useDeleteConversationMutation(): UseMutationResult<unknown, unkn
 /* Reuses `toolkits.getIndexHistoryConversationDetails`'s route — no new manifest entry (see module doc). */
 
 export interface ConversationDetailsParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly id: string | number;
   readonly editor_test_runs?: boolean;
   readonly runs_limit?: number;
@@ -146,8 +147,8 @@ export function useConversationDetailsQuery(params: ConversationDetailsParams, o
 /* manifest: conversation.select */
 
 export interface SelectConversationParams {
-  readonly projectId: string | number;
-  readonly conversationId: string | number;
+  readonly projectId: ProjectId;
+  readonly conversationId: ChatId;
 }
 
 export async function selectConversation(params: SelectConversationParams): Promise<unknown> {
@@ -166,7 +167,7 @@ export function useSelectConversationMutation(): UseMutationResult<unknown, unkn
 /* manifest: conversation.unselect */
 
 export interface UnselectConversationParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
 }
 
 export async function unselectConversation(params: UnselectConversationParams): Promise<unknown> {
@@ -181,7 +182,7 @@ export function useUnselectConversationMutation(): UseMutationResult<unknown, un
 /* manifest: conversation.regenerate */
 
 export interface RegenerateParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly id: string | number;
   /**
    * Opt into the SSE execution contract (issue #93 — `agent.regenerate.v1`).
@@ -250,7 +251,7 @@ export interface AgentExecutionStart {
 }
 
 export interface StartAgentExecutionParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   /** Conversation UUID — the route's `{conversationID}` segment. */
   readonly conversationUuid: string;
   /** `agent.execute.application.v1` for an agent-app conversation, `agent.execute.adhoc.v1` for an ad-hoc/test one. */
@@ -286,7 +287,7 @@ export const AGENT_CONTINUE_AUTHORIZATION_CONTRACT = 'agent.continue.authorizati
 export const AGENT_CONTINUE_OUTPUT_LIMIT_CONTRACT = 'agent.continue.output-limit.v1';
 
 export interface ContinueAgentExecutionParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   /** Conversation UUID — the route's `{conversationID}` segment. */
   readonly conversationUuid: string;
   readonly contract: string;
@@ -306,7 +307,7 @@ export async function continueAgentExecution(params: ContinueAgentExecutionParam
     const request = 'static_pause_id' in body
       ? StaticPipelineRootContinuation.strict().parse(body)
       : StaticPipelineToolsContinuation.strict().parse({ ...body, static_decisions: Array.isArray(body['static_decisions']) ? body['static_decisions'].map(decision => StaticPipelineLeafDecision.strict().parse(decision)) : body['static_decisions'] });
-    if (request.project_id !== Number(projectId) || request.conversation_uuid !== conversationUuid) throw new Error('Static continuation scope mismatch');
+    if (request.project_id !== wireId(projectId) || request.conversation_uuid !== conversationUuid) throw new Error('Static continuation scope mismatch');
     const receipt=await continueChatExecution(String(projectId),conversationUuid,request satisfies ChatContinueRequest,{execution_contract:AGENT_CONTINUE_STATIC_CONTRACT});
     const accepted = StaticPipelineContinuationReceipt.strict().parse(receipt.data);
     if (accepted.response_message_id !== request.message_id) throw new Error('Static continuation response mismatch');
@@ -322,7 +323,7 @@ export async function continueAgentExecution(params: ContinueAgentExecutionParam
 /* Reuses `pipelines.stopLlmTask`'s route — no new manifest entry (see module doc). Baseline param name is `messageGroupUuid`; same route. */
 
 export interface StopChatTaskParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly messageGroupUuid: string;
 }
 

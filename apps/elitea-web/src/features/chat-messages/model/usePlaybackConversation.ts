@@ -31,6 +31,7 @@ import type { ConversationWire } from '@/entities/conversation/api/conversationA
 import type { MessageGroupWire, MessageParticipantWire } from '@/entities/message/lib/wire';
 
 import { convertMessagesToChatHistory } from '../lib/convertMessagesToChatHistory';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** Playback loads the full conversation at once (no incremental pagination) — matches the old app's `PLAYBACK_PAGE_SIZE` (`usePlaybackConversation.js:16`). */
 const PLAYBACK_PAGE_SIZE = 100;
@@ -38,7 +39,7 @@ const PLAYBACK_PAGE_SIZE = 100;
 /** @public Params for `usePlaybackConversation`. */
 export interface UsePlaybackConversationParams {
   /** The project ID. */
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   /** The conversation ID for playback. */
   readonly conversationId: string;
 }

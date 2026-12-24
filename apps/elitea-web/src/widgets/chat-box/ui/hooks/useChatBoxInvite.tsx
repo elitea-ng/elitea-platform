@@ -28,6 +28,7 @@ import { t } from '@/shared/i18n';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { personName } from '@/shared/lib/personName';
 import type { PlusChatButtonInvite } from '@/widgets/chat';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 type PickedUser = Readonly<Record<string, unknown>>;
 type CreatedConversation = { readonly id?: string | number; readonly uuid?: string };
@@ -123,7 +124,7 @@ function chatMembers(participants: readonly unknown[] | undefined, selfId: strin
 }
 
 /** Team project (known and not the personal one) and the `users.view` grant, as the Participants panel reads them. */
-function useInviteEligibility(projectId: string | number | undefined): { readonly eligible: boolean; readonly selfId: string | undefined } {
+function useInviteEligibility(projectId: ProjectId | undefined): { readonly eligible: boolean; readonly selfId: string | undefined } {
   const project = projectId === undefined ? undefined : String(projectId);
   const author = useGetCurrentAuthor().data?.data as SocialAuthorProfile | undefined;
   const permissions = usePermissionList(project ?? '', { query: { enabled: project !== undefined && project !== '' } });
@@ -162,8 +163,8 @@ export interface ChatBoxInvite {
 }
 
 export function useChatBoxInvite(params: {
-  readonly projectId: string | number | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly hasMessages: boolean;
   /** The agents page and the editor test pane have no invite. */
   readonly isAgentsPage: boolean | undefined;
@@ -185,7 +186,7 @@ export function useChatBoxInvite(params: {
   // The people this picker added to the conversation on screen, with their participant rows.
   const [attached, setAttached] = useState<readonly Member[]>([]);
   // The waiting people belong to the project they were picked in.
-  const waitingRef = useRef<{ readonly projectId: string | number | undefined; readonly people: readonly PickedUser[] }>({ projectId, people: [] });
+  const waitingRef = useRef<{ readonly projectId: ProjectId | undefined; readonly people: readonly PickedUser[] }>({ projectId, people: [] });
   // The conversation this picker just created: moving onto it keeps the people added to it.
   const createdRef = useRef<string | undefined>(undefined);
   // Issue 3910: whether the person may still invite, NOT whether the chat still has no message. The conversation is

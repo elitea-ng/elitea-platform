@@ -9,6 +9,7 @@ import {
 import type { ChatMessage } from "./convertMessagesToChatHistory.types";
 
 import type { StaticPauseBinding } from './staticPipelinePause.types';
+import type { ProjectId } from '@elitea/client-core/ids';
 export const STATIC_CONTINUATION_CONTRACT = "agent.continue.static.v1";
 const utf8 = (value: string): number => new TextEncoder().encode(value).length;
 const identity = (value: unknown, max: number): value is string =>
@@ -226,7 +227,7 @@ export function staticPauseKey(pause: StaticPauseBinding): string {
 /** Only public occurrence selectors enter the request. Main owns checkpoint/version selection. */
 export function staticContinuationBody(
   pause: StaticPauseBinding,
-  projectId: number,
+  projectId: ProjectId,
   conversationUuid: string,
   text: string,
   selected: readonly string[],

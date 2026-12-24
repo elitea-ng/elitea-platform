@@ -17,6 +17,7 @@ import { useSelectedProjectId } from '../api/useSelectedProjectId';
 import { usePipelineTriggerType } from '../lib/usePipelineTriggerType';
 
 import { StyledShowContextModal } from './StyledShowContextModal';
+import { wireId } from '@elitea/client-core/ids';
 
 const TRIGGER_TYPE_LABELS: Readonly<Record<string, string>> = {
   chat_message: 'Chat Message',
@@ -91,7 +92,7 @@ function isForbiddenError(error: unknown): boolean {
 
 /** Split out of `ApplicationInformation` purely to keep its own complexity under the §3.5 budget (12) — the `enabled` guard's three-way `&&` was itself a meaningful chunk of that function's branch count. */
 function useForkedApplicationName({ isForked, forkedProjectId, forkedApplicationId }: ForkedApplicationParams): ForkedApplicationName {
-  const forkQuery = useGetApplication(forkedProjectId ?? '', Number(forkedApplicationId ?? 0), {
+  const forkQuery = useGetApplication(forkedProjectId ?? '', wireId(forkedApplicationId ?? 0), {
     query: { enabled: isForked && forkedProjectId !== undefined && forkedApplicationId !== undefined },
   });
   return {

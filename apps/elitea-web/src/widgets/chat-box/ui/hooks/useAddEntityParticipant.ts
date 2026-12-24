@@ -16,6 +16,7 @@ import {
   selectionKey,
 } from './useAddEntityParticipant.helpers';
 import { useStableRef } from './useStableRef';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 export { findSelectedConversationParticipant, selectedParticipantInput };
 
@@ -43,8 +44,8 @@ interface EntityParticipantActions {
 
 /** Applies the current UI selection rules to one conversation — creating it first when the chat is still new. */
 export function useAddEntityParticipant(params: {
-  readonly projectId: string | number | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly participants?: readonly Participant[] | undefined;
   readonly onChangeParticipant?: ((participant: unknown) => void) | undefined;
   /** Persists the conversation a brand-new chat does not have yet — see the helpers module's `applyParticipantSelection`. */

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Shared types for the `ToolBase` family (unit A4c) — ported from the
@@ -191,7 +192,7 @@ export interface CredentialLikeFieldContext {
   readonly value: unknown;
   /** `options` is the baseline's 4th `editField` positional argument (`CredentialsSelect`'s/`EmbeddingModelSelect`'s own `onSelectConfiguration`/`onSelectModel` 2nd callback argument). */
   readonly onChange: (value: unknown, options?: unknown) => void;
-  readonly specifiedProjectId: string | number | undefined;
+  readonly specifiedProjectId: ProjectId | undefined;
   readonly presetOptions: unknown;
   readonly onCredentialReload: OnCredentialReload | undefined;
 }

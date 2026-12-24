@@ -1169,7 +1169,7 @@ mod tests {
 
     fn test_skill_script_spec() -> crate::sandbox::skill_script::SkillScriptSpec {
         crate::sandbox::skill_script::SkillScriptSpec {
-            skill_version_id: 42,
+            skill_version_id: elitea_object_ids::SkillVersionId::from_i64(42),
             manifest_sha256: "c".repeat(64),
             script_path: "scripts/plot.py".into(),
             args: vec![],

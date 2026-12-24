@@ -38,6 +38,7 @@ import { isApplicationParticipant } from './hooks/useChatBoxSend.helpers';
 import { offeredModules } from './orchestratorModules';
 import { useHeldEditorTestSend } from './hooks/useHeldEditorTestSend';
 import type { ResolvedTarget } from './hooks/useResolvedTarget';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 type NewChatInputHandle = ComponentRef<typeof NewChatInput>;
 
@@ -51,10 +52,10 @@ interface ChatBoxComposerProps {
   readonly state: ReturnType<typeof useChatBoxState>;
   readonly data: ReturnType<typeof useChatBoxData>;
   readonly conversation: {
-    readonly projectId: string | number | undefined;
+    readonly projectId: ProjectId | undefined;
     readonly projectIdString: string | undefined;
-    readonly conversationId: string | number | undefined;
-    readonly pendingConversationId: string | number | undefined;
+    readonly conversationId: ChatId | undefined;
+    readonly pendingConversationId: ChatId | undefined;
     readonly conversationUuid: string | undefined;
     readonly conversationMeta: Readonly<Record<string, unknown>> | undefined;
     readonly conversationParticipants: unknown[] | undefined;

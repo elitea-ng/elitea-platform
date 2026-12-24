@@ -25,6 +25,7 @@ import { DatasetCasesPanel } from './DatasetCasesPanel';
 import { DatasetCreateDialog } from './DatasetCreateDialog';
 import { EvaluationStatus } from './EvaluationStatus';
 import { ReleaseGateSuiteSection } from './ReleaseGateSuiteSection';
+import type { AgentId } from '@elitea/client-core/ids';
 
 const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
 const headerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'space-between' };
@@ -65,7 +66,7 @@ const centeredSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', 
 export interface EvaluationDatasetsViewProps {
   readonly projectId: string | undefined;
   /** The agent being edited. Its own datasets widen the listing beyond the project-wide ones. */
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
 }
 
 export function EvaluationDatasetsView(props: EvaluationDatasetsViewProps): ReactNode {

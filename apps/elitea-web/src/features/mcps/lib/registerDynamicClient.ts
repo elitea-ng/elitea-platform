@@ -31,6 +31,7 @@ import { registerMcpDynamicClient } from '../api/mcpOAuthClient';
 
 import { MCP_OAUTH_ERRORS } from './constants';
 import { productName } from '@/shared/brand';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const DCR_REQUEST_DEFAULTS = {
   token_endpoint_auth_method: 'none',
@@ -92,7 +93,7 @@ export interface RegisterDynamicClientResult {
  * Main's reference for confidential clients. A legacy raw secret remains
  * supported in document memory, but it must never reach browser storage.
  */
-export async function registerDynamicClient(registrationEndpoint: string, redirectUri: string, projectId: string | number | undefined, binding?: { tokenEndpoint: string | undefined; resource: string | undefined }): Promise<RegisterDynamicClientResult> {
+export async function registerDynamicClient(registrationEndpoint: string, redirectUri: string, projectId: ProjectId | undefined, binding?: { tokenEndpoint: string | undefined; resource: string | undefined }): Promise<RegisterDynamicClientResult> {
   let registration: Awaited<ReturnType<typeof registerMcpDynamicClient>>;
   try {
     registration = await registerMcpDynamicClient({

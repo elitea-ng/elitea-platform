@@ -1,5 +1,6 @@
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { unwrap } from '@/api/errors';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * A conversation's title from its first exchange (client contract 1.24, `generateConversationName`):
@@ -8,8 +9,8 @@ import { unwrap } from '@/api/errors';
  * Resolves the name the conversation has then. Throws `ApiError`.
  */
 export async function generateConversationName(
-  projectId: number,
-  conversationId: number,
+  projectId: ObjectId,
+  conversationId: ObjectId,
   expectedName: string,
   client: ApiClient = sessionApiClient(),
 ): Promise<{ name: string; renamed: boolean }> {

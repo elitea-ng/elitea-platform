@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 
 import { entityIdsInFolder, isPinnedGroupId, pinnedGroupId, useEntityFolders, useEntityPins, type EntityFolderKind } from '@/entities/entity-folder';
 import { useRailFolderSelection } from '@/shared/ui/EntityRail';
+import { wireId, type EntityId } from '@elitea/client-core/ids';
 
 export interface FolderFilter {
   /** A folder is open and exists in this list, so the list narrows to it. */
@@ -9,7 +10,7 @@ export interface FolderFilter {
   /** The open folder's id while it is valid; undefined otherwise. The agents and pipelines lists send it to the server. */
   readonly folderId: string | undefined;
   /** Whether an entity belongs in the narrowed list; true for everything when no valid folder is open. */
-  readonly includes: (entityId: string | number) => boolean;
+  readonly includes: (entityId: EntityId) => boolean;
   /** The personal Pinned group is open; `folderId` is then a reserved `pinned-<kind>` value, which the list helpers turn into the server's `pinned` flag. */
   readonly pinned: boolean;
   /** True while a folder is open but its folders are not known yet, so a page does not show an "empty" state for it. */
@@ -39,13 +40,13 @@ export function useFolderFilter(projectId: string | undefined, kind: EntityFolde
   return useMemo(() => {
     if (pinnedOpen && projectId !== undefined) {
       const ids = new Set(pins ?? []);
-      return { active: true, pinned: true, folderId: pinnedGroupId(kind), includes: (entityId) => ids.has(Number(entityId)), pending: pins === undefined };
+      return { active: true, pinned: true, folderId: pinnedGroupId(kind), includes: (entityId) => ids.has(wireId(entityId)), pending: pins === undefined };
     }
     if (selectedFolderId === undefined || !known) {
       return { active: false, pinned: false, folderId: undefined, includes: () => true, pending: pendingFolder };
     }
     const ids = entityIdsInFolder(folders ?? [], selectedFolderId);
-    return { active: true, pinned: false, folderId: selectedFolderId, includes: (entityId) => ids?.has(Number(entityId)) === true, pending: false };
+    return { active: true, pinned: false, folderId: selectedFolderId, includes: (entityId) => ids?.has(wireId(entityId)) === true, pending: false };
   }, [folders, pins, pinnedOpen, kind, projectId, selectedFolderId, known, pendingFolder]);
 }
 

@@ -31,6 +31,7 @@ import { useTeamMemberAvatars } from '../model/useTeamMemberAvatars';
 import type { RenderMemberAvatar } from './TeamAvatarStack';
 import { TeamAgentPicker } from './TeamAgentPicker';
 import { TeamMemberList } from './TeamMemberList';
+import { wireId } from '@elitea/client-core/ids';
 
 export interface TeamEditDialogProps {
   readonly projectId: string;
@@ -88,8 +89,8 @@ function TeamEditForm({ projectId, team, onClose, onSaved, renderAvatar }: Omit<
   };
 
   const addAgent = (agent: Application): void => {
-    const applicationId = Number(agent.id);
-    const memberProject = Number(agent.project_id ?? projectId);
+    const applicationId = wireId(agent.id);
+    const memberProject = wireId(agent.project_id ?? projectId);
     setAdding(true);
     setError(undefined);
     fetchAgentVersions(projectId, applicationId)

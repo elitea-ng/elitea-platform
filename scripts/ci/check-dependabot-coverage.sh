@@ -92,6 +92,7 @@ libs/rust/vector-index/Cargo.toml member of the libs/rust workspace: the /libs/r
 libs/rust/model-rpc/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 libs/rust/platform-rpc/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 libs/rust/metrics/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
+libs/rust/object-ids/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member (serde, also in the worker, engine and desktop locks that the cargo entries scan)
 libs/rust/trace-grpc/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 scripts/eval/adr-0038/tasks/code-go-cron/files/go.mod ADR-0038 eval task start state: a dependency-free module the model edits in a throwaway copy; it ships in nothing
 scripts/eval/adr-0038/tasks/code-go-intervals/files/go.mod ADR-0038 eval task start state: a dependency-free module the model edits in a throwaway copy; it ships in nothing

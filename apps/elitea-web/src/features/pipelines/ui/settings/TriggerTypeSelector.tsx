@@ -18,11 +18,12 @@ import { PipelineScheduleModal } from './PipelineScheduleModal';
 import { PipelineWebhookModal } from './PipelineWebhookModal';
 import type { TriggerListEntry } from './triggerTypeSelector.lib';
 import { useTriggerSurface } from './useTriggerSurface';
+import type { VersionId } from '@elitea/client-core/ids';
 
 export interface TriggerTypeSelectorProps {
   readonly disabled?: boolean | undefined;
   readonly projectId?: string;
-  readonly versionId?: number;
+  readonly versionId?: VersionId;
   /** The SAVED version's YAML (`version_details.instructions`) -- see `computeHasInteractiveElements`'s own doc comment for why this is not the editor's live working copy. */
   readonly versionInstructions?: string;
   readonly onNotifySuccess?: (message: string) => void;

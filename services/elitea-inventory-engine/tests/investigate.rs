@@ -12,6 +12,7 @@ use elitea_inventory_engine::graph::{Citation, Graph};
 use elitea_inventory_engine::native::NativeRunner;
 use elitea_inventory_engine::runner::Runner;
 use elitea_inventory_engine::store::{GraphKey, sources};
+use elitea_object_ids::ProjectId;
 use elitea_platform_rpc::pb::internal_tool_service_server::InternalToolServiceServer;
 use elitea_platform_rpc::testing::FakeInternalTools;
 use serde_json::{Value, json};
@@ -192,7 +193,7 @@ async fn investigate_asks_the_model_with_graph_and_source_tools() {
 
     let platform = platform.calls();
     assert_eq!(platform.len(), 1);
-    assert_eq!(platform[0].project_id, 7);
+    assert_eq!(platform[0].project_id, ProjectId::from_i64(7));
     assert_eq!(platform[0].scope, "5", "the toolkit id");
     assert_eq!(platform[0].bearer, "callback-bearer");
     assert_eq!(platform[0].name, "read_file");

@@ -5,6 +5,7 @@ import type { ChatMessage } from '../lib/convertMessagesToChatHistory';
 import type { ChatStreamContext } from '../lib/chatStreamReducer';
 import type { ChatStreamFrame } from '../lib/chatStreamFrame';
 import type { ChatStreamRunStarters } from './useChatStreamRunStarters';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 type SetChatHistory = (
   updater: (prev: readonly ChatMessage[]) => readonly ChatMessage[],
@@ -31,9 +32,9 @@ export interface UseChatStreamTransportParams {
    */
   readonly onAgentEvent?: ((frame: ExecutionEventData) => void) | undefined;
   /** Accepted progress/lifecycle changes invalidate the durable context read model. */
-  readonly onContextChanged?: ((projectId: string | number) => void) | undefined;
+  readonly onContextChanged?: ((projectId: ProjectId) => void) | undefined;
   /** A tool call of the owned run reported back (#3744): the surface refreshes what a builder write changed. */
-  readonly onToolSettled?: ((projectId: string | number | undefined, frame: ChatStreamFrame) => void) | undefined;
+  readonly onToolSettled?: ((projectId: ProjectId | undefined, frame: ChatStreamFrame) => void) | undefined;
   /** The run itself failed server-side, or its stream dropped. */
   readonly onStreamError?: ((reason: string) => void) | undefined;
   /**
@@ -64,7 +65,7 @@ export interface UseChatStreamTransportResult extends ChatStreamRunStarters {
    * spinner because the history it would settle is the one now on screen,
    * which belongs to a different conversation.
    */
-  readonly attachExistingRun: (target: { readonly projectId: string | number; readonly conversationUuid: string; readonly run: EditorTestRun }) => boolean;
+  readonly attachExistingRun: (target: { readonly projectId: ProjectId; readonly conversationUuid: string; readonly run: EditorTestRun }) => boolean;
   readonly close: () => void;
   /**
    * The user pressed Stop. Cancels the run SERVER-SIDE (`DELETE
@@ -88,7 +89,7 @@ export interface UseChatStreamTransportResult extends ChatStreamRunStarters {
 
 /** @public The in-flight turn `reattach` observes again. */
 export interface ChatStreamReattachParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly conversationUuid: string;
   readonly executionId: string;
   readonly responseMessageId: string;

@@ -16,13 +16,14 @@ import type { McpLoginAuthConfig } from '../model/useMcpLogin';
 import { useMcpLogin } from '../model/useMcpLogin';
 
 import { McpAuthModal } from './McpAuthModal';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface McpLogInLinkProps {
   values: McpAuthModalValues;
   onSuccess?: (() => void) | undefined;
   sx?: SxProps<Theme> | undefined;
   title?: string | undefined;
-  projectId?: string | number | undefined;
+  projectId?: ProjectId | undefined;
   /** The login action and its running state, as `McpLogInButton` takes them (issue 3959: the tools load, not the socket check). */
   authConfig?: McpLoginAuthConfig | undefined;
 }

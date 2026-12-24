@@ -20,6 +20,7 @@ import { useShareOut } from '@/security/policy';
 import { useSelfUserId } from '@/state/selfIdentity';
 import { getSession, useSession } from '@/state/session';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
+import { parseObjectId } from '@/api/ids';
 
 /** The agent's name as passed in the route, cut to something a title can hold. */
 function nameParam(value: unknown): string {
@@ -37,7 +38,7 @@ function nameParam(value: unknown): string {
 export default function AgentMemoryScreen() {
   const { colors } = useDesign();
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
-  const applicationId = typeof id === 'string' && /^[1-9]\d{0,14}$/.test(id) ? Number(id) : null;
+  const applicationId = parseObjectId(id);
   const agentName = nameParam(name);
   // The agent id is only meaningful in the project (and workspace) it was opened from: pin both at
   // mount. A switch while the screen is open shows "moved" instead of another project's agent

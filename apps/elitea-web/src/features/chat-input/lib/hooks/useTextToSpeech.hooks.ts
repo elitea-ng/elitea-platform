@@ -25,6 +25,7 @@ import type { VoiceProblem } from '@/shared/lib/voiceProblems';
 import { useBrowserTtsEngine } from './useBrowserTtsEngine.hooks';
 import { useModelTtsEngine } from './useModelTtsEngine.hooks';
 import type { TtsModel, TtsSpokenRange, TtsStatus, TtsVoiceConfig } from './useTextToSpeech.types';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 function isAudioContextSupported(): boolean {
   return typeof window !== 'undefined' && 'AudioContext' in window;
@@ -34,7 +35,7 @@ function isAudioContextSupported(): boolean {
 export interface UseTextToSpeechParams {
   readonly ttsModel?: TtsModel | null | undefined;
   /** The project the user works in. The model engine needs it; without it the browser engine speaks. */
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
   readonly voiceConfig?: TtsVoiceConfig | undefined;
   readonly onError?: ((problem: VoiceProblem) => void) | undefined;
 }

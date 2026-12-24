@@ -1,3 +1,4 @@
+import type { VersionId } from '@elitea/client-core/ids';
 /**
  * Participant domain type — an entity attached to a chat conversation
  * (an agent, toolkit, model, pipeline, skill or user).
@@ -23,7 +24,7 @@ export type ParticipantType = 'application' | 'toolkit' | 'llm' | 'user' | 'pipe
 export interface ParticipantSettings {
   /** Opaque DB-jsonb passthrough; only inspected for a handful of known keys server-side. */
   readonly llmSettings?: Readonly<Record<string, unknown>>;
-  readonly versionId?: string | number;
+  readonly versionId?: VersionId;
   readonly variables?: unknown;
   readonly iconMeta?: unknown;
   readonly toolkitType?: string;

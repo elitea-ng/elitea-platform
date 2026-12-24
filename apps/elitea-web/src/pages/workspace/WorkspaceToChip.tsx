@@ -9,11 +9,12 @@ import { FLOOR_POLICY, addressedTo, firstAnswerer, floorOf } from '@elitea/clien
 import { requestAddress, useThreadFloor } from './useComposerMentions';
 import type { ThreadAgent } from './useEnsureConversation';
 import type { ThreadFloor } from './useSendPrompt';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const NO_AGENTS: readonly ThreadAgent[] = [];
 
 /** The composer's agents for a local thread (`conversationId` `''`: none, a new thread or the cloud copy), and addressing one. */
-export function useComposerTeam(projectId: number, conversationId: string, local: boolean): { agents: readonly ThreadAgent[]; floor?: ThreadFloor; onAddress: (agent: ThreadAgent) => void } {
+export function useComposerTeam(projectId: ProjectId, conversationId: string, local: boolean): { agents: readonly ThreadAgent[]; floor?: ThreadFloor; onAddress: (agent: ThreadAgent) => void } {
   const floor = useThreadFloor(projectId, local ? conversationId : '');
   const onAddress = (agent: ThreadAgent): void => requestAddress(conversationId, agent.name);
   if (floor === undefined) return { agents: NO_AGENTS, onAddress };

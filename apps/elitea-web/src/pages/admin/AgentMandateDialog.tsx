@@ -17,8 +17,9 @@ import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 
 import { choiceLimitNote } from './AgentGovernanceParts';
 import { MANDATE_KINDS, identityName, mandateKindLabel } from './agentGovernanceCopy';
-import { futureInstant, positiveId, scopeList, scopesFit } from './agentGovernanceModel';
+import { futureInstant, objectIdText, positiveId, scopeList, scopesFit } from './agentGovernanceModel';
 import { useAgentIdentities, type MandateCreate } from './api/adminAgentGovernanceApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface MandateForm {
   readonly project: string;
@@ -46,7 +47,7 @@ function subjectField(form: MandateForm): { subject_user_id?: number } | null {
 }
 
 function mandateBody(form: MandateForm): MandateCreate | undefined {
-  const project = positiveId(form.project);
+  const project = objectIdText(form.project);
   const operations = scopeList(form.operations);
   const resources = scopeList(form.resources);
   const expires = futureInstant(form.expires);
@@ -74,7 +75,7 @@ interface PartProps {
 
 /** The project and its agent identities: a mandate names one that is not revoked. */
 function IdentityFields({ form, onChange }: PartProps): ReactNode {
-  const projectId = positiveId(form.project);
+  const projectId = objectIdText(form.project);
   const identities = useAgentIdentities({ projectId, state: '' }, projectId !== undefined);
   const choices = (identities.data ?? []).filter((row) => row.state !== 'revoked');
   const helper = (): string | undefined => {
@@ -222,7 +223,7 @@ function ValidityFields({ form, onChange }: PartProps): ReactNode {
 
 export interface AgentMandateDialogProps {
   /** The project the list is narrowed to, as the form's start value. */
-  readonly projectId: number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly busy: boolean;
   readonly error: Error | null;
   readonly onClose: () => void;

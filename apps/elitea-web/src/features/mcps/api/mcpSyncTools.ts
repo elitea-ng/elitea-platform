@@ -7,9 +7,10 @@
  * function, same narrow-scope posture as `toolkitCredentials.ts`.
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface McpSyncToolsParams {
-  projectId: string | number;
+  projectId: ProjectId;
   /** Remote-MCP server URL. Omitted for pre-built MCPs — the backend resolves it from `toolkit_type`. */
   url?: string | undefined;
   headers?: Readonly<Record<string, string>> | undefined;

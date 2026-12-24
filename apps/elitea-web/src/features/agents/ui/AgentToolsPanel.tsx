@@ -19,6 +19,7 @@ import { AgentToolRow } from './AgentToolRow';
 import { ApplicationTools } from './ApplicationTools';
 import { DelegationGrantStatus, type DelegationGrantStatusProps } from './DelegationGrantStatus';
 import { DelegationPendingBanner } from './DelegationPendingBanner';
+import { wireId, type AgentId, type ToolkitId, type VersionId, parseObjectId, sameId } from '@elitea/client-core/ids';
 
 /**
  * The composition root for an agent's Tools panel — the piece #307 named as
@@ -62,12 +63,12 @@ import { DelegationPendingBanner } from './DelegationPendingBanner';
  */
 /** Structural only — built inline by the caller against `AgentToolsPanelProps`; un-exported so knip does not flag an unused named export. */
 interface AgentToolsPanelEntity {
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
   /** `version_details.status` — `published`/`embedded` lock tool changes (see the module doc comment). */
   readonly versionStatus?: string | undefined;
   /** `version_details.meta.attachment_toolkit_id`. */
-  readonly attachmentToolkitId?: number | string | undefined;
+  readonly attachmentToolkitId?: ToolkitId | string | undefined;
 }
 
 /** Structural only, see `AgentToolsPanelEntity` above. */
@@ -156,11 +157,10 @@ function useToolsMirror(versionTools: readonly VersionToolRef[] | undefined): To
  * callee whose review dialog to open on this agent's Tools panel, and how to drop the param once the
  * dialog is opening (a reload would otherwise reopen it).
  */
-function useDelegationDeepLink(): { readonly reviewCalleeId: number | undefined; readonly clearReview: () => void } {
+function useDelegationDeepLink(): { readonly reviewCalleeId: AgentId | undefined; readonly clearReview: () => void } {
   const { review_delegation: raw } = useSearch({ strict: false });
   const navigate = useNavigate();
-  const parsed = Number(raw);
-  const reviewCalleeId = raw !== undefined && raw !== '' && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+  const reviewCalleeId = parseObjectId(raw) ?? undefined;
   const clearReview = useCallback(() => {
     void navigate({ to: '.', search: (previous: Record<string, unknown>) => ({ ...previous, review_delegation: undefined }), replace: true });
   }, [navigate]);
@@ -194,18 +194,18 @@ export function AgentToolsPanel({ entity, versionTools, dirty, internalTools, on
   // A link naming a callee with no grant row (an edge made before grants existed) must not wait in the URL: a grant
   // that appears later (an attach, a refetch) would open its dialog unprompted (#2236). Drop it once the tools and the
   // grants have loaded with no match.
-  const unmatchedLink = reviewCalleeId !== undefined && versionTools !== undefined && settled && !grants.some((grant) => grant.callee_application_id === reviewCalleeId);
+  const unmatchedLink = reviewCalleeId !== undefined && versionTools !== undefined && settled && !grants.some((grant) => sameId(grant.callee_application_id, reviewCalleeId));
   useEffect(() => {
     if (unmatchedLink) clearReview();
   }, [unmatchedLink, clearReview]);
   // Only the first row of the named callee opens (the same agent can be attached twice).
   const reviewTool = useMemo(
-    () => (reviewCalleeId === undefined ? undefined : mirror.tools.find((tool) => tool.type === 'application' && Number(tool.settings?.application_id) === reviewCalleeId)),
+    () => (reviewCalleeId === undefined ? undefined : mirror.tools.find((tool) => tool.type === 'application' && wireId(tool.settings?.application_id) === reviewCalleeId)),
     [mirror.tools, reviewCalleeId],
   );
   const delegationOf = useCallback(
     (tool: AgentToolAssociation) => {
-      const calleeId = tool.type === 'application' ? Number(tool.settings?.application_id) : Number.NaN;
+      const calleeId = tool.type === 'application' ? wireId(tool.settings?.application_id) : Number.NaN;
       const grant = grants.find((candidate) => candidate.callee_application_id === calleeId);
       if (grant === undefined || projectId === undefined || entity.applicationId === undefined) return undefined;
       return {

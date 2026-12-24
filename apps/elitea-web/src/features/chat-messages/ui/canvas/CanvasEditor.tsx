@@ -98,6 +98,7 @@ import type { CanvasFileSource } from '../../lib/canvasFileSource';
 import type { DocumentEditorHandle } from './DocumentEditor';
 import type { Theme } from '@mui/material/styles';
 import { avatarInitialsType, typeScale } from '@/shared/brand/typeScale';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * The `document` pane (issue #879), lazy-loaded — see `./DocumentEditor.tsx`'s
@@ -163,9 +164,9 @@ export interface CanvasEditorProps {
   /** Surfaces editor-level failures (canvas socket error, failed quick-fix, failed CSV import, failed clipboard write). This app has no toast hook yet. */
   readonly onError?: (error: unknown) => void;
   /** Plain async fetcher for editing an existing canvas (baseline: `useEditCanvasMutation().mutate`). */
-  readonly editCanvas?: (params: { projectId: string | number; canvasUUID: string; name?: string; canvas_type?: string; code_language?: string }) => Promise<unknown>;
+  readonly editCanvas?: (params: { projectId: ProjectId; canvasUUID: string; name?: string; canvas_type?: string; code_language?: string }) => Promise<unknown>;
   /** Project ID for canvas edits. */
-  readonly projectId?: string | number;
+  readonly projectId?: ProjectId;
   /**
    * "Save to artifacts" (issue #878) — grouped to stay within the §3.5
    * prop budget (recorded in `scripts/lib/budgets-core.mjs`'s waiver list

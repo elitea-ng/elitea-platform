@@ -15,6 +15,7 @@ import type {
 } from '@/shared/api/generated/model';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { serverErrorSentence } from '@/shared/api/serverErrorMessage';
+import { wireId, type AgentId, type EntityId, type VersionId, idOrNone, parseObjectId } from '@elitea/client-core/ids';
 
 /**
  * The lifecycle plane, as the generated client already serves it.
@@ -84,12 +85,12 @@ export interface PublishOutcome {
  */
 export async function runPublishValidation(
   projectId: string,
-  versionId: number,
+  versionId: VersionId,
   versionName: string,
   category?: string,
 ): Promise<PublishValidationResult> {
   try {
-    const envelope = await validateForPublish(projectId, versionId, {
+    const envelope = await validateForPublish(projectId, wireId(versionId), {
       version_name: versionName,
       ...(category === undefined || category === '' ? {} : { category }),
     });
@@ -104,10 +105,10 @@ export async function runPublishValidation(
 
 export async function publishVersion(
   projectId: string,
-  versionId: number,
+  versionId: VersionId,
   request: PublishRequest,
 ): Promise<PublishOutcome> {
-  const envelope = await publishApplication(projectId, versionId, request);
+  const envelope = await publishApplication(projectId, wireId(versionId), request);
   const raw = body<Record<string, unknown>>(envelope);
   return {
     ...(typeof raw['public_agent_id'] === 'string' ? { publicAgentId: raw['public_agent_id'] } : {}),
@@ -118,8 +119,8 @@ export async function publishVersion(
   };
 }
 
-export async function unpublishVersion(projectId: string, versionId: number): Promise<void> {
-  await unpublishApplication(projectId, versionId, {});
+export async function unpublishVersion(projectId: string, versionId: VersionId): Promise<void> {
+  await unpublishApplication(projectId, wireId(versionId), {});
 }
 
 /**
@@ -133,25 +134,24 @@ export async function unpublishVersion(projectId: string, versionId: number): Pr
  */
 export async function fetchForkDocument(
   projectId: string,
-  entityId: number,
-  versionId?: number | string,
+  entityId: EntityId,
+  versionId?: VersionId | string,
 ): Promise<EntityExportDocument> {
-  // The server wants a number. Coerce, and omit the key for anything that is
-  // not one (NaN from a bad route param) rather than sending `follow_version_ids=NaN`.
-  const followId = versionId === undefined ? Number.NaN : Number(versionId);
+  // Omit the key for an id that is not set rather than sending `follow_version_ids=NaN`.
+  const followId = idOrNone(versionId);
   // `follow_version_ids` names the version the fork copies (#1993). Without it
   // the server keeps the newest, so forking the version an author had open
   // copied a different one.
-  const envelope = await exportApplication(projectId, entityId, {
+  const envelope = await exportApplication(projectId, wireId(entityId), {
     fork: true,
-    ...(Number.isInteger(followId) && followId > 0 ? { follow_version_ids: [followId] } : {}),
+    ...(followId !== undefined ? { follow_version_ids: [wireId(followId)] } : {}),
   });
   return body<EntityExportDocument>(envelope);
 }
 
 /** Reads the entity as a plain export document — the file Import round-trips. */
-export async function fetchExportDocument(projectId: string, entityId: number): Promise<EntityExportDocument> {
-  const envelope = await exportApplication(projectId, entityId);
+export async function fetchExportDocument(projectId: string, entityId: EntityId): Promise<EntityExportDocument> {
+  const envelope = await exportApplication(projectId, wireId(entityId));
   return body<EntityExportDocument>(envelope);
 }
 
@@ -184,13 +184,8 @@ async function forkEntity(targetProjectId: string, document: EntityExportDocumen
 const MAX_NESTED_DEPTH = 3;
 
 interface NestedAgentRef {
-  readonly applicationId: number;
-  readonly versionId?: number;
-}
-
-function positiveInteger(value: unknown): number | undefined {
-  const parsed = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+  readonly applicationId: AgentId;
+  readonly versionId?: VersionId;
 }
 
 /** The sub-agents a fork document names: its `type: application` toolkit entries, which carry the source agent's id pair. */
@@ -199,17 +194,17 @@ function nestedAgentRefs(document: EntityExportDocument): NestedAgentRef[] {
   for (const entry of document.toolkits ?? []) {
     const toolkit = entry as { type?: unknown; settings?: { application_id?: unknown; application_version_id?: unknown } };
     if (toolkit.type !== 'application') continue;
-    const applicationId = positiveInteger(toolkit.settings?.application_id);
+    const applicationId = parseObjectId(toolkit.settings?.application_id) ?? undefined;
     if (applicationId === undefined) continue;
-    const versionId = positiveInteger(toolkit.settings?.application_version_id);
+    const versionId = parseObjectId(toolkit.settings?.application_version_id) ?? undefined;
     refs.push(versionId === undefined ? { applicationId } : { applicationId, versionId });
   }
   return refs;
 }
 
 interface ForkedAgent {
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly versionId: VersionId | undefined;
 }
 
 function channelEntries(channel: unknown, key: 'agents' | 'toolkits' | 'skills'): unknown[] {
@@ -219,7 +214,7 @@ function channelEntries(channel: unknown, key: 'agents' | 'toolkits' | 'skills')
 
 function firstForkedAgent(outcome: ForkOutcome): ForkedAgent {
   const agent = channelEntries(outcome.result, 'agents')[0] as Record<string, unknown> | undefined;
-  return { applicationId: positiveInteger(agent?.['id']), versionId: positiveInteger(agent?.['version_id']) };
+  return { applicationId: parseObjectId(agent?.['id']) ?? undefined, versionId: parseObjectId(agent?.['version_id']) ?? undefined };
 }
 
 type Channels = Record<'agents' | 'toolkits' | 'skills', unknown[]>;
@@ -258,8 +253,8 @@ interface NestedForkContext {
 }
 
 /** Creates one nested agent (unless it already was) and links it under `parent`. Reports what it made on `added` and what went wrong on `failed`. */
-async function forkNestedRef(context: NestedForkContext, ref: NestedAgentRef, parent: { readonly applicationId: number; readonly versionId: number }, added: Channels, failed: Channels): Promise<void> {
-  let child = context.created.get(ref.applicationId);
+async function forkNestedRef(context: NestedForkContext, ref: NestedAgentRef, parent: { readonly applicationId: AgentId; readonly versionId: VersionId }, added: Channels, failed: Channels): Promise<void> {
+  let child = context.created.get(wireId(ref.applicationId));
   if (child === undefined) {
     if (context.depth >= MAX_NESTED_DEPTH) throw new Error('it is nested too deeply');
     const nestedDocument = await fetchForkDocument(context.sourceProjectId, ref.applicationId, ref.versionId);
@@ -268,11 +263,11 @@ async function forkNestedRef(context: NestedForkContext, ref: NestedAgentRef, pa
     addChannels(added, channelsOf(nested.result));
     addChannels(failed, channelsOf(nested.errors));
     child = firstForkedAgent(nested);
-    context.created.set(ref.applicationId, child);
+    context.created.set(wireId(ref.applicationId), child);
   }
   if (child.applicationId === undefined || child.versionId === undefined) throw new Error('the nested agent was not created');
   try {
-    await updateApplicationRelation(context.targetProjectId, child.applicationId, child.versionId, {
+    await updateApplicationRelation(context.targetProjectId, wireId(child.applicationId), wireId(child.versionId), {
       application_id: parent.applicationId,
       version_id: parent.versionId,
       has_relation: true,
@@ -292,15 +287,15 @@ function relationRefusal(cause: unknown): string {
   return cause instanceof Error ? cause.message : 'unknown error';
 }
 
-function sourceApplicationId(document: EntityExportDocument): number | undefined {
-  return positiveInteger((document.applications?.[0] as { id?: unknown } | undefined)?.id);
+function sourceApplicationId(document: EntityExportDocument): AgentId | undefined {
+  return parseObjectId((document.applications?.[0] as { id?: unknown } | undefined)?.id) ?? undefined;
 }
 
 /** Records the agent a fork created under the source agent's id, and returns it. */
 function rememberCreated(created: Map<number, ForkedAgent>, document: EntityExportDocument, outcome: ForkOutcome): ForkedAgent {
   const agent = firstForkedAgent(outcome);
   const sourceId = sourceApplicationId(document);
-  if (sourceId !== undefined && agent.applicationId !== undefined) created.set(sourceId, agent);
+  if (sourceId !== undefined && agent.applicationId !== undefined) created.set(wireId(sourceId), agent);
   return agent;
 }
 

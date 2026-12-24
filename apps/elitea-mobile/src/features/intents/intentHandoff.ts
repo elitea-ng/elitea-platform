@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 
 import { registerWipeHook } from '@/security/endSession';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * What a Siri / Shortcuts intent asks of /new (an agent to start, a question
@@ -18,7 +19,7 @@ import { registerWipeHook } from '@/security/endSession';
 export type ThenAction = 'dictate' | 'photos' | 'files';
 
 export interface IntentHandoff {
-  agent: { projectId: number; agentId: number } | null;
+  agent: { projectId: ObjectId; agentId: ObjectId } | null;
   prefill: string | null;
   then?: ThenAction | null;
 }

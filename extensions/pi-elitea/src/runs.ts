@@ -22,6 +22,7 @@ import { safeLine, safeText } from "./core/safe-text.ts";
 import type { EliteaSession } from "./tools.ts";
 import { readAnswer, type AnswerState, type TurnRef } from "./core/transcript.ts";
 import { followTurn, type Deps, type TurnOutcome } from "./core/turn.ts";
+import { parseObjectId, type ObjectId } from "./core/ids.ts";
 
 const ENTRY = "elitea-run";
 /** Runs that Pi follows at the same time. */
@@ -37,8 +38,8 @@ interface RunRecord {
   /** The id of the question and of the conversation request; its first characters are the run's short id. */
   key: string;
   origin: string;
-  projectId: number;
-  agentId: number;
+  projectId: ObjectId;
+  agentId: ObjectId;
   question: string;
   /** The conversation to continue; absent for a new one. */
   conversation?: ConversationRef;
@@ -96,7 +97,7 @@ export class Runs {
     for (const entry of ctx.sessionManager?.getEntries() ?? []) {
       if (entry.type !== "custom" || entry.customType !== ENTRY) continue;
       const data = asRecord(entry.data);
-      if (typeof data?.key !== "string" || typeof data.projectId !== "number" || typeof data.origin !== "string") continue;
+      if (typeof data?.key !== "string" || parseObjectId(data.projectId) === null || typeof data.origin !== "string") continue;
       runs.set(data.key, data as unknown as RunRecord);
     }
     return [...runs.values()];
@@ -130,7 +131,7 @@ export class Runs {
   // ---- Start -------------------------------------------------------------------
 
   /** Start a run. A record without `ref`: the server did not answer, so it is not known if the run started. */
-  async start(ctx: ExtensionContext, input: { agentId: number; question: string; conversationId?: string; signal?: AbortSignal }): Promise<RunRecord> {
+  async start(ctx: ExtensionContext, input: { agentId: ObjectId; question: string; conversationId?: string; signal?: AbortSignal }): Promise<RunRecord> {
     const deps = await this.session.deps(ctx);
     const project = await this.session.project(ctx, input.signal);
     const conversation = input.conversationId === undefined || input.conversationId === "new"
@@ -399,7 +400,7 @@ export class Runs {
   }
 
   /** The unread notifications of the project, for the footer. A refusal stops it until the next sync. */
-  private watchNotifications(ctx: ExtensionContext, deps: Deps, projectId: number): void {
+  private watchNotifications(ctx: ExtensionContext, deps: Deps, projectId: ObjectId): void {
     if (this.watch !== null) return;
     const watch = new AbortController();
     this.watch = watch;

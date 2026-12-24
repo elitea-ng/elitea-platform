@@ -23,23 +23,24 @@ import { useListMessageTraces } from '@/shared/api/generated/chat/chat';
 
 import type { PersistedTraceSteps, TraceStepRow } from '@/entities/message/lib/traceSteps';
 import { groupTraceStepsByMessageGroup } from '@/entities/message/lib/traceSteps';
+import { wireIdOrNone, type ChatId, type ProjectId } from '@elitea/client-core/ids';
 /** An empty map, stable across renders so a conversation with no steps does not re-seed the transcript. */
 const NO_TRACE_STEPS: ReadonlyMap<string, PersistedTraceSteps> = new Map();
 
 export function useConversationTraceSteps(
-  projectId: string | number | undefined,
-  conversationId: string | number | undefined,
+  projectId: ProjectId | undefined,
+  conversationId: ChatId | undefined,
 ): ReadonlyMap<string, PersistedTraceSteps> {
   const project = projectId === undefined ? '' : String(projectId);
   // The route takes the NUMERIC conversation id; a chat addressed only by its
   // uuid has no listing to ask for and is left alone rather than asked for
   // `NaN`.
-  const conversation = Number(conversationId);
-  const enabled = project !== '' && Number.isInteger(conversation) && conversation > 0;
+  const conversation = wireIdOrNone(conversationId);
+  const enabled = project !== '' && conversation !== undefined;
 
   const query = useListMessageTraces(
     project,
-    enabled ? conversation : 0,
+    conversation ?? 0,
     undefined,
     { query: { enabled } },
   );

@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
+import { parseObjectId } from '@/api/ids';
 import { cleanConversationName } from '@/api/queries/conversationActions';
 import { canSaveName, RenameView } from '@/features/chats/RenameView';
 import { useListActionsAvailable } from '@/features/chats/useChatListData';
@@ -17,12 +18,12 @@ export default function RenameScreen() {
   const params = useLocalSearchParams<{ id?: string; name?: string }>();
   const projectId = useSession((s) => s.projectId);
   const available = useListActionsAvailable();
-  const id = Number(params.id);
+  const id = parseObjectId(params.id);
   const current = typeof params.name === 'string' ? params.name : '';
   const [draft, setDraft] = useState(current);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const valid = Number.isSafeInteger(id) && id > 0 && projectId !== null && available;
+  const valid = id !== null && projectId !== null && available;
   const enabled = valid && !saving && canSaveName(draft, current);
 
   const save = () => {

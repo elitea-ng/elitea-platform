@@ -30,6 +30,7 @@ import {
   getGetApplicationQueryKey,
   getGetApplicationVersionDetailQueryKey,
 } from '@/shared/api/generated/applications/applications';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * @param versionId The version the URL explicitly names, or `undefined` on the
@@ -50,8 +51,8 @@ export function useRefetchPipelineAfterSave(
   isSaving: boolean,
   saveError: unknown,
   projectId: string | undefined,
-  applicationId: number | undefined,
-  versionId: number | undefined,
+  applicationId: AgentId | undefined,
+  versionId: VersionId | undefined,
 ): void {
   const queryClient = useQueryClient();
   const wasSavingRef = useRef(false);
@@ -61,10 +62,10 @@ export function useRefetchPipelineAfterSave(
     wasSavingRef.current = isSaving;
     if (!wasSaving || isSaving || saveError !== undefined) return;
     if (projectId === undefined || applicationId === undefined) return;
-    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
+    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
     if (versionId === undefined) return;
     void queryClient.invalidateQueries({
-      queryKey: getGetApplicationVersionDetailQueryKey(projectId, applicationId, versionId),
+      queryKey: getGetApplicationVersionDetailQueryKey(projectId, wireId(applicationId), wireId(versionId)),
     });
   }, [isSaving, saveError, projectId, applicationId, versionId, queryClient]);
 }

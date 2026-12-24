@@ -26,6 +26,7 @@ import { useEffect, useMemo, useRef } from 'react';
 
 import {
   INVENTORY_FAMILY,
+  INVENTORY_SEARCH_FAMILY,
   inventoryConfig,
   inventoryDocuments,
   useInventoryTool,
@@ -64,6 +65,10 @@ export function useInventorySources(
   const enabled = options.enabled ?? true;
   const names = useSourceToolkitNames(target.projectId);
   const statuses = useInventoryTool(target, INVENTORY_FAMILY, 'get_sources_status', {}, { enabled });
+  // The commit and time of each source's last completed run (issue 4210). It
+  // is a tool of the read family. A refused or failed read costs the rows
+  // their commit line, never their existence.
+  const indexed = useInventoryTool(target, INVENTORY_SEARCH_FAMILY, 'get_index_status', {}, { enabled });
   // The status's own answer decides whether to keep polling: a run this
   // browser did not start is found by the first read, and polled from there.
   const live = options.live ?? false;
@@ -78,10 +83,14 @@ export function useInventorySources(
   // counts changed too.
   const wasRunning = useRef(false);
   const refetchStatuses = statuses.refetch;
+  const refetchIndexed = indexed.refetch;
   useEffect(() => {
-    if (wasRunning.current && !ingestionStatus.running) void refetchStatuses();
+    if (wasRunning.current && !ingestionStatus.running) {
+      void refetchStatuses();
+      void refetchIndexed();
+    }
     wasRunning.current = ingestionStatus.running;
-  }, [ingestionStatus.running, refetchStatuses]);
+  }, [ingestionStatus.running, refetchStatuses, refetchIndexed]);
 
   const configured = useMemo<readonly ConfiguredSource[]>(() => {
     return inventoryConfig.sourceIds(target.settings).map((toolkitId) => {
@@ -95,13 +104,22 @@ export function useInventorySources(
         filePatterns: config.filePatterns,
         excludePatterns: config.excludePatterns,
         preset: config.preset,
+        autoRefresh: config.autoRefresh,
+        minIntervalMinutes: config.minIntervalMinutes,
+        refreshReason: config.refreshReason,
+        refreshCheckedAt: config.refreshCheckedAt,
       };
     });
   }, [names.data, target.settings]);
 
   const sources = useMemo(
-    () => joinSources(configured, inventoryDocuments.sourceStatuses(statuses.data?.document)),
-    [configured, statuses.data],
+    () =>
+      joinSources(
+        configured,
+        inventoryDocuments.sourceStatuses(statuses.data?.document),
+        inventoryDocuments.indexStatuses(indexed.data?.document),
+      ),
+    [configured, statuses.data, indexed.data],
   );
 
   return {

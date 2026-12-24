@@ -16,6 +16,7 @@ import { fetchWikiStructure, type WikiManifest } from '@/entities/wiki';
 
 import { buildWikiTree, type WikiTree } from '../lib/wikiTree';
 import { readStructure, structureKeyFor } from '../lib/wikiStructure';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface ListedObject {
   readonly key: string;
@@ -23,7 +24,7 @@ interface ListedObject {
 }
 
 export function useWikiTree(
-  projectId: string | number,
+  projectId: ProjectId,
   wiki: WikiManifest | undefined,
   objects: readonly ListedObject[],
 ): WikiTree {

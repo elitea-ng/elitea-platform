@@ -1,9 +1,10 @@
 import { chatPath, type AddressedChat } from '@/shared/lib/chatAddress';
 import { SearchParams } from '@/shared/lib/params';
 import { appPageLink } from '@/shared/lib/projectLink';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The deployment's link to a conversation in its project (Copy Link); `null` without a conversation or a configured deployment. */
-export function conversationLink(chat: AddressedChat, projectId: string | number | null | undefined): string | null {
+export function conversationLink(chat: AddressedChat, projectId: ProjectId | null | undefined): string | null {
   if (chat === '') return null;
   return appPageLink(chatPath(projectId, chat));
 }

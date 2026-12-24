@@ -31,10 +31,11 @@ import {
   steerChatExecution,
 } from '@/shared/api/generated/chat/chat';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The running answer that a steering call addresses. */
 export interface SteeringTarget {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly responseMessageId: string;
 }
 

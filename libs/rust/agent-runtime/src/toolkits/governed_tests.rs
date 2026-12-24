@@ -918,7 +918,7 @@ async fn governed_provider_pass(
     let host = super::families::provider::ProviderToolHost::new(
         InternalToolClient::new(serve(None, Some(fake))),
         Bearer::new("governed-run-token").expect("bearer"),
-        7,
+        elitea_object_ids::ProjectId::from_i64(7),
     );
     let authority = super::families::artifact::ArtifactToolAuthority::new(Arc::new(
         super::imagegen_tests::NoPlatform,

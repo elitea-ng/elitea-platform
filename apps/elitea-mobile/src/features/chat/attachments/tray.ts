@@ -2,6 +2,7 @@ import type { Uploaded } from '@/api/attachments/upload';
 import type { TurnAttachment } from '@/api/queries/sendMessage';
 import type { ReadyFile } from '@/features/chat/attachments/imagePipeline';
 import { checkFiles, type AttachmentLimits, type CheckedFile, type PickedFile, type Refusal } from '@/features/chat/attachments/prepare';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The composer's attachments, one chip each:
@@ -43,7 +44,7 @@ export interface TrayDeps {
   upload: (
     file: ReadyFile,
     onProgress: (fraction: number | null) => void,
-    target: { projectId: number; conversationUuid: string },
+    target: { projectId: ObjectId; conversationUuid: string },
     limits: AttachmentLimits,
     /** Aborted when the user cancels this file's upload (`remove`) or the thread goes. */
     signal: AbortSignal,
@@ -96,7 +97,7 @@ export class AttachmentTray {
   private generation = 0;
   /** The upload in flight, by item id: `remove` aborts it. */
   private readonly uploads = new Map<string, AbortController>();
-  private target: { projectId: number; conversationUuid: string } | null = null;
+  private target: { projectId: ObjectId; conversationUuid: string } | null = null;
   private limits: AttachmentLimits;
 
   constructor(private readonly deps: TrayDeps) {
@@ -112,7 +113,7 @@ export class AttachmentTray {
   }
 
   /** Where uploads go; known once the conversation is read. */
-  setTarget(projectId: number | null, conversationUuid: string | null): void {
+  setTarget(projectId: ObjectId | null, conversationUuid: string | null): void {
     this.target = projectId !== null && conversationUuid !== null ? { projectId, conversationUuid } : null;
   }
 

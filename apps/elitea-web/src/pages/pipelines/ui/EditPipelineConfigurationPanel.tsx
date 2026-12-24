@@ -12,6 +12,7 @@ import type { EditPipelineEditorBridge } from '../lib/useEditPipelineEditorBridg
 import type { EditPipelineVersionFieldsState } from '../lib/useEditPipelineVersionFields';
 import { EditPipelineToolsPanel } from './EditPipelineToolsPanel';
 import { EditPipelineTriggersPanel } from './EditPipelineTriggersPanel';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * The pipeline editor's left pane — the real configuration form, replacing
@@ -59,7 +60,7 @@ import { EditPipelineTriggersPanel } from './EditPipelineTriggersPanel';
  */
 export interface EditPipelineConfigurationPanelProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly activeVersion: ApplicationVersionDetail | undefined;
   readonly editor: EditPipelineEditorBridge;
   readonly versionFields: EditPipelineVersionFieldsState;
@@ -140,7 +141,7 @@ export function EditPipelineConfigurationPanel(props: EditPipelineConfigurationP
           beforeAdvanced: (
             <EditPipelineTriggersPanel
               projectId={projectId}
-              versionId={activeVersion === undefined ? undefined : Number(activeVersion.id)}
+              versionId={activeVersion === undefined ? undefined : wireId(activeVersion.id)}
               isReadOnly={isReadOnly}
               versionInstructions={activeVersion?.instructions}
             />

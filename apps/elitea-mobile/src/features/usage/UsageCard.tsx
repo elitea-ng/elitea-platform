@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { totalsLine, usageLine, useUsage, type UsageSummary } from '@/api/queries/usage';
 import { useDesign } from '@/design/DesignProvider';
 import { Icon, ListSection, Text } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Settings > Usage: this month's spend against the budget, for the caller
@@ -11,7 +12,7 @@ import { Icon, ListSection, Text } from '@/ui';
  * token and request totals appear only when the workspace recorded them.
  * Hidden entirely when the workspace answers neither scope.
  */
-export function UsageCard({ projectId }: { projectId: number }) {
+export function UsageCard({ projectId }: { projectId: ObjectId }) {
   const mine = useUsage(projectId, 'user', true);
   const project = useUsage(projectId, 'project', true);
   return <UsageView you={mine.data ?? null} project={project.data ?? null} />;

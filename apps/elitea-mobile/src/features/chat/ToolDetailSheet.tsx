@@ -11,6 +11,7 @@ import { prettyJson, type ToolStep } from '@/features/chat/toolActivity';
 import { useShareOut } from '@/security/policy';
 import { LockAwareModal } from '@/security/lock/LockAwareModal';
 import { Button, haptic, Icon, SegmentedControl, Text } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 type Tab = 'input' | 'output';
 
@@ -25,7 +26,7 @@ function isPersisted(step: ToolStep): step is PersistedToolStep {
  * the text was cut to the in-memory cap or the output is incomplete. A
  * persisted call's I/O is fetched only now (getMessageTrace).
  */
-export function ToolDetailSheet({ step, projectId, onClose }: { step: ToolStep | null; projectId: number | null; onClose: () => void }) {
+export function ToolDetailSheet({ step, projectId, onClose }: { step: ToolStep | null; projectId: ObjectId | null; onClose: () => void }) {
   const animation = useModalAnimation('slide');
   return (
     <LockAwareModal visible={step !== null} animationType={animation} presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -34,7 +35,7 @@ export function ToolDetailSheet({ step, projectId, onClose }: { step: ToolStep |
   );
 }
 
-function SheetBody({ step, projectId, onClose }: { step: ToolStep; projectId: number | null; onClose: () => void }) {
+function SheetBody({ step, projectId, onClose }: { step: ToolStep; projectId: ObjectId | null; onClose: () => void }) {
   const design = useDesign();
   const { colors, radius } = design;
   const insets = useSafeAreaInsets();

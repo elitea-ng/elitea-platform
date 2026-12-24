@@ -24,6 +24,11 @@ async function repo(body: (cwd: string) => Promise<void>) {
 }
 const bind = (cwd: string, content: unknown) => mkdir(join(cwd, ".elitea"), { recursive: true }).then(() => writeFile(join(cwd, ".elitea", "project.json"), typeof content === "string" ? content : JSON.stringify(content)));
 
+test("format: a GUID project id is kept, in lower case", () => {
+  const guid = "3f2b8c1e-5a47-4d6b-9e0f-1c2d3e4f5a6b";
+  assert.equal(parseBinding(`{"version":1,"project_id":"${guid.toUpperCase()}"}`), guid);
+});
+
 test("format: version 1 and a positive whole project id; anything else is named", () => {
   assert.equal(parseBinding('{"version":1,"project_id":42}'), 42);
   assert.equal(parseBinding('{"version":1,"project_id":42,"origin":"https://evil.example","name":"x"}'), 42);

@@ -31,6 +31,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, type AdminReason } from '../adminDangerousAction';
 import { adminProjectsKeys } from './adminProjectsApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * The eight outcomes the server reports per pair
@@ -52,7 +53,7 @@ export type BulkInviteOutcome =
 export interface BulkInviteResultRow {
   readonly user_id: number;
   readonly user_email: string;
-  readonly project_id: number;
+  readonly project_id: ProjectId;
   readonly project_name: string;
   readonly status: 'ok' | 'error';
   readonly outcome: BulkInviteOutcome;

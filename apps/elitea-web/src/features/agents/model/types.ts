@@ -30,6 +30,7 @@
  * likes.
  */
 import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /** One `version_details.variables[]` entry — `apps/elitea-ui/src/components/VariableList.jsx:7-24`. */
 export interface AgentVariable {
@@ -68,7 +69,7 @@ interface AgentToolRef {
 
 /** `version_details` — the mutable half of an agent version. */
 interface AgentVersionDetails {
-  readonly id?: number | undefined;
+  readonly id?: VersionId | undefined;
   readonly name?: string | undefined;
   readonly instructions?: string | undefined;
   readonly welcome_message?: string | undefined;
@@ -89,7 +90,7 @@ interface AgentVersionDetails {
 
 /** The full `CreateAgentForm`-level draft — `formik.values` at the top level. */
 export interface AgentDraftValues {
-  readonly id?: number | undefined;
+  readonly id?: AgentId | undefined;
   readonly name?: string | undefined;
   readonly description?: string | undefined;
   readonly version_details?: AgentVersionDetails | undefined;

@@ -17,6 +17,7 @@ import { releaseGateErrorMessage, usePutReleaseGateSuite, useReleaseGateSuites }
 import { draftFromSuite, draftProblem, requestFromDraft, type ReleaseGateDraft } from '../lib/releaseGateForm';
 import { useEvalDimensions } from '../model/useEvalDimensions';
 import { ReleaseGateCriteriaEditor } from './ReleaseGateCriteriaEditor';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * Release gate settings of the selected dataset (ADR-0040 decision 4, #1497).
@@ -30,7 +31,7 @@ import { ReleaseGateCriteriaEditor } from './ReleaseGateCriteriaEditor';
  */
 export interface ReleaseGateSuiteSectionProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   /** The dataset id, a numeric string on the wire. */
   readonly datasetId: string;
   readonly canEdit: boolean;

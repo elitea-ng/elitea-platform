@@ -4,9 +4,10 @@ import { resolveProjectSelection, useProjects, type Project } from '@/api/querie
 import { selectProject } from '@/state/projectSelection';
 import { usePersonalProjectId } from '@/state/selfIdentity';
 import { useSession } from '@/state/session';
+import type { ObjectId } from '@/api/ids';
 
 export interface ProjectSelection {
-  projectId: number | null;
+  projectId: ObjectId | null;
   project: Project | null;
   /** Projects loaded and none is usable (all suspended or none at all). */
   noProject: boolean;

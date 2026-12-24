@@ -23,6 +23,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { platformModelKeys } from './adminLlmPlatformModelsApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const DEFAULT_URL = '/admin/gateway/default_model';
 const MODELS_URL = '/admin/gateway/platform_models';
@@ -35,7 +36,7 @@ interface PlatformDefaultCandidate {
 export interface PlatformDefaultModel {
   /** The stored model name; empty when none is stored. */
   readonly model_name: string;
-  readonly model_project_id: number | null;
+  readonly model_project_id: ProjectId | null;
   /**
    * False when a stored model is no longer a platform model offered to every
    * project — deleted, disabled or narrowed. The admin must choose again.

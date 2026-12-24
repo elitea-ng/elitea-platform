@@ -45,6 +45,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 
 import type { Secret, RevealedSecret } from '../model/types';
 import { normaliseSecrets } from './normalise';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /* ── transport helpers ─────────────────────────────────────────────────── */
 
@@ -70,15 +71,15 @@ const PLUGIN_PREFIX = '/secrets';
  */
 const SETTINGS_MODE = 'default';
 
-function secretsBasePath(projectId: string | number): string {
+function secretsBasePath(projectId: ProjectId): string {
   return `${PLUGIN_PREFIX}/secrets/${SETTINGS_MODE}/${projectId}`;
 }
 
-function secretPath(projectId: string | number, name: string): string {
+function secretPath(projectId: ProjectId, name: string): string {
   return `${PLUGIN_PREFIX}/secret/${SETTINGS_MODE}/${projectId}/${encodeURIComponent(name)}`;
 }
 
-function hidePath(projectId: string | number, name: string): string {
+function hidePath(projectId: ProjectId, name: string): string {
   return `${PLUGIN_PREFIX}/hide/${SETTINGS_MODE}/${projectId}/${encodeURIComponent(name)}`;
 }
 
@@ -91,7 +92,7 @@ function secretsQueryKey(projectId: string): string[] {
 /* ── secretsList — GET /secrets/{mode}/{projectID} ─────────────────────── */
 /* manifest: secrets.list */
 
-export function listSecrets(projectId: string | number): Promise<Secret[]> {
+export function listSecrets(projectId: ProjectId): Promise<Secret[]> {
   return fetchJson<readonly unknown[]>(secretsBasePath(projectId))
     .then((wire) => normaliseSecrets(wire));
 }
@@ -114,7 +115,7 @@ export interface CreateSecretParams {
   readonly value: string;
 }
 
-export async function createSecret(projectId: string | number, params: CreateSecretParams): Promise<void> {
+export async function createSecret(projectId: ProjectId, params: CreateSecretParams): Promise<void> {
   await eliteaFetch<unknown>(secretsBasePath(projectId), {
     method: 'POST',
     body: JSON.stringify({ name: params.name, value: params.value }),
@@ -134,7 +135,7 @@ export function useCreateSecretMutation(projectId: string): UseMutationResult<vo
 /* ── secretShow — GET /secret/{mode}/{projectID}/{name} ────────────────── */
 /* manifest: secrets.show */
 
-export async function showSecret(projectId: string | number, name: string): Promise<RevealedSecret> {
+export async function showSecret(projectId: ProjectId, name: string): Promise<RevealedSecret> {
   return fetchJson<RevealedSecret>(secretPath(projectId, name));
 }
 
@@ -146,7 +147,7 @@ export interface UpdateSecretParams {
   readonly value: string;
 }
 
-export async function updateSecret(projectId: string | number, name: string, params: UpdateSecretParams): Promise<void> {
+export async function updateSecret(projectId: ProjectId, name: string, params: UpdateSecretParams): Promise<void> {
   await eliteaFetch<unknown>(secretPath(projectId, name), {
     method: 'PUT',
     body: JSON.stringify({ name: params.name, value: params.value }),
@@ -166,7 +167,7 @@ export function useUpdateSecretMutation(projectId: string): UseMutationResult<vo
 /* ── secretDelete — DELETE /secret/{mode}/{projectID}/{name} ───────────── */
 /* manifest: secrets.delete */
 
-export async function deleteSecret(projectId: string | number, name: string): Promise<void> {
+export async function deleteSecret(projectId: ProjectId, name: string): Promise<void> {
   await eliteaFetch<unknown>(secretPath(projectId, name), { method: 'DELETE' });
 }
 
@@ -182,7 +183,7 @@ export function useDeleteSecretMutation(projectId: string): UseMutationResult<vo
 /* ── secretHide — POST /hide/{mode}/{projectID}/{name} ─────────────────── */
 /* manifest: secrets.hide */
 
-export async function hideSecret(projectId: string | number, name: string): Promise<void> {
+export async function hideSecret(projectId: ProjectId, name: string): Promise<void> {
   await eliteaFetch<unknown>(hidePath(projectId, name), { method: 'POST' });
 }
 

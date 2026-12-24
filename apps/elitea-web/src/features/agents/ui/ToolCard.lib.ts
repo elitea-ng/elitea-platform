@@ -10,6 +10,7 @@ import type { AgentToolAssociation, AgentToolAvailableToolOption } from '../lib/
 
 import type { ToolCardActionButtonConfig } from './ToolCardActionsCluster';
 import type { ToolCardContext, ToolCardDelegatedAuthProps, ToolCardDisassociateProps, ToolCardValidationProps } from './ToolCard.types';
+import type { AgentId, ProjectId, ToolkitId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * `ToolCard`'s pure computation helpers, split out of `ToolCard.tsx` purely
@@ -111,7 +112,7 @@ export interface ToolCardViewState {
   readonly isAgentOrPipeline: boolean;
   readonly isBlockedToolkit: boolean;
   readonly hasVariables: boolean;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly hasValidationIssue: boolean;
   readonly onRevalidate: (() => void) | undefined;
   readonly validationBanner: ReactNode;
@@ -120,8 +121,8 @@ export interface ToolCardViewState {
   readonly mcpLoginSlot: ReactNode;
   readonly mcpLogoutSlot: ReactNode;
   readonly duplicateTooltipTitle: string;
-  readonly applicationId: string | number | undefined;
-  readonly applicationVersionId: string | number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly applicationVersionId: VersionId | undefined;
 }
 
 /** First half of `resolveToolCardViewState`, split out purely to stay under the `complexity` budget itself (the consolidated function alone measured 22). */
@@ -176,7 +177,7 @@ export function resolveToolCardViewState(params: {
 }
 
 /** Ported from `ToolCard.jsx:540-555` (the "open in new tab" `IconButton`'s `onClick`/`title`/`disabled`). */
-export function resolveOpenAction(params: { readonly onClick: () => void; readonly entityType: ToolCardEntityType; readonly isMcp: boolean; readonly disabled: boolean | undefined; readonly toolId: string | number | undefined; readonly applicationId: string | number | undefined }): ToolCardActionButtonConfig {
+export function resolveOpenAction(params: { readonly onClick: () => void; readonly entityType: ToolCardEntityType; readonly isMcp: boolean; readonly disabled: boolean | undefined; readonly toolId: ToolkitId | undefined; readonly applicationId: AgentId | undefined }): ToolCardActionButtonConfig {
   const { onClick, entityType, isMcp, disabled, toolId, applicationId } = params;
   return { onClick, tooltip: resolveOpenTooltipText(entityType, isMcp), disabled: disabled || (!toolId && !applicationId) };
 }
@@ -198,12 +199,12 @@ export function resolveRemoveAction(params: { readonly onClick: () => void; read
  */
 export function buildOpenInNewTabUrl(params: {
   readonly isAgentOrPipeline: boolean;
-  readonly applicationId: string | number | undefined;
-  readonly applicationVersionId: string | number | undefined;
+  readonly applicationId: AgentId | undefined;
+  readonly applicationVersionId: VersionId | undefined;
   readonly agentType: string | undefined;
   /** The toolkit INSTANCE id (`elitea_tools.id`, `resolveToolkitId`), not the attachment row's own `id` (issue 3390). */
-  readonly toolId: string | number | undefined;
-  readonly projectId: string | number | undefined;
+  readonly toolId: ToolkitId | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly viewMode: string;
   readonly toolkitName: string;
   readonly isMcp: boolean;

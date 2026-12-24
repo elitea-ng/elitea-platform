@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { ApiError } from "./api.ts";
 import { prepareDestination, writeStreamTo } from "./safe-fs.ts";
 import { Readable } from "node:stream";
+import { isObjectId, parseObjectId, type ObjectId } from "./ids.ts";
 
 /** The code of an error that is about the flag or the binding file, so the footer can tell it from a failing server. */
 export const OVERRIDE_CODE = "project_override";
@@ -27,7 +28,7 @@ const MAX_BINDING_BYTES = 4_096;
 const MAX_DEPTH = 40;
 
 export interface Binding {
-  projectId: number;
+  projectId: ObjectId;
   /** The file, for messages. */
   file: string;
 }
@@ -45,7 +46,7 @@ export async function repositoryRoot(cwd: string): Promise<string> {
 }
 
 /** The text of a binding file, as a project id; throws a message that names what is wrong. */
-export function parseBinding(text: string): number {
+export function parseBinding(text: string): ObjectId {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -56,8 +57,9 @@ export function parseBinding(text: string): number {
   const record = value as Record<string, unknown>;
   if (record.version !== 1) throw unusable('must have "version": 1');
   const id = record.project_id;
-  if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) throw unusable('"project_id" must be a positive whole number');
-  return id;
+  const parsed = isObjectId(id) ? parseObjectId(id) : null;
+  if (parsed === null) throw unusable('"project_id" must be a project id: a positive whole number or a GUID');
+  return parsed;
 }
 
 /**
@@ -92,7 +94,7 @@ export async function readBinding(cwd: string): Promise<Binding | null> {
 }
 
 /** Write the binding of the repository that holds `cwd`. The caller has asked the person. Returns the file. */
-export async function writeBinding(cwd: string, projectId: number): Promise<string> {
+export async function writeBinding(cwd: string, projectId: ObjectId): Promise<string> {
   const root = await repositoryRoot(cwd);
   const destination = await prepareDestination(await realpath(root), `${BINDING_DIRECTORY}/${BINDING_FILE}`, true);
   const text = `${JSON.stringify({ version: 1, project_id: projectId }, null, 2)}\n`;

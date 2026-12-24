@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { queryKeys } from '@/api/queries/keys';
+import { type ObjectId, wireId } from '@/api/ids';
 
 /**
  * What "~" and "/" offer (client contract 1.1, read only): the skills
@@ -26,13 +27,13 @@ const UNAVAILABLE = new Set([403, 404, 422, 501, 503]);
 const text = (v: unknown, max = 300): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 export async function fetchAgentSkills(
-  projectId: number,
-  versionId: number,
+  projectId: ObjectId,
+  versionId: ObjectId,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<SkillOption[] | null> {
   const { data, response } = await client.GET('/elitea_core/application_skills/prompt_lib/{project_id}/{app_version_id}', {
-    params: { path: { project_id: String(projectId), app_version_id: versionId } },
+    params: { path: { project_id: String(projectId), app_version_id: wireId(versionId) } },
     signal,
   });
   if (!response.ok) {
@@ -58,13 +59,13 @@ export async function fetchAgentSkills(
 }
 
 export async function fetchToolkitTools(
-  projectId: number,
-  toolkitId: number,
+  projectId: ObjectId,
+  toolkitId: ObjectId,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<ToolOption[] | null> {
   const { data, response } = await client.GET('/elitea_core/toolkit_available_tools/prompt_lib/{project_id}/{toolkit_id}', {
-    params: { path: { project_id: String(projectId), toolkit_id: toolkitId } },
+    params: { path: { project_id: String(projectId), toolkit_id: wireId(toolkitId) } },
     signal,
   });
   if (!response.ok) {
@@ -76,7 +77,7 @@ export async function fetchToolkitTools(
     .filter((t) => t.name !== '');
 }
 
-export function useAgentSkills(projectId: number | null, versionId: number | null, enabled: boolean) {
+export function useAgentSkills(projectId: ObjectId | null, versionId: ObjectId | null, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'skills', versionId ?? 0],
     enabled: enabled && projectId !== null && versionId !== null,
@@ -86,7 +87,7 @@ export function useAgentSkills(projectId: number | null, versionId: number | nul
   });
 }
 
-export function useToolkitTools(projectId: number | null, toolkitId: number | null, enabled: boolean) {
+export function useToolkitTools(projectId: ObjectId | null, toolkitId: ObjectId | null, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'toolkit-tools', toolkitId ?? 0],
     enabled: enabled && projectId !== null && toolkitId !== null,

@@ -112,6 +112,10 @@ describe('inventorySourceConfig', () => {
       filePatterns: '**/*.py',
       excludePatterns: '**/tests/**',
       preset: 'code',
+      autoRefresh: false,
+      minIntervalMinutes: '',
+      refreshReason: '',
+      refreshCheckedAt: '',
     });
   });
 
@@ -123,6 +127,10 @@ describe('inventorySourceConfig', () => {
       filePatterns: '',
       excludePatterns: '',
       preset: '',
+      autoRefresh: false,
+      minIntervalMinutes: '',
+      refreshReason: '',
+      refreshCheckedAt: '',
     });
   });
 
@@ -145,5 +153,33 @@ describe('inventorySourceConfig', () => {
         '9010',
       ).branch,
     ).toBe('dev');
+  });
+
+  it('reads auto-refresh as on only for the JSON true, with the interval and the job\'s note', () => {
+    const settings = (autoRefresh: unknown) => ({ source_configs: { '9010': { auto_refresh: autoRefresh } } });
+    expect(inventorySourceConfig(settings(true), '9010').autoRefresh).toBe(true);
+    for (const off of [false, 'true', 1, 'yes', null, undefined]) {
+      expect(inventorySourceConfig(settings(off), '9010').autoRefresh).toBe(false);
+    }
+    expect(
+      inventorySourceConfig(
+        {
+          source_configs: {
+            '9010': {
+              auto_refresh: true,
+              min_interval_minutes: 30,
+              auto_refresh_reason: 'inventory.refresh_not_indexed',
+              auto_refresh_checked_at: '2026-12-23T10:00:00Z',
+            },
+          },
+        },
+        '9010',
+      ),
+    ).toMatchObject({
+      autoRefresh: true,
+      minIntervalMinutes: '30',
+      refreshReason: 'inventory.refresh_not_indexed',
+      refreshCheckedAt: '2026-12-23T10:00:00Z',
+    });
   });
 });

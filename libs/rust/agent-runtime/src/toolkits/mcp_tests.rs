@@ -1999,7 +1999,10 @@ async fn an_internal_builder_lists_and_calls_through_the_internal_tool_service()
     let calls = fake.calls();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].bearer, "actor-token");
-    assert_eq!(calls[0].project_id, 7);
+    assert_eq!(
+        calls[0].project_id,
+        elitea_object_ids::ProjectId::from_i64(7)
+    );
     assert_eq!(calls[0].scope, "applications");
     assert_eq!(calls[0].name, "list_applications");
     assert_eq!(
@@ -2156,7 +2159,9 @@ fn only_the_reserved_origin_and_an_app_mcp_path_name_an_internal_category() {
     ] {
         assert_eq!(
             scope_of(endpoint).map(|s| (s.project_id, s.scope)),
-            scope.map(|(id, scope): (i64, &str)| (id, scope.to_owned())),
+            scope.map(|(id, scope): (i64, &str)| {
+                (elitea_object_ids::ProjectId::from_i64(id), scope.to_owned())
+            }),
             "{endpoint}"
         );
     }

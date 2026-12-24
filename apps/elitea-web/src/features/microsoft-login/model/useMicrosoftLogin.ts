@@ -23,6 +23,7 @@ import { signInTokenKey } from '../lib/credentialKey';
 import { waitForHandoff } from '../lib/handoff';
 import { forgetSession, readSession, rememberSession, sessionOf } from '../lib/session';
 import type { LoginSession } from '../lib/session';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 type LoginPhase = 'idle' | 'saving' | 'starting' | 'waiting' | 'redeeming' | 'signedIn' | 'failed';
 
@@ -35,7 +36,7 @@ export interface SignedIn {
 }
 
 export interface UseMicrosoftLoginParams {
-  readonly projectId: number | undefined;
+  readonly projectId: ProjectId | undefined;
   /** The saved credential's uuid, when the credential already exists. */
   readonly credentialUuid: string | undefined;
   /** Saves the credential and returns its uuid; `undefined` when it could not be saved. */
@@ -90,7 +91,7 @@ function throwIfAborted(signal: AbortSignal): void {
 
 interface FlowParams extends Pick<UseMicrosoftLoginParams, 'ensureSaved'> {
   readonly dataRef: { readonly current: Readonly<Record<string, unknown>> };
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly popup: Window;
   readonly signal: AbortSignal;
   readonly setPhase: (phase: LoginPhase) => void;

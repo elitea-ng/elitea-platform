@@ -18,6 +18,7 @@ import { plainId, safeLine, safeText } from "./core/safe-text.ts";
 import type { EliteaSession } from "./tools.ts";
 import type { TurnRef } from "./core/transcript.ts";
 import type { Deps } from "./core/turn.ts";
+import { parseObjectId, type ObjectId } from "./core/ids.ts";
 
 const ENTRY = "elitea-conversation";
 const LIST_LIMIT = 50;
@@ -26,8 +27,8 @@ const COMPLETION_TTL_MS = 30_000;
 
 interface Remembered {
   origin: string;
-  projectId: number;
-  agentId: number;
+  projectId: ObjectId;
+  agentId: ObjectId;
   /** Null: the person asked for a new conversation. */
   conversation: ConversationRef | null;
 }
@@ -37,7 +38,7 @@ export function remember(pi: ExtensionAPI, entry: Remembered): void {
 }
 
 /** The conversation of `agentId` on this branch of the session, for this deployment and project only. */
-export function recall(ctx: ExtensionContext, origin: string, projectId: number, agentId: number): ConversationRef | null {
+export function recall(ctx: ExtensionContext, origin: string, projectId: ObjectId, agentId: ObjectId): ConversationRef | null {
   const branch = ctx.sessionManager?.getBranch() ?? [];
   for (const entry of [...branch].reverse()) {
     if (entry.type !== "custom" || entry.customType !== ENTRY) continue;
@@ -56,7 +57,7 @@ export function recall(ctx: ExtensionContext, origin: string, projectId: number,
 }
 
 interface AgentRow {
-  agentId: number;
+  agentId: ObjectId;
   conversation: ConversationRef;
 }
 
@@ -68,7 +69,7 @@ export interface Conversation {
 }
 
 /** One conversation of `projectId`, with its agents. The server refuses one of another project. */
-export async function readConversation(client: ApiClient, projectId: number, id: string, signal?: AbortSignal): Promise<Conversation> {
+export async function readConversation(client: ApiClient, projectId: ObjectId, id: string, signal?: AbortSignal): Promise<Conversation> {
   const detail = await client.get<Record<string, unknown>>(`/elitea_core/conversation/prompt_lib/${projectId}/${encodeURIComponent(id)}`, { signal });
   const uuid = plainId(detail?.uuid);
   if (uuid === null || String(detail.project_id) !== String(projectId)) {
@@ -79,8 +80,8 @@ export async function readConversation(client: ApiClient, projectId: number, id:
   const agents: AgentRow[] = [];
   for (const raw of Array.isArray(detail.participants) ? detail.participants : []) {
     const row = asRecord(raw);
-    const agentId = Number(asRecord(row?.entity_meta)?.id);
-    if (row?.entity_name !== "application" || !Number.isSafeInteger(agentId)) continue;
+    const agentId = parseObjectId(asRecord(row?.entity_meta)?.id);
+    if (row?.entity_name !== "application" || agentId === null) continue;
     const participant = agentParticipant([row], agentId);
     if (participant) agents.push({ agentId, conversation: { uuid, id: numeric, participantId: participant.id, agent: participant.agent } });
   }
@@ -88,7 +89,7 @@ export async function readConversation(client: ApiClient, projectId: number, id:
 }
 
 /** The explicit conversation of a follow-up question; the agent must take part in it. */
-export async function conversationWith(client: ApiClient, projectId: number, id: string, agentId: number, signal?: AbortSignal): Promise<ConversationRef> {
+export async function conversationWith(client: ApiClient, projectId: ObjectId, id: string, agentId: ObjectId, signal?: AbortSignal): Promise<ConversationRef> {
   const found = (await readConversation(client, projectId, id, signal)).agents.find((a) => a.agentId === agentId);
   if (!found) throw new ApiError("bad-input", `Agent #${agentId} does not take part in conversation ${safeLine(id, 60)}`);
   return found.conversation;
@@ -102,7 +103,7 @@ function needsNewConversation(error: unknown): boolean {
 }
 
 export interface Question {
-  agentId: number;
+  agentId: ObjectId;
   question: string;
   /** A conversation id, "new", or undefined: go on with this session's conversation with the agent. */
   conversationId?: string;
@@ -110,7 +111,7 @@ export interface Question {
 }
 
 /** Send a question to the right conversation and remember it for the next one. */
-export async function startQuestion(pi: ExtensionAPI, ctx: ExtensionContext, deps: Deps, projectId: number, input: Question): Promise<{ ref: TurnRef; continued: boolean }> {
+export async function startQuestion(pi: ExtensionAPI, ctx: ExtensionContext, deps: Deps, projectId: ObjectId, input: Question): Promise<{ ref: TurnRef; continued: boolean }> {
   const { agentId, question, signal } = input;
   const place = { origin: deps.origin, projectId, agentId };
   const explicit = input.conversationId !== undefined && input.conversationId !== "new"
@@ -140,12 +141,12 @@ interface ChatRow {
   line: string;
 }
 
-async function listChats(client: ApiClient, projectId: number, signal?: AbortSignal): Promise<ChatRow[]> {
+async function listChats(client: ApiClient, projectId: ObjectId, signal?: AbortSignal): Promise<ChatRow[]> {
   const listing = await client.get<Record<string, unknown>>(`/elitea_core/conversations/prompt_lib/${projectId}`, {
     params: { mine: true, limit: LIST_LIMIT }, signal,
   });
   return (Array.isArray(listing?.rows) ? listing.rows : []).map(asRecord)
-    .filter((row): row is Record<string, unknown> => row !== null && Number.isSafeInteger(row.id))
+    .filter((row): row is Record<string, unknown> => row !== null && parseObjectId(row.id) !== null)
     .map((row) => {
       const id = String(row.id);
       const name = safeLine(row.name, 80) || "(no name)";
@@ -178,7 +179,7 @@ export function registerChats(pi: ExtensionAPI, session: EliteaSession): void {
     return { deps, project, rows };
   };
 
-  const resume = async (ctx: ExtensionCommandContext, id: string, agentId?: number) => {
+  const resume = async (ctx: ExtensionCommandContext, id: string, agentId?: ObjectId) => {
     const { deps, project } = await place(ctx);
     const chat = await readConversation(deps.client, project.id, id, ctx.signal);
     const agents = agentId === undefined ? chat.agents : chat.agents.filter((a) => a.agentId === agentId);
@@ -213,7 +214,7 @@ export function registerChats(pi: ExtensionAPI, session: EliteaSession): void {
       params: { format }, signal: ctx.signal, timeoutMs: 60_000, text: true,
     });
     // The name comes from the server's ids only, never from the conversation's title.
-    const file = join(ctx.cwd, `elitea-chat-${project.id}-${/^\d+$/.test(chat.id) ? chat.id : "export"}-${new Date().toISOString().replace(/[:.]/g, "-")}.${format}`);
+    const file = join(ctx.cwd, `elitea-chat-${project.id}-${parseObjectId(chat.id) !== null ? chat.id : "export"}-${new Date().toISOString().replace(/[:.]/g, "-")}.${format}`);
     // "wx": an existing file is never overwritten. The transcript is private to the person.
     await writeFile(file, document, { encoding: "utf8", flag: "wx", mode: 0o600 });
     ctx.ui.notify(`Exported "${chat.name}" to ${file}`, "info");
@@ -252,12 +253,12 @@ export function registerChats(pi: ExtensionAPI, session: EliteaSession): void {
           if (action) return await exportChat(ctx, picked.id, action.endsWith("JSON") ? "json" : "md");
           return;
         }
-        if (verb === "new" && /^[1-9]\d*$/.test(id)) {
+        if (verb === "new" && parseObjectId(id) !== null) {
           const { deps, project } = await place(ctx);
-          remember(pi, { origin: deps.origin, projectId: project.id, agentId: Number(id), conversation: null });
+          remember(pi, { origin: deps.origin, projectId: project.id, agentId: parseObjectId(id) as ObjectId, conversation: null });
           return ctx.ui.notify(`The next question to agent #${id} starts a new conversation.`, "info");
         }
-        if (verb === "resume" && id && (extra === "" || /^[1-9]\d*$/.test(extra))) return await resume(ctx, id, extra === "" ? undefined : Number(extra));
+        if (verb === "resume" && id && (extra === "" || parseObjectId(extra) !== null)) return await resume(ctx, id, extra === "" ? undefined : (parseObjectId(extra) as ObjectId));
         if (verb === "show" && id) return await show(ctx, id);
         if (verb === "export" && id && ["", "md", "json"].includes(extra)) return await exportChat(ctx, id, extra || "md");
         ctx.ui.notify(USAGE, "warning");

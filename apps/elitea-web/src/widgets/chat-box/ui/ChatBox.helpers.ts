@@ -16,6 +16,7 @@ import type { CreatedParticipantChannel } from '@/shared/lib/createdParticipantC
 import type { ChatBoxHandlerDeps } from './hooks/useChatBoxHandlers';
 import type { UseChatBoxDataParams } from './hooks/useChatBoxData';
 import type { UseChatBoxStateParams } from './hooks/useChatBoxState';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /** `ChatBox`'s `activeConversation` prop shape — defined here (not in `ChatBox.tsx`) so the several `ChatBox.helpers.ts` builder functions that read it (`buildChatBoxDataParams`/`buildChatBoxHandlerDeps`/etc.) don't need a reverse import back into `ChatBox.tsx`. */
 export interface ChatBoxActiveConversation {
@@ -296,7 +297,7 @@ export function buildAgentEditorProps(params: {
 export function buildChatBoxDataParams(params: {
   readonly activeConversation: ChatBoxActiveConversation | undefined;
   readonly activeParticipant: unknown;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly userId: string | undefined;
   readonly userName: string | undefined;
   readonly userAvatar: string | undefined;
@@ -327,7 +328,7 @@ export function buildChatBoxStateParams(params: {
   readonly conversationStarters: readonly string[] | undefined;
   readonly isAgentsPage: boolean | undefined;
   readonly chatInput: UseChatBoxStateParams['chatInput'];
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly activeParticipantVersions: UseChatBoxStateParams['activeParticipantVersions'];
   readonly conversationId?: string | undefined;
 }): UseChatBoxStateParams {
@@ -358,8 +359,8 @@ export function buildChatBoxHandlerConversationDeps(activeConversation: ChatBoxA
 }
 
 /** Every other field `ChatBox` itself reads off `activeConversation`/`projectId`, resolved once — extracted (with `buildChatBoxHandlerConversationDeps` above) so the `?.` chains that read `activeConversation`'s optional fields are counted once, here, rather than repeatedly against `ChatBox`'s own complexity budget. */
-export function deriveChatBoxIds(activeConversation: ChatBoxActiveConversation | undefined, projectId: string | number | undefined): {
-  readonly conversationId: string | number | undefined;
+export function deriveChatBoxIds(activeConversation: ChatBoxActiveConversation | undefined, projectId: ProjectId | undefined): {
+  readonly conversationId: ChatId | undefined;
   readonly conversationParticipants: unknown[] | undefined;
   readonly conversationUuid: string | undefined;
   readonly conversationMeta: Readonly<Record<string, unknown>> | undefined;
@@ -387,7 +388,6 @@ export function resolveConversationStarters(
 
 /**
  * Whether the conversation surface's clear-history control refuses.
- *
  * The baseline's own `shouldDisableClear` (`!chat_history.length ||
  * isStreaming`): there is nothing to clear in an empty transcript, and
  * clearing mid-turn would delete rows the running turn is still writing.

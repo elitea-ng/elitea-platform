@@ -21,6 +21,7 @@
 import type { Notification, NotificationEventType, NotificationScope } from '@/entities/notification';
 
 import type { NotificationMetaWire, NotificationWire } from './notifications';
+import { wireIdOrNone } from '@elitea/client-core/ids';
 
 /**
  * Extra `meta` fields `notificationLegacy.helpers.js:50-230`'s `parseInformation`
@@ -181,8 +182,7 @@ function normalizeMeta(meta: NotificationMetaWire | undefined): FullNotification
  */
 export function notificationScope(wire: Pick<NotificationWire, 'scope' | 'project_id'>): NotificationScope {
   if (wire.scope === 'platform' || wire.scope === 'project') return wire.scope;
-  const projectId = Number(wire.project_id);
-  return Number.isFinite(projectId) && projectId > 0 ? 'project' : 'platform';
+  return wireIdOrNone(wire.project_id) === undefined ? 'platform' : 'project';
 }
 
 /** Wire -> domain. `id`/`project_id` are coerced to `string` (E1 types both as `string`; the Go backend uses numeric primary keys). */

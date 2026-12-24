@@ -66,6 +66,7 @@ import { useSessionMenuActions } from './useSessionMenuActions';
 import { useThreadHandoff, type ThreadHandoff } from './useThreadHandoff';
 import type { ThreadHistory } from './useThreadHistory';
 import { useThreadSession, type ThreadSession, type ThreadSessionInput } from './useThreadSession';
+import { sameId, wireId } from '@elitea/client-core/ids';
 
 const LIST_KEY = ['workspace', 'list'] as const;
 
@@ -161,8 +162,8 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
                     folderKind={workspace.kind}
                     busy={busy}
                     onCreate={session.createAgent}
-                    otherProjects={session.projects.filter((project) => project.id !== projectId)}
-                    onMoveTo={(next) => session.rebind.mutate(next)}
+                    otherProjects={session.projects.filter((project) => !sameId(project.id, projectId))}
+                    onMoveTo={(next) => session.rebind.mutate(wireId(next))}
                   />
                 )}
                 {!raw.empty && !started && nothingEarlier && (

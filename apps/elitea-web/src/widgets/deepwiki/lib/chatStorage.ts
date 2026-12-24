@@ -35,25 +35,26 @@
  */
 import { createStorage } from '@/shared/lib/storage';
 import type { ChatCapability, ChatMessage, ChatStorage } from '@/features/wiki-chat';
+import type { ProjectId, ToolkitId } from '@elitea/client-core/ids';
 
 const store = createStorage('local');
 
 /** The key the pre-server drawer kept its whole conversation under. */
-function legacyMessagesKey(projectId: number | string, toolkitId: number | string): string {
+function legacyMessagesKey(projectId: ProjectId | string, toolkitId: ToolkitId | string): string {
   return `deepwiki.chat.${projectId}.${toolkitId}`;
 }
 
-function capabilityKey(projectId: number | string, toolkitId: number | string): string {
+function capabilityKey(projectId: ProjectId | string, toolkitId: ToolkitId | string): string {
   return `deepwiki.chat.capability.${projectId}.${toolkitId}`;
 }
 
-function conversationKey(projectId: number | string, toolkitId: number | string): string {
+function conversationKey(projectId: ProjectId | string, toolkitId: ToolkitId | string): string {
   return `deepwiki.chat.conversation.${projectId}.${toolkitId}`;
 }
 
 export function createWikiChatStorage(
-  projectId: number | string,
-  toolkitId: number | string,
+  projectId: ProjectId | string,
+  toolkitId: ToolkitId | string,
 ): ChatStorage {
   const forCapability = capabilityKey(projectId, toolkitId);
 
@@ -93,8 +94,8 @@ export interface WikiConversationKey {
 }
 
 export function createWikiConversationKey(
-  projectId: number | string,
-  toolkitId: number | string,
+  projectId: ProjectId | string,
+  toolkitId: ToolkitId | string,
   newId: () => string,
 ): WikiConversationKey {
   const key = conversationKey(projectId, toolkitId);
@@ -126,8 +127,8 @@ export function createWikiConversationKey(
  * rejected value into null, so there is one rule and not two.
  */
 export function readLocalWikiMessages(
-  projectId: number | string,
-  toolkitId: number | string,
+  projectId: ProjectId | string,
+  toolkitId: ToolkitId | string,
 ): readonly ChatMessage[] {
   const stored = store.getJSON<readonly ChatMessage[]>(
     legacyMessagesKey(projectId, toolkitId),
@@ -146,8 +147,8 @@ export function readLocalWikiMessages(
  * has not already got back.
  */
 export function forgetLocalWikiMessages(
-  projectId: number | string,
-  toolkitId: number | string,
+  projectId: ProjectId | string,
+  toolkitId: ToolkitId | string,
 ): void {
   store.remove(legacyMessagesKey(projectId, toolkitId));
 }

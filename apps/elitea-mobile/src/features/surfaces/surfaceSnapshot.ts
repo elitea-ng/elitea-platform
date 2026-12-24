@@ -1,5 +1,6 @@
 import { identity } from '@/config/identity';
 import { surfaceUrl } from '@/features/surfaces/surfaceLinks';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * What the home-screen and lock-screen widgets show: the snapshot the app
@@ -58,7 +59,7 @@ export interface PendingConversation {
 export interface SnapshotInput {
   workspaceId: string;
   /** The selected project the counts are for; a conversation link names it (`&p=`). */
-  projectId: number;
+  projectId: ObjectId;
   /** The workspace origin (`https://host[:port]`); shown only with titles allowed. */
   origin: string | null;
   allowTitles: boolean;

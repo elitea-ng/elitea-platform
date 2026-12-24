@@ -30,11 +30,12 @@ import { getExecutionTokens } from '../lib/executionTokens';
 import type { UseMcpAuthCheckValues } from './useMcpAuthCheck';
 import { useMcpAuthModal } from './useMcpAuthModal';
 import type { McpAuthModalRenderProps, McpAuthModalValues } from './useMcpAuthModal';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface UseGetRemoteMcpToolsOptions {
   values?: (McpAuthModalValues & UseMcpAuthCheckValues & { settings?: { timeout?: number | undefined; ssl_verify?: boolean | undefined } }) | undefined;
   toolkitType?: string | undefined;
-  projectId?: string | number | undefined;
+  projectId?: ProjectId | undefined;
   onToolsFetched?: ((tools: readonly unknown[], argsSchemas: Record<string, unknown> | undefined) => void) | undefined;
   onError?: ((message: string) => void) | undefined;
   onSuccess?: ((toolCount: number) => void) | undefined;
@@ -193,7 +194,7 @@ function validateSyncToolsInputs(input: { serverUrl: string | undefined; isPrebu
 function buildSyncToolsRequestParams(
   values: UseGetRemoteMcpToolsOptions['values'],
   mcpMeta: { isPrebuildMcp: boolean; effectiveToolkitType: string | undefined },
-  projectId: string | number,
+  projectId: ProjectId,
   sid: string | undefined,
   mcpTokens: Record<string, unknown>,
 ): McpSyncToolsParams {

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
+import { type ObjectId, wireId } from '@/api/ids';
 
 /**
  * What an agent remembers in a project (ADR-0050 decision 1b, client contract 1.44:
@@ -182,8 +183,8 @@ export function nextAgentMemoryOffset(last: AgentMemoryPage): number | undefined
 const LIST = '/elitea_core/agent_memory/prompt_lib/{project_id}/{application_id}' as const;
 
 export async function fetchAgentMemoryPage(
-  projectId: number,
-  applicationId: number,
+  projectId: ObjectId,
+  applicationId: ObjectId,
   offset: number,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
@@ -191,7 +192,7 @@ export async function fetchAgentMemoryPage(
   try {
     const { data, error, response } = await client.GET(LIST, {
       params: {
-        path: { project_id: String(projectId), application_id: applicationId },
+        path: { project_id: String(projectId), application_id: wireId(applicationId) },
         query: { limit: AGENT_MEMORY_PAGE_SIZE, ...(offset > 0 ? { offset } : {}) },
       },
       signal,
@@ -212,14 +213,14 @@ export async function fetchAgentMemoryPage(
 
 /** Deletes one note. A refusal (403, 404) rejects with the server's own sentence. */
 export async function deleteAgentMemoryEntry(
-  projectId: number,
-  applicationId: number,
+  projectId: ObjectId,
+  applicationId: ObjectId,
   entryId: number,
   client: ApiClient = sessionApiClient(),
 ): Promise<void> {
   try {
     const { error, response } = await client.DELETE(`${LIST}/{entry_id}`, {
-      params: { path: { project_id: String(projectId), application_id: applicationId, entry_id: entryId } },
+      params: { path: { project_id: String(projectId), application_id: wireId(applicationId), entry_id: entryId } },
     });
     if (!response.ok) throw httpFailure(response, error, AGENT_MEMORY_COPY.delete);
   } catch (error) {
@@ -232,14 +233,14 @@ export async function deleteAgentMemoryEntry(
  * stops it writing more. Resolves to the stored choice.
  */
 export async function setAgentMemoryOptOut(
-  projectId: number,
-  applicationId: number,
+  projectId: ObjectId,
+  applicationId: ObjectId,
   optedOut: boolean,
   client: ApiClient = sessionApiClient(),
 ): Promise<boolean> {
   try {
     const { data, error, response } = await client.PUT('/elitea_core/agent_memory_opt_out/prompt_lib/{project_id}/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: applicationId } },
+      params: { path: { project_id: String(projectId), application_id: wireId(applicationId) } },
       body: { opted_out: optedOut },
     });
     if (!response.ok) throw httpFailure(response, error, AGENT_MEMORY_COPY.optOut);
@@ -271,7 +272,7 @@ export function withoutEntry(pages: readonly AgentMemoryPage[], entryId: number)
   }));
 }
 
-export function useAgentMemory(projectId: number | null, applicationId: number | null, enabled: boolean) {
+export function useAgentMemory(projectId: ObjectId | null, applicationId: ObjectId | null, enabled: boolean) {
   return useInfiniteQuery({
     queryKey: queryKeys.agentMemory(projectId ?? 0, applicationId ?? 0),
     enabled: enabled && projectId !== null && applicationId !== null,
@@ -289,7 +290,7 @@ export function useAgentMemory(projectId: number | null, applicationId: number |
  * or stores the opt-out choice. A list fetch in flight is cancelled first: answered before the
  * write and landing after this edit, it would undo it.
  */
-export function useAgentMemoryCache(projectId: number | null, applicationId: number | null) {
+export function useAgentMemoryCache(projectId: ObjectId | null, applicationId: ObjectId | null) {
   const queryClient = useQueryClient();
   const key = queryKeys.agentMemory(projectId ?? 0, applicationId ?? 0);
   const edit = async (change: (pages: AgentMemoryPage[]) => AgentMemoryPage[]) => {

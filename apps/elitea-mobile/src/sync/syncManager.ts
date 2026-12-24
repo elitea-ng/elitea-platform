@@ -21,6 +21,7 @@ import type { Db } from '@/db/sql';
 import { log } from '@/lib/log';
 import { fetchConversationChanges, fetchMessageChanges, fetchNotificationChanges } from '@/sync/deltaApi';
 import { syncScope, tombstoneIds, type ScopeSpec, type SyncOutcome } from '@/sync/engine';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * What is synced, and when it stops:
@@ -63,10 +64,10 @@ export interface SyncManagerDeps {
    */
   archive?: () => boolean;
   /** Called after a run changed stored data (screens reading the store refresh). */
-  onChanged?: (projectId: number) => void;
+  onChanged?: (projectId: ObjectId) => void;
 }
 
-function conversationsSpec(_db: Db, client: ApiClient, projectId: number, kind: ListKind = 'chat', archived = false): ScopeSpec<ConversationSummary> {
+function conversationsSpec(_db: Db, client: ApiClient, projectId: ObjectId, kind: ListKind = 'chat', archived = false): ScopeSpec<ConversationSummary> {
   return {
     scope: kind === 'chat' ? conversationsScope(projectId) : localWorkScope(projectId),
     projectId,
@@ -82,7 +83,7 @@ function conversationsSpec(_db: Db, client: ApiClient, projectId: number, kind: 
   };
 }
 
-function messagesSpec(client: ApiClient, projectId: number, conversationId: number): ScopeSpec<ConversationMessage> {
+function messagesSpec(client: ApiClient, projectId: ObjectId, conversationId: ObjectId): ScopeSpec<ConversationMessage> {
   return {
     scope: messagesScope(projectId, conversationId),
     projectId,
@@ -101,7 +102,7 @@ function messagesSpec(client: ApiClient, projectId: number, conversationId: numb
   };
 }
 
-function notificationsSpec(client: ApiClient, projectId: number): ScopeSpec<Notification> {
+function notificationsSpec(client: ApiClient, projectId: ObjectId): ScopeSpec<Notification> {
   return {
     scope: notificationsScope(projectId),
     projectId,
@@ -124,8 +125,8 @@ export class SyncManager {
    * same project id can exist in two workspaces, so a run is never shared
    * across a workspace switch.
    */
-  private readonly running = new WeakMap<Db, Map<number, Promise<ProjectSyncResult | null>>>();
-  private readonly again = new WeakMap<Db, Set<number>>();
+  private readonly running = new WeakMap<Db, Map<ObjectId, Promise<ProjectSyncResult | null>>>();
+  private readonly again = new WeakMap<Db, Set<ObjectId>>();
 
   constructor(private readonly deps: SyncManagerDeps) {}
 
@@ -134,7 +135,7 @@ export class SyncManager {
   }
 
   /** Syncs a project; concurrent calls share the run (and one more run follows if asked meanwhile). */
-  syncProject(projectId: number): Promise<ProjectSyncResult | null> {
+  syncProject(projectId: ObjectId): Promise<ProjectSyncResult | null> {
     const db = this.deps.getDb();
     if (db === null) return Promise.resolve(null);
     let running = this.running.get(db);
@@ -166,12 +167,12 @@ export class SyncManager {
   }
 
   /** Fire and forget. */
-  requestSync(projectId: number | null): void {
+  requestSync(projectId: ObjectId | null): void {
     if (projectId === null || this.deps.getDb() === null) return;
     this.syncProject(projectId).catch((error: unknown) => log.warn('sync failed', { error }));
   }
 
-  private async runProject(db: Db, projectId: number): Promise<ProjectSyncResult | null> {
+  private async runProject(db: Db, projectId: ObjectId): Promise<ProjectSyncResult | null> {
     const client = this.client();
     const result: ProjectSyncResult = { conversations: 'ok', transcripts: 0, notifications: 'skipped', dropped: false };
     let changed = false;
@@ -212,7 +213,7 @@ export class SyncManager {
   }
 
   /** One conversation's transcript (thread open). */
-  async syncTranscript(projectId: number, conversationId: number): Promise<SyncOutcome['status'] | null> {
+  async syncTranscript(projectId: ObjectId, conversationId: ObjectId): Promise<SyncOutcome['status'] | null> {
     const db = this.deps.getDb();
     if (db === null) return null;
     const status = await this.syncTranscriptIn(db, this.client(), projectId, conversationId);
@@ -220,7 +221,7 @@ export class SyncManager {
     return status;
   }
 
-  private async syncTranscriptIn(db: Db, client: ApiClient, projectId: number, conversationId: number) {
+  private async syncTranscriptIn(db: Db, client: ApiClient, projectId: ObjectId, conversationId: ObjectId) {
     const outcome = await syncScope(db, messagesSpec(client, projectId, conversationId), { now: this.deps.now });
     if (outcome.status === 'ok' && outcome.complete) {
       // Only a finished transcript is clean; one cut short by the page cap
@@ -232,7 +233,7 @@ export class SyncManager {
     return outcome.status;
   }
 
-  private async drop(db: Db, projectId: number): Promise<void> {
+  private async drop(db: Db, projectId: ObjectId): Promise<void> {
     log.info('project access lost; dropping its offline data', { projectId });
     await db.transaction((tx) => dropProject(tx, projectId));
   }

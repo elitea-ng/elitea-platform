@@ -17,6 +17,7 @@ import type { WikiCitation } from '../lib/citationMarkup';
 import type { GenerationRun } from '../model/useGenerationRun';
 import { ReaderActionsContext, type PeekBridge, type ReaderActions } from '../model/readerActions';
 import { CodePeekPanel } from './CodePeekPanel';
+import { wireId } from '@elitea/client-core/ids';
 
 type FileCitation = Extract<WikiCitation, { kind: 'file' }>;
 
@@ -106,7 +107,7 @@ export function WikiReaderActions({
       {children}
       {settings === undefined || wiki === undefined ? null : (
         <CodePeekPanel
-          projectId={Number(projectId)}
+          projectId={wireId(projectId)}
           settings={settings}
           wiki={wiki}
           citation={citation}

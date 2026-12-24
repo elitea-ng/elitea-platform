@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useSocketClient } from '@/shared/api/socket/client';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Baseline's `SUCCESS_MESSAGE_TYPES` array (`useMcpAuthCheck.hooks.js:11-17`)
@@ -71,7 +72,7 @@ export interface UseMcpAuthCheckValues {
 export interface UseMcpAuthCheckOptions {
   toolkitId?: string | undefined;
   values?: UseMcpAuthCheckValues | undefined;
-  projectId?: string | number | undefined;
+  projectId?: ProjectId | undefined;
   onMcpAuthRequired?: ((message: TestConnectionMessage) => void) | undefined;
   onSuccess?: ((message: TestConnectionMessage) => void) | undefined;
   onError?: ((message: string) => void) | undefined;

@@ -9,6 +9,7 @@ import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { ViewMode } from '@/shared/lib/enums';
 
 import type { EditApplicationVersionFieldsState } from '../lib/useEditApplicationVersionFields';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * The agent edit page's half of the Tools panel wiring (#307's last piece).
@@ -37,7 +38,7 @@ import type { EditApplicationVersionFieldsState } from '../lib/useEditApplicatio
  */
 export interface EditApplicationToolsPanelProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly activeVersion: ApplicationVersionDetail | undefined;
   readonly versionFields: EditApplicationVersionFieldsState;
   readonly isDirty: boolean;
@@ -56,7 +57,7 @@ export function EditApplicationToolsPanel({
 
   const onToolsChanged = useCallback(() => {
     if (projectId === undefined || applicationId === undefined) return;
-    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
+    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
   }, [queryClient, projectId, applicationId]);
 
   const onInternalToolsChange = useCallback(
@@ -72,7 +73,7 @@ export function EditApplicationToolsPanel({
   const entity = useMemo(
     () => ({
       applicationId,
-      versionId: activeVersion === undefined ? undefined : Number(activeVersion.id),
+      versionId: activeVersion === undefined ? undefined : wireId(activeVersion.id),
       versionStatus: activeVersion?.status,
       ...(typeof attachmentToolkitId === 'number' || typeof attachmentToolkitId === 'string'
         ? { attachmentToolkitId }

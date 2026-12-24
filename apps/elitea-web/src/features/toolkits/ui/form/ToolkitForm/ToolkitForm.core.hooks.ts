@@ -17,6 +17,7 @@ import { useToolkitNameProp } from '../../../lib/hooks/useToolkitNameProp.hooks'
 
 import { applyAutoSelectFormReset, resolveOutOfBandFieldSync, updateDetailByPath } from './ToolkitForm.helpers';
 import type { ResolvedToolkitFormProps, ToolkitConfigurationState } from './ToolkitForm.types';
+import type { ToolkitId } from '@elitea/client-core/ids';
 
 /**
  * State declarations, schema resolution, and `editField` — the first half
@@ -94,7 +95,7 @@ interface ToolCatalogueRead {
 
 interface ToolCatalogueReadArgs {
   readonly projectId: string | undefined;
-  readonly toolkitId: string | number | undefined;
+  readonly toolkitId: ToolkitId | undefined;
   readonly toolkitType: string;
   readonly staticToolNames: readonly string[];
   readonly schemasAreFetching: boolean;
@@ -109,7 +110,7 @@ interface ToolCatalogueReadArgs {
  * Create form before "Load Tools" ran (#2093). An MCP's tools come only from
  * Load Tools (or from a saved instance's own route).
  */
-function readsTypeRouteOfMcp(toolkitId: string | number | undefined, toolkitType: string): boolean {
+function readsTypeRouteOfMcp(toolkitId: ToolkitId | undefined, toolkitType: string): boolean {
   return toolkitId === undefined && (toolkitType === 'mcp' || toolkitType.startsWith('mcp_'));
 }
 

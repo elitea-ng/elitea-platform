@@ -1,3 +1,4 @@
+import type { ProjectId } from '@elitea/client-core/ids';
 /**
  * Wire shapes read/produced by this cluster's REST layer (`../api/**`) and
  * the pure helpers ported from `chat.helpers.js`/`newConversation.helpers.js`
@@ -92,5 +93,5 @@ export interface ToolActionMetadataWire {
 /** One entry of the `availableModels` list `getSelectedConversationModel` searches (`chat.helpers.js:147-161`). */
 export interface AvailableModelWire {
   readonly name?: string;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
 }

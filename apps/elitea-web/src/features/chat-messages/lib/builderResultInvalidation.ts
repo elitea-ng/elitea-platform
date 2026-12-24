@@ -19,6 +19,7 @@ import { getListSkillsQueryKey } from '@/shared/api/generated/skills/skills';
 
 import { SocketMessageType, type ChatStreamFrame } from './chatStreamFrame';
 import { builderEntityOf, isBuilderToolName, type BuilderEntityType } from './builderResult';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 function isReadable(output: unknown): boolean {
   if (typeof output === 'string') return output.trim() !== '';
@@ -40,7 +41,7 @@ function invalidateFor(client: QueryClient, projectId: string, types: readonly B
  */
 function invalidateBuilderResult(
   client: QueryClient,
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
   toolName: unknown,
   toolOutputs: unknown,
 ): boolean {
@@ -58,7 +59,7 @@ function invalidateBuilderResult(
  * The frame-level entry: a settled (not failed) tool call of the stream.
  * Anything else, including a frame of another type, changes nothing.
  */
-export function invalidateBuilderFrame(client: QueryClient, projectId: string | number | undefined, frame: ChatStreamFrame): boolean {
+export function invalidateBuilderFrame(client: QueryClient, projectId: ProjectId | undefined, frame: ChatStreamFrame): boolean {
   if (frame.type !== SocketMessageType.AgentToolEnd) return false;
   const metadata = frame.response_metadata;
   if (metadata?.finish_reason === 'error' || metadata?.['is_error'] === true) return false;

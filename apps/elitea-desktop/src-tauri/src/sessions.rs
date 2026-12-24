@@ -93,6 +93,7 @@ use adk_session::{
 use async_trait::async_trait;
 use chrono::{DateTime, TimeZone as _, Utc};
 use elitea_agent_runtime::host::StateStore;
+use elitea_object_ids::ProjectId;
 use rusqlite::{Connection, OpenFlags, OptionalExtension as _, Transaction, params};
 use serde::Serialize;
 use serde_json::Value;
@@ -198,7 +199,7 @@ pub struct SessionIdentity {
     /// The deployment origin, no trailing slash.
     pub deployment: String,
     pub user_id: i64,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     /// The conversation's UUID, lowercase.
     pub conversation_uuid: String,
     /// The agent participant that reads the thread, in a thread with
@@ -961,7 +962,7 @@ impl SessionStore {
                         key,
                         identity.deployment,
                         identity.user_id,
-                        identity.project_id,
+                        identity.project_id.as_i64(),
                         identity.conversation_uuid,
                         nonce.0.to_vec(),
                         now_ms(),

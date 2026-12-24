@@ -14,6 +14,7 @@ import { conversationApi } from '@/entities/conversation';
 import { threadsQueryKey } from '@/features/workspace';
 import { handoffStatusManyKey, isOffLaptop, rememberThreadUuid, useHandoffIpc, useHandoffStatus, useTakeBackRequests } from '@/features/workspace-handoff';
 import type { HandoffIpc, HandoffStatus } from '@/shared/desktop/handoffIpc';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 type HandoffDialog = 'send' | 'takeBack' | 'takeBackRest' | 'erase' | 'settings';
 
@@ -34,7 +35,7 @@ export interface ThreadHandoff {
   moved: () => void;
 }
 
-export function useThreadHandoff(workspaceId: string, projectId: number, conversationId: string): ThreadHandoff {
+export function useThreadHandoff(workspaceId: string, projectId: ProjectId, conversationId: string): ThreadHandoff {
   const ipc = useHandoffIpc();
   const queryClient = useQueryClient();
   const details = conversationApi.useDetails({ projectId, id: conversationId }, { enabled: conversationId !== '' && ipc !== undefined });

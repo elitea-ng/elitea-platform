@@ -390,7 +390,7 @@ fn typed_param_binding_enforces_exact_types_bounds_and_injection_safety() {
 fn frozen_snapshot_verifies_digests_redacts_secrets_and_rejects_tampering() {
     let policy_digest = compute_rule_policy_digest(
         7,
-        42,
+        ProjectId::from_i64(42),
         3,
         "warehouse.load",
         11,
@@ -402,7 +402,7 @@ fn frozen_snapshot_verifies_digests_redacts_secrets_and_rejects_tampering() {
     let binding_digest = compute_frozen_rule_binding_digest(
         "100",
         "200",
-        42,
+        ProjectId::from_i64(42),
         "warehouse.load",
         7,
         3,
@@ -486,17 +486,20 @@ fn frozen_snapshot_verifies_digests_redacts_secrets_and_rejects_tampering() {
     assert_ne!(e1, e2);
 
     // Scope verification matches exact (project_id, application_id, version_id) and refuses mismatches.
-    assert_eq!(snap.verify_scope(42, "100", "200"), Ok(()));
     assert_eq!(
-        snap.verify_scope(43, "100", "200"),
+        snap.verify_scope(ProjectId::from_i64(42), "100", "200"),
+        Ok(())
+    );
+    assert_eq!(
+        snap.verify_scope(ProjectId::from_i64(43), "100", "200"),
         Err(DbActionError::PolicyDenied)
     );
     assert_eq!(
-        snap.verify_scope(42, "101", "200"),
+        snap.verify_scope(ProjectId::from_i64(42), "101", "200"),
         Err(DbActionError::PolicyDenied)
     );
     assert_eq!(
-        snap.verify_scope(42, "100", "201"),
+        snap.verify_scope(ProjectId::from_i64(42), "100", "201"),
         Err(DbActionError::PolicyDenied)
     );
 }

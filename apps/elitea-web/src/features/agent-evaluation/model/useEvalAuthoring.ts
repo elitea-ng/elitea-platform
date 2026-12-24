@@ -11,8 +11,9 @@ import {
   type CaseSourceQuery,
 } from '../api/evaluationAuthoringApi';
 import { evalRunQueryKeys } from './useEvalRuns';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
-export function useCaseSources(projectId: string | undefined, applicationId: number, query: CaseSourceQuery) {
+export function useCaseSources(projectId: string | undefined, applicationId: AgentId, query: CaseSourceQuery) {
   return useQuery({
     // Outside the dataset namespace: a stored case does not change the chats.
     queryKey: ['evalCaseSources', projectId ?? '', applicationId, query],
@@ -39,7 +40,7 @@ export function useCaseSourceMutations(projectId: string | undefined, datasetId:
 }
 
 interface DraftArgs {
-  readonly applicationVersionId: number;
+  readonly applicationVersionId: VersionId;
   readonly description: string;
 }
 

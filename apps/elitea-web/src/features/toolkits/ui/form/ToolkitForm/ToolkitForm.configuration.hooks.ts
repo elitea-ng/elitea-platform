@@ -10,6 +10,7 @@ import { useCreateConfiguration } from '../../../model/useCreateConfiguration';
 import { resolveCredentialReverts, resolveDisabledConfigFields, resolveIsLoading, resolveSupportsConfiguration } from './ToolkitForm.helpers';
 import type { ResolvedToolkitFormProps, ToolkitConfigurationState } from './ToolkitForm.types';
 import type { CoreState, EditFieldFn } from './ToolkitForm.core.hooks';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * The saved-configuration half of `useToolkitFormState`
@@ -24,13 +25,13 @@ function useWrappedCreateConfiguration(input: {
   readonly onCreateConfiguration: () => Promise<ConfigurationWire | undefined>;
   readonly editField: EditFieldFn;
   readonly editToolDetailSettings: Readonly<Record<string, unknown>> | undefined;
-  readonly personalProjectId: string | number | undefined;
+  readonly personalProjectId: ProjectId | undefined;
   readonly setConfiguration: Dispatch<SetStateAction<ToolkitConfigurationState>>;
 }): () => Promise<boolean> {
   const { onCreateConfiguration, editField, editToolDetailSettings, personalProjectId, setConfiguration } = input;
 
   const onSaveConfiguration = useCallback(
-    async (config: { readonly settings?: { readonly elitea_title?: string; readonly title?: string }; readonly title?: string; readonly project_id?: string | number }) => {
+    async (config: { readonly settings?: { readonly elitea_title?: string; readonly title?: string }; readonly title?: string; readonly project_id?: ProjectId }) => {
       const title = config.settings?.elitea_title ?? config.title ?? config.settings?.title;
       setConfiguration({ elitea_title: title, private: config.project_id === personalProjectId });
       if (config.title || config.settings?.title) {

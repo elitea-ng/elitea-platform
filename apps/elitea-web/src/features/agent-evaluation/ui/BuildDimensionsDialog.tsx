@@ -26,6 +26,7 @@ import { useDraftDimensions } from '../model/useEvalAuthoring';
 import { useEvalDimensionMutations } from '../model/useEvalDimensions';
 import { DimensionDraftList, type DimensionDraftItem } from './DimensionDraftList';
 import { secondaryTextSx } from './secondaryText';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 const columnSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2 };
 const progressSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
@@ -97,8 +98,8 @@ function ReviewNotes({ answer }: { readonly answer: EvalDimensionDrafts | undefi
 
 export interface BuildDimensionsDialogProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
-  readonly applicationVersionId: number;
+  readonly applicationId: AgentId | undefined;
+  readonly applicationVersionId: VersionId;
   readonly onClose: () => void;
 }
 

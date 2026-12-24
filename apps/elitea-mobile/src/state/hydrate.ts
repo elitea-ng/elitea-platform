@@ -17,6 +17,7 @@ import { restoreSelfIdentity } from '@/state/selfIdentity';
 import { getSession, setCredential, setSession } from '@/state/session';
 import { refreshWorkspaceList } from '@/state/workspaceList';
 import { restoreBrandTheme } from '@/theme/brandStore';
+import { parseObjectId } from '@/api/ids';
 
 /**
  * Launch-time session restore; routing (and the splash screen) waits for
@@ -150,7 +151,7 @@ export async function restoreWorkspace(
 
   const kind = await getSecureItem(SECURE_KEYS.credentialKind);
   const projectRaw = await getSecureItem(SECURE_KEYS.projectSelected);
-  const projectId = projectRaw !== null && /^[1-9]\d{0,15}$/.test(projectRaw) ? Number(projectRaw) : null;
+  const projectId = parseObjectId(projectRaw);
 
   // The workspace's last server policy decides the launch lock (refreshed by
   // the next token response), and its last brand avoids an unbranded flash.
@@ -161,7 +162,7 @@ export async function restoreWorkspace(
   setSession({
     serverOrigin: parsed.origin,
     workspaceId,
-    projectId: Number.isSafeInteger(projectId) ? projectId : null,
+    projectId,
   });
 
   if (kind === 'oauth') {
