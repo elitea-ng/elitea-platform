@@ -775,10 +775,54 @@ func TestRustOnlySettingsOverridesAreRefusedWhenTheyNameNothing(t *testing.T) {
 		"a null property":     head + `{"bitbucket":{"properties":{"project":null}}}}`,
 		"a required name that is no property": head +
 			`{"bitbucket":{"required":["no_such"]}}}`,
+		// An addition never replaces a setting the snapshot has.
+		"an added property the type has": head +
+			`{"bitbucket":{"added_properties":{"project":{"type":"string"}}}}}`,
+		"a null added property": head +
+			`{"bitbucket":{"added_properties":{"allowed_targets":null}}}}`,
 	} {
 		if _, err := loadCurrentToolkitCatalogueSnapshot(
 			pinnedCurrentToolkitCatalogueSnapshotJSON, []byte(overlay)); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
+	}
+}
+
+// ADR-0044 amendment 2: the rust-only "settings_overrides" add the optional
+// allowed-targets list to every family that has targets, and only those.
+func TestPinnedCatalogueAddsTheAllowedTargetsListToTheFamiliesWithTargets(t *testing.T) {
+	t.Parallel()
+
+	served, err := LoadPinnedCurrentToolkitCatalogueSnapshot()
+	if err != nil {
+		t.Fatalf("load pinned catalogue: %v", err)
+	}
+	bare, err := loadCurrentToolkitCatalogueSnapshot(pinnedCurrentToolkitCatalogueSnapshotJSON, nil)
+	if err != nil {
+		t.Fatalf("load bare catalogue: %v", err)
+	}
+	properties := func(snapshot *CurrentToolkitCatalogueSnapshot, toolkitType string) map[string]any {
+		t.Helper()
+		settings, _, found, err := snapshot.ToolkitCatalogueEntry(toolkitType)
+		if err != nil || !found {
+			t.Fatalf("%s entry: found=%v err=%v", toolkitType, found, err)
+		}
+		return settings["properties"].(map[string]any)
+	}
+	for _, toolkitType := range []string{"ado_boards", "ado_plans", "ado_repos", "ado_wiki", "bitbucket", "github", "qtest"} {
+		if _, has := properties(bare, toolkitType)["allowed_targets"]; has {
+			t.Errorf("%s: the pinned file already has the list; this test needs it to come from the override", toolkitType)
+		}
+		field, ok := properties(served, toolkitType)["allowed_targets"].(map[string]any)
+		if !ok {
+			t.Errorf("%s: the served form has no allowed_targets", toolkitType)
+			continue
+		}
+		if value, hasDefault := field["default"]; !hasDefault || value != nil {
+			t.Errorf("%s: allowed_targets = %v, want a null default", toolkitType, field)
+		}
+	}
+	if _, has := properties(served, "jira")["allowed_targets"]; has {
+		t.Error("jira has no targets, and was given a list")
 	}
 }

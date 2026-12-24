@@ -59,6 +59,7 @@ pub(crate) mod mcp_pin;
 pub(crate) mod mcp_tool_cache;
 pub(crate) mod policy;
 pub mod snapshot;
+pub(crate) mod target_scope;
 pub mod tool_binding;
 pub mod workspace_pull_request;
 

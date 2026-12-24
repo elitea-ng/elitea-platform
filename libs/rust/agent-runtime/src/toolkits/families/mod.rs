@@ -393,13 +393,18 @@ fn rust_only_overrides() -> serde_json::Value {
     serde_json::Value::Object(overrides)
 }
 
-/// The settings forms the pinned catalogue has with a setting that upstream
-/// made optional since: Bitbucket's `project` and `repository` (S10-f,
-/// #2283). A call then names its own repository; the toolkit's own
-/// `BitbucketToolkitConfig` accepts both left out.
+/// The settings forms the pinned catalogue changes for the rust-only
+/// catalogue:
+///
+/// - Bitbucket's `project` and `repository`, which upstream made optional
+///   (S10-f, #2283). A call then names its own repository; the toolkit's own
+///   `BitbucketToolkitConfig` accepts both left out.
+/// - The optional `allowed_targets` list of every family that has targets
+///   (ADR-0044 amendment 2, #4582): the repositories or projects a toolkit may
+///   reach. An empty list is no restriction; `toolkits::target_scope` reads it.
 #[cfg(all(test, feature = "toolkit-office"))]
 fn rust_only_settings_overrides() -> serde_json::Value {
-    serde_json::json!({
+    let mut overrides = serde_json::json!({
         "bitbucket": {
             "properties": {
                 "project": {
@@ -417,7 +422,65 @@ fn rust_only_settings_overrides() -> serde_json::Value {
             },
             "required": ["bitbucket_configuration"]
         }
-    })
+    });
+    let object = overrides
+        .as_object_mut()
+        .expect("the settings overrides are an object");
+    for (family, item_type, description) in [
+        (
+            "ado_boards",
+            "string",
+            "Projects this toolkit may reach. Leave it empty to allow every project the credential reaches.",
+        ),
+        (
+            "ado_plans",
+            "string",
+            "Projects this toolkit may reach. Leave it empty to allow every project the credential reaches.",
+        ),
+        (
+            "ado_repos",
+            "string",
+            "Projects this toolkit may reach, as a project name, or project/repository for one repository. Leave it empty to allow every repository the credential reaches.",
+        ),
+        (
+            "ado_wiki",
+            "string",
+            "Projects this toolkit may reach. Leave it empty to allow every project the credential reaches.",
+        ),
+        (
+            "bitbucket",
+            "string",
+            "Repositories this toolkit may reach, as workspace/repository, or workspace/* for every repository of a workspace. Leave it empty to allow every repository the credential reaches.",
+        ),
+        (
+            "github",
+            "string",
+            "Repositories this toolkit may reach, as owner/name, or owner/* for every repository of an owner. Leave it empty to allow every repository the credential reaches.",
+        ),
+        (
+            "qtest",
+            "integer",
+            "Project ids this toolkit may reach. Leave it empty to allow every project the credential reaches.",
+        ),
+    ] {
+        object
+            .entry(family.to_owned())
+            .or_insert_with(|| serde_json::json!({}))
+            .as_object_mut()
+            .expect("a settings override is an object")
+            .insert(
+                "added_properties".to_owned(),
+                serde_json::json!({
+                    "allowed_targets": {
+                        "anyOf": [{"items": {"type": item_type}, "type": "array"}, {"type": "null"}],
+                        "default": null,
+                        "description": description,
+                        "title": "Allowed Targets"
+                    }
+                }),
+            );
+    }
+    overrides
 }
 
 #[cfg(all(test, feature = "toolkit-office"))]

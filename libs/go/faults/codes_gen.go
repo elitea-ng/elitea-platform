@@ -828,10 +828,14 @@ const (
 	StartTargetInvalid Code = "start.target_invalid"
 	// The chat changed between the check and the store of the message, so the message was refused.
 	StartTurnNotStored Code = "start.turn_not_stored"
+	// The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved.
+	ToolkitAllowedTargetsInvalid Code = "toolkit.allowed_targets_invalid"
 	// The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved.
 	ToolkitAlwaysDraftInvalid Code = "toolkit.always_draft_invalid"
 	// The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit.
 	ToolkitCredentialUnavailable Code = "toolkit.credential_unavailable"
+	// The toolkit's default repository or project is not in its list of allowed targets, so the toolkit was not saved.
+	ToolkitDefaultTargetOutsideAllowedTargets Code = "toolkit.default_target_outside_allowed_targets"
 	// The MCP server closed the connection before it answered, so its tools could not be listed.
 	ToolkitMcpConnectionClosed Code = "toolkit.mcp_connection_closed"
 	// The MCP server refused the connection, so its tools could not be listed.

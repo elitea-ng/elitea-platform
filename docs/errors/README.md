@@ -610,8 +610,10 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `toolkit.allowed_targets_invalid` | The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved. | Write each entry in the form this toolkit type shows in the field, then save again. | user | no | elitea-main |
 | `toolkit.always_draft_invalid` | The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved. | Turn the setting on or off in the toolkit form, then save again. | user | no | elitea-main |
 | `toolkit.credential_unavailable` | The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit. | Select an available credential in the toolkit, then save it again. | user | no | all |
+| `toolkit.default_target_outside_allowed_targets` | The toolkit's default repository or project is not in its list of allowed targets, so the toolkit was not saved. | Add the default to the list of allowed targets, or change the default, then save again. | user | no | elitea-main |
 | `toolkit.mcp_connection_closed` | The MCP server closed the connection before it answered, so its tools could not be listed. | Check that the URL names an MCP endpoint. | both | yes | elitea-main |
 | `toolkit.mcp_connection_refused` | The MCP server refused the connection, so its tools could not be listed. | Check the port in the URL and that the server is running. | both | yes | elitea-main |
 | `toolkit.mcp_host_unreachable` | The MCP server's host name does not resolve, or its host or port is not one this deployment connects to, so its tools could not be listed. | Check the host name and port in the URL; an administrator can allow a private host in the egress rules. | both | no | elitea-main |

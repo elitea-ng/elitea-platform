@@ -63,6 +63,18 @@ impl Qtest {
     }
 }
 
+/// A `project_id` argument that is not a project number.
+pub(in crate::toolkits) struct Unreadable;
+
+/// The project a call names, read as [`call_project`] reads it, for the
+/// toolkit's target list (`toolkits::target_scope`): `None` is a call that
+/// names none, so the toolkit's project is the default.
+pub(in crate::toolkits) fn requested_project(
+    arguments: &Map<String, Value>,
+) -> Result<Option<u64>, Unreadable> {
+    call_project(arguments).map_err(|_| Unreadable)
+}
+
 /// `ProjectIdArg` and `_resolve_project_id`: the call's project, or none for
 /// the toolkit's. A quoted number and a placeholder are read as the SDK reads
 /// them; anything else that is not a positive whole number is refused in the
