@@ -323,7 +323,7 @@ func (h *Handler) GetEntitlementUser(w http.ResponseWriter, r *http.Request) {
 // `platform:<mode>`, `project:<id>` or `agent:<project id>/<agent id>`.
 func scopeKey(g entitlements.Grant) string {
 	if g.ScopeType == entitlements.ScopeAgent {
-		return g.ScopeType + ":" + strconv.FormatInt(g.ProjectID, 10) + "/" + g.ScopeID
+		return g.ScopeType + ":" + strconv.FormatInt(g.ProjectID.Int64(), 10) + "/" + g.ScopeID
 	}
 	return g.ScopeType + ":" + g.ScopeID
 }
@@ -337,7 +337,7 @@ func scopeLabel(g entitlements.Grant) string {
 	case entitlements.ScopeProject:
 		return "project " + name
 	case entitlements.ScopeAgent:
-		return "agent " + name + " (project " + strconv.FormatInt(g.ProjectID, 10) + ")"
+		return "agent " + name + " (project " + strconv.FormatInt(g.ProjectID.Int64(), 10) + ")"
 	}
 	return name
 }

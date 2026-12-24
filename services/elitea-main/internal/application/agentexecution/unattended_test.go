@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -36,7 +37,7 @@ func (s grantCapsStub) Get(context.Context) (platformconfig.RunCaps, error) { re
 
 type grantTierStub struct{ tier string }
 
-func (s grantTierStub) AgentRiskTier(context.Context, int64, int64) (string, error) {
+func (s grantTierStub) AgentRiskTier(context.Context, objectids.ProjectID, objectids.ApplicationID) (string, error) {
 	return s.tier, nil
 }
 

@@ -45,6 +45,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"time"
@@ -468,7 +469,7 @@ func sinkIdentityEvent(action string, record SinkRecord, actor IdentityActor, re
 		PrincipalRef:    actor.principal(),
 		ResourceType:    sinkResourceType,
 		ResourceID:      record.ID,
-		TenantProjectID: record.ProjectID,
+		TenantProjectID: objectids.ProjectIDFromInt64(record.ProjectID),
 	}
 }
 

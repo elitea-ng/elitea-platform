@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -254,10 +255,10 @@ SELECT count(*) FROM centry.notifications WHERE event_type = 'marketplace_upgrad
 		t.Fatalf("the agent moved before the approval")
 	}
 	changeID := mustInt(t, body["change_request_id"].(string))
-	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: appID, ChangeID: changeID, ApproverID: 11}); err == nil {
+	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 11}); err == nil {
 		t.Fatal("the proposer approved their own upgrade")
 	}
-	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: appID, ChangeID: changeID, ApproverID: 12, Governance: true})
+	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 12, Governance: true})
 	if err != nil {
 		t.Fatalf("approve the upgrade: %v", err)
 	}
@@ -315,10 +316,10 @@ type fakeSuspender struct {
 	calls []string
 }
 
-func (f *fakeSuspender) SuspendAgent(_ context.Context, actor, project, app int64, reason string) error {
+func (f *fakeSuspender) SuspendAgent(_ context.Context, actor int64, project objectids.ProjectID, app objectids.ApplicationID, reason string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, strconv.FormatInt(project, 10)+"/"+strconv.FormatInt(app, 10)+"/"+reason)
+	f.calls = append(f.calls, strconv.FormatInt(project.Int64(), 10)+"/"+strconv.FormatInt(app.Int64(), 10)+"/"+reason)
 	_ = actor
 	return nil
 }
@@ -498,7 +499,7 @@ UPDATE p_2.application_versions SET instructions = 'our instructions', welcome_m
 	if err := h.pool.QueryRow(ctx, `SELECT kind FROM elitea_lifecycle.change_requests WHERE id = $1`, changeID).Scan(&kind); err != nil || kind != "upstream_merge" {
 		t.Fatalf("change request kind = %q (%v), want upstream_merge", kind, err)
 	}
-	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: forkID, ChangeID: changeID, ApproverID: 12, Governance: true}); err != nil {
+	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(forkID), ChangeID: changeID, ApproverID: 12, Governance: true}); err != nil {
 		t.Fatalf("approve the merge: %v", err)
 	}
 	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+app, nil)

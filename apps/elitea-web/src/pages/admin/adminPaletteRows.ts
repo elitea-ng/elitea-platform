@@ -1,13 +1,14 @@
 /**
  * The rows the palette draws (issue 4202), from what its sources hold and what
  * was typed. Nothing typed: the recent results, then every page the caller can
- * open (never capped, issue 4615). Something typed: the pages, tabs and
+ * open, grouped by work view (never capped, issues 4615 and 4621). Something typed: the pages, tabs and
  * settings that match, then one group per entity list that answered, each
  * capped, with its "all results" row.
  */
 import { t } from '@/shared/i18n';
 
 import { rankMatches } from './adminPaletteMatch';
+import { adminWorkViews } from './adminWorkViews';
 import type { EntityGroupResult } from './useAdminPaletteEntities';
 import { paletteGroupLabel, type PaletteEntry, type PaletteGroupId, type PaletteTarget } from './adminPaletteTypes';
 
@@ -67,7 +68,24 @@ function entitySection(result: EntityGroupResult, query: string): PaletteSection
   return [{ id: result.group, label: paletteGroupLabel(result.group), rows: [...entryRows(result.entries), all] }];
 }
 
-/** Nothing typed: the recent rows, then every page not already among them. */
+/** The pages as one group per work view, in the view's menu order; a page with no view stays in "Pages". */
+function pageSectionsByView(pages: readonly PaletteEntry[]): PaletteSection[] {
+  const byKey = new Map(pages.map((entry) => [entry.key, entry] as const));
+  const placed = new Set<string>();
+  const sections: PaletteSection[] = adminWorkViews().flatMap((view) => {
+    const rows = view.pages.flatMap((id) => {
+      const entry = byKey.get(`page:${id}`);
+      if (entry === undefined) return [];
+      placed.add(entry.key);
+      return [entry];
+    });
+    return rows.length === 0 ? [] : [{ id: `view-${view.id}`, label: view.label, rows: entryRows(rows) }];
+  });
+  const rest = pages.filter((entry) => !placed.has(entry.key));
+  return rest.length === 0 ? sections : [...sections, { id: 'pages', label: paletteGroupLabel('pages'), rows: entryRows(rest) }];
+}
+
+/** Nothing typed: the recent rows, then every page not already among them, by work view. */
 function untypedSections(sources: PaletteSources): PaletteSection[] {
   const recent: PaletteSection[] =
     sources.recent.length === 0
@@ -76,10 +94,7 @@ function untypedSections(sources: PaletteSources): PaletteSection[] {
   // A page in the recent group is listed there once: one row per page, so the
   // highlighted row is never ambiguous.
   const recentKeys = new Set(sources.recent.map((entry) => entry.key));
-  const pages = sources.pages.filter((entry) => !recentKeys.has(entry.key));
-  const all: PaletteSection[] =
-    pages.length === 0 ? [] : [{ id: 'pages', label: paletteGroupLabel('pages'), rows: entryRows(pages) }];
-  return [...recent, ...all];
+  return [...recent, ...pageSectionsByView(sources.pages.filter((entry) => !recentKeys.has(entry.key)))];
 }
 
 export function buildSections(sources: PaletteSources): PaletteSection[] {
@@ -98,12 +113,12 @@ export function flatRows(sections: readonly PaletteSection[]): PaletteRow[] {
   return sections.flatMap((section) => section.rows);
 }
 
-/** The index of each section's first row. */
-export function groupStarts(sections: readonly PaletteSection[]): number[] {
-  let at = 0;
-  return sections.map((section) => {
-    const start = at;
-    at += section.rows.length;
-    return start;
-  });
+/** What a row is called. */
+export function paletteRowTitle(row: PaletteRow): string {
+  return row.kind === 'entry' ? row.entry.label : row.label;
+}
+
+/** The second line of a row, when it has one. */
+export function paletteRowDetail(row: PaletteRow): string | undefined {
+  return row.kind === 'entry' ? row.entry.detail : undefined;
 }

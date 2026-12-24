@@ -8,6 +8,7 @@ package toolkitcatalogue
 // the wrong rule fails.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -25,7 +26,7 @@ func policy(toolkitType string, availability Availability) Policy {
 func grant(toolkitType string, projectID int64, availability Availability) Grant {
 	return Grant{
 		ToolkitType:  toolkitType,
-		ProjectID:    projectID,
+		ProjectID:    objectids.ProjectIDFromInt64(projectID),
 		Availability: availability,
 		Reason:       "a recorded grant reason",
 		GrantedBy:    "operator@example.com",

@@ -3,6 +3,7 @@ package eliteacore
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 
@@ -52,7 +53,7 @@ func (h *Handler) recordListing(ctx context.Context, tx pgx.Tx, p publishWrite, 
 // withdrawListingVersions withdraws the listing versions of source versions an
 // unpublish reverts. It runs before removeCatalogTwins, which deletes the twin
 // rows whose ids it reads.
-func withdrawListingVersions(ctx context.Context, tx pgx.Tx, sourceProjectID string, sourceVersionIDs []int) error {
+func withdrawListingVersions(ctx context.Context, tx pgx.Tx, sourceProjectID string, sourceVersionIDs []objectids.ApplicationVersionID) error {
 	if len(sourceVersionIDs) == 0 {
 		return nil
 	}

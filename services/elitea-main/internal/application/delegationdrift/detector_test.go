@@ -2,6 +2,7 @@ package delegationdrift
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
@@ -18,17 +19,17 @@ type fakeStore struct {
 	below   map[int64][]dg.Grant
 }
 
-func (f *fakeStore) ListTracked(context.Context, int64, []int64, int64) ([]dg.Tracked, error) {
+func (f *fakeStore) ListTracked(context.Context, objectids.ProjectID, []int64, int64) ([]dg.Tracked, error) {
 	return f.tracked, nil
 }
 
-func (f *fakeStore) ApplyDrift(_ context.Context, _ int64, id int64, _ dg.State, v dg.Verdict, closure dg.Closure) (dg.DriftApplied, error) {
+func (f *fakeStore) ApplyDrift(_ context.Context, _ objectids.ProjectID, id int64, _ dg.State, v dg.Verdict, closure dg.Closure) (dg.DriftApplied, error) {
 	f.applied = append(f.applied, v)
 	f.closure = append(f.closure, closure)
 	return dg.DriftApplied{Grant: dg.Grant{ID: id}, Changed: true, NotifiedStale: 2}, nil
 }
 
-func (f *fakeStore) ConsumableFromCallers(_ context.Context, _ int64, callers []int64) ([]dg.Grant, error) {
+func (f *fakeStore) ConsumableFromCallers(_ context.Context, _ objectids.ProjectID, callers []int64) ([]dg.Grant, error) {
 	var out []dg.Grant
 	for _, caller := range callers {
 		out = append(out, f.below[caller]...)
@@ -41,15 +42,15 @@ type fakeCallees struct {
 	attached []int64
 }
 
-func (f fakeCallees) Snapshot(_ context.Context, _, app, version int64) (dg.Callee, error) {
-	set, ok := f.sets[version]
+func (f fakeCallees) Snapshot(_ context.Context, _ objectids.ProjectID, app objectids.ApplicationID, version objectids.ApplicationVersionID) (dg.Callee, error) {
+	set, ok := f.sets[version.Int64()]
 	if !ok {
 		return dg.Callee{}, dg.ErrCalleeNotFound
 	}
 	return dg.Callee{ApplicationID: app, VersionID: version, Set: set}, nil
 }
 
-func (f fakeCallees) AttachedVersions(context.Context, int64, int64, int64) ([]int64, error) {
+func (f fakeCallees) AttachedVersions(context.Context, objectids.ProjectID, int64, int64) ([]int64, error) {
 	return f.attached, nil
 }
 

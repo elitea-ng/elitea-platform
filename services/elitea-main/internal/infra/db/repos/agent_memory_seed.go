@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -40,8 +41,8 @@ type AgentMemorySeed struct {
 // The content rule is applied here as well as by the import's validation, so
 // no caller of this function can store a credential-shaped seed: the check is
 // agentmemory.CheckContent, the one rule of every memory write.
-func InsertAgentMemorySeed(ctx context.Context, q AgentMemorySeedWriter, projectID, applicationID, writerUserID int64, seed AgentMemorySeed) (int64, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func InsertAgentMemorySeed(ctx context.Context, q AgentMemorySeedWriter, projectID objectids.ProjectID, applicationID objectids.ApplicationID, writerUserID int64, seed AgentMemorySeed) (int64, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return 0, err
 	}

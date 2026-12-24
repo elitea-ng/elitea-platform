@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -45,7 +46,7 @@ type Trust struct {
 	// State is `trusted` or `untrusted`.
 	State string `json:"state"`
 	// PublisherProjectID is the project a forked skill came from, when it has one.
-	PublisherProjectID *int64 `json:"publisher_project_id,omitempty"`
+	PublisherProjectID *objectids.ProjectID `json:"publisher_project_id,omitempty"`
 }
 
 // Pin is one skill pinned to a conversation.
@@ -53,13 +54,13 @@ type Pin struct {
 	ID   int64  `json:"id"`
 	Kind string `json:"kind"`
 	// SkillID is the project skill, for kind `project`.
-	SkillID *int64 `json:"skill_id,omitempty"`
+	SkillID *objectids.SkillID `json:"skill_id,omitempty"`
 	// ListingID and ListingVersionID name the pinned Marketplace listing
 	// version, for kind `listing`.
-	ListingID        *int64 `json:"listing_id,omitempty"`
-	ListingVersionID *int64 `json:"listing_version_id,omitempty"`
-	Name             string `json:"name"`
-	Description      string `json:"description"`
+	ListingID        *int64                    `json:"listing_id,omitempty"`
+	ListingVersionID *objectids.SkillVersionID `json:"listing_version_id,omitempty"`
+	Name             string                    `json:"name"`
+	Description      string                    `json:"description"`
 	// VersionName is the listing version's name, for kind `listing`.
 	VersionName string `json:"version_name,omitempty"`
 	Trust       Trust  `json:"trust"`
@@ -79,10 +80,10 @@ type Repository interface {
 	List(ctx context.Context, projectID, conversationID string) ([]Pin, error)
 	// PinSkill pins a project skill the caller can read. It answers the existing
 	// pin, with created false, when the skill is pinned already.
-	PinSkill(ctx context.Context, projectID, conversationID string, skillID int64) (pin Pin, created bool, err error)
+	PinSkill(ctx context.Context, projectID, conversationID string, skillID objectids.SkillID) (pin Pin, created bool, err error)
 	// PinListing pins a listing version of a skill listing that is listed and
 	// whose version is not yanked or withdrawn.
-	PinListing(ctx context.Context, projectID, conversationID string, listingID, versionID int64) (pin Pin, created bool, err error)
+	PinListing(ctx context.Context, projectID, conversationID string, listingID int64, versionID objectids.SkillVersionID) (pin Pin, created bool, err error)
 	Unpin(ctx context.Context, projectID, conversationID string, pinID int64) error
 	// ModelSkills reads the conversation's "Let the model use project skills"
 	// (ADR-0050 amendment 3, decision 3); a conversation that never changed it
@@ -140,9 +141,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type pinBody struct {
-	SkillID          *int64 `json:"skill_id"`
-	ListingID        *int64 `json:"listing_id"`
-	ListingVersionID *int64 `json:"listing_version_id"`
+	SkillID          *objectids.SkillID        `json:"skill_id"`
+	ListingID        *int64                    `json:"listing_id"`
+	ListingVersionID *objectids.SkillVersionID `json:"listing_version_id"`
 }
 
 func (b pinBody) valid() bool {
@@ -177,7 +178,7 @@ func (h *Handler) Pin(w http.ResponseWriter, r *http.Request) {
 		created bool
 	)
 	if body.SkillID != nil {
-		pin, created, err = h.repo.PinSkill(r.Context(), projectID, conversationID, *body.SkillID)
+		pin, created, err = h.repo.PinSkill(r.Context(), projectID, conversationID, objectids.SkillIDFromInt64((*body.SkillID).Int64()))
 	} else {
 		pin, created, err = h.repo.PinListing(r.Context(), projectID, conversationID, *body.ListingID, *body.ListingVersionID)
 	}

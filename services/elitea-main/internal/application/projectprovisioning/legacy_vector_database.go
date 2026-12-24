@@ -41,6 +41,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"time"
 
@@ -82,7 +83,7 @@ var legacyDropTimeout = time.Minute
 // LegacyVectorDatabases drops a project's legacy PgVector database and role.
 // infra/legacypgvector's Dropper satisfies it. The summary is the step's note.
 type LegacyVectorDatabases interface {
-	DropProjectDatabase(ctx context.Context, projectID int64) (summary string, err error)
+	DropProjectDatabase(ctx context.Context, projectID objectids.ProjectID) (summary string, err error)
 }
 
 // WithLegacyVectorDatabases supplies the dropper. A typed nil is absent.
@@ -113,7 +114,7 @@ func legacyVectorStep() cleanupStep {
 	return cleanupStep{name: StepProjectPgvectorDrop, notDone: ErrLegacyVectorDatabaseNotDropped, run: cleanupLegacyVectorDatabase}
 }
 
-func cleanupLegacyVectorDatabase(ctx context.Context, p *Provisioner, projectID int64, cleanup *deletionCleanup) (string, error) {
+func cleanupLegacyVectorDatabase(ctx context.Context, p *Provisioner, projectID objectids.ProjectID, cleanup *deletionCleanup) (string, error) {
 	if p.legacyVectorDatabases != nil {
 		dropCtx, cancel := context.WithTimeout(ctx, legacyDropTimeout)
 		defer cancel()
@@ -140,8 +141,12 @@ func cleanupLegacyVectorDatabase(ctx context.Context, p *Provisioner, projectID 
 
 // legacyDatabaseName and legacyRoleName are the old store's names; the same
 // derivation as infra/legacypgvector, which this layer does not import.
-func legacyDatabaseName(projectID int64) string { return "project_" + strconv.FormatInt(projectID, 10) }
-func legacyRoleName(projectID int64) string     { return legacyDatabaseName(projectID) + "_user" }
+func legacyDatabaseName(projectID objectids.ProjectID) string {
+	return "project_" + strconv.FormatInt(projectID.Int64(), 10)
+}
+func legacyRoleName(projectID objectids.ProjectID) string {
+	return legacyDatabaseName(projectID) + "_user"
+}
 
 // recordLegacyVectorEvidence reads, through the deciding transaction and
 // before the tenant rows cascade, whether the project has a legacy PgVector
@@ -150,7 +155,7 @@ func legacyRoleName(projectID int64) string     { return legacyDatabaseName(proj
 // store shared it). Either sets HadVectorStore, which puts the drop step on
 // the row even where no admin URL is configured, so the delete cannot finish
 // silently over the data.
-func recordLegacyVectorEvidence(ctx context.Context, transaction pgx.Tx, projectID int64, cleanup *deletionCleanup) error {
+func recordLegacyVectorEvidence(ctx context.Context, transaction pgx.Tx, projectID objectids.ProjectID, cleanup *deletionCleanup) error {
 	var onServer bool
 	if err := transaction.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)
@@ -162,7 +167,7 @@ SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)
 		cleanup.HadVectorStore = true
 		return nil
 	}
-	schema, err := tenantschema.QuoteInt(projectID)
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return fmt.Errorf("resolve the tenant configuration table: %w", err)
 	}

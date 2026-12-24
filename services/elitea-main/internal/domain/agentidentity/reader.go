@@ -2,6 +2,7 @@ package agentidentity
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // BindingReader is the lookup later issues (#1115, #1116, #1117) read
@@ -12,7 +13,7 @@ import (
 // pending_activation, suspended, retiring, retired, replaced) answers with
 // State BindingSuspended (issue 1112 addendum, rule 3; UsableBinding).
 type BindingReader interface {
-	ActiveForDefinition(ctx context.Context, tenantProjectID, versionID int64, digest [32]byte) (AgentIdentityBinding, error)
+	ActiveForDefinition(ctx context.Context, tenantProjectID objectids.ProjectID, versionID objectids.ApplicationVersionID, digest [32]byte) (AgentIdentityBinding, error)
 	Get(ctx context.Context, id string) (AgentIdentityBinding, error)
 }
 
@@ -32,7 +33,7 @@ const (
 // ExternalIdentityPendingActivation; any error or other state refuses it.
 // repos.ExternalAgentIdentities implements it.
 type ExternalIdentityStates interface {
-	ExternalIdentityState(ctx context.Context, tenantProjectID int64, externalAgentIdentityID string) (ExternalIdentityState, error)
+	ExternalIdentityState(ctx context.Context, tenantProjectID objectids.ProjectID, externalAgentIdentityID string) (ExternalIdentityState, error)
 }
 
 // FailClosedExternalIdentities answers "not active" for every id. Tests
@@ -40,13 +41,13 @@ type ExternalIdentityStates interface {
 type FailClosedExternalIdentities struct{}
 
 // ExternalIdentityState always refuses.
-func (FailClosedExternalIdentities) ExternalIdentityState(context.Context, int64, string) (ExternalIdentityState, error) {
+func (FailClosedExternalIdentities) ExternalIdentityState(context.Context, objectids.ProjectID, string) (ExternalIdentityState, error) {
 	return "", ErrExternalIdentityNotActive
 }
 
 // ListFilter narrows a binding listing. Zero fields do not filter.
 type ListFilter struct {
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	State           BindingState
 	Limit           int
 	Offset          int

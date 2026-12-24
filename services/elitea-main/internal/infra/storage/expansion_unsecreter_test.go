@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/stretchr/testify/require"
 )
@@ -415,11 +416,11 @@ type currentUnsecretLoaderStub struct {
 	admin   func(context.Context) (SecretVault, error)
 }
 
-func (l currentUnsecretLoaderStub) LoadProjectVault(ctx context.Context, projectID int64) (SecretVault, error) {
+func (l currentUnsecretLoaderStub) LoadProjectVault(ctx context.Context, projectID objectids.ProjectID) (SecretVault, error) {
 	if l.project == nil {
 		return nil, ErrContentUnavailable
 	}
-	return l.project(ctx, projectID)
+	return l.project(ctx, projectID.Int64())
 }
 
 func (l currentUnsecretLoaderStub) LoadAdminVault(ctx context.Context) (SecretVault, error) {

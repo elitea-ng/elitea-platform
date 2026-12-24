@@ -2,6 +2,7 @@ package credentialreview
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -29,7 +30,7 @@ func project(r *http.Request, id string) *http.Request {
 // before a store call.
 func storedHandler(t *testing.T, check PermissionCheck) *Handler {
 	t.Helper()
-	review, err := repos.NewCredentialReview(&pgxpool.Pool{}, noAudit{}, func(context.Context, int64, string, string) error { return nil })
+	review, err := repos.NewCredentialReview(&pgxpool.Pool{}, noAudit{}, func(context.Context, objectids.ProjectID, string, string) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

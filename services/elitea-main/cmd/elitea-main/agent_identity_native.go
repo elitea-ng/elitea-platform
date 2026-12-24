@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egresstoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
@@ -68,7 +69,7 @@ func eliteaNativeAgentIdentityAtBoot(
 	revision profile.PolicyRevision,
 	lookup func(string) (string, bool),
 	pool *pgxpool.Pool,
-	publicProjectID int,
+	publicProjectID objectids.ProjectID,
 	logger *slog.Logger,
 ) (eliteaNativeAgentIdentity, error) {
 	if logger == nil {
@@ -117,7 +118,7 @@ func eliteaNativeAgentIdentityAtBoot(
 			}
 			sources.Vault = store
 			sources.VaultContext = secretstore.StoreContext{
-				TenantProjectID: int64(publicProjectID), CredentialRefID: agentAssertionCredentialRef,
+				TenantProjectID: objectids.ProjectIDFromInt64(int64(publicProjectID)), CredentialRefID: agentAssertionCredentialRef,
 				DecisionID: agentAssertionDecision, WorkloadScope: agentAssertionWorkloadScope,
 				PolicyRevisionID: revision.ID,
 			}

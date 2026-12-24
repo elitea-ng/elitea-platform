@@ -37,6 +37,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -71,13 +72,13 @@ const (
 
 // Store is *repos.AgentProposals.
 type Store interface {
-	ListProposals(ctx context.Context, projectID int64, filter repos.AgentProposalFilter) ([]repos.AgentProposal, int, error)
-	GetProposal(ctx context.Context, projectID, proposalID int64) (repos.AgentProposal, error)
-	DismissProposal(ctx context.Context, projectID, proposalID, userID int64) error
-	MarkProposalCreated(ctx context.Context, projectID, proposalID, userID, applicationID int64) error
-	SeedAgentMemory(ctx context.Context, projectID, applicationID, userID int64, entries []repos.CopiedMemory, action, resource string) (int, error)
-	MemoryEntriesForCopy(ctx context.Context, projectID, applicationID int64, ids []int64) ([]repos.CopiedMemory, error)
-	IsForkOfBy(ctx context.Context, projectID, applicationID, userID, sourceProjectID, sourceApplicationID int64) (bool, error)
+	ListProposals(ctx context.Context, projectID objectids.ProjectID, filter repos.AgentProposalFilter) ([]repos.AgentProposal, int, error)
+	GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64) (repos.AgentProposal, error)
+	DismissProposal(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64) error
+	MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, applicationID objectids.ApplicationID) error
+	SeedAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, entries []repos.CopiedMemory, action, resource string) (int, error)
+	MemoryEntriesForCopy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ids []int64) ([]repos.CopiedMemory, error)
+	IsForkOfBy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID) (bool, error)
 }
 
 var _ Store = (*repos.AgentProposals)(nil)
@@ -85,7 +86,7 @@ var _ Store = (*repos.AgentProposals)(nil)
 // Owners answers whether a user owns an agent (agent_registry business or
 // technical owner): *repos.AgentMemory.
 type Owners interface {
-	IsAgentOwner(ctx context.Context, projectID, applicationID, userID int64) (bool, error)
+	IsAgentOwner(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (bool, error)
 }
 
 // PermissionCheck reports whether the caller holds a permission in a
@@ -161,7 +162,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			*target = value
 		}
 	}
-	rows, total, err := h.store.ListProposals(r.Context(), projectID, filter)
+	rows, total, err := h.store.ListProposals(r.Context(), objectids.ProjectIDFromInt64(projectID), filter)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -178,7 +179,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	proposal, err := h.store.GetProposal(r.Context(), projectID, proposalID)
+	proposal, err := h.store.GetProposal(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -199,12 +200,12 @@ func (h *Handler) Dismiss(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	proposal, err := h.store.GetProposal(r.Context(), projectID, proposalID)
+	proposal, err := h.store.GetProposal(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	allowed, err := h.mayDecide(r, projectID, proposal.ProposerApplicationID, user)
+	allowed, err := h.mayDecide(r, objectids.ProjectIDFromInt64(projectID), proposal.ProposerApplicationID, user)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -213,11 +214,11 @@ func (h *Handler) Dismiss(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Only a person who can create agents here, or the proposing agent's owner, can dismiss this proposal.", "code": "proposal_decision_forbidden"})
 		return
 	}
-	if err := h.store.DismissProposal(r.Context(), projectID, proposalID, user); err != nil {
+	if err := h.store.DismissProposal(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID, user); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	proposal, err = h.store.GetProposal(r.Context(), projectID, proposalID)
+	proposal, err = h.store.GetProposal(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -225,9 +226,9 @@ func (h *Handler) Dismiss(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, proposal)
 }
 
-func (h *Handler) mayDecide(r *http.Request, projectID, proposer, user int64) (bool, error) {
+func (h *Handler) mayDecide(r *http.Request, projectID objectids.ProjectID, proposer objectids.ApplicationID, user int64) (bool, error) {
 	if h.holds != nil {
-		held, err := h.holds(r, strconv.FormatInt(projectID, 10), CreatePermission)
+		held, err := h.holds(r, strconv.FormatInt(projectID.Int64(), 10), CreatePermission)
 		if err != nil || held {
 			return held, err
 		}
@@ -240,7 +241,7 @@ func (h *Handler) mayDecide(r *http.Request, projectID, proposer, user int64) (b
 
 // createdBody is MarkCreated's body.
 type createdBody struct {
-	ApplicationID int64 `json:"application_id"`
+	ApplicationID objectids.ApplicationID `json:"application_id"`
 	// MemorySeeds are the indexes of the proposal's seeds the person kept.
 	MemorySeeds []int `json:"memory_seeds"`
 }
@@ -269,7 +270,7 @@ func (h *Handler) MarkCreated(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("application_id is required and memory_seeds names at most 20 seeds"))
 		return
 	}
-	proposal, err := h.store.GetProposal(r.Context(), projectID, proposalID)
+	proposal, err := h.store.GetProposal(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -288,18 +289,18 @@ func (h *Handler) MarkCreated(w http.ResponseWriter, r *http.Request) {
 		seed := proposal.MemorySeeds[index]
 		seeds = append(seeds, repos.CopiedMemory{Kind: seed.Kind, Content: seed.Content})
 	}
-	if err := h.store.MarkProposalCreated(r.Context(), projectID, proposalID, user, body.ApplicationID); err != nil {
+	if err := h.store.MarkProposalCreated(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID, user, body.ApplicationID); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	seeded, err := h.store.SeedAgentMemory(r.Context(), projectID, body.ApplicationID, user, seeds,
+	seeded, err := h.store.SeedAgentMemory(r.Context(), objectids.ProjectIDFromInt64(projectID), body.ApplicationID, user, seeds,
 		"agent.proposal.seeded", strconv.FormatInt(proposalID, 10))
 	if err != nil {
 		// The agent and the link stand; the seeds are a convenience the
 		// person can add in the Memory tab.
 		slog.ErrorContext(r.Context(), "agent proposals: seed the new agent's memory", "error", err)
 	}
-	proposal, err = h.store.GetProposal(r.Context(), projectID, proposalID)
+	proposal, err = h.store.GetProposal(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -309,9 +310,9 @@ func (h *Handler) MarkCreated(w http.ResponseWriter, r *http.Request) {
 
 // copyBody is CopyMemory's body.
 type copyBody struct {
-	SourceProjectID     int64   `json:"source_project_id"`
-	SourceApplicationID int64   `json:"source_application_id"`
-	EntryIDs            []int64 `json:"entry_ids"`
+	SourceProjectID     objectids.ProjectID     `json:"source_project_id"`
+	SourceApplicationID objectids.ApplicationID `json:"source_application_id"`
+	EntryIDs            []int64                 `json:"entry_ids"`
 }
 
 // CopyMemory copies the entries the person picked from a personal agent's
@@ -342,7 +343,7 @@ func (h *Handler) CopyMemory(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("source_project_id and source_application_id are required; at most 200 entry_ids"))
 		return
 	}
-	if body.SourceProjectID == projectID {
+	if body.SourceProjectID == objectids.ProjectIDFromInt64(projectID) {
 		apierr.Write(w, apierr.BadRequest("the copy must be in another project"))
 		return
 	}
@@ -358,7 +359,7 @@ func (h *Handler) CopyMemory(w http.ResponseWriter, r *http.Request) {
 	// The memory lands only in the caller's own fork of the source: active,
 	// person-written entries in any other agent of the project would bypass
 	// the memory routes' ownership and permission checks.
-	fork, err := h.store.IsForkOfBy(r.Context(), projectID, applicationID, user, body.SourceProjectID, body.SourceApplicationID)
+	fork, err := h.store.IsForkOfBy(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), user, body.SourceProjectID, body.SourceApplicationID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -372,8 +373,8 @@ func (h *Handler) CopyMemory(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	copied, err := h.store.SeedAgentMemory(r.Context(), projectID, applicationID, user, entries, "agent.copied_to_project",
-		strconv.FormatInt(body.SourceProjectID, 10)+":"+strconv.FormatInt(body.SourceApplicationID, 10))
+	copied, err := h.store.SeedAgentMemory(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), user, entries, "agent.copied_to_project",
+		strconv.FormatInt(body.SourceProjectID.Int64(), 10)+":"+strconv.FormatInt(body.SourceApplicationID.Int64(), 10))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -383,7 +384,7 @@ func (h *Handler) CopyMemory(w http.ResponseWriter, r *http.Request) {
 
 // maySourceMemory: the source is the caller's personal project, and the
 // caller owns the agent or reads its memory there.
-func (h *Handler) maySourceMemory(r *http.Request, sourceProjectID, sourceApplicationID, user int64) (bool, error) {
+func (h *Handler) maySourceMemory(r *http.Request, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID, user int64) (bool, error) {
 	if h.personal == nil {
 		return false, nil
 	}
@@ -391,7 +392,7 @@ func (h *Handler) maySourceMemory(r *http.Request, sourceProjectID, sourceApplic
 	if err != nil {
 		return false, err
 	}
-	if personal <= 0 || int64(personal) != sourceProjectID {
+	if personal <= 0 || int64(personal) != sourceProjectID.Int64() {
 		return false, nil
 	}
 	if h.owners != nil {
@@ -403,7 +404,7 @@ func (h *Handler) maySourceMemory(r *http.Request, sourceProjectID, sourceApplic
 	if h.holds == nil {
 		return false, nil
 	}
-	return h.holds(r, strconv.FormatInt(sourceProjectID, 10), MemoryListPermission)
+	return h.holds(r, strconv.FormatInt(sourceProjectID.Int64(), 10), MemoryListPermission)
 }
 
 func writeError(w http.ResponseWriter, r *http.Request, err error) {

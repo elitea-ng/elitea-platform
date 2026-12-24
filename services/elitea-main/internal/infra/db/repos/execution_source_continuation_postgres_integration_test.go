@@ -13,6 +13,8 @@ import (
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -37,7 +39,7 @@ func seedOriginalRootTurnVersion(t *testing.T, pool *pgxpool.Pool, project, acto
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, err := repo.CaptureOriginalRootSource(t.Context(), app.RootSourceCaptureRequest{ProjectID: project, ActorID: actor, ApplicationID: 138, VersionID: 145, VersionDetails: version})
+	ref, err := repo.CaptureOriginalRootSource(t.Context(), app.RootSourceCaptureRequest{ProjectID: objectids.ProjectID(project), ActorID: actor, ApplicationID: 138, VersionID: 145, VersionDetails: version})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +67,7 @@ func seedOriginalRootTurnVersion(t *testing.T, pool *pgxpool.Pool, project, acto
 }
 
 func continuationRequest(project, actor int64) app.RootSourceRestoreRequest {
-	return app.RootSourceRestoreRequest{ProjectID: project, ActorID: actor, ConversationID: continuationStream, ResponseMessageID: continuationMessage, ExecutionGeneration: continuationGeneration}
+	return app.RootSourceRestoreRequest{ProjectID: objectids.ProjectID(project), ActorID: actor, ConversationID: continuationStream, ResponseMessageID: continuationMessage, ExecutionGeneration: continuationGeneration}
 }
 
 // The original lookup compared the INTEGER resource_project_id with a text

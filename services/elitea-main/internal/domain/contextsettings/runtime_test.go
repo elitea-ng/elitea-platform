@@ -2,6 +2,7 @@ package contextsettings_test
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextsettings"
@@ -114,7 +115,7 @@ func TestDefaultSummaryUsesTaskModelWhenNoModelIsSelected(t *testing.T) {
 	empty, owner, output := "", 2, 4096
 	strategy := contextsettings.Resolve(nil, contextsettings.UserDefaults{
 		Summarization: &contextsettings.Summarization{
-			SummaryModelName: &empty, SummaryModelProjectID: &owner, TargetSummaryTokens: &output,
+			SummaryModelName: &empty, SummaryModelProjectID: new(objectids.ProjectIDFromInt64(int64(owner))), TargetSummaryTokens: &output,
 		},
 	})
 	_, selection, err := strategy.Runtime()

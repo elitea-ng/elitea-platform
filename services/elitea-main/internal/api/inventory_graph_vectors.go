@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/platformops"
 )
@@ -23,7 +24,7 @@ import (
 // InventoryGraphVectors deletes one Inventory toolkit's graph vectors.
 // *vectorclient.Client satisfies it; the errors are platformops's classes.
 type InventoryGraphVectors interface {
-	DeleteInventoryGraph(ctx context.Context, projectID, toolkitID int64) error
+	DeleteInventoryGraph(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) error
 }
 
 // HoldsInventory reports whether the Inventory engine is among clients: a
@@ -75,7 +76,7 @@ type inventoryWithVectors struct {
 // DeleteToolkitData deletes the graph's rows in the engine, then its vectors.
 // A failure of either leaves the journal row open (the engine's deletion is
 // idempotent: a retry answers "nothing to delete" and goes on to the vectors).
-func (c inventoryWithVectors) DeleteToolkitData(ctx context.Context, projectID, toolkitID int64) (platformops.ToolkitDeletion, error) {
+func (c inventoryWithVectors) DeleteToolkitData(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (platformops.ToolkitDeletion, error) {
 	deletion, err := c.ApplicationDataClient.DeleteToolkitData(ctx, projectID, toolkitID)
 	if err != nil {
 		return deletion, err

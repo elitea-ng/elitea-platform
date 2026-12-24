@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
@@ -84,7 +85,7 @@ func (m grantingMinter) Mint(ctx context.Context, ownerID, projectID int64, name
 		return Grant{}, err
 	}
 	if err := m.grants.RecordInvocation(ctx, repos.CallbackInvocationGrant{
-		TokenUUID: grant.UUID, OwnerID: ownerID, ProjectID: projectID,
+		TokenUUID: grant.UUID, OwnerID: ownerID, ProjectID: objectids.ProjectIDFromInt64(projectID),
 		Provider: m.provider, Tool: InvocationTool(ctx),
 	}); err != nil {
 		// The caller never sees this bearer (the mint fails), so nothing else

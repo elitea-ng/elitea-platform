@@ -38,7 +38,7 @@ func (s *Server) CallProviderToolAs(ctx context.Context, call ProviderToolCall) 
 		return nil, err
 	}
 	return s.runProviderTool(ctx, newSender(func(string) error { return nil }), &runtimev1.ProviderToolInvokeRequestV1{
-		ProjectId: call.ProjectID, ToolkitId: strconv.FormatInt(call.ToolkitID, 10),
+		ProjectId: call.ProjectID.Int64(), ToolkitId: strconv.FormatInt(call.ToolkitID.Int64(), 10),
 		ToolName: call.Tool, ToolParamsJson: call.Arguments, RequestId: call.RequestID,
 	}, false)
 }

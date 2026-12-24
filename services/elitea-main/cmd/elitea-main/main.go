@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
@@ -1313,7 +1314,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// signer of remote calls (ADR-0044 decision 4). Empty unless
 	// ELITEA_AGENT_ASSERTION_CONFIG is set.
 	eliteaNative, err := eliteaNativeAgentIdentityAtBoot(ctx, credentialAdmission, credentialRevision,
-		os.LookupEnv, pool, publicProjectID, logger)
+		os.LookupEnv, pool, objectids.ProjectIDFromInt64(int64(publicProjectID)), logger)
 	if err != nil {
 		return err
 	}
@@ -1899,7 +1900,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			currentConfigurationsRoot.Types(),
 			currentConfigurationsRoot.ModelCatalog(),
 			currentConfigurationsRoot.VaultWriter(),
-			currentConfigurationsConfig.PublicProjectID,
+			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 		)
 		currentConfigurationAvailable, err = configurationapi.NewCurrentAvailableRoute(
 			currentConfigurationsRoot.AvailableCatalog(),
@@ -1920,7 +1921,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentConfigurationRead, err = configurationapi.NewCurrentConfigurationReadRoute(
 			currentConfigurationsRoot.Reader(),
-			currentConfigurationsConfig.PublicProjectID,
+			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 			currentAuth,
 			currentPermissions,
 			currentConfigurationTracing,
@@ -1938,7 +1939,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentModelCatalog, err = configurationapi.NewCurrentModelCatalogRoute(
 			currentConfigurationsRoot.ModelCatalog(),
-			currentConfigurationsConfig.PublicProjectID,
+			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 			currentAuth,
 			currentPermissions,
 			// Gateway catalogue prices on llm items, behind the budget routes'
@@ -3387,7 +3388,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		predictCompleter = completer
 		if currentConfigurationsRoot != nil {
 			predictCompleter, err = predictapi.WithDefaultModel(
-				completer, currentConfigurationsRoot.ModelCatalog(), currentConfigurationsConfig.PublicProjectID,
+				completer, currentConfigurationsRoot.ModelCatalog(),
+				objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 			)
 			if err != nil {
 				return fmt.Errorf("compose predict default model resolver: %w", err)
@@ -3791,7 +3793,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	if currentConfigurationsRoot != nil {
 		if catalog := currentConfigurationsRoot.ModelCatalog(); catalog != nil {
-			models, modelsErr := configurationapp.NewProjectImageModels(catalog, currentConfigurationsConfig.PublicProjectID)
+			models, modelsErr := configurationapp.NewProjectImageModels(catalog, int32(currentConfigurationsConfig.PublicProjectID.Int64()))
 			if modelsErr != nil {
 				return fmt.Errorf("compose the project image models: %w", modelsErr)
 			}
@@ -4160,7 +4162,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	platformSrv, err := newPlatformServer(runtimeConfig, func() ([]runtimegrpc.PlatformService, error) {
 		platformClientLists := platformClientsFromEnv(os.Getenv)
 		var grpcOBO interface {
-			ValidateOBOGRPC(context.Context, string, int64, string) error
+			ValidateOBOGRPC(context.Context, string, objectids.ProjectID, string) error
 		}
 		if internalOBO.Verifier != nil {
 			grpcOBO = internalOBO.Verifier
@@ -4185,7 +4187,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// the provider secrets of one call through it.
 		var releaseCredentialVaults func()
 		services, releaseCredentialVaults, err = withProviderCredentials(services, platformClientLists.ProviderCredential,
-			pool, vaultRing.Ring, publicProjectID, logger)
+			pool, vaultRing.Ring, objectids.ProjectIDFromInt64(int64(publicProjectID)), logger)
 		if err != nil {
 			return nil, err
 		}
@@ -4853,9 +4855,9 @@ func introspectionTokenValidator(formGraph *authcomposition.FormGraph, sessionTo
 // rewrites settle the model's reasoning control with (ADR-0038). It is a nil
 // INTERFACE when the configurations runtime is not composed, so the rewrites
 // keep the block as before rather than calling a nil catalogue.
-func engineModelReasoning(root *runtimecomposition.CurrentConfigurationsRuntime, publicProjectID int32) material.ModelReasoning {
+func engineModelReasoning(root *runtimecomposition.CurrentConfigurationsRuntime, publicProjectID objectids.ProjectID) material.ModelReasoning {
 	if root == nil {
 		return nil
 	}
-	return material.CatalogueReasoning{Models: root.ModelCatalog(), PublicProjectID: publicProjectID}
+	return material.CatalogueReasoning{Models: root.ModelCatalog(), PublicProjectID: int32(publicProjectID.Int64())}
 }

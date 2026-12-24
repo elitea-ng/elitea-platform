@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
@@ -61,9 +62,9 @@ type currentApplicationVersionQuerier interface {
 // AuthorizeRuntimeContext and nothing else.
 func (repository *CurrentNestedApplicationVersionRepository) ReadCurrentApplicationVersion(
 	ctx context.Context,
-	projectID int64,
-	applicationID int64,
-	versionID int64,
+	projectID objectids.ProjectID,
+	applicationID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
 ) (storage.CurrentApplicationVersionRecord, error) {
 	if repository == nil || repository.projects == nil || ctx == nil {
 		return storage.CurrentApplicationVersionRecord{}, errors.New(
@@ -75,8 +76,8 @@ func (repository *CurrentNestedApplicationVersionRepository) ReadCurrentApplicat
 			"current nested application project is required",
 		)
 	}
-	applicationKey, applicationKeyValid := currentAgentDatabaseID(applicationID)
-	versionKey, versionKeyValid := currentAgentDatabaseID(versionID)
+	applicationKey, applicationKeyValid := currentAgentDatabaseID(applicationID.Int64())
+	versionKey, versionKeyValid := currentAgentDatabaseID(versionID.Int64())
 	if !applicationKeyValid || !versionKeyValid {
 		return storage.CurrentApplicationVersionRecord{}, storage.ErrContentNotFound
 	}
@@ -109,8 +110,8 @@ func (repository *CurrentNestedApplicationVersionRepository) ReadCurrentApplicat
 				return storage.ErrContentNotFound
 			}
 			record = storage.CurrentApplicationVersionRecord{
-				ApplicationID:  int64(row.ApplicationID),
-				VersionID:      int64(row.ApplicationVersionID),
+				ApplicationID:  objectids.ApplicationIDFromInt64(int64(row.ApplicationID)),
+				VersionID:      objectids.ApplicationVersionIDFromInt64(int64(row.ApplicationVersionID)),
 				VersionDetails: versionDetails,
 			}
 			return nil
@@ -131,7 +132,7 @@ var _ storage.CurrentApplicationVersionSource = (*CurrentNestedApplicationVersio
 // admission is refused rather than stored with a guessed set).
 func (repository *CurrentNestedApplicationVersionRepository) NestedApplicationTools(
 	ctx context.Context,
-	projectID, applicationID, versionID int64,
+	projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 ) (json.RawMessage, error) {
 	record, err := repository.ReadCurrentApplicationVersion(ctx, projectID, applicationID, versionID)
 	if err != nil {

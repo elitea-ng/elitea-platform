@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 var checkValue = regexp.MustCompile(`'([a-z_]+)'`)
@@ -77,7 +78,7 @@ VALUES ($1, 8, 'exec-hit-2487', '/llm/v1/chat/completions', 'input', 'row', 'd',
 		if _, err := store.ScorecardPass(ctx); err != nil {
 			t.Fatalf("%s: pass: %v", outcome, err)
 		}
-		cards, err := store.Scorecards(ctx, wfProject, app, 7)
+		cards, err := store.Scorecards(ctx, objectids.ProjectID(wfProject), objectids.ApplicationID(app), 7)
 		if err != nil || len(cards) != 1 {
 			t.Fatalf("%s: cards = %+v %v", outcome, cards, err)
 		}

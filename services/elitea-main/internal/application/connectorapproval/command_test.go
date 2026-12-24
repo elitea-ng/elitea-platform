@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -24,7 +25,7 @@ func (m memoryInputs) InputEntries(_ context.Context, _ string, ids []string) (m
 
 type memoryGrants []ApprovedConnector
 
-func (g memoryGrants) ApprovedConnectors(context.Context, int64) ([]ApprovedConnector, error) {
+func (g memoryGrants) ApprovedConnectors(context.Context, objectids.ProjectID) ([]ApprovedConnector, error) {
 	return g, nil
 }
 

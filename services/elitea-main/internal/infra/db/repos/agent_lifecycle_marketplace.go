@@ -123,7 +123,7 @@ RETURNING `+changeRequestColumns,
 	}
 	created.Approvals = []agentlifecycle.RecordedApproval{}
 	reasons := []string{"kind:" + string(change.Kind), "tier:" + string(change.Tier),
-		"listing:" + strconv.FormatInt(change.ListingID, 10), "version:" + strconv.FormatInt(change.VersionID, 10)}
+		"listing:" + strconv.FormatInt(change.ListingID, 10), "version:" + strconv.FormatInt(change.VersionID.Int64(), 10)}
 	action := agentlifecycle.ActionChangeSubmitted
 	if change.SelfApprove {
 		action = agentlifecycle.ActionChangeApproved
@@ -171,7 +171,7 @@ func (s *AgentLifecycle) ComposeMarketplaceApplier(applier MarketplaceApplier) {
 func (s *AgentLifecycle) finalizeMarketplace(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, approverID int64) error {
 	switch change.Kind {
 	case agentlifecycle.KindHire:
-		if err := marketplace.ActivateHireTx(ctx, tx, change.ProjectID, change.ApplicationID); err != nil {
+		if err := marketplace.ActivateHireTx(ctx, tx, change.ProjectID.Int64(), change.ApplicationID.Int64()); err != nil {
 			if errors.Is(err, marketplace.ErrNotHireable) {
 				return agentlifecycle.Refuse(agentlifecycle.StaleCode,
 					"The listing version was yanked or withdrawn after this request was made. Reject it.")

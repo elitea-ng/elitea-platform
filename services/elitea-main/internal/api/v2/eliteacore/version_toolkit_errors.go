@@ -27,6 +27,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"sort"
@@ -43,7 +44,7 @@ import (
 type ToolkitCredentialChecker interface {
 	CheckToolkitCredentialReference(
 		ctx context.Context,
-		projectID int32,
+		projectID objectids.ProjectID,
 		userID *int32,
 		credentialType string,
 		reference map[string]any,
@@ -86,7 +87,7 @@ type versionToolkit struct {
 
 // toolkitCredentialReference is one credential reference a toolkit holds.
 type toolkitCredentialReference struct {
-	toolID         int
+	toolID         objectids.ToolkitID
 	credentialType string
 	reference      map[string]any
 }
@@ -165,7 +166,7 @@ func credentialReferences(toolkits []versionToolkit) []toolkitCredentialReferenc
 				continue
 			}
 			references = append(references, toolkitCredentialReference{
-				toolID: toolkit.id, credentialType: credentialType, reference: reference,
+				toolID: objectids.ToolkitIDFromInt64(int64(toolkit.id)), credentialType: credentialType, reference: reference,
 			})
 		}
 	}
@@ -177,7 +178,7 @@ func credentialReferences(toolkits []versionToolkit) []toolkitCredentialReferenc
 func toolkitCredentialErrors(
 	ctx context.Context,
 	checker ToolkitCredentialChecker,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID *int32,
 	toolkits []versionToolkit,
 ) []map[string]any {
@@ -218,7 +219,7 @@ func toolkitCredentialErrors(
 	close(positions)
 	workers.Wait()
 
-	reported := make(map[int]struct{})
+	reported := make(map[objectids.ToolkitID]struct{})
 	for index, verdict := range verdicts {
 		if !verdict.Reported() {
 			continue
@@ -234,10 +235,10 @@ func toolkitCredentialErrors(
 }
 
 // toolkitErrorEntry is one `toolkit_errors` entry in the first platform's shape.
-func toolkitErrorEntry(toolID int, verdict configurations.ToolkitCredentialVerdict) map[string]any {
+func toolkitErrorEntry(toolID objectids.ToolkitID, verdict configurations.ToolkitCredentialVerdict) map[string]any {
 	entry := map[string]any{
 		"type": "value_error",
-		"loc":  []any{"tools", toolID, "__root__"},
+		"loc":  []any{"tools", int(toolID.Int64()), "__root__"},
 		"msg":  verdict.Message,
 	}
 	if verdict.Failed {
@@ -285,5 +286,5 @@ func (h *Handler) versionToolkitErrors(ctx context.Context, schema, projectID, v
 			"project_id", projectID, "version_id", versionID, "err", err)
 		return []map[string]any{}
 	}
-	return toolkitCredentialErrors(ctx, h.toolkitCredentials, project, validatorUserID(ctx), toolkits)
+	return toolkitCredentialErrors(ctx, h.toolkitCredentials, objectids.ProjectIDFromInt64(int64(project)), validatorUserID(ctx), toolkits)
 }

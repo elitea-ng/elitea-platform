@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"sync"
@@ -37,7 +38,7 @@ type flightRepo struct {
 	panicFirst bool
 }
 
-func (r *flightRepo) WorkspaceBucket(context.Context, int64) (workspacestore.WorkspaceBucket, bool, error) {
+func (r *flightRepo) WorkspaceBucket(context.Context, objectids.ProjectID) (workspacestore.WorkspaceBucket, bool, error) {
 	return workspacestore.WorkspaceBucket{ID: 1, Name: storage.WorkspaceBucketName}, true, nil
 }
 
@@ -70,7 +71,7 @@ func (r *flightRepo) Publish(context.Context, workspacestore.PublishRecord) (wor
 
 type flightLimits struct{}
 
-func (flightLimits) Limits(context.Context, int64) (workspacestore.Limits, error) {
+func (flightLimits) Limits(context.Context, objectids.ProjectID) (workspacestore.Limits, error) {
 	return workspacestore.Limits{MaxSegmentBytes: 1 << 20, MaxProjectWorkspaceBytes: 1 << 30}, nil
 }
 
@@ -96,7 +97,7 @@ func flightService(t *testing.T, repo *flightRepo) (*workspacestore.Service, wor
 		t.Fatal(err)
 	}
 	return service, workspacestore.PublishRequest{
-		Thread: workspacestore.Thread{ProjectID: flightProject, ConversationUUID: flightThread},
+		Thread: workspacestore.Thread{ProjectID: objectids.ProjectIDFromInt64(flightProject), ConversationUUID: flightThread},
 		Caller: workspacestore.Caller{Writer: workspacestore.WriterDesktop, UserID: flightOwner},
 		Epoch:  1, Kind: workspacestore.KindCompact, SHA256: sha, Bytes: int64(len(content)),
 		Prerequisites: []string{}, ObjectFormat: workspacestore.ObjectFormatSHA1,

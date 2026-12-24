@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/google/uuid"
 
@@ -48,7 +49,7 @@ type UnattendedRunCaps interface {
 
 // UnattendedTierReader reads an agent's risk tier.
 type UnattendedTierReader interface {
-	AgentRiskTier(ctx context.Context, projectID, applicationID int64) (string, error)
+	AgentRiskTier(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error)
 }
 
 // UnattendedGrantPolicy is what the grant admission reads.
@@ -92,7 +93,7 @@ type RunBriefStarter interface {
 // RunBriefStart is what the brief writer needs from a chain's first run.
 type RunBriefStart struct {
 	RootExecutionID string
-	ProjectID       int64
+	ProjectID       objectids.ProjectID
 	OwnerUserID     int64
 	// Request is the person's first message.
 	Request string
@@ -167,10 +168,10 @@ type unattendedTarget struct {
 	continuation *UnattendedContinuation
 	capabilityID string
 	input        *runtimev1.AgentExecutionInputV1
-	projectID    int64
+	projectID    objectids.ProjectID
 	actorUserID  int64
 	// applicationID is 0 for a model chat.
-	applicationID     int64
+	applicationID     objectids.ApplicationID
 	conversationUUID  string
 	grantKey          string
 	responseMessageID string

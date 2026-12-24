@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -49,7 +50,7 @@ type continuationAnswer struct {
 	responseID     int64
 	responseUUID   string
 	questionID     *int64
-	conversationID int64
+	conversationID objectids.ConversationID
 	executionID    string
 	generation     int64
 	clientGen      string
@@ -80,7 +81,7 @@ func personsNewQuestion(admission agentexecutionapp.Admission) bool {
 // automatic continuation: the gate then refuses as before. The caller holds
 // the locks of lockEarlierAnswers.
 func supersedeAutomaticContinuations(
-	ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID string, actorUserID int64,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string, actorUserID int64,
 ) (bool, []resolvedNotice, error) {
 	rows, err := tx.Query(ctx, `
 SELECT response.id, response.uuid::text, response.reply_to_id, response.conversation_id,
@@ -225,7 +226,7 @@ ORDER BY chain.root_execution_id`, conversationUUID)
 // closes are left to the reload. A message that the
 // admission then refuses has stopped the continuation all the same.
 func (repository *CurrentAgentStartRepository) stopAutomaticContinuation(
-	ctx context.Context, projectID int64, conversationUUID string, actorUserID int64,
+	ctx context.Context, projectID objectids.ProjectID, conversationUUID string, actorUserID int64,
 ) (bool, error) {
 	var stopped bool
 	err := repository.projects.WithinProjectTx(ctx, projectID,

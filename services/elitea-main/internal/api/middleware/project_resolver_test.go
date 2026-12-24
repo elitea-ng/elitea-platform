@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -27,6 +28,10 @@ func (r fakeRow) Scan(dest ...any) error {
 		case *int:
 			if v, ok := r.vals[i].(int); ok {
 				*d = v
+			}
+		case *objectids.ProjectID:
+			if v, ok := r.vals[i].(int); ok {
+				*d = objectids.ProjectIDFromInt64(int64(v))
 			}
 		case *bool:
 			if v, ok := r.vals[i].(bool); ok {

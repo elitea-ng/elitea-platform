@@ -3,6 +3,7 @@ package indexschedule
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -22,9 +23,9 @@ type freezerStub struct {
 	err     error
 }
 
-func (stub *freezerStub) FreezeToolkit(_ context.Context, _ int64, bindingID string, toolkitID int64) (*agentexecutionapp.GovernedCredentialFreeze, error) {
+func (stub *freezerStub) FreezeToolkit(_ context.Context, _ objectids.ProjectID, bindingID string, toolkitID objectids.ToolkitID) (*agentexecutionapp.GovernedCredentialFreeze, error) {
 	stub.calls++
-	stub.binding, stub.toolkit = bindingID, toolkitID
+	stub.binding, stub.toolkit = bindingID, toolkitID.Int64()
 	return stub.freeze, stub.err
 }
 
@@ -198,7 +199,7 @@ func TestGovernedIndexScheduleNeverRunsTheLegacyResolver(t *testing.T) {
 // redemption fails the test.
 type legacyScopeStub struct{}
 
-func (legacyScopeStub) PublicProjectID(context.Context) (int32, error) { return 1, nil }
+func (legacyScopeStub) PublicProjectID(context.Context) (objectids.ProjectID, error) { return 1, nil }
 func (legacyScopeStub) PersonalProjectID(context.Context, int32) (int32, error) {
 	return 2, nil
 }

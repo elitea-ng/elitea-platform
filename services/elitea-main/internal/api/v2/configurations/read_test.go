@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
@@ -105,7 +106,7 @@ func TestCurrentConfigurationReadRouteBindsExactCurrentPathsAndPermissions(t *te
 			}
 			if _, err := handler.NewCurrentConfigurationReadRoute(
 				test.reader,
-				test.publicProjectID,
+				objectids.ProjectIDFromInt64(int64(test.publicProjectID)),
 				test.authConfig,
 				test.permissions,
 				tracing,

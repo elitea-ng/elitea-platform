@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"strings"
@@ -30,13 +31,13 @@ type fakeStore struct {
 }
 
 // ForgetConversation is the optional deletion of a finished validation.
-func (f *fakeStore) ForgetConversation(_ context.Context, _ int64, conversationUUID string) {
+func (f *fakeStore) ForgetConversation(_ context.Context, _ objectids.ProjectID, conversationUUID string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.forgotten = append(f.forgotten, conversationUUID)
 }
 
-func (f *fakeStore) PrepareConversation(_ context.Context, _, _, applicationID, versionID int64, _ string) (string, int64, error) {
+func (f *fakeStore) PrepareConversation(_ context.Context, _ objectids.ProjectID, _ int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, _ string) (string, int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.prepared = append(f.prepared, "app/version")
@@ -45,13 +46,13 @@ func (f *fakeStore) PrepareConversation(_ context.Context, _, _, applicationID, 
 	return "conv-uuid", 5, nil
 }
 
-func (f *fakeStore) DiscardConversation(_ context.Context, _ int64, conversationUUID string) {
+func (f *fakeStore) DiscardConversation(_ context.Context, _ objectids.ProjectID, conversationUUID string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.discarded = append(f.discarded, conversationUUID)
 }
 
-func (f *fakeStore) ReadTurn(context.Context, int64, string) (Turn, error) {
+func (f *fakeStore) ReadTurn(context.Context, objectids.ProjectID, string) (Turn, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	index := f.reads
@@ -62,9 +63,11 @@ func (f *fakeStore) ReadTurn(context.Context, int64, string) (Turn, error) {
 	return f.turns[index], nil
 }
 
-func (f *fakeStore) StepsSettled(context.Context, int64, string) (bool, error) { return true, nil }
+func (f *fakeStore) StepsSettled(context.Context, objectids.ProjectID, string) (bool, error) {
+	return true, nil
+}
 
-func (f *fakeStore) StepCount(context.Context, int64, string) (int, error) {
+func (f *fakeStore) StepCount(context.Context, objectids.ProjectID, string) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.stepCount, nil
@@ -108,7 +111,7 @@ type fakeEvidence struct {
 
 type allowEvidence bool
 
-func (a allowEvidence) MayReadRunEvidence(context.Context, int64, int64) (bool, error) {
+func (a allowEvidence) MayReadRunEvidence(context.Context, int64, objectids.ProjectID) (bool, error) {
 	return bool(a), nil
 }
 
@@ -121,11 +124,11 @@ func (f fakeUsage) EvaluationUsage(_ context.Context, _, _, caseID string) (eval
 	return f.perCase, nil
 }
 
-func (f *fakeEvidence) Steps(context.Context, int64, string) ([]runevidence.Record, error) {
+func (f *fakeEvidence) Steps(context.Context, objectids.ProjectID, string) ([]runevidence.Record, error) {
 	return f.records, nil
 }
 
-func (f *fakeEvidence) RecordContentRead(_ context.Context, _, _ int64, _, stepID string, side runevidence.Side, _ string) error {
+func (f *fakeEvidence) RecordContentRead(_ context.Context, _ int64, _ objectids.ProjectID, _ string, stepID string, side runevidence.Side, _ string) error {
 	if f.auditErr != nil {
 		return f.auditErr
 	}
@@ -499,7 +502,7 @@ type fakeGuardrails struct {
 	err       error
 }
 
-func (f fakeGuardrails) ReadGuardrails(context.Context, int64, string) (evaluation.GuardrailReading, error) {
+func (f fakeGuardrails) ReadGuardrails(context.Context, objectids.ProjectID, string) (evaluation.GuardrailReading, error) {
 	return evaluation.GuardrailReading{Outcomes: f.outcomes, Truncated: f.truncated, LastRefusalStage: f.stage}, f.err
 }
 
@@ -570,7 +573,7 @@ type countingGuardrails struct {
 	reads int
 }
 
-func (g *countingGuardrails) ReadGuardrails(ctx context.Context, project int64, run string) (evaluation.GuardrailReading, error) {
+func (g *countingGuardrails) ReadGuardrails(ctx context.Context, project objectids.ProjectID, run string) (evaluation.GuardrailReading, error) {
 	g.reads++
 	return g.fakeGuardrails.ReadGuardrails(ctx, project, run)
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -132,7 +133,7 @@ func (s *Store) Save(ctx context.Context, registration Registration) error {
 // The projection is the wire shape, so the caller marshals the result without
 // translating it again. `sio_sid` is null and `project_id` is the project the
 // row belongs to.
-func (s *Store) ListForProject(ctx context.Context, projectID int64) ([]Server, error) {
+func (s *Store) ListForProject(ctx context.Context, projectID objectids.ProjectID) ([]Server, error) {
 	if s == nil || s.pool == nil {
 		return nil, ErrNoPool
 	}
@@ -215,7 +216,7 @@ func (s *Store) ListForProject(ctx context.Context, projectID int64) ([]Server, 
 
 // ServerURL reports where a named server in a project lives, and how long a
 // call to it may take.
-func (s *Store) ServerURL(ctx context.Context, projectID int64, name string) (string, int, error) {
+func (s *Store) ServerURL(ctx context.Context, projectID objectids.ProjectID, name string) (string, int, error) {
 	if s == nil || s.pool == nil {
 		return "", 0, ErrNoPool
 	}

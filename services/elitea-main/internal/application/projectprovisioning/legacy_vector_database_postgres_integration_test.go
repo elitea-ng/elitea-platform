@@ -16,6 +16,7 @@ package projectprovisioning_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math/rand/v2"
 	"strconv"
 	"testing"
@@ -46,7 +47,7 @@ func provisionAtHighID(ctx context.Context, t *testing.T, pool *pgxpool.Pool, pr
 	if err != nil {
 		t.Fatal(err)
 	}
-	return created.ProjectID
+	return created.ProjectID.Int64()
 }
 
 // createLegacyDatabase creates project_<id> and project_<id>_user on the test
@@ -54,8 +55,8 @@ func provisionAtHighID(ctx context.Context, t *testing.T, pool *pgxpool.Pool, pr
 // whatever is left when the test ends.
 func createLegacyDatabase(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) {
 	t.Helper()
-	database := pgx.Identifier{legacypgvector.DatabaseName(projectID)}.Sanitize()
-	role := pgx.Identifier{legacypgvector.RoleName(projectID)}.Sanitize()
+	database := pgx.Identifier{legacypgvector.DatabaseName(objectids.ProjectIDFromInt64(projectID))}.Sanitize()
+	role := pgx.Identifier{legacypgvector.RoleName(objectids.ProjectIDFromInt64(projectID))}.Sanitize()
 	for _, statement := range []string{
 		"CREATE ROLE " + role + " LOGIN PASSWORD 'legacy'",
 		"CREATE DATABASE " + database + " OWNER " + role,
@@ -77,7 +78,7 @@ func legacyNamesPresent(ctx context.Context, t *testing.T, pool *pgxpool.Pool, p
 	if err := pool.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1),
        EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $2)`,
-		legacypgvector.DatabaseName(projectID), legacypgvector.RoleName(projectID)).Scan(&database, &role); err != nil {
+		legacypgvector.DatabaseName(objectids.ProjectIDFromInt64(projectID)), legacypgvector.RoleName(objectids.ProjectIDFromInt64(projectID))).Scan(&database, &role); err != nil {
 		t.Fatal(err)
 	}
 	return database, role
@@ -100,7 +101,7 @@ func TestADeleteDropsTheLegacyPgvectorDatabaseThroughTheAdminURL(t *testing.T) {
 	projectID := provisionAtHighID(ctx, t, pool, provisioner)
 	createLegacyDatabase(ctx, t, pool, projectID)
 
-	if _, err := provisioner.Deprovision(ctx, projectID); err != nil {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
 		t.Fatalf("deprovision: %v", err)
 	}
 	if database, role := legacyNamesPresent(ctx, t, pool, projectID); database || role {
@@ -113,7 +114,7 @@ func TestADeleteDropsTheLegacyPgvectorDatabaseThroughTheAdminURL(t *testing.T) {
 	if entry.Cleanup["had_vector_store"] != true {
 		t.Fatalf("journal = %+v, want the decision to have recorded the database it saw", entry)
 	}
-	want := "dropped legacy PgVector database " + legacypgvector.DatabaseName(projectID) + " and role " + legacypgvector.RoleName(projectID)
+	want := "dropped legacy PgVector database " + legacypgvector.DatabaseName(objectids.ProjectIDFromInt64(projectID)) + " and role " + legacypgvector.RoleName(objectids.ProjectIDFromInt64(projectID))
 	if note := journalNotes(entry)[projectprovisioning.StepProjectPgvectorDrop]; note != want {
 		t.Fatalf("note = %v, want %q", note, want)
 	}
@@ -127,7 +128,7 @@ func TestWithoutAnAdminURLTheRowStaysOpenUntilTheServerIsRetired(t *testing.T) {
 	projectID := provisionAtHighID(ctx, t, pool, deciding)
 	createLegacyDatabase(ctx, t, pool, projectID)
 
-	result, err := deciding.Deprovision(ctx, projectID)
+	result, err := deciding.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
 	if !errors.Is(err, projectprovisioning.ErrLegacyVectorDatabaseNotDropped) {
 		t.Fatalf("err = %v, want ErrLegacyVectorDatabaseNotDropped", err)
 	}
@@ -153,7 +154,7 @@ func TestWithoutAnAdminURLTheRowStaysOpenUntilTheServerIsRetired(t *testing.T) {
 		}
 	}
 	backdate()
-	if completed, err := deciding.ResumeDeletion(ctx, projectID); completed || !errors.Is(err, projectprovisioning.ErrLegacyVectorDatabaseNotDropped) {
+	if completed, err := deciding.ResumeDeletion(ctx, objectids.ProjectIDFromInt64(projectID)); completed || !errors.Is(err, projectprovisioning.ErrLegacyVectorDatabaseNotDropped) {
 		t.Fatalf("resume without a URL: completed=%v err=%v, want the row still open", completed, err)
 	}
 
@@ -161,7 +162,7 @@ func TestWithoutAnAdminURLTheRowStaysOpenUntilTheServerIsRetired(t *testing.T) {
 	// database is not touched (in production it went with the server).
 	backdate()
 	retired := newApplicationProvisioner(pool, projectprovisioning.WithLegacyVectorDatabasesRetired())
-	if completed, err := retired.ResumeDeletion(ctx, projectID); err != nil || !completed {
+	if completed, err := retired.ResumeDeletion(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil || !completed {
 		t.Fatalf("resume retired: completed=%v err=%v", completed, err)
 	}
 	entry = readJournal(ctx, t, pool, projectID)
@@ -180,7 +181,7 @@ func TestAProjectWithNoLegacyDatabaseNeverSeesTheStep(t *testing.T) {
 	provisioner := newApplicationProvisioner(pool)
 	projectID := provisionAtHighID(ctx, t, pool, provisioner)
 
-	result, err := provisioner.Deprovision(ctx, projectID)
+	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		t.Fatalf("deprovision: %v", err)
 	}
@@ -214,7 +215,7 @@ VALUES (gen_random_uuid(), $1, 'elitea-pgvector', 'PgVector ', 'vectorstorage',
 		t.Fatalf("seed the legacy configuration row: %v", err)
 	}
 
-	if _, err := provisioner.Deprovision(ctx, projectID); !errors.Is(err, projectprovisioning.ErrLegacyVectorDatabaseNotDropped) {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID)); !errors.Is(err, projectprovisioning.ErrLegacyVectorDatabaseNotDropped) {
 		t.Fatalf("err = %v, want ErrLegacyVectorDatabaseNotDropped", err)
 	}
 	entry := readJournal(ctx, t, pool, projectID)

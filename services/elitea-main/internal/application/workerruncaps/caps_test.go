@@ -3,6 +3,7 @@ package workerruncaps
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -34,8 +35,8 @@ func (s inputStub) InputEntries(_ context.Context, _ string, ids []string) (map[
 
 type tierStub map[[2]int64]string
 
-func (s tierStub) AgentRiskTier(_ context.Context, projectID, applicationID int64) (string, error) {
-	return s[[2]int64{projectID, applicationID}], nil
+func (s tierStub) AgentRiskTier(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
+	return s[[2]int64{projectID.Int64(), applicationID.Int64()}], nil
 }
 
 type binderStub struct {

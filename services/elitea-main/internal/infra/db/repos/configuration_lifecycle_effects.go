@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -88,7 +89,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) SetCurrentConfiguration
 	}
 
 	var affected int64
-	err := r.projects.WithinProjectTx(ctx, int64(target.ProjectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(target.ProjectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadWrite,
 	}, func(tx sqlExecutor) error {
@@ -132,7 +133,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ListCurrentConfiguratio
 	}
 
 	rows := []sqlcgen.ListCurrentConfigurationRenameToolkitsRow{}
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -200,7 +201,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) GetCurrentConfiguration
 
 	var row sqlcgen.GetCurrentConfigurationRenameToolkitRow
 	found := true
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -260,7 +261,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) CompareAndSwapCurrentCo
 	}
 
 	var affected int64
-	err := r.projects.WithinProjectTx(ctx, int64(update.ProjectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(update.ProjectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadWrite,
 	}, func(tx sqlExecutor) error {
@@ -330,7 +331,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) ReplaceCurrentDeletedLL
 	}
 
 	var result sqlcgen.ReplaceCurrentDeletedLLMApplicationReferencesRow
-	err := r.projects.WithinProjectTx(ctx, int64(replacement.ProjectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(replacement.ProjectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadWrite,
 	}, func(tx sqlExecutor) error {

@@ -1,6 +1,7 @@
 package connectorapproval
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -10,7 +11,7 @@ import (
 func TestSanitizeInventoryDraftKeepsTheValidPartAndNamesTheRest(t *testing.T) {
 	long := strings.Repeat("x", MaxToolDescription+10)
 	draft := Draft{
-		TargetKind: TargetToolkitType, Target: "github", ProjectIDs: []int64{1},
+		TargetKind: TargetToolkitType, Target: "github", ProjectIDs: []objectids.ProjectID{1},
 		Tools: []DeclaredTool{
 			{Name: "get me"},
 			{Name: "list_repos", Description: long},
@@ -43,7 +44,7 @@ func TestSanitizeInventoryDraftKeepsTheValidPartAndNamesTheRest(t *testing.T) {
 	// A custom MCP server's over-long description is not truncated (it is
 	// part of the digest): the tool is dropped.
 	mcp := SanitizeInventoryDraft(Draft{
-		TargetKind: TargetCustomMCP, Target: "https://docs.example/mcp", ProjectIDs: []int64{1},
+		TargetKind: TargetCustomMCP, Target: "https://docs.example/mcp", ProjectIDs: []objectids.ProjectID{1},
 		Tools: []DeclaredTool{
 			{Name: "search", Description: long, InputSchema: map[string]any{"type": "object"}},
 			{Name: "fetch", InputSchema: map[string]any{"type": "object"}},

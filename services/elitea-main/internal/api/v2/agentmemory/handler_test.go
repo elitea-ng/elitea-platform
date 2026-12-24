@@ -2,6 +2,7 @@ package agentmemory
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -25,7 +26,7 @@ type fakeStore struct {
 	deleteErr error
 }
 
-func (f *fakeStore) ListMemory(_ context.Context, _, _ int64, viewer repos.AgentMemoryViewer, filter repos.AgentMemoryFilter) ([]repos.AgentMemoryEntry, int, error) {
+func (f *fakeStore) ListMemory(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, viewer repos.AgentMemoryViewer, filter repos.AgentMemoryFilter) ([]repos.AgentMemoryEntry, int, error) {
 	f.viewers, f.filter = append(f.viewers, viewer), filter
 	subject, writer := int64(9), int64(4)
 	return []repos.AgentMemoryEntry{{ID: 5, SubjectUserID: &subject, WrittenByUserID: &writer}, {ID: 6, WrittenByUserID: &subject}}, 2, nil
@@ -36,7 +37,7 @@ func (f *fakeStore) PeopleNames(_ context.Context, ids []int64) ([]repos.AgentMe
 	return []repos.AgentMemoryPerson{}, nil
 }
 
-func (f *fakeStore) GetMemory(_ context.Context, _, _, _ int64, viewer repos.AgentMemoryViewer) (repos.AgentMemoryEntry, error) {
+func (f *fakeStore) GetMemory(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ int64, viewer repos.AgentMemoryViewer) (repos.AgentMemoryEntry, error) {
 	f.viewers = append(f.viewers, viewer)
 	if !viewer.Manager && viewer.UserID != 9 {
 		return repos.AgentMemoryEntry{}, repos.ErrAgentMemoryNotFound
@@ -44,29 +45,31 @@ func (f *fakeStore) GetMemory(_ context.Context, _, _, _ int64, viewer repos.Age
 	return repos.AgentMemoryEntry{}, nil
 }
 
-func (f *fakeStore) UpdateMemory(_ context.Context, _, _, _ int64, viewer repos.AgentMemoryViewer, approver bool, update repos.AgentMemoryUpdate) (repos.AgentMemoryEntry, error) {
+func (f *fakeStore) UpdateMemory(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ int64, viewer repos.AgentMemoryViewer, approver bool, update repos.AgentMemoryUpdate) (repos.AgentMemoryEntry, error) {
 	f.viewers = append(f.viewers, viewer)
 	f.approver, f.updated = approver, &update
 	return repos.AgentMemoryEntry{}, nil
 }
 
-func (f *fakeStore) DeleteMemory(_ context.Context, _, _, _ int64, viewer repos.AgentMemoryViewer) error {
+func (f *fakeStore) DeleteMemory(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ int64, viewer repos.AgentMemoryViewer) error {
 	f.viewers = append(f.viewers, viewer)
 	return f.deleteErr
 }
 
-func (f *fakeStore) ClearMemory(context.Context, int64, int64, int64) (int64, error) {
+func (f *fakeStore) ClearMemory(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (int64, error) {
 	f.cleared = true
 	return 3, nil
 }
 
-func (f *fakeStore) SetSubjectOptOut(context.Context, int64, int64, int64, bool) error { return nil }
+func (f *fakeStore) SetSubjectOptOut(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, bool) error {
+	return nil
+}
 
-func (f *fakeStore) SubjectOptedOut(context.Context, int64, int64, int64) (bool, error) {
+func (f *fakeStore) SubjectOptedOut(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (bool, error) {
 	return false, nil
 }
 
-func (f *fakeStore) IsAgentOwner(context.Context, int64, int64, int64) (bool, error) {
+func (f *fakeStore) IsAgentOwner(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (bool, error) {
 	return f.owner, nil
 }
 

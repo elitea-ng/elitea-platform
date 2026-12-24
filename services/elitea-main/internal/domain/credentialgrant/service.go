@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,7 +24,7 @@ import (
 type Store interface {
 	CreateGrant(ctx context.Context, grant CredentialUseGrant) (CredentialUseGrant, error)
 	ListGrants(ctx context.Context, filter ListFilter) ([]CredentialUseGrant, error)
-	TransitionGrant(ctx context.Context, tenantProjectID int64, id string, apply func(CredentialUseGrant) (CredentialUseGrant, error)) (CredentialUseGrant, error)
+	TransitionGrant(ctx context.Context, tenantProjectID objectids.ProjectID, id string, apply func(CredentialUseGrant) (CredentialUseGrant, error)) (CredentialUseGrant, error)
 }
 
 // Service is the grant decision surface the admin API calls.
@@ -86,7 +87,7 @@ func (s *Service) ListGrants(ctx context.Context, filter ListFilter) ([]Credenti
 
 // TransitionGrant applies action by actor to grant id of tenantProjectID.
 // An approval of an expired grant is refused: it could never be used.
-func (s *Service) TransitionGrant(ctx context.Context, tenantProjectID int64, id string, action Action, actor string) (CredentialUseGrant, error) {
+func (s *Service) TransitionGrant(ctx context.Context, tenantProjectID objectids.ProjectID, id string, action Action, actor string) (CredentialUseGrant, error) {
 	return s.store.TransitionGrant(ctx, tenantProjectID, id, func(current CredentialUseGrant) (CredentialUseGrant, error) {
 		now := s.now()
 		if action == ActionApprove && current.ExpiresAt != nil && !now.Before(*current.ExpiresAt) {

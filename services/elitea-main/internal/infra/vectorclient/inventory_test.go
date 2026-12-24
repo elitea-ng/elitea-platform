@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/platformops"
@@ -19,8 +20,9 @@ import (
 // drift here deletes another namespace than the engine wrote.
 func TestInventoryGraphNamespaceIsTheEnginesUUIDv5(t *testing.T) {
 	for _, tc := range []struct {
-		project, toolkit int64
-		want             string
+		project objectids.ProjectID
+		toolkit objectids.ToolkitID
+		want    string
 	}{
 		{1, 1, "09265e87-a97c-53e6-8062-d685fb6cf4ad"},
 		{7, 42, "454412b3-aea7-5ecf-aefe-49264f4557d0"},

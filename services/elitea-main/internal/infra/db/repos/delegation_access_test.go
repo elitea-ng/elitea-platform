@@ -5,12 +5,13 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 )
 
 type fakePermissions map[string]bool
 
-func (f fakePermissions) HasProjectPermission(_ context.Context, _, _ int64, permission string) (bool, error) {
+func (f fakePermissions) HasProjectPermission(_ context.Context, _ int64, _ objectids.ProjectID, permission string) (bool, error) {
 	return f[permission], nil
 }
 
@@ -21,12 +22,16 @@ type fakeVisibility struct {
 	reads  int
 }
 
-func (f *fakeVisibility) HiddenToolkitsForUser(context.Context, int64, int64) ([]int64, error) {
+func (f *fakeVisibility) HiddenToolkitsForUser(context.Context, objectids.ProjectID, int64) ([]objectids.ToolkitID, error) {
 	f.reads++
-	return f.hidden, f.err
+	hidden := make([]objectids.ToolkitID, len(f.hidden))
+	for i, id := range f.hidden {
+		hidden[i] = objectids.ToolkitID(id)
+	}
+	return hidden, f.err
 }
 
-func (f *fakeVisibility) UsableCredentialsInProject(context.Context, int64) ([]ToolkitCredential, error) {
+func (f *fakeVisibility) UsableCredentialsInProject(context.Context, objectids.ProjectID) ([]ToolkitCredential, error) {
 	f.reads++
 	return f.uses, f.err
 }

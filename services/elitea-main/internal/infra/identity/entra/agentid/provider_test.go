@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity"
 	identity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/agentid"
@@ -134,13 +135,13 @@ func (h *harness) session(delegation string) string {
 	return id
 }
 
-func provisionSpec(record string, application int64) agentidentity.ProvisionSpec {
+func provisionSpec(record string, application objectids.ApplicationID) agentidentity.ProvisionSpec {
 	return agentidentity.ProvisionSpec{ExternalAgentIdentityID: record, TenantProjectID: 7, ApplicationID: application,
 		Mode: identity.IdentityModeDedicatedAgent, ProviderTenant: tenant}
 }
 
 // activeAgent provisions and activates one agent identity.
-func (h *harness) activeAgent(t *testing.T, application int64) identity.ExternalRef {
+func (h *harness) activeAgent(t *testing.T, application objectids.ApplicationID) identity.ExternalRef {
 	t.Helper()
 	result, err := h.provider.Provision(context.Background(), provisionSpec(uuid.NewString(), application))
 	require.NoError(t, err)
@@ -491,7 +492,7 @@ func TestListPagesTheBlueprintsTaggedIdentities(t *testing.T) {
 	ctx := context.Background()
 	var want []string
 	for i := range 5 {
-		want = append(want, h.activeAgent(t, int64(i+1)).ID)
+		want = append(want, h.activeAgent(t, objectids.ApplicationID(i+1)).ID)
 	}
 	h.mock.AddAgent(entratest.AgentIdentity{DisplayName: "not elitea"})
 	h.mock.AddAgent(entratest.AgentIdentity{DisplayName: "other", BlueprintID: uuid.NewString(), Tags: []string{"elitea:managed"}})

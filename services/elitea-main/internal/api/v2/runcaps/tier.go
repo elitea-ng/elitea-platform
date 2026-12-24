@@ -17,10 +17,10 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerruncaps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -32,7 +32,7 @@ const TierCapsPath = "/run_caps/prompt_lib/{projectID}/{applicationID}"
 
 // TierCapsReader is *workerruncaps.Checker.
 type TierCapsReader interface {
-	TierCaps(ctx context.Context, projectID, applicationID int64) (agentlifecycle.Tier, platformconfig.TierRunCaps, error)
+	TierCaps(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Tier, platformconfig.TierRunCaps, error)
 }
 
 var _ TierCapsReader = (*workerruncaps.Checker)(nil)
@@ -68,13 +68,13 @@ func (h *TierCapsHandler) Read(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || projectID <= 0 {
+	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
+	if err != nil || !projectID.Valid() {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
 		return
 	}
-	applicationID, err := strconv.ParseInt(chi.URLParam(r, "applicationID"), 10, 32)
-	if err != nil || applicationID < 0 {
+	applicationID, err := objectids.ParseApplicationID32(chi.URLParam(r, "applicationID"))
+	if err != nil || (!applicationID.IsZero() && !applicationID.Valid()) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid application id")
 		return
 	}

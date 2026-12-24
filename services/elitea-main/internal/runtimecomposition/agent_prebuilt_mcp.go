@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"strconv"
 	"strings"
@@ -180,7 +181,7 @@ func (source *currentAgentPrebuiltMCP) ResolveCurrentAgentPrebuiltMCP(
 			return nil, false, err
 		}
 	}
-	if source.trustedInternalMCP(entry, projectID) {
+	if source.trustedInternalMCP(entry, objectids.ProjectIDFromInt64(int64(projectID))) {
 		parameters["project_id"] = strconv.FormatInt(int64(projectID), 10)
 		if prebuiltTemplateUses(entry, "personal_token") {
 			if actorID <= 0 || source.actorTokens == nil {
@@ -223,7 +224,7 @@ func (source *currentAgentPrebuiltMCP) ResolveCurrentAgentPrebuiltMCP(
 
 func (source *currentAgentPrebuiltMCP) trustedInternalMCP(
 	entry mcpregistry.PrebuiltServer,
-	projectID int32,
+	projectID objectids.ProjectID,
 ) bool {
 	if source == nil || source.internalOrigin == "" || projectID <= 0 ||
 		!strings.Contains(entry.ServerURL, "{project_id}") {

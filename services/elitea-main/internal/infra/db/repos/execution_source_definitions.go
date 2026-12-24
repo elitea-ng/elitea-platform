@@ -35,7 +35,7 @@ func (repo *ExecutionChildScopesRepository) CaptureOriginalRootSource(ctx contex
 	var reference scope.SourceReference
 	err := repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx sqlExecutor) error {
 		var err error
-		reference, err = captureMainSourceReference(ctx, tx, request.ProjectID, request.ActorID, request.ApplicationID, request.VersionID, request.VersionDetails)
+		reference, err = captureMainSourceReference(ctx, tx, request.ProjectID.Int64(), request.ActorID, request.ApplicationID, request.VersionID, request.VersionDetails)
 		return err
 	})
 	return reference, err
@@ -108,7 +108,7 @@ func (repo *ExecutionChildScopesRepository) readOriginalRootSourceUnderOriginalA
 	if err != nil {
 		return scope.SourceDefinition{}, err
 	}
-	return readCapturedRootSource(ctx, tx, ref, original.ProjectID, original.ActorID)
+	return readCapturedRootSource(ctx, tx, ref, original.ProjectID.Int64(), original.ActorID)
 }
 
 // Continue uses the exact original admitted input relation selected by the
@@ -164,7 +164,7 @@ func (repo *ExecutionChildScopesRepository) RestoreOriginalRootContinuation(ctx 
 		if err != nil {
 			return err
 		}
-		result.Source, err = readCapturedRootSource(ctx, tx, selected, request.ProjectID, request.ActorID)
+		result.Source, err = readCapturedRootSource(ctx, tx, selected, request.ProjectID.Int64(), request.ActorID)
 		if err != nil {
 			return err
 		}

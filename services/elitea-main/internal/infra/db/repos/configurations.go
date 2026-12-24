@@ -10,6 +10,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -39,7 +40,7 @@ type currentConfigurationQueries interface {
 // ai_credentials or reads secret values.
 func (r *CurrentConfigurationsRepository) FindCurrentEmbeddingConfiguration(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	modelName string,
 	sharedOnly bool,
 ) (indexingapp.CurrentEmbeddingConfiguration, bool, error) {
@@ -53,7 +54,7 @@ func (r *CurrentConfigurationsRepository) FindCurrentEmbeddingConfiguration(
 
 	var configuration indexingapp.CurrentEmbeddingConfiguration
 	found := false
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -62,7 +63,7 @@ func (r *CurrentConfigurationsRepository) FindCurrentEmbeddingConfiguration(
 			return err
 		}
 		rows, err := queries.FindCurrentEmbeddingConfigurations(ctx, sqlcgen.FindCurrentEmbeddingConfigurationsParams{
-			ProjectID:  projectID,
+			ProjectID:  int32(projectID.Int64()),
 			ModelName:  modelName,
 			SharedOnly: sharedOnly,
 		})
@@ -76,7 +77,7 @@ func (r *CurrentConfigurationsRepository) FindCurrentEmbeddingConfiguration(
 			return indexingapp.ErrCurrentEmbeddingBindingAmbiguous
 		}
 		row := rows[0]
-		if row.ProjectID != projectID || row.Type != "embedding_model" ||
+		if objectids.ProjectIDFromInt64(int64(row.ProjectID)) != projectID || row.Type != "embedding_model" ||
 			row.Section != "embedding" || (sharedOnly && !row.Shared) {
 			return errors.New("current embedding configuration escaped its authorized scope")
 		}
@@ -119,7 +120,7 @@ func (r *CurrentConfigurationsRepository) FindByEliteaTitle(
 
 	var configuration configurationapp.CurrentExpansionConfiguration
 	found := false
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -165,7 +166,7 @@ func (r *CurrentConfigurationsRepository) FindByEliteaTitle(
 // public-project fallback. Like FindByEliteaTitle it reads no secret.
 func (r *CurrentConfigurationsRepository) FindByType(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	configurationType string,
 	sharedOnly bool,
 ) (configurationapp.CurrentExpansionConfiguration, bool, error) {
@@ -178,7 +179,7 @@ func (r *CurrentConfigurationsRepository) FindByType(
 	}
 	var configuration configurationapp.CurrentExpansionConfiguration
 	found := false
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -187,7 +188,7 @@ func (r *CurrentConfigurationsRepository) FindByType(
 			return err
 		}
 		row, err := queries.FindCurrentConfigurationByType(ctx, sqlcgen.FindCurrentConfigurationByTypeParams{
-			ProjectID:  projectID,
+			ProjectID:  int32(projectID.Int64()),
 			Type:       configurationType,
 			SharedOnly: sharedOnly,
 		})
@@ -197,7 +198,7 @@ func (r *CurrentConfigurationsRepository) FindByType(
 		if err != nil {
 			return fmt.Errorf("find current configuration row by type: %w", err)
 		}
-		if row.ProjectID != projectID || row.Type != configurationType || (sharedOnly && !row.Shared) {
+		if objectids.ProjectIDFromInt64(int64(row.ProjectID)) != projectID || row.Type != configurationType || (sharedOnly && !row.Shared) {
 			return errors.New("current configuration type lookup returned a row outside its authorized scope")
 		}
 		data, err := decodeCurrentConfigurationJSON(row.Data, "provider data")
@@ -266,7 +267,7 @@ func (r *CurrentConfigurationsRepository) ListDistinctTypes(
 	}
 
 	types := []string{}
-	err := r.projects.WithinProjectTx(ctx, int64(filter.ProjectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(filter.ProjectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -294,12 +295,12 @@ func (r *CurrentConfigurationsRepository) ListDistinctTypes(
 }
 
 func (r *CurrentConfigurationsRepository) Count(ctx context.Context, filter configurationapp.CurrentConfigurationListFilter) (int64, error) {
-	if err := validateCurrentConfigurationRepositoryContext(ctx, filter.ProjectID); err != nil {
+	if err := validateCurrentConfigurationRepositoryContext(ctx, objectids.ProjectIDFromInt64(int64(filter.ProjectID))); err != nil {
 		return 0, err
 	}
 
 	var total int64
-	err := r.projects.WithinProjectTx(ctx, int64(filter.ProjectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(filter.ProjectID)), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		queries, err := r.queries(tx)
 		if err != nil {
 			return err
@@ -333,7 +334,7 @@ func (r *CurrentConfigurationsRepository) Count(ctx context.Context, filter conf
 }
 
 func (r *CurrentConfigurationsRepository) List(ctx context.Context, filter configurationapp.CurrentConfigurationListFilter) ([]configurationapp.CurrentConfiguration, error) {
-	if err := validateCurrentConfigurationRepositoryContext(ctx, filter.ProjectID); err != nil {
+	if err := validateCurrentConfigurationRepositoryContext(ctx, objectids.ProjectIDFromInt64(int64(filter.ProjectID))); err != nil {
 		return nil, err
 	}
 	offset, limit, err := currentConfigurationPageBounds(filter)
@@ -342,7 +343,7 @@ func (r *CurrentConfigurationsRepository) List(ctx context.Context, filter confi
 	}
 
 	items := []configurationapp.CurrentConfiguration{}
-	err = r.projects.WithinProjectTx(ctx, int64(filter.ProjectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(filter.ProjectID)), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		queries, err := r.queries(tx)
 		if err != nil {
 			return err
@@ -404,8 +405,8 @@ func (r *CurrentConfigurationsRepository) List(ctx context.Context, filter confi
 	return items, nil
 }
 
-func (r *CurrentConfigurationsRepository) Get(ctx context.Context, projectID, configurationID int32) (configurationapp.CurrentConfiguration, error) {
-	if err := validateCurrentConfigurationRepositoryContext(ctx, projectID); err != nil {
+func (r *CurrentConfigurationsRepository) Get(ctx context.Context, projectID int32, configurationID int32) (configurationapp.CurrentConfiguration, error) {
+	if err := validateCurrentConfigurationRepositoryContext(ctx, objectids.ProjectIDFromInt64(int64(projectID))); err != nil {
 		return configurationapp.CurrentConfiguration{}, err
 	}
 	if configurationID <= 0 {
@@ -413,14 +414,14 @@ func (r *CurrentConfigurationsRepository) Get(ctx context.Context, projectID, co
 	}
 
 	var configuration configurationapp.CurrentConfiguration
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
 		queries, err := r.queries(tx)
 		if err != nil {
 			return err
 		}
 		row, err := queries.GetCurrentConfiguration(ctx, sqlcgen.GetCurrentConfigurationParams{
 			ConfigurationID: configurationID,
-			ProjectID:       projectID,
+			ProjectID:       int32(projectID),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return configurationapp.ErrCurrentConfigurationNotFound
@@ -438,7 +439,7 @@ func (r *CurrentConfigurationsRepository) Get(ctx context.Context, projectID, co
 }
 
 func (r *CurrentConfigurationsRepository) Create(ctx context.Context, input configurationapp.CurrentConfigurationCreate) (configurationapp.CurrentConfiguration, error) {
-	if err := validateCurrentConfigurationRepositoryContext(ctx, input.ProjectID); err != nil {
+	if err := validateCurrentConfigurationRepositoryContext(ctx, objectids.ProjectIDFromInt64(int64(input.ProjectID))); err != nil {
 		return configurationapp.CurrentConfiguration{}, err
 	}
 	data, meta, err := encodeCurrentConfigurationJSON(input.Data, input.Meta)
@@ -447,7 +448,7 @@ func (r *CurrentConfigurationsRepository) Create(ctx context.Context, input conf
 	}
 
 	var configuration configurationapp.CurrentConfiguration
-	err = r.projects.WithinProjectTx(ctx, int64(input.ProjectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(input.ProjectID)), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		queries, err := r.queries(tx)
 		if err != nil {
 			return err
@@ -480,7 +481,7 @@ func (r *CurrentConfigurationsRepository) Create(ctx context.Context, input conf
 }
 
 func (r *CurrentConfigurationsRepository) Replace(ctx context.Context, input configurationapp.CurrentConfigurationReplace) (configurationapp.CurrentConfiguration, error) {
-	if err := validateCurrentConfigurationRepositoryContext(ctx, input.ProjectID); err != nil {
+	if err := validateCurrentConfigurationRepositoryContext(ctx, objectids.ProjectIDFromInt64(int64(input.ProjectID))); err != nil {
 		return configurationapp.CurrentConfiguration{}, err
 	}
 	if input.ConfigurationID <= 0 {
@@ -492,7 +493,7 @@ func (r *CurrentConfigurationsRepository) Replace(ctx context.Context, input con
 	}
 
 	var configuration configurationapp.CurrentConfiguration
-	err = r.projects.WithinProjectTx(ctx, int64(input.ProjectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(input.ProjectID)), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		queries, err := r.queries(tx)
 		if err != nil {
 			return err
@@ -520,14 +521,14 @@ func (r *CurrentConfigurationsRepository) Replace(ctx context.Context, input con
 	return configuration, nil
 }
 
-func (r *CurrentConfigurationsRepository) Delete(ctx context.Context, projectID, configurationID int32) error {
-	if err := validateCurrentConfigurationRepositoryContext(ctx, projectID); err != nil {
+func (r *CurrentConfigurationsRepository) Delete(ctx context.Context, projectID int32, configurationID int32) error {
+	if err := validateCurrentConfigurationRepositoryContext(ctx, objectids.ProjectIDFromInt64(int64(projectID))); err != nil {
 		return err
 	}
 	if configurationID <= 0 {
 		return configurationapp.ErrInvalidCurrentConfigurationRequest
 	}
-	return r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	return r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		queries, err := r.queries(tx)
 		if err != nil {
 			return err
@@ -662,7 +663,7 @@ func decodeCurrentConfigurationJSON(raw []byte, field string) (map[string]any, e
 	return value, nil
 }
 
-func validateCurrentConfigurationRepositoryContext(ctx context.Context, projectID int32) error {
+func validateCurrentConfigurationRepositoryContext(ctx context.Context, projectID objectids.ProjectID) error {
 	if ctx == nil || projectID <= 0 {
 		return configurationapp.ErrInvalidCurrentConfigurationRequest
 	}

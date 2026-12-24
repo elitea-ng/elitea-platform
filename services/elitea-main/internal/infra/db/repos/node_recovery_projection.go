@@ -7,12 +7,13 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
 )
 
 // The accepted NodeEvent transaction owns the current claim and sequence locks.
-func projectNodeRecovery(ctx context.Context, tx sqlExecutor, projectID int64, frame outputapp.NodeEventFrame, claimID string) error {
+func projectNodeRecovery(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame, claimID string) error {
 	var event struct {
 		Type                string                     `json:"type"`
 		StreamID            string                     `json:"stream_id"`
@@ -45,11 +46,11 @@ func projectNodeRecovery(ctx context.Context, tx sqlExecutor, projectID int64, f
 	if err != nil {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	projectDatabaseID, valid := currentAgentDatabaseID(projectID)
+	projectDatabaseID, valid := currentAgentDatabaseID(projectID.Int64())
 	if !valid || claimID == "" {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
 	if err != nil {
 		return err
 	}

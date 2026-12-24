@@ -10,6 +10,7 @@ package localturns
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 
@@ -83,7 +84,7 @@ func (h *handler) ownedChain(
 		writeRunBriefError(request.Context(), writer, err)
 		return runbrief.ChainBrief{}, false
 	}
-	if !found || chain.OwnerUserID != actor || chain.ProjectID != projectID ||
+	if !found || chain.OwnerUserID != actor || chain.ProjectID != objectids.ProjectIDFromInt64(projectID) ||
 		chain.Origin != unattended.OriginDesktop {
 		desktopwire.WriteError(writer, http.StatusNotFound, "chain_not_found",
 			"The unattended chain was not found for this caller.")

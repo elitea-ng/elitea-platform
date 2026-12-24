@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"google.golang.org/protobuf/proto"
@@ -44,7 +45,7 @@ type ProjectSetting struct {
 // ProjectReader reads a project's `ai_disclosure` setting. No row is the
 // zero setting.
 type ProjectReader interface {
-	AIDisclosureProjectSetting(ctx context.Context, projectID int64) (ProjectSetting, error)
+	AIDisclosureProjectSetting(ctx context.Context, projectID objectids.ProjectID) (ProjectSetting, error)
 }
 
 // Resolver computes an agent execution command's content controls. It is
@@ -98,14 +99,14 @@ func (r *Resolver) WorkerContentControls(ctx context.Context, command *runtimev1
 	projectID, _ := strconv.ParseInt(command.GetResourceProjectId(), 10, 64)
 	var project ProjectSetting
 	if projectID > 0 {
-		project, err = r.projects.AIDisclosureProjectSetting(ctx, projectID)
+		project, err = r.projects.AIDisclosureProjectSetting(ctx, objectids.ProjectIDFromInt64(projectID))
 		if err != nil {
 			return nil, fmt.Errorf("worker content controls: read the project setting: %w", err)
 		}
 	}
 	tier := agentlifecycle.TierLow
 	if needsTier(settings) {
-		tier, err = r.rootTier(ctx, raw, projectID)
+		tier, err = r.rootTier(ctx, raw, objectids.ProjectIDFromInt64(projectID))
 		if err != nil {
 			return nil, err
 		}
@@ -194,7 +195,7 @@ func (r *Resolver) input(ctx context.Context, command *runtimev1.WorkerCommandV1
 
 // rootTier reads the risk tier of the run's root agent, as the approval
 // policy does: an ad hoc conversation is low.
-func (r *Resolver) rootTier(ctx context.Context, raw []byte, projectID int64) (agentlifecycle.Tier, error) {
+func (r *Resolver) rootTier(ctx context.Context, raw []byte, projectID objectids.ProjectID) (agentlifecycle.Tier, error) {
 	if len(raw) == 0 || projectID <= 0 {
 		return agentlifecycle.TierLow, nil
 	}

@@ -9,8 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"sort"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // These limits are operator policy. Model input cannot change them.
@@ -73,12 +76,12 @@ const (
 
 // Selection has no project, URL, branch, or credential fields.
 type CodeWorkspaceSelection struct {
-	ToolkitID              int32             `json:"toolkit_id"`
-	ToolkitReferenceSHA256 string            `json:"toolkit_reference_sha256"`
-	RepositoryID           string            `json:"repository_id"`
-	Commit                 string            `json:"commit"`
-	Mode                   CodeWorkspaceMode `json:"mode"`
-	Include                []string          `json:"include"`
+	ToolkitID              objectids.ToolkitID `json:"toolkit_id"`
+	ToolkitReferenceSHA256 string              `json:"toolkit_reference_sha256"`
+	RepositoryID           string              `json:"repository_id"`
+	Commit                 string              `json:"commit"`
+	Mode                   CodeWorkspaceMode   `json:"mode"`
+	Include                []string            `json:"include"`
 }
 
 func workspaceHex(value string, lengths ...int) bool {
@@ -124,7 +127,7 @@ func workspacePath(value string, p CodeWorkspacePolicy) error {
 }
 
 func (s CodeWorkspaceSelection) Validate(p CodeWorkspacePolicy) error {
-	if p.Validate() != nil || s.ToolkitID <= 0 || !workspaceHex(s.ToolkitReferenceSHA256, 64) ||
+	if p.Validate() != nil || s.ToolkitID <= 0 || s.ToolkitID.Int64() > math.MaxInt32 || !workspaceHex(s.ToolkitReferenceSHA256, 64) ||
 		!workspaceHex(s.Commit, 40, 64) || s.Mode != CodeWorkspaceRead && s.Mode != CodeWorkspaceReadwrite ||
 		s.RepositoryID == "" || len(s.RepositoryID) > 128 || !sandboxASCII(s.RepositoryID) ||
 		strings.ContainsAny(s.RepositoryID, "/\\\x00\r\n ") || s.Include == nil || len(s.Include) == 0 {

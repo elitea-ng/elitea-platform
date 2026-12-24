@@ -116,7 +116,7 @@ func TestASelectorTheCallerMayNotUseRaisesCrossTenantAndStillServes(t *testing.T
 		withSink(selectorRequest(HeaderProjectSelector, strconv.Itoa(teamProject)), sink))
 	assertFellBackToPersonal(t, rec, seen, invoked)
 	got := onlyCandidate(t, sink)
-	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != int64(teamProject) || got.UserID != 42 ||
+	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID.Int64() != int64(teamProject) || got.UserID != 42 ||
 		got.Check != accesssignal.CheckProjectNonMember || got.Reason != CrossTenantReasonSelector {
 		t.Fatalf("refusal %+v", got)
 	}
@@ -138,7 +138,7 @@ func TestABindingConflictRaisesCrossTenantWithTheSame400(t *testing.T) {
 		t.Fatalf("status %d body %q, want the unchanged 400 %q", rec.Code, rec.Body, plain.Body)
 	}
 	got := onlyCandidate(t, sink)
-	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != int64(rivalProject) || got.UserID != 42 ||
+	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID.Int64() != int64(rivalProject) || got.UserID != 42 ||
 		got.Check != accesssignal.CheckProjectNonMember || got.Reason != CrossTenantReasonBinding {
 		t.Fatalf("refusal %+v", got)
 	}
@@ -151,7 +151,7 @@ func TestAnUnavailableBoundProjectRaisesAuthzDeniedInIt(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	got := onlyCandidate(t, sink)
-	if got.Kind != accesssignal.KindAuthzDenied || got.ProjectID != int64(boundProject) || got.Code != AuthzReasonProjectInactive {
+	if got.Kind != accesssignal.KindAuthzDenied || got.ProjectID.Int64() != int64(boundProject) || got.Code != AuthzReasonProjectInactive {
 		t.Fatalf("refusal %+v", got)
 	}
 }

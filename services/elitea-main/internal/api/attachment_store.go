@@ -11,6 +11,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"time"
 
@@ -56,7 +57,7 @@ func newAttachmentStore(pool *pgxpool.Pool) v2convs.AttachmentStore {
 	return &attachmentRepoAdapter{buckets: buckets, objects: objects, chunks: chunks}
 }
 
-func (a *attachmentRepoAdapter) AttachmentPolicy(ctx context.Context, projectID int64) (bucketName string, maxFileBytes *int64, retentionDays *int32, err error) {
+func (a *attachmentRepoAdapter) AttachmentPolicy(ctx context.Context, projectID objectids.ProjectID) (bucketName string, maxFileBytes *int64, retentionDays *int32, err error) {
 	policy, err := a.objects.GetProjectStoragePolicy(ctx, projectID)
 	if err != nil {
 		return "", nil, nil, err
@@ -79,7 +80,7 @@ func (a *attachmentRepoAdapter) AttachmentPolicy(ctx context.Context, projectID 
 // expired once the project passed retentionDays after its FIRST attachment.
 // The retention sweeper then deleted it minutes after upload. The caller
 // stamps each attachment with its own deadline instead.
-func (a *attachmentRepoAdapter) RequireAttachmentBucket(ctx context.Context, projectID int64, bucketName string, retentionDays int32) (int64, error) {
+func (a *attachmentRepoAdapter) RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (int64, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err == nil {
 		return systemAttachmentBucket(row)
@@ -136,7 +137,7 @@ func systemAttachmentBucket(row dbrepos.BucketRow) (int64, error) {
 // repository's storage.ErrNotFound untouched instead of creating one. The
 // delete path is its only caller and must not be able to mint a bucket row
 // for a project that never uploaded an attachment.
-func (a *attachmentRepoAdapter) LookupAttachmentBucket(ctx context.Context, projectID int64, bucketName string) (int64, error) {
+func (a *attachmentRepoAdapter) LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (int64, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err != nil {
 		return 0, err
@@ -163,7 +164,7 @@ func (a *attachmentRepoAdapter) ListAttachmentObjectKeys(ctx context.Context, bu
 // AttachmentObject resolves one attachment's metadata row under the
 // runtime reader's gates: the project's own bucket, the reserved system
 // bucket type, and an exact key match (ListObjects is a LIKE prefix query).
-func (a *attachmentRepoAdapter) AttachmentObject(ctx context.Context, projectID int64, bucketName, key string) (v2convs.AttachmentObjectInfo, error) {
+func (a *attachmentRepoAdapter) AttachmentObject(ctx context.Context, projectID objectids.ProjectID, bucketName, key string) (v2convs.AttachmentObjectInfo, error) {
 	bucket, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err != nil {
 		return v2convs.AttachmentObjectInfo{}, err
@@ -202,15 +203,15 @@ func (a *attachmentRepoAdapter) RecordAttachmentObject(ctx context.Context, buck
 	return err
 }
 
-func (a *attachmentRepoAdapter) UpsertAttachmentChunk(ctx context.Context, projectID int64, conversationID, fileID string, chunkIndex, totalChunks int32, fileName, contentType string, body []byte) error {
+func (a *attachmentRepoAdapter) UpsertAttachmentChunk(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string, chunkIndex, totalChunks int32, fileName, contentType string, body []byte) error {
 	return a.chunks.UpsertChunk(ctx, projectID, conversationID, fileID, chunkIndex, totalChunks, fileName, contentType, body)
 }
 
-func (a *attachmentRepoAdapter) CountAttachmentChunks(ctx context.Context, projectID int64, conversationID, fileID string) (int64, error) {
+func (a *attachmentRepoAdapter) CountAttachmentChunks(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) (int64, error) {
 	return a.chunks.CountChunks(ctx, projectID, conversationID, fileID)
 }
 
-func (a *attachmentRepoAdapter) ListAttachmentChunksOrdered(ctx context.Context, projectID int64, conversationID, fileID string) ([]v2convs.AttachmentChunk, error) {
+func (a *attachmentRepoAdapter) ListAttachmentChunksOrdered(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) ([]v2convs.AttachmentChunk, error) {
 	rows, err := a.chunks.ListChunksOrdered(ctx, projectID, conversationID, fileID)
 	if err != nil {
 		return nil, err
@@ -222,7 +223,7 @@ func (a *attachmentRepoAdapter) ListAttachmentChunksOrdered(ctx context.Context,
 	return out, nil
 }
 
-func (a *attachmentRepoAdapter) DeleteAttachmentChunks(ctx context.Context, projectID int64, conversationID, fileID string) error {
+func (a *attachmentRepoAdapter) DeleteAttachmentChunks(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) error {
 	return a.chunks.DeleteChunks(ctx, projectID, conversationID, fileID)
 }
 

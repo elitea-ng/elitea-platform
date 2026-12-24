@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -38,7 +39,7 @@ const imageGenerationTool = "image_generation"
 // configurations.ProjectImageModels over the catalogue the settings page reads,
 // so a model the project cannot address is never named.
 type ProjectImageModelSource interface {
-	ProjectImageModel(ctx context.Context, projectID int32) (string, error)
+	ProjectImageModel(ctx context.Context, projectID objectids.ProjectID) (string, error)
 }
 
 // WithImageGenerationModel makes admission stamp a project's image model into
@@ -67,7 +68,7 @@ func (s *AdmissionService) stampImageGenerationModel(
 	if s.imageModels != nil && s.deploymentImageModel == "" && hasInternalTool(input.GetInternalTools(), imageGenerationTool) {
 		if id, err := strconv.ParseInt(projectID, 10, 32); err == nil && id > 0 {
 			var readErr error
-			model, readErr = s.imageModels.ProjectImageModel(ctx, int32(id))
+			model, readErr = s.imageModels.ProjectImageModel(ctx, objectids.ProjectIDFromInt64(int64(int32(id))))
 			if readErr != nil {
 				slog.WarnContext(ctx, "agent admission: project image model unavailable",
 					slog.String("project_id", projectID), slog.Any("err", readErr))

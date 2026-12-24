@@ -20,6 +20,7 @@ package conditionwait
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
@@ -42,7 +43,7 @@ func (e *TooSoonError) Error() string { return "external wait: checked too recen
 
 // Selector names a response and the person who acts on its waits.
 type Selector struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
 	ResponseMessageID string
 }
@@ -50,8 +51,8 @@ type Selector struct {
 // WaitDetail is one wait as the card and the actions read it.
 type WaitDetail struct {
 	WaitID           string
-	ProjectID        int64
-	ApplicationID    int64
+	ProjectID        objectids.ProjectID
+	ApplicationID    objectids.ApplicationID
 	ActorUserID      int64
 	ConversationUUID string
 	ResponseID       string
@@ -65,7 +66,7 @@ type WaitDetail struct {
 	// Armed is true once the parked run settled and the card is raised.
 	Armed          bool
 	Governed       bool
-	ToolkitID      int64
+	ToolkitID      objectids.ToolkitID
 	Spec           externalwait.Spec
 	CreatedAt      time.Time
 	WaitUntil      time.Time

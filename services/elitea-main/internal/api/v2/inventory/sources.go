@@ -26,6 +26,7 @@ package inventory
 // this file: WHICH ids may be expanded, which types, and which fields cross.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -33,6 +34,7 @@ import (
 	"slices"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 )
@@ -117,7 +119,10 @@ func (cfg SourcesConfig) Expander(toolkits material.ToolkitReader, settings mate
 		Allowed:      cfg.SourceTypes,
 		SourcesField: "sources",
 		AllowlistEnv: SourceTypesEnv,
-		Confirm:      refreshapp.Confirm,
+		// The row ids of the expander are int32, the width of the column.
+		Confirm: func(ctx context.Context, sourceID int32, owner map[string]any, sourceType string, source map[string]any) error {
+			return refreshapp.Confirm(ctx, objectids.ToolkitIDFromInt64(int64(sourceID)), owner, sourceType, source)
+		},
 	}
 }
 

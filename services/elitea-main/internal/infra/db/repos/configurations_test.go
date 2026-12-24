@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -415,8 +416,8 @@ type currentConfigurationProjectStore struct {
 	options    []pgx.TxOptions
 }
 
-func (s *currentConfigurationProjectStore) WithinProjectTx(ctx context.Context, projectID int64, options pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projectIDs = append(s.projectIDs, projectID)
+func (s *currentConfigurationProjectStore) WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
+	s.projectIDs = append(s.projectIDs, projectID.Int64())
 	s.options = append(s.options, options)
 	return fn(nil)
 }

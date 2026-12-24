@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -249,11 +250,11 @@ func (p commitFakePolicy) Policy(context.Context) (platformconfig.NativeClientPo
 
 type commitFakeMemories struct{}
 
-func (commitFakeMemories) ResolveCurrentMemoryRecall(context.Context, int64, int64, string) (agentexecutionapp.CurrentMemoryRecall, error) {
+func (commitFakeMemories) ResolveCurrentMemoryRecall(context.Context, objectids.ProjectID, int64, string) (agentexecutionapp.CurrentMemoryRecall, error) {
 	return agentexecutionapp.CurrentMemoryRecall{}, nil
 }
 
-func (commitFakeMemories) RecordCurrentMemoryUsage(context.Context, int64, string, int) error {
+func (commitFakeMemories) RecordCurrentMemoryUsage(context.Context, objectids.ProjectID, string, int) error {
 	return nil
 }
 

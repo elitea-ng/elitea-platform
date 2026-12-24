@@ -26,6 +26,7 @@ package eliteacore
 
 import (
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -57,7 +58,7 @@ type auditFilters struct {
 	onlyErrors  bool
 	via         string
 	userID      *int64
-	projectID   *int64
+	projectID   *objectids.ProjectID
 	traceID     string
 	entityName  string
 	action      string
@@ -77,7 +78,7 @@ func parseAuditFilters(r *http.Request) auditFilters {
 		onlyErrors:  strings.EqualFold(query.Get("is_error"), "true"),
 		via:         query.Get("via"),
 		userID:      optionalInt(query.Get("user_id")),
-		projectID:   optionalInt(query.Get("project_id")),
+		projectID:   optionalProject(query.Get("project_id")),
 		traceID:     query.Get("trace_id"),
 		entityName:  query.Get("entity_name"),
 		action:      query.Get("action"),
@@ -522,4 +523,13 @@ func heatmapSeries(counts map[[2]int64]int64, slots []int64) []map[string]any {
 		series = append(series, map[string]any{"id": heatmapBands[band], "data": points})
 	}
 	return series
+}
+
+func optionalProject(raw string) *objectids.ProjectID {
+	value := optionalInt(raw)
+	if value == nil {
+		return nil
+	}
+	id := objectids.ProjectIDFromInt64(*value)
+	return &id
 }

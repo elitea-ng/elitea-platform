@@ -36,6 +36,7 @@ package analytics
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -60,8 +61,8 @@ const estimateEvaluationAgentRows = 100
 // linked to their root runs) are named `eval:<run>:case:<case>`, as a
 // predict_blocking case's call is signed. A project without the table reads the
 // log's id as it is.
-func evalAttribution(ctx context.Context, tx pgx.Tx, projectID int64) (expr, join string, err error) {
-	schema := tenantschema.QuoteIntOrInvalid(projectID)
+func evalAttribution(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) (expr, join string, err error) {
+	schema := tenantschema.QuoteIntOrInvalid(projectID.Int64())
 	present, err := relationsPresent(ctx, tx, schema+".eval_case_runs")
 	if err != nil || !present {
 		return "l.execution_id", "", err
@@ -110,7 +111,7 @@ type estimateEvaluationAgent struct {
 // caller's snapshot transaction, so every probe is asked before a statement
 // names what it probes.
 func buildEstimateEvaluation(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
-	pricesPresent, priced bool, projectID int64, from, to time.Time,
+	pricesPresent, priced bool, projectID objectids.ProjectID, from, to time.Time,
 ) error {
 	hasExecutionColumn, err := requestLogExecutionIDColumn(ctx, tx)
 	if err != nil || !hasExecutionColumn {
@@ -171,7 +172,7 @@ WHERE target_kind = 'shared' AND name = $1`, evaluationAttributionMigration).Sca
 // evaluationTotals sums the window's calls whose execution id matches
 // pattern, a FIXED literal chosen by the caller and never request data.
 func evaluationTotals(ctx context.Context, tx pgx.Tx, pricesPresent, priced bool,
-	projectID int64, from, to time.Time, pattern string,
+	projectID objectids.ProjectID, from, to time.Time, pattern string,
 ) (estimateTotals, int64, error) {
 	attribution, attributionJoin, err := evalAttribution(ctx, tx, projectID)
 	if err != nil {
@@ -210,9 +211,9 @@ FROM calls`
 // agent folds into the row with an empty application id, so the rows still
 // add up to the total.
 func evaluationByAgent(ctx context.Context, tx pgx.Tx, block *estimateEvaluation,
-	pricesPresent, priced bool, projectID int64, from, to time.Time,
+	pricesPresent, priced bool, projectID objectids.ProjectID, from, to time.Time,
 ) error {
-	schema := tenantschema.QuoteIntOrInvalid(projectID)
+	schema := tenantschema.QuoteIntOrInvalid(projectID.Int64())
 	runsPresent, err := relationsPresent(ctx, tx, schema+".eval_runs")
 	if err != nil {
 		return err

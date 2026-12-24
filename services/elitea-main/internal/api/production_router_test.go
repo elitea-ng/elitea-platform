@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"net/http"
 	"net/http/httptest"
@@ -250,10 +251,7 @@ func TestProductionRouterMountsCurrentApplicationTaskOnlyWhenComposed(t *testing
 
 type productionChatConfigReader struct{}
 
-func (productionChatConfigReader) GetCurrentChatConfig(
-	context.Context,
-	int64,
-) (promptcontextreadsapi.CurrentChatConfig, error) {
+func (productionChatConfigReader) GetCurrentChatConfig(context.Context, objectids.ProjectID) (promptcontextreadsapi.CurrentChatConfig, error) {
 	return promptcontextreadsapi.CurrentChatConfig{
 		ChatMaxUploadCount:       "10",
 		ChatMaxUploadSizeMB:      "150",
@@ -265,10 +263,7 @@ func (productionChatConfigReader) GetCurrentChatConfig(
 
 type productionProjectContextReader struct{}
 
-func (productionProjectContextReader) GetCurrentProjectContext(
-	context.Context,
-	int64,
-) (promptcontextreadsapi.CurrentProjectContext, error) {
+func (productionProjectContextReader) GetCurrentProjectContext(context.Context, objectids.ProjectID) (promptcontextreadsapi.CurrentProjectContext, error) {
 	return promptcontextreadsapi.CurrentProjectContext{Content: "", Enabled: true}, nil
 }
 
@@ -512,10 +507,7 @@ type productionSocialAuthorsReader struct {
 	calls int
 }
 
-func (reader *productionSocialAuthorsReader) ListCurrentProjectAuthors(
-	context.Context,
-	int32,
-) ([]socialapp.CurrentAuthor, error) {
+func (reader *productionSocialAuthorsReader) ListCurrentProjectAuthors(context.Context, objectids.ProjectID) ([]socialapp.CurrentAuthor, error) {
 	reader.calls++
 	return []socialapp.CurrentAuthor{}, nil
 }
@@ -598,12 +590,9 @@ type productionProjectInfoReader struct {
 	projectID int32
 }
 
-func (reader *productionProjectInfoReader) GetCurrentProjectInfo(
-	_ context.Context,
-	projectID int32,
-) (projectinfoapi.CurrentProjectInfo, error) {
+func (reader *productionProjectInfoReader) GetCurrentProjectInfo(_ context.Context, projectID objectids.ProjectID) (projectinfoapi.CurrentProjectInfo, error) {
 	reader.calls++
-	reader.projectID = projectID
+	reader.projectID = int32(projectID.Int64())
 	return projectinfoapi.CurrentProjectInfo{
 		TeammatesCount: 2,
 		IconMeta:       []byte(`{"url":"/project-icons/seven.svg"}`),
@@ -722,12 +711,9 @@ type productionIndexTypesReader struct {
 	projectID int32
 }
 
-func (reader *productionIndexTypesReader) GetCurrentIndexTypes(
-	_ context.Context,
-	projectID int32,
-) (indextypesapi.CurrentIndexTypes, error) {
+func (reader *productionIndexTypesReader) GetCurrentIndexTypes(_ context.Context, projectID objectids.ProjectID) (indextypesapi.CurrentIndexTypes, error) {
 	reader.calls++
-	reader.projectID = projectID
+	reader.projectID = int32(projectID.Int64())
 	return indextypesapi.CurrentIndexTypes{
 		DocumentTypes: map[string]string{".txt": "text/plain"},
 		ImageTypes:    map[string]string{".png": "image/png"},
@@ -866,21 +852,17 @@ type productionApplicationSkillsReader struct {
 	appVersionID int32
 }
 
-func (reader *productionApplicationSkillsReader) ListCurrentApplicationSkills(
-	_ context.Context,
-	projectID int32,
-	appVersionID int32,
-) ([]applicationskillsapi.CurrentApplicationSkill, error) {
+func (reader *productionApplicationSkillsReader) ListCurrentApplicationSkills(_ context.Context, projectID objectids.ProjectID, appVersionID objectids.ApplicationVersionID) ([]applicationskillsapi.CurrentApplicationSkill, error) {
 	reader.calls++
-	reader.projectID = projectID
-	reader.appVersionID = appVersionID
+	reader.projectID = int32(projectID.Int64())
+	reader.appVersionID = int32(appVersionID.Int64())
 	versionID := int32(19)
 	return []applicationskillsapi.CurrentApplicationSkill{
 		{
 			Name:           "deploy",
 			Description:    "Deploy safely",
 			SkillID:        17,
-			VersionID:      &versionID,
+			VersionID:      new(objectids.SkillVersionIDFromInt64(int64(versionID))),
 			VersionName:    "release",
 			VersionMissing: false,
 		},
@@ -3029,7 +3011,7 @@ func (emptySignalStore) List(context.Context, v2security.Query) ([]v2security.Re
 	return nil, nil
 }
 
-func (emptySignalStore) Get(context.Context, string, *int64) (v2security.Record, error) {
+func (emptySignalStore) Get(context.Context, string, *objectids.ProjectID) (v2security.Record, error) {
 	return v2security.Record{}, v2security.ErrNotFound
 }
 

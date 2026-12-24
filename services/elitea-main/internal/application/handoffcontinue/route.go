@@ -13,7 +13,10 @@ package handoffcontinue
 // route these starts itself, because they name their participant, so the
 // participant is chosen here, before the start.
 
-import "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
+import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
+)
 
 // ThreadCandidate is one participant of a work thread that a cloud turn may
 // address: an agent (application) or the model (dummy).
@@ -22,7 +25,7 @@ type ThreadCandidate struct {
 	Agent         bool
 	// VersionID is an agent participant's mapped version; 0 for the model,
 	// or an agent mapped without one.
-	VersionID int64
+	VersionID objectids.ApplicationVersionID
 }
 
 // RouteThread picks the participant the next cloud turn of a work thread

@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strconv"
 
@@ -35,7 +36,7 @@ type SettingsReader interface {
 // TierReader reads the risk tier of one agent's registry row. No row (or no
 // registry table) is the empty tier, read as low: the tier of a new agent.
 type TierReader interface {
-	AgentRiskTier(ctx context.Context, projectID, applicationID int64) (string, error)
+	AgentRiskTier(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error)
 }
 
 // EscalationReader answers whether a run of a person runs under an
@@ -210,12 +211,12 @@ func (r *Resolver) rootTier(ctx context.Context, command *runtimev1.WorkerComman
 	if applicationID <= 0 || err != nil || projectID <= 0 {
 		return agentlifecycle.TierLow, nil
 	}
-	return ReadTier(ctx, r.tiers, projectID, applicationID)
+	return ReadTier(ctx, r.tiers, objectids.ProjectIDFromInt64(projectID), applicationID)
 }
 
 // ReadTier reads one agent's tier. No row is low. A stored value that is
 // not a tier is an error: reading it as low would lift the policy.
-func ReadTier(ctx context.Context, tiers TierReader, projectID, applicationID int64) (agentlifecycle.Tier, error) {
+func ReadTier(ctx context.Context, tiers TierReader, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Tier, error) {
 	stored, err := tiers.AgentRiskTier(ctx, projectID, applicationID)
 	if err != nil {
 		return "", fmt.Errorf("worker approval policy: read the agent's risk tier: %w", err)

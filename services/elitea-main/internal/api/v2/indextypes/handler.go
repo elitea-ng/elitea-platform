@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strconv"
@@ -142,7 +143,7 @@ func newCurrentIndexTypesResponse(
 }
 
 type CurrentIndexTypesReader interface {
-	GetCurrentIndexTypes(context.Context, int32) (CurrentIndexTypes, error)
+	GetCurrentIndexTypes(context.Context, objectids.ProjectID) (CurrentIndexTypes, error)
 }
 
 // CurrentIndexTypesRoute owns only the current read-only GET contract.
@@ -216,7 +217,7 @@ func (handler *currentIndexTypesHandler) get(
 		return
 	}
 
-	result, err := handler.reader.GetCurrentIndexTypes(request.Context(), projectID)
+	result, err := handler.reader.GetCurrentIndexTypes(request.Context(), objectids.ProjectIDFromInt64(int64(projectID)))
 	if err != nil {
 		writeCurrentIndexTypesFailure(writer)
 		return

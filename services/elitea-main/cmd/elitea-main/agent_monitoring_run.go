@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	v2agentmonitoring "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmonitoring"
@@ -50,7 +51,7 @@ func (j monitoringJudge) Complete(ctx context.Context, prompt string) (string, e
 	defer cancel()
 	temperature, maxTokens := 0.0, monitoringJudgeMaxTokens
 	out, err := j.completer.Complete(ctx, predictapi.CompletionRequest{
-		ProjectID:     strconv.FormatInt(billing.ProjectID, 10),
+		ProjectID:     strconv.FormatInt(billing.ProjectID.Int64(), 10),
 		UserID:        strconv.FormatInt(billing.Actor, 10),
 		Messages:      []predictapi.Message{{Role: "user", Content: prompt}},
 		Temperature:   &temperature,
@@ -76,12 +77,12 @@ type monitoringPlanner struct {
 	runs       *repos.MonitoringRunStore
 }
 
-func (p monitoringPlanner) LastRun(ctx context.Context, projectID, applicationID int64, mode string) (*agentmonitoring.LastRun, error) {
+func (p monitoringPlanner) LastRun(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string) (*agentmonitoring.LastRun, error) {
 	return p.runs.LastRun(ctx, projectID, applicationID, mode)
 }
 
-func (p monitoringPlanner) Plan(ctx context.Context, projectID, applicationID int64) (agentmonitoring.Plan, error) {
-	versions, err := p.suites.DefaultVersions(ctx, projectID, []int64{applicationID})
+func (p monitoringPlanner) Plan(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentmonitoring.Plan, error) {
+	versions, err := p.suites.DefaultVersions(ctx, projectID, []objectids.ApplicationID{applicationID})
 	if err != nil {
 		return agentmonitoring.Plan{}, err
 	}
@@ -93,7 +94,7 @@ func (p monitoringPlanner) Plan(ctx context.Context, projectID, applicationID in
 	if err != nil {
 		return agentmonitoring.Plan{}, err
 	}
-	all, err := p.dimensions.List(ctx, strconv.FormatInt(projectID, 10), v2evaluation.ListFilter{IncludePlatform: true})
+	all, err := p.dimensions.List(ctx, strconv.FormatInt(projectID.Int64(), 10), v2evaluation.ListFilter{IncludePlatform: true})
 	if err != nil {
 		return agentmonitoring.Plan{}, err
 	}
@@ -128,7 +129,7 @@ func (p monitoringPlanner) Plan(ctx context.Context, projectID, applicationID in
 	if len(dimensions) == 0 {
 		return agentmonitoring.Plan{}, agentmonitoring.ErrNoPlan
 	}
-	return agentmonitoring.Plan{VersionID: version.ID, Dimensions: dimensions}, nil
+	return agentmonitoring.Plan{VersionID: objectids.ApplicationVersionIDFromInt64(version.ID), Dimensions: dimensions}, nil
 }
 
 // normalizedTarget moves a dimension's default target from its own scale onto
@@ -166,13 +167,13 @@ func monitoringDimension(dimension v2evaluation.Dimension, target float64) (agen
 // and manage monitoring in the project: a person who lost either neither
 // starts a run nor is billed for one (A1.8).
 func monitoringActorCheck(permissions auth.PermissionResolver) agentmonitoring.ActorCheck {
-	return func(ctx context.Context, projectID, userID int64) (bool, error) {
+	return func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
 		if userID <= 0 {
 			return false, nil
 		}
 		id := strconv.FormatInt(userID, 10)
 		resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
-			auth.PermissionModeDefault, strconv.FormatInt(projectID, 10))
+			auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
 		if errors.Is(err, auth.ErrPermissionDenied) {
 			return false, nil
 		}

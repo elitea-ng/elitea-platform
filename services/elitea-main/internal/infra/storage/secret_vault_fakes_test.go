@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 )
 
@@ -74,11 +75,11 @@ type fakeSecretVaultLoader struct {
 	adminLoads   int
 }
 
-func (l *fakeSecretVaultLoader) LoadProjectVault(_ context.Context, projectID int64) (SecretVault, error) {
+func (l *fakeSecretVaultLoader) LoadProjectVault(_ context.Context, projectID objectids.ProjectID) (SecretVault, error) {
 	if l.projectLoads != nil {
-		l.projectLoads[projectID]++
+		l.projectLoads[projectID.Int64()]++
 	}
-	vault, ok := l.projects[projectID]
+	vault, ok := l.projects[projectID.Int64()]
 	if !ok || vault == nil {
 		return nil, ErrContentUnavailable
 	}

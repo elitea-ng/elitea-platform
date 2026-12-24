@@ -7,6 +7,7 @@ package toolkits_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -48,7 +49,7 @@ type recordingJournal struct {
 	err   error
 }
 
-func (j *recordingJournal) Enqueue(_ context.Context, _ pgx.Tx, _, _ int64, toolkitType string) (string, error) {
+func (j *recordingJournal) Enqueue(_ context.Context, _ pgx.Tx, _ objectids.ProjectID, _ objectids.ToolkitID, toolkitType string) (string, error) {
 	j.types = append(j.types, toolkitType)
 	return "inventory", j.err
 }

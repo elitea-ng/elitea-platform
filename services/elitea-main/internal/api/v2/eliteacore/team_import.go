@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -58,7 +59,7 @@ const maxImportBody = 64 << 20
 type importedAgentRef struct {
 	index     int
 	appID     int
-	versionID int
+	versionID objectids.ApplicationVersionID
 	name      string
 }
 
@@ -275,15 +276,15 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 	for index, uuid := range roster {
 		written := outcome.agents[uuid]
 		team.Members[index] = agentteams.Member{
-			ApplicationID: int64(written.appID), ProjectID: project,
-			VersionID: int64(written.versionID), Name: written.name,
+			ApplicationID: objectids.ApplicationIDFromInt64(int64(written.appID)), ProjectID: objectids.ProjectIDFromInt64(project),
+			VersionID: objectids.ApplicationVersionIDFromInt64(int64(written.versionID)), Name: written.name,
 		}
 	}
 	if err := team.Normalize(); err != nil {
 		writeTeamImportRefusal(w, http.StatusUnprocessableEntity, teamImportInvalid, err.Error(), nil)
 		return
 	}
-	teamID, err := repos.InsertTeam(ctx, tx, project, userID.Int64(), team)
+	teamID, err := repos.InsertTeam(ctx, tx, objectids.ProjectIDFromInt64(project), userID.Int64(), team)
 	if errors.Is(err, agentteams.ErrNameTaken) {
 		writeTeamImportRefusal(w, http.StatusConflict, teamImportNameTaken, err.Error(), nil)
 		return
@@ -377,7 +378,7 @@ func teamFromBody(body teamImportBody, agents map[string]map[string]any) (agentt
 	probe := team
 	probe.Members = make([]agentteams.Member, len(body.Members))
 	for index := range probe.Members {
-		probe.Members[index] = agentteams.Member{ApplicationID: int64(index + 1), ProjectID: 1, VersionID: 1}
+		probe.Members[index] = agentteams.Member{ApplicationID: objectids.ApplicationID(index + 1), ProjectID: 1, VersionID: 1}
 	}
 	if err := probe.Normalize(); err != nil {
 		return team, nil, err.Error()
@@ -545,7 +546,7 @@ func firstImportError(o importOutcome) string {
 	return "an entity could not be written"
 }
 
-func teamImportJSON(id, project int64, team agentteams.Team) map[string]any {
+func teamImportJSON(id objectids.AgentTeamID, project int64, team agentteams.Team) map[string]any {
 	members := make([]map[string]any, 0, len(team.Members))
 	for _, member := range team.Members {
 		members = append(members, map[string]any{

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -207,7 +208,7 @@ func patPrincipal(principal sqlcgen.GetActivePATPrincipalByUUIDRow, format strin
 	if principal.ProjectID != nil {
 		boundProject = int64(*principal.ProjectID)
 	}
-	credentialuse.Default().TouchID(credentialuse.KindPAT, int64(principal.TokenID), boundProject)
+	credentialuse.Default().TouchID(credentialuse.KindPAT, int64(principal.TokenID), objectids.ProjectIDFromInt64(boundProject))
 
 	return auth.User{
 		ID:             strconv.FormatInt(int64(principal.UserID), 10),
@@ -287,10 +288,10 @@ func tokenProjectActive(stored *int32, active bool) *bool {
 // A non-positive stored value cannot name a project, so it reads as unbound
 // rather than as project 0. That fails closed: the caller falls back to the
 // personal project instead of binding to an identifier that names nothing.
-func tokenProjectID(stored *int32) *int64 {
+func tokenProjectID(stored *int32) *objectids.ProjectID {
 	if stored == nil || *stored <= 0 {
 		return nil
 	}
-	value := int64(*stored)
+	value := objectids.ProjectIDFromInt64(int64(*stored))
 	return &value
 }

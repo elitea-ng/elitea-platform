@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -41,10 +42,10 @@ import (
 type PublishGovernor interface {
 	// CheckDirectPublish refuses (change_request_required) when the agent's
 	// tier needs an approved change request.
-	CheckDirectPublish(ctx context.Context, projectID, applicationID int64) error
+	CheckDirectPublish(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error
 	// LockRegistryTx takes the agent's registry row lock (creating the row
 	// when missing) as the first statement of the publish transaction.
-	LockRegistryTx(ctx context.Context, tx pgx.Tx, projectID, applicationID int64) error
+	LockRegistryTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error
 	// RecordDirectPublishTx checks the tier again under the registry row's
 	// lock and records the self-approved change request of the publish, in
 	// the publish transaction.
@@ -273,7 +274,7 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// operator could not tell an unattributed publish from an unmeasured one.
 	// It rides into the catalogue twin as well, because the twin copies this
 	// row's meta (catalog_mirror.go).
-	var cloneID int
+	var cloneID objectids.SkillVersionID
 	overlay := map[string]any{"source_version_id": p.versionID}
 	if p.hasPublisher {
 		overlay["published_by"] = p.publishedBy
@@ -334,7 +335,7 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	if convErr != nil {
 		return publishOutcome{}, refuse(http.StatusNotFound, map[string]any{"error": "version not found"})
 	}
-	frozen, err := repos.FreezeSkillAttachmentsTx(ctx, tx, s, p.projectID, sourceVersionID, cloneID)
+	frozen, err := repos.FreezeSkillAttachmentsTx(ctx, tx, s, p.projectID, objectids.ApplicationVersionIDFromInt64(int64(sourceVersionID)), objectids.ApplicationVersionIDFromInt64(int64(cloneID)))
 	if refusal := brokenSkillAttachmentRefusal(err); refusal != nil {
 		return publishOutcome{}, refusal
 	}
@@ -351,7 +352,7 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// tab listed the agent and the catalogue stayed empty, with no error on
 	// either side. See catalog_mirror.go for why the twin carries no tool or
 	// skill attachments.
-	twin, mirrorErr := mirrorPublishedVersion(ctx, tx, s, p.projectID, p.appID, cloneID, p.versionName, p.category)
+	twin, mirrorErr := mirrorPublishedVersion(ctx, tx, s, p.projectID, p.appID, objectids.ApplicationVersionIDFromInt64(int64(cloneID)), p.versionName, p.category)
 	if mirrorErr != nil {
 		if errors.Is(mirrorErr, errCatalogVersionNameTaken) {
 			return publishOutcome{}, versionNameTaken("version_name_exists_in_catalog", "version name already published to the catalog")
@@ -363,7 +364,7 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// Embed sub-agents: clone application_tools of type 'application'
 	// recursively, in the publish transaction. The release below pins the
 	// embedded copies, so they commit with it or not at all.
-	embeddedFindings, err := h.embedSubAgents(ctx, tx, s, p.projectID, p.versionID, cloneID)
+	embeddedFindings, err := h.embedSubAgents(ctx, tx, s, p.projectID, p.versionID, objectids.ApplicationVersionIDFromInt64(int64(cloneID)))
 	if refusal := brokenSkillAttachmentRefusal(err); refusal != nil {
 		return publishOutcome{}, refusal
 	}
@@ -402,7 +403,7 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// The Marketplace listing of this publish (ADR-0051 decision 2): the
 	// snapshot of the published clone with its requirements, in the same
 	// transaction, so a version the catalogue shows always has its snapshot.
-	if err := h.recordListing(ctx, tx, p, cloneID, twin); err != nil {
+	if err := h.recordListing(ctx, tx, p, int(cloneID.Int64()), twin); err != nil {
 		slog.ErrorContext(ctx, "publish: record the marketplace listing", "schema", s, "version_id", cloneID, "error", err)
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent to the marketplace"})
 	}
@@ -411,13 +412,13 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// the same transaction, so its digest is the definition a run reads and
 	// a publish never commits without its release: a failure here answers
 	// 500 and leaves the agent as it was, and a retry publishes again.
-	releaseID, err := h.recordPublishedRelease(ctx, tx, p.releaseActorID, p.projectID, p.appID, cloneID, p.versionID, p.versionName)
+	releaseID, err := h.recordPublishedRelease(ctx, tx, p.releaseActorID, p.projectID, objectids.ApplicationIDFromInt64(int64(p.appID)), objectids.ApplicationVersionIDFromInt64(int64(cloneID)), p.versionID, p.versionName)
 	if err != nil {
 		slog.ErrorContext(ctx, "publish: record the agent release",
 			"project_id", p.projectID, "application_id", p.appID, "version_id", cloneID, "error", err)
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to record the agent release"})
 	}
-	return publishOutcome{cloneID: cloneID, twin: twin, releaseID: releaseID}, nil
+	return publishOutcome{cloneID: int(cloneID.Int64()), twin: twin, releaseID: releaseID}, nil
 }
 
 // publishResponse is the publish answer.
@@ -447,8 +448,8 @@ func publishResponse(appID int, versionID, versionName string, outcome publishOu
 		"source_version_id": versionID,
 	}
 	if outcome.twin.VersionID != 0 {
-		response["catalog_agent_id"] = strconv.Itoa(outcome.twin.ApplicationID)
-		response["catalog_version_id"] = strconv.Itoa(outcome.twin.VersionID)
+		response["catalog_agent_id"] = strconv.Itoa(int(outcome.twin.ApplicationID.Int64()))
+		response["catalog_version_id"] = strconv.Itoa(int(outcome.twin.VersionID.Int64()))
 	}
 	// Omitted only when the deployment records no releases.
 	if outcome.releaseID > 0 {
@@ -476,11 +477,11 @@ func (h *Handler) announcePublished(ctx context.Context, projectID string, appID
 // candidateSchema resolves the publish's tenant schema and refuses a
 // deployment that blocks publishing, as Publish does first.
 func (h *Handler) candidateSchema(ctx context.Context, candidate agentlifecycle.PublishCandidate) (string, string, error) {
-	projectID := strconv.FormatInt(candidate.ProjectID, 10)
+	projectID := strconv.FormatInt(candidate.ProjectID.Int64(), 10)
 	if guard := h.publishGuardrail(ctx); !guard.allows(candidate.ProjectID) {
 		return "", "", refuse(http.StatusForbidden, map[string]any{"error": "publishing is blocked on this deployment"})
 	}
-	s, err := tenantschema.QuoteInt(candidate.ProjectID)
+	s, err := tenantschema.QuoteInt(candidate.ProjectID.Int64())
 	if err != nil {
 		return "", "", refuse(http.StatusBadRequest, map[string]any{"error": "invalid project id"})
 	}
@@ -495,13 +496,13 @@ func (h *Handler) PrecheckCandidate(ctx context.Context, candidate agentlifecycl
 	if err != nil {
 		return err
 	}
-	appID, _, refusal := h.publishPrecheck(ctx, s, projectID, strconv.FormatInt(candidate.VersionID, 10),
+	appID, _, refusal := h.publishPrecheck(ctx, s, projectID, strconv.FormatInt(candidate.VersionID.Int64(), 10),
 		candidate.VersionName, candidate.Category,
 		publishValidation{callerID: strconv.FormatInt(candidate.PublisherID, 10)})
 	if refusal != nil {
 		return refusal
 	}
-	if int64(appID) != candidate.ApplicationID {
+	if objectids.ApplicationIDFromInt64(int64(appID)) != candidate.ApplicationID {
 		return refuse(http.StatusNotFound, map[string]any{"error": "version not found"})
 	}
 	return nil
@@ -520,13 +521,13 @@ func (h *Handler) PublishCandidateTx(ctx context.Context, tx pgx.Tx, candidate a
 	if err != nil {
 		return agentlifecycle.PublishedCandidate{}, err
 	}
-	versionID := strconv.FormatInt(candidate.VersionID, 10)
+	versionID := strconv.FormatInt(candidate.VersionID.Int64(), 10)
 	appID, _, refusal := h.publishPrecheck(ctx, s, projectID, versionID, candidate.VersionName, candidate.Category,
 		publishValidation{skip: true})
 	if refusal != nil {
 		return agentlifecycle.PublishedCandidate{}, refusal
 	}
-	if int64(appID) != candidate.ApplicationID {
+	if objectids.ApplicationIDFromInt64(int64(appID)) != candidate.ApplicationID {
 		return agentlifecycle.PublishedCandidate{}, refuse(http.StatusNotFound, map[string]any{"error": "version not found"})
 	}
 	outcome, refusal := h.publishTx(ctx, tx, publishWrite{
@@ -542,7 +543,7 @@ func (h *Handler) PublishCandidateTx(ctx context.Context, tx pgx.Tx, candidate a
 		return agentlifecycle.PublishedCandidate{}, errors.New("publish: no release recorded")
 	}
 	return agentlifecycle.PublishedCandidate{
-		ApplicationID: int64(appID), PublishedVersionID: int64(outcome.cloneID),
+		ApplicationID: objectids.ApplicationIDFromInt64(int64(appID)), PublishedVersionID: objectids.ApplicationVersionIDFromInt64(int64(outcome.cloneID)),
 		SourceVersionID: candidate.VersionID, ReleaseID: outcome.releaseID,
 		VersionName: candidate.VersionName,
 	}, nil
@@ -550,9 +551,9 @@ func (h *Handler) PublishCandidateTx(ctx context.Context, tx pgx.Tx, candidate a
 
 // AnnouncePublished emits agent.version.published for a candidate a change
 // request published, after the approval committed.
-func (h *Handler) AnnouncePublished(ctx context.Context, projectID int64, published agentlifecycle.PublishedCandidate) {
-	h.announcePublished(ctx, strconv.FormatInt(projectID, 10), int(published.ApplicationID),
-		int(published.PublishedVersionID), strconv.FormatInt(published.SourceVersionID, 10), published.VersionName)
+func (h *Handler) AnnouncePublished(ctx context.Context, projectID objectids.ProjectID, published agentlifecycle.PublishedCandidate) {
+	h.announcePublished(ctx, strconv.FormatInt(projectID.Int64(), 10), int(published.ApplicationID),
+		int(published.PublishedVersionID), strconv.FormatInt(published.SourceVersionID.Int64(), 10), published.VersionName)
 }
 
 // brokenSkillAttachmentRefusal answers an attachment whose pinned skill version
@@ -566,7 +567,7 @@ func brokenSkillAttachmentRefusal(err error) *agentlifecycle.PublishRefusal {
 	}
 	name := broken.SkillName
 	if name == "" {
-		name = strconv.Itoa(broken.SkillID)
+		name = strconv.Itoa(int(broken.SkillID.Int64()))
 	}
 	return refuse(http.StatusUnprocessableEntity, map[string]any{
 		"error": "validation_failed",

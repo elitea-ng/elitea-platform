@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 
@@ -210,8 +211,8 @@ func (c Caller) CentralSet(ctx context.Context, mode string) (Set, error) {
 
 // ProjectSet is the caller's set in one project, as the route gates resolve
 // it. A project the caller cannot act in (suspended, unknown) grants nothing.
-func (c Caller) ProjectSet(ctx context.Context, projectID int) (Set, error) {
-	resolution, err := c.resolver.ResolvePermissions(ctx, c.principal, ModeDefault, strconv.Itoa(projectID))
+func (c Caller) ProjectSet(ctx context.Context, projectID objectids.ProjectID) (Set, error) {
+	resolution, err := c.resolver.ResolvePermissions(ctx, c.principal, ModeDefault, strconv.Itoa(int(projectID.Int64())))
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return Set{}, nil
 	}
@@ -279,7 +280,7 @@ ORDER BY 1`, userID, mode)
 // roles resolves in the project. It follows legacyrbac.projectPermissions: the
 // project's own grants for the roles, or, when those roles have none, the
 // central default-mode grants of the roles of the same name.
-func ProjectRolesPermissions(ctx context.Context, q Querier, projectID int, roleIDs []int) ([]string, error) {
+func ProjectRolesPermissions(ctx context.Context, q Querier, projectID objectids.ProjectID, roleIDs []int) ([]string, error) {
 	if len(roleIDs) == 0 {
 		return []string{}, nil
 	}
@@ -310,7 +311,7 @@ ORDER BY 1`, projectID, roleIDs)
 }
 
 // MembersProjectRoleIDs are the project roles the users hold in the project.
-func MembersProjectRoleIDs(ctx context.Context, q Querier, projectID int, userIDs []int) ([]int, error) {
+func MembersProjectRoleIDs(ctx context.Context, q Querier, projectID objectids.ProjectID, userIDs []int) ([]int, error) {
 	if len(userIDs) == 0 {
 		return []int{}, nil
 	}
@@ -377,15 +378,15 @@ WHERE NOT EXISTS (
 	defer rows.Close()
 	sets := map[int64]Set{}
 	for rows.Next() {
-		var projectID int64
+		var projectID objectids.ProjectID
 		var permission string
 		if err := rows.Scan(&projectID, &permission); err != nil {
 			return nil, fmt.Errorf("scan caller project permission: %w", err)
 		}
-		if sets[projectID] == nil {
-			sets[projectID] = Set{}
+		if sets[projectID.Int64()] == nil {
+			sets[projectID.Int64()] = Set{}
 		}
-		sets[projectID][permission] = true
+		sets[projectID.Int64()][permission] = true
 	}
 	return sets, rows.Err()
 }

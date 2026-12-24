@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
@@ -46,11 +47,11 @@ func NewChatMentionNotificationRepo(pool *pgxpool.Pool) *ChatMentionNotification
 // "{sender.name} mentioned you" without a user lookup it may not be allowed
 // to make. `sender_user_id` stays beside it for the readers that predate it.
 type chatMentionMeta struct {
-	ConversationID string            `json:"conversation_id"`
-	MessageID      string            `json:"message_id,omitempty"`
-	ProjectID      int64             `json:"project_id"`
-	SenderUserID   int64             `json:"sender_user_id"`
-	Sender         chatMentionSender `json:"sender"`
+	ConversationID string              `json:"conversation_id"`
+	MessageID      string              `json:"message_id,omitempty"`
+	ProjectID      objectids.ProjectID `json:"project_id"`
+	SenderUserID   int64               `json:"sender_user_id"`
+	Sender         chatMentionSender   `json:"sender"`
 }
 
 type chatMentionSender struct {
@@ -123,7 +124,7 @@ func (repo *ChatMentionNotificationRepo) WriteChatMentionNotifications(
 		if err != nil {
 			return fmt.Errorf("encode mention notification meta: %w", err)
 		}
-		projectIDs = append(projectIDs, row.ProjectID)
+		projectIDs = append(projectIDs, row.ProjectID.Int64())
 		userIDs = append(userIDs, row.UserID)
 		metas = append(metas, string(encoded))
 	}
@@ -160,7 +161,7 @@ FROM unnest($1::bigint[], $2::bigint[], $3::text[]) AS source(project_id, user_i
 // ever see or clear.
 func (repo *ChatMentionNotificationRepo) ProjectMemberUserIDs(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) ([]int64, error) {
 	if repo == nil || repo.pool == nil {
 		return nil, nil

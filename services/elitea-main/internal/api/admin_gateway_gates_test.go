@@ -22,6 +22,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"os"
 	"slices"
@@ -244,7 +245,9 @@ func (stubModelDefaults) ReleaseDeletedProjectModelDefaults(
 	return nil
 }
 
-func (stubModelDefaults) SeedProjectModelDefault(context.Context, int64) error { return nil }
+func (stubModelDefaults) SeedProjectModelDefault(context.Context, objectids.ProjectID) error {
+	return nil
+}
 
 // newGatewayDatabase is a migrated database (ELITEA_TEST_DATABASE_URL) with
 // one platform model in the public project, and the id of that model.

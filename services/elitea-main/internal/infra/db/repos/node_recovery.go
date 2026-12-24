@@ -51,7 +51,7 @@ func checkRecoveryPermission(ctx context.Context, tx sqlExecutor, selector app.S
 		return app.ErrNotAllowed
 	}
 	result, err := legacyrbac.NewTransactionResolver(e.queryer).ResolvePermissions(ctx,
-		auth.User{UserID: strconv.FormatInt(selector.ActorUserID, 10)}, auth.PermissionModeDefault, strconv.FormatInt(selector.ProjectID, 10))
+		auth.User{UserID: strconv.FormatInt(selector.ActorUserID, 10)}, auth.PermissionModeDefault, strconv.FormatInt(selector.ProjectID.Int64(), 10))
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return app.ErrNotAllowed
 	}

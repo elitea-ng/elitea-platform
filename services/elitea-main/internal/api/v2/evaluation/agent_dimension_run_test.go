@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // scopedLibrary is a Repository that applies ListFilter the way the database
@@ -48,7 +50,7 @@ func agentOnlyDimension(id string, agent int) Dimension {
 	dimension.ID = id
 	dimension.Name = "Agent marker " + id
 	dimension.Tier = TierAgentAdhoc
-	dimension.ApplicationID = &agent
+	dimension.ApplicationID = new(objectids.ApplicationIDFromInt64(int64(agent)))
 	return dimension
 }
 

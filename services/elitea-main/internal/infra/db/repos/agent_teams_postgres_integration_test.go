@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentteams"
@@ -69,12 +70,12 @@ func TestAgentTeamsCrudAndUniqueName(t *testing.T) {
 	if _, err := store.CreateTeam(ctx, 1, teamActor, teamOfTwo("release CREW")); !errors.Is(err, agentteams.ErrNameTaken) {
 		t.Fatalf("duplicate name err = %v", err)
 	}
-	got, err := store.GetTeam(ctx, 1, created.ID)
+	got, err := store.GetTeam(ctx, 1, objectids.AgentTeamID(created.ID))
 	if err != nil || got.Lead != 2 || got.Policy != turntaking.PolicyLead || len(got.Members) != 2 || got.Members[1].Name != "CI Doctor" {
 		t.Fatalf("got=%+v err=%v", got, err)
 	}
 	// Another project does not see it.
-	if _, err := store.GetTeam(ctx, 2, created.ID); !errors.Is(err, agentteams.ErrNotFound) {
+	if _, err := store.GetTeam(ctx, 2, objectids.AgentTeamID(created.ID)); !errors.Is(err, agentteams.ErrNotFound) {
 		t.Fatalf("other project err = %v", err)
 	}
 
@@ -89,21 +90,21 @@ func TestAgentTeamsCrudAndUniqueName(t *testing.T) {
 
 	update := agentteams.Team{Name: "Solo", Policy: turntaking.PolicyAddressed,
 		Members: []agentteams.Member{{ApplicationID: 132, ProjectID: 1, VersionID: 142}}}
-	updated, err := store.UpdateTeam(ctx, 1, created.ID, update)
+	updated, err := store.UpdateTeam(ctx, 1, objectids.AgentTeamID(created.ID), update)
 	if err != nil || updated.Name != "Solo" {
 		t.Fatalf("updated=%+v err=%v", updated, err)
 	}
-	got, err = store.GetTeam(ctx, 1, created.ID)
+	got, err = store.GetTeam(ctx, 1, objectids.AgentTeamID(created.ID))
 	if err != nil || got.Lead != 0 || len(got.Members) != 1 || got.Members[0].ApplicationID != 132 {
 		t.Fatalf("after update=%+v err=%v", got, err)
 	}
-	if _, err := store.UpdateTeam(ctx, 2, created.ID, update); !errors.Is(err, agentteams.ErrNotFound) {
+	if _, err := store.UpdateTeam(ctx, 2, objectids.AgentTeamID(created.ID), update); !errors.Is(err, agentteams.ErrNotFound) {
 		t.Fatalf("update in another project err = %v", err)
 	}
-	if err := store.DeleteTeam(ctx, 1, created.ID); err != nil {
+	if err := store.DeleteTeam(ctx, 1, objectids.AgentTeamID(created.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.DeleteTeam(ctx, 1, created.ID); !errors.Is(err, agentteams.ErrNotFound) {
+	if err := store.DeleteTeam(ctx, 1, objectids.AgentTeamID(created.ID)); !errors.Is(err, agentteams.ErrNotFound) {
 		t.Fatalf("second delete err = %v", err)
 	}
 	var members int
@@ -195,7 +196,7 @@ func TestAgentTeamsKeysetPaging(t *testing.T) {
 	}
 	// The team the first page ended on is deleted before the second is read:
 	// an offset of 2 would now skip "Charlie"; the cursor does not.
-	if err := store.DeleteTeam(ctx, 1, first[0].ID); err != nil {
+	if err := store.DeleteTeam(ctx, 1, objectids.AgentTeamID(first[0].ID)); err != nil {
 		t.Fatal(err)
 	}
 	second, _, err := store.ListTeams(ctx, 1, "", 2, 0, &agentteams.ListCursor{Name: first[1].Name, ID: first[1].ID})

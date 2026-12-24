@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -232,7 +233,7 @@ type ourVersion struct {
 	avatar any
 }
 
-func loadOurs(ctx context.Context, q relationQuerier, schema string, applicationID int64) (ourVersion, error) {
+func loadOurs(ctx context.Context, q relationQuerier, schema string, applicationID objectids.ApplicationID) (ourVersion, error) {
 	var out ourVersion
 	var starters, llm, pipeline, soul, avatar *string
 	err := q.QueryRow(ctx, fmt.Sprintf(`
@@ -272,9 +273,9 @@ type forkTarget struct {
 	target  marketplace.StoredVersion
 }
 
-func (h *Handler) resolveFork(ctx context.Context, w http.ResponseWriter, schema string, projectID, appID int64, wanted string) (forkTarget, bool) {
+func (h *Handler) resolveFork(ctx context.Context, w http.ResponseWriter, schema string, projectID objectids.ProjectID, appID int64, wanted string) (forkTarget, bool) {
 	origin, err := marketplace.GetOrigin(ctx, h.pool, schema, appID, marketplace.OriginLookup{
-		ProjectID: projectID, PublicProjectID: publicProjectIDOrDefault(),
+		ProjectID: projectID.Int64(), PublicProjectID: publicProjectIDOrDefault(),
 	})
 	if errors.Is(err, marketplace.ErrNotFound) {
 		hireError(w, http.StatusNotFound, "not_found", "The agent is not a fork of a Marketplace listing.")
@@ -341,7 +342,7 @@ func (h *Handler) MarketplaceUpstream(w http.ResponseWriter, r *http.Request) {
 		hireError(w, http.StatusConflict, "version_not_hireable", "This version was yanked, withdrawn or delisted. Choose another version.")
 		return
 	}
-	ours, err := loadOurs(ctx, h.pool, schema, appID)
+	ours, err := loadOurs(ctx, h.pool, schema, objectids.ApplicationIDFromInt64(appID))
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace upstream: read the fork failed", "application_id", appID, "error", err)
 		hireError(w, http.StatusInternalServerError, "internal_error", "Failed to read the upstream update.")
@@ -356,7 +357,7 @@ func (h *Handler) MarketplaceUpstream(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, review)
 }
 
-func (h *Handler) buildReview(ctx context.Context, projectID, appID int64, fork forkTarget, ours ourVersion) (upstreamReview, error) {
+func (h *Handler) buildReview(ctx context.Context, projectID objectids.ProjectID, appID int64, fork forkTarget, ours ourVersion) (upstreamReview, error) {
 	theirsNode, err := marketplace.ParseDefinition(fork.target.Definition)
 	if err != nil {
 		return upstreamReview{}, err
@@ -369,7 +370,7 @@ func (h *Handler) buildReview(ctx context.Context, projectID, appID int64, fork 
 		Mode: "two_way", ListingID: marketplace.IDText(fork.listing), ListingName: fork.target.ListingName,
 		Theirs: toPlanVersion(targetInfo), Hireable: fork.target.Hireable(), OurVersionName: ours.name,
 		Changes: []agentrelease.Change{}, Widening: []marketplace.Widening{},
-		NeedsApproval: marketplace.NeedsApproval(registryTier(ctx, h.pool, projectID, appID), marketplace.Requirements{}),
+		NeedsApproval: marketplace.NeedsApproval(registryTier(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID)), marketplace.Requirements{}),
 	}
 	var baseDef *marketplace.VersionDefinition
 	if fork.base > 0 {
@@ -410,7 +411,7 @@ type upstreamBody struct {
 	Resolutions map[string]resolutionBody `json:"resolutions"`
 }
 
-func (h *Handler) proposeUpstreamMerge(w http.ResponseWriter, r *http.Request, schema string, projectID, appID int64) {
+func (h *Handler) proposeUpstreamMerge(w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, appID int64) {
 	ctx := r.Context()
 	userID, hasUser := importPrincipalUserID(ctx)
 	if !hasUser {
@@ -432,7 +433,7 @@ func (h *Handler) proposeUpstreamMerge(w http.ResponseWriter, r *http.Request, s
 	}
 	// One read of the fork's draft serves both the review and the merge, so the
 	// field statuses are computed against the draft that is merged.
-	ours, err := loadOurs(ctx, h.pool, schema, appID)
+	ours, err := loadOurs(ctx, h.pool, schema, objectids.ApplicationIDFromInt64(appID))
 	if err != nil {
 		hireError(w, http.StatusInternalServerError, "internal_error", "Failed to merge.")
 		return
@@ -491,7 +492,7 @@ func (h *Handler) proposeUpstreamMerge(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	result, status, code, msg := h.writeMerge(ctx, mergeRequest{
-		Schema: schema, ProjectID: projectID, ApplicationID: appID, Fork: fork, Ours: ours, Merged: merged,
+		Schema: schema, ProjectID: projectID, ApplicationID: objectids.ApplicationIDFromInt64(appID), Fork: fork, Ours: ours, Merged: merged,
 		Resolutions: resolutions, UserID: userID.Int64(),
 	})
 	if code != "" {
@@ -516,13 +517,14 @@ func fieldByKey(key string) mergeField {
 }
 
 type mergeRequest struct {
-	Schema                   string
-	ProjectID, ApplicationID int64
-	Fork                     forkTarget
-	Ours                     ourVersion
-	Merged                   marketplace.VersionDefinition
-	Resolutions              map[string]string
-	UserID                   int64
+	Schema        string
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
+	Fork          forkTarget
+	Ours          ourVersion
+	Merged        marketplace.VersionDefinition
+	Resolutions   map[string]string
+	UserID        int64
 }
 
 // writeMerge writes the draft and the change request in one transaction, and
@@ -543,7 +545,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 	}
 	selfApprove, reason := !needsApproval, "direct_low_tier"
 	if needsApproval {
-		personal, err := marketplace.IsPersonalProject(ctx, h.pool, req.ProjectID)
+		personal, err := marketplace.IsPersonalProject(ctx, h.pool, req.ProjectID.Int64())
 		if err != nil {
 			return internal()
 		}
@@ -584,7 +586,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 		return internal()
 	}
 	// The draft follows the live skills, not copies a publish froze (#3714).
-	if err := repos.ThawSkillAttachmentsTx(ctx, tx, req.Schema, draftID); err != nil {
+	if err := repos.ThawSkillAttachmentsTx(ctx, tx, req.Schema, objectids.ApplicationVersionIDFromInt64(draftID)); err != nil {
 		slog.ErrorContext(ctx, "marketplace upstream: thaw the skill links failed", "application_id", req.ApplicationID, "error", err)
 		return internal()
 	}
@@ -593,7 +595,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 		return internal()
 	}
 	result := map[string]any{
-		"application_id": marketplace.IDText(req.ApplicationID), "draft_version_id": marketplace.IDText(draftID),
+		"application_id": marketplace.IDText(req.ApplicationID.Int64()), "draft_version_id": marketplace.IDText(draftID),
 		"version_id": marketplace.IDText(req.Fork.target.VersionID), "applied": selfApprove, "awaiting_approval": !selfApprove,
 	}
 	if hasGovernor {
@@ -601,7 +603,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 			ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, Tier: agentlifecycle.Tier(tier),
 			ProposedBy: req.UserID, NeedsChange: true, Kind: agentlifecycle.KindUpstreamMerge,
 			Summary:   fmt.Sprintf("Merge %s %s into this fork.", req.Fork.target.ListingName, req.Fork.target.Name),
-			ListingID: req.Fork.listing, VersionID: req.Fork.target.VersionID, Digest: req.Fork.target.Digest,
+			ListingID: req.Fork.listing, VersionID: objectids.ApplicationVersionIDFromInt64(req.Fork.target.VersionID), Digest: req.Fork.target.Digest,
 			SelfApprove: selfApprove, ApprovalReason: reason, Payload: payload,
 		})
 		if err != nil {
@@ -618,7 +620,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 	if selfApprove {
 		if err := h.ApplyMarketplaceTx(ctx, tx, agentlifecycle.MarketplaceApply{
 			ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, Kind: agentlifecycle.KindUpstreamMerge,
-			ListingID: req.Fork.listing, VersionID: req.Fork.target.VersionID, Digest: req.Fork.target.Digest,
+			ListingID: req.Fork.listing, VersionID: objectids.ApplicationVersionIDFromInt64(req.Fork.target.VersionID), Digest: req.Fork.target.Digest,
 			Payload: payload, ActorID: req.UserID,
 		}); err != nil {
 			if refusal, isRefusal := agentlifecycle.AsRefusal(err); isRefusal {
@@ -636,7 +638,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 }
 
 // freeVersionName finds a version name of the agent that no version holds.
-func freeVersionName(ctx context.Context, q relationQuerier, schema string, applicationID int64, base string) (string, error) {
+func freeVersionName(ctx context.Context, q relationQuerier, schema string, applicationID objectids.ApplicationID, base string) (string, error) {
 	if len([]rune(base)) > 120 {
 		base = string([]rune(base)[:120])
 	}

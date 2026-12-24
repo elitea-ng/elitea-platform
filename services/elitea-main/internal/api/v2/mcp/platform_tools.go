@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 )
 
@@ -57,12 +58,12 @@ type PlatformToolInfo struct {
 // its endpoint lists them in projectID (the desktop's resolved definition
 // names them, client contract 1.16). The listing does not depend on the
 // caller: each operation checks its own permission when it is called.
-func (h *Handler) PlatformTools(ctx context.Context, projectID int64, toolkitType string) ([]PlatformToolInfo, error) {
+func (h *Handler) PlatformTools(ctx context.Context, projectID objectids.ProjectID, toolkitType string) ([]PlatformToolInfo, error) {
 	builder, ok := mcpregistry.InternalBuilderForType(toolkitType)
 	if !ok || h == nil || projectID <= 0 {
 		return nil, ErrNotPlatformTool
 	}
-	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if !ok {
 		return nil, ErrNotPlatformTool
 	}
@@ -80,7 +81,7 @@ func (h *Handler) PlatformTools(ctx context.Context, projectID int64, toolkitTyp
 // CallPlatformTool runs one tool of the internal builder toolkitType names
 // in projectID, as the caller authenticated on r. arguments is one JSON
 // object (empty means {}).
-func (h *Handler) CallPlatformTool(r *http.Request, projectID int64, toolkitType, toolName string, arguments json.RawMessage) (PlatformToolOutcome, error) {
+func (h *Handler) CallPlatformTool(r *http.Request, projectID objectids.ProjectID, toolkitType, toolName string, arguments json.RawMessage) (PlatformToolOutcome, error) {
 	builder, ok := mcpregistry.InternalBuilderForType(toolkitType)
 	if !ok || h == nil || r == nil || projectID <= 0 {
 		return PlatformToolOutcome{}, ErrNotPlatformTool
@@ -88,7 +89,7 @@ func (h *Handler) CallPlatformTool(r *http.Request, projectID int64, toolkitType
 	if !h.mcpEnabled(r.Context()) {
 		return PlatformToolOutcome{Disabled: true, IsError: true, Text: mcpDisabledMessage}, nil
 	}
-	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if !ok {
 		return PlatformToolOutcome{}, ErrNotPlatformTool
 	}

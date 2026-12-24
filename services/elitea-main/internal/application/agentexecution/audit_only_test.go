@@ -42,7 +42,7 @@ func auditOnlyWorld(t *testing.T, bound ...int64) (*AuditOnly, *recordedWouldDen
 func reasonsOf(records []WouldDenyRecord) map[int64][]string {
 	out := map[int64][]string{}
 	for _, record := range records {
-		out[record.ToolkitID] = append(out[record.ToolkitID], record.Reasons...)
+		out[record.ToolkitID.Int64()] = append(out[record.ToolkitID.Int64()], record.Reasons...)
 	}
 	return out
 }

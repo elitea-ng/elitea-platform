@@ -16,6 +16,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"sync"
@@ -82,7 +83,7 @@ func appendSignal(t *testing.T, pool *pgxpool.Pool, s signalSpec) string {
 			detector = &securitysignal.SignalDetector{Component: "elitea-llm-gateway", Name: "fixture", Type: "pattern"}
 		}
 		_, err := securitysignal.NewAppender(nil).Append(ctx, tx, securitysignal.Entry{
-			EventID: eventID, Time: passHour, ProjectID: s.project, Actor: actor,
+			EventID: eventID, Time: passHour, ProjectID: objectids.ProjectIDFromInt64(s.project), Actor: actor,
 			Signal: securitysignal.Signal{
 				Type: s.typ, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: category,
 				Severity: s.severity, Confidence: s.confidence, Detector: detector, Origin: securitysignal.OriginServer,

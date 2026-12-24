@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -24,7 +25,7 @@ type fixedTargets struct {
 	err    error
 }
 
-func (f fixedTargets) HandoffContinueTarget(context.Context, int64, string, int64) (Target, error) {
+func (f fixedTargets) HandoffContinueTarget(context.Context, objectids.ProjectID, string, int64) (Target, error) {
 	return f.target, f.err
 }
 

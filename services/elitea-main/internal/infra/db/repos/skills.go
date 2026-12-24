@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
@@ -57,7 +58,7 @@ func skillsFromJoin(s string) string {
 func scanSkillRow(row pgx.Row, projectID string) (skills.Skill, error) {
 	var sk skills.Skill
 	var ownerID int
-	var versionID *int
+	var versionID *objectids.SkillVersionID
 	var instructions string
 	var meta map[string]any
 	var frontmatter []byte
@@ -80,7 +81,7 @@ func scanSkillRow(row pgx.Row, projectID string) (skills.Skill, error) {
 		if len(meta) == 0 {
 			meta = nil
 		}
-		v := skills.SkillVersion{ID: strconv.Itoa(*versionID), Name: "base", Instructions: instructions, Tags: tags, Meta: meta}
+		v := skills.SkillVersion{ID: strconv.Itoa(int((*versionID).Int64())), Name: "base", Instructions: instructions, Tags: tags, Meta: meta}
 		sk.Versions = []skills.SkillVersion{v}
 		sk.VersionDetails = &v
 	}
@@ -337,8 +338,8 @@ func (r *SkillsRepo) AttachSkill(
 	}
 
 	return skills.SkillAttachment{
-		SkillID:        atoiOrZero(skillID),
-		SkillVersionID: atoiOrZero(relation.SkillVersionID),
+		SkillID:        objectids.SkillIDFromInt64(int64(atoiOrZero(skillID))),
+		SkillVersionID: objectids.SkillVersionIDFromInt64(int64(atoiOrZero(relation.SkillVersionID))),
 		SkillName:      skillName,
 		VersionName:    versionName,
 	}, nil
@@ -531,14 +532,14 @@ func (r *SkillsRepo) getSkillWithVersions(ctx context.Context, projectID, skillI
 	defer rows.Close()
 
 	var versions []skills.SkillVersion
-	var versionIDs []int
+	var versionIDs []objectids.SkillVersionID
 	for rows.Next() {
 		v, err := scanSkillVersionRow(rows)
 		if err != nil {
 			return skills.Skill{}, fmt.Errorf("skills: scan version: %w", err)
 		}
 		if id, parseErr := strconv.Atoi(v.ID); parseErr == nil {
-			versionIDs = append(versionIDs, id)
+			versionIDs = append(versionIDs, objectids.SkillVersionIDFromInt64(int64(id)))
 		}
 		versions = append(versions, v)
 	}
@@ -774,7 +775,7 @@ func upsertBaseSkillVersionWithSpec(
 		manifestArg = manifestSHA256
 	}
 
-	var versionID int
+	var versionID objectids.SkillVersionID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, uuid, meta, manifest_sha256, frontmatter_json, run_settings, created_at)
 		VALUES ($1, 'base', $2, $3, gen_random_uuid(), '{}'::jsonb, $4, $5::jsonb, $6::jsonb, now() AT TIME ZONE 'UTC')
@@ -787,7 +788,7 @@ func upsertBaseSkillVersionWithSpec(
 	if err != nil {
 		return skills.SkillVersion{}, fmt.Errorf("skills: upsert version: %w", err)
 	}
-	v.ID = strconv.Itoa(versionID)
+	v.ID = strconv.Itoa(int(versionID.Int64()))
 
 	replaced, err := replaceVersionTags(ctx, tx, schema, versionID, tags)
 	if err != nil {
@@ -803,7 +804,7 @@ func upsertBaseSkillVersionWithSpec(
 // upsertBaseSkillVersion used to run inline) and returns the tag names
 // actually attached — deduplicated, in call order, and always non-nil so a
 // version with no tags serializes as `[]`, never `null`.
-func replaceVersionTags(ctx context.Context, tx pgx.Tx, schema string, versionID int, tags []string) ([]string, error) {
+func replaceVersionTags(ctx context.Context, tx pgx.Tx, schema string, versionID objectids.SkillVersionID, tags []string) ([]string, error) {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.skill_version_tag_association WHERE version_id = $1`, schema), versionID); err != nil {
 		return nil, fmt.Errorf("skills: clear tags: %w", err)
 	}
@@ -995,7 +996,7 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 		manifestArg = sourceManifestSHA
 	}
 
-	var newID int
+	var newID objectids.SkillVersionID
 	insertErr := tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %[1]s.skill_versions (skill_id, name, instructions, author_id, parent_version_id, uuid, meta, manifest_sha256, frontmatter_json, run_settings, created_at)
 		VALUES ($1, $2, $3, $4, $5, gen_random_uuid(),
@@ -1012,11 +1013,11 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 		return skills.Skill{}, fmt.Errorf("skills: create version: insert: %w", insertErr)
 	}
 
-	if _, err := replaceVersionTags(ctx, tx, s, newID, tags); err != nil {
+	if _, err := replaceVersionTags(ctx, tx, s, objectids.SkillVersionIDFromInt64(int64(newID)), tags); err != nil {
 		return skills.Skill{}, err
 	}
 	if filesFromID != nil {
-		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, *filesFromID, newID); err != nil {
+		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, objectids.SkillVersionIDFromInt64(int64(*filesFromID)), objectids.SkillVersionIDFromInt64(int64(newID))); err != nil {
 			return skills.Skill{}, err
 		}
 	}
@@ -1024,7 +1025,7 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 	if err := tx.Commit(ctx); err != nil {
 		return skills.Skill{}, fmt.Errorf("skills: create version: commit: %w", err)
 	}
-	return r.getSkillWithVersions(ctx, projectID, skillID, strconv.Itoa(newID))
+	return r.getSkillWithVersions(ctx, projectID, skillID, strconv.Itoa(int(newID.Int64())))
 }
 
 // UpdateVersion writes selected version content and supplied skill metadata atomically.
@@ -1129,7 +1130,7 @@ func (r *SkillsRepo) updateSkill(ctx context.Context, projectID, skillID, versio
 		if err != nil {
 			return skills.Skill{}, apierr.BadRequest("invalid version ID")
 		}
-		if _, err := replaceVersionTags(ctx, tx, s, versionIntID, skill.Tags); err != nil {
+		if _, err := replaceVersionTags(ctx, tx, s, objectids.SkillVersionIDFromInt64(int64(versionIntID)), skill.Tags); err != nil {
 			return skills.Skill{}, err
 		}
 		// A person in this project who saves new text on a forked skill has
@@ -1290,18 +1291,18 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 		srcManifest            string
 		srcFM, srcRS           map[string]any
 		srcMeta                map[string]any
-		baseID                 int
+		baseID                 objectids.SkillVersionID
 		baseStatus             string
 	)
 	for lockRows.Next() {
-		var rowID int
+		var rowID objectids.SkillVersionID
 		var rowName, rowStatus, rowInstr, rowManifest string
 		var rowFM, rowRS, rowMeta map[string]any
 		if err := lockRows.Scan(&rowID, &rowName, &rowStatus, &rowInstr, &rowManifest, &rowFM, &rowRS, &rowMeta); err != nil {
 			lockRows.Close()
 			return skills.Skill{}, fmt.Errorf("skills: restore version: scan version: %w", err)
 		}
-		if rowID == sourceID {
+		if rowID == objectids.SkillVersionIDFromInt64(int64(sourceID)) {
 			foundSource = true
 			instructions = rowInstr
 			srcManifest = rowManifest
@@ -1311,7 +1312,7 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 		}
 		if rowName == "base" {
 			foundBase = true
-			baseID = rowID
+			baseID = objectids.SkillVersionIDFromInt64(int64(rowID))
 			baseStatus = rowStatus
 		}
 	}
@@ -1354,7 +1355,7 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 		instructions, sourceID, manifestArg, fmJSON, rsJSON, baseID); err != nil {
 		return skills.Skill{}, fmt.Errorf("skills: restore version: update base: %w", err)
 	}
-	if _, err := replaceVersionTags(ctx, tx, s, baseID, tags); err != nil {
+	if _, err := replaceVersionTags(ctx, tx, s, objectids.SkillVersionIDFromInt64(int64(baseID)), tags); err != nil {
 		return skills.Skill{}, err
 	}
 	// A version a replace saved carries the old name and description (meta);
@@ -1362,14 +1363,14 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 	if err := restoreSkillNameInTx(ctx, tx, s, skillID, srcMeta); err != nil {
 		return skills.Skill{}, err
 	}
-	if sourceID != baseID {
-		if err := releaseVersionFilesInTx(ctx, tx, s, projectID, strconv.Itoa(baseID)); err != nil {
+	if objectids.SkillVersionIDFromInt64(int64(sourceID)) != baseID {
+		if err := releaseVersionFilesInTx(ctx, tx, s, projectID, strconv.Itoa(int(baseID.Int64()))); err != nil {
 			return skills.Skill{}, err
 		}
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.skill_version_files WHERE skill_version_id = $1`, s), baseID); err != nil {
 			return skills.Skill{}, fmt.Errorf("skills: restore version: clear base files: %w", err)
 		}
-		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, sourceID, baseID); err != nil {
+		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, objectids.SkillVersionIDFromInt64(int64(sourceID)), objectids.SkillVersionIDFromInt64(int64(baseID))); err != nil {
 			return skills.Skill{}, err
 		}
 	}
@@ -1377,7 +1378,7 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 	if err := tx.Commit(ctx); err != nil {
 		return skills.Skill{}, fmt.Errorf("skills: restore version: commit: %w", err)
 	}
-	return r.getSkillWithVersions(ctx, projectID, skillID, strconv.Itoa(baseID))
+	return r.getSkillWithVersions(ctx, projectID, skillID, strconv.Itoa(int(baseID.Int64())))
 }
 
 // SetDefaultVersion writes skills.meta.default_version_id, mirroring

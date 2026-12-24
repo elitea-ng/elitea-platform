@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"time"
 
@@ -68,7 +69,7 @@ func (s *Server) AuthorizeRustCompiledSnapshot(ctx context.Context, r *runtimev1
 		return nil, status.Error(codes.PermissionDenied, "The snapshot project is invalid.")
 	}
 	binding, err := domain.ParseRustSnapshotBinding(r.BindingJson)
-	if err != nil || binding.TenantID != command.GetTenantId() || binding.ProjectID != int32(project) {
+	if err != nil || binding.TenantID != command.GetTenantId() || binding.ProjectID != objectids.ProjectIDFromInt64(int64(int32(project))) {
 		return nil, status.Error(codes.PermissionDenied, "The snapshot binding scope is invalid.")
 	}
 	bundle, err := binding.MatchPrepared(r.PreparedJobJson)
@@ -179,7 +180,7 @@ func (s *Server) AuthorizeRustCompiledSnapshot(ctx context.Context, r *runtimev1
 		}
 	}
 	now := issuer.now().UTC()
-	claims := &runtimev1.RustCompiledSnapshotGrantClaimsV1{Revision: 4, TenantId: binding.TenantID, ProjectId: binding.ProjectID, ExecutionId: fence.ExecutionID, ActivationId: r.ActivationId, RequestDigest: snapshotClaimDigest(digest), SubmitterWorkloadIdentity: peer, Audience: r.Audience, IssuedAtUnixMillis: now.UnixMilli(), ExpiresAtUnixMillis: now.Add(30 * time.Second).UnixMilli(), Generation: fence.Generation, Purpose: r.Purpose, BasePreparedRequestSha256: snapshotClaimDigest(binding.BasePreparedRequestSHA256), SnapshotKeySha256: snapshotClaimDigest(key), DescriptorSha256: snapshotClaimDigest(c.Root)}
+	claims := &runtimev1.RustCompiledSnapshotGrantClaimsV1{Revision: 4, TenantId: binding.TenantID, ProjectId: int32(binding.ProjectID.Int64()), ExecutionId: fence.ExecutionID, ActivationId: r.ActivationId, RequestDigest: snapshotClaimDigest(digest), SubmitterWorkloadIdentity: peer, Audience: r.Audience, IssuedAtUnixMillis: now.UnixMilli(), ExpiresAtUnixMillis: now.Add(30 * time.Second).UnixMilli(), Generation: fence.Generation, Purpose: r.Purpose, BasePreparedRequestSha256: snapshotClaimDigest(binding.BasePreparedRequestSHA256), SnapshotKeySha256: snapshotClaimDigest(key), DescriptorSha256: snapshotClaimDigest(c.Root)}
 	if workspaceAccess != nil {
 		if workspaceAccess.ExpiresAtUnixMillis <= now.UnixMilli() {
 			return nil, status.Error(codes.PermissionDenied, "The original workspace claim expired.")

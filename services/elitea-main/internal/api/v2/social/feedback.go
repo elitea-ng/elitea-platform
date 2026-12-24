@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"mime"
@@ -41,7 +42,7 @@ type CurrentFeedbackCreator interface {
 	CreateCurrentFeedback(
 		ctx context.Context,
 		userID int64,
-		projectID int64,
+		projectID objectids.ProjectID,
 		description string,
 		rating int,
 		referrer *string,
@@ -54,7 +55,7 @@ type CurrentFeedbackLister interface {
 	ListCurrentFeedback(
 		ctx context.Context,
 		callerID int64,
-		projectID int64,
+		projectID objectids.ProjectID,
 		ownOnly bool,
 		page repos.FeedbackPage,
 	) (repos.FeedbackList, error)
@@ -166,7 +167,7 @@ func (handler *currentFeedbackHandler) create(writer http.ResponseWriter, reques
 	id, err := handler.creator.CreateCurrentFeedback(
 		request.Context(),
 		userID,
-		projectID,
+		objectids.ProjectIDFromInt64(projectID),
 		*body.Description,
 		*body.Rating,
 		referrer,
@@ -279,7 +280,7 @@ func (handler *currentFeedbackHandler) list(writer http.ResponseWriter, request 
 	}
 
 	list, err := handler.lister.ListCurrentFeedback(
-		request.Context(), userID, projectID, projectID == int64(publicproject.ID()), page)
+		request.Context(), userID, objectids.ProjectIDFromInt64(projectID), projectID == int64(publicproject.ID()), page)
 	if errors.Is(err, repos.ErrSocialFeedbackForbidden) {
 		writeCurrentFeedbackError(writer, http.StatusForbidden, "forbidden")
 		return

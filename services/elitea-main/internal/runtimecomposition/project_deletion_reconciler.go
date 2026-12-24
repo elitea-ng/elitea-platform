@@ -24,6 +24,7 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math/rand/v2"
 	"sync/atomic"
@@ -47,9 +48,9 @@ const (
 // ProjectDeletionJournal is the cleanup journal the reconciler drains.
 // *projectprovisioning.Provisioner implements it.
 type ProjectDeletionJournal interface {
-	ClaimNextDeletion(ctx context.Context, grace time.Duration) (projectID int64, ok bool, err error)
+	ClaimNextDeletion(ctx context.Context, grace time.Duration) (projectID objectids.ProjectID, ok bool, err error)
 	// ResumeDeletion reports completed only when the journal row ended complete.
-	ResumeDeletion(ctx context.Context, projectID int64) (completed bool, err error)
+	ResumeDeletion(ctx context.Context, projectID objectids.ProjectID) (completed bool, err error)
 }
 
 // ProjectDeletionReconcilerConfig tunes the loop. Zero fields take the defaults.

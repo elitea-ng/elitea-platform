@@ -3,12 +3,14 @@ package mcp
 import (
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func rowsOf(app string, versions ...string) []agentRow {
 	out := make([]agentRow, 0, len(versions))
 	for i, v := range versions {
-		out = append(out, agentRow{applicationID: 1, versionID: int64(100 - i), name: app, versionName: v, newest: i == 0, tagged: len(versions)})
+		out = append(out, agentRow{applicationID: 1, versionID: objectids.ApplicationVersionID(100 - i), name: app, versionName: v, newest: i == 0, tagged: len(versions)})
 	}
 	return out
 }
@@ -64,8 +66,8 @@ func twoSteps(firstSpaced bool) []agentRow {
 // Two older versions whose names sanitise to the same string both get a hash,
 // whichever the query returned first, and the same names come back each time.
 func TestCollidingVersionNamesGetADeterministicHash(t *testing.T) {
-	byVersion := func(rows []agentRow) map[int64]string {
-		out := map[int64]string{}
+	byVersion := func(rows []agentRow) map[objectids.ApplicationVersionID]string {
+		out := map[objectids.ApplicationVersionID]string{}
 		for _, tool := range buildAgentTools(rows, nil) {
 			out[tool.applicationVersionID] = tool.Name
 		}
@@ -75,7 +77,7 @@ func TestCollidingVersionNamesGetADeterministicHash(t *testing.T) {
 	if one[9] == one[19] {
 		t.Fatalf("collision not resolved: %v", one)
 	}
-	for _, id := range []int64{9, 19} {
+	for _, id := range []objectids.ApplicationVersionID{9, 19} {
 		if one[id] != two[id] {
 			t.Errorf("version %d: %s depends on the order (%s)", id, one[id], two[id])
 		}

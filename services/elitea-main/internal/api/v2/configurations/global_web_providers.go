@@ -497,7 +497,7 @@ func (h *Handler) DeleteWebProviderKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, row := range rows {
-		h.announceCredentialRow(r.Context(), int64(h.publicProjectID), row.section, row.uuid, int(row.id))
+		h.announceCredentialRow(r.Context(), h.publicProjectID, row.section, row.uuid, int(row.id))
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -550,7 +550,7 @@ func (h *Handler) deleteSharedWebProviderRows(ctx context.Context, configuration
 			return err
 		}
 		for _, item := range gone {
-			if err := h.purgeOrphanedHiddenSecrets(ctx, tx, schema, int64(h.publicProjectID), hiddenSecretReferencesIn(item.data)); err != nil {
+			if err := h.purgeOrphanedHiddenSecrets(ctx, tx, schema, h.publicProjectID, hiddenSecretReferencesIn(item.data)); err != nil {
 				return err
 			}
 			if err := securityaudit.RunChangeHook(ctx, tx, strconv.Itoa(int(item.row.id))); err != nil {

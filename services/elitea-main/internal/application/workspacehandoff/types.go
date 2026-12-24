@@ -49,6 +49,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
@@ -97,7 +98,7 @@ type State = workspacestore.State
 
 // Handoff is a thread's handoff row.
 type Handoff struct {
-	ProjectID          int64
+	ProjectID          objectids.ProjectID
 	ConversationUUID   string
 	HandoffID          string
 	State              State
@@ -250,7 +251,7 @@ func disabled(policy Policy) error { return &DisabledError{Reason: policy.Disabl
 
 // PolicySource answers the effective policy, recomputed on every call.
 type PolicySource interface {
-	Effective(ctx context.Context, projectID int64) (Policy, error)
+	Effective(ctx context.Context, projectID objectids.ProjectID) (Policy, error)
 }
 
 // Errors. The routes map each to its contract code.

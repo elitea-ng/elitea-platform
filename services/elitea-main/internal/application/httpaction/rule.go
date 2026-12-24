@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"strconv"
 	"strings"
@@ -39,21 +40,21 @@ const (
 // Rule is one project-scoped HTTP action rule. Origin, path, method and
 // credential live only here; pipeline YAML names the rule by Name.
 type Rule struct {
-	ID              int64    `json:"id,omitempty"`
-	ProjectID       int64    `json:"-"`
-	Revision        int64    `json:"revision,omitempty"`
-	SchemaVersion   string   `json:"schema_version"`
-	Name            string   `json:"name"`
-	Origin          string   `json:"origin"`
-	PathTemplate    string   `json:"path_template"`
-	Method          string   `json:"method"`
-	QueryNames      []string `json:"query_names"`
-	ConfigurationID int32    `json:"configuration_id"`
-	Toolkit         string   `json:"toolkit"`
-	Tool            string   `json:"tool"`
-	OutputBucket    string   `json:"output_bucket,omitempty"`
-	Replay          string   `json:"replay,omitempty"`
-	Enabled         bool     `json:"enabled"`
+	ID              int64               `json:"id,omitempty"`
+	ProjectID       objectids.ProjectID `json:"-"`
+	Revision        int64               `json:"revision,omitempty"`
+	SchemaVersion   string              `json:"schema_version"`
+	Name            string              `json:"name"`
+	Origin          string              `json:"origin"`
+	PathTemplate    string              `json:"path_template"`
+	Method          string              `json:"method"`
+	QueryNames      []string            `json:"query_names"`
+	ConfigurationID int32               `json:"configuration_id"`
+	Toolkit         string              `json:"toolkit"`
+	Tool            string              `json:"tool"`
+	OutputBucket    string              `json:"output_bucket,omitempty"`
+	Replay          string              `json:"replay,omitempty"`
+	Enabled         bool                `json:"enabled"`
 	// UpdatedBy records the last user who wrote this rule (DB column
 	// updated_by). It is never serialized on the wire; credential resolution
 	// uses it to ensure a private configuration belongs to both the actor and
@@ -212,7 +213,7 @@ func (r Rule) Retryable(request Request) bool {
 // re-renders the request with the rule that produced it.
 func (r Rule) PolicyWire() []byte {
 	return canonicalValue(map[string]any{
-		"schema_version": RuleSchema, "id": ruleNumber(r.ID), "project_id": ruleNumber(r.ProjectID), "revision": ruleNumber(r.Revision),
+		"schema_version": RuleSchema, "id": ruleNumber(r.ID), "project_id": ruleNumber(r.ProjectID.Int64()), "revision": ruleNumber(r.Revision),
 		"name": r.Name, "origin": r.Origin, "path_template": r.PathTemplate, "method": r.Method,
 		"query_names": stringsAny(r.QueryNames), "configuration_id": ruleNumber(int64(r.ConfigurationID)),
 		"toolkit": r.Toolkit, "tool": r.Tool, "output_bucket": r.OutputBucket, "replay": r.Replay, "enabled": r.Enabled,
@@ -233,9 +234,9 @@ func DecodePolicyWire(wire []byte) (Rule, error) {
 	}
 	var stored struct {
 		Rule
-		ID        int64 `json:"id"`
-		ProjectID int64 `json:"project_id"`
-		Revision  int64 `json:"revision"`
+		ID        int64               `json:"id"`
+		ProjectID objectids.ProjectID `json:"project_id"`
+		Revision  int64               `json:"revision"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(wire))
 	decoder.DisallowUnknownFields()

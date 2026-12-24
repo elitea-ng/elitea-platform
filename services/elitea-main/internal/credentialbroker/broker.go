@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -94,10 +95,10 @@ type Store interface {
 	// one active, unexpired grant of the binding for the toolkit whose
 	// capabilities include use and whose operation scopes include
 	// operationID. None or more than one is ErrReferenceUnresolved.
-	ResolveCredentialReference(ctx context.Context, tenantProjectID int64, agentBindingID string, toolkitID int64, operationID string) (string, error)
+	ResolveCredentialReference(ctx context.Context, tenantProjectID objectids.ProjectID, agentBindingID string, toolkitID objectids.ToolkitID, operationID string) (string, error)
 	// SessionCeiling answers the audiences the agent binding's active grants
 	// target in the tenant project: the ceiling of the run's session.
-	SessionCeiling(ctx context.Context, tenantProjectID int64, agentBindingID string) ([]string, error)
+	SessionCeiling(ctx context.Context, tenantProjectID objectids.ProjectID, agentBindingID string) ([]string, error)
 }
 
 // Redemption is the stored record of one release. It holds no material.
@@ -267,7 +268,7 @@ func (b *Broker) Redeem(ctx context.Context, req RedeemRequest) (result Result, 
 	// (its stored settings name no configuration reference) takes the run's
 	// one usable grant for the toolkit and operation; None, or more than one,
 	// denies, and so does any reference the worker names for it.
-	frozen, ok := sc.frozen[req.Invocation.ToolkitID]
+	frozen, ok := sc.frozen[req.Invocation.ToolkitID.Int64()]
 	switch {
 	case !ok:
 		return deny(CodeDenied, "credential_reference_not_frozen", ""), nil
@@ -380,8 +381,8 @@ func (b *Broker) Redeem(ctx context.Context, req RedeemRequest) (result Result, 
 
 // CredentialGrantUseID is the credential inventory id of a use grant: its
 // live-grant key "<agent binding id>/<toolkit id>/<reference id>".
-func CredentialGrantUseID(agentBindingID string, toolkitID int64, referenceID string) string {
-	return agentBindingID + "/" + strconv.FormatInt(toolkitID, 10) + "/" + referenceID
+func CredentialGrantUseID(agentBindingID string, toolkitID objectids.ToolkitID, referenceID string) string {
+	return agentBindingID + "/" + strconv.FormatInt(toolkitID.Int64(), 10) + "/" + referenceID
 }
 
 // verifiedContext checks the stored context against the request digest and

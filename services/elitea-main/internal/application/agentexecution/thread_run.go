@@ -17,6 +17,7 @@ package agentexecution
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -37,7 +38,7 @@ type ThreadRun struct {
 
 // RunPolicy is one unattended_run_policies row.
 type RunPolicy struct {
-	VersionID          int64
+	VersionID          objectids.ApplicationVersionID
 	OwnerUserID        int64
 	OnApprovalRequired platformconfig.OnApprovalRequired
 }
@@ -45,10 +46,10 @@ type RunPolicy struct {
 // UnattendedRunPolicy is the snapshot an admission writes
 // (SubmitRequest.RunPolicy).
 type UnattendedRunPolicy struct {
-	ProjectID          int64
+	ProjectID          objectids.ProjectID
 	ConversationUUID   string
 	TriggerOrigin      string
-	VersionID          int64
+	VersionID          objectids.ApplicationVersionID
 	OwnerUserID        int64
 	OnApprovalRequired string
 }
@@ -77,7 +78,7 @@ func (r *ThreadRun) valid(origin executiondomain.TriggerOrigin) bool {
 
 // snapshot is the admission's policy row for the thread.
 func (r *ThreadRun) snapshot(
-	projectID int64, conversationUUID string, origin executiondomain.TriggerOrigin,
+	projectID objectids.ProjectID, conversationUUID string, origin executiondomain.TriggerOrigin,
 ) *UnattendedRunPolicy {
 	if r == nil || r.Policy == nil {
 		return nil

@@ -21,6 +21,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/memories"
 )
 
@@ -234,7 +235,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 	seed("Is allergic to shellfish — never suggest seafood restaurants.", true)
 	seed("DISABLED memory that must never be recalled.", false)
 
-	recall, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseInt64(t, user), "What restaurant should I book for dinner?")
+	recall, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectID(projectID), mustParseInt64(t, user), "What restaurant should I book for dinner?")
 	if err != nil {
 		t.Fatalf("resolve recall: %v", err)
 	}
@@ -251,7 +252,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 	// No keyword overlap at all: recall must still answer something (falls
 	// back to recency), never an error and never empty when enabled
 	// memories exist.
-	fallback, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseInt64(t, user), "")
+	fallback, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectID(projectID), mustParseInt64(t, user), "")
 	if err != nil {
 		t.Fatalf("resolve recall (no keywords): %v", err)
 	}
@@ -261,7 +262,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 
 	// A user with no memories at all recalls nothing, and that is not an
 	// error — most turns in most projects have no memories yet.
-	empty, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseInt64(t, "4399"), "anything")
+	empty, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectID(projectID), mustParseInt64(t, "4399"), "anything")
 	if err != nil {
 		t.Fatalf("resolve recall (no memories): %v", err)
 	}

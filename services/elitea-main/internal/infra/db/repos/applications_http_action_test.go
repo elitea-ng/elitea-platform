@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -40,7 +41,13 @@ type stubHTTPRuleQuerier struct {
 
 func (q *stubHTTPRuleQuerier) QueryRow(_ context.Context, _ string, args ...any) pgx.Row {
 	q.queries++
-	projectID, _ := args[0].(int64)
+	var projectID int64
+	switch id := args[0].(type) {
+	case objectids.ProjectID:
+		projectID = id.Int64()
+	case int64:
+		projectID = id
+	}
 	name, _ := args[1].(string)
 	if row, ok := q.rules[projectRuleKey{projectID: projectID, name: name}]; ok {
 		return row

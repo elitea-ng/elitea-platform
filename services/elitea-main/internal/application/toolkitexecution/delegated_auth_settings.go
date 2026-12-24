@@ -3,6 +3,7 @@ package toolkitexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
@@ -62,9 +63,9 @@ func NewCurrentDelegatedAuthToolkitSettings(
 // configuration store as a missing toolkit.
 func (s *CurrentDelegatedAuthToolkitSettings) ResolveDelegatedAuthToolkitSettings(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	actorID int32,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) (DelegatedAuthToolkitSettings, bool, error) {
 	if s == nil || s.toolkits == nil || s.settings == nil || ctx == nil ||
 		projectID <= 0 || actorID <= 0 || toolkitID <= 0 {
@@ -74,18 +75,18 @@ func (s *CurrentDelegatedAuthToolkitSettings) ResolveDelegatedAuthToolkitSetting
 		return DelegatedAuthToolkitSettings{}, false, err
 	}
 
-	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, projectID, actorID, toolkitID)
+	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, objectids.ProjectIDFromInt64(int64(int32(projectID.Int64()))), actorID, objectids.ToolkitIDFromInt64(int64(int32(toolkitID.Int64()))))
 	if err != nil || !found {
 		return DelegatedAuthToolkitSettings{}, found, err
 	}
-	if toolkit.ID != toolkitID || toolkit.Type == "" || toolkit.Settings == nil {
+	if objectids.ToolkitIDFromInt64(int64(toolkit.ID)) != toolkitID || toolkit.Type == "" || toolkit.Settings == nil {
 		return DelegatedAuthToolkitSettings{}, false, ErrInvalidDelegatedAuthToolkitSettings
 	}
 
 	request := configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: toolkit.Type,
 		Settings:    toolkit.Settings,
-		ProjectID:   projectID,
+		ProjectID:   int32(projectID.Int64()),
 		UserID:      actorID,
 		Mode:        configurationapp.CurrentToolkitSettingsClaimMode,
 	}

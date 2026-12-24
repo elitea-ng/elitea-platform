@@ -26,6 +26,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -313,7 +314,7 @@ func TestAPinRacingTheConversationDeleteLeavesNoOrphanPin(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	if err := deleteConversationPin(ctx, deleting, "1", id); err != nil {
+	if err := deleteConversationPin(ctx, deleting, "1", objectids.ConversationID(id)); err != nil {
 		t.Fatal(err)
 	}
 	if err := deleting.Commit(ctx); err != nil {

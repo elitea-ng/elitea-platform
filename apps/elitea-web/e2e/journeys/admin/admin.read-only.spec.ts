@@ -20,6 +20,7 @@
  */
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
+import { clickNavItem, walkNavViews } from '../../fixtures/adminNavViews';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 test.use({ storageState: STORAGE_STATE.personas.security_auditor });
@@ -66,16 +67,12 @@ async function enabledWrites(main: Locator): Promise<string[]> {
   return found;
 }
 
-async function navItems(page: Page): Promise<{ id: string; href: string }[]> {
-  const nav = page.getByTestId('admin-nav');
-  await expect(nav).toBeVisible({ timeout: 30_000 });
-  await expect(nav.getByRole('link').first()).toBeVisible({ timeout: 20_000 });
-  return nav.locator('a[data-testid^="admin-nav-item-"]').evaluateAll((anchors) =>
-    anchors.map((anchor) => ({
-      id: (anchor.getAttribute('data-testid') ?? '').replace('admin-nav-item-', ''),
-      href: anchor.getAttribute('href') ?? '',
-    })),
-  );
+/** Every page the menu offers, found by opening each of its work views. */
+async function navItems(page: Page): Promise<{ id: string }[]> {
+  const views = await walkNavViews(page);
+  return Object.values(views)
+    .flat()
+    .map((id) => ({ id }));
 }
 
 test('the security auditor walks every page it opens and finds no enabled write control', async ({ page }) => {
@@ -88,7 +85,7 @@ test('the security auditor walks every page it opens and finds no enabled write 
 
   for (const entry of items) {
     await test.step(entry.id, async () => {
-      await page.getByTestId(`admin-nav-item-${entry.id}`).click();
+      await clickNavItem(page, entry.id);
       const main = page.getByRole('main');
       await expect(main.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
       await expect(page.getByTestId('admin-item-denied')).toHaveCount(0);

@@ -37,6 +37,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -48,7 +49,7 @@ var ErrEntitlementNotFound = errors.New("entitlements: not found")
 // EntitlementFilter narrows the admin export. Zero fields match everything.
 type EntitlementFilter struct {
 	UserID    int64
-	ProjectID int64
+	ProjectID objectids.ProjectID
 }
 
 // EntitlementExportAudit is the audit_events row of one export.
@@ -265,7 +266,7 @@ func nameAgent(g *entitlements.Grant, names map[[2]int64]string) {
 	}
 	var id int64
 	_, _ = fmt.Sscan(g.ScopeID, &id)
-	g.ScopeName = names[[2]int64{g.ProjectID, id}]
+	g.ScopeName = names[[2]int64{g.ProjectID.Int64(), id}]
 }
 
 func (s *Entitlements) ready() error {
@@ -594,14 +595,14 @@ func (s *Entitlements) readGroups(ctx context.Context, sql string, args ...any) 
 	if len(groups) == 0 {
 		return groups, nil
 	}
-	var platformIDs, projectIDs []int64
+	var platformRoleIDs, projectRoleIDs []int64
 	byKey := map[string]int{}
 	for i, g := range groups {
 		byKey[g.ID] = i
 		if g.ScopeType == entitlements.ScopePlatform {
-			platformIDs = append(platformIDs, g.RoleID)
+			platformRoleIDs = append(platformRoleIDs, g.RoleID)
 		} else {
-			projectIDs = append(projectIDs, g.RoleID)
+			projectRoleIDs = append(projectRoleIDs, g.RoleID)
 		}
 	}
 	// One query for members and one for permissions, both keyed by the
@@ -616,7 +617,7 @@ FROM public.auth_core__project_user_role AS a
 JOIN public.auth_core__project_role AS pr ON pr.id = a.role_id AND pr.project_id = a.project_id
 JOIN public.auth_core__user AS u ON u.id = a.user_id
 WHERE a.role_id = ANY($2::bigint[])
-ORDER BY 1, 2`, platformIDs, projectIDs)
+ORDER BY 1, 2`, platformRoleIDs, projectRoleIDs)
 	if err != nil {
 		return nil, fmt.Errorf("entitlements: group members: %w", err)
 	}
@@ -656,7 +657,7 @@ JOIN public.auth_core__role_permission AS cg ON cg.role_id = cr.id
 WHERE pr.id = ANY($2::bigint[]) AND cg.permission IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM public.auth_core__project_role_permission AS own
                   WHERE own.project_id = pr.project_id AND own.role_id = pr.id)
-ORDER BY 1, 2`, platformIDs, projectIDs)
+ORDER BY 1, 2`, platformRoleIDs, projectRoleIDs)
 	if err != nil {
 		return nil, fmt.Errorf("entitlements: group permissions: %w", err)
 	}

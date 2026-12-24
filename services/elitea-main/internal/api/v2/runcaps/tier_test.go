@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -20,8 +21,8 @@ type fakeTierCaps struct {
 	err                  error
 }
 
-func (f *fakeTierCaps) TierCaps(_ context.Context, projectID, applicationID int64) (agentlifecycle.Tier, platformconfig.TierRunCaps, error) {
-	f.project, f.application = projectID, applicationID
+func (f *fakeTierCaps) TierCaps(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Tier, platformconfig.TierRunCaps, error) {
+	f.project, f.application = projectID.Int64(), applicationID.Int64()
 	if f.err != nil {
 		return "", platformconfig.TierRunCaps{}, f.err
 	}

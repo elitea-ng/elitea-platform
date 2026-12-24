@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -204,7 +205,7 @@ func agentAdmission(t *testing.T, a *Agent, suffix string) agentexecutionapp.Adm
 	require.NoError(t, err)
 	bundle, binding, err := factory.Build(context.Background(), admissionInput("gen-"+suffix), "stream-"+suffix, "message-"+suffix, "chat_predict")
 	require.NoError(t, err)
-	tenant := strconv.FormatInt(a.TenantProjectID, 10)
+	tenant := strconv.FormatInt(a.TenantProjectID.Int64(), 10)
 	actor := strconv.FormatInt(a.SubjectUserID, 10)
 	now := time.Now().UTC()
 	record := executiondomain.Admission{
@@ -236,13 +237,13 @@ func (m admitter) admit(ctx context.Context, a *Agent, admission agentexecutiona
 	if governed {
 		freeze := &agentexecutionapp.GovernedCredentialFreeze{AgentBindingID: a.BindingID}
 		for _, tk := range a.Toolkits {
-			resolution, err := m.resolver.Resolve(ctx, a.TenantProjectID, a.BindingID, tk.ID, tk.Digest,
+			resolution, err := m.resolver.Resolve(ctx, a.TenantProjectID, a.BindingID, objectids.ToolkitIDFromInt64(tk.ID), tk.Digest,
 				configurationapp.ToolkitCredentialRef{CredentialReferenceID: tk.CredentialReferenceID})
 			if err != nil {
 				return fmt.Errorf("resolve: %w", err)
 			}
 			freeze.References = append(freeze.References, agentexecutionapp.GovernedCredentialReference{
-				ToolkitID: tk.ID, CredentialReferenceID: resolution.CredentialReferenceID,
+				ToolkitID: objectids.ToolkitIDFromInt64(tk.ID), CredentialReferenceID: resolution.CredentialReferenceID,
 				TargetBindingID: resolution.TargetBindingID, Generation: resolution.Generation, ToolkitDigest: tk.Digest,
 			})
 		}
@@ -520,10 +521,10 @@ func interleave(runs []*run) []*run {
 	byTeam := map[int64][]*run{}
 	var teams []int64
 	for _, r := range runs {
-		if _, ok := byTeam[r.agent.TenantProjectID]; !ok {
-			teams = append(teams, r.agent.TenantProjectID)
+		if _, ok := byTeam[r.agent.TenantProjectID.Int64()]; !ok {
+			teams = append(teams, r.agent.TenantProjectID.Int64())
 		}
-		byTeam[r.agent.TenantProjectID] = append(byTeam[r.agent.TenantProjectID], r)
+		byTeam[r.agent.TenantProjectID.Int64()] = append(byTeam[r.agent.TenantProjectID.Int64()], r)
 	}
 	out := make([]*run, 0, len(runs))
 	for len(out) < len(runs) {
@@ -542,7 +543,7 @@ func interleave(runs []*run) []*run {
 func teamAgents(f *Fixture, taken map[int]bool) []*Agent {
 	byTeam := map[int64][]int{}
 	for i := range f.Agents {
-		byTeam[f.Agents[i].TenantProjectID] = append(byTeam[f.Agents[i].TenantProjectID], i)
+		byTeam[f.Agents[i].TenantProjectID.Int64()] = append(byTeam[f.Agents[i].TenantProjectID.Int64()], i)
 	}
 	for team := int64(f.Dimensions.Teams) + 1; team >= 1; team-- {
 		indexes := byTeam[team]
@@ -674,7 +675,7 @@ VALUES ($1::uuid, $2, 'oauth_delegated', 'pgvault', 'scale/oauth', 'jira', $3::u
 VALUES ($1::uuid, $2, $3, $4)`, a.BindingID, tk.ID, a.TenantProjectID, tk.Digest[:])
 	require.NoError(t, err)
 	_, err = repos.NewCredentialGrants(pool, mustAppender(t)).CreateGrant(ctx, credentialgrant.CredentialUseGrant{
-		ID: tk.GrantID, TenantProjectID: a.TenantProjectID, AgentBindingID: a.BindingID, ToolkitID: tk.ID,
+		ID: tk.GrantID, TenantProjectID: a.TenantProjectID, AgentBindingID: a.BindingID, ToolkitID: objectids.ToolkitIDFromInt64(tk.ID),
 		CredentialReferenceID: tk.CredentialReferenceID, TargetBindingID: tk.TargetBindingID,
 		Capabilities: []credentialgrant.Capability{credentialgrant.CapUse}, OperationScopes: []string{Operation},
 		Obligations: []string{credentialgrant.ObligationAuditSync}, State: credentialgrant.GrantActive,
@@ -730,7 +731,7 @@ func measureRefresh(t *testing.T, config *pgxpool.Config, f *Fixture, report *Re
 	provider.challenges["code-1"] = authorization.Query().Get("code_challenge")
 	provider.mu.Unlock()
 	_, err = consent.Callback(ctx, provideroauth.CallbackRequest{Provider: "jira", State: authorization.Query().Get("state"), Code: "code-1"},
-		func(context.Context, int64) (int64, error) { return copied.SubjectUserID, nil })
+		func(context.Context, objectids.ProjectID) (int64, error) { return copied.SubjectUserID, nil })
 	require.NoError(t, err)
 
 	secrets := &fakeSecrets{}

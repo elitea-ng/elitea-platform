@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strconv"
 	"strings"
@@ -35,7 +36,7 @@ const RecallPool = 200
 // (not embedded yet) is simply absent. An error means the index could not
 // answer (an embedding or vector outage): the caller recalls by keyword.
 type Ranker interface {
-	Rank(ctx context.Context, projectID, applicationID int64, query string) (map[int64]float32, error)
+	Rank(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, query string) (map[int64]float32, error)
 }
 
 // Select picks the entries a turn recalls: pinned entries first, then the

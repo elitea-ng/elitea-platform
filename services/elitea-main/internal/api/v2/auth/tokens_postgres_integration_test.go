@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	identity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
@@ -332,7 +333,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	bound, err := repository.Create(ctx, tokenCreateInput{
 		OwnerID:   7,
 		Name:      stringAddress("bound-token"),
-		ProjectID: int64Address(5),
+		ProjectID: new(objectids.ProjectIDFromInt64(5)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -452,7 +453,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 			if _, err := repository.Create(ctx, tokenCreateInput{
 				OwnerID:   7,
 				Name:      stringAddress("refused-token"),
-				ProjectID: &projectID,
+				ProjectID: new(objectids.ProjectIDFromInt64(int64(projectID))),
 			}); !errors.Is(err, errTokenProjectForbidden) {
 				t.Fatalf("create error = %v, want errTokenProjectForbidden", err)
 			}
@@ -488,7 +489,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	uncascaded, err := repository.Create(ctx, tokenCreateInput{
 		OwnerID:   7,
 		Name:      stringAddress("uncascaded-token"),
-		ProjectID: int64Address(5),
+		ProjectID: new(objectids.ProjectIDFromInt64(5)),
 	})
 	if err != nil {
 		t.Fatalf("create a second bound token: %v", err)
@@ -597,10 +598,6 @@ func countTokens(ctx context.Context, t *testing.T, pool *pgxpool.Pool) int {
 		t.Fatal(err)
 	}
 	return total
-}
-
-func int64Address(value int64) *int64 {
-	return &value
 }
 
 // newTokenScopesDatabase is an isolated database with auth_core (whose

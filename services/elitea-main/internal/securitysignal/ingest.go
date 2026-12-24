@@ -42,6 +42,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -181,7 +182,7 @@ type Input struct {
 	EventID string
 	Time    time.Time
 	// ProjectID is the project whose control fired; 0 when there is none.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// SpansProjects marks a derived signal over several projects.
 	SpansProjects bool
 	Actor         InputActor
@@ -307,13 +308,13 @@ type Input struct {
 // overrides (ADR-0058 decision 2; the store is decision 8's). ok false means
 // no override.
 type SeverityOverrides interface {
-	SeverityOverride(ctx context.Context, tx pgx.Tx, projectID int64, signalType string, disposition Disposition, value string) (severity Severity, ok bool, err error)
+	SeverityOverride(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, signalType string, disposition Disposition, value string) (severity Severity, ok bool, err error)
 }
 
 // CachedSeverityOverrides is an optional SeverityOverrides that answers
 // from memory: hit false means the caller reads through SeverityOverride.
 type CachedSeverityOverrides interface {
-	CachedSeverityOverride(projectID int64, signalType string, disposition Disposition, value string) (severity Severity, ok, hit bool)
+	CachedSeverityOverride(projectID objectids.ProjectID, signalType string, disposition Disposition, value string) (severity Severity, ok, hit bool)
 }
 
 // SectionSettings is an optional SeverityOverrides that also answers the
@@ -649,7 +650,7 @@ func (i *Ingester) IngestBatch(ctx context.Context, tx pgx.Tx, inputs []Input) (
 // prepared is an input that passed every check that needs no write.
 type prepared struct {
 	in              Input
-	projectID       int64
+	projectID       objectids.ProjectID
 	severity        Severity
 	defaultSeverity Severity
 	confidence      Confidence
@@ -785,14 +786,14 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 		)
 		// From memory when the source holds a fresh answer: no statement.
 		if cached, isCached := i.overrides.(CachedSeverityOverrides); isCached {
-			o, ok, hit = cached.CachedSeverityOverride(projectID, t.Name, in.Disposition, in.AttributeValue)
+			o, ok, hit = cached.CachedSeverityOverride(objectids.ProjectIDFromInt64(projectID), t.Name, in.Disposition, in.AttributeValue)
 		}
 		if !hit {
 			// Under a savepoint: a failing override read leaves the
 			// caller's transaction usable.
 			err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
 				var err error
-				o, ok, err = i.overrides.SeverityOverride(ctx, sp, projectID, t.Name, in.Disposition, in.AttributeValue)
+				o, ok, err = i.overrides.SeverityOverride(ctx, sp, objectids.ProjectIDFromInt64(projectID), t.Name, in.Disposition, in.AttributeValue)
 				return err
 			})
 		}
@@ -844,7 +845,7 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if origin == "" {
 		origin = OriginServer
 	}
-	return prepared{in: in, projectID: projectID, severity: effective, defaultSeverity: def, confidence: confidence, origin: origin, drops: drops, window: window,
+	return prepared{in: in, projectID: objectids.ProjectIDFromInt64(projectID), severity: effective, defaultSeverity: def, confidence: confidence, origin: origin, drops: drops, window: window,
 		authorClaim: claim, author: author}, nil
 }
 
@@ -890,7 +891,7 @@ func owningProject(in Input, t Type) int64 {
 	if t.Category() == "platform" || in.SpansProjects || in.ProjectID <= 0 {
 		return 0
 	}
-	return in.ProjectID
+	return in.ProjectID.Int64()
 }
 
 func checkInputShape(in Input) error {

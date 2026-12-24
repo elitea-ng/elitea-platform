@@ -10,6 +10,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 )
 
@@ -72,7 +73,7 @@ func TestRetentionWritesCallTheCheckWithTheirMove(t *testing.T) {
 	// platform's, with no override yet) to the new one.
 	override := &recordingCheck{}
 	if _, err := store.SetProjectOverride(ctx, retention.Policy{
-		Class: class, ProjectID: ptrInt64(1), MaxAgeDays: ptrInt(90),
+		Class: class, ProjectID: ptrID(objectids.ProjectID(1)), MaxAgeDays: ptrInt(90),
 	}, 1, override.check); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +82,7 @@ func TestRetentionWritesCallTheCheckWithTheirMove(t *testing.T) {
 	}
 	refusedOverride := &recordingCheck{refuse: true}
 	if _, err := store.SetProjectOverride(ctx, retention.Policy{
-		Class: class, ProjectID: ptrInt64(1), MaxAgeDays: ptrInt(60),
+		Class: class, ProjectID: ptrID(objectids.ProjectID(1)), MaxAgeDays: ptrInt(60),
 	}, 1, refusedOverride.check); !errors.Is(err, errCheckRefused) {
 		t.Fatalf("refused override save = %v", err)
 	}

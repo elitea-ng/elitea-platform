@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestCurrentToolkitTypesRepositoryPostgresParity(t *testing.T) {
@@ -62,7 +64,7 @@ func TestCurrentToolkitTypesRepositoryPostgresParity(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			rows, err := repository.ListCurrentToolkitTypes(
 				ctx,
-				test.projectID,
+				objectids.ProjectID(test.projectID),
 				test.filterMCP,
 				test.filterApplication,
 			)

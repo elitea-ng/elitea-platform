@@ -22,6 +22,7 @@ import {
 } from './adminConsoleAreas';
 import { ADMIN_ITEM } from './adminItemIds';
 import { pageSynonymLines, pageSynonyms } from './adminPageSynonyms';
+import { adminWorkViews, workViewOfPage } from './adminWorkViews';
 import type { PaletteEntry } from './adminPaletteTypes';
 import { movedPageItem, movedPageNames, movedSectionPath } from './ConfigurationMovedSection';
 import { ADMIN_CONFIG_PAGE_AGENT_POLICIES, type AdminConfigSection } from './api/adminConfigurationApi';
@@ -29,19 +30,25 @@ import type { HoldsAction } from './breakGlassPermissions';
 
 const TAB_PATH_ACCESS = '/access';
 
-/** One page per item of the areas given, with the plain words that find it. */
+/** One page per item of the areas given, with its work view and the plain words that find it. */
 export function pageEntries(areas: readonly AdminConsoleNavArea[]): PaletteEntry[] {
   const lines = pageSynonymLines();
+  const viewNames = new Map(adminWorkViews().map((view) => [view.id, view.label] as const));
   return areas.flatMap((area) =>
-    area.items.map((item) => ({
-      key: `page:${item.id}`,
-      group: 'pages' as const,
-      label: item.label,
-      detail: area.label,
-      extras: pageSynonyms(item.id, lines),
-      gate: item.id,
-      target: { to: item.path },
-    })),
+    area.items.map((item) => {
+      const view = workViewOfPage(item.id);
+      return {
+        key: `page:${item.id}`,
+        group: 'pages' as const,
+        label: item.label,
+        // Each result names its work view; the area name still finds the page.
+        detail: (view === undefined ? undefined : viewNames.get(view)) ?? area.label,
+        ...(view === undefined ? {} : { view }),
+        extras: [...pageSynonyms(item.id, lines), area.label],
+        gate: item.id,
+        target: { to: item.path },
+      };
+    }),
   );
 }
 

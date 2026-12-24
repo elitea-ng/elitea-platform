@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strings"
@@ -52,9 +53,9 @@ var tenantTables = map[string]string{
 
 // Object is one object that shares its GUID with another.
 type Object struct {
-	Kind      string `json:"kind"`
-	ProjectID int64  `json:"project_id"`
-	ID        int64  `json:"id"`
+	Kind      string              `json:"kind"`
+	ProjectID objectids.ProjectID `json:"project_id"`
+	ID        int64               `json:"id"`
 	// Stored reports that something in the database holds the GUID for this
 	// object, so it cannot be replaced.
 	Stored bool `json:"stored"`
@@ -184,7 +185,7 @@ func Check(ctx context.Context, pool *pgxpool.Pool) (Report, error) {
 
 type objectTable struct {
 	schema, table, kind string
-	projectID           int64
+	projectID           objectids.ProjectID
 	present             bool // the uuid column exists
 	notNull, unique     bool
 	created             bool // the table has created_at
@@ -432,7 +433,7 @@ func settle(ctx context.Context, pool *pgxpool.Pool, duplicate Duplicate, logger
 }
 
 func renew(ctx context.Context, pool *pgxpool.Pool, object Object, guid string) (string, error) {
-	schema, err := tenantschema.QuoteInt(object.ProjectID)
+	schema, err := tenantschema.QuoteInt(object.ProjectID.Int64())
 	if err != nil {
 		return "", err
 	}

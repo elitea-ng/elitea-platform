@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -83,7 +84,7 @@ type sigInternalOBOTokens struct {
 	err  error
 }
 
-func (v sigInternalOBOTokens) ValidateOBO(ctx context.Context, _ string, _ int64) (auth.User, context.Context, error) {
+func (v sigInternalOBOTokens) ValidateOBO(ctx context.Context, _ string, _ objectids.ProjectID) (auth.User, context.Context, error) {
 	return v.user, ctx, v.err
 }
 

@@ -88,6 +88,7 @@
 package adminaccess
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strconv"
 	"strings"
@@ -386,7 +387,7 @@ func Unresolved(message string) *Refusal {
 
 // ProjectGain is a widening of the caller's own set in one project.
 type ProjectGain struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	Permissions []string
 }
 
@@ -401,7 +402,7 @@ func Widened(before, after map[int64]Set) (ProjectGain, bool) {
 	for _, id := range ids {
 		gained := Missing(before[id], after[id].Names())
 		if len(gained) > 0 {
-			return ProjectGain{ProjectID: id, Permissions: gained}, true
+			return ProjectGain{ProjectID: objectids.ProjectIDFromInt64(id), Permissions: gained}, true
 		}
 	}
 	return ProjectGain{}, false

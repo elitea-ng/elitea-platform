@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -41,7 +42,7 @@ func (c *reconsentCustody) RecordRequirement(ctx context.Context, r delegationst
 	return c.w.custody.RecordRequirement(ctx, r)
 }
 
-func (c *reconsentCustody) RequirementFor(_ context.Context, reference string, project, user int64) (delegationstore.Requirement, error) {
+func (c *reconsentCustody) RequirementFor(_ context.Context, reference string, project objectids.ProjectID, user int64) (delegationstore.Requirement, error) {
 	for _, r := range c.w.custody.requirements {
 		if r.Reference == reference && r.TenantProjectID == project && r.ActorUserID == user {
 			r.CreatedAt = tNow
@@ -53,7 +54,7 @@ func (c *reconsentCustody) RequirementFor(_ context.Context, reference string, p
 	return delegationstore.Requirement{}, delegationstore.ErrRequirementNotFound
 }
 
-func (c *reconsentCustody) ResolveRequirement(ctx context.Context, reference string, project, user int64, delegationID string) (delegationstore.Requirement, error) {
+func (c *reconsentCustody) ResolveRequirement(ctx context.Context, reference string, project objectids.ProjectID, user int64, delegationID string) (delegationstore.Requirement, error) {
 	r, err := c.RequirementFor(ctx, reference, project, user)
 	if err != nil {
 		return delegationstore.Requirement{}, err
@@ -242,7 +243,7 @@ func TestAnEntraAuthorizationReferenceResumesThePausedRun(t *testing.T) {
 		t.Fatalf("callback body %s", rec.Body)
 	}
 	if d := custody.delegates[len(custody.delegates)-1]; d.AgentBindingID != tBinding || d.Audience != "api://middle" ||
-		d.TenantProjectID != tTenant || d.UserID != tUser {
+		d.TenantProjectID.Int64() != tTenant || d.UserID != tUser {
 		t.Fatalf("delegate request %+v", d)
 	}
 	if len(continuer.requests) != 1 {
@@ -250,7 +251,7 @@ func TestAnEntraAuthorizationReferenceResumesThePausedRun(t *testing.T) {
 	}
 	if c := continuer.requests[0]; c.Kind != agentexecutionapp.CurrentContinuationAuthorization ||
 		c.AuthorizationID != denial.AuthorizationReference || c.Action != "authorize" || c.ActorUserID != tUser ||
-		c.ProjectID != tTenant {
+		c.ProjectID.Int64() != tTenant {
 		t.Fatalf("continuation %+v", c)
 	}
 	if custody.resolved[denial.AuthorizationReference] != tDelegation2 {

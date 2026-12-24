@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -296,7 +297,7 @@ func (s *store) compare(ctx context.Context, p project, t *tally) error {
 			}
 		}
 		more = more || haveTwin
-		state, err := s.rows(ctx, p.id, names)
+		state, err := s.rows(ctx, objectids.ProjectIDFromInt64(p.id), names)
 		if err != nil {
 			return err
 		}
@@ -328,9 +329,9 @@ func (s *store) settle(ctx context.Context, p project, name string, r row, t *ta
 		t.wait() // its writer is still at work
 		return
 	}
-	m := mark{projectID: p.id, guid: p.guid, name: name, revision: r.revision}
+	m := mark{projectID: objectids.ProjectIDFromInt64(p.id), guid: p.guid, name: name, revision: r.revision}
 	if r.revision == 0 {
-		marks, err := s.mark(ctx, p.id, []string{name}, true)
+		marks, err := s.mark(ctx, objectids.ProjectIDFromInt64(p.id), []string{name}, true)
 		if err != nil {
 			t.add(name, false, err)
 			return
@@ -363,7 +364,7 @@ SELECT name FROM elitea_storage.guid_copies
 		if len(names) == 0 {
 			return nil
 		}
-		state, err := s.rows(ctx, p.id, names)
+		state, err := s.rows(ctx, objectids.ProjectIDFromInt64(p.id), names)
 		if err != nil {
 			return err
 		}

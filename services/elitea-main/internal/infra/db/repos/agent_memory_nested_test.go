@@ -8,23 +8,24 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
 type stubNestedBatchSource struct {
-	projectID  int64
-	nodes      map[[2]int64]nestedMemoryVersionNode
-	retired    map[int64]bool
-	hidden     map[int64]bool
+	projectID  objectids.ProjectID
+	nodes      map[nestedPair]nestedMemoryVersionNode
+	retired    map[objectids.ApplicationID]bool
+	hidden     map[objectids.ApplicationID]bool
 	batchCalls int
 	err        error
 }
 
 func (s *stubNestedBatchSource) deps() nestedMemoryTraversalDeps {
 	return nestedMemoryTraversalDeps{
-		readBatch: func(_ context.Context, projectID int64, pairs [][2]int64) (map[[2]int64]nestedMemoryVersionNode, error) {
+		readBatch: func(_ context.Context, projectID objectids.ProjectID, pairs []nestedPair) (map[nestedPair]nestedMemoryVersionNode, error) {
 			s.batchCalls++
 			if s.err != nil {
 				return nil, s.err
@@ -32,7 +33,7 @@ func (s *stubNestedBatchSource) deps() nestedMemoryTraversalDeps {
 			if projectID != s.projectID {
 				return nil, nil
 			}
-			out := make(map[[2]int64]nestedMemoryVersionNode, len(pairs))
+			out := make(map[nestedPair]nestedMemoryVersionNode, len(pairs))
 			for _, p := range pairs {
 				if node, ok := s.nodes[p]; ok {
 					out[p] = node
@@ -40,8 +41,8 @@ func (s *stubNestedBatchSource) deps() nestedMemoryTraversalDeps {
 			}
 			return out, nil
 		},
-		retiredIDs: func(_ context.Context, _ int64, appIDs []int64) (map[int64]bool, error) {
-			out := map[int64]bool{}
+		retiredIDs: func(_ context.Context, _ objectids.ProjectID, appIDs []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
+			out := map[objectids.ApplicationID]bool{}
 			for _, id := range appIDs {
 				if s.retired[id] {
 					out[id] = true
@@ -49,8 +50,8 @@ func (s *stubNestedBatchSource) deps() nestedMemoryTraversalDeps {
 			}
 			return out, nil
 		},
-		hiddenIDs: func(_ context.Context, _, _ int64, appIDs []int64) (map[int64]bool, error) {
-			out := map[int64]bool{}
+		hiddenIDs: func(_ context.Context, _ objectids.ProjectID, _ int64, appIDs []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
+			out := map[objectids.ApplicationID]bool{}
 			for _, id := range appIDs {
 				if s.hidden[id] {
 					out[id] = true
@@ -66,7 +67,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 	ctx := context.Background()
 	source := &stubNestedBatchSource{
 		projectID: 7,
-		nodes: map[[2]int64]nestedMemoryVersionNode{
+		nodes: map[nestedPair]nestedMemoryVersionNode{
 			{20, 200}: {
 				ApplicationID: 20, VersionID: 200, AgentType: "agent",
 				Meta:  json.RawMessage(`{"memory":{"enabled":true,"write":"auto_attended"}}`),
@@ -110,7 +111,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 	if source.batchCalls != 1 {
 		t.Fatalf("FU353-06 batch calls = %d, want 1", source.batchCalls)
 	}
-	if !slices.Equal(chain, []int64{10, 20}) {
+	if !slices.Equal(chain, []objectids.ApplicationID{10, 20}) {
 		t.Fatalf("depth 1 chain = %v, want [10 20]", chain)
 	}
 	settings, err := metaMemorySettings(meta)
@@ -128,7 +129,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 	if source.batchCalls != 2 {
 		t.Fatalf("FU353-06 depth-2 batch calls = %d, want 2", source.batchCalls)
 	}
-	if !slices.Equal(chain, []int64{10, 40, 50}) {
+	if !slices.Equal(chain, []objectids.ApplicationID{10, 40, 50}) {
 		t.Fatalf("FU353-02 full ancestor chain = %v, want [10 40 50]", chain)
 	}
 	if settings, err = metaMemorySettings(meta); err != nil || settings.Write != agentmemory.WriteAuto {
@@ -161,19 +162,19 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 		Application: []byte(`{"instructions":"be concise"}`),
 		Tools:       []byte(`[{"type":"application","project_id":7,"settings":{"application_id":20,"application_version_id":200}}]`),
 	}
-	if _, chain, err := resolveReachableNestedVersion(ctx, source.deps(), 7, 42, 0, adhocInput, storage.AgentMemoryTarget{ApplicationID: 20, VersionID: 200}, 4); err != nil || !slices.Equal(chain, []int64{20}) {
+	if _, chain, err := resolveReachableNestedVersion(ctx, source.deps(), 7, 42, 0, adhocInput, storage.AgentMemoryTarget{ApplicationID: 20, VersionID: 200}, 4); err != nil || !slices.Equal(chain, []objectids.ApplicationID{20}) {
 		t.Fatalf("adhoc child reachable = %v, %v", chain, err)
 	}
 
 	// FU353-06: visiting more than maxNestedAgentMemoryVersions (64) fails closed.
 	var manyTools []map[string]any
-	manyNodes := make(map[[2]int64]nestedMemoryVersionNode, maxNestedAgentMemoryVersions+2)
+	manyNodes := make(map[nestedPair]nestedMemoryVersionNode, maxNestedAgentMemoryVersions+2)
 	for i := int64(1); i <= maxNestedAgentMemoryVersions+1; i++ {
 		manyTools = append(manyTools, map[string]any{
 			"type":     "application",
 			"settings": map[string]any{"application_id": i, "application_version_id": i},
 		})
-		manyNodes[[2]int64{i, i}] = nestedMemoryVersionNode{ApplicationID: i, VersionID: i, AgentType: "agent"}
+		manyNodes[nestedPair{objectids.ApplicationIDFromInt64(i), objectids.ApplicationVersionIDFromInt64(i)}] = nestedMemoryVersionNode{ApplicationID: objectids.ApplicationIDFromInt64(i), VersionID: objectids.ApplicationVersionIDFromInt64(i), AgentType: "agent"}
 	}
 	rawMany, _ := json.Marshal(manyTools)
 	overLimitInput := &runtimev1.AgentExecutionInputV1{
@@ -192,7 +193,7 @@ func TestResolveReachableNestedVersionEnforcesCompositionDepthProjectAndCycles(t
 func TestResolveReachableNestedVersionBlocksRetiredAndHiddenIntermediateHops(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	nodes := map[[2]int64]nestedMemoryVersionNode{
+	nodes := map[nestedPair]nestedMemoryVersionNode{
 		{20, 200}: {
 			ApplicationID: 20, VersionID: 200, AgentType: "agent",
 			Tools: json.RawMessage(`[{"type":"application","settings":{"application_id":30,"application_version_id":300}}]`),
@@ -208,7 +209,7 @@ func TestResolveReachableNestedVersionBlocksRetiredAndHiddenIntermediateHops(t *
 	target := storage.AgentMemoryTarget{ApplicationID: 30, VersionID: 300}
 
 	// Retired intermediate hop blocks target without even reading hop 20's children.
-	retiredSrc := &stubNestedBatchSource{projectID: 7, nodes: nodes, retired: map[int64]bool{20: true}}
+	retiredSrc := &stubNestedBatchSource{projectID: 7, nodes: nodes, retired: map[objectids.ApplicationID]bool{20: true}}
 	if _, _, err := resolveReachableNestedVersion(ctx, retiredSrc.deps(), 7, 42, 10, rootInput, target, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
 		t.Fatalf("retired intermediate hop: want ErrContentUnauthorized, got %v", err)
 	}
@@ -217,7 +218,7 @@ func TestResolveReachableNestedVersionBlocksRetiredAndHiddenIntermediateHops(t *
 	}
 
 	// Hidden intermediate hop blocks target without reading hop 20's children.
-	hiddenSrc := &stubNestedBatchSource{projectID: 7, nodes: nodes, hidden: map[int64]bool{20: true}}
+	hiddenSrc := &stubNestedBatchSource{projectID: 7, nodes: nodes, hidden: map[objectids.ApplicationID]bool{20: true}}
 	if _, _, err := resolveReachableNestedVersion(ctx, hiddenSrc.deps(), 7, 42, 10, rootInput, target, 4); !errors.Is(err, storage.ErrContentUnauthorized) {
 		t.Fatalf("hidden intermediate hop: want ErrContentUnauthorized, got %v", err)
 	}
@@ -233,12 +234,12 @@ func TestNestedApplicationChildrenCanonicalProjectIDParity(t *testing.T) {
 	cases := []struct {
 		name string
 		raw  string
-		want [][2]int64
+		want []nestedPair
 	}{
 		{
 			name: "matching top-level and settings canonical int",
 			raw:  `[{"type":"application","project_id":7,"settings":{"project_id":7,"application_id":20,"application_version_id":200}}]`,
-			want: [][2]int64{{20, 200}},
+			want: []nestedPair{{20, 200}},
 		},
 		{
 			name: "top-level foreign project_id rejected even when settings omits it",
@@ -376,7 +377,7 @@ func TestDirectAgentMemoryTargetTypeAndReachabilityOpenAI(t *testing.T) {
 	ctx := context.Background()
 	source := &stubNestedBatchSource{
 		projectID: 7,
-		nodes: map[[2]int64]nestedMemoryVersionNode{
+		nodes: map[nestedPair]nestedMemoryVersionNode{
 			{20, 200}: {
 				ApplicationID: 20, VersionID: 200, AgentType: "openai",
 				Meta: json.RawMessage(`{"memory":{"enabled":true,"write":"auto_attended"}}`),
@@ -398,7 +399,7 @@ func TestDirectAgentMemoryTargetTypeAndReachabilityOpenAI(t *testing.T) {
 			{"type":"application","settings":{"application_id":41,"application_version_id":401}}
 		]}}`),
 	}
-	if _, chain, err := resolveReachableNestedVersion(ctx, source.deps(), 7, 42, 10, rootInput, storage.AgentMemoryTarget{ApplicationID: 20, VersionID: 200}, 4); err != nil || !slices.Equal(chain, []int64{10, 20}) {
+	if _, chain, err := resolveReachableNestedVersion(ctx, source.deps(), 7, 42, 10, rootInput, storage.AgentMemoryTarget{ApplicationID: 20, VersionID: 200}, 4); err != nil || !slices.Equal(chain, []objectids.ApplicationID{10, 20}) {
 		t.Fatalf("stored openai direct agent target = (%v, %v), want [10 20], nil", chain, err)
 	}
 	for _, nonAgent := range []storage.AgentMemoryTarget{{ApplicationID: 40, VersionID: 400}, {ApplicationID: 41, VersionID: 401}} {

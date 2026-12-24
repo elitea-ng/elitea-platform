@@ -3,6 +3,7 @@ package handoffcontinue
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -21,7 +22,7 @@ type fakeThreads struct {
 	active bool
 }
 
-func (f *fakeThreads) ThreadTarget(context.Context, int64, string) (ThreadTarget, error) {
+func (f *fakeThreads) ThreadTarget(context.Context, objectids.ProjectID, string) (ThreadTarget, error) {
 	f.reads++
 	if f.reads > 1 && f.after != nil {
 		return *f.after, f.err
@@ -29,11 +30,13 @@ func (f *fakeThreads) ThreadTarget(context.Context, int64, string) (ThreadTarget
 	return f.target, f.err
 }
 
-func (f *fakeThreads) RunActive(context.Context, int64, string) (bool, error) { return f.active, nil }
+func (f *fakeThreads) RunActive(context.Context, objectids.ProjectID, string) (bool, error) {
+	return f.active, nil
+}
 
 func idleThread(agent bool, version int64) ThreadTarget {
 	return ThreadTarget{
-		Target: Target{ConversationUUID: thread, ParticipantID: 21, Agent: agent}, VersionID: version, Idle: true,
+		Target: Target{ConversationUUID: thread, ParticipantID: 21, Agent: agent}, VersionID: objectids.ApplicationVersionIDFromInt64(version), Idle: true,
 	}
 }
 

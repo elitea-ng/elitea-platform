@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/workloadidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -73,7 +74,7 @@ func lockDiscoveryArtifactClaim(ctx context.Context, tx pgx.Tx, claim storage.Co
 		return 0, storage.ErrContentUnauthorized
 	}
 	args := []any{claim.ClaimID, claim.ExecutionID, claim.Generation, identity, claim.FenceToken, claim.ContentID, claim.ImmutableVersion}
-	var projectID int64
+	var projectID objectids.ProjectID
 	if err = tx.QueryRow(ctx, discoveryArtifactAuthoritySQL, args...).Scan(&projectID); err != nil {
 		return 0, discoveryArtifactError(ctx, err)
 	}
@@ -81,7 +82,7 @@ func lockDiscoveryArtifactClaim(ctx context.Context, tx pgx.Tx, claim storage.Co
 	if err = tx.QueryRow(ctx, discoveryArtifactAuthoritySQL, args...).Scan(&projectID); err != nil {
 		return 0, discoveryArtifactError(ctx, err)
 	}
-	return projectID, nil
+	return projectID.Int64(), nil
 }
 
 func discoveryArtifactError(ctx context.Context, err error) error {
@@ -96,7 +97,7 @@ func discoveryArtifactError(ctx context.Context, err error) error {
 
 type discoveryArtifactRecord struct {
 	id, version, storageID string
-	projectID              int64
+	projectID              objectids.ProjectID
 	length                 int64
 	digest                 []byte
 }
@@ -137,13 +138,13 @@ func (r *ToolkitDiscoveryArtifactRepository) PutToolkitDiscoveryArtifact(ctx con
 	existing, lookupErr := findDiscoveryArtifact(ctx, tx, claim)
 	_ = tx.Rollback(ctx)
 	if lookupErr == nil {
-		return matchDiscoveryArtifact(existing, wanted, projectID)
+		return matchDiscoveryArtifact(existing, wanted, objectids.ProjectIDFromInt64(projectID))
 	}
 	if !errors.Is(lookupErr, pgx.ErrNoRows) {
 		return nil, discoveryArtifactError(ctx, lookupErr)
 	}
-	wanted.projectID = projectID
-	bucket, err := requireIndexArtifactBucket(ctx, r.buckets, projectID)
+	wanted.projectID = objectids.ProjectIDFromInt64(projectID)
+	bucket, err := requireIndexArtifactBucket(ctx, r.buckets, objectids.ProjectIDFromInt64(projectID))
 	if errors.Is(err, storage.ErrSystemBucketNameTaken) {
 		return nil, err // 409 at the content route, WARN already logged
 	}
@@ -195,7 +196,7 @@ func (r *ToolkitDiscoveryArtifactRepository) PutToolkitDiscoveryArtifact(ctx con
 	}
 	existing, err = findDiscoveryArtifact(ctx, tx, claim)
 	if err == nil {
-		return matchDiscoveryArtifact(existing, wanted, projectID)
+		return matchDiscoveryArtifact(existing, wanted, objectids.ProjectIDFromInt64(projectID))
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, discoveryArtifactError(ctx, err)
@@ -214,7 +215,7 @@ func (r *ToolkitDiscoveryArtifactRepository) PutToolkitDiscoveryArtifact(ctx con
 	return wanted.reference(), nil
 }
 
-func matchDiscoveryArtifact(a, wanted discoveryArtifactRecord, projectID int64) (*runtimev1.ToolkitAvailableToolsArtifactReferenceV1, error) {
+func matchDiscoveryArtifact(a, wanted discoveryArtifactRecord, projectID objectids.ProjectID) (*runtimev1.ToolkitAvailableToolsArtifactReferenceV1, error) {
 	if a.projectID != projectID || a.version != wanted.version || a.length != wanted.length || !bytes.Equal(a.digest, wanted.digest) {
 		return nil, storage.ErrContentRejected
 	}
@@ -254,7 +255,7 @@ func (r *ToolkitDiscoveryArtifactRepository) openDiscoveryArtifact(ctx context.C
 	if key != discoveryObjectPrefix+a.id+"/"+a.version+"/"+a.storageID {
 		return nil, storage.ErrContentRejected
 	}
-	ref, err := storage.NewObjectRef(strconv.FormatInt(a.projectID, 10), bucket, key)
+	ref, err := storage.NewObjectRef(strconv.FormatInt(a.projectID.Int64(), 10), bucket, key)
 	if err != nil {
 		return nil, storage.ErrContentRejected
 	}
@@ -280,7 +281,7 @@ func (r *ToolkitDiscoveryArtifactRepository) GetToolkitDiscoveryArtifact(ctx con
 	if err != nil {
 		return nil, discoveryArtifactError(ctx, err)
 	}
-	if a.projectID != projectID {
+	if a.projectID != objectids.ProjectIDFromInt64(projectID) {
 		return nil, storage.ErrContentUnauthorized
 	}
 	// End the transaction before I/O; do not occupy a second pooled connection.
@@ -288,7 +289,7 @@ func (r *ToolkitDiscoveryArtifactRepository) GetToolkitDiscoveryArtifact(ctx con
 	return r.openDiscoveryArtifact(ctx, a)
 }
 
-func (r *ToolkitDiscoveryArtifactRepository) ReadToolkitDiscoveryResult(ctx context.Context, projectID int64, executionID string, generation uint64, reference *runtimev1.ToolkitAvailableToolsArtifactReferenceV1) ([]byte, error) {
+func (r *ToolkitDiscoveryArtifactRepository) ReadToolkitDiscoveryResult(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64, reference *runtimev1.ToolkitAvailableToolsArtifactReferenceV1) ([]byte, error) {
 	if projectID <= 0 || executionID == "" || generation == 0 || generation > 1<<62 || reference == nil || reference.Digest == nil || reference.Digest.Algorithm != runtimev1.DigestAlgorithmV1_DIGEST_ALGORITHM_V1_SHA256 || reference.MediaType != storage.ToolkitDiscoveryArtifactMediaType || reference.Classification != "tenant-confidential" {
 		return nil, storage.ErrContentRejected
 	}
@@ -328,7 +329,7 @@ func (r *ToolkitDiscoveryArtifactRepository) SweepOrphanToolkitDiscoveryArtifact
 			return deleted, discoveryArtifactError(ctx, err)
 		}
 		var id, key, bucket string
-		var projectID int64
+		var projectID objectids.ProjectID
 		err = tx.QueryRow(ctx, `SELECT g.id::text,g.project_id,g.key,b.name FROM elitea_storage.transfer_grants g
  JOIN elitea_storage.buckets b ON b.id=g.bucket_id AND b.project_id=g.project_id
  WHERE g.consumed_at IS NOT NULL AND g.expires_at<clock_timestamp() AND g.key LIKE 'toolkit-discovery/%'
@@ -346,7 +347,7 @@ func (r *ToolkitDiscoveryArtifactRepository) SweepOrphanToolkitDiscoveryArtifact
 			_ = tx.Rollback(ctx)
 			return deleted, storage.ErrContentRejected
 		}
-		ref, err := storage.NewObjectRef(strconv.FormatInt(projectID, 10), bucket, key)
+		ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucket, key)
 		if err == nil {
 			err = r.objects.Delete(ctx, ref)
 		}

@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -51,7 +52,7 @@ func (h *Handler) importCarriedDefinitions(
 	}
 	project, _ := strconv.ParseInt(projectID, 10, 64)
 	for position, seed := range seeds {
-		if _, err := repos.InsertAgentMemorySeed(ctx, q, project, int64(appID), userID.Int64(), repos.AgentMemorySeed{
+		if _, err := repos.InsertAgentMemorySeed(ctx, q, objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(int64(appID)), userID.Int64(), repos.AgentMemorySeed{
 			Kind: seed.kind, Content: seed.content, Pinned: seed.pinned,
 		}); err != nil {
 			messages = append(messages, fmt.Sprintf("unable to import memory seed %d: %s", position, err.Error()))
@@ -68,7 +69,8 @@ func (h *Handler) importCarriedDefinitions(
 // and not through evaluation's repository: that one owns its pool and its own
 // transactions, and the team import must keep all of a team or none.
 func importEvaluationDataset(ctx context.Context, q relationQuerier, s string, appID int, dataset importedDataset) error {
-	input := evaluation.DatasetWriteInput{Name: dataset.name, Description: dataset.description, ApplicationID: &appID}
+	application := appID
+	input := evaluation.DatasetWriteInput{Name: dataset.name, Description: dataset.description, ApplicationID: new(objectids.ApplicationIDFromInt64(int64(application)))}
 	input.Normalize()
 	var datasetID int
 	if err := q.QueryRow(ctx, fmt.Sprintf(`

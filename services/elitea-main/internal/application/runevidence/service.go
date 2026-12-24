@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/url"
 	"strconv"
@@ -93,8 +94,8 @@ func invalid(format string, args ...any) error {
 type RunContext struct {
 	RunID            string
 	Generation       int64
-	ProjectID        int64
-	ApplicationID    *int64
+	ProjectID        objectids.ProjectID
+	ApplicationID    *objectids.ApplicationID
 	ReleaseID        *int64
 	DefinitionDigest []byte
 	Actor            string
@@ -111,7 +112,7 @@ type Store interface {
 	RunContext(ctx context.Context, executionID string, generation uint64) (RunContext, error)
 	// EvidenceFields reads a toolkit's evidence_fields setting. set is false
 	// when the toolkit sets none (keep everything) or does not resolve.
-	EvidenceFields(ctx context.Context, projectID int64, toolkitID string) (fields []string, set bool, err error)
+	EvidenceFields(ctx context.Context, projectID objectids.ProjectID, toolkitID string) (fields []string, set bool, err error)
 	// StoredStepIDs answers which of ids the run already stored.
 	StoredStepIDs(ctx context.Context, runID string, ids []string) (map[string]bool, error)
 	// Append stores the records in one transaction under the run's head
@@ -164,8 +165,8 @@ func NewService(store Store, content ContentStore, logger *slog.Logger) (*Servic
 // ContentKey is a side's object key: per project and per run, and
 // deterministic per step, so a retried report overwrites its own object
 // instead of leaving an orphan.
-func ContentKey(projectID int64, runID, stepID string, side Side) string {
-	return strconv.FormatInt(projectID, 10) + "/runs/" + url.PathEscape(runID) + "/" + stepID + "/" + string(side)
+func ContentKey(projectID objectids.ProjectID, runID, stepID string, side Side) string {
+	return strconv.FormatInt(projectID.Int64(), 10) + "/runs/" + url.PathEscape(runID) + "/" + stepID + "/" + string(side)
 }
 
 // Report validates and stores one report of the claimed run. It returns the

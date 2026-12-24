@@ -3,6 +3,7 @@ package toolkitdiscovery
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -26,7 +27,7 @@ func (customMCPResolver) Resolve(context.Context, Request) (AuthoritativeInputs,
 
 type approvedGrants []connectorapproval.ApprovedConnector
 
-func (g approvedGrants) ApprovedConnectors(context.Context, int64) ([]connectorapproval.ApprovedConnector, error) {
+func (g approvedGrants) ApprovedConnectors(context.Context, objectids.ProjectID) ([]connectorapproval.ApprovedConnector, error) {
 	return g, nil
 }
 

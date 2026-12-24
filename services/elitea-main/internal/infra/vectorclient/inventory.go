@@ -14,6 +14,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/platformops"
 	"github.com/google/uuid"
@@ -33,7 +34,7 @@ var inventoryGraphNamespaceRoot = uuid.MustParse("634fdd4c-7b6b-5648-80b0-46de40
 // InventoryGraphNamespace is the elitea-vector namespace_id of the Inventory
 // graph of toolkit toolkitID in project projectID: the canonical lower-case
 // text of UUIDv5(inventoryGraphNamespaceRoot, "<projectID>/<toolkitID>").
-func InventoryGraphNamespace(projectID, toolkitID int64) string {
+func InventoryGraphNamespace(projectID objectids.ProjectID, toolkitID objectids.ToolkitID) string {
 	return uuid.NewSHA1(inventoryGraphNamespaceRoot, fmt.Appendf(nil, "%d/%d", projectID, toolkitID)).String()
 }
 
@@ -41,7 +42,7 @@ func InventoryGraphNamespace(projectID, toolkitID int64) string {
 // graph: Delete of its whole namespace (source INVENTORY) in every collection.
 // Idempotent: a namespace that holds nothing is a clean success. The errors
 // are platformops's classes, like DeleteMemoryToolkit's.
-func (c *Client) DeleteInventoryGraph(ctx context.Context, projectID, toolkitID int64) error {
+func (c *Client) DeleteInventoryGraph(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) error {
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
@@ -52,7 +53,7 @@ func (c *Client) DeleteInventoryGraph(ctx context.Context, projectID, toolkitID 
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)
 	defer cancel()
 	response, err := c.vectors.Delete(callCtx, &vectorv1.DeleteRequest{
-		ProjectId: projectID,
+		ProjectId: projectID.Int64(),
 		Namespace: &vectorv1.Namespace{
 			Source:      vectorv1.Source_SOURCE_INVENTORY,
 			NamespaceId: namespace,
@@ -72,7 +73,7 @@ func (c *Client) DeleteInventoryGraph(ctx context.Context, projectID, toolkitID 
 
 // classifyInventoryDelete turns a failed Delete into one of platformops's
 // errors, as classifyMemoryDelete does.
-func (c *Client) classifyInventoryDelete(projectID, toolkitID int64, err error) error {
+func (c *Client) classifyInventoryDelete(projectID objectids.ProjectID, toolkitID objectids.ToolkitID, err error) error {
 	code := status.Code(err)
 	message := status.Convert(err).Message()
 	switch code {

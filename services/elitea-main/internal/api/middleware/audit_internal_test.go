@@ -265,7 +265,7 @@ func TestAuditAnnotationAddsDomainMeaningToTheRow(t *testing.T) {
 			audit.Annotate(r.Context(), audit.Annotation{
 				Action:     "user.suspend",
 				EntityType: "user",
-				EntityID:   audit.ID(42),
+				EntityID:   audit.ID(int64(42)),
 				EntityName: "victim@test.local",
 			})
 		})

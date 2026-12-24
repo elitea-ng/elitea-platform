@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"slices"
@@ -147,7 +148,7 @@ func TestRowDeleteFailureLeavesTheProjectUnchangedAndUsable(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_storage.buckets (project_id, name, bucket_type) VALUES ($1, 'docs', 'local')`, projectID); err != nil {
 		t.Fatal(err)
 	}
-	before := snapshotProject(ctx, t, pool, projectID)
+	before := snapshotProject(ctx, t, pool, projectID.Int64())
 	if _, err := pool.Exec(ctx, refuseProjectDeleteSQL); err != nil {
 		t.Fatal(err)
 	}
@@ -159,15 +160,15 @@ func TestRowDeleteFailureLeavesTheProjectUnchangedAndUsable(t *testing.T) {
 	if !stepFailed(result.RollbackSteps, projectprovisioning.StepProjectModel) || len(result.RollbackSteps) != 1 {
 		t.Errorf("steps = %+v, want only project_model, failed", result.RollbackSteps)
 	}
-	if projectRowCount(ctx, t, pool, projectID) != 1 {
+	if projectRowCount(ctx, t, pool, projectID.Int64()) != 1 {
 		t.Fatal("the project row is gone after a failed decision")
 	}
-	assertProjectIntact(ctx, t, pool, projectID, before)
-	if rows := journalRows(ctx, t, pool, projectID); rows != 0 {
+	assertProjectIntact(ctx, t, pool, projectID.Int64(), before)
+	if rows := journalRows(ctx, t, pool, projectID.Int64()); rows != 0 {
 		t.Fatalf("a failed decision left %d journal row(s)", rows)
 	}
 	// Usable: work is still admitted for it.
-	if err := admitOne(ctx, pool, projectID, "after-failed-delete"); err != nil {
+	if err := admitOne(ctx, pool, projectID.Int64(), "after-failed-delete"); err != nil {
 		t.Fatalf("admission after the failed delete: %v", err)
 	}
 
@@ -183,10 +184,10 @@ func TestRowDeleteFailureLeavesTheProjectUnchangedAndUsable(t *testing.T) {
 	if result, err := provisioner.Deprovision(ctx, projectID); err != nil {
 		t.Fatalf("delete after the blocker went: %v (steps=%+v)", err, result.RollbackSteps)
 	}
-	if err := admitOne(ctx, pool, projectID, "after-delete"); !isForeignKeyViolation(err) {
+	if err := admitOne(ctx, pool, projectID.Int64(), "after-delete"); !isForeignKeyViolation(err) {
 		t.Fatalf("admission for a deleted project = %v, want a foreign-key violation", err)
 	}
-	if entry := readJournal(ctx, t, pool, projectID); !entry.Completed || entry.Attempts != 1 || entry.LastError != nil {
+	if entry := readJournal(ctx, t, pool, projectID.Int64()); !entry.Completed || entry.Attempts != 1 || entry.LastError != nil {
 		t.Fatalf("journal = %+v, want completed after one clean run", entry)
 	}
 }
@@ -221,7 +222,7 @@ INSERT INTO elitea_runtime.execution_jobs (
 		t.Fatalf("seed a job that projects into the project: %v", err)
 	}
 
-	if _, err := provisioner.Deprovision(ctx, projectID); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID)); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
 		t.Fatalf("err = %v, want ErrProjectWorkActive for a job projecting into the project", err)
 	}
 	if projectRowCount(ctx, t, pool, projectID) != 1 || journalRows(ctx, t, pool, projectID) != 0 {
@@ -268,7 +269,7 @@ func TestAdmissionRacingTheDecision(t *testing.T) {
 		}()
 		waitForUngrantedLock(ctx, t, pool)
 		admitted := make(chan error, 1)
-		go func() { admitted <- admitOne(ctx, pool, projectID, "racing") }()
+		go func() { admitted <- admitOne(ctx, pool, projectID.Int64(), "racing") }()
 		select {
 		case err := <-admitted:
 			t.Fatalf("admission did not wait for the decision's row lock: %v", err)
@@ -315,7 +316,7 @@ INSERT INTO elitea_runtime.execution_jobs (
 
 		done := make(chan error, 1)
 		go func() {
-			_, err := provisioner.Deprovision(ctx, projectID)
+			_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
 			done <- err
 		}()
 		select {
@@ -345,10 +346,10 @@ func TestSkipActiveWorkCheckDeletesAProjectWithAStrayJob(t *testing.T) {
 	provisioner, projectID := provisionDeletableProject(ctx, t, pool, "Repair Skips The Count")
 	seedActiveJob(ctx, t, pool, projectID, "exec-skip-count", execution.IndexIngestCapability)
 
-	if _, err := provisioner.Deprovision(ctx, projectID); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID)); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
 		t.Fatalf("premise: err = %v, want ErrProjectWorkActive", err)
 	}
-	if result, err := provisioner.Deprovision(ctx, projectID, projectprovisioning.SkipActiveWorkCheck()); err != nil {
+	if result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.SkipActiveWorkCheck()); err != nil {
 		t.Fatalf("delete with the count skipped: %v (steps=%+v)", err, result.RollbackSteps)
 	}
 	if projectRowCount(ctx, t, pool, projectID) != 0 {
@@ -413,11 +414,11 @@ func TestCleanupFailureLeavesAJournalRowTheReconcilerFinishes(t *testing.T) {
 	if !stepFailed(result.RollbackSteps, projectprovisioning.StepArtifactBuckets) {
 		t.Fatalf("result = %+v, want the artifact purge failed", result)
 	}
-	if projectRowCount(ctx, t, pool, projectID) != 0 {
+	if projectRowCount(ctx, t, pool, projectID.Int64()) != 0 {
 		t.Fatal("the project row survived the decision")
 	}
 
-	entry := readJournal(ctx, t, pool, projectID)
+	entry := readJournal(ctx, t, pool, projectID.Int64())
 	if entry.Completed || entry.Attempts != 1 || entry.LastError == nil || !strings.Contains(*entry.LastError, projectprovisioning.StepArtifactBuckets) {
 		t.Fatalf("journal = %+v, want one failed run naming the purge", entry)
 	}
@@ -466,7 +467,7 @@ func TestCleanupFailureLeavesAJournalRowTheReconcilerFinishes(t *testing.T) {
 	if reconciler.Finished() != 1 || reconciler.Failed() != 0 {
 		t.Fatalf("finished=%d failed=%d, want 1 and 0", reconciler.Finished(), reconciler.Failed())
 	}
-	entry = readJournal(ctx, t, pool, projectID)
+	entry = readJournal(ctx, t, pool, projectID.Int64())
 	if !entry.Completed || entry.Attempts != 2 || entry.LastError != nil || entry.Leased {
 		t.Fatalf("journal = %+v, want completed on the second run", entry)
 	}
@@ -514,7 +515,7 @@ func TestConcurrentDeletesOnASmallPool(t *testing.T) {
 	errs := make(chan error, 2)
 	for range 2 {
 		go func() {
-			_, err := provisioner.Deprovision(deleteCtx, projectID)
+			_, err := provisioner.Deprovision(deleteCtx, objectids.ProjectIDFromInt64(projectID))
 			errs <- err
 		}()
 	}
@@ -621,7 +622,7 @@ INSERT INTO centry.project_deletions (project_id, cleanup, created_at, next_atte
 	claimed := make(chan claim, 1)
 	go func() {
 		id, ok, err := provisioner.ClaimNextDeletion(ctx, 5*time.Minute)
-		claimed <- claim{id, ok, err}
+		claimed <- claim{id.Int64(), ok, err}
 	}()
 	select {
 	case got := <-claimed:
@@ -658,7 +659,7 @@ func provisionDeletableProject(ctx context.Context, t *testing.T, pool *pgxpool.
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)
 	}
-	return provisioner, result.ProjectID
+	return provisioner, result.ProjectID.Int64()
 }
 
 // waitForUngrantedLock waits until a backend on the test database waits on a lock: the decision

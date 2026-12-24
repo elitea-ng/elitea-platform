@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
 
@@ -37,9 +38,9 @@ func NewAttachmentChunksRepository(pool *pgxpool.Pool) (*AttachmentChunksReposit
 // UpsertChunk records one chunk. A retried chunk_index (client timeout,
 // network retry) overwrites the previous bytes for that index rather than
 // being counted twice — see the migration's own doc comment.
-func (r *AttachmentChunksRepository) UpsertChunk(ctx context.Context, projectID int64, conversationID, fileID string, chunkIndex, totalChunks int32, fileName, contentType string, body []byte) error {
+func (r *AttachmentChunksRepository) UpsertChunk(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string, chunkIndex, totalChunks int32, fileName, contentType string, body []byte) error {
 	if err := r.queries.UpsertAttachmentChunk(ctx, sqlcgen.UpsertAttachmentChunkParams{
-		ProjectID:      projectID,
+		ProjectID:      projectID.Int64(),
 		ConversationID: conversationID,
 		FileID:         fileID,
 		ChunkIndex:     chunkIndex,
@@ -55,9 +56,9 @@ func (r *AttachmentChunksRepository) UpsertChunk(ctx context.Context, projectID 
 
 // CountChunks reports how many distinct chunk indexes have been received so
 // far for (projectID, conversationID, fileID).
-func (r *AttachmentChunksRepository) CountChunks(ctx context.Context, projectID int64, conversationID, fileID string) (int64, error) {
+func (r *AttachmentChunksRepository) CountChunks(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) (int64, error) {
 	n, err := r.queries.CountAttachmentChunks(ctx, sqlcgen.CountAttachmentChunksParams{
-		ProjectID:      projectID,
+		ProjectID:      projectID.Int64(),
 		ConversationID: conversationID,
 		FileID:         fileID,
 	})
@@ -70,9 +71,9 @@ func (r *AttachmentChunksRepository) CountChunks(ctx context.Context, projectID 
 // ListChunksOrdered returns every received chunk for (projectID,
 // conversationID, fileID), ordered by chunk_index — ready to concatenate
 // into the original byte stream.
-func (r *AttachmentChunksRepository) ListChunksOrdered(ctx context.Context, projectID int64, conversationID, fileID string) ([]AttachmentChunk, error) {
+func (r *AttachmentChunksRepository) ListChunksOrdered(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) ([]AttachmentChunk, error) {
 	rows, err := r.queries.ListAttachmentChunksOrdered(ctx, sqlcgen.ListAttachmentChunksOrderedParams{
-		ProjectID:      projectID,
+		ProjectID:      projectID.Int64(),
 		ConversationID: conversationID,
 		FileID:         fileID,
 	})
@@ -91,9 +92,9 @@ func (r *AttachmentChunksRepository) ListChunksOrdered(ctx context.Context, proj
 // caller's point of view: a failed delete just leaves harmless,
 // self-healing rows behind (a retried "final chunk" request would simply
 // re-merge idempotently, overwriting the same destination object).
-func (r *AttachmentChunksRepository) DeleteChunks(ctx context.Context, projectID int64, conversationID, fileID string) error {
+func (r *AttachmentChunksRepository) DeleteChunks(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) error {
 	if _, err := r.queries.DeleteAttachmentChunks(ctx, sqlcgen.DeleteAttachmentChunksParams{
-		ProjectID:      projectID,
+		ProjectID:      projectID.Int64(),
 		ConversationID: conversationID,
 		FileID:         fileID,
 	}); err != nil {

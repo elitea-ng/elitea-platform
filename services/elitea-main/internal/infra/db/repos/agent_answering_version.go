@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
@@ -19,7 +20,7 @@ import (
 // release run answers as the version row the release was published as
 // (BindingVersionID); any other run answers as the version the turn names.
 // The release id is zero when the run executes no release.
-func answeringVersion(admission agentexecutionapp.Admission, turnVersionID int64) (versionID, releaseID int64) {
+func answeringVersion(admission agentexecutionapp.Admission, turnVersionID objectids.ApplicationVersionID) (versionID objectids.ApplicationVersionID, releaseID int64) {
 	versionID = turnVersionID
 	if admission.BindingVersionID > 0 {
 		versionID = admission.BindingVersionID
@@ -34,8 +35,9 @@ func answeringVersion(admission agentexecutionapp.Admission, turnVersionID int64
 // a turn, replacing an earlier answer's (a regeneration may run another
 // version). The transaction's search_path is the tenant schema. A version that
 // is not positive records nothing, so the turn stays ineligible.
-func recordAnsweringVersion(ctx context.Context, tx pgx.Tx, responseMessageID string, versionID, releaseID int64) error {
-	var version, release *int64
+func recordAnsweringVersion(ctx context.Context, tx pgx.Tx, responseMessageID string, versionID objectids.ApplicationVersionID, releaseID int64) error {
+	var version *objectids.ApplicationVersionID
+	var release *int64
 	if versionID > 0 {
 		version = &versionID
 	}

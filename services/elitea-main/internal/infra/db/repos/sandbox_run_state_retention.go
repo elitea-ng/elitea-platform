@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // SandboxRunState prunes the per-run sandbox rows the Rust worker keeps in the
@@ -40,7 +42,7 @@ func NewSandboxRunState(pool *pgxpool.Pool) *SandboxRunState {
 // age (at least seven days), so a run idle in the sandbox that long is over.
 // A run resumed in the instant between the select and the delete keeps only
 // its newer rows.
-func (s *SandboxRunState) PurgeSettledRuns(ctx context.Context, projectID int64, cutoff time.Time, held []string, limit int) (int, error) {
+func (s *SandboxRunState) PurgeSettledRuns(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time, held []string, limit int) (int, error) {
 	if limit < 1 {
 		return 0, nil
 	}

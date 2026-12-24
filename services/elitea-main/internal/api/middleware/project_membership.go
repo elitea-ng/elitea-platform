@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,7 +16,7 @@ import (
 // userID is the owning auth_core__user id, from auth.User.OwningUserID. A
 // token id is never accepted here.
 type ProjectMembershipChecker interface {
-	IsProjectMember(ctx context.Context, userID int64, projectID int) (bool, error)
+	IsProjectMember(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error)
 }
 
 // projectMemberQuerier is the single query this checker runs. A test supplies
@@ -72,7 +73,7 @@ func NewProjectMembershipWith(queries ProjectMemberQuerier) ProjectMembershipChe
 // look like an outage, because the edge treats an outage the same way (ADR-0018,
 // spec-llm-project-scope §5 rows 5 and 6) and a caller learns nothing either
 // way.
-func (m projectMembership) IsProjectMember(ctx context.Context, userID int64, projectID int) (bool, error) {
+func (m projectMembership) IsProjectMember(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
 	if userID <= 0 || userID > math.MaxInt32 {
 		return false, nil
 	}

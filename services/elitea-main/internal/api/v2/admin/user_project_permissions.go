@@ -61,6 +61,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
@@ -99,12 +100,12 @@ func (h *Handler) UserProjectPermissions(w http.ResponseWriter, r *http.Request)
 	}
 	projectID := personal[0]
 
-	roles, err := h.projectRoles(ctx, projectID)
+	roles, err := h.projectRoles(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
 	if err != nil {
 		writeMatrixError(w, err)
 		return
 	}
-	granted, _, err := h.projectGrants(ctx, projectID, roles)
+	granted, _, err := h.projectGrants(ctx, objectids.ProjectIDFromInt64(int64(projectID)), roles)
 	if err != nil {
 		writeMatrixError(w, err)
 		return
@@ -130,7 +131,7 @@ func (h *Handler) UserProjectPermissions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	matrix := permissionMatrix{
-		roles: roles, catalogue: catalogue, granted: granted, projectID: projectID,
+		roles: roles, catalogue: catalogue, granted: granted, projectID: objectids.ProjectIDFromInt64(int64(projectID)),
 	}
 	writeJSON(w, http.StatusOK, matrix.response())
 }

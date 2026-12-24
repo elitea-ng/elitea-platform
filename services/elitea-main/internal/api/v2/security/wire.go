@@ -1,6 +1,7 @@
 package security
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -46,17 +47,17 @@ type Correlation struct {
 type SignalSummary struct {
 	SignalID string `json:"signal_id"`
 	// ProjectID owns the signal; 0 is the platform partition.
-	ProjectID   int64     `json:"project_id"`
-	Time        time.Time `json:"time"`
-	RecordedAt  time.Time `json:"recorded_at"`
-	Type        string    `json:"type"`
-	Category    string    `json:"category"`
-	Severity    string    `json:"severity"`
-	Confidence  *string   `json:"confidence"`
-	Disposition *string   `json:"disposition"`
-	Origin      string    `json:"origin"`
-	Actor       Actor     `json:"actor"`
-	Target      *Target   `json:"target"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	Time        time.Time           `json:"time"`
+	RecordedAt  time.Time           `json:"recorded_at"`
+	Type        string              `json:"type"`
+	Category    string              `json:"category"`
+	Severity    string              `json:"severity"`
+	Confidence  *string             `json:"confidence"`
+	Disposition *string             `json:"disposition"`
+	Origin      string              `json:"origin"`
+	Actor       Actor               `json:"actor"`
+	Target      *Target             `json:"target"`
 	// Count is how many occurrences the row stands for (1 unless coalesced
 	// or derived).
 	Count       int64       `json:"count"`

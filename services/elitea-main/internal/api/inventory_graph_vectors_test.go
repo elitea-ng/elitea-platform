@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/platformops"
@@ -17,12 +18,12 @@ type fakeEngine struct {
 
 func (f *fakeEngine) App() string { return f.app }
 
-func (f *fakeEngine) DeleteProjectData(context.Context, int64) (string, error) {
+func (f *fakeEngine) DeleteProjectData(context.Context, objectids.ProjectID) (string, error) {
 	return "deleted", nil
 }
 
-func (f *fakeEngine) DeleteToolkitData(_ context.Context, _, toolkitID int64) (platformops.ToolkitDeletion, error) {
-	f.toolkits = append(f.toolkits, toolkitID)
+func (f *fakeEngine) DeleteToolkitData(_ context.Context, _ objectids.ProjectID, toolkitID objectids.ToolkitID) (platformops.ToolkitDeletion, error) {
+	f.toolkits = append(f.toolkits, toolkitID.Int64())
 	return platformops.ToolkitDeletion{Deleted: f.deleted}, f.err
 }
 
@@ -31,8 +32,8 @@ type fakeGraphVectors struct {
 	calls [][2]int64
 }
 
-func (f *fakeGraphVectors) DeleteInventoryGraph(_ context.Context, projectID, toolkitID int64) error {
-	f.calls = append(f.calls, [2]int64{projectID, toolkitID})
+func (f *fakeGraphVectors) DeleteInventoryGraph(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) error {
+	f.calls = append(f.calls, [2]int64{projectID.Int64(), toolkitID.Int64()})
 	return f.err
 }
 

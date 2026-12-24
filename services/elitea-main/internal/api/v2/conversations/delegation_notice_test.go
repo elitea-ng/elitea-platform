@@ -3,6 +3,7 @@ package conversations_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,8 +18,8 @@ type reviewerFake struct {
 	asked  [][3]int64
 }
 
-func (r *reviewerFake) DelegationReview(_ context.Context, project, user, caller int64) (delegationnotice.Review, error) {
-	r.asked = append(r.asked, [3]int64{project, user, caller})
+func (r *reviewerFake) DelegationReview(_ context.Context, project objectids.ProjectID, user int64, caller int64) (delegationnotice.Review, error) {
+	r.asked = append(r.asked, [3]int64{project.Int64(), user, caller})
 	return r.review, nil
 }
 

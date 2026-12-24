@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	recoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/workloadidentity"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
@@ -206,7 +207,7 @@ func (r *SandboxDependencyCacheRepository) lockAccess(ctx context.Context, tx sq
 		return "", 0, storage.ErrContentUnauthorized
 	}
 	if err := r.permissions(ctx, tx, recoveryapp.Selector{
-		ProjectID:         project,
+		ProjectID:         objectids.ProjectIDFromInt64(project),
 		ActorUserID:       actorID,
 		ResponseMessageID: response,
 	}, "models.chat.messages.create"); err != nil {

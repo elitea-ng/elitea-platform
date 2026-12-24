@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 
@@ -51,9 +52,9 @@ var errCatalogVersionNameTaken = errors.New("catalog version name already exists
 // catalogTwinTargets is what a publish needs to know to mirror one version.
 type catalogTwinTargets struct {
 	// ApplicationID is the twin application row in the public schema.
-	ApplicationID int
+	ApplicationID objectids.ApplicationID
 	// VersionID is the twin version row in the public schema.
-	VersionID int
+	VersionID objectids.ApplicationVersionID
 }
 
 // isPublicProject reports whether projectID already IS the public project, in
@@ -77,7 +78,7 @@ func mirrorPublishedVersion(
 	ctx context.Context,
 	tx pgx.Tx,
 	sourceSchema, sourceProjectID string,
-	sourceAppID, publishedVersionID int,
+	sourceAppID int, publishedVersionID objectids.ApplicationVersionID,
 	versionName, category string,
 ) (catalogTwinTargets, error) {
 	if isPublicProject(sourceProjectID) {
@@ -132,7 +133,7 @@ func mirrorPublishedVersion(
 			sourceProjectNumeric, publishedVersionID, strconv.Quote(category),
 		)
 	}
-	var twinVersionID int
+	var twinVersionID objectids.ApplicationVersionID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.application_versions
 			(application_id, name, status, author_id, llm_settings, instructions,
@@ -153,7 +154,7 @@ func mirrorPublishedVersion(
 		return catalogTwinTargets{}, fmt.Errorf("catalog mirror: version twin: %w", err)
 	}
 
-	return catalogTwinTargets{ApplicationID: twinAppID, VersionID: twinVersionID}, nil
+	return catalogTwinTargets{ApplicationID: objectids.ApplicationIDFromInt64(int64(twinAppID)), VersionID: twinVersionID}, nil
 }
 
 // removeCatalogTwins deletes the catalogue rows a set of source versions
@@ -167,7 +168,7 @@ func mirrorPublishedVersion(
 // The twin application row is left in place when it still has versions, and
 // removed when the last one goes, so a re-publish reuses the same origin key
 // instead of accumulating empty catalogue entries.
-func removeCatalogTwins(ctx context.Context, ex catalogExecer, sourceProjectID string, sourceVersionIDs []int) error {
+func removeCatalogTwins(ctx context.Context, ex catalogExecer, sourceProjectID string, sourceVersionIDs []objectids.ApplicationVersionID) error {
 	if isPublicProject(sourceProjectID) || len(sourceVersionIDs) == 0 {
 		return nil
 	}

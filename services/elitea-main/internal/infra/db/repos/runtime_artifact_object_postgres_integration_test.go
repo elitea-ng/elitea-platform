@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -176,7 +177,7 @@ func (authorizer runtimeArtifactAuthorizer) AuthorizeAgentRuntimeContext(
 		return storage.RuntimeContextAuthorization{}, authorizer.err
 	}
 	return storage.RuntimeContextAuthorization{
-		ResourceProjectID: authorizer.projectID,
+		ResourceProjectID: objectids.ProjectID(authorizer.projectID),
 		ActorID:           authorizer.actorID,
 		Initiator:         "user",
 		ConversationID:    "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1",
@@ -214,7 +215,7 @@ func TestRuntimeArtifactRoutesAgainstPostgres(t *testing.T) {
 		t.Fatalf("NewArtifactObjectsRepository: %v", err)
 	}
 	bucketRow, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: project, Name: bucketName, DisplayName: bucketName, BucketType: "local",
+		ProjectID: objectids.ProjectID(project), Name: bucketName, DisplayName: bucketName, BucketType: "local",
 	})
 	if err != nil {
 		t.Fatalf("create bucket: %v", err)
@@ -222,7 +223,7 @@ func TestRuntimeArtifactRoutesAgainstPostgres(t *testing.T) {
 	// Another tenant's bucket with the SAME name, so the project scope is
 	// proven to be a lookup key rather than a filter applied afterwards.
 	if _, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: otherProject, Name: bucketName, DisplayName: bucketName, BucketType: "local",
+		ProjectID: objectids.ProjectID(otherProject), Name: bucketName, DisplayName: bucketName, BucketType: "local",
 	}); err != nil {
 		t.Fatalf("create other tenant bucket: %v", err)
 	}
@@ -274,7 +275,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	// The metadata row is what makes the project quota mean anything; a write
 	// that stored bytes and recorded nothing would leave SumProjectBytes at 0
 	// forever.
-	total, err := objects.SumProjectBytes(ctx, project)
+	total, err := objects.SumProjectBytes(ctx, objectids.ProjectID(project))
 	if err != nil {
 		t.Fatalf("SumProjectBytes: %v", err)
 	}
@@ -401,7 +402,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	}
 	// …and the metadata row went with the bytes, or the project's accounted
 	// usage would drift upward on every agent-authored file.
-	remaining, err := objects.SumProjectBytes(ctx, project)
+	remaining, err := objects.SumProjectBytes(ctx, objectids.ProjectID(project))
 	if err != nil {
 		t.Fatalf("SumProjectBytes after delete: %v", err)
 	}
@@ -495,15 +496,15 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	// Review S1: a SYSTEM bucket (the chat attachment bucket) is not reached
 	// by name, whatever the access list says; the row's bucket_type decides.
 	if _, err := buckets.CreateBucket(ctx, NewBucketInput{
-		ProjectID: project, Name: storage.DefaultAttachmentBucket,
+		ProjectID: objectids.ProjectID(project), Name: storage.DefaultAttachmentBucket,
 		DisplayName: storage.DefaultAttachmentBucket, BucketType: "system",
 	}); err != nil {
 		t.Fatalf("create the attachment bucket: %v", err)
 	}
-	if system, err := source.RuntimeBucketIsSystem(ctx, project, storage.DefaultAttachmentBucket); err != nil || !system {
+	if system, err := source.RuntimeBucketIsSystem(ctx, objectids.ProjectID(project), storage.DefaultAttachmentBucket); err != nil || !system {
 		t.Fatalf("the attachment bucket is system = %v, %v", system, err)
 	}
-	if system, err := source.RuntimeBucketIsSystem(ctx, project, bucketName); err != nil || system {
+	if system, err := source.RuntimeBucketIsSystem(ctx, objectids.ProjectID(project), bucketName); err != nil || system {
 		t.Fatalf("a user bucket is system = %v, %v", system, err)
 	}
 	if _, err := service.List(ctx, claim, storage.RuntimeArtifactListRequest{

@@ -12,6 +12,7 @@ package securitysignal
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"testing"
@@ -77,7 +78,7 @@ func TestCrossTenantCandidatesAreCheckedBeforeIngest(t *testing.T) {
 		return accesssignal.Refusal{Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: kind, EntityID: id}
 	}
 	project := func(check accesssignal.Check, id int64) accesssignal.Refusal {
-		return accesssignal.Refusal{Check: check, ProjectID: id, Reason: "selector_not_entitled"}
+		return accesssignal.Refusal{Check: check, ProjectID: objectids.ProjectIDFromInt64(id), Reason: "selector_not_entitled"}
 	}
 	cases := []struct {
 		name      string

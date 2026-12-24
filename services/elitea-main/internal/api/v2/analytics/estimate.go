@@ -54,6 +54,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"time"
 
@@ -362,7 +363,7 @@ func relationsPresent(ctx context.Context, tx pgx.Tx, names ...string) (bool, er
 // It returns nil when the request log is not on this database. The caller then
 // omits the whole `estimate` key, which is the answer a deployment without the
 // gateway's own tables must give.
-func buildEstimate(ctx context.Context, tx pgx.Tx, projectID int64, from, to time.Time) (*costEstimate, error) {
+func buildEstimate(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, from, to time.Time) (*costEstimate, error) {
 	logPresent, err := relationsPresent(ctx, tx, "gateway.llm_request_logs")
 	if err != nil {
 		return nil, err
@@ -446,7 +447,7 @@ func scanCosts(priced bool, in, out, total string) (*json.Number, *json.Number, 
 }
 
 func estimateWindowTotals(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
-	pricesPresent bool, projectID int64, from, to time.Time,
+	pricesPresent bool, projectID objectids.ProjectID, from, to time.Time,
 ) error {
 	query := `
 WITH calls AS (
@@ -480,7 +481,7 @@ FROM calls`
 }
 
 func estimateByModel(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
-	pricesPresent, priced bool, projectID int64, from, to time.Time,
+	pricesPresent, priced bool, projectID objectids.ProjectID, from, to time.Time,
 ) error {
 	query := `
 WITH calls AS (
@@ -531,7 +532,7 @@ LIMIT $4`
 }
 
 func estimateByUser(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
-	pricesPresent, priced bool, projectID int64, from, to time.Time,
+	pricesPresent, priced bool, projectID objectids.ProjectID, from, to time.Time,
 ) error {
 	query := `
 WITH calls AS (
@@ -631,7 +632,7 @@ FROM public.auth_core__user AS u WHERE u.id = ANY($1)`
 }
 
 func estimateDaily(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
-	pricesPresent, priced bool, projectID int64, from, to time.Time,
+	pricesPresent, priced bool, projectID objectids.ProjectID, from, to time.Time,
 ) error {
 	query := `
 WITH calls AS (
@@ -710,7 +711,7 @@ SELECT EXISTS (
 // counts every inference-route ATTEMPT, as the Agents tab does, and not only
 // the completed calls the rest of the estimate counts.
 func estimateAgentAttribution(
-	ctx context.Context, tx pgx.Tx, projectID int64, from, to time.Time,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, from, to time.Time,
 ) (attributed, unattributed int64, err error) {
 	query := `
 SELECT count(*) FILTER (WHERE l.execution_id IS NOT NULL AND EXISTS (
@@ -746,7 +747,7 @@ WHERE l.project_id = $1
 // by_model, by_user and daily, so a reader comparing this table against them
 // never sees two snapshots of a table the gateway commits into continuously.
 func estimateByAgent(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
-	pricesPresent, priced bool, projectID int64, from, to time.Time,
+	pricesPresent, priced bool, projectID objectids.ProjectID, from, to time.Time,
 ) error {
 	hasExecutionColumn, err := requestLogExecutionIDColumn(ctx, tx)
 	if err != nil {
@@ -784,7 +785,7 @@ func estimateByAgent(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
 	}
 	estimate.AgentDimensionAvailable = true
 
-	schema := tenantschema.QuoteIntOrInvalid(projectID)
+	schema := tenantschema.QuoteIntOrInvalid(projectID.Int64())
 	present, err := relationsPresent(ctx, tx, schema+".chat_message_group", schema+".chat_participants")
 	if err != nil {
 		return err
@@ -889,7 +890,7 @@ LIMIT $4`
 // ToolCallRecord.ExecutionID (internal/infra/db/repos/tool_call_records.go)
 // for which producer sets it and since when.
 func estimateToolAttribution(
-	ctx context.Context, tx pgx.Tx, projectID int64, from, to time.Time,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, from, to time.Time,
 ) (attributed, unattributed int64, err error) {
 	const query = `
 SELECT count(*) FILTER (WHERE r.execution_id IS NOT NULL)::bigint,
@@ -926,7 +927,7 @@ WHERE r.project_id = $1
 // is folded into ONE attribution (see estimateToolRow.AttributedRuns) so a
 // repeated call cannot multiply the same execution's cost.
 func estimateByTool(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
-	pricesPresent, priced bool, projectID int64, from, to time.Time,
+	pricesPresent, priced bool, projectID objectids.ProjectID, from, to time.Time,
 ) error {
 	hasExecutionColumn, err := requestLogExecutionIDColumn(ctx, tx)
 	if err != nil {

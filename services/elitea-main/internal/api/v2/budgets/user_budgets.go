@@ -28,6 +28,7 @@ package budgets
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 )
 
@@ -49,8 +50,8 @@ const userLimitJoin = `LEFT JOIN (
 
 // userBudgetState is one member's budget within a project.
 type userBudgetState struct {
-	ProjectID int64 `json:"project_id"`
-	UserID    int64 `json:"user_id"`
+	ProjectID objectids.ProjectID `json:"project_id"`
+	UserID    int64               `json:"user_id"`
 	// Enforced reports whether the gateway holds calls to this cap. It is a
 	// field rather than a comment so a client renders what is true of the
 	// deployment it is talking to, not what was true when the client shipped.
@@ -60,12 +61,12 @@ type userBudgetState struct {
 
 // userBudgetRow is one row of the members listing.
 type userBudgetRow struct {
-	ProjectID int64    `json:"project_id"`
-	UserID    int64    `json:"user_id"`
-	Name      string   `json:"name"`
-	Email     string   `json:"email"`
-	Roles     []string `json:"roles"`
-	Enforced  bool     `json:"enforced"`
+	ProjectID objectids.ProjectID `json:"project_id"`
+	UserID    int64               `json:"user_id"`
+	Name      string              `json:"name"`
+	Email     string              `json:"email"`
+	Roles     []string            `json:"roles"`
+	Enforced  bool                `json:"enforced"`
 	budgetState
 }
 
@@ -100,7 +101,7 @@ func (h *Handler) GetUserBudget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if caller != userID {
-		admin, err := h.isProjectAdmin(r.Context(), projectID, caller)
+		admin, err := h.isProjectAdmin(r.Context(), objectids.ProjectIDFromInt64(projectID), caller)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to resolve project role")
 			return
@@ -111,7 +112,7 @@ func (h *Handler) GetUserBudget(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h.writeUserBudget(w, r, projectID, userID)
+	h.writeUserBudget(w, r, objectids.ProjectIDFromInt64(projectID), userID)
 }
 
 // GetUserBudgetAdmin serves the administration-mode read, which is centrally
@@ -123,7 +124,7 @@ func (h *Handler) GetUserBudgetAdmin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.writeUserBudget(w, r, projectID, userID)
+	h.writeUserBudget(w, r, objectids.ProjectIDFromInt64(projectID), userID)
 }
 
 func (h *Handler) memberPath(w http.ResponseWriter, r *http.Request) (int64, int64, bool) {
@@ -140,7 +141,7 @@ func (h *Handler) memberPath(w http.ResponseWriter, r *http.Request) (int64, int
 	return projectID, userID, true
 }
 
-func (h *Handler) writeUserBudget(w http.ResponseWriter, r *http.Request, projectID, userID int64) {
+func (h *Handler) writeUserBudget(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, userID int64) {
 	state, err := h.userBudget(r.Context(), projectID, userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read member budget")
@@ -149,7 +150,7 @@ func (h *Handler) writeUserBudget(w http.ResponseWriter, r *http.Request, projec
 	writeJSON(w, http.StatusOK, state)
 }
 
-func (h *Handler) userBudget(ctx context.Context, projectID, userID int64) (userBudgetState, error) {
+func (h *Handler) userBudget(ctx context.Context, projectID objectids.ProjectID, userID int64) (userBudgetState, error) {
 	period := periodFor(h.clock())
 	state, err := h.readBudgetState(
 		ctx, userLimitJoin, budgetScopeUser, userBudgetScopeID(projectID, userID), period,
@@ -215,12 +216,12 @@ func (h *Handler) PutUserBudget(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	if err := h.saveMember(ctx, projectID, userID, parsed); err != nil {
+	if err := h.saveMember(ctx, objectids.ProjectIDFromInt64(projectID), userID, parsed); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save member budget")
 		return
 	}
 
-	state, err := h.userBudget(ctx, projectID, userID)
+	state, err := h.userBudget(ctx, objectids.ProjectIDFromInt64(projectID), userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read member budget")
 		return
@@ -262,7 +263,7 @@ func (h *Handler) DeleteUserBudget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := h.userBudget(ctx, projectID, userID)
+	state, err := h.userBudget(ctx, objectids.ProjectIDFromInt64(projectID), userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read member budget")
 		return
@@ -356,7 +357,7 @@ func (h *Handler) ListUserBudgets(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	admin, err := h.isProjectAdmin(r.Context(), projectID, caller)
+	admin, err := h.isProjectAdmin(r.Context(), objectids.ProjectIDFromInt64(projectID), caller)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to resolve project role")
 		return
@@ -366,7 +367,7 @@ func (h *Handler) ListUserBudgets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeUserBudgetListing(w, r, projectID)
+	h.writeUserBudgetListing(w, r, objectids.ProjectIDFromInt64(projectID))
 }
 
 // ListUserBudgetsAdmin serves the administration-mode members listing, gated
@@ -377,10 +378,10 @@ func (h *Handler) ListUserBudgetsAdmin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
 		return
 	}
-	h.writeUserBudgetListing(w, r, projectID)
+	h.writeUserBudgetListing(w, r, objectids.ProjectIDFromInt64(projectID))
 }
 
-func (h *Handler) writeUserBudgetListing(w http.ResponseWriter, r *http.Request, projectID int64) {
+func (h *Handler) writeUserBudgetListing(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) {
 	listing, err := h.listUserBudgets(r.Context(), projectID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list member budgets")
@@ -389,7 +390,7 @@ func (h *Handler) writeUserBudgetListing(w http.ResponseWriter, r *http.Request,
 	writeJSON(w, http.StatusOK, listing)
 }
 
-func (h *Handler) listUserBudgets(ctx context.Context, projectID int64) (*userBudgetListing, error) {
+func (h *Handler) listUserBudgets(ctx context.Context, projectID objectids.ProjectID) (*userBudgetListing, error) {
 	period := periodFor(h.clock())
 
 	rows, err := h.pool.Query(ctx, userBudgetPageSQL,
@@ -462,7 +463,7 @@ func (h *Handler) listUserBudgets(ctx context.Context, projectID int64) (*userBu
 	return &userBudgetListing{Rows: page, Total: len(page), WarningPct: warningPct}, nil
 }
 
-func (h *Handler) projectWarningPct(ctx context.Context, projectID int64) (int, error) {
+func (h *Handler) projectWarningPct(ctx context.Context, projectID objectids.ProjectID) (int, error) {
 	var pct int
 	err := h.pool.QueryRow(ctx, `
 SELECT COALESCE(

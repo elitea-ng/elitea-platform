@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -114,8 +115,8 @@ type Dataset struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	// ApplicationID is nil for a project-wide dataset.
-	ApplicationID *int `json:"application_id"`
-	IsShared      bool `json:"is_shared"`
+	ApplicationID *objectids.ApplicationID `json:"application_id"`
+	IsShared      bool                     `json:"is_shared"`
 	// CaseCount is the STORED count of cases, not len(Cases). The detail read
 	// is paged, so `len(cases)` is the page and not the dataset; the reference
 	// reads `case_count` for the list badge and `cases_truncated` to say the
@@ -183,10 +184,10 @@ type DatasetCase struct {
 // timestamps are server-derived, and a body that accepted them would let a
 // client post a `case_count` the table never agrees with.
 type DatasetWriteInput struct {
-	Name          string `json:"name"`
-	Description   string `json:"description"`
-	ApplicationID *int   `json:"application_id"`
-	IsShared      bool   `json:"is_shared"`
+	Name          string                   `json:"name"`
+	Description   string                   `json:"description"`
+	ApplicationID *objectids.ApplicationID `json:"application_id"`
+	IsShared      bool                     `json:"is_shared"`
 }
 
 // Normalize trims the free text.
@@ -330,7 +331,7 @@ func encodedVariablesSize(variables map[string]any) (int, error) {
 // agent's cases in every other agent's editor — the same reasoning the
 // dimension list applies to `agent_adhoc` rows.
 type DatasetListFilter struct {
-	ApplicationID *int
+	ApplicationID *objectids.ApplicationID
 }
 
 // CasePage bounds the detail read.

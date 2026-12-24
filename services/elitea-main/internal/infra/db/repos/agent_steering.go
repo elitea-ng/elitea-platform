@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/google/uuid"
@@ -22,14 +23,14 @@ import (
 type SteeringRepository struct {
 	projects           projectStore
 	shared             sqlExecutor
-	catalogueProjectID int32
+	catalogueProjectID objectids.ProjectID
 }
 
 func NewSteeringRepository(pool *pgxpool.Pool) (*SteeringRepository, error) {
 	return NewSteeringRepositoryWithCatalogue(pool, 0)
 }
 
-func NewSteeringRepositoryWithCatalogue(pool *pgxpool.Pool, catalogueProjectID int32) (*SteeringRepository, error) {
+func NewSteeringRepositoryWithCatalogue(pool *pgxpool.Pool, catalogueProjectID objectids.ProjectID) (*SteeringRepository, error) {
 	projects, err := newPostgresProjectStore(pool)
 	if err != nil {
 		return nil, err
@@ -37,7 +38,7 @@ func NewSteeringRepositoryWithCatalogue(pool *pgxpool.Pool, catalogueProjectID i
 	return newSteeringRepository(projects, pgxExecutor{queryer: pool}, catalogueProjectID)
 }
 
-func newSteeringRepository(projects projectStore, shared sqlExecutor, catalogueProjectID int32) (*SteeringRepository, error) {
+func newSteeringRepository(projects projectStore, shared sqlExecutor, catalogueProjectID objectids.ProjectID) (*SteeringRepository, error) {
 	if projects == nil || shared == nil {
 		return nil, errors.New("steering project database is required")
 	}
@@ -154,8 +155,8 @@ type steeringRunningTarget struct {
 	generation       int64
 	running          bool
 	targetEntityName string
-	targetProjectID  int64
-	targetVersionID  int32
+	targetProjectID  objectids.ProjectID
+	targetVersionID  objectids.ApplicationVersionID
 	agentType        string
 }
 
@@ -195,20 +196,20 @@ func scanSteering(row sqlRow) (agentexecutionapp.SteeringMessage, error) {
 }
 
 type steeringCatalogueVersionCheck struct {
-	projectID int64
-	versionID int32
+	projectID objectids.ProjectID
+	versionID objectids.ApplicationVersionID
 	agentType string
 }
 
 var errSteeringCatalogueLookup = errors.New("steering cross-project catalogue lookup")
 
-func (r *SteeringRepository) lookupCatalogueAgentType(ctx context.Context, versionID int32) (string, error) {
+func (r *SteeringRepository) lookupCatalogueAgentType(ctx context.Context, versionID objectids.ApplicationVersionID) (string, error) {
 	if r.catalogueProjectID <= 0 || versionID <= 0 {
 		return "", agentexecutionapp.ErrSteeringNotSupported
 	}
 	var agentType string
 	readTx := pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}
-	err := r.projects.WithinProjectTx(ctx, int64(r.catalogueProjectID), readTx, func(tx sqlExecutor) error {
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(r.catalogueProjectID)), readTx, func(tx sqlExecutor) error {
 		rowErr := tx.QueryRow(ctx, `
 SELECT COALESCE(agent_type, '')
 FROM application_versions
@@ -261,7 +262,7 @@ WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
 				return agentexecutionapp.ErrSteeringNotSupported
 			}
 			if target.targetEntityName == "application" && target.targetProjectID != 0 && target.targetProjectID != request.ProjectID {
-				if r.catalogueProjectID <= 0 || target.targetProjectID != int64(r.catalogueProjectID) || target.targetVersionID <= 0 {
+				if r.catalogueProjectID <= 0 || target.targetProjectID != objectids.ProjectIDFromInt64(int64(r.catalogueProjectID)) || target.targetVersionID <= 0 {
 					return agentexecutionapp.ErrSteeringNotSupported
 				}
 				if verifiedCatalogue != nil && verifiedCatalogue.projectID == target.targetProjectID && verifiedCatalogue.versionID == target.targetVersionID {
@@ -574,7 +575,7 @@ func (r *SteeringRepository) ClaimSteering(
 	request agentexecutionapp.SteeringClaimRequest,
 ) ([]agentexecutionapp.ClaimedSteeringMessage, []agentexecutionapp.SteeringEffect, error) {
 	fence := request.Fence
-	var projectID int64
+	var projectID objectids.ProjectID
 	// The project selects the tenant schema; it is the job's, never the caller's.
 	err := r.shared.QueryRow(ctx, `
 SELECT resource_project_id FROM elitea_runtime.execution_jobs
@@ -602,7 +603,7 @@ WHERE execution_id = $1 AND generation = $2`, fence.ExecutionID, int64(fence.Gen
 				return fmt.Errorf("lock steering claim: %w", err)
 			}
 		}
-		if lockedProject != projectID {
+		if objectids.ProjectIDFromInt64(lockedProject) != projectID {
 			return runtimedomain.ErrStaleFence
 		}
 		var err error
@@ -690,7 +691,7 @@ WHERE steering_id = ANY($1::uuid[])`, ids, leaseEpoch); err != nil {
 // injectAcknowledgedSteering writes each acknowledged claimed message of the
 // execution as a user message of the conversation (for root steering) or marks
 // it injected on the child lane (for child-targeted steering).
-func injectAcknowledgedSteering(ctx context.Context, tx sqlExecutor, projectID int64, executionID string, generation int64, targetCallID string, acknowledged []string) ([]agentexecutionapp.SteeringEffect, error) {
+func injectAcknowledgedSteering(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, executionID string, generation int64, targetCallID string, acknowledged []string) ([]agentexecutionapp.SteeringEffect, error) {
 	if len(acknowledged) == 0 {
 		return nil, nil
 	}
@@ -732,7 +733,7 @@ FOR UPDATE`, executionID, generation, acknowledged, targetCallID)
 	return effects, nil
 }
 
-func injectSteeringMessage(ctx context.Context, tx sqlExecutor, projectID int64, executionID string, generation int64, item pendingSteering) (agentexecutionapp.SteeringEffect, error) {
+func injectSteeringMessage(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, executionID string, generation int64, item pendingSteering) (agentexecutionapp.SteeringEffect, error) {
 	if item.targetCallID != "" {
 		return injectChildSteeringMessage(ctx, tx, projectID, executionID, generation, item)
 	}
@@ -817,7 +818,7 @@ WHERE steering_id = $1::uuid AND state = 'claimed'`, item.id); err != nil {
 //
 // conversationID scopes the search to the turn's conversation (its index),
 // so the steering meta is read only on that conversation's rows.
-func DiscardTurnSteering(ctx context.Context, tx sqlExecutor, projectID int64, conversationID int64, responseMessageID string) error {
+func DiscardTurnSteering(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationID objectids.ConversationID, responseMessageID string) error {
 	const steeringGroups = `
     SELECT steering_group.id
     FROM chat_message_group AS steering_group
@@ -894,7 +895,7 @@ func SteeringEventData(message agentexecutionapp.SteeringMessage, reason string)
 func appendSteeringEvent(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID int64,
+	projectID objectids.ProjectID,
 	executionID string,
 	generation int64,
 	eventType string,
@@ -928,7 +929,7 @@ RETURNING cursor`,
 // injectChildSteeringMessage marks a child-targeted steering message injected
 // without creating a top-level root chat_message_group, and emits steer.injected
 // carrying the child's target_call_id and hierarchy metadata.
-func injectChildSteeringMessage(ctx context.Context, tx sqlExecutor, projectID int64, executionID string, generation int64, item pendingSteering) (agentexecutionapp.SteeringEffect, error) {
+func injectChildSteeringMessage(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, executionID string, generation int64, item pendingSteering) (agentexecutionapp.SteeringEffect, error) {
 	var responseGroupID int64
 	var injectedAt time.Time
 	err := tx.QueryRow(ctx, `

@@ -94,7 +94,7 @@ SELECT canonical FROM elitea_runtime.security_signals WHERE signal_type = ANY($1
 	out := make([]storedSignal, 0, len(raw))
 	for _, b := range raw {
 		c := decodeCanonical(t, b)
-		out = append(out, storedSignal{Type: c.Signal.Type, Severity: c.Signal.Severity, ProjectID: c.ProjectID, Labels: c.Signal.Labels})
+		out = append(out, storedSignal{Type: c.Signal.Type, Severity: c.Signal.Severity, ProjectID: c.ProjectID.Int64(), Labels: c.Signal.Labels})
 	}
 	return out
 }

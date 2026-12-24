@@ -33,6 +33,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
@@ -54,12 +55,12 @@ func NewWorkspaceHandoffsRepository(pool *pgxpool.Pool) (*WorkspaceHandoffsRepos
 
 // lockWorkspaceThread takes the thread's transaction-level advisory lock:
 // exclusive for a send, shared for a local turn.
-func lockWorkspaceThread(ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID string, shared bool) error {
+func lockWorkspaceThread(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string, shared bool) error {
 	function := "pg_advisory_xact_lock"
 	if shared {
 		function = "pg_advisory_xact_lock_shared"
 	}
-	key := "elitea.workspace_handoff:" + strconv.FormatInt(projectID, 10) + ":" + conversationUUID
+	key := "elitea.workspace_handoff:" + strconv.FormatInt(projectID.Int64(), 10) + ":" + conversationUUID
 	if _, err := tx.Exec(ctx, `SELECT `+function+`(hashtextextended($1::text, 0))`, key); err != nil {
 		return fmt.Errorf("workspace handoff: lock thread: %w", err)
 	}
@@ -68,7 +69,7 @@ func lockWorkspaceThread(ctx context.Context, tx pgx.Tx, projectID int64, conver
 
 // workspaceThreadState answers the thread's state under the shared thread lock
 // (LOCAL when there is no row). The local turn fence reads it.
-func workspaceThreadState(ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID string) (workspacestore.State, error) {
+func workspaceThreadState(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string) (workspacestore.State, error) {
 	if err := lockWorkspaceThread(ctx, tx, projectID, conversationUUID, true); err != nil {
 		return "", err
 	}
@@ -233,7 +234,7 @@ RETURNING ` + handoffColumns
 // BEFORE UPDATE trigger, tenant/0144, writes the stamp). A schema without the
 // column, or a conversation that is gone, is left alone.
 func stampHandoffConversation(ctx context.Context, tx pgx.Tx, thread workspacehandoff.Thread) error {
-	schema, err := tenantSchema(strconv.FormatInt(thread.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(thread.ProjectID.Int64(), 10))
 	if err != nil {
 		return nil
 	}
@@ -288,7 +289,7 @@ func (r *WorkspaceHandoffsRepository) ProjectWorkspaceBytes(ctx context.Context,
 
 // Begin is the send (LOCAL → HANDING_OFF).
 func (r *WorkspaceHandoffsRepository) Begin(ctx context.Context, record workspacehandoff.BeginRecord) (workspacehandoff.BeginResult, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.Thread.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(record.Thread.ProjectID.Int64(), 10))
 	if err != nil {
 		return workspacehandoff.BeginResult{}, workspacehandoff.ErrInvalid
 	}
@@ -852,8 +853,8 @@ func startCloudTurnTx(
 
 // lockCloudTurnAnswer locks the turn's answer. A deleted answer, or a schema
 // without chat tables, is left alone.
-func lockCloudTurnAnswer(ctx context.Context, tx pgx.Tx, projectID int64, responseMessageID string) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func lockCloudTurnAnswer(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, responseMessageID string) error {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil
 	}
@@ -1133,7 +1134,7 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1 AND suspended 
 				continue
 			}
 		}
-		schema, err := tenantSchema(strconv.FormatInt(row.ProjectID, 10))
+		schema, err := tenantSchema(strconv.FormatInt(row.ProjectID.Int64(), 10))
 		if err != nil {
 			continue
 		}
@@ -1229,7 +1230,7 @@ func appendHandoffEventAt(
 	if text == "" {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(thread.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(thread.ProjectID.Int64(), 10))
 	if err != nil {
 		return workspacehandoff.ErrInvalid
 	}
@@ -1240,7 +1241,7 @@ func appendHandoffEventAt(
 	if !present {
 		return nil
 	}
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema),
 		thread.ConversationUUID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -1304,8 +1305,8 @@ FROM elitea_runtime.workspace_handoffs WHERE running_execution_id = $1 ORDER BY 
 // stamps MetaWorkspaceBase, the commit the turn starts from, only when the
 // answer has none: the rewind target, else the cloud ref, else the handoff
 // snapshot. A continuation of a paused turn keeps the base of its first claim.
-func startCloudTurnMarks(ctx context.Context, tx pgx.Tx, projectID int64, responseMessageID string, cloud, handoffSHA *string) (*string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func startCloudTurnMarks(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, responseMessageID string, cloud, handoffSHA *string) (*string, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil, nil
 	}
@@ -1424,8 +1425,8 @@ type cloudRegenerateRewind struct {
 // (workspace_base_commit): the turn published. A turn that failed before it
 // published keeps workspace_commit == base and rewinds nothing, so a
 // regenerate never undoes an earlier turn's work.
-func readCloudRegenerateRewind(ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID, responseMessageID string) (cloudRegenerateRewind, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func readCloudRegenerateRewind(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID, responseMessageID string) (cloudRegenerateRewind, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return cloudRegenerateRewind{}, nil
 	}
@@ -1462,11 +1463,11 @@ WHERE g.uuid = $1::uuid`, workspacehandoff.MetaExecutedBy, workspacehandoff.Meta
 // writeCloudRegenerateRewind resets the answer's base and rewind marks (the
 // regenerated answer is a new cloud turn) and writes the rewind, if any, for
 // the claim to read (startCloudTurnMarks).
-func writeCloudRegenerateRewind(ctx context.Context, tx pgx.Tx, projectID int64, responseMessageID string, rewind cloudRegenerateRewind) error {
+func writeCloudRegenerateRewind(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, responseMessageID string, rewind cloudRegenerateRewind) error {
 	if !rewind.present {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil
 	}

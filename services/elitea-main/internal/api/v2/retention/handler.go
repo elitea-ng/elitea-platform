@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strconv"
@@ -50,7 +51,7 @@ type Store interface {
 	// to, read under their own locks, before they write (retention.WriteCheck).
 	SetPlatformPolicy(ctx context.Context, p retention.Policy, actor int64, check retention.WriteCheck) (retention.Policy, error)
 	SetProjectOverride(ctx context.Context, p retention.Policy, actor int64, check retention.WriteCheck) (retention.Policy, error)
-	DeleteProjectOverride(ctx context.Context, class retention.DataClass, projectID int64, check retention.WriteCheck) error
+	DeleteProjectOverride(ctx context.Context, class retention.DataClass, projectID objectids.ProjectID, check retention.WriteCheck) error
 	ListHolds(ctx context.Context, activeOnly bool) ([]retention.Hold, error)
 	CreateHold(ctx context.Context, h retention.Hold) (retention.Hold, error)
 	ReleaseHold(ctx context.Context, id, actor int64, reason string) (retention.Hold, error)
@@ -92,16 +93,16 @@ var enforcedBy = map[retention.DataClass]string{
 }
 
 type policyView struct {
-	DataClass            string `json:"data_class"`
-	ProjectID            *int64 `json:"project_id"`
-	MinAgeDays           int    `json:"min_age_days"`
-	MaxAgeDays           *int   `json:"max_age_days"`
-	AllowProjectOverride bool   `json:"allow_project_override"`
-	OverridesSupported   bool   `json:"overrides_supported"`
-	FloorDays            int    `json:"floor_days"`
-	EnforcedBy           string `json:"enforced_by"`
-	UpdatedBy            *int64 `json:"updated_by"`
-	UpdatedAt            string `json:"updated_at"`
+	DataClass            string               `json:"data_class"`
+	ProjectID            *objectids.ProjectID `json:"project_id"`
+	MinAgeDays           int                  `json:"min_age_days"`
+	MaxAgeDays           *int                 `json:"max_age_days"`
+	AllowProjectOverride bool                 `json:"allow_project_override"`
+	OverridesSupported   bool                 `json:"overrides_supported"`
+	FloorDays            int                  `json:"floor_days"`
+	EnforcedBy           string               `json:"enforced_by"`
+	UpdatedBy            *int64               `json:"updated_by"`
+	UpdatedAt            string               `json:"updated_at"`
 }
 
 func viewPolicy(p retention.Policy) policyView {
@@ -114,18 +115,18 @@ func viewPolicy(p retention.Policy) policyView {
 }
 
 type holdView struct {
-	ID            int64   `json:"id"`
-	Scope         string  `json:"scope"`
-	ProjectID     *int64  `json:"project_id"`
-	AgentID       *int64  `json:"agent_id"`
-	UserID        *int64  `json:"user_id"`
-	Reason        string  `json:"reason"`
-	Active        bool    `json:"active"`
-	CreatedBy     int64   `json:"created_by"`
-	CreatedAt     string  `json:"created_at"`
-	ReleasedBy    *int64  `json:"released_by"`
-	ReleasedAt    *string `json:"released_at"`
-	ReleaseReason *string `json:"release_reason"`
+	ID            int64                    `json:"id"`
+	Scope         string                   `json:"scope"`
+	ProjectID     *objectids.ProjectID     `json:"project_id"`
+	AgentID       *objectids.ApplicationID `json:"agent_id"`
+	UserID        *int64                   `json:"user_id"`
+	Reason        string                   `json:"reason"`
+	Active        bool                     `json:"active"`
+	CreatedBy     int64                    `json:"created_by"`
+	CreatedAt     string                   `json:"created_at"`
+	ReleasedBy    *int64                   `json:"released_by"`
+	ReleasedAt    *string                  `json:"released_at"`
+	ReleaseReason *string                  `json:"release_reason"`
 }
 
 func viewHold(h retention.Hold) holdView {
@@ -247,7 +248,7 @@ func (h *Handler) SetProjectOverride(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	class := retention.DataClass(chi.URLParam(r, "dataClass"))
-	projectID, ok := positiveParam(w, r, "projectID")
+	projectID, ok := projectParam(w, r, "projectID")
 	if !ok {
 		return
 	}
@@ -279,7 +280,7 @@ func (h *Handler) DeleteProjectOverride(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	class := retention.DataClass(chi.URLParam(r, "dataClass"))
-	projectID, ok := positiveParam(w, r, "projectID")
+	projectID, ok := projectParam(w, r, "projectID")
 	if !ok {
 		return
 	}
@@ -407,11 +408,11 @@ func (h *Handler) ListHolds(w http.ResponseWriter, r *http.Request) {
 }
 
 type holdCreate struct {
-	Scope     string `json:"scope"`
-	ProjectID *int64 `json:"project_id"`
-	AgentID   *int64 `json:"agent_id"`
-	UserID    *int64 `json:"user_id"`
-	Reason    string `json:"reason"`
+	Scope     string                   `json:"scope"`
+	ProjectID *objectids.ProjectID     `json:"project_id"`
+	AgentID   *objectids.ApplicationID `json:"agent_id"`
+	UserID    *int64                   `json:"user_id"`
+	Reason    string                   `json:"reason"`
 }
 
 // CreateHold places a legal hold.
@@ -487,11 +488,11 @@ func holdSubject(h retention.Hold) string {
 	switch h.Scope {
 	case retention.HoldProject:
 		if h.ProjectID != nil {
-			return "project " + strconv.FormatInt(*h.ProjectID, 10)
+			return "project " + strconv.FormatInt((*h.ProjectID).Int64(), 10)
 		}
 	case retention.HoldAgent:
 		if h.ProjectID != nil && h.AgentID != nil {
-			return "agent " + strconv.FormatInt(*h.AgentID, 10) + " in project " + strconv.FormatInt(*h.ProjectID, 10)
+			return "agent " + strconv.FormatInt((*h.AgentID).Int64(), 10) + " in project " + strconv.FormatInt((*h.ProjectID).Int64(), 10)
 		}
 	case retention.HoldUser:
 		if h.UserID != nil {
@@ -521,6 +522,15 @@ func actor(w http.ResponseWriter, r *http.Request) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+func projectParam(w http.ResponseWriter, r *http.Request, name string) (objectids.ProjectID, bool) {
+	value, err := objectids.ParseProjectID(chi.URLParam(r, name))
+	if err != nil || !value.Valid() {
+		apierr.Write(w, apierr.BadRequest(name+" must be a positive integer"))
+		return 0, false
+	}
+	return value, true
 }
 
 func positiveParam(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {

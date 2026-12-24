@@ -55,9 +55,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
@@ -77,7 +77,7 @@ func (h *Handler) RevalidateConfiguration(w http.ResponseWriter, r *http.Request
 	}
 	ctx := r.Context()
 
-	pID, convErr := strconv.Atoi(projectID)
+	pID, convErr := objectids.ParseProjectID(projectID)
 	if convErr != nil {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
 		return

@@ -7,6 +7,7 @@ package api
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 
@@ -23,13 +24,13 @@ type fakeApplicationClient struct {
 
 func (f *fakeApplicationClient) App() string { return f.app }
 
-func (f *fakeApplicationClient) DeleteProjectData(_ context.Context, projectID int64) (string, error) {
-	f.projects = append(f.projects, projectID)
+func (f *fakeApplicationClient) DeleteProjectData(_ context.Context, projectID objectids.ProjectID) (string, error) {
+	f.projects = append(f.projects, projectID.Int64())
 	return "nothing to delete", f.err
 }
 
-func (f *fakeApplicationClient) DeleteToolkitData(_ context.Context, projectID, toolkitID int64) (platformops.ToolkitDeletion, error) {
-	f.toolkits = append(f.toolkits, [2]int64{projectID, toolkitID})
+func (f *fakeApplicationClient) DeleteToolkitData(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (platformops.ToolkitDeletion, error) {
+	f.toolkits = append(f.toolkits, [2]int64{projectID.Int64(), toolkitID.Int64()})
 	return platformops.ToolkitDeletion{Deleted: f.err == nil}, f.err
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
@@ -92,16 +93,16 @@ type WorkforceActor struct {
 // WorkforceProposal is one proposal as the inbox and the agent's page read
 // it.
 type WorkforceProposal struct {
-	ID                    int64   `json:"id"`
-	ProjectID             int64   `json:"project_id"`
-	ApplicationID         int64   `json:"application_id"`
-	ApplicationName       string  `json:"application_name"`
-	Kind                  string  `json:"kind"`
-	Stage                 string  `json:"stage"`
-	Source                string  `json:"source"`
-	ProposedByUserID      *int64  `json:"proposed_by_user_id"`
-	ProposerApplicationID *int64  `json:"proposer_application_id"`
-	ExecutionID           *string `json:"execution_id"`
+	ID                    int64                    `json:"id"`
+	ProjectID             objectids.ProjectID      `json:"project_id"`
+	ApplicationID         objectids.ApplicationID  `json:"application_id"`
+	ApplicationName       string                   `json:"application_name"`
+	Kind                  string                   `json:"kind"`
+	Stage                 string                   `json:"stage"`
+	Source                string                   `json:"source"`
+	ProposedByUserID      *int64                   `json:"proposed_by_user_id"`
+	ProposerApplicationID *objectids.ApplicationID `json:"proposer_application_id"`
+	ExecutionID           *string                  `json:"execution_id"`
 	// PolicyRule names the rule of a stage the workforce policy applied or
 	// noticed (source policy, ADR-0050 decision 5k).
 	PolicyRule            *string                  `json:"policy_rule"`
@@ -180,7 +181,7 @@ func scanWorkforceProposal(row pgx.Row) (WorkforceProposal, error) {
 type WorkforceFilter struct {
 	// Status: "" is the open ones (proposed, asked_owner); all is every one.
 	Status        string
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	// Kind: "" is the ladder's proposals (dismiss and demote); hire_listing
 	// or feedback_report is that kind; marketplace is both of those; all is
 	// every kind.
@@ -211,7 +212,7 @@ func kindWhere(kind string) (string, error) {
 }
 
 // ListProposals answers a project's proposals, newest first.
-func (s *AgentWorkforce) ListProposals(ctx context.Context, projectID int64, filter WorkforceFilter) ([]WorkforceProposal, int, error) {
+func (s *AgentWorkforce) ListProposals(ctx context.Context, projectID objectids.ProjectID, filter WorkforceFilter) ([]WorkforceProposal, int, error) {
 	limit := filter.Limit
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -266,25 +267,25 @@ type countedRow struct {
 
 func (r countedRow) Scan(dest ...any) error { return r.row.Scan(append(dest, r.count)...) }
 
-func (s *AgentWorkforce) nameProposals(ctx context.Context, projectID int64, proposals []WorkforceProposal) {
+func (s *AgentWorkforce) nameProposals(ctx context.Context, projectID objectids.ProjectID, proposals []WorkforceProposal) {
 	if len(proposals) == 0 {
 		return
 	}
 	ids := make([]int64, 0, len(proposals))
 	for _, p := range proposals {
 		if p.ApplicationID > 0 {
-			ids = append(ids, p.ApplicationID)
+			ids = append(ids, p.ApplicationID.Int64())
 		}
 	}
 	names := applicationNames(ctx, s.pool, projectID, ids)
 	for i := range proposals {
-		proposals[i].ApplicationName = names[proposals[i].ApplicationID]
+		proposals[i].ApplicationName = names[proposals[i].ApplicationID.Int64()]
 	}
 }
 
-func applicationNames(ctx context.Context, q lifecycleQuerier, projectID int64, ids []int64) map[int64]string {
+func applicationNames(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, ids []int64) map[int64]string {
 	names := map[int64]string{}
-	schema, err := tenantschema.QuoteInt(projectID)
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return names
 	}
@@ -304,7 +305,7 @@ func applicationNames(ctx context.Context, q lifecycleQuerier, projectID int64, 
 }
 
 // GetProposal answers one proposal of the project.
-func (s *AgentWorkforce) GetProposal(ctx context.Context, projectID, proposalID int64) (WorkforceProposal, error) {
+func (s *AgentWorkforce) GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64) (WorkforceProposal, error) {
 	proposal, err := readWorkforceProposal(ctx, s.pool, projectID, proposalID, false)
 	if err != nil {
 		return WorkforceProposal{}, err
@@ -314,7 +315,7 @@ func (s *AgentWorkforce) GetProposal(ctx context.Context, projectID, proposalID 
 	return list[0], nil
 }
 
-func readWorkforceProposal(ctx context.Context, q lifecycleQuerier, projectID, proposalID int64, lock bool) (WorkforceProposal, error) {
+func readWorkforceProposal(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, proposalID int64, lock bool) (WorkforceProposal, error) {
 	statement := `SELECT ` + workforceProposalColumns + ` FROM elitea_lifecycle.agent_workforce_proposals AS p
 WHERE p.project_id = $1 AND p.id = $2`
 	if lock {
@@ -333,23 +334,23 @@ WHERE p.project_id = $1 AND p.id = $2`
 // WorkforceAgent is what the workforce knows about one agent: its registry
 // record's workforce columns, its owners and whether a legal hold covers it.
 type WorkforceAgent struct {
-	ProjectID          int64      `json:"project_id"`
-	ApplicationID      int64      `json:"application_id"`
-	ApplicationName    string     `json:"application_name"`
-	Tier               string     `json:"risk_tier"`
-	BusinessOwnerID    int64      `json:"business_owner_id"`
-	TechnicalOwnerID   int64      `json:"technical_owner_id"`
-	UnderReview        bool       `json:"under_review"`
-	UnderReviewSince   *time.Time `json:"under_review_since"`
-	State              string     `json:"lifecycle_state"`
-	RetiredAt          *time.Time `json:"retired_at"`
-	RetiredBy          *int64     `json:"retired_by"`
-	ReinstateUntil     *time.Time `json:"reinstate_until"`
-	PurgeAfter         *time.Time `json:"purge_after"`
-	SuspensionID       int64      `json:"suspension_id"`
-	SuspensionSource   string     `json:"suspension_source"`
-	LegalHold          bool       `json:"legal_hold"`
-	IsWorkforceManager bool       `json:"is_workforce_manager"`
+	ProjectID          objectids.ProjectID     `json:"project_id"`
+	ApplicationID      objectids.ApplicationID `json:"application_id"`
+	ApplicationName    string                  `json:"application_name"`
+	Tier               string                  `json:"risk_tier"`
+	BusinessOwnerID    int64                   `json:"business_owner_id"`
+	TechnicalOwnerID   int64                   `json:"technical_owner_id"`
+	UnderReview        bool                    `json:"under_review"`
+	UnderReviewSince   *time.Time              `json:"under_review_since"`
+	State              string                  `json:"lifecycle_state"`
+	RetiredAt          *time.Time              `json:"retired_at"`
+	RetiredBy          *int64                  `json:"retired_by"`
+	ReinstateUntil     *time.Time              `json:"reinstate_until"`
+	PurgeAfter         *time.Time              `json:"purge_after"`
+	SuspensionID       int64                   `json:"suspension_id"`
+	SuspensionSource   string                  `json:"suspension_source"`
+	LegalHold          bool                    `json:"legal_hold"`
+	IsWorkforceManager bool                    `json:"is_workforce_manager"`
 	// IsHRAgent is the deprecated duplicate of IsWorkforceManager that older
 	// mobile and desktop builds read. Removed one release after the rename.
 	IsHRAgent bool `json:"is_hr_agent"`
@@ -376,7 +377,7 @@ func (a WorkforceAgent) IsOwner(userID int64) bool {
 // readWorkforceAgent reads the agent's registry row (creating it, as every
 // registry read does) and the facts the guards need. lock takes the row
 // lock: every ladder change of one agent serialises on it.
-func readWorkforceAgent(ctx context.Context, q lifecycleQuerier, projectID, applicationID int64, lock bool) (WorkforceAgent, error) {
+func readWorkforceAgent(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID, lock bool) (WorkforceAgent, error) {
 	if err := ensureRegistry(ctx, q, projectID, applicationID); err != nil {
 		return WorkforceAgent{}, workforceRefusal(err)
 	}
@@ -404,7 +405,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`
 	if err := q.QueryRow(ctx, `
 SELECT id, source FROM elitea_runtime.execution_suspensions
 WHERE scope = 'agent' AND project_id = $1 AND scope_key = $2 AND resumed_at IS NULL`,
-		projectID, strconv.FormatInt(applicationID, 10)).Scan(&agent.SuspensionID, &source); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		projectID, strconv.FormatInt(applicationID.Int64(), 10)).Scan(&agent.SuspensionID, &source); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return WorkforceAgent{}, fmt.Errorf("agent workforce: read the suspension: %w", err)
 	}
 	if source != nil {
@@ -417,7 +418,7 @@ WHERE scope = 'agent' AND project_id = $1 AND scope_key = $2 AND resumed_at IS N
 		return WorkforceAgent{}, err
 	}
 	agent.IsHRAgent = agent.IsWorkforceManager
-	agent.ApplicationName = applicationNames(ctx, q, projectID, []int64{applicationID})[applicationID]
+	agent.ApplicationName = applicationNames(ctx, q, projectID, []int64{applicationID.Int64()})[applicationID.Int64()]
 	return agent, nil
 }
 
@@ -441,7 +442,7 @@ func workforceRefusal(err error) error {
 
 // legalHold reports whether an active legal hold covers the agent or its
 // project (shared 0195).
-func legalHold(ctx context.Context, q lifecycleQuerier, projectID, applicationID int64) (bool, error) {
+func legalHold(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error) {
 	var held bool
 	err := q.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds
@@ -460,8 +461,8 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds
 // anyVersionIsWorkforceManager reports whether any version of the agent sets
 // capabilities.can_review_agents: an agent that may become a workforce manager on
 // its next publish is one already.
-func anyVersionIsWorkforceManager(ctx context.Context, q lifecycleQuerier, projectID, applicationID int64) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func anyVersionIsWorkforceManager(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return false, nil
 	}
@@ -477,14 +478,14 @@ SELECT EXISTS (SELECT 1 FROM %s.application_versions
 }
 
 // Agent answers the workforce view of one agent.
-func (s *AgentWorkforce) Agent(ctx context.Context, projectID, applicationID int64) (WorkforceAgent, error) {
+func (s *AgentWorkforce) Agent(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (WorkforceAgent, error) {
 	return readWorkforceAgent(ctx, s.pool, projectID, applicationID, false)
 }
 
 // NewWorkforceProposal is a proposal from a person.
 type NewWorkforceProposal struct {
-	ProjectID     int64
-	ApplicationID int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
 	Input         agentworkforce.ProposalInput
 	Actor         WorkforceActor
 }
@@ -599,7 +600,7 @@ RETURNING `+workforceProposalColumns,
 
 // Decision is a person's decision on an open proposal.
 type Decision struct {
-	ProjectID  int64
+	ProjectID  objectids.ProjectID
 	ProposalID int64
 	Actor      WorkforceActor
 	Note       string
@@ -681,7 +682,7 @@ RETURNING `+workforceProposalColumns, decision.ProjectID, proposal.ID, decision.
 		}
 		return s.append(ctx, tx, decision.ProjectID, "agent.workforce.approved", personRef(decision.Actor.UserID),
 			proposalRef(proposal.ID), "", "stage:"+proposal.Stage, "evidence:"+proposal.EvidenceDigest,
-			"agent:"+strconv.FormatInt(proposal.ApplicationID, 10))
+			"agent:"+strconv.FormatInt(proposal.ApplicationID.Int64(), 10))
 	})
 	if err != nil {
 		return WorkforceProposal{}, err
@@ -735,7 +736,7 @@ RETURNING `+workforceProposalColumns, decision.ProjectID, proposal.ID))
 }
 
 // OwnerComment records the owner's comment on a proposal routed to them.
-func (s *AgentWorkforce) OwnerComment(ctx context.Context, projectID, proposalID, userID int64, comment string) (WorkforceProposal, error) {
+func (s *AgentWorkforce) OwnerComment(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, comment string) (WorkforceProposal, error) {
 	comment, err := agentworkforce.CheckNote(comment, agentworkforce.MaxRationaleBytes)
 	if err != nil || comment == "" {
 		return WorkforceProposal{}, agentworkforce.Refuse(agentworkforce.InvalidCode, "A comment of at most 4096 bytes is required.")
@@ -820,7 +821,7 @@ RETURNING `+workforceProposalColumns, decision.ProjectID, proposal.ID, status, d
 
 // Appeal is the owner's appeal of an approved proposal, within the
 // reinstate window of the decision.
-func (s *AgentWorkforce) Appeal(ctx context.Context, projectID, proposalID, userID int64, reason string) (WorkforceProposal, error) {
+func (s *AgentWorkforce) Appeal(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, reason string) (WorkforceProposal, error) {
 	reason, err := agentworkforce.CheckNote(reason, agentworkforce.MaxRationaleBytes)
 	if err != nil || reason == "" {
 		return WorkforceProposal{}, agentworkforce.Refuse(agentworkforce.InvalidCode, "An appeal says why, in at most 4096 bytes.")
@@ -872,7 +873,7 @@ RETURNING `+workforceProposalColumns, projectID, proposal.ID, reason, userID))
 // AppealDecision is an agent manager's review of an open appeal. The
 // reviewer differs from the manager who decided (in code and in the CHECK).
 type AppealDecision struct {
-	ProjectID  int64
+	ProjectID  objectids.ProjectID
 	ProposalID int64
 	Actor      WorkforceActor
 	Grant      bool
@@ -1013,7 +1014,7 @@ func personRef(userID int64) string {
 
 func proposalRef(id int64) string { return strconv.FormatInt(id, 10) }
 
-func (s *AgentWorkforce) append(ctx context.Context, tx pgx.Tx, projectID int64, action, principal, resource, executionID string, reasons ...string) error {
+func (s *AgentWorkforce) append(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, action, principal, resource, executionID string, reasons ...string) error {
 	if reasons == nil {
 		reasons = []string{}
 	}

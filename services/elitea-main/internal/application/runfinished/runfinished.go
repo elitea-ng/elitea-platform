@@ -23,6 +23,7 @@
 package runfinished
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
@@ -92,8 +93,8 @@ type Meta struct {
 	Outcome string `json:"outcome"`
 	// Limit names the limit of a limit_reached chain: continuations, spend
 	// or deadline.
-	Limit     string `json:"limit,omitempty"`
-	ProjectID int64  `json:"project_id"`
+	Limit     string              `json:"limit,omitempty"`
+	ProjectID objectids.ProjectID `json:"project_id"`
 	// ConversationUUID is the chain's conversation.
 	ConversationUUID string `json:"conversation_uuid,omitempty"`
 	// ThreadID is the desktop host's thread id of a desktop chain: the

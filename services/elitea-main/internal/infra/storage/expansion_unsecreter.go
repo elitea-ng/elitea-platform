@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
@@ -86,7 +87,7 @@ func (u *CurrentVaultUnsecreter) Unsecret(
 		ctx:         ctx,
 		vaults:      u.vaults,
 		projectOnly: u.projectOnly,
-		projectID:   int64(configurationProjectID),
+		projectID:   objectids.ProjectIDFromInt64(int64(configurationProjectID)),
 		resolved:    make(map[string]currentSecretResolution),
 	}
 	value, err := walker.clone(data, 0)
@@ -116,8 +117,8 @@ func (u *CurrentVaultUnsecreter) Unsecret(
 
 // ToolkitSecretCredentialID is the inventory id of a vault secret a
 // toolkit names: "<project id>:<secret name>".
-func ToolkitSecretCredentialID(projectID int64, name string) string {
-	return strconv.FormatInt(projectID, 10) + ":" + name
+func ToolkitSecretCredentialID(projectID objectids.ProjectID, name string) string {
+	return strconv.FormatInt(projectID.Int64(), 10) + ":" + name
 }
 
 type currentSecretResolution struct {
@@ -129,7 +130,7 @@ type currentUnsecretWalker struct {
 	ctx           context.Context
 	vaults        SecretVaultLoader
 	projectOnly   bool
-	projectID     int64
+	projectID     objectids.ProjectID
 	projectVault  SecretVault
 	projectLoaded bool
 	adminVault    SecretVault

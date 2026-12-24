@@ -23,7 +23,10 @@ package toolkitcatalogue
 // wins: the deployment says yes, one project says no, and the narrower statement
 // is the exception the grant table exists to record.
 
-import "strings"
+import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"strings"
+)
 
 // defaultOffTypes are the types a deployment serves to NO project until an
 // operator decides otherwise: the one exception to "absence is not a decision
@@ -100,7 +103,7 @@ func (f Filter) Len() int { return len(f.decisions) }
 // `grants` may hold rows for other projects; only those whose ProjectID matches
 // are read. That keeps the caller free to pass one project's rows or a
 // pre-warmed set without the two behaving differently.
-func BuildFilter(projectID int64, policies []Policy, grants []Grant) Filter {
+func BuildFilter(projectID objectids.ProjectID, policies []Policy, grants []Grant) Filter {
 	if len(policies) == 0 {
 		// No deployment decision means no exception can apply either: the grant
 		// table cascades off the policy table, so a grant with no policy row is

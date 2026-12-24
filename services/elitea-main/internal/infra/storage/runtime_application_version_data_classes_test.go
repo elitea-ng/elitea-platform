@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type applicationDataClassStub struct {
@@ -13,14 +15,14 @@ type applicationDataClassStub struct {
 	calls   [][2]int64
 }
 
-func (s *applicationDataClassStub) AgentDataClasses(_ context.Context, projectID, applicationID int64) ([]string, error) {
-	s.calls = append(s.calls, [2]int64{projectID, applicationID})
+func (s *applicationDataClassStub) AgentDataClasses(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]string, error) {
+	s.calls = append(s.calls, [2]int64{projectID.Int64(), applicationID.Int64()})
 	return s.classes, nil
 }
 
 func dataClassVersionService(t *testing.T) *RuntimeApplicationVersionService {
 	t.Helper()
-	source := currentApplicationVersionSourceFunc(func(context.Context, int64, int64, int64) (CurrentApplicationVersionRecord, error) {
+	source := currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 		return CurrentApplicationVersionRecord{
 			ApplicationID: 1, VersionID: 2, VersionDetails: json.RawMessage(nestedVersionStoredDetails),
 		}, nil

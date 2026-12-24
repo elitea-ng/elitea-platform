@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"math"
@@ -222,14 +223,14 @@ type currentApplicationStartBody struct {
 		// is never accepted from the client; the server reads it by id.
 		Skills json.RawMessage `json:"skills"`
 	} `json:"payload"`
-	ProjectID        int64           `json:"project_id"`
-	ParticipantID    int64           `json:"participant_id"`
-	ConversationUUID string          `json:"conversation_uuid"`
-	QuestionID       string          `json:"question_id"`
-	InteractionUUID  string          `json:"interaction_uuid"`
-	AttachmentsInfo  json.RawMessage `json:"attachments_info"`
-	LLMSettings      json.RawMessage `json:"llm_settings"`
-	MCPTokens        json.RawMessage `json:"mcp_tokens"`
+	ProjectID        objectids.ProjectID `json:"project_id"`
+	ParticipantID    int64               `json:"participant_id"`
+	ConversationUUID string              `json:"conversation_uuid"`
+	QuestionID       string              `json:"question_id"`
+	InteractionUUID  string              `json:"interaction_uuid"`
+	AttachmentsInfo  json.RawMessage     `json:"attachments_info"`
+	LLMSettings      json.RawMessage     `json:"llm_settings"`
+	MCPTokens        json.RawMessage     `json:"mcp_tokens"`
 	// The people this message TAGS (#977). Two spellings, and both are read:
 	// the platform's own wire is snake_case, but the composer builds its
 	// payload with `userIds` (`buildDefaultMessagePayload`,
@@ -279,20 +280,20 @@ type currentRegenerationBody struct {
 		MCPTokens       json.RawMessage `json:"mcp_tokens"`
 		UserIDs         json.RawMessage `json:"user_ids"`
 	} `json:"payload"`
-	ProjectID        int64           `json:"project_id"`
-	ParticipantID    int64           `json:"participant_id"`
-	ConversationUUID string          `json:"conversation_uuid"`
-	QuestionID       string          `json:"question_id"`
-	MessageID        string          `json:"message_id"`
-	StreamID         string          `json:"stream_id"`
-	RegenerationID   string          `json:"regeneration_id"`
-	UpdatedItems     json.RawMessage `json:"updated_items"`
+	ProjectID        objectids.ProjectID `json:"project_id"`
+	ParticipantID    int64               `json:"participant_id"`
+	ConversationUUID string              `json:"conversation_uuid"`
+	QuestionID       string              `json:"question_id"`
+	MessageID        string              `json:"message_id"`
+	StreamID         string              `json:"stream_id"`
+	RegenerationID   string              `json:"regeneration_id"`
+	UpdatedItems     json.RawMessage     `json:"updated_items"`
 }
 
 type currentContinuationBody struct {
 	StaticDecisions        []agentexecutionapp.CurrentStaticLeafDecision `json:"static_decisions"`
 	StaticPauseID          string                                        `json:"static_pause_id"`
-	ProjectID              int64                                         `json:"project_id"`
+	ProjectID              objectids.ProjectID                           `json:"project_id"`
 	ConversationUUID       string                                        `json:"conversation_uuid"`
 	MessageID              string                                        `json:"message_id"`
 	ThreadID               string                                        `json:"thread_id"`
@@ -309,7 +310,7 @@ type currentContinuationBody struct {
 }
 
 func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := positiveCanonicalID(chi.URLParam(request, "projectID"))
+	projectID, ok := positiveProjectID(chi.URLParam(request, "projectID"))
 	contract := request.URL.Query().Get("execution_contract")
 	if !ok || (contract != CurrentApplicationStartContract &&
 		contract != CurrentAdhocStartContract &&
@@ -528,13 +529,13 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 		handler.writeStartRequestError(writer, request, err,
 			slog.String("operation", "Rejected agent execution start request"),
 			slog.String("contract", contract),
-			slog.Int64("project_id", projectID),
+			slog.Int64("project_id", projectID.Int64()),
 			slog.String("conversation_uuid", conversationID),
 		)
 		return
 	}
 	slog.InfoContext(request.Context(), "Accepted agent execution start request",
-		slog.Int64("project_id", projectID),
+		slog.Int64("project_id", projectID.Int64()),
 		slog.String("conversation_uuid", conversationID),
 		slog.String("contract", contract),
 		slog.String("execution_id", outcome.ExecutionID),
@@ -547,13 +548,13 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 		"execution_id":        outcome.ExecutionID,
 		"command_id":          outcome.CommandID,
 		"response_message_id": outcome.ResponseMessageID,
-		"events_url":          "/api/v2/executions/" + strconv.FormatInt(projectID, 10) + "/" + outcome.ExecutionID + "/events",
+		"events_url":          "/api/v2/executions/" + strconv.FormatInt(projectID.Int64(), 10) + "/" + outcome.ExecutionID + "/events",
 		"created":             outcome.Created,
 	})
 }
 
 func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := positiveCanonicalID(chi.URLParam(request, "projectID"))
+	projectID, ok := positiveProjectID(chi.URLParam(request, "projectID"))
 	responseMessageID := chi.URLParam(request, "responseMessageID")
 	if !ok || request.URL.Query().Get("execution_contract") != CurrentRegenerationContract {
 		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
@@ -630,13 +631,13 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 	if err != nil {
 		handler.writeStartRequestError(writer, request, err,
 			slog.String("operation", "Rejected agent execution regeneration request"),
-			slog.Int64("project_id", projectID),
+			slog.Int64("project_id", projectID.Int64()),
 			slog.String("response_message_id", responseMessageID),
 		)
 		return
 	}
 	slog.InfoContext(request.Context(), "Accepted agent execution regeneration request",
-		slog.Int64("project_id", projectID),
+		slog.Int64("project_id", projectID.Int64()),
 		slog.String("conversation_uuid", body.ConversationUUID),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
@@ -646,13 +647,13 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"task_id": outcome.ExecutionID, "execution_id": outcome.ExecutionID,
 		"command_id": outcome.CommandID, "response_message_id": outcome.ResponseMessageID,
-		"events_url": "/api/v2/executions/" + strconv.FormatInt(projectID, 10) + "/" + outcome.ExecutionID + "/events",
+		"events_url": "/api/v2/executions/" + strconv.FormatInt(projectID.Int64(), 10) + "/" + outcome.ExecutionID + "/events",
 		"created":    outcome.Created,
 	})
 }
 
 func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := positiveCanonicalID(chi.URLParam(request, "projectID"))
+	projectID, ok := positiveProjectID(chi.URLParam(request, "projectID"))
 	conversationID := chi.URLParam(request, "conversationID")
 	contract := request.URL.Query().Get("execution_contract")
 	if !ok || (contract != CurrentContinuationContract &&
@@ -791,7 +792,7 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 	if err != nil {
 		handler.writeStartRequestError(writer, request, err,
 			slog.String("operation", "Rejected agent execution continuation request"),
-			slog.Int64("project_id", projectID),
+			slog.Int64("project_id", projectID.Int64()),
 			slog.String("conversation_uuid", conversationID),
 			slog.String("continuation_kind", string(continuation.Kind)),
 			slog.String("response_message_id", body.MessageID),
@@ -799,7 +800,7 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 		return
 	}
 	slog.InfoContext(request.Context(), "Accepted agent execution continuation request",
-		slog.Int64("project_id", projectID),
+		slog.Int64("project_id", projectID.Int64()),
 		slog.String("conversation_uuid", body.ConversationUUID),
 		slog.String("continuation_kind", string(continuation.Kind)),
 		slog.String("execution_id", outcome.ExecutionID),
@@ -810,7 +811,7 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"task_id": outcome.ExecutionID, "execution_id": outcome.ExecutionID,
 		"command_id": outcome.CommandID, "response_message_id": outcome.ResponseMessageID,
-		"events_url": "/api/v2/executions/" + strconv.FormatInt(projectID, 10) + "/" + outcome.ExecutionID + "/events",
+		"events_url": "/api/v2/executions/" + strconv.FormatInt(projectID.Int64(), 10) + "/" + outcome.ExecutionID + "/events",
 		"created":    outcome.Created,
 	})
 }
@@ -1040,7 +1041,7 @@ func writePipelineLimit(writer http.ResponseWriter, refusal error) {
 
 // ignoredRunInputs names the run inputs of a people-only message that no turn
 // reads (ChatMessagePosted.ignored), in a fixed order.
-func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []int64, unattended bool, releaseID int64) []string {
+func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []objectids.SkillID, unattended bool, releaseID int64) []string {
 	var ignored []string
 	if !absentJSON(llmSettings) {
 		ignored = append(ignored, "llm_settings")
@@ -1418,7 +1419,7 @@ type projectSkillPick struct {
 // picked a skill and did not, so the route answers 400 rather than send the
 // turn without it. For an array that is only too long, the ids come back with
 // false, so the route can say how many there are.
-func parseProjectSkillPicks(raw json.RawMessage) ([]int64, bool) {
+func parseProjectSkillPicks(raw json.RawMessage) ([]objectids.SkillID, bool) {
 	if absentJSON(raw) {
 		return nil, true
 	}
@@ -1428,7 +1429,7 @@ func parseProjectSkillPicks(raw json.RawMessage) ([]int64, bool) {
 	if err := decoder.Decode(&picks); err != nil {
 		return nil, false
 	}
-	ids := make([]int64, 0, len(picks))
+	ids := make([]objectids.SkillID, 0, len(picks))
 	seen := make(map[int64]struct{}, len(picks))
 	for _, pick := range picks {
 		if pick.Source != "project" || pick.ID <= 0 || pick.ID > math.MaxInt32 {
@@ -1438,7 +1439,7 @@ func parseProjectSkillPicks(raw json.RawMessage) ([]int64, bool) {
 			return nil, false
 		}
 		seen[pick.ID] = struct{}{}
-		ids = append(ids, pick.ID)
+		ids = append(ids, objectids.SkillIDFromInt64(pick.ID))
 	}
 	return ids, len(ids) <= maxProjectSkillPicks
 }
@@ -1473,4 +1474,10 @@ func validStartAddressedTo(ids []int64) bool {
 		seen[id] = true
 	}
 	return true
+}
+
+// positiveProjectID is positiveCanonicalID for a project id.
+func positiveProjectID(raw string) (objectids.ProjectID, bool) {
+	id, ok := positiveCanonicalID(raw)
+	return objectids.ProjectIDFromInt64(id), ok
 }

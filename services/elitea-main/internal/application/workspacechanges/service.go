@@ -20,6 +20,7 @@ package workspacechanges
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"time"
@@ -112,7 +113,7 @@ type Handoffs interface {
 
 // Policies answers a project's effective policy (*workspacehandoff.Service).
 type Policies interface {
-	EffectivePolicy(ctx context.Context, projectID int64) (workspacehandoff.Policy, error)
+	EffectivePolicy(ctx context.Context, projectID objectids.ProjectID) (workspacehandoff.Policy, error)
 }
 
 // Service records and serves the changes.

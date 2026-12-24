@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -92,10 +93,10 @@ func composeReleaseGate(
 // re-evaluation may still start evaluation runs in the project: the runs'
 // model calls are made for that user.
 func releaseGateActorCheck(permissions auth.PermissionResolver) releasegate.ActorCheck {
-	return func(ctx context.Context, tenantProjectID, userID int64) (bool, error) {
+	return func(ctx context.Context, tenantProjectID objectids.ProjectID, userID int64) (bool, error) {
 		id := strconv.FormatInt(userID, 10)
 		resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
-			auth.PermissionModeDefault, strconv.FormatInt(tenantProjectID, 10))
+			auth.PermissionModeDefault, strconv.FormatInt(tenantProjectID.Int64(), 10))
 		if err != nil {
 			return false, err
 		}

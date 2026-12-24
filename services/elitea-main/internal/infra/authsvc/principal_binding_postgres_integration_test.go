@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -46,11 +47,11 @@ SELECT id, 51 FROM public.auth_core__token WHERE uuid = '00000000-0000-0000-0000
 	validator := NewPrincipalValidator(pool)
 	cases := []struct {
 		uuid       string
-		wantID     *int64
+		wantID     *objectids.ProjectID
 		wantActive *bool
 	}{
-		{uuid: "00000000-0000-0000-0000-000000000050", wantID: ptr(int64(50)), wantActive: ptr(true)},
-		{uuid: "00000000-0000-0000-0000-000000000051", wantID: ptr(int64(51)), wantActive: ptr(false)},
+		{uuid: "00000000-0000-0000-0000-000000000050", wantID: ptr(objectids.ProjectID(50)), wantActive: ptr(true)},
+		{uuid: "00000000-0000-0000-0000-000000000051", wantID: ptr(objectids.ProjectID(51)), wantActive: ptr(false)},
 		{uuid: "00000000-0000-0000-0000-000000000052"},
 	}
 	for _, testCase := range cases {

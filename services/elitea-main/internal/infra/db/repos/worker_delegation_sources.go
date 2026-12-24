@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerdelegation"
 )
 
@@ -22,7 +23,7 @@ var (
 // row (elitea_lifecycle.agent_registry, shared 0204). No row, or a database
 // without the registry, is none. It reads through the pool: no admission
 // writes the registry.
-func (s *WorkerEgressSources) AgentDataClasses(ctx context.Context, projectID, applicationID int64) ([]string, error) {
+func (s *WorkerEgressSources) AgentDataClasses(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]string, error) {
 	var classes []string
 	err := s.pool.QueryRow(ctx, `
 SELECT data_classes FROM elitea_lifecycle.agent_registry

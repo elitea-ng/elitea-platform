@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -429,7 +430,8 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID, toolID int
+			var etmID int
+			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tConfig []byte
@@ -1244,9 +1246,9 @@ func (h *Handler) detachSubAgentReferences(ctx context.Context, schema, applicat
 			"schema", schema, "application_id", applicationID, "error", err)
 		return
 	}
-	toolIDs := []int64{}
+	toolIDs := []objectids.ToolkitID{}
 	for rows.Next() {
-		var toolID int64
+		var toolID objectids.ToolkitID
 		if err := rows.Scan(&toolID); err != nil {
 			rows.Close()
 			slog.ErrorContext(ctx, "delete agent: sub-agent detach read failed",
@@ -1397,8 +1399,8 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	if !applyAvatarPack(w, body, projectID, input, h.avatarPacksForCreate(r.Context(), projectID, applicationID)) {
 		return
 	}
-	input.CopySkillsFromVersionID = optionalSkillSourceVersionID(body["copy_skills_from_version_id"])
-	input.CopyToolsFromVersionID = optionalSkillSourceVersionID(body["copy_tools_from_version_id"])
+	input.CopySkillsFromVersionID = objectids.SkillVersionIDFromInt64(int64(optionalSkillSourceVersionID(body["copy_skills_from_version_id"])))
+	input.CopyToolsFromVersionID = objectids.ApplicationVersionIDFromInt64(int64(optionalSkillSourceVersionID(body["copy_tools_from_version_id"])))
 	previousProjectSkills := h.latestProjectSkills(r.Context(), projectID, applicationID)
 	ver, err := h.repo.CreateVersion(r.Context(), projectID, applicationID, *input)
 	if err != nil {
@@ -2109,8 +2111,8 @@ func checkRepointedParents(ctx context.Context, tx pgx.Tx, schema, applicationID
 	}
 	source := repointedSource{
 		inner: repos.NewCompositionSource(tx, schema),
-		from:  applicationcomposition.Identity{ApplicationID: appID, VersionID: oldID},
-		to:    applicationcomposition.Identity{ApplicationID: appID, VersionID: newID},
+		from:  applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: objectids.ApplicationVersionIDFromInt64(oldID)},
+		to:    applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: objectids.ApplicationVersionIDFromInt64(newID)},
 	}
 	for _, parent := range parents {
 		err := applicationcomposition.CheckWithAncestors(ctx, source, parent, nil)
@@ -2388,7 +2390,8 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID, toolID int
+			var etmID int
+			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tConfig []byte
@@ -2584,7 +2587,7 @@ func (h *Handler) versionAttachedSkills(
 	defer rows.Close()
 
 	for rows.Next() {
-		var skillID int
+		var skillID objectids.SkillID
 		var skillName, skillDescription, instructions, iconMetaJSON string
 		if err := rows.Scan(&skillID, &skillName, &skillDescription, &instructions, &iconMetaJSON); err != nil {
 			return nil, apierr.Internal("could not read the attached skills")

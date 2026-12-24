@@ -2,6 +2,7 @@ package workspaceruntime
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -14,7 +15,7 @@ func (pullRequestTurns) HandedOff(context.Context, TurnClaim) (bool, error) { re
 
 type pullRequestPolicy Policy
 
-func (p pullRequestPolicy) EffectiveCloudPolicy(context.Context, int64, string) (Policy, error) {
+func (p pullRequestPolicy) EffectiveCloudPolicy(context.Context, objectids.ProjectID, string) (Policy, error) {
 	return Policy(p), nil
 }
 

@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -15,9 +16,9 @@ type projectImageModelStub struct {
 	asked     []int32
 }
 
-func (s *projectImageModelStub) ProjectImageModel(_ context.Context, projectID int32) (string, error) {
-	s.asked = append(s.asked, projectID)
-	return s.byProject[projectID], s.err
+func (s *projectImageModelStub) ProjectImageModel(_ context.Context, projectID objectids.ProjectID) (string, error) {
+	s.asked = append(s.asked, int32(projectID.Int64()))
+	return s.byProject[int32(projectID.Int64())], s.err
 }
 
 func imageInput(tools string) *runtimev1.AgentExecutionInputV1 {

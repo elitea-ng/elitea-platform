@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -125,9 +126,9 @@ func recordOperation(ctx context.Context, backend, operation string, start time.
 // is unbounded — every request, every key), this gauge has exactly one
 // sample per known project, refreshed on a bounded schedule (the sweeper's
 // own tick interval), which is the cardinality profile a gauge is for.
-func RecordProjectByteUsage(ctx context.Context, projectID int64, totalBytes int64) {
+func RecordProjectByteUsage(ctx context.Context, projectID objectids.ProjectID, totalBytes int64) {
 	projectBytesUsed.Record(ctx, totalBytes, metric.WithAttributes(
-		attribute.Int64("project_id", projectID),
+		attribute.Int64("project_id", projectID.Int64()),
 	))
 }
 

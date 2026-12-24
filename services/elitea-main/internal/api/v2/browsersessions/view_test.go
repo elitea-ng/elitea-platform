@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -70,7 +71,7 @@ func (s *sessionStore) Lookup(_ context.Context, id string) (browsersession.Sess
 // conversations: the participant and the reader may read the conversation.
 type conversations struct{ err error }
 
-func (c conversations) MayReadConversation(_ context.Context, project int64, conversation string, principal auth.User) (bool, error) {
+func (c conversations) MayReadConversation(_ context.Context, project objectids.ProjectID, conversation string, principal auth.User) (bool, error) {
 	if c.err != nil {
 		return false, c.err
 	}

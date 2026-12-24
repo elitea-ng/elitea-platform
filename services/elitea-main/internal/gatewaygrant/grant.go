@@ -36,6 +36,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
@@ -65,7 +66,7 @@ const (
 
 // Claims is what a verified grant says.
 type Claims struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	UserID    int64
 	// CallID is the grant's random id, as 32 lower-case hex characters. Safe
 	// to log.
@@ -166,7 +167,7 @@ func NewMinter(ring *vaultkey.Ring) (*Minter, error) {
 // not_after is the sooner of the deadline and now + MaxLifetime. A project
 // id that is not positive is an error; the user id may be 0 (a call with no
 // user, such as a project-scoped check).
-func (m *Minter) Mint(projectID, userID int64, deadline time.Time) (string, string, error) {
+func (m *Minter) Mint(projectID objectids.ProjectID, userID int64, deadline time.Time) (string, string, error) {
 	if m == nil || m.key == nil {
 		return "", "", errors.New("credential grant: no minter")
 	}
@@ -247,7 +248,7 @@ func (v *Verifier) Verify(encoded string) (Claims, error) {
 		return Claims{}, ErrMalformed
 	}
 	claims := Claims{
-		ProjectID: projectID,
+		ProjectID: objectids.ProjectIDFromInt64(projectID),
 		UserID:    userID,
 		CallID:    fmt.Sprintf("%x", payload[25:payloadLen]),
 		NotAfter:  time.UnixMilli(notAfterMillis),

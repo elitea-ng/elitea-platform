@@ -123,7 +123,7 @@ func identityFromContext(ctx context.Context) identity {
 	var id identity
 
 	if pc, ok := middleware.ProjectFromContext(ctx); ok && pc.ProjectID > 0 {
-		id.projectID = strconv.Itoa(pc.ProjectID)
+		id.projectID = strconv.Itoa(int(pc.ProjectID.Int64()))
 	}
 	if u, ok := auth.UserFromContext(ctx); ok {
 		id.userID = u.ID

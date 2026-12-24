@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 
@@ -17,14 +18,18 @@ type indexCatalogStub struct {
 	seen [][]int32
 }
 
-func (s *indexCatalogStub) ToolkitIndexCatalogs(_ context.Context, projectID int32, toolkitIDs []int32) (map[int32][]map[string]any, error) {
-	s.seen = append(s.seen, append([]int32{projectID}, toolkitIDs...))
+func (s *indexCatalogStub) ToolkitIndexCatalogs(_ context.Context, projectID objectids.ProjectID, toolkitIDs []objectids.ToolkitID) (map[int32][]map[string]any, error) {
+	seen := []int32{int32(projectID.Int64())}
+	for _, id := range toolkitIDs {
+		seen = append(seen, int32(id.Int64()))
+	}
+	s.seen = append(s.seen, seen)
 	if s.err != nil {
 		return nil, s.err
 	}
 	result := make(map[int32][]map[string]any, len(toolkitIDs))
 	for _, toolkitID := range toolkitIDs {
-		result[toolkitID] = s.catalog
+		result[int32(toolkitID.Int64())] = s.catalog
 	}
 	return result, nil
 }

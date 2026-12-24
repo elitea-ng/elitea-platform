@@ -38,6 +38,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"math/rand/v2"
@@ -166,7 +167,7 @@ const tsKindCount = 7
 // the platform partition for a platform.* type and for a signal with no
 // project, else the project.
 func tsBuild(k int, project int64, p *tsPerson, r *rand.Rand) tsInput {
-	in := securitysignal.Input{EventID: uuid.NewString(), ProjectID: project}
+	in := securitysignal.Input{EventID: uuid.NewString(), ProjectID: objectids.ProjectIDFromInt64(project)}
 	user := securitysignal.InputActor{Type: "user", UserID: p.userID, Role: "subject"}
 	switch k {
 	case 0:
@@ -875,7 +876,7 @@ SELECT count(*) FROM elitea_runtime.security_signals
 			out = append(out, fmt.Sprintf("%s: counts %d signals, the partition holds %d", c, total, want))
 		}
 		for _, p := range agg.TopProjects {
-			if p.ProjectID != *scope {
+			if p.ProjectID.Int64() != *scope {
 				out = append(out, fmt.Sprintf("%s: top projects name partition %d", c, p.ProjectID))
 			}
 		}
@@ -1192,7 +1193,7 @@ func (s scopeBlindStore) List(ctx context.Context, q v2security.Query) ([]v2secu
 	return s.PostgresStore.List(ctx, q)
 }
 
-func (s scopeBlindStore) Get(ctx context.Context, eventID string, _ *int64) (v2security.Record, error) {
+func (s scopeBlindStore) Get(ctx context.Context, eventID string, _ *objectids.ProjectID) (v2security.Record, error) {
 	return s.PostgresStore.Get(ctx, eventID, nil)
 }
 

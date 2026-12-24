@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -27,7 +28,7 @@ type internalNotificationHandler interface {
 type internalNotificationExecutor interface {
 	Execute(
 		context.Context,
-		int64,
+		objectids.ProjectID,
 		int64,
 		internalNotificationOperation,
 		map[string]any,
@@ -47,7 +48,7 @@ func newHandlerInternalNotificationExecutor(handler internalNotificationHandler)
 
 func (executor *handlerInternalNotificationExecutor) Execute(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	operation internalNotificationOperation,
 	arguments map[string]any,
@@ -64,7 +65,7 @@ func (executor *handlerInternalNotificationExecutor) Execute(
 
 	actor := strconv.FormatInt(actorID, 10)
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
-	params := map[string]string{"projectID": strconv.FormatInt(projectID, 10)}
+	params := map[string]string{"projectID": strconv.FormatInt(projectID.Int64(), 10)}
 
 	switch operation {
 	case internalListNotifications:

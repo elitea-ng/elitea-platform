@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"testing"
@@ -126,7 +127,7 @@ type fakeLegacyDatabases struct {
 	calls   int
 }
 
-func (f *fakeLegacyDatabases) DropProjectDatabase(context.Context, int64) (string, error) {
+func (f *fakeLegacyDatabases) DropProjectDatabase(context.Context, objectids.ProjectID) (string, error) {
 	f.calls++
 	return f.summary, f.err
 }

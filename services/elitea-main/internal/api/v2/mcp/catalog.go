@@ -31,6 +31,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 )
@@ -64,19 +65,19 @@ type Tool struct {
 	InputSchema map[string]any `json:"inputSchema"`
 
 	// applicationID is the `applications` row this tool runs.
-	applicationID int64
+	applicationID objectids.ApplicationID
 	// applicationVersionID is the `application_versions` row the run is pinned
 	// to. It is REQUIRED alongside applicationID rather than optional: the turn
 	// resolver joins `application_versions` through the participant mapping's
 	// `entity_settings ->> 'version_id'` (internal/db/queries/agent_chat.sql,
 	// ResolveCurrentApplicationTurn), so a target with no version cannot be
 	// admitted at all.
-	applicationVersionID int64
+	applicationVersionID objectids.ApplicationVersionID
 	// toolkitID and toolkitToolName pin an external toolkit call to the exact
 	// opted-in row and selected SDK operation that produced this descriptor.
 	// The durable executor consumes both fields and re-reads the row before
 	// admission, so it never reverses a lossy MCP name into an arbitrary row.
-	toolkitID       int64
+	toolkitID       objectids.ToolkitID
 	toolkitToolName string
 	// toolkitType is the toolkit's canonical type (guardrails.CanonicalKey):
 	// what a remote agent's asserted scope is checked against.
@@ -201,9 +202,10 @@ func (p postgresToolSource) tools(ctx context.Context, schema string, s scope) (
 	switch s.kind {
 	case scopeResource:
 		if s.resourceType == "toolkit" {
-			return p.toolkitTools(ctx, schema, access, &s.resourceID)
+			toolkitID := objectids.ToolkitIDFromInt64(s.resourceID)
+			return p.toolkitTools(ctx, schema, access, &toolkitID)
 		}
-		return p.agentToolForVersion(ctx, schema, access, s.resourceID)
+		return p.agentToolForVersion(ctx, schema, access, objectids.ApplicationVersionIDFromInt64(s.resourceID))
 	case scopeCategory:
 		if s.category == "applications" {
 			return p.agentTools(ctx, schema, access, nil)
@@ -314,7 +316,7 @@ func (p postgresToolSource) agentTools(
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	count := map[int64]int{}
+	count := map[objectids.ApplicationID]int{}
 	for i := range found {
 		count[found[i].applicationID]++
 		found[i].newest = count[found[i].applicationID] == 1
@@ -343,12 +345,12 @@ func (p postgresToolSource) agentToolForVersion(
 	ctx context.Context,
 	schema string,
 	access externalCatalogAccess,
-	versionID int64,
+	versionID objectids.ApplicationVersionID,
 ) ([]Tool, error) {
 	if p.handler.pool == nil {
 		return nil, errNoPool
 	}
-	var applicationID int64
+	var applicationID objectids.ApplicationID
 	var name, description, versionName string
 	query := fmt.Sprintf(`
 		SELECT application.id, application.name, COALESCE(application.description, ''), COALESCE(version.name, '')
@@ -411,7 +413,7 @@ func (p postgresToolSource) toolkitTools(
 	ctx context.Context,
 	schema string,
 	access externalCatalogAccess,
-	toolkitID *int64,
+	toolkitID *objectids.ToolkitID,
 ) ([]Tool, error) {
 	if p.handler.pool == nil {
 		return nil, errNoPool
@@ -480,7 +482,7 @@ type toolkitCatalogRow struct {
 type toolkitSchemaResolver func(
 	ctx context.Context,
 	schema string,
-	actorID, toolkitID int64,
+	actorID int64, toolkitID objectids.ToolkitID,
 	toolkitType string,
 ) (map[string]map[string]any, map[string]bool, bool, error)
 
@@ -510,7 +512,7 @@ func assembleToolkitTools(
 			continue
 		}
 		group.Go(func() error {
-			argumentSchemas, available, live, err := resolve(groupCtx, schema, actorID, row.id, row.toolkitType)
+			argumentSchemas, available, live, err := resolve(groupCtx, schema, actorID, objectids.ToolkitIDFromInt64(row.id), row.toolkitType)
 			if err != nil {
 				return err
 			}
@@ -535,7 +537,7 @@ func assembleToolkitTools(
 				instanceTools = append(instanceTools, Tool{
 					Name:        toolIdentifier(row.name + "_" + tool),
 					Description: fmt.Sprintf("Tool '%s' from toolkit type '%s'. Toolkit description: %s", tool, row.toolkitType, row.description),
-					InputSchema: inputSchema, toolkitID: row.id, toolkitToolName: tool,
+					InputSchema: inputSchema, toolkitID: objectids.ToolkitIDFromInt64(row.id), toolkitToolName: tool,
 					toolkitType: guardrails.CanonicalKey(row.toolkitType),
 				})
 			}
@@ -675,7 +677,7 @@ func rejectAmbiguousToolkitNames(tools []Tool) []Tool {
 		return nil
 	}
 	type target struct {
-		toolkitID int64
+		toolkitID objectids.ToolkitID
 		toolName  string
 	}
 	firstTargets := make(map[string]target, len(tools))

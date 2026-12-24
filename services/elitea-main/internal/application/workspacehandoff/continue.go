@@ -32,6 +32,7 @@ package workspacehandoff
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -105,7 +106,7 @@ func (c *Continue) valid() bool {
 // ContinueStart is what the starter needs to complete the send and start
 // the cloud turn in one transaction.
 type ContinueStart struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	HandoffID        string
 	ActorUserID      int64
 	Epoch            int64

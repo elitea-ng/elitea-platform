@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	codeplatform "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codeplatform"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"strconv"
@@ -101,7 +102,7 @@ func (s *RunService) RunExactTool(ctx context.Context, request RunRequest, revis
 // RunCodeTool admits one child under the immutable Code effect.
 // The native repository commits the child ownership relation with admission.
 func (s *RunService) RunCodeTool(ctx context.Context, request RunRequest, revision string, parent codeplatform.ParentEffect) (RunOutcome, error) {
-	if parent.Validate() != nil || request.ProjectID != parent.Admission.Job.ProjectID || request.ActorUserID != parent.Admission.Job.ActorID || request.IdempotencyKey != "code-platform-"+parent.EffectID {
+	if parent.Validate() != nil || objectids.ProjectIDFromInt64(request.ProjectID) != parent.Admission.Job.ProjectID || request.ActorUserID != parent.Admission.Job.ActorID || request.IdempotencyKey != "code-platform-"+parent.EffectID {
 		return RunOutcome{}, ErrInvalidToolRun
 	}
 	decoded, err := hex.DecodeString(revision)

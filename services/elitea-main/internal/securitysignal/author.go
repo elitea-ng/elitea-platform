@@ -25,6 +25,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -38,7 +39,7 @@ import (
 // author (no such record, or one with no person behind it). An error is a
 // database failure.
 type AuthorResolver interface {
-	ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID int64, record SourceRecord) (userID int64, ok bool, err error)
+	ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (userID int64, ok bool, err error)
 }
 
 // AccountResolver resolves the identifier a sign-in attempt named to an
@@ -101,7 +102,7 @@ func BuiltinAuthorResolvers() map[string]AuthorResolver {
 	}
 }
 
-func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID int64, record SourceRecord) (int64, bool, error) {
+func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (int64, bool, error) {
 	query, arg := r.byID, any(record.ID)
 	if record.UUID != "" {
 		query, arg = r.byUUID, record.UUID
@@ -111,7 +112,7 @@ func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, proj
 	if projectID <= 0 || query == "" {
 		return 0, false, nil
 	}
-	schema := tenantschema.QuoteIntOrInvalid(projectID)
+	schema := tenantschema.QuoteIntOrInvalid(projectID.Int64())
 	var raw *string
 	err := tx.QueryRow(ctx, fmt.Sprintf(query, schema), arg).Scan(&raw)
 	switch {
@@ -170,7 +171,7 @@ func (emailAccountResolver) ResolveAccount(ctx context.Context, tx pgx.Tx, ident
 // resolveAuthor runs one resolver under a savepoint, so a failing read
 // leaves the caller's transaction usable. A project with no tenant schema,
 // or a schema without the table, has no record of the author.
-func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID int64, record SourceRecord) (int64, bool, error) {
+func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID objectids.ProjectID, record SourceRecord) (int64, bool, error) {
 	var (
 		id int64
 		ok bool

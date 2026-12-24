@@ -29,6 +29,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -46,10 +47,10 @@ const PublishedAgentsListPermission = adminaccess.RuntimeAdminPublishedAgents
 const maxPublishedAgentsPageSize = 100
 
 type publishedAgentVersion struct {
-	VersionID   int     `json:"version_id"`
-	VersionName string  `json:"version_name"`
-	PublishedAt *string `json:"published_at"`
-	PublishedBy any     `json:"published_by"`
+	VersionID   objectids.ApplicationVersionID `json:"version_id"`
+	VersionName string                         `json:"version_name"`
+	PublishedAt *string                        `json:"published_at"`
+	PublishedBy any                            `json:"published_by"`
 }
 
 type publishedAgentAdoption struct {
@@ -60,10 +61,10 @@ type publishedAgentAdoption struct {
 }
 
 type publishedAgent struct {
-	PublicAgentID          int                     `json:"public_agent_id"`
+	PublicAgentID          objectids.ApplicationID `json:"public_agent_id"`
 	Name                   string                  `json:"name"`
 	Description            string                  `json:"description"`
-	AuthorProjectID        *int                    `json:"author_project_id"`
+	AuthorProjectID        *objectids.ProjectID    `json:"author_project_id"`
 	PublishedVersions      []publishedAgentVersion `json:"published_versions"`
 	TotalPublishedVersions int                     `json:"total_published_versions"`
 	Adoption               publishedAgentAdoption  `json:"adoption"`

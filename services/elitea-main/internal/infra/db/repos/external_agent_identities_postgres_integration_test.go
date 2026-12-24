@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/fakeprovider"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
@@ -57,12 +58,12 @@ func newIdentityStack(t *testing.T) *identityStack {
 }
 
 func externalRequestFor(application int64, mode domain.IdentityMode) domain.ExternalIdentityRequest {
-	return domain.ExternalIdentityRequest{TenantProjectID: 7, ApplicationID: application, Mode: mode,
+	return domain.ExternalIdentityRequest{TenantProjectID: 7, ApplicationID: objectids.ApplicationID(application), Mode: mode,
 		Provider: "fake", ProviderTenant: "t1", ProviderConfigKey: "blueprint-1"}
 }
 
 func (s *identityStack) proposal(application, version int64, external string) domain.Proposal {
-	return domain.Proposal{TenantProjectID: 7, ApplicationID: application, ApplicationVersionID: version,
+	return domain.Proposal{TenantProjectID: 7, ApplicationID: objectids.ApplicationID(application), ApplicationVersionID: objectids.ApplicationVersionID(version),
 		DefinitionDigest: [32]byte{byte(version)}, Mode: domain.IdentityModeDedicatedAgent, ExternalAgentIdentityID: external}
 }
 
@@ -84,14 +85,14 @@ func (s *identityStack) activeAgent(t *testing.T, application, version int64) (d
 	require.NoError(t, err)
 	b, err = s.governance.TransitionBinding(ctx, b.ID, domain.ActionApprove, "200")
 	require.NoError(t, err, "an approval against a pending_activation identity")
-	unusable, err := s.bindings.ActiveForDefinition(ctx, 7, version, b.DefinitionDigest)
+	unusable, err := s.bindings.ActiveForDefinition(ctx, 7, objectids.ApplicationVersionID(version), b.DefinitionDigest)
 	require.NoError(t, err)
 	require.Equal(t, domain.BindingSuspended, unusable.State, "usable only once the external identity is active")
 
 	e, err = s.external.Activate(ctx, e.ID, "200")
 	require.NoError(t, err)
 	require.Equal(t, domain.ExternalIdentityActive, e.State)
-	usable, err := s.bindings.ActiveForDefinition(ctx, 7, version, b.DefinitionDigest)
+	usable, err := s.bindings.ActiveForDefinition(ctx, 7, objectids.ApplicationVersionID(version), b.DefinitionDigest)
 	require.NoError(t, err)
 	require.Equal(t, domain.BindingActive, usable.State)
 	return b, e

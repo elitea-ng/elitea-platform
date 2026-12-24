@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 
@@ -109,7 +110,7 @@ func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userI
 	// "" for every account with no test failing.
 	projectName := personalproject.NamePrefix + userID
 
-	var projectID int
+	var projectID objectids.ProjectID
 	err := r.pool.QueryRow(ctx,
 		`SELECT id FROM centry.project WHERE name = $1 LIMIT 1`, projectName,
 	).Scan(&projectID)
@@ -123,7 +124,7 @@ func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userI
 			return 0, mErr
 		}
 		if member {
-			return projectID, nil
+			return int(projectID.Int64()), nil
 		}
 		// Named project exists but the user is not a member: fall through to the
 		// email-pattern fallback below.
@@ -153,7 +154,7 @@ func (r *DBPersonalProjectResolver) resolveWithoutNamedProject(
 }
 
 // userInProject reports whether userID has any role in projectID.
-func (r *DBPersonalProjectResolver) userInProject(ctx context.Context, projectID int, userID string) (bool, error) {
+func (r *DBPersonalProjectResolver) userInProject(ctx context.Context, projectID objectids.ProjectID, userID string) (bool, error) {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
 		return false, nil

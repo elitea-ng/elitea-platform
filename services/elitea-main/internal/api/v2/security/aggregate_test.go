@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -43,13 +44,13 @@ func (a *aggregateStore) Aggregate(_ context.Context, q AggregateQuery) (Aggrega
 		out.Series = append(out.Series, SeriesPoint{
 			BucketStart: r.OccurredAt.Truncate(q.Bucket), Category: s.Category, Severity: string(s.Severity), Count: 1,
 		})
-		byProject[r.ProjectID]++
+		byProject[r.ProjectID.Int64()]++
 		if s.Severity == securitysignal.SeverityHigh || s.Severity == securitysignal.SeverityCritical {
 			out.OpenHighSeverity++
 		}
 	}
 	for project, n := range byProject {
-		out.TopProjects = append(out.TopProjects, ProjectCount{ProjectID: project, Count: n})
+		out.TopProjects = append(out.TopProjects, ProjectCount{ProjectID: objectids.ProjectIDFromInt64(project), Count: n})
 	}
 	return out, nil
 }
@@ -64,7 +65,7 @@ func aggregateRouter(h *Handler) chi.Router {
 func projectsOf(a Aggregates) map[int64]int64 {
 	out := map[int64]int64{}
 	for _, p := range a.TopProjects {
-		out[p.ProjectID] = p.Count
+		out[p.ProjectID.Int64()] = p.Count
 	}
 	return out
 }

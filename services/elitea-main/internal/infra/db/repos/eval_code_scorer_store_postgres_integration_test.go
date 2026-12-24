@@ -2,12 +2,12 @@ package repos
 
 import (
 	"context"
-	"strconv"
 	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
@@ -74,8 +74,8 @@ func TestEvalCodeScorerStoreCreatesOneApplicationForConcurrentFirstUses(t *testi
 	ctx := context.Background()
 
 	var wg sync.WaitGroup
-	apps := make([]int64, 8)
-	versions := make([]int64, 8)
+	apps := make([]objectids.ApplicationID, 8)
+	versions := make([]objectids.ApplicationVersionID, 8)
 	errs := make([]error, 8)
 	for i := range apps {
 		wg.Add(1)
@@ -110,8 +110,8 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 
 	appID, versionID, err := store.EnsureScorer(ctx, 1, 7, "code-ddd", scorerProgram)
 	require.NoError(t, err)
-	scorer := strconv.FormatInt(appID, 10)
-	version := strconv.FormatInt(versionID, 10)
+	scorer := appID.String()
+	version := versionID.String()
 
 	// Not in the list, its count or its facets; the person's own agent is.
 	list, err := repo.List(ctx, applications.ListRequest{ProjectID: testProjectID, Page: 1, PageSize: 50})
@@ -158,19 +158,19 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 	// scorer, attaching it as a tool, delegating to it, and the router's guard.
 	scorerInt := int(appID)
 	runs := NewEvalRunsRepo(repo.pool)
-	_, err = runs.CreateRun(ctx, testProjectID, evaluation.Run{DatasetID: "1", ApplicationID: &scorerInt})
+	_, err = runs.CreateRun(ctx, testProjectID, evaluation.Run{DatasetID: "1", ApplicationID: new(objectids.ApplicationIDFromInt64(int64(scorerInt)))})
 	require.Equal(t, 404, apiStatus(err), "an evaluation run of the scorer: %v", err)
 
 	source := NewCompositionSource(repo.pool, "p_1")
-	prefetchID := applicationcomposition.Identity{ApplicationID: appID, VersionID: versionID}
+	prefetchID := applicationcomposition.Identity{ApplicationID: objectids.ApplicationID(appID), VersionID: objectids.ApplicationVersionID(versionID)}
 	_, found, err := source.Version(ctx, prefetchID)
 	require.NoError(t, err)
 	require.False(t, found, "attaching the scorer must find nothing")
 
 	callees := &DelegationCallees{pool: repo.pool}
-	_, err = callees.ApplicationName(ctx, 1, appID)
+	_, err = callees.ApplicationName(ctx, 1, objectids.ApplicationID(appID))
 	require.ErrorIs(t, err, dg.ErrCalleeNotFound)
-	_, err = callees.Snapshot(ctx, 1, appID, versionID)
+	_, err = callees.Snapshot(ctx, 1, objectids.ApplicationID(appID), objectids.ApplicationVersionID(versionID))
 	require.ErrorIs(t, err, dg.ErrCalleeNotFound)
 
 	checker := NewSystemApplications(repo.pool)
@@ -198,7 +198,7 @@ func TestEvalCodeScorerStoreRestoresAnEditedVersionAndIgnoresALookAlike(t *testi
 
 	appID, versionID, err := store.EnsureScorer(ctx, 1, 7, "code-eee", "program")
 	require.NoError(t, err)
-	require.NotEqual(t, lookAlike.ID, strconv.FormatInt(appID, 10), "the scorer was written into an application a person made")
+	require.NotEqual(t, lookAlike.ID, appID.String(), "the scorer was written into an application a person made")
 	var instructions string
 	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT instructions FROM p_1.application_versions WHERE application_id = $1`, lookAlike.ID).Scan(&instructions))
 	require.Equal(t, "evil", instructions)
@@ -224,7 +224,7 @@ func TestEvaluationConversationsAreHiddenAndAValidationsIsDeleted(t *testing.T) 
 
 	runtime, err := NewEvalRuntimeStore(repo.pool, nil)
 	require.NoError(t, err)
-	conversation, _, err := runtime.PrepareConversation(ctx, 1, 7, appID, versionID, "Evaluation run 1, case 2, dimension 3")
+	conversation, _, err := runtime.PrepareConversation(ctx, 1, 7, objectids.ApplicationID(appID), objectids.ApplicationVersionID(versionID), "Evaluation run 1, case 2, dimension 3")
 	require.NoError(t, err)
 
 	var source string
