@@ -149,8 +149,8 @@ func (f *feedbackFixture) workforceManager(project int, name string, manager boo
 	f.t.Helper()
 	ctx := context.Background()
 	var id objectids.ApplicationID
-	if err := f.pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.applications (name, description, owner_id, created_at)
-VALUES ($1, 'a seeded agent', $2, now() AT TIME ZONE 'UTC') RETURNING id`, schemaOf(project)), name, projectOf(project)).Scan(&id); err != nil {
+	if err := f.pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at)
+VALUES ($1, 'a seeded agent', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schemaOf(project)), name, projectOf(project)).Scan(&id); err != nil {
 		f.t.Fatalf("seed the agent: %v", err)
 	}
 	meta := `{}`
