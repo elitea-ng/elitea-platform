@@ -29,7 +29,7 @@ func TestTheSubappCloneRefusalIsAccepted(t *testing.T) {
 	} {
 		signals = append(signals, &securityv1.ReportedSignalV1{
 			EventId: uuid.NewString(), Type: string(refusalsignal.HostRefused), Disposition: "blocked",
-			OccurredAtUnixMs: now.Add(-time.Minute).UnixMilli(), ProjectId: "00000000-0000-0000-0000-000000000041", ActorUserId: 9,
+			OccurredAtUnixMs: now.Add(-time.Minute).UnixMilli(), ProjectId: "00000000-0000-0000-0000-000000000041", ActorUserId: "00000000-0000-0000-0000-000000000009",
 			Labels: refusalsignal.CloneRefusalLabels(r),
 		})
 	}

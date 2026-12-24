@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/approvalpolicy"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"google.golang.org/protobuf/proto"
 )
 
 type grantSettingsStub struct {
@@ -159,7 +160,7 @@ func TestAdmitUnattendedGrantIsDeterministic(t *testing.T) {
 	}
 	if first.GetGrantId() != CloudGrantID("3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d", "question-1") ||
 		first.GetChain().GetDeadlineUnixSeconds() != 0 || first.GetContinuationIndex() != 0 ||
-		first.GetOwnerUserId() != 7 || len(first.GetSensitiveTools()) != 2 || !first.GetContinueStepLimit() {
+		first.GetOwnerUserId() != objectids.UserIDFromTestNumber(7).String() || len(first.GetSensitiveTools()) != 2 || !first.GetContinueStepLimit() {
 		t.Fatalf("grant = %+v", first)
 	}
 	// The default spend is the tier's per-run cap times the multiplier.
@@ -291,5 +292,25 @@ func TestAdmitUnattendedBrowserSubmits(t *testing.T) {
 	grant.BrowserSubmits = []string{"Example.com"}
 	if ValidUnattendedGrant(grant) {
 		t.Fatal("a grant with an upper-case host is valid")
+	}
+}
+
+func TestValidUnattendedGrantNeedsTheOwnerGUID(t *testing.T) {
+	good := &runtimev1.UnattendedGrantV1{
+		GrantId: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d", OwnerUserId: objectids.UserIDFromTestNumber(7).String(),
+		Chain: &runtimev1.UnattendedChainLimitsV1{MaxContinuations: 1},
+	}
+	if !ValidUnattendedGrant(good) {
+		t.Fatal("a grant with a GUID owner is not valid")
+	}
+	for name, owner := range map[string]string{
+		"empty": "", "an old number": "7", "upper case": "0000000A-0000-0000-0000-000000000007",
+		"the nil GUID": "00000000-0000-0000-0000-000000000000",
+	} {
+		grant := proto.Clone(good).(*runtimev1.UnattendedGrantV1)
+		grant.OwnerUserId = owner
+		if ValidUnattendedGrant(grant) {
+			t.Errorf("%s: a grant with owner %q is valid", name, owner)
+		}
 	}
 }

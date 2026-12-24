@@ -79,7 +79,7 @@ func assertRefusal(t *testing.T, got []securitysignalclient.Signal, reason, meth
 	s := got[0]
 	if s.Type != "access.authn_failed" || s.Disposition != "rejected" ||
 		!slices.Equal(s.Labels, []string{"reason:" + reason, "rpc:" + method}) ||
-		s.ClientKey != "127.0.0.1" || !s.ProjectID.IsZero() || s.ActorUserID != 0 || s.EventID != "" {
+		s.ClientKey != "127.0.0.1" || !s.ProjectID.IsZero() || !s.ActorUserID.IsZero() || s.EventID != "" {
 		t.Fatalf("signal %+v", s)
 	}
 	text := fmt.Sprintf("%#v", s)
