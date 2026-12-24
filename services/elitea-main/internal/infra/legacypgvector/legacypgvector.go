@@ -32,6 +32,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -87,7 +89,16 @@ func parseName(name, suffix string) (int64, bool) {
 // opens a connection per call: a project delete drops one project's pair, and
 // a pool kept for that would hold a connection to a server nothing else uses.
 type Dropper struct {
-	config *pgx.ConnConfig
+	config  *pgx.ConnConfig
+	numbers *Numbers
+}
+
+// WithNumbers gives the dropper the reader of old project numbers, which
+// DropProjectDatabase needs: it is asked for a project by GUID, and the
+// database is named by the number the project had before the switch.
+func (d *Dropper) WithNumbers(numbers *Numbers) *Dropper {
+	d.numbers = numbers
+	return d
 }
 
 // NewDropper parses the admin URL. An URL with no database connects to
@@ -221,8 +232,23 @@ func (d *Dropper) Drop(ctx context.Context, projectID int64) (Dropped, error) {
 
 // DropProjectDatabase is Drop for the project delete's journal step
 // (projectprovisioning.LegacyVectorDatabases): the summary is the step's note.
-func (d *Dropper) DropProjectDatabase(ctx context.Context, projectID int64) (string, error) {
-	dropped, err := d.Drop(ctx, projectID)
+// The project is named by its GUID; the number comes from the table of old
+// numbers. A project with no number never had a legacy database, which is a
+// finished step, not an error. A dropper without the reader, or a table the
+// server may not read, is an error: the step stays open and the data is not
+// reported as gone.
+func (d *Dropper) DropProjectDatabase(ctx context.Context, projectID objectids.ProjectID) (string, error) {
+	if d.numbers == nil {
+		return "", errors.New("legacypgvector: no reader of old project numbers is set (WithNumbers)")
+	}
+	number, found, err := d.numbers.Number(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "no legacy PgVector database: the project had no number before the switch to GUIDs", nil
+	}
+	dropped, err := d.Drop(ctx, number)
 	if err != nil {
 		return "", err
 	}
@@ -330,3 +356,5 @@ SELECT rolname::text, true FROM pg_catalog.pg_roles WHERE rolname LIKE 'project\
 	}
 	return out, nil
 }
+
+func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

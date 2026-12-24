@@ -549,8 +549,9 @@ func firstLines(lines []string, n int) []string {
 	return append(lines[:n:n], fmt.Sprintf("and %d more", len(lines)-n))
 }
 
-// checkMappingRights fails when the app, gateway or scheduler role, or PUBLIC, can
-// read the mapping table. It also takes the rights away first, so a grant that
+// checkMappingRights fails when the gateway or scheduler role, or PUBLIC, can use
+// the mapping table, or when the app role can do more than read it. It also takes
+// the rights away first, and gives the app role its read right, so a grant that
 // the migrations of the copy gave is not a failure of the run.
 func (c *converter) checkMappingRights(ctx context.Context, pool *pgxpool.Pool) error {
 	app, gateway, scheduler, err := c.roles()
@@ -561,6 +562,9 @@ func (c *converter) checkMappingRights(ctx context.Context, pool *pgxpool.Pool) 
 	if err := guidswitch.RevokeMappingTable(ctx, pool, roles); err != nil {
 		return err
 	}
+	if err := guidswitch.GrantMappingTableRead(ctx, pool, app); err != nil {
+		return err
+	}
 	var exists bool
 	if err := pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, guidswitch.MappingQualified).Scan(&exists); err != nil {
 		return err
@@ -568,18 +572,22 @@ func (c *converter) checkMappingRights(ctx context.Context, pool *pgxpool.Pool) 
 	if !exists {
 		return errors.New("verify: the mapping table is missing")
 	}
-	for _, role := range append(roles, "public") {
-		if role == "" {
+	const everything = "SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER"
+	const everythingButRead = "INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER"
+	for _, check := range []struct{ role, rights string }{
+		{app, everythingButRead}, {gateway, everything}, {scheduler, everything}, {"public", everything},
+	} {
+		if check.role == "" {
 			continue
 		}
 		var has bool
 		err := pool.QueryRow(ctx, `SELECT CASE WHEN $1 = 'public' OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)
-       THEN has_table_privilege($1, $2, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') ELSE false END`, role, guidswitch.MappingQualified).Scan(&has)
+       THEN has_table_privilege($1, $2, $3) ELSE false END`, check.role, guidswitch.MappingQualified, check.rights).Scan(&has)
 		if err != nil {
 			return err
 		}
 		if has {
-			return fmt.Errorf("verify: a role that is not the owner can use the mapping table (%s)", map[bool]string{true: "public", false: "a configured role"}[role == "public"])
+			return fmt.Errorf("verify: a role that is not the owner can use the mapping table (%s)", map[bool]string{true: "public", false: "a configured role"}[check.role == "public"])
 		}
 	}
 	return nil

@@ -133,10 +133,14 @@ func applyMainMigrations(ctx context.Context, pool *pgxpool.Pool, o mainMigratio
 			"or, to hand the sweep back to the app role, run SELECT elitea_runtime.forget_scheduler_role() as the owner and migrate again",
 			"recorded_scheduler_role", recorded)
 	}
-	// The mapping table of the upgrade is for the owner role alone. The grants above
-	// cover every table of the owner, so the table is taken from the roles again
-	// here, on every run.
+	// The mapping table of the upgrade is written by the owner role alone. The
+	// grants above cover every table of the owner, so the table is taken from the
+	// roles again here, on every run. Then the server role gets back the one right
+	// it needs: reading, to find the number a project had (decision 5).
 	if err := guidswitch.RevokeMappingTable(ctx, pool, []string{appRole, gatewayRole, schedulerRole}); err != nil {
+		return err
+	}
+	if err := guidswitch.GrantMappingTableRead(ctx, pool, appRole); err != nil {
 		return err
 	}
 	if appRole == "" {

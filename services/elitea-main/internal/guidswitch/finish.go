@@ -173,7 +173,7 @@ func writeMappingTable(ctx context.Context, tx pgx.Tx, runID string, revoke []st
     new_digest         bytea,
     run_id             text   NOT NULL,
     PRIMARY KEY (kind, old_project_number, old_number))`,
-		`COMMENT ON TABLE ` + MappingQualified + ` IS 'ADR-0068: the old number of every object that moved to a GUID. Only the owner role reads it. The closing events of the old audit chains hold the SHA-256 of its rows.'`,
+		`COMMENT ON TABLE ` + MappingQualified + ` IS 'ADR-0068: the old number of every object that moved to a GUID. Only the owner role writes it; the server role reads it, to find the number of a project (decision 5). The closing events of the old audit chains hold the SHA-256 of its rows.'`,
 		`TRUNCATE ` + MappingQualified,
 	} {
 		if _, err := tx.Exec(ctx, statement); err != nil {
@@ -249,6 +249,32 @@ SELECT COALESCE(array_agg(DISTINCT r.rolname::text), '{}')
 		if _, err := db.Exec(ctx, `REVOKE ALL ON TABLE `+MappingQualified+` FROM `+pgx.Identifier{role}.Sanitize()); err != nil {
 			return fmt.Errorf("take the rights on the mapping table from a role that was not named: %w", err)
 		}
+	}
+	return nil
+}
+
+// GrantMappingTableRead gives one role the right to read the mapping table, and
+// no other right. The server uses it for one question: what number did this
+// project have before the switch? The legacy PgVector store named its database
+// project_<number>, and a GUID cannot name it. The command calls it after
+// RevokeMappingTable, which takes everything from everybody. A database with no
+// such table, and a role that does not exist, are left alone.
+func GrantMappingTableRead(ctx context.Context, db interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, role string) error {
+	if role == "" {
+		return nil
+	}
+	var ready bool
+	if err := db.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $2)`, MappingQualified, role).Scan(&ready); err != nil || !ready {
+		return err
+	}
+	if _, err := db.Exec(ctx, `GRANT USAGE ON SCHEMA `+MappingSchema+` TO `+pgx.Identifier{role}.Sanitize()); err != nil {
+		return fmt.Errorf("let the server role reach the mapping table: %w", err)
+	}
+	if _, err := db.Exec(ctx, `GRANT SELECT ON TABLE `+MappingQualified+` TO `+pgx.Identifier{role}.Sanitize()); err != nil {
+		return fmt.Errorf("let the server role read the mapping table: %w", err)
 	}
 	return nil
 }

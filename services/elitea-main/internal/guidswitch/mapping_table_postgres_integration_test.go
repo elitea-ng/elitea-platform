@@ -65,6 +65,17 @@ func TestTheMappingIsKeptInATableThatOnlyTheOwnerReads(t *testing.T) {
 	require.NoError(t, guidswitch.RevokeMappingTable(ctx, pool, []string{role}))
 	require.False(t, scalar[bool](t, pool, `SELECT has_table_privilege($1, 'elitea_audit.guid_number_map', 'SELECT')`, role))
 
+	// The server role gets back one right, reading, so that it can find the number a
+	// project had (decision 5): its legacy PgVector database is named by it. The
+	// right to write is not given, and a role that does not exist is not an error.
+	require.NoError(t, guidswitch.GrantMappingTableRead(ctx, pool, role))
+	require.NoError(t, guidswitch.GrantMappingTableRead(ctx, pool, "role_that_is_not_there"))
+	require.True(t, scalar[bool](t, pool, `SELECT has_table_privilege($1, 'elitea_audit.guid_number_map', 'SELECT')`, role))
+	require.False(t, scalar[bool](t, pool, `SELECT has_table_privilege($1, 'elitea_audit.guid_number_map', 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')`, role))
+	require.False(t, scalar[bool](t, pool, `SELECT has_table_privilege('public', 'elitea_audit.guid_number_map', 'SELECT')`))
+	require.NoError(t, guidswitch.RevokeMappingTable(ctx, pool, []string{role}))
+	require.False(t, scalar[bool](t, pool, `SELECT has_table_privilege($1, 'elitea_audit.guid_number_map', 'SELECT')`, role), "the revoke is total; the command grants again after it")
+
 	// The hash in the closing events is the hash of the table, and the export of
 	// the table hashes the same.
 	sum, err := guidswitch.MappingSHA256(ctx, pool)
