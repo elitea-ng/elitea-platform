@@ -176,7 +176,7 @@ func TestUnpublishRemovesTheCatalogTwin(t *testing.T) {
 	// key rather than leaving a nameless catalogue entry behind.
 	var twinApplications int
 	if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE shared_owner_id = 2`).Scan(&twinApplications); err != nil {
+SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE shared_owner_id = $1`, projectOf(2)).Scan(&twinApplications); err != nil {
 		t.Fatal(err)
 	}
 	if twinApplications != 0 {
@@ -226,7 +226,7 @@ SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE share
 		t.Errorf("catalogue holds %d application twins for one agent, want 1", twinApplications)
 	}
 	if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE shared_owner_id = 2`).Scan(&twinVersions); err != nil {
+SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE shared_owner_id = $1`, projectOf(2)).Scan(&twinVersions); err != nil {
 		t.Fatal(err)
 	}
 	if twinVersions != 2 {

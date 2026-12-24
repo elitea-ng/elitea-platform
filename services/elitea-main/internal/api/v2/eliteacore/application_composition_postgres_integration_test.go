@@ -136,7 +136,7 @@ func TestAPausingPipelineUnderAPipelineAgentNodeIsRefusedAtAttachAndAtSave(t *te
 	repo := repos.NewApplicationsRepo(pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	_, err := repo.UpdateVersion(ctx, "1", fmt.Sprint(other.appID), fmt.Sprint(other.versionID),
+	_, err := repo.UpdateVersion(ctx, projectOf(1).String(), fmt.Sprint(other.appID), fmt.Sprint(other.versionID),
 		applications.Version{AgentType: "pipeline", Instructions: agentNodePipeline("Reviewer", false)})
 	apiErr, ok := err.(*apierr.APIError)
 	if !ok || apiErr.Status != http.StatusBadRequest || apiErr.Code != "APPLICATION_COMPOSITION_INVALID" || !strings.Contains(apiErr.Message, `Pipeline "Approval"`) {
@@ -150,7 +150,7 @@ func TestAPausingPipelineUnderAPipelineAgentNodeIsRefusedAtAttachAndAtSave(t *te
 		t.Fatal("a refused save stored the new definition")
 	}
 	// The same save without the pause below is stored.
-	if _, err := repo.UpdateVersion(ctx, "1", fmt.Sprint(other.appID), fmt.Sprint(other.versionID),
+	if _, err := repo.UpdateVersion(ctx, projectOf(1).String(), fmt.Sprint(other.appID), fmt.Sprint(other.versionID),
 		applications.Version{AgentType: "pipeline", Instructions: agentNodePipeline("Missing alias", false)}); err != nil {
 		t.Fatalf("an Agent node on no attachment is the Worker's to refuse, not the composition check's: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestAParallelInASavedChildPipelineIsCheckedAtAttachAndAtSave(t *testing.T) 
 	mustAttach(t, pool, inner, helper)
 	runner := seedComposed(t, pool, "Runner", "pipeline", agentNodePipeline("Inner", false))
 	mustAttach(t, pool, runner, inner)
-	if _, err := repo.UpdateVersion(ctx, "1", fmt.Sprint(inner.appID), fmt.Sprint(inner.versionID),
+	if _, err := repo.UpdateVersion(ctx, projectOf(1).String(), fmt.Sprint(inner.appID), fmt.Sprint(inner.versionID),
 		applications.Version{AgentType: "pipeline", Instructions: parallelPipeline("Helper")}); err != nil {
 		t.Fatalf("a Parallel beneath a pipeline Agent node is stored: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestAParallelInASavedChildPipelineIsCheckedAtAttachAndAtSave(t *testing.T) 
 	mustAttach(t, pool, tool, helper)
 	agentParent := seedComposed(t, pool, "Assistant", "agent", "assist")
 	mustAttach(t, pool, agentParent, tool)
-	_, err := repo.UpdateVersion(ctx, "1", fmt.Sprint(tool.appID), fmt.Sprint(tool.versionID),
+	_, err := repo.UpdateVersion(ctx, projectOf(1).String(), fmt.Sprint(tool.appID), fmt.Sprint(tool.versionID),
 		applications.Version{AgentType: "pipeline", Instructions: parallelPipeline("Helper")})
 	apiErr, ok := err.(*apierr.APIError)
 	if !ok || apiErr.Status != http.StatusBadRequest || apiErr.Code != "APPLICATION_COMPOSITION_INVALID" || !strings.Contains(apiErr.Message, `Pipeline "Tool" has Parallel node "gather"`) {
@@ -253,7 +253,7 @@ func TestTurningAnAgentIntoAPipelineWalksItsStoredInstructions(t *testing.T) {
 	repo := repos.NewApplicationsRepo(pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	_, err := repo.UpdateVersion(ctx, "1", fmt.Sprint(switcher.appID), fmt.Sprint(switcher.versionID),
+	_, err := repo.UpdateVersion(ctx, projectOf(1).String(), fmt.Sprint(switcher.appID), fmt.Sprint(switcher.versionID),
 		applications.Version{AgentType: "pipeline"})
 	apiErr, ok := err.(*apierr.APIError)
 	if !ok || apiErr.Status != http.StatusBadRequest || apiErr.Code != applicationcomposition.Code || !strings.Contains(apiErr.Message, `Pipeline "Approval"`) {

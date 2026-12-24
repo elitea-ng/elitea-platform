@@ -476,8 +476,8 @@ RETURNING id`, seed.applicationID, importLinkPrincipal).Scan(&seed.versionID); e
 		t.Fatalf("seed application version: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, owner_id, author_id, description, meta)
-VALUES ('round trip toolkit', 'github', '{"url": "https://example.invalid"}'::jsonb, '00000000-0000-0000-0000-000000000001', $1, 'seeded', '{}'::jsonb)
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, owner_id, author_id, description, meta, created_at)
+VALUES ('round trip toolkit', 'github', '{"url": "https://example.invalid"}'::jsonb, '00000000-0000-0000-0000-000000000001', $1, 'seeded', '{}'::jsonb, now() AT TIME ZONE 'UTC')
 RETURNING id`, importLinkPrincipal).Scan(&seed.toolID); err != nil {
 		t.Fatalf("seed toolkit: %v", err)
 	}
