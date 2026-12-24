@@ -77,16 +77,16 @@ func TestPinningASkillStoresARowAndNoText(t *testing.T) {
 	f := newPinFixture(t)
 	seedTrustSkill(t, f.pool, 901, "Triage", "Triage steps", `{}`)
 
-	pin, created, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, 901)
+	pin, created, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(901))
 	if err != nil || !created {
 		t.Fatalf("PinSkill: created=%v err=%v", created, err)
 	}
-	if pin.Kind != conversationskills.KindProject || pin.SkillID == nil || *pin.SkillID != 901 || pin.Name != "Triage" ||
+	if pin.Kind != conversationskills.KindProject || pin.SkillID == nil || *pin.SkillID != objectids.SkillIDFromTestNumber(901) || pin.Name != "Triage" ||
 		pin.PinnedBy != 7 || pin.Trust.State != "trusted" {
 		t.Fatalf("pin = %+v", pin)
 	}
 	// The uuid form of the conversation addresses the same row, and pinning again answers the pin.
-	again, created, err := f.repo.PinSkill(f.ctx, pinProject, f.uuid, 901)
+	again, created, err := f.repo.PinSkill(f.ctx, pinProject, f.uuid, objectids.SkillIDFromTestNumber(901))
 	if err != nil || created || again.ID != pin.ID {
 		t.Fatalf("pinning twice: created=%v id=%d want %d err=%v", created, again.ID, pin.ID, err)
 	}
@@ -107,12 +107,18 @@ func TestPinningRefusesWhatTheCallerCannotUse(t *testing.T) {
 	seedTrustSkill(t, f.pool, 902, "Hidden", "x", `{}`)
 
 	for name, call := range map[string]func() error{
-		"a skill that does not exist": func() error { _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, 99999); return err },
-		"a conversation that does not exist": func() error {
-			_, _, err := f.repo.PinSkill(f.ctx, pinProject, "999999", 902)
+		"a skill that does not exist": func() error {
+			_, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(99999))
 			return err
 		},
-		"a listing that does not exist": func() error { _, _, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, 77, 78); return err },
+		"a conversation that does not exist": func() error {
+			_, _, err := f.repo.PinSkill(f.ctx, pinProject, "999999", objectids.SkillIDFromTestNumber(902))
+			return err
+		},
+		"a listing that does not exist": func() error {
+			_, _, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, 77, objectids.SkillVersionIDFromTestNumber(78))
+			return err
+		},
 	} {
 		var apiErr *apierr.APIError
 		if err := call(); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
@@ -120,7 +126,7 @@ func TestPinningRefusesWhatTheCallerCannotUse(t *testing.T) {
 		}
 	}
 	// Anonymous callers pin nothing.
-	if _, _, err := f.repo.PinSkill(context.Background(), pinProject, f.conversation, 902); err == nil {
+	if _, _, err := f.repo.PinSkill(context.Background(), pinProject, f.conversation, objectids.SkillIDFromTestNumber(902)); err == nil {
 		t.Fatal("pinning without a caller must fail")
 	}
 }
@@ -135,13 +141,13 @@ func TestAConversationHoldsAtMostFiveSkills(t *testing.T) {
 			t.Fatalf("pin %d: %v", id, err)
 		}
 	}
-	_, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, 915)
+	_, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(915))
 	var apiErr *apierr.APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
 		t.Fatalf("a sixth pin: error = %v, want 409", err)
 	}
 	// Pinning one of the five again is not a sixth.
-	if _, created, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, 910); err != nil || created {
+	if _, created, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(910)); err != nil || created {
 		t.Fatalf("an existing pin: created=%v err=%v", created, err)
 	}
 	var rows int
@@ -154,11 +160,11 @@ func TestAPinnedForkedSkillShowsItsTrust(t *testing.T) {
 	f := newPinFixture(t)
 	const text = "Forked steps"
 	seedTrustSkill(t, f.pool, 920, "Forked", text, `{"parent_project_id": 2}`)
-	pin, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, 920)
+	pin, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(920))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pin.Trust.State != "untrusted" || pin.Trust.PublisherProjectID == nil || *pin.Trust.PublisherProjectID != 2 {
+	if pin.Trust.State != "untrusted" || pin.Trust.PublisherProjectID == nil || *pin.Trust.PublisherProjectID != objectids.ProjectIDFromTestNumber(2) {
 		t.Fatalf("a fresh fork pins untrusted: %+v", pin.Trust)
 	}
 	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_1.skill_trust (skill_id, revision, trusted_by) VALUES (920, $1, 7)`, skilltrust.Revision(text)); err != nil {
@@ -174,7 +180,7 @@ func TestListingPinsAreReadByReferenceAndRefuseWhenYanked(t *testing.T) {
 	f := newPinFixture(t)
 	listing, version := seedListing(t, f.pool, "Reviewer", "Review steps", "listed", "available")
 
-	pin, created, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, listing, objectids.SkillVersionID(version))
+	pin, created, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, listing, objectids.SkillVersionIDFromTestNumber(uint64(version)))
 	if err != nil || !created || pin.Kind != conversationskills.KindListing || pin.Name != "Reviewer" ||
 		pin.VersionName != "v1" || pin.Trust.State != "untrusted" || pin.SkillID != nil {
 		t.Fatalf("listing pin = %+v created=%v err=%v", pin, created, err)
@@ -185,7 +191,7 @@ func TestListingPinsAreReadByReferenceAndRefuseWhenYanked(t *testing.T) {
 		t.Fatalf("a listing pin forked %d skills (err=%v)", skills, err)
 	}
 	// The turn reads the text from the listing version.
-	resolved, err := f.repo.ResolveConversationSkills(f.ctx, 1, f.uuid)
+	resolved, err := f.repo.ResolveConversationSkills(f.ctx, objectids.ProjectIDFromTestNumber(1), f.uuid)
 	if err != nil || len(resolved.Listing) != 1 || resolved.Listing[0].Instructions != "Review steps" ||
 		resolved.Listing[0].ListingID != listing || resolved.Listing[0].VersionID.Int64() != version {
 		t.Fatalf("resolved = %+v err=%v", resolved, err)
@@ -194,7 +200,7 @@ func TestListingPinsAreReadByReferenceAndRefuseWhenYanked(t *testing.T) {
 	if _, err := f.pool.Exec(context.Background(), `UPDATE elitea_marketplace.listing_versions SET state = 'yanked' WHERE listing_id = $1`, listing); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.repo.ResolveConversationSkills(f.ctx, 1, f.uuid); !errors.Is(err, agentexecutionapp.ErrProjectSkillUnknown) {
+	if _, err := f.repo.ResolveConversationSkills(f.ctx, objectids.ProjectIDFromTestNumber(1), f.uuid); !errors.Is(err, agentexecutionapp.ErrProjectSkillUnknown) {
 		t.Fatalf("a yanked pin: error = %v", err)
 	}
 	// The pin still lists, so the person can remove it.
@@ -206,7 +212,7 @@ func TestListingPinsAreReadByReferenceAndRefuseWhenYanked(t *testing.T) {
 	delisted, delistedVersion := seedListing(t, f.pool, "Delisted", "x", "delisted", "available")
 	for name, ids := range map[string][2]int64{"a yanked version": {yankedListing, yankedVersion}, "a delisted listing": {delisted, delistedVersion}} {
 		var apiErr *apierr.APIError
-		if _, _, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, ids[0], objectids.SkillVersionID(ids[1])); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+		if _, _, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, ids[0], objectids.SkillVersionIDFromTestNumber(uint64(ids[1]))); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
 			t.Errorf("%s: error = %v, want a 404", name, err)
 		}
 	}
@@ -216,11 +222,11 @@ func TestUnpinningAndTheCascades(t *testing.T) {
 	f := newPinFixture(t)
 	seedTrustSkill(t, f.pool, 930, "One", "steps", `{}`)
 	seedTrustSkill(t, f.pool, 931, "Two", "steps", `{}`)
-	one, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, 930)
+	one, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(930))
 	if err != nil {
 		t.Fatal(err)
 	}
-	two, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, 931)
+	two, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(931))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +255,7 @@ VALUES (gen_random_uuid(), 'other', 7, 'agent', now() AT TIME ZONE 'UTC') RETURN
 	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.conversation_skills WHERE id = $1`, two.ID).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("a deleted skill left %d pins (err=%v)", rows, err)
 	}
-	if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, 930); err != nil {
+	if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(930)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_1.chat_conversations WHERE id = $1::int`, f.conversation); err != nil {
@@ -279,16 +285,16 @@ func TestResolveConversationSkillsReadsPinsInOrderForTheTurn(t *testing.T) {
 	seedTrustSkill(t, f.pool, 950, "First", "steps", `{}`)
 	seedTrustSkill(t, f.pool, 951, "Second", "steps", `{}`)
 	for _, id := range []int64{951, 950} {
-		if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillID(id)); err != nil {
+		if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(uint64(id))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := f.repo.ResolveConversationSkills(f.ctx, 1, f.uuid)
-	if err != nil || len(got.ProjectSkillIDs) != 2 || got.ProjectSkillIDs[0] != 951 || got.ProjectSkillIDs[1] != 950 || len(got.Listing) != 0 {
+	got, err := f.repo.ResolveConversationSkills(f.ctx, objectids.ProjectIDFromTestNumber(1), f.uuid)
+	if err != nil || len(got.ProjectSkillIDs) != 2 || got.ProjectSkillIDs[0] != objectids.SkillIDFromTestNumber(951) || got.ProjectSkillIDs[1] != objectids.SkillIDFromTestNumber(950) || len(got.Listing) != 0 {
 		t.Fatalf("resolved = %+v err=%v (oldest pin first)", got, err)
 	}
 	// A conversation without pins, or an unknown one, answers nothing.
-	empty, err := f.repo.ResolveConversationSkills(f.ctx, 1, "00000000-0000-4000-8000-000000000999")
+	empty, err := f.repo.ResolveConversationSkills(f.ctx, objectids.ProjectIDFromTestNumber(1), "00000000-0000-4000-8000-000000000999")
 	if err != nil || len(empty.ProjectSkillIDs) != 0 || len(empty.Listing) != 0 {
 		t.Fatalf("an unknown conversation: %+v err=%v", empty, err)
 	}

@@ -114,7 +114,7 @@ func TestChatUserAddedNotifiesOnlyTheAddedMembers(t *testing.T) {
 
 	row := func(recipient int64) notifications.ChatUserAdded {
 		return notifications.ChatUserAdded{
-			ProjectID: objectids.ProjectID(fixture.project), RecipientUserID: recipient, ActorUserID: fixture.actor,
+			ProjectID: objectids.ProjectIDFromTestNumber(uint64(fixture.project)), RecipientUserID: recipient, ActorUserID: fixture.actor,
 			ConversationUUID: "11111111-2222-3333-4444-555555555555", ConversationName: "Release plan",
 		}
 	}
@@ -162,10 +162,10 @@ func TestUserAddedToProjectNotifiesTheNewMember(t *testing.T) {
 	repo := NewMembershipNotificationRepo(pool)
 
 	if err := repo.NotifyUsersAddedToProject(context.Background(), []notifications.UserAddedToProject{
-		{ProjectID: objectids.ProjectID(fixture.project), RecipientUserID: fixture.member, ActorUserID: fixture.actor},
-		{ProjectID: objectids.ProjectID(fixture.project), RecipientUserID: fixture.actor, ActorUserID: fixture.actor},
+		{ProjectID: objectids.ProjectIDFromTestNumber(uint64(fixture.project)), RecipientUserID: fixture.member, ActorUserID: fixture.actor},
+		{ProjectID: objectids.ProjectIDFromTestNumber(uint64(fixture.project)), RecipientUserID: fixture.actor, ActorUserID: fixture.actor},
 		// Not a member: an id alone never reaches a bell.
-		{ProjectID: objectids.ProjectID(fixture.project), RecipientUserID: fixture.stranger, ActorUserID: fixture.actor},
+		{ProjectID: objectids.ProjectIDFromTestNumber(uint64(fixture.project)), RecipientUserID: fixture.stranger, ActorUserID: fixture.actor},
 	}); err != nil {
 		t.Fatalf("notify: %v", err)
 	}

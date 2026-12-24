@@ -35,10 +35,10 @@ func newWikiHistoryRepo(t *testing.T) *ProviderChatRepo {
 func wikiQuestion(chatKey, invocation, text string) providerchat.Question {
 	return providerchat.Question{
 		Source:       providerchat.DeepWikiSource,
-		ProjectID:    objectids.ProjectID(postgresIntegrationTenant),
+		ProjectID:    objectids.ProjectIDFromTestNumber(uint64(postgresIntegrationTenant)),
 		UserID:       wikiHistoryUser,
 		ChatKey:      chatKey,
-		ToolkitID:    77,
+		ToolkitID:    objectids.ToolkitIDFromTestNumber(77),
 		ToolkitName:  "Wikis",
 		Capability:   "ask",
 		Question:     text,
@@ -49,7 +49,7 @@ func wikiQuestion(chatKey, invocation, text string) providerchat.Question {
 func wikiAnswer(invocation, text string, isError bool) providerchat.Answer {
 	return providerchat.Answer{
 		Source:       providerchat.DeepWikiSource,
-		ProjectID:    objectids.ProjectID(postgresIntegrationTenant),
+		ProjectID:    objectids.ProjectIDFromTestNumber(uint64(postgresIntegrationTenant)),
 		UserID:       wikiHistoryUser,
 		InvocationID: invocation,
 		Content:      text,
@@ -358,7 +358,7 @@ WHERE c.meta->>'wiki_chat_key' = $1 AND mg.reply_to_id IS NOT NULL`,
 func inventoryQuestion(chatKey, invocation string, toolkit int64) providerchat.Question {
 	question := wikiQuestion(chatKey, invocation, "Which services call billing?")
 	question.Source = providerchat.InventorySource
-	question.ToolkitID = objectids.ToolkitID(toolkit)
+	question.ToolkitID = objectids.ToolkitIDFromTestNumber(uint64(toolkit))
 	question.ToolkitName = "inventory_search"
 	question.Capability = ""
 	question.Model = "gpt-5"

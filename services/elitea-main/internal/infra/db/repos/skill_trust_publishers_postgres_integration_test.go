@@ -28,7 +28,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 	seedListedSkill(t, pool, 1202, "Unknown lineage", "Odd steps", `{"parent_project_id": "abc"}`)
 
 	untrusted := func() map[int64]bool {
-		skillsRead, err := NewProjectSkillsRepo(pool).ResolveCurrentProjectSkills(ctx, 1, []objectids.SkillID{1200, 1201, 1202})
+		skillsRead, err := NewProjectSkillsRepo(pool).ResolveCurrentProjectSkills(ctx, objectids.ProjectIDFromTestNumber(1), []objectids.SkillID{objectids.SkillIDFromTestNumber(1200), objectids.SkillIDFromTestNumber(1201), objectids.SkillIDFromTestNumber(1202)})
 		if err != nil {
 			t.Fatalf("ResolveCurrentProjectSkills: %v", err)
 		}
@@ -48,7 +48,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 				listState = item.Trust.State
 			}
 		}
-		status, err := NewSkillTrustRepo(pool).Get(ctx, "1", objectids.SkillID(id))
+		status, err := NewSkillTrustRepo(pool).Get(ctx, "1", objectids.SkillIDFromTestNumber(uint64(id)))
 		if err != nil {
 			t.Fatalf("trust route Get: %v", err)
 		}

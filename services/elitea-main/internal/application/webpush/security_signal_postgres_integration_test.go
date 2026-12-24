@@ -136,7 +136,7 @@ func appendSignal(t *testing.T, pool *pgxpool.Pool, project int64, typ string, s
 	category, _, _ := strings.Cut(typ, ".")
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		_, err := securitysignal.NewAppender(nil).Append(ctx, tx, securitysignal.Entry{
-			EventID: eventID, Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromInt64(project),
+			EventID: eventID, Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
 			Actor: securitysignal.Actor{Type: "system", ID: "elitea-main"},
 			Signal: securitysignal.Signal{
 				Type: typ, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: category,

@@ -152,7 +152,7 @@ func (r *workspaceRig) seed(ctx context.Context, t *testing.T, projectID int64, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	bucket, err := repo.EnsureWorkspaceBucket(ctx, objectids.ProjectIDFromInt64(projectID))
+	bucket, err := repo.EnsureWorkspaceBucket(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestDeprovisionPurgesWorkspaceRowsAndDedicatedSegments(t *testing.T) {
 	// The failure in the middle: the second dedicated segment cannot be deleted.
 	rig.dedicated.failKey = doomedKeys[1]
 	rig.dedicated.setFailing(true)
-	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(doomed))
+	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(doomed)))
 	if !errors.Is(err, projectprovisioning.ErrWorkspaceNotRemoved) {
 		t.Fatalf("first run = %v, want ErrWorkspaceNotRemoved", err)
 	}
@@ -278,7 +278,7 @@ func TestDeprovisionPurgesWorkspaceRowsAndDedicatedSegments(t *testing.T) {
 
 	// The second run, after the store recovers, finishes the delete.
 	rig.dedicated.setFailing(false)
-	completed, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromInt64(doomed))
+	completed, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromTestNumber(uint64(doomed)))
 	if err != nil || !completed {
 		t.Fatalf("second run = %v, %v; want completed", completed, err)
 	}
@@ -320,7 +320,7 @@ UPDATE elitea_runtime.workspace_segments SET object_key = $2 WHERE project_id = 
 		t.Fatal(err)
 	}
 
-	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(doomed)); err != nil {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(doomed))); err != nil {
 		t.Fatalf("deprovision: %v", err)
 	}
 	var surviving int
@@ -350,7 +350,7 @@ func TestDeprovisionWithoutAWorkspaceStoreKeepsSegmentRows(t *testing.T) {
 	doomed := rig.provision(ctx, t, provisioner, "No Workspace Store")
 	rig.seed(ctx, t, doomed, conversationA)
 
-	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(doomed))
+	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(doomed)))
 	if !errors.Is(err, projectprovisioning.ErrWorkspaceNotRemoved) {
 		t.Fatalf("deprovision = %v, want ErrWorkspaceNotRemoved", err)
 	}
@@ -380,7 +380,7 @@ func TestAFinishedDeletionFromAnOlderBuildStaysFinished(t *testing.T) {
 	rig := newWorkspaceRig(t, pool)
 	provisioner := rig.provisioner(t, true)
 	id := rig.provision(ctx, t, provisioner, "Finished By An Older Build")
-	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(id)); err != nil {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(id))); err != nil {
 		t.Fatalf("deprovision: %v", err)
 	}
 	// What the older build left: finished, and no workspace_store anywhere.
@@ -397,10 +397,10 @@ func TestAFinishedDeletionFromAnOlderBuildStaysFinished(t *testing.T) {
 	if _, ok, err := provisioner.ClaimNextDeletion(ctx, 0); err != nil || ok {
 		t.Fatalf("claim = %v, %v; want the finished row left alone", ok, err)
 	}
-	if completed, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromInt64(id)); err != nil || !completed {
+	if completed, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromTestNumber(uint64(id))); err != nil || !completed {
 		t.Fatalf("resume = %v, %v; want completed, no error", completed, err)
 	}
-	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(id)); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(id))); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
 		t.Fatalf("second delete = %v, want ErrProjectNotFound", err)
 	}
 	after := readJournal(ctx, t, pool, id)
@@ -434,7 +434,7 @@ func TestAHalfDoneDeletionStillPurgesUnderTheSoftDeletedBucketName(t *testing.T)
 	}
 	rig.dedicated.failKey = keys[0]
 	rig.dedicated.setFailing(true)
-	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(id)); !errors.Is(err, projectprovisioning.ErrWorkspaceNotRemoved) {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(id))); !errors.Is(err, projectprovisioning.ErrWorkspaceNotRemoved) {
 		t.Fatalf("first run = %v, want ErrWorkspaceNotRemoved", err)
 	}
 	// The artifact step has run; the workspace bucket row is soft-deleted and kept.
@@ -442,7 +442,7 @@ func TestAHalfDoneDeletionStillPurgesUnderTheSoftDeletedBucketName(t *testing.T)
 		t.Fatalf("soft-deleted workspace bucket rows = %d, want the 1 kept as the name of the objects", got)
 	}
 	rig.dedicated.setFailing(false)
-	if completed, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromInt64(id)); err != nil || !completed {
+	if completed, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromTestNumber(uint64(id))); err != nil || !completed {
 		t.Fatalf("resume = %v, %v", completed, err)
 	}
 	if got := rig.objects(id); got != 0 {
@@ -477,11 +477,11 @@ func TestARowAnOlderReplicaCompletedIsFinishedByTheReconcilerPass(t *testing.T) 
 	// so both journal rows are open with rows and objects behind.
 	rig.dedicated.failing = true
 	rig.dedicated.failKey = fmt.Sprintf("t/%s/seg-%d-1", conversationA, orphan)
-	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(orphan)); !errors.Is(err, projectprovisioning.ErrWorkspaceNotRemoved) {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(orphan))); !errors.Is(err, projectprovisioning.ErrWorkspaceNotRemoved) {
 		t.Fatalf("delete of the first = %v", err)
 	}
 	rig.dedicated.failKey = fmt.Sprintf("t/%s/seg-%d-1", conversationA, open)
-	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(open)); !errors.Is(err, projectprovisioning.ErrWorkspaceNotRemoved) {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(open))); !errors.Is(err, projectprovisioning.ErrWorkspaceNotRemoved) {
 		t.Fatalf("delete of the second = %v", err)
 	}
 	// The older replica's pass: every step it knows is done, so it completes the row.
@@ -522,7 +522,7 @@ func TestARowAnOlderReplicaCompletedIsFinishedByTheReconcilerPass(t *testing.T) 
 		t.Fatalf("second pass = %d, %v; want nothing left", again, err)
 	}
 	// The open row finishes through its own run: no lost step, no endless retry.
-	if completed, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromInt64(open)); err != nil || !completed {
+	if completed, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromTestNumber(uint64(open))); err != nil || !completed {
 		t.Fatalf("resume of the open row = %v, %v", completed, err)
 	}
 	if segmentRows(ctx, t, pool, open) != 0 {

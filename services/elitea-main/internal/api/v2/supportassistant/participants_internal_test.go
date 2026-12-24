@@ -171,7 +171,7 @@ func TestParticipantWritesRefuseWithoutAChatStore(t *testing.T) {
 	}
 	if _, err := handler.attachAgentParticipant(context.Background(),
 		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}, "1",
-		agentVersion{ID: 41}); !errors.Is(err, errChatStoreUnavailable) {
+		agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41)}); !errors.Is(err, errChatStoreUnavailable) {
 		t.Fatalf("err = %v, want errChatStoreUnavailable", err)
 	}
 }
@@ -198,7 +198,7 @@ func TestAnAgentProjectThatIsNotTheSupportProjectIsRefused(t *testing.T) {
 
 // THE MERGE FORCES ONLY WHAT THE RESOLVER READS, and defaults the rest.
 func TestTheEntitySettingsMergeCorrectsOnlyWhatItOwns(t *testing.T) {
-	wanted := agentEntitySettings(agentVersion{ID: 41, AgentType: "openai"})
+	wanted := agentEntitySettings(agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"})
 
 	for name, testCase := range map[string]struct {
 		current    map[string]any
@@ -273,7 +273,7 @@ func TestTheEntitySettingsMergeCorrectsOnlyWhatItOwns(t *testing.T) {
 func TestAnEmptyResolvedValueDoesNotOverwriteAStoredOne(t *testing.T) {
 	merged, changed := mergeAgentEntitySettings(
 		map[string]any{"version_id": "41", "agent_type": "openai", "variables": []any{}, "icon_meta": map[string]any{}},
-		agentEntitySettings(agentVersion{ID: 41, AgentType: ""}))
+		agentEntitySettings(agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: ""}))
 	if changed {
 		t.Fatalf("an empty agent_type rewrote the mapping: %+v", merged)
 	}

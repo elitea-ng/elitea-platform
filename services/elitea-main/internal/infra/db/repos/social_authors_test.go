@@ -53,7 +53,7 @@ func TestCurrentSocialAuthorsRepositoryMapsOneGeneratedQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	authors, err := repository.ListCurrentProjectAuthors(context.Background(), 7)
+	authors, err := repository.ListCurrentProjectAuthors(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestCurrentSocialAuthorsRepositoryRejectsBeforeQueryAndPreservesErrors(t *t
 		t.Fatal(err)
 	}
 
-	if _, gotErr := repository.ListCurrentProjectAuthors(context.Background(), 7); !errors.Is(gotErr, privateFailure) {
+	if _, gotErr := repository.ListCurrentProjectAuthors(context.Background(), objectids.ProjectIDFromTestNumber(7)); !errors.Is(gotErr, privateFailure) {
 		t.Fatalf("database error=%v", gotErr)
 	}
 	if queries.calls != 1 {
@@ -108,14 +108,14 @@ func TestCurrentSocialAuthorsRepositoryRejectsBeforeQueryAndPreservesErrors(t *t
 		{name: "invalid project", ctx: context.Background(), want: ErrInvalidCurrentSocialAuthorsRequest},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if _, gotErr := repository.ListCurrentProjectAuthors(test.ctx, objectids.ProjectID(test.projectID)); !errors.Is(gotErr, test.want) {
+			if _, gotErr := repository.ListCurrentProjectAuthors(test.ctx, objectids.ProjectIDFromTestNumber(uint64(test.projectID))); !errors.Is(gotErr, test.want) {
 				t.Fatalf("error=%v want=%v", gotErr, test.want)
 			}
 		})
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, gotErr := repository.ListCurrentProjectAuthors(ctx, 7); !errors.Is(gotErr, context.Canceled) {
+	if _, gotErr := repository.ListCurrentProjectAuthors(ctx, objectids.ProjectIDFromTestNumber(7)); !errors.Is(gotErr, context.Canceled) {
 		t.Fatalf("cancelled error=%v", gotErr)
 	}
 	if queries.calls != 0 {

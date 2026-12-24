@@ -431,7 +431,7 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	public := newActivityChat(t, pool, false)
 	public.message(t, public.user7, false)
 	answer := public.message(t, public.agent, true)
-	notifier.ConversationChanged(context.Background(), 1, public.uuid)
+	notifier.ConversationChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), public.uuid)
 	got := bus.take(t)
 	if got.project != 1 || !got.audience.Project || len(got.audience.Users) != 0 ||
 		got.frame.State != chatactivity.StateRunning || got.frame.UnreadHint != nil || got.frame.ConversationID.Int64() != public.id {
@@ -442,7 +442,7 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	if err := pool.QueryRow(context.Background(), `UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE id = $1 RETURNING uuid::text`, answer).Scan(&answerUUID); err != nil {
 		t.Fatal(err)
 	}
-	notifier.MessageChanged(context.Background(), 1, answerUUID)
+	notifier.MessageChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), answerUUID)
 	got = bus.take(t)
 	if got.frame.State != chatactivity.StateIdle || got.frame.UnreadHint == nil || !*got.frame.UnreadHint || got.frame.LastActivityAt == "" {
 		t.Fatalf("the finished frame = %+v, want idle with unread_hint", got)
@@ -452,7 +452,7 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	// only, never the whole project.
 	private := newActivityChat(t, pool, true)
 	private.message(t, private.agent, true)
-	notifier.ConversationChanged(context.Background(), 1, private.uuid)
+	notifier.ConversationChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), private.uuid)
 	got = bus.take(t)
 	users := slices.Clone(got.audience.Users)
 	slices.Sort(users)
@@ -462,7 +462,7 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 
 	// A hidden conversation sends nothing.
 	private.exec(t, `UPDATE p_1.chat_conversations SET meta = '{"is_hidden": true}'::jsonb WHERE id = $1`, private.id)
-	notifier.ConversationChanged(context.Background(), 1, private.uuid)
+	notifier.ConversationChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), private.uuid)
 	bus.mu.Lock()
 	sent := len(bus.frames)
 	bus.mu.Unlock()
@@ -471,7 +471,7 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	}
 
 	// A read reaches the reader's own devices only.
-	notifier.Read(context.Background(), 1, 8, objectids.ConversationID(public.id), public.uuid, "2026-10-20T00:00:00Z")
+	notifier.Read(context.Background(), objectids.ProjectIDFromTestNumber(1), 8, objectids.ConversationIDFromTestNumber(uint64(public.id)), public.uuid, "2026-10-20T00:00:00Z")
 	got = bus.take(t)
 	if got.audience.Project || !slices.Equal(got.audience.Users, []int64{8}) || got.frame.UnreadHint == nil || *got.frame.UnreadHint {
 		t.Fatalf("the read frame = %+v, want user 8 only with unread_hint false", got)

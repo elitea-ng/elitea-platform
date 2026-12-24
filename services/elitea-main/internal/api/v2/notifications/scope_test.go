@@ -28,7 +28,7 @@ func scopeFixtures() []notificationapp.Notification {
 			CreatedAt: createdAt,
 		},
 		{
-			ID: 22, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e22", UserID: 42, ProjectID: testProjectRef(objectids.ProjectIDFromInt64(9)),
+			ID: 22, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e22", UserID: 42, ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(9)),
 			Meta: json.RawMessage(`{"message":"Run finished"}`), EventType: "run_finished",
 			CreatedAt: createdAt,
 		},

@@ -222,7 +222,7 @@ INSERT INTO elitea_runtime.execution_jobs (
 		t.Fatalf("seed a job that projects into the project: %v", err)
 	}
 
-	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID)); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID))); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
 		t.Fatalf("err = %v, want ErrProjectWorkActive for a job projecting into the project", err)
 	}
 	if projectRowCount(ctx, t, pool, projectID) != 1 || journalRows(ctx, t, pool, projectID) != 0 {
@@ -316,7 +316,7 @@ INSERT INTO elitea_runtime.execution_jobs (
 
 		done := make(chan error, 1)
 		go func() {
-			_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
+			_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 			done <- err
 		}()
 		select {
@@ -346,10 +346,10 @@ func TestSkipActiveWorkCheckDeletesAProjectWithAStrayJob(t *testing.T) {
 	provisioner, projectID := provisionDeletableProject(ctx, t, pool, "Repair Skips The Count")
 	seedActiveJob(ctx, t, pool, projectID, "exec-skip-count", execution.IndexIngestCapability)
 
-	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID)); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID))); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
 		t.Fatalf("premise: err = %v, want ErrProjectWorkActive", err)
 	}
-	if result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.SkipActiveWorkCheck()); err != nil {
+	if result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), projectprovisioning.SkipActiveWorkCheck()); err != nil {
 		t.Fatalf("delete with the count skipped: %v (steps=%+v)", err, result.RollbackSteps)
 	}
 	if projectRowCount(ctx, t, pool, projectID) != 0 {
@@ -515,7 +515,7 @@ func TestConcurrentDeletesOnASmallPool(t *testing.T) {
 	errs := make(chan error, 2)
 	for range 2 {
 		go func() {
-			_, err := provisioner.Deprovision(deleteCtx, objectids.ProjectIDFromInt64(projectID))
+			_, err := provisioner.Deprovision(deleteCtx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 			errs <- err
 		}()
 	}

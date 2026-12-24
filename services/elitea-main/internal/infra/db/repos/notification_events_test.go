@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -63,7 +64,7 @@ func TestCurrentNotificationEventRepositoryProjectsCurrentPayload(t *testing.T) 
 		t.Fatalf("sqlc args = %+v", queries.arg)
 	}
 	if len(events) != 1 || events[0].Cursor != 11 || events[0].UserID != 42 ||
-		(events[0].ProjectID == nil || *events[0].ProjectID != 8) || events[0].UpdatedAt == nil ||
+		(events[0].ProjectID == nil || *events[0].ProjectID != objectids.ProjectIDFromTestNumber(8)) || events[0].UpdatedAt == nil ||
 		!events[0].UpdatedAt.Equal(updatedAt) {
 		t.Fatalf("events = %+v", events)
 	}

@@ -2,6 +2,7 @@ package repos
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -138,8 +139,8 @@ func TestOnlyAPersonsMessageStopsAContinuation(t *testing.T) {
 	ids := f.newTurnIDs()
 	_, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: ids.question, TriggerOrigin: "schedule",
 		CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{
-			ProjectID: 1, ActorUserID: interruptAsker, ConversationUUID: f.conversation,
-			TargetParticipantID: f.application, ApplicationID: 1, ApplicationVersionID: 41,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
+			TargetParticipantID: f.application, ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			QuestionID: ids.question, QuestionItemID: ids.item, ResponseMessageID: ids.response,
 			QuestionMeta: []byte(`{}`), UserInput: "Run",
 		}}, ids.response, ids.question, true)
@@ -177,7 +178,7 @@ func TestARefusalOtherThanTheStreamingAnswerStopsNothing(t *testing.T) {
 	f.asLink(1)
 	repository := &CurrentAgentStartRepository{projects: f.repo.projects}
 	stopped := false
-	err := repository.resolveAfterCurrentResponseSettles(t.Context(), 1, mustCurrentPGUUID(t, f.conversation),
+	err := repository.resolveAfterCurrentResponseSettles(t.Context(), objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, f.conversation),
 		func() error {
 			return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalConversationMissing)
 		},
@@ -215,7 +216,7 @@ func TestTheResolveOfAPersonsMessageStopsAContinuationInsteadOfWaiting(t *testin
 	f.asLink(1)
 	repository := &CurrentAgentStartRepository{projects: f.repo.projects}
 	attempts := 0
-	err := repository.resolveAfterCurrentResponseSettles(t.Context(), 1, mustCurrentPGUUID(t, f.conversation),
+	err := repository.resolveAfterCurrentResponseSettles(t.Context(), objectids.ProjectIDFromTestNumber(1), mustCurrentPGUUID(t, f.conversation),
 		func() error {
 			attempts++
 			var streaming int
@@ -226,7 +227,7 @@ func TestTheResolveOfAPersonsMessageStopsAContinuationInsteadOfWaiting(t *testin
 			return nil
 		},
 		func() (bool, error) {
-			return repository.stopAutomaticContinuation(t.Context(), 1, f.conversation, interruptAsker)
+			return repository.stopAutomaticContinuation(t.Context(), objectids.ProjectIDFromTestNumber(1), f.conversation, interruptAsker)
 		})
 	if err != nil || attempts != 2 {
 		t.Fatalf("resolve = %v after %d attempts", err, attempts)

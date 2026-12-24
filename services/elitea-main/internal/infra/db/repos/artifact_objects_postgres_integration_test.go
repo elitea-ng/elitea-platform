@@ -145,7 +145,7 @@ func TestArtifactSumBucketBytes(t *testing.T) {
 		t.Fatalf("SumBucketBytes = %d, want %d", sum, 100+250+4096)
 	}
 
-	empty, err := buckets.CreateBucket(ctx, NewBucketInput{ProjectID: 9104, Name: "empty-bucket", DisplayName: "empty", BucketType: "local"})
+	empty, err := buckets.CreateBucket(ctx, NewBucketInput{ProjectID: objectids.ProjectIDFromTestNumber(9104), Name: "empty-bucket", DisplayName: "empty", BucketType: "local"})
 	if err != nil {
 		t.Fatalf("CreateBucket(empty): %v", err)
 	}
@@ -212,7 +212,7 @@ func TestArtifactSumProjectBytesAggregatesAcrossBuckets(t *testing.T) {
 		t.Fatalf("UpsertObject(other project): %v", err)
 	}
 
-	sum, err := objects.SumProjectBytes(ctx, objectids.ProjectID(projectID))
+	sum, err := objects.SumProjectBytes(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 	if err != nil {
 		t.Fatalf("SumProjectBytes: %v", err)
 	}
@@ -223,7 +223,7 @@ func TestArtifactSumProjectBytesAggregatesAcrossBuckets(t *testing.T) {
 	if err := buckets.SoftDeleteBucket(ctx, bucketB.ID); err != nil {
 		t.Fatalf("SoftDeleteBucket(b): %v", err)
 	}
-	sum, err = objects.SumProjectBytes(ctx, objectids.ProjectID(projectID))
+	sum, err = objects.SumProjectBytes(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 	if err != nil {
 		t.Fatalf("SumProjectBytes after soft delete: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestArtifactSumProjectBytesAggregatesAcrossBuckets(t *testing.T) {
 
 func TestArtifactGetProjectStoragePolicyReturnsDefaultsWhenMissing(t *testing.T) {
 	_, objects, _ := newArtifactObjectsTestRepo(t)
-	policy, err := objects.GetProjectStoragePolicy(context.Background(), 9108)
+	policy, err := objects.GetProjectStoragePolicy(context.Background(), objectids.ProjectIDFromTestNumber(9108))
 	if err != nil {
 		t.Fatalf("GetProjectStoragePolicy(missing) err = %v, want nil", err)
 	}
@@ -258,7 +258,7 @@ INSERT INTO elitea_storage.project_storage_policy (
 		t.Fatalf("seed project_storage_policy: %v", err)
 	}
 
-	policy, err := objects.GetProjectStoragePolicy(ctx, objectids.ProjectID(projectID))
+	policy, err := objects.GetProjectStoragePolicy(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 	if err != nil {
 		t.Fatalf("GetProjectStoragePolicy: %v", err)
 	}

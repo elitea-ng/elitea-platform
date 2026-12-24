@@ -567,7 +567,7 @@ VALUES (5, 9, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
 				}
 				score := 80.0
 				_ = runs.RecordResults(ctx, fmt.Sprint(projectID), run, []agentmonitoring.TurnResult{{
-					ConversationID: objectids.ConversationIDFromInt64(int64(i + 1)), ConversationUUID: "00000000-0000-4000-8000-000000000001",
+					ConversationID: objectids.ConversationIDFromTestNumber(uint64(i + 1)), ConversationUUID: "00000000-0000-4000-8000-000000000001",
 					QuestionGroupUUID: "00000000-0000-4000-8000-000000000002", ResponseGroupUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
 					AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: "ok", Score: &score, Rationale: "masked reading",
 				}})

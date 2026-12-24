@@ -273,7 +273,7 @@ func int32Address(value int32) *int32 {
 }
 
 func projectIDAddress(value int64) *objectids.ProjectID {
-	id := objectids.ProjectID(value)
+	id := objectids.ProjectIDFromTestNumber(uint64(value))
 	return &id
 }
 

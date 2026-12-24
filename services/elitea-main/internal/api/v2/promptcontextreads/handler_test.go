@@ -259,26 +259,28 @@ func TestCurrentProjectContextFormatsNaivePydanticDatetime(t *testing.T) {
 type currentChatReaderStub struct {
 	result    CurrentChatConfig
 	err       error
-	projectID int64
+	projectID objectids.ProjectID
 	calls     int
 }
 
 func (reader *currentChatReaderStub) GetCurrentChatConfig(_ context.Context, projectID objectids.ProjectID) (CurrentChatConfig, error) {
 	reader.calls++
-	reader.projectID = projectID.Int64()
+	reader.projectID = projectID
 	return reader.result, reader.err
 }
+
+var testProject = objectids.ProjectIDFromTestNumber(7)
 
 type currentProjectContextReaderStub struct {
 	result    CurrentProjectContext
 	err       error
-	projectID int64
+	projectID objectids.ProjectID
 	calls     int
 }
 
 func (reader *currentProjectContextReaderStub) GetCurrentProjectContext(_ context.Context, projectID objectids.ProjectID) (CurrentProjectContext, error) {
 	reader.calls++
-	reader.projectID = projectID.Int64()
+	reader.projectID = projectID
 	return reader.result, reader.err
 }
 
@@ -310,7 +312,7 @@ func TestCurrentRoutesPreservePathsPermissionsAndResponseShapes(t *testing.T) {
 		mode string,
 		projectID string,
 	) (auth.PermissionResolution, error) {
-		if mode != auth.PermissionModeDefault || projectID != "7" {
+		if mode != auth.PermissionModeDefault || projectID != testProject.String() {
 			t.Fatalf("mode=%q project=%q", mode, projectID)
 		}
 		return auth.PermissionResolution{
@@ -328,11 +330,11 @@ func TestCurrentRoutesPreservePathsPermissionsAndResponseShapes(t *testing.T) {
 		want string
 	}{
 		{
-			path: "/api/v2/elitea_core/chat_config/prompt_lib/007",
+			path: "/api/v2/elitea_core/chat_config/prompt_lib/" + testProject.String(),
 			want: `{"chat_max_upload_count":10,"chat_max_upload_size_mb":150,"chat_max_file_upload_size_mb":150,"chat_max_image_upload_count":10,"chat_max_image_upload_size_mb":3}` + "\n",
 		},
 		{
-			path: "/api/v2/elitea_core/project_context/prompt_lib/007/project-context",
+			path: "/api/v2/elitea_core/project_context/prompt_lib/" + testProject.String() + "/project-context",
 			want: `{"id":19,"content":"Context","enabled":true,"updated_at":"2026-07-27T13:14:15.120000"}` + "\n",
 		},
 		{
@@ -350,8 +352,8 @@ func TestCurrentRoutesPreservePathsPermissionsAndResponseShapes(t *testing.T) {
 			t.Fatalf("path=%s status=%d body=%q", test.path, response.Code, response.Body.String())
 		}
 	}
-	if chat.calls != 2 || chat.projectID != 7 || project.calls != 2 || project.projectID != 7 {
-		t.Fatalf("chat=%d/%d project=%d/%d", chat.calls, chat.projectID, project.calls, project.projectID)
+	if chat.calls != 2 || chat.projectID != testProject || project.calls != 2 || project.projectID != testProject {
+		t.Fatalf("chat=%d/%s project=%d/%s", chat.calls, chat.projectID, project.calls, project.projectID)
 	}
 }
 
@@ -364,10 +366,10 @@ func TestCurrentRoutesAuthenticateAndAuthorizeBeforeReads(t *testing.T) {
 		permissions []string
 		want        int
 	}{
-		{name: "missing auth", path: "/api/v2/elitea_core/chat_config/prompt_lib/7", trusted: true, want: http.StatusUnauthorized},
-		{name: "forged X-Auth-* identity without a session", path: "/api/v2/elitea_core/chat_config/prompt_lib/7", want: http.StatusUnauthorized},
-		{name: "chat permission denied", path: "/api/v2/elitea_core/chat_config/prompt_lib/7", auth: true, trusted: true, permissions: []string{CurrentProjectContextPermission}, want: http.StatusForbidden},
-		{name: "context permission denied", path: "/api/v2/elitea_core/project_context/prompt_lib/7/project-context", auth: true, trusted: true, permissions: []string{CurrentChatConfigPermission}, want: http.StatusForbidden},
+		{name: "missing auth", path: "/api/v2/elitea_core/chat_config/prompt_lib/" + testProject.String(), trusted: true, want: http.StatusUnauthorized},
+		{name: "forged X-Auth-* identity without a session", path: "/api/v2/elitea_core/chat_config/prompt_lib/" + testProject.String(), want: http.StatusUnauthorized},
+		{name: "chat permission denied", path: "/api/v2/elitea_core/chat_config/prompt_lib/" + testProject.String(), auth: true, trusted: true, permissions: []string{CurrentProjectContextPermission}, want: http.StatusForbidden},
+		{name: "context permission denied", path: "/api/v2/elitea_core/project_context/prompt_lib/" + testProject.String() + "/project-context", auth: true, trusted: true, permissions: []string{CurrentChatConfigPermission}, want: http.StatusForbidden},
 		{name: "invalid converter path", path: "/api/v2/elitea_core/chat_config/prompt_lib/not-an-id", auth: true, trusted: true, permissions: []string{CurrentChatConfigPermission}, want: http.StatusNotFound},
 		{name: "unicode numeric but non-decimal path", path: "/api/v2/elitea_core/project_context/prompt_lib/²/project-context", auth: true, trusted: true, permissions: []string{CurrentProjectContextPermission}, want: http.StatusNotFound},
 		{name: "overflowing decimal path", path: "/api/v2/elitea_core/chat_config/prompt_lib/9223372036854775808", auth: true, trusted: true, permissions: []string{CurrentChatConfigPermission}, want: http.StatusNotFound},
@@ -513,7 +515,7 @@ func TestCurrentRoutesComposeWithSessionOnlyAuthAndStillRejectUnauthenticated(t 
 			response := httptest.NewRecorder()
 			routes.ServeHTTP(response, currentRequest(
 				http.MethodGet,
-				"/api/v2/elitea_core/chat_config/prompt_lib/7",
+				"/api/v2/elitea_core/chat_config/prompt_lib/"+testProject.String(),
 				test.authenticated,
 				"10.0.0.8:43120",
 			))

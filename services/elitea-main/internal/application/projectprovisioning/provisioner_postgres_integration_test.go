@@ -85,7 +85,7 @@ func TestMain(m *testing.M) {
 	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
 		Files:   platformmigrations.Files,
 		Seed:    string(bootstrap),
-		Tenants: []int64{1},
+		Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
 	})
 	adminPool.Close()
 	cancel()

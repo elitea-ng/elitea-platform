@@ -113,7 +113,7 @@ func TestCurrentNotificationListPreservesCurrentFilterAndWireContract(t *testing
 	store := &currentNotificationStoreStub{
 		count: 1,
 		notifications: []notificationapp.Notification{{
-			ID: 15, UUID: "75cd2484-bbd0-46e7-b607-92b8df784cab", ProjectID: testProjectRef(objectids.ProjectIDFromInt64(2)), UserID: 42,
+			ID: 15, UUID: "75cd2484-bbd0-46e7-b607-92b8df784cab", ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: 42,
 			Meta: json.RawMessage(`{"message":"Budget index completed"}`), EventType: "budget_threshold",
 			CreatedAt: createdAt, UpdatedAt: &updatedAt,
 		}},
@@ -165,7 +165,7 @@ func TestCurrentNotificationDetailAndMarkSeenPreservePydanticTimestampShape(t *t
 	createdAt := time.Date(2026, time.July, 31, 17, 50, 0, 123456000, time.UTC)
 	store := &currentNotificationStoreStub{notification: notificationapp.Notification{
 		ID: 15, UUID: "75cd2484-bbd0-46e7-b607-92b8df784cab", IsSeen: true,
-		ProjectID: testProjectRef(objectids.ProjectIDFromInt64(2)), UserID: 42, Meta: json.RawMessage(`{"message":"Generic activity"}`),
+		ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: 42, Meta: json.RawMessage(`{"message":"Generic activity"}`),
 		EventType: "arbitrary_activity", CreatedAt: createdAt, UpdatedAt: &createdAt,
 	}}
 	handler := &currentNotificationAPIHandler{store: store}

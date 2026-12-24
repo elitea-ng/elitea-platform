@@ -18,6 +18,7 @@ package social_test
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -86,7 +87,7 @@ func personalProjectSocialTemplateName(databaseURL string) (string, error) {
 			ctx, adminPool, dbtest.Spec{
 				Files:   platformmigrations.Files,
 				Seed:    string(bootstrap),
-				Tenants: []int64{1},
+				Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
 			})
 	})
 	return personalProjectSocialTemplate, personalProjectSocialTemplateErr

@@ -222,7 +222,7 @@ func TestAnUnpinRacingTheConversationDeleteIsNotADeadlock(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	if err := deleteConversationPin(ctx, deleting, "1", objectids.ConversationID(id)); err != nil {
+	if err := deleteConversationPin(ctx, deleting, "1", objectids.ConversationIDFromTestNumber(uint64(id))); err != nil {
 		t.Fatalf("Delete's pin removal behind a waiting Unpin: %v", err)
 	}
 	if err := deleting.Commit(ctx); err != nil {

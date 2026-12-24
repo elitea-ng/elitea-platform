@@ -62,7 +62,7 @@ func (f *fakeStore) ExpiredConversations(_ context.Context, projectID objectids.
 	f.selects++
 	var out []Candidate
 	for _, c := range f.conversations {
-		if objectids.ProjectIDFromInt64(c.project) != projectID || !c.lastActivity.Before(cutoff) || c.held {
+		if objectids.ProjectIDFromTestNumber(uint64(c.project)) != projectID || !c.lastActivity.Before(cutoff) || c.held {
 			continue
 		}
 		if len(out) < limit {
@@ -76,7 +76,7 @@ func (f *fakeStore) HeldExpiredConversations(_ context.Context, projectID object
 	f.heldCounts++
 	var held int64
 	for _, c := range f.conversations {
-		if objectids.ProjectIDFromInt64(c.project) == projectID && c.lastActivity.Before(cutoff) && c.held {
+		if objectids.ProjectIDFromTestNumber(uint64(c.project)) == projectID && c.lastActivity.Before(cutoff) && c.held {
 			held++
 		}
 	}
@@ -85,7 +85,7 @@ func (f *fakeStore) HeldExpiredConversations(_ context.Context, projectID object
 
 func (f *fakeStore) DeleteExpiredConversation(_ context.Context, projectID objectids.ProjectID, id objectids.ConversationID, cutoff time.Time) (Outcome, int, error) {
 	for i, c := range f.conversations {
-		if objectids.ProjectIDFromInt64(c.project) != projectID || objectids.ConversationIDFromInt64(c.id) != id {
+		if objectids.ProjectIDFromTestNumber(uint64(c.project)) != projectID || objectids.ConversationIDFromTestNumber(uint64(c.id)) != id {
 			continue
 		}
 		if !c.lastActivity.Before(cutoff) {
@@ -269,7 +269,7 @@ func TestOverrideAppliesOnlyToItsProject(t *testing.T) {
 	s := newSweeper(t, &fakePolicies{
 		platform: retention.Policy{Class: retention.ClassConversation, AllowProjectOverride: true},
 		overrides: map[int64]retention.Policy{
-			2: {Class: retention.ClassConversation, ProjectID: ptr(objectids.ProjectIDFromInt64(int64(2))), MaxAgeDays: ptr(30)},
+			2: {Class: retention.ClassConversation, ProjectID: ptr(objectids.ProjectIDFromTestNumber(uint64(2))), MaxAgeDays: ptr(30)},
 		},
 	}, store, open, &purges, nil)
 

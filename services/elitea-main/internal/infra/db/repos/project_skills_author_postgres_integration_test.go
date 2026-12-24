@@ -23,7 +23,7 @@ func TestProjectSkillsReadReturnsTheBaseVersionsAuthor(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET author_id = CASE skill_id WHEN 811 THEN 7 ELSE 9 END WHERE skill_id IN (811, 812)`); err != nil {
 		t.Fatal(err)
 	}
-	skills, err := NewProjectSkillsRepo(pool).ResolveCurrentProjectSkills(ctx, objectids.ProjectID(trustProject), []objectids.SkillID{811, 812})
+	skills, err := NewProjectSkillsRepo(pool).ResolveCurrentProjectSkills(ctx, objectids.ProjectIDFromTestNumber(uint64(trustProject)), []objectids.SkillID{objectids.SkillIDFromTestNumber(811), objectids.SkillIDFromTestNumber(812)})
 	if err != nil || len(skills) != 2 {
 		t.Fatalf("skills=%+v err=%v", skills, err)
 	}

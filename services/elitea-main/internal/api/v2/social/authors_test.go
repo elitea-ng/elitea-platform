@@ -18,8 +18,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
+var testProjectGUID = objectids.ProjectIDFromTestNumber(7).String()
+
 type currentAuthorsReaderStub struct {
-	list  func(context.Context, int32) ([]socialapp.CurrentAuthor, error)
+	list  func(context.Context, objectids.ProjectID) ([]socialapp.CurrentAuthor, error)
 	calls int
 }
 
@@ -28,7 +30,7 @@ func (stub *currentAuthorsReaderStub) ListCurrentProjectAuthors(ctx context.Cont
 	if stub.list == nil {
 		return nil, nil
 	}
-	return stub.list(ctx, int32(projectID.Int64()))
+	return stub.list(ctx, projectID)
 }
 
 type currentAuthorsPrincipalValidatorFunc func(context.Context, auth.User) (auth.User, error)
@@ -70,14 +72,14 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 	avatar := "avatar-data"
 	lastLogin := time.Date(2026, time.July, 27, 11, 12, 13, 987654321, time.FixedZone("source", 2*60*60))
 	for _, target := range []string{
-		"/api/v2/social/authors/7?limit=5&sort_by=name",
-		"/api/v2/social/authors/default/7",
+		"/api/v2/social/authors/" + testProjectGUID + "?limit=5&sort_by=name",
+		"/api/v2/social/authors/default/" + testProjectGUID,
 	} {
 		t.Run(target, func(t *testing.T) {
 			reader := &currentAuthorsReaderStub{
-				list: func(ctx context.Context, projectID int32) ([]socialapp.CurrentAuthor, error) {
-					if ctx == nil || projectID != 7 {
-						t.Fatalf("reader input context=%v project=%d", ctx, projectID)
+				list: func(ctx context.Context, projectID objectids.ProjectID) ([]socialapp.CurrentAuthor, error) {
+					if ctx == nil || projectID != objectids.ProjectIDFromTestNumber(7) {
+						t.Fatalf("reader input context=%v project=%s", ctx, projectID)
 					}
 					return []socialapp.CurrentAuthor{{
 						ID:        41,
@@ -99,7 +101,7 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 					func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 						permissionCalls++
 						if user.TokenID != "91" || user.UserID != "41" ||
-							mode != auth.PermissionModeDefault || projectID != "7" {
+							mode != auth.PermissionModeDefault || projectID != testProjectGUID {
 							t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 						}
 						return auth.PermissionResolution{
@@ -134,20 +136,20 @@ func TestCurrentAuthorsRouteReturnsEmptyArrayAndHidesFailures(t *testing.T) {
 	reader := &currentAuthorsReaderStub{}
 	route := newAuthorizedCurrentAuthorsRoute(t, reader)
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentAuthorsRequest("/api/v2/social/authors/7"))
+	route.ServeHTTP(response, currentAuthorsRequest("/api/v2/social/authors/"+testProjectGUID))
 	if response.Code != http.StatusOK || response.Body.String() != "[]\n" || reader.calls != 1 {
 		t.Fatalf("empty status=%d calls=%d body=%q", response.Code, reader.calls, response.Body.String())
 	}
 
 	privateFailure := errors.New("postgres password and private SQL")
 	reader = &currentAuthorsReaderStub{
-		list: func(context.Context, int32) ([]socialapp.CurrentAuthor, error) {
+		list: func(context.Context, objectids.ProjectID) ([]socialapp.CurrentAuthor, error) {
 			return nil, privateFailure
 		},
 	}
 	route = newAuthorizedCurrentAuthorsRoute(t, reader)
 	response = httptest.NewRecorder()
-	route.ServeHTTP(response, currentAuthorsRequest("/api/v2/social/authors/7"))
+	route.ServeHTTP(response, currentAuthorsRequest("/api/v2/social/authors/"+testProjectGUID))
 	if response.Code != http.StatusInternalServerError ||
 		strings.Contains(response.Body.String(), privateFailure.Error()) ||
 		response.Body.String() != "{\"error\":\"request failed\"}\n" {
@@ -168,7 +170,7 @@ func TestCurrentAuthorsRouteDeniesSuspendedPrincipalProjectAndInvalidScope(t *te
 		status      int
 	}{
 		"suspended principal": {
-			target: "/api/v2/social/authors/7",
+			target: "/api/v2/social/authors/" + testProjectGUID,
 			principal: func(context.Context, auth.User) (auth.User, error) {
 				// The sentinel, not a bare error: only auth.ErrPrincipalInactive
 				// is a 401, so a database fault stays a 5xx (#537).
@@ -178,7 +180,7 @@ func TestCurrentAuthorsRouteDeniesSuspendedPrincipalProjectAndInvalidScope(t *te
 			status:      http.StatusUnauthorized,
 		},
 		"suspended project": {
-			target:    "/api/v2/social/authors/7",
+			target:    "/api/v2/social/authors/" + testProjectGUID,
 			principal: activeCurrentAuthorsPrincipal(),
 			permissions: currentAuthorsPermissionResolverFunc(
 				func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
@@ -234,8 +236,8 @@ func TestNewCurrentAuthorsRouteRejectsIncompleteSecurityAndUnsupportedOperations
 
 	route := newAuthorizedCurrentAuthorsRoute(t, reader)
 	for name, request := range map[string]*http.Request{
-		"post":           currentAuthorsRequest("/api/v2/social/authors/7"),
-		"administration": currentAuthorsRequest("/api/v2/social/authors/administration/7"),
+		"post":           currentAuthorsRequest("/api/v2/social/authors/" + testProjectGUID),
+		"administration": currentAuthorsRequest("/api/v2/social/authors/administration/" + testProjectGUID),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if name == "post" {

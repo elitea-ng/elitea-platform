@@ -465,7 +465,7 @@ func (r *fakeRepo) ListBucketPermissions(_ context.Context, projectID objectids.
 	userIDs := []int64{}
 	byUser := map[int64]map[string][]string{}
 	for key, buckets := range r.exceptions {
-		if objectids.ProjectIDFromInt64(key.projectID) != projectID || len(buckets) == 0 {
+		if objectids.ProjectIDFromTestNumber(uint64(key.projectID)) != projectID || len(buckets) == 0 {
 			continue
 		}
 		byUser[key.userID] = buckets

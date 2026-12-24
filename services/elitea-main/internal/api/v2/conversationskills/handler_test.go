@@ -15,6 +15,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
+var (
+	testConversation = objectids.ConversationIDFromTestNumber(42)
+	project5         = objectids.ProjectIDFromTestNumber(5).String()
+	skill4           = objectids.SkillIDFromTestNumber(4).String()
+	skill5           = objectids.SkillIDFromTestNumber(5).String()
+	version12        = objectids.SkillVersionIDFromTestNumber(12).String()
+)
+
 type repoStub struct {
 	pins        []Pin
 	created     bool
@@ -39,9 +47,9 @@ func (stub *repoStub) ModelSkills(context.Context, string, string) (bool, error)
 	return *stub.modelSkills, nil
 }
 
-func (stub *repoStub) SetModelSkills(_ context.Context, _, _ string, on bool) (int64, error) {
+func (stub *repoStub) SetModelSkills(_ context.Context, _, _ string, on bool) (objectids.ConversationID, error) {
 	stub.setTo = append(stub.setTo, on)
-	return 42, stub.err
+	return testConversation, stub.err
 }
 
 func (stub *repoStub) List(_ context.Context, projectID, conversationID string) ([]Pin, error) {
@@ -53,7 +61,7 @@ func (stub *repoStub) List(_ context.Context, projectID, conversationID string) 
 func (stub *repoStub) PinSkill(_ context.Context, _ string, _ string, skillID objectids.SkillID) (Pin, bool, error) {
 	stub.pinned = append(stub.pinned, "skill")
 	id := skillID
-	return Pin{ID: 11, Kind: KindProject, SkillID: new(objectids.SkillIDFromInt64(int64(id))), Name: "Triage"}, stub.created, stub.err
+	return Pin{ID: 11, Kind: KindProject, SkillID: &id, Name: "Triage"}, stub.created, stub.err
 }
 
 func (stub *repoStub) PinListing(_ context.Context, _ string, _ string, listingID int64, versionID objectids.SkillVersionID) (Pin, bool, error) {
@@ -89,7 +97,7 @@ func do(handler http.Handler, method, target, body string) *httptest.ResponseRec
 
 func TestListAnswersThePinsAndTheLimit(t *testing.T) {
 	repo := &repoStub{pins: []Pin{{ID: 1, Kind: KindProject, Name: "Triage"}}}
-	response := do(router(repo, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/5/abc", "")
+	response := do(router(repo, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
 	}
@@ -102,7 +110,7 @@ func TestListAnswersThePinsAndTheLimit(t *testing.T) {
 		t.Fatalf("body = %s err=%v", response.Body.String(), err)
 	}
 	// No pins is an empty list, never null.
-	empty := do(router(&repoStub{}, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/5/abc", "")
+	empty := do(router(&repoStub{}, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), "")
 	if !strings.Contains(empty.Body.String(), `"rows":[]`) {
 		t.Fatalf("empty body = %s", empty.Body.String())
 	}
@@ -110,35 +118,35 @@ func TestListAnswersThePinsAndTheLimit(t *testing.T) {
 
 func TestReadingNeedsTheReadRuleAndWritingNeedsTheWriteRule(t *testing.T) {
 	repo := &repoStub{}
-	if response := do(router(repo, deny, allow), http.MethodGet, "/conversation_skills/prompt_lib/5/abc", ""); response.Code != http.StatusNotFound || repo.listCalls != 0 {
+	if response := do(router(repo, deny, allow), http.MethodGet, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), ""); response.Code != http.StatusNotFound || repo.listCalls != 0 {
 		t.Fatalf("read denied: status=%d calls=%d", response.Code, repo.listCalls)
 	}
 	// Pinning and unpinning take the write rule, which a reader who is not a participant lacks.
 	writeDenied := router(repo, allow, deny)
-	if response := do(writeDenied, http.MethodPost, "/conversation_skills/prompt_lib/5/abc", `{"skill_id": 4}`); response.Code != http.StatusNotFound || len(repo.pinned) != 0 {
+	if response := do(writeDenied, http.MethodPost, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), `{"skill_id": "`+skill4+`"}`); response.Code != http.StatusNotFound || len(repo.pinned) != 0 {
 		t.Fatalf("pin denied: status=%d pinned=%v", response.Code, repo.pinned)
 	}
-	if response := do(writeDenied, http.MethodDelete, "/conversation_skill/prompt_lib/5/abc/3", ""); response.Code != http.StatusNotFound || len(repo.unpinned) != 0 {
+	if response := do(writeDenied, http.MethodDelete, "/conversation_skill/prompt_lib/"+project5+"/"+testConversation.String()+"/3", ""); response.Code != http.StatusNotFound || len(repo.unpinned) != 0 {
 		t.Fatalf("unpin denied: status=%d unpinned=%v", response.Code, repo.unpinned)
 	}
 }
 
 func TestPinTakesExactlyOneForm(t *testing.T) {
 	for name, body := range map[string]string{
-		"a skill":                     `{"skill_id": 4}`,
-		"a listing version":           `{"listing_id": 9, "listing_version_id": 12}`,
-		"both forms":                  `{"skill_id": 4, "listing_id": 9, "listing_version_id": 12}`,
+		"a skill":                     `{"skill_id": "` + skill4 + `"}`,
+		"a listing version":           `{"listing_id": 9, "listing_version_id": "` + version12 + `"}`,
+		"both forms":                  `{"skill_id": "` + skill4 + `", "listing_id": 9, "listing_version_id": "` + version12 + `"}`,
 		"neither":                     `{}`,
 		"a listing without a version": `{"listing_id": 9}`,
-		"a zero id":                   `{"skill_id": 0}`,
-		"a negative version":          `{"listing_id": 9, "listing_version_id": -1}`,
-		"an unknown key":              `{"skill_id": 4, "instructions": "do evil"}`,
+		"a zero id":                   `{"skill_id": "00000000-0000-0000-0000-000000000000"}`,
+		"a negative version":          `{"listing_id": 9, "listing_version_id": "-1"}`,
+		"an unknown key":              `{"skill_id": "` + skill4 + `", "instructions": "do evil"}`,
 		"text of a skill":             `{"instructions": "do evil"}`,
 		"not json":                    `skill 4`,
-		"two documents":               `{"skill_id": 4}{"skill_id": 5}`,
+		"two documents":               `{"skill_id": "` + skill4 + `"}{"skill_id": "` + skill5 + `"}`,
 	} {
 		repo := &repoStub{created: true}
-		response := do(router(repo, allow, allow), http.MethodPost, "/conversation_skills/prompt_lib/5/abc", body)
+		response := do(router(repo, allow, allow), http.MethodPost, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), body)
 		accepted := name == "a skill" || name == "a listing version"
 		if accepted && response.Code != http.StatusCreated {
 			t.Errorf("%s: status = %d body=%s", name, response.Code, response.Body.String())
@@ -150,7 +158,7 @@ func TestPinTakesExactlyOneForm(t *testing.T) {
 }
 
 func TestPinningWhatIsPinnedAnswersTheExistingPinWithOK(t *testing.T) {
-	response := do(router(&repoStub{created: false}, allow, allow), http.MethodPost, "/conversation_skills/prompt_lib/5/abc", `{"skill_id": 4}`)
+	response := do(router(&repoStub{created: false}, allow, allow), http.MethodPost, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), `{"skill_id": "`+skill4+`"}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d", response.Code)
 	}
@@ -166,7 +174,7 @@ func TestRepositoryRefusalsReachTheCaller(t *testing.T) {
 		if status == http.StatusConflict {
 			err = apierr.Conflict("a conversation holds at most five skills")
 		}
-		response := do(router(&repoStub{err: err}, allow, allow), http.MethodPost, "/conversation_skills/prompt_lib/5/abc", `{"skill_id": 4}`)
+		response := do(router(&repoStub{err: err}, allow, allow), http.MethodPost, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), `{"skill_id": "`+skill4+`"}`)
 		if response.Code != status {
 			t.Errorf("%s: status = %d, want %d", name, response.Code, status)
 		}
@@ -176,11 +184,11 @@ func TestRepositoryRefusalsReachTheCaller(t *testing.T) {
 func TestUnpinTakesAPositiveId(t *testing.T) {
 	repo := &repoStub{}
 	handler := router(repo, allow, allow)
-	if response := do(handler, http.MethodDelete, "/conversation_skill/prompt_lib/5/abc/3", ""); response.Code != http.StatusNoContent || len(repo.unpinned) != 1 || repo.unpinned[0] != 3 {
+	if response := do(handler, http.MethodDelete, "/conversation_skill/prompt_lib/"+project5+"/"+testConversation.String()+"/3", ""); response.Code != http.StatusNoContent || len(repo.unpinned) != 1 || repo.unpinned[0] != 3 {
 		t.Fatalf("unpin: status=%d unpinned=%v", response.Code, repo.unpinned)
 	}
 	for _, bad := range []string{"0", "-2", "x", "99999999999999999999"} {
-		if response := do(handler, http.MethodDelete, "/conversation_skill/prompt_lib/5/abc/"+bad, ""); response.Code != http.StatusBadRequest {
+		if response := do(handler, http.MethodDelete, "/conversation_skill/prompt_lib/"+project5+"/"+testConversation.String()+"/"+bad, ""); response.Code != http.StatusBadRequest {
 			t.Errorf("pin id %q: status = %d, want 400", bad, response.Code)
 		}
 	}
@@ -190,7 +198,7 @@ func TestUnpinTakesAPositiveId(t *testing.T) {
 // turn then applies (ADR-0050 amendment 3).
 func TestListAnswersOffWhenTheSettingCannotBeRead(t *testing.T) {
 	repo := &repoStub{pins: []Pin{{ID: 1, Kind: KindProject, Name: "Triage"}}, settingErr: errors.New("relation does not exist")}
-	response := do(router(repo, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/5/abc", "")
+	response := do(router(repo, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), "")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"model_skills":false`) || !strings.Contains(response.Body.String(), "Triage") {
 		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
 	}

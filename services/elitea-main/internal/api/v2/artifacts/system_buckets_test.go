@@ -513,7 +513,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 				t.Fatalf("%s = %d, want %d", tc.name, code, tc.wantCode)
 			}
 			for _, pid := range []int64{1, 2} {
-				if buckets, err := repo.ListBuckets(t.Context(), objectids.ProjectIDFromInt64(pid)); err != nil || len(buckets) != 0 {
+				if buckets, err := repo.ListBuckets(t.Context(), objectids.ProjectIDFromTestNumber(uint64(pid))); err != nil || len(buckets) != 0 {
 					t.Fatalf("%s created unexpected buckets in project %d: %v (err=%v)", tc.name, pid, buckets, err)
 				}
 			}

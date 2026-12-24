@@ -80,7 +80,7 @@ func TestADrainOnlyReplicaRunsTheVectorStepButRecordsNone(t *testing.T) {
 	// A step another replica recorded: the drain-only replica runs it.
 	recorded, rustRemover := recordedByRustReplica(ctx, t, pool)
 	makeDue(ctx, t, pool, recorded)
-	if completed, err := drainOnly.ResumeDeletion(ctx, objectids.ProjectIDFromInt64(recorded)); err != nil || !completed {
+	if completed, err := drainOnly.ResumeDeletion(ctx, objectids.ProjectIDFromTestNumber(uint64(recorded))); err != nil || !completed {
 		t.Fatalf("drain: completed=%v err=%v", completed, err)
 	}
 	if drainRemover.calls != 1 || rustRemover.calls != 1 {

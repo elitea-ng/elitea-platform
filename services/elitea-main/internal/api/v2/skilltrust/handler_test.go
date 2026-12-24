@@ -14,18 +14,23 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
+var (
+	testProject = objectids.ProjectIDFromTestNumber(5)
+	testSkill   = objectids.SkillIDFromTestNumber(4)
+)
+
 type repoStub struct {
 	status    Status
 	changed   bool
 	revoked   int
 	err       error
 	trusted   []string
-	revokeFor []int64
-	getFor    []int64
+	revokeFor []objectids.SkillID
+	getFor    []objectids.SkillID
 }
 
 func (stub *repoStub) Get(_ context.Context, _ string, skillID objectids.SkillID) (Status, error) {
-	stub.getFor = append(stub.getFor, skillID.Int64())
+	stub.getFor = append(stub.getFor, skillID)
 	return stub.status, stub.err
 }
 
@@ -35,7 +40,7 @@ func (stub *repoStub) Trust(_ context.Context, _ string, _ objectids.SkillID, re
 }
 
 func (stub *repoStub) Revoke(_ context.Context, _ string, skillID objectids.SkillID) (Status, int, error) {
-	stub.revokeFor = append(stub.revokeFor, skillID.Int64())
+	stub.revokeFor = append(stub.revokeFor, skillID)
 	return stub.status, stub.revoked, stub.err
 }
 
@@ -57,9 +62,9 @@ func do(handler http.Handler, method, target, body string) *httptest.ResponseRec
 var revision = strings.Repeat("ab", 32)
 
 func TestGetAnswersTheStatusAndNeverNullHistory(t *testing.T) {
-	repo := &repoStub{status: Status{SkillID: objectids.SkillIDFromTestNumber(4), Name: "Triage", Foreign: true, Revision: revision, State: "untrusted", History: []Record{}}}
-	response := do(router(repo), http.MethodGet, "/skill_trust/prompt_lib/5/4", "")
-	if response.Code != http.StatusOK || len(repo.getFor) != 1 || repo.getFor[0] != 4 {
+	repo := &repoStub{status: Status{SkillID: testSkill, Name: "Triage", Foreign: true, Revision: revision, State: "untrusted", History: []Record{}}}
+	response := do(router(repo), http.MethodGet, "/skill_trust/prompt_lib/"+testProject.String()+"/"+testSkill.String(), "")
+	if response.Code != http.StatusOK || len(repo.getFor) != 1 || repo.getFor[0] != testSkill {
 		t.Fatalf("status=%d getFor=%v", response.Code, repo.getFor)
 	}
 	var body Status
@@ -78,12 +83,12 @@ func TestTrustNeedsTheDigestOfTheTextAndNothingElse(t *testing.T) {
 		"a long revision":  `{"revision": "` + revision + `00"}`,
 	} {
 		repo := &repoStub{}
-		if response := do(router(repo), http.MethodPost, "/skill_trust/prompt_lib/5/4", body); response.Code != http.StatusBadRequest || len(repo.trusted) != 0 {
+		if response := do(router(repo), http.MethodPost, "/skill_trust/prompt_lib/"+testProject.String()+"/"+testSkill.String(), body); response.Code != http.StatusBadRequest || len(repo.trusted) != 0 {
 			t.Errorf("%s: status = %d trusted=%v, want a 400 and nothing trusted", name, response.Code, repo.trusted)
 		}
 	}
-	repo := &repoStub{status: Status{SkillID: objectids.SkillIDFromTestNumber(4), Name: "Triage", State: "trusted"}, changed: true}
-	if response := do(router(repo), http.MethodPost, "/skill_trust/prompt_lib/5/4", `{"revision": "`+revision+`"}`); response.Code != http.StatusOK || len(repo.trusted) != 1 || repo.trusted[0] != revision {
+	repo := &repoStub{status: Status{SkillID: testSkill, Name: "Triage", State: "trusted"}, changed: true}
+	if response := do(router(repo), http.MethodPost, "/skill_trust/prompt_lib/"+testProject.String()+"/"+testSkill.String(), `{"revision": "`+revision+`"}`); response.Code != http.StatusOK || len(repo.trusted) != 1 || repo.trusted[0] != revision {
 		t.Fatalf("trust: status=%d trusted=%v", response.Code, repo.trusted)
 	}
 }
@@ -94,7 +99,7 @@ func TestAStaleRevisionAndOtherRefusalsReachTheCaller(t *testing.T) {
 		"a skill not foreign": apierr.BadRequest("this skill was written in this project and needs no trust"),
 		"an unreadable skill": apierr.NotFound("skill not found"),
 	} {
-		response := do(router(&repoStub{err: err}), http.MethodPost, "/skill_trust/prompt_lib/5/4", `{"revision": "`+revision+`"}`)
+		response := do(router(&repoStub{err: err}), http.MethodPost, "/skill_trust/prompt_lib/"+testProject.String()+"/"+testSkill.String(), `{"revision": "`+revision+`"}`)
 		var apiErr *apierr.APIError
 		if !asAPIError(err, &apiErr) || response.Code != apiErr.Status {
 			t.Errorf("%s: status = %d, want %v", name, response.Code, err)
@@ -111,9 +116,9 @@ func asAPIError(err error, target **apierr.APIError) bool {
 }
 
 func TestRevokeAnswersTheStatusAfterTheRevoke(t *testing.T) {
-	repo := &repoStub{status: Status{SkillID: objectids.SkillIDFromTestNumber(4), Name: "Triage", State: "untrusted"}, revoked: 1}
-	response := do(router(repo), http.MethodDelete, "/skill_trust/prompt_lib/5/4", "")
-	if response.Code != http.StatusOK || len(repo.revokeFor) != 1 || repo.revokeFor[0] != 4 {
+	repo := &repoStub{status: Status{SkillID: testSkill, Name: "Triage", State: "untrusted"}, revoked: 1}
+	response := do(router(repo), http.MethodDelete, "/skill_trust/prompt_lib/"+testProject.String()+"/"+testSkill.String(), "")
+	if response.Code != http.StatusOK || len(repo.revokeFor) != 1 || repo.revokeFor[0] != testSkill {
 		t.Fatalf("status=%d revokeFor=%v", response.Code, repo.revokeFor)
 	}
 }

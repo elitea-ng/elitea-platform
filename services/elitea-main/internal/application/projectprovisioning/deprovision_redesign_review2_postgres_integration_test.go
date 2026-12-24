@@ -132,7 +132,7 @@ func TestReusedIdIsNeverCleanedUnderALiveProject(t *testing.T) {
 		projectID := provisionPlain(ctx, t, provisioner, "Live Under An Old Journal")
 		openJournalRow(ctx, t, pool, projectID, `{"apps":["inventory"],"done":{}}`)
 
-		completed, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromInt64(projectID))
+		completed, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 		if err != nil || !completed {
 			t.Fatalf("resume = completed %v, err %v; want the row closed", completed, err)
 		}
@@ -237,7 +237,7 @@ func TestDeleteAdoptsTheLeftoversOfAProjectWithNoJournal(t *testing.T) {
 	gone := func(t *testing.T, provisioner *projectprovisioning.Provisioner, name string) int64 {
 		t.Helper()
 		id := provisionPlain(ctx, t, provisioner, name)
-		if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(id)); err != nil {
+		if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(id))); err != nil {
 			t.Fatalf("premise delete: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `DELETE FROM centry.project_deletions WHERE project_id = $1`, id); err != nil {
@@ -253,7 +253,7 @@ func TestDeleteAdoptsTheLeftoversOfAProjectWithNoJournal(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(id))
+		result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(id)))
 		if err != nil || len(result.Pending) != 0 {
 			t.Fatalf("delete = %v (pending %v), want the leftovers adopted and cleaned", err, result.Pending)
 		}
@@ -265,7 +265,7 @@ func TestDeleteAdoptsTheLeftoversOfAProjectWithNoJournal(t *testing.T) {
 			t.Fatalf("journal = %+v, want an adopted, completed row", entry)
 		}
 		// A second delete is the ordinary 404: the journal row is the record.
-		if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(id)); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
+		if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(id))); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
 			t.Fatalf("second delete = %v, want ErrProjectNotFound", err)
 		}
 	})
@@ -285,7 +285,7 @@ func TestDeleteAdoptsTheLeftoversOfAProjectWithNoJournal(t *testing.T) {
 			}
 		}
 
-		if result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(id)); err != nil || len(result.Pending) != 0 {
+		if result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(id))); err != nil || len(result.Pending) != 0 {
 			t.Fatalf("delete = %v (pending %v), want the bucket adopted and purged", err, result.Pending)
 		}
 		if buckets.teardowns.Load() != 1 {
@@ -387,7 +387,7 @@ func TestBudgetedDeleteContinuesInTheBackgroundWithoutTheReconciler(t *testing.T
 			projectID := provisionPlain(ctx, t, provisioner, "Background "+name)
 
 			started := time.Now()
-			result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), option)
+			result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), option)
 			if err != nil {
 				t.Fatalf("deprovision: %v", err)
 			}
@@ -451,7 +451,7 @@ func TestBlockedCascadeFailsTheDecisionCleanly(t *testing.T) {
 			}
 
 			started := time.Now()
-			result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
+			result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 			if !errors.Is(err, projectprovisioning.ErrProjectNotRemoved) {
 				t.Fatalf("delete = %v, want ErrProjectNotRemoved", err)
 			}
@@ -473,7 +473,7 @@ func TestBlockedCascadeFailsTheDecisionCleanly(t *testing.T) {
 			if err := holder.Rollback(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
+			if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID))); err != nil {
 				t.Fatalf("retry: %v", err)
 			}
 			if projectRowCount(ctx, t, pool, projectID) != 0 {
@@ -508,7 +508,7 @@ func TestTheRunGetsItsFullLeaseWhenItStarts(t *testing.T) {
 
 	errs := make(chan error, 1)
 	go func() {
-		_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.WithCleanupBudget(200*time.Millisecond))
+		_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), projectprovisioning.WithCleanupBudget(200*time.Millisecond))
 		errs <- err
 	}()
 	// The decision has inserted its journal row and is now parked on the tenant
@@ -570,7 +570,7 @@ func TestShutdownReleasesTheLeaseWithoutGrowingTheBackoff(t *testing.T) {
 		provisioner := newReview2Provisioner(t, pool, nil, buckets, nil, projectprovisioning.WithLifecycleContext(lifecycle))
 		projectID := provisionPlain(ctx, t, provisioner, "Shutdown During A Step")
 
-		result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.WithCleanupBudget(100*time.Millisecond))
+		result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), projectprovisioning.WithCleanupBudget(100*time.Millisecond))
 		if err != nil || len(result.Pending) == 0 {
 			t.Fatalf("deprovision = %v (pending %v), want a pending answer", err, result.Pending)
 		}

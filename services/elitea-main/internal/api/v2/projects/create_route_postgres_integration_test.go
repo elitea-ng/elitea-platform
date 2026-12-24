@@ -138,7 +138,7 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 	// is worse than an absent pair, because the secrets handler never overwrites
 	// an unreadable vault and the project would 500 for ever. So the real reader
 	// has to open it.
-	vault, err := environment.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(projectID))
+	vault, err := environment.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 	if err != nil {
 		t.Fatalf("the new project's vault does not open: %v", err)
 	}
@@ -618,7 +618,7 @@ func newOnboardingPool(t *testing.T) *pgxpool.Pool {
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("apply shared migrations: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
+	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("apply tenant migrations to p_1: %v", err)
 	}
 
@@ -748,7 +748,7 @@ ORDER BY project.id`)
 
 	runner := migrate.New(pool, platformmigrations.Files)
 	for _, projectID := range projectIDs {
-		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
+		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID))); err != nil {
 			t.Fatalf("elitea-migrate cannot apply the corpus to project %d: %v", projectID, err)
 		}
 	}

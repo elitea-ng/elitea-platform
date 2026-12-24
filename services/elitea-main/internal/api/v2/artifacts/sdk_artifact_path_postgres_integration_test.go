@@ -172,7 +172,7 @@ func seedPostgresBucket(t *testing.T, pool *pgxpool.Pool, projectID int64, name 
 		t.Fatalf("buckets repository: %v", err)
 	}
 	if _, err := buckets.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: objectids.ProjectIDFromInt64(projectID), Name: name, DisplayName: name, BucketType: "local",
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID)), Name: name, DisplayName: name, BucketType: "local",
 	}); err != nil {
 		t.Fatalf("create bucket: %v", err)
 	}

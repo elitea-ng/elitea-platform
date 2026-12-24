@@ -99,7 +99,7 @@ func deleteUnderElevation(t *testing.T, provisioner *projectprovisioning.Provisi
 	if refusal := adminaccess.ArmCriticalChange(ctx, entry, caller); refusal != nil {
 		t.Fatalf("the project delete was refused under an elevation: %v", refusal)
 	}
-	_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.WithCleanupBudget(30*time.Second))
+	_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), projectprovisioning.WithCleanupBudget(30*time.Second))
 	if err == nil && securityaudit.TransactionHooksPending(ctx) {
 		t.Fatal("the delete committed and its announcement never ran")
 	}

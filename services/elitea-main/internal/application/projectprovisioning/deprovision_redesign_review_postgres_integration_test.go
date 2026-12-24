@@ -140,7 +140,7 @@ VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&t
 			tokens, users, memberships, roles, bindings, vault)
 	}
 
-	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.HandOffCleanup())
+	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), projectprovisioning.HandOffCleanup())
 	if err != nil {
 		t.Fatalf("deprovision: %v", err)
 	}
@@ -232,7 +232,7 @@ func TestBookkeepingSurvivesTheCleanupDeadline(t *testing.T) {
 	projectID := provisionPlain(ctx, t, provisioner, "Deadline Bookkeeping")
 	projectprovisioning.SetCleanupTimeoutForTest(t, 1500*time.Millisecond)
 
-	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
+	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 	if !errors.Is(err, projectprovisioning.ErrApplicationDataNotRemoved) {
 		t.Fatalf("err = %v, want ErrApplicationDataNotRemoved from the run that hit its deadline", err)
 	}
@@ -364,7 +364,7 @@ func TestAmbiguousCommit(t *testing.T) {
 			}
 			return errors.New("connection reset after commit")
 		})
-		result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
+		result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 		if err != nil {
 			t.Fatalf("a commit that was applied was reported as a failure: %v", err)
 		}
@@ -385,7 +385,7 @@ func TestAmbiguousCommit(t *testing.T) {
 		projectprovisioning.SetCommitForTest(provisioner, func(context.Context, pgx.Tx) error {
 			return errors.New("connection reset before commit")
 		})
-		_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
+		_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 		if !errors.Is(err, projectprovisioning.ErrProjectNotRemoved) {
 			t.Fatalf("err = %v, want ErrProjectNotRemoved", err)
 		}

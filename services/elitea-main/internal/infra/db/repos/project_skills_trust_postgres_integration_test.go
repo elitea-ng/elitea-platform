@@ -39,14 +39,14 @@ func resolveTrust(t *testing.T, repo *ProjectSkillsRepo, ids ...int64) map[int64
 	t.Helper()
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 30*time.Second)
 	defer cancel()
-	skills, err := repo.ResolveCurrentProjectSkills(ctx, objectids.ProjectID(trustProject), skillIDs(ids))
+	skills, err := repo.ResolveCurrentProjectSkills(ctx, objectids.ProjectIDFromTestNumber(uint64(trustProject)), skillIDs(ids))
 	if err != nil {
 		t.Fatalf("ResolveCurrentProjectSkills: %v", err)
 	}
 	untrusted := make(map[int64]bool, len(skills))
 	for _, skill := range skills {
 		untrusted[skill.SkillID.Int64()] = skill.Untrusted
-		if skill.Untrusted && skill.PublisherProjectID != 2 && skill.SkillID == 801 {
+		if skill.Untrusted && skill.PublisherProjectID != objectids.ProjectIDFromTestNumber(2) && skill.SkillID == objectids.SkillIDFromTestNumber(801) {
 			t.Fatalf("publisher project = %d, want 2", skill.PublisherProjectID)
 		}
 	}
@@ -229,7 +229,7 @@ func TestTrustingAnEditedForeignBaseRecordsTheCallerOnce(t *testing.T) {
 func skillIDs(ids []int64) []objectids.SkillID {
 	out := make([]objectids.SkillID, len(ids))
 	for i, id := range ids {
-		out[i] = objectids.SkillID(id)
+		out[i] = objectids.SkillIDFromTestNumber(uint64(id))
 	}
 	return out
 }

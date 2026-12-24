@@ -283,7 +283,7 @@ func (f *relationFixture) listedSkills(t *testing.T, versionID int64) []string {
 	if err != nil {
 		t.Fatalf("compose the attached-skills repository: %v", err)
 	}
-	listed, err := repository.ListCurrentApplicationSkills(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromInt64(int64(int32(versionID))))
+	listed, err := repository.ListCurrentApplicationSkills(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(uint64(int32(versionID))))
 	if err != nil {
 		t.Fatalf("read the attached skills: %v", err)
 	}
@@ -363,8 +363,8 @@ func TestAttachWritesTheRowAndBothReadersSeeIt(t *testing.T) {
 		t.Fatalf("decode the attach body %q: %v", recorder.Body.String(), err)
 	}
 	want := handler.SkillAttachment{
-		SkillID:        objectids.SkillIDFromInt64(int64(int(fixture.skills["Reviewer"].id))),
-		SkillVersionID: objectids.SkillVersionIDFromInt64(int64(int(fixture.skills["Reviewer"].versionID))),
+		SkillID:        objectids.SkillIDFromTestNumber(uint64(int(fixture.skills["Reviewer"].id))),
+		SkillVersionID: objectids.SkillVersionIDFromTestNumber(uint64(int(fixture.skills["Reviewer"].versionID))),
 		SkillName:      "Reviewer",
 		VersionName:    "base",
 	}

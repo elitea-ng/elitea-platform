@@ -24,7 +24,7 @@ func newArtifactBucketsTestRepo(t *testing.T) *ArtifactBucketsRepository {
 func mustCreateArtifactBucket(t *testing.T, repo *ArtifactBucketsRepository, projectID int64, name string) BucketRow {
 	t.Helper()
 	bucket, err := repo.CreateBucket(context.Background(), NewBucketInput{
-		ProjectID:   objectids.ProjectID(projectID),
+		ProjectID:   objectids.ProjectIDFromTestNumber(uint64(projectID)),
 		Name:        name,
 		DisplayName: name,
 		BucketType:  "local",
@@ -51,7 +51,7 @@ func TestArtifactBucketsRepositoryCreatesAndLists(t *testing.T) {
 		t.Fatalf("CreateBucket defaults wrong: %+v", created)
 	}
 
-	list, err := repo.ListBuckets(ctx, objectids.ProjectID(projectID))
+	list, err := repo.ListBuckets(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 	if err != nil {
 		t.Fatalf("ListBuckets: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestArtifactBucketsRepositoryCreatesAndLists(t *testing.T) {
 		t.Fatalf("ListBuckets = %+v, want one bucket named reports", list)
 	}
 
-	got, err := repo.GetBucket(ctx, objectids.ProjectID(projectID), "reports")
+	got, err := repo.GetBucket(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), "reports")
 	if err != nil {
 		t.Fatalf("GetBucket: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestArtifactBucketsRepositoryRejectsDuplicateName(t *testing.T) {
 	mustCreateArtifactBucket(t, repo, projectID, "logs")
 
 	_, err := repo.CreateBucket(context.Background(), NewBucketInput{
-		ProjectID:   objectids.ProjectID(projectID),
+		ProjectID:   objectids.ProjectIDFromTestNumber(uint64(projectID)),
 		Name:        "logs",
 		DisplayName: "logs",
 		BucketType:  "local",
@@ -86,7 +86,7 @@ func TestArtifactBucketsRepositoryRejectsDuplicateName(t *testing.T) {
 
 func TestArtifactBucketsRepositoryGetReturnsNotFoundForMissing(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
-	_, err := repo.GetBucket(context.Background(), 9003, "does-not-exist")
+	_, err := repo.GetBucket(context.Background(), objectids.ProjectIDFromTestNumber(9003), "does-not-exist")
 	if !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("GetBucket(missing) err = %v, want ErrNotFound", err)
 	}
@@ -166,10 +166,10 @@ func TestArtifactBucketsRepositorySoftDeleteExcludesFromListAndGet(t *testing.T)
 		t.Fatalf("SoftDeleteBucket: %v", err)
 	}
 
-	if _, err := repo.GetBucket(ctx, objectids.ProjectID(projectID), "ephemeral"); !errors.Is(err, storage.ErrNotFound) {
+	if _, err := repo.GetBucket(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), "ephemeral"); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("GetBucket after soft delete err = %v, want ErrNotFound", err)
 	}
-	list, err := repo.ListBuckets(ctx, objectids.ProjectID(projectID))
+	list, err := repo.ListBuckets(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
 	if err != nil {
 		t.Fatalf("ListBuckets: %v", err)
 	}
@@ -269,14 +269,14 @@ func TestIndexArtifactBucketRefusesALeftoverNonSystemBucket(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
 	ctx := context.Background()
 	mustCreateArtifactBucket(t, repo, 1, indexArtifactBucketName)
-	if _, err := requireIndexArtifactBucket(ctx, repo, 1); !errors.Is(err, storage.ErrSystemBucketNameTaken) {
+	if _, err := requireIndexArtifactBucket(ctx, repo, objectids.ProjectIDFromTestNumber(1)); !errors.Is(err, storage.ErrSystemBucketNameTaken) {
 		t.Fatalf("a leftover local bucket = %v, want ErrSystemBucketNameTaken", err)
 	}
-	row, err := requireIndexArtifactBucket(ctx, repo, 2)
+	row, err := requireIndexArtifactBucket(ctx, repo, objectids.ProjectIDFromTestNumber(2))
 	if err != nil || row.BucketType != "system" || row.Name != indexArtifactBucketName {
 		t.Fatalf("first use = %+v, %v; want the created system bucket", row, err)
 	}
-	if again, err := requireIndexArtifactBucket(ctx, repo, 2); err != nil || again.ID != row.ID {
+	if again, err := requireIndexArtifactBucket(ctx, repo, objectids.ProjectIDFromTestNumber(2)); err != nil || again.ID != row.ID {
 		t.Fatalf("second use = %+v, %v; want the same bucket", again, err)
 	}
 }

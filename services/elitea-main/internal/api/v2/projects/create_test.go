@@ -438,7 +438,7 @@ func TestDeleteProjectReportsAFailedRemovalAsAnError(t *testing.T) {
 			if projectID != 42 {
 				t.Errorf("project id = %d, want 42", projectID)
 			}
-			return projectprovisioning.Result{ProjectID: objectids.ProjectIDFromInt64(projectID)},
+			return projectprovisioning.Result{ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID))},
 				projectprovisioning.ErrProjectNotRemoved
 		},
 	}

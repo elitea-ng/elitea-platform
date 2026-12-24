@@ -69,7 +69,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 		if item.Trust == nil || item.Trust.Foreign != expected.Foreign || item.Trust.State != expected.State {
 			t.Errorf("list row %s: trust = %+v, want %+v", item.ID, item.Trust, expected)
 		}
-		if expected.Foreign && (item.Trust == nil || item.Trust.PublisherProjectID == nil || *item.Trust.PublisherProjectID != 2) {
+		if expected.Foreign && (item.Trust == nil || item.Trust.PublisherProjectID == nil || *item.Trust.PublisherProjectID != objectids.ProjectIDFromTestNumber(2)) {
 			t.Errorf("list row %s: publisher = %+v, want 2", item.ID, item.Trust)
 		}
 	}
@@ -90,7 +90,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 	route := NewSkillTrustRepo(pool)
 	for id, expected := range want {
 		n, _ := strconv.ParseInt(id, 10, 64)
-		status, err := route.Get(ctx, "1", objectids.SkillID(n))
+		status, err := route.Get(ctx, "1", objectids.SkillIDFromTestNumber(uint64(n)))
 		if err != nil || status.State != expected.State {
 			t.Errorf("trust route %s: %+v err=%v, want %s", id, status, err, expected.State)
 		}

@@ -25,6 +25,7 @@ package moderation_test
 //	    the row lock in decideProjectRequest: a second decision on an
 //	    already-decided row is refused, not re-run.
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -78,7 +79,7 @@ func TestMain(m *testing.M) {
 	templateName, err := dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
 		Files:   platformmigrations.Files,
 		Seed:    string(bootstrap),
-		Tenants: []int64{1},
+		Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
 	})
 	adminPool.Close()
 	cancel()

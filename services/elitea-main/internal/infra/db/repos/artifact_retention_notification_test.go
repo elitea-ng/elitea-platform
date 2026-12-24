@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -16,7 +17,7 @@ func TestArtifactRetentionNotificationRepositoryResolvesProjectOwner(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownerID, err := repository.ProjectOwnerUserID(context.Background(), 7)
+	ownerID, err := repository.ProjectOwnerUserID(context.Background(), objectids.ProjectIDFromTestNumber(7))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +35,7 @@ func TestArtifactRetentionNotificationRepositoryWrapsOwnerLookupFailure(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ProjectOwnerUserID(context.Background(), 7); err == nil {
+	if _, err := repository.ProjectOwnerUserID(context.Background(), objectids.ProjectIDFromTestNumber(7)); err == nil {
 		t.Fatal("expected an error, got nil")
 	}
 }
@@ -46,7 +47,7 @@ func TestArtifactRetentionNotificationRepositoryInsertsExpectedShape(t *testing.
 		t.Fatal(err)
 	}
 	expiresAt := time.Date(2026, 8, 5, 0, 0, 0, 0, time.UTC)
-	if err := repository.NotifyBucketExpiring(context.Background(), 7, 42, 99, expiresAt); err != nil {
+	if err := repository.NotifyBucketExpiring(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, 99, expiresAt); err != nil {
 		t.Fatal(err)
 	}
 	if queries.insertCalls != 1 || queries.insertArg.ProjectID != 7 || queries.insertArg.UserID != 42 {

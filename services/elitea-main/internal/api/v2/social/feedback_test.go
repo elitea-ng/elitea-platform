@@ -17,7 +17,7 @@ import (
 )
 
 type currentFeedbackCreatorStub struct {
-	create func(context.Context, int64, int64, string, int, *string, string) (int64, error)
+	create func(context.Context, int64, objectids.ProjectID, string, int, *string, string) (int64, error)
 	calls  int
 }
 
@@ -26,7 +26,7 @@ func (stub *currentFeedbackCreatorStub) CreateCurrentFeedback(ctx context.Contex
 	if stub.create == nil {
 		return 0, nil
 	}
-	return stub.create(ctx, userID, projectID.Int64(), description, rating, referrer, userAgent)
+	return stub.create(ctx, userID, projectID, description, rating, referrer, userAgent)
 }
 
 type currentFeedbackPrincipalValidatorFunc func(context.Context, auth.User) (auth.User, error)
@@ -67,13 +67,13 @@ func TestCurrentFeedbackCreateRoutePreservesContractAndDerivesProtectedFields(t 
 		create: func(
 			_ context.Context,
 			userID int64,
-			projectID int64,
+			projectID objectids.ProjectID,
 			description string,
 			rating int,
 			referrer *string,
 			userAgent string,
 		) (int64, error) {
-			if userID != 41 || projectID != 7 || description != "current feedback" || rating != 5 {
+			if userID != 41 || projectID != objectids.ProjectIDFromTestNumber(7) || description != "current feedback" || rating != 5 {
 				t.Fatalf("feedback input user=%d project=%d description=%q rating=%d", userID, projectID, description, rating)
 			}
 			if referrer == nil || *referrer != "https://elitea.example/app/chat" {
@@ -90,7 +90,7 @@ func TestCurrentFeedbackCreateRoutePreservesContractAndDerivesProtectedFields(t 
 		func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 			permissionCalls++
 			if user.TokenID != "91" || user.UserID != "41" ||
-				mode != auth.PermissionModeDefault || projectID != "7" {
+				mode != auth.PermissionModeDefault || projectID != testProjectGUID {
 				t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 			}
 			return auth.PermissionResolution{
@@ -123,15 +123,15 @@ func TestCurrentFeedbackCreateRoutePreservesContractAndDerivesProtectedFields(t 
 
 func TestCurrentFeedbackCreateRouteSupportsCurrentProjectScopedAliases(t *testing.T) {
 	for _, target := range []string{
-		"/api/v2/social/feedbacks/default/7",
-		"/api/v2/social/feedbacks/7",
+		"/api/v2/social/feedbacks/default/" + testProjectGUID,
+		"/api/v2/social/feedbacks/" + testProjectGUID,
 	} {
 		t.Run(target, func(t *testing.T) {
 			creator := &currentFeedbackCreatorStub{
 				create: func(
 					_ context.Context,
 					userID int64,
-					projectID int64,
+					projectID objectids.ProjectID,
 					description string,
 					rating int,
 					referrer *string,
@@ -184,8 +184,8 @@ func TestCurrentFeedbackCreateRouteRejectsBeforeReadingDeniedBody(t *testing.T) 
 		target string
 		remote string
 	}{
-		"untrusted peer":    {target: "/api/v2/social/feedbacks/default/7", remote: "192.0.2.9:443"},
-		"permission denied": {target: "/api/v2/social/feedbacks/default/7", remote: "10.0.0.8:43120"},
+		"untrusted peer":    {target: "/api/v2/social/feedbacks/default/" + testProjectGUID, remote: "192.0.2.9:443"},
+		"permission denied": {target: "/api/v2/social/feedbacks/default/" + testProjectGUID, remote: "10.0.0.8:43120"},
 		"invalid project":   {target: "/api/v2/social/feedbacks/default/007", remote: "10.0.0.8:43120"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -284,7 +284,7 @@ func TestCurrentFeedbackCreateRoutePreservesCurrentJSONMediaTypeRequirement(t *t
 				create: func(
 					context.Context,
 					int64,
-					int64,
+					objectids.ProjectID,
 					string,
 					int,
 					*string,
@@ -323,7 +323,7 @@ func TestCurrentFeedbackCreateRouteAllowsBaselineEmptyDescriptionAndHandlesStora
 		create: func(
 			_ context.Context,
 			_ int64,
-			_ int64,
+			_ objectids.ProjectID,
 			description string,
 			rating int,
 			referrer *string,
@@ -436,7 +436,7 @@ func newCurrentFeedbackCreateRoute(
 func currentFeedbackRequest(body string) *http.Request {
 	request := httptest.NewRequest(
 		http.MethodPost,
-		"/api/v2/social/feedbacks/default/7",
+		"/api/v2/social/feedbacks/default/"+testProjectGUID,
 		strings.NewReader(body),
 	)
 	request.RemoteAddr = "10.0.0.8:43120"

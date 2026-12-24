@@ -74,7 +74,7 @@ func TestDeprovisionAnnouncesTheRemovedVaultAfterTheCommit(t *testing.T) {
 	if result, err := provisioner.Deprovision(ctx, projectID); err != nil {
 		t.Fatalf("deprovision: %v (steps=%+v)", err, result.RollbackSteps)
 	}
-	if got := changes.seen(); len(got) != 1 || objectids.ProjectIDFromInt64(got[0]) != projectID {
+	if got := changes.seen(); len(got) != 1 || objectids.ProjectIDFromTestNumber(uint64(got[0])) != projectID {
 		t.Fatalf("announced %v, want the vault of project %d once", got, projectID)
 	}
 }

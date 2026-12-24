@@ -46,7 +46,7 @@ func TestAFailedParticipantWriteStopsTheTurn(t *testing.T) {
 		handler := NewHandler(nil)
 		handler.chat = &fakeChatStore{addErr: errors.New("write refused")}
 		if _, err := handler.attachAgentParticipant(context.Background(), settings, "1",
-			agentVersion{ID: 41, AgentType: "openai"}); err == nil {
+			agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"}); err == nil {
 			t.Fatal("a failed agent attach was survived")
 		}
 	})
@@ -64,7 +64,7 @@ func TestAFailedRepairRefusesTheTurn(t *testing.T) {
 	}
 	if _, err := handler.attachAgentParticipant(context.Background(),
 		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}, "1",
-		agentVersion{ID: 41, AgentType: "openai"}); err == nil {
+		agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"}); err == nil {
 		t.Fatal("a failed repair still started the turn")
 	}
 }
@@ -81,7 +81,7 @@ func TestTheRepairTargetsTheParticipantItFound(t *testing.T) {
 
 	id, err := handler.attachAgentParticipant(context.Background(),
 		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}, "1",
-		agentVersion{ID: 41, AgentType: "openai"})
+		agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"})
 	if err != nil || id != 4 {
 		t.Fatalf("attach = (%d, %v), want (4, nil)", id, err)
 	}
@@ -103,7 +103,7 @@ func TestAnAttachThatLeavesNoRowRefuses(t *testing.T) {
 	handler.chat = &vanishingChatStore{}
 	if _, err := handler.attachAgentParticipant(context.Background(),
 		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}, "1",
-		agentVersion{ID: 41, AgentType: "openai"}); err == nil {
+		agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"}); err == nil {
 		t.Fatal("a participant that is not there was accepted")
 	}
 }
