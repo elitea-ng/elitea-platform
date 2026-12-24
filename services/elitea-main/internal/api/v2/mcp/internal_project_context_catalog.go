@@ -26,7 +26,7 @@ var internalProjectContextToolDefinitions = []internalProjectContextToolDefiniti
 		permission:  "models.project_context.view",
 		operation:   internalGetProjectContext,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 		}, "project_id"),
 	},
 	{
@@ -36,7 +36,7 @@ var internalProjectContextToolDefinitions = []internalProjectContextToolDefiniti
 		permission: "models.project_context.edit",
 		operation:  internalUpdateProjectContext,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"content":    boundedStringProperty("Project context content.", 0, 2500),
 			"enabled":    map[string]any{"type": "boolean", "description": "Whether project context is available to runtime delivery."},
 			"activation_description": nullableBoundedProjectContextString(
@@ -50,7 +50,7 @@ var internalProjectContextToolDefinitions = []internalProjectContextToolDefiniti
 		permission:  "models.project_context.edit",
 		operation:   internalDeleteProjectContext,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 		}, "project_id"),
 	},
 }

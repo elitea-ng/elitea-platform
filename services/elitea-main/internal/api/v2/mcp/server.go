@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -531,6 +530,28 @@ func (h *Handler) callInternalSecretTool(
 	})
 }
 
+// bindProjectArgument checks the project_id a client supplied and puts the
+// path's project in its place. It answers the refusal text, or "" when the
+// arguments are good.
+//
+// The path is the authority. Injection also lets an MCP client omit the
+// otherwise repetitive project field without creating a second defaulting
+// rule in each operation. A project is a GUID: a number is refused like any
+// other text that names no project.
+func bindProjectArgument(arguments map[string]any, projectID objectids.ProjectID) string {
+	if supplied, present := arguments["project_id"]; present {
+		parsed, ok := objectids.Param[objectids.ProjectID](scalarArgument(supplied))
+		if !ok {
+			return "project_id must be a project id (a GUID); nothing was executed"
+		}
+		if parsed != projectID {
+			return "project_id must match the project in this MCP endpoint; nothing was executed"
+		}
+	}
+	arguments["project_id"] = projectID.String()
+	return ""
+}
+
 func (h *Handler) callInternalTool(
 	r *http.Request,
 	projectID objectids.ProjectID,
@@ -542,20 +563,9 @@ func (h *Handler) callInternalTool(
 	if arguments == nil {
 		arguments = make(map[string]any)
 	}
-	if supplied, present := arguments["project_id"]; present {
-		text := scalarArgument(supplied)
-		parsed, err := objectids.ParseProjectID(text)
-		if err != nil || parsed <= 0 {
-			return errorResult("project_id must be a positive integer; nothing was executed")
-		}
-		if parsed != projectID {
-			return errorResult("project_id must match the project in this MCP endpoint; nothing was executed")
-		}
+	if refusal := bindProjectArgument(arguments, projectID); refusal != "" {
+		return errorResult(refusal)
 	}
-	// The path is the authority. Injection also lets an MCP client omit the
-	// otherwise repetitive project field without creating a second defaulting
-	// rule in each operation.
-	arguments["project_id"] = json.Number(strconv.FormatInt(projectID.Int64(), 10))
 
 	if target.permission == "" {
 		return errorResult("this internal MCP tool has no permission contract, so nothing was executed")
@@ -621,7 +631,7 @@ func (h *Handler) authorizePermission(
 		return 0, errorResult("this deployment cannot authorize " + action + ", so nothing was executed")
 	}
 	resolution, err := h.permissions.ResolvePermissions(
-		r.Context(), user, runPermissionMode, strconv.FormatInt(projectID.Int64(), 10),
+		r.Context(), user, runPermissionMode, projectID.String(),
 	)
 	if err != nil {
 		return 0, errorResult("your permissions for this project could not be resolved, so nothing was executed")
@@ -654,18 +664,14 @@ const (
 	runPermissionMode = auth.PermissionModeDefault
 )
 
-// runProjectID re-reads the project id from the URL as a number.
+// runProjectID re-reads the project id from the URL as a GUID.
 //
 // The handler chain carries the tenant SCHEMA, which is a quoted identifier and
-// cannot be turned back into an id; the admission contract needs the number.
+// cannot be turned back into an id; the admission contract needs the id.
 // Both come from the same URL parameter through the same validation, so they
 // cannot name different projects.
 func runProjectID(r *http.Request) (objectids.ProjectID, bool) {
-	parsed, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
-	if err != nil || parsed <= 0 {
-		return 0, false
-	}
-	return parsed, true
+	return objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 }
 
 func writeRPC(w http.ResponseWriter, status int, response rpcResponse) {

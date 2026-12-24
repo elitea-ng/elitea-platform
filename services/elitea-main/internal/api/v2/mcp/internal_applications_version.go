@@ -31,7 +31,7 @@ import (
 )
 
 type internalVersionState struct {
-	id                   int64
+	id                   objectids.ApplicationVersionID
 	applicationID        objectids.ApplicationID
 	name                 string
 	status               string
@@ -47,7 +47,7 @@ type internalVersionState struct {
 }
 
 type internalVersionBackup struct {
-	id   int64
+	id   objectids.ApplicationVersionID
 	name string
 }
 
@@ -57,11 +57,11 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 	actorID int64,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
-	applicationID, versionID, err := numericApplicationVersionIDs(arguments)
+	applicationID, versionID, err := typedApplicationVersionIDs(arguments)
 	if err != nil {
 		return internalApplicationBadRequest(err.Error())
 	}
-	schema, ok := projectSchema(fmt.Sprintf("%d", projectID))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return internalApplicationExecution{}, errors.New("internal application project is invalid")
 	}
@@ -72,7 +72,7 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	state, err := lockInternalVersion(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID))
+	state, err := lockInternalVersion(ctx, tx, schema, applicationID, versionID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return internalApplicationNotFound()
 	}
@@ -81,7 +81,7 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 	}
 	if state.status == "published" || state.status == "embedded" {
 		return internalApplicationConflict(fmt.Sprintf(
-			"Version id %d is %s and can not be updated", versionID, state.status,
+			"Version id %s is %s and can not be updated", versionID, state.status,
 		))
 	}
 	if kind, _ := state.meta["origin_kind"].(string); kind == "installed" {
@@ -120,7 +120,7 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 				return internalApplicationExecution{}, fmt.Errorf("check db action operations: %w", err)
 			}
 		}
-		if refused, err := refuseInternalComposition(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID), agentType, state.instructions, false); refused != nil || err != nil {
+		if refused, err := refuseInternalComposition(ctx, tx, schema, applicationID, versionID, agentType, state.instructions, false); refused != nil || err != nil {
 			return *refused, err
 		}
 	}
@@ -137,7 +137,7 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 		}
 		return internalApplicationExecution{}, fmt.Errorf("update internal application version: %w", err)
 	}
-	updated, err := readInternalVersion(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID), false)
+	updated, err := readInternalVersion(ctx, tx, schema, applicationID, versionID, false)
 	if err != nil {
 		return internalApplicationExecution{}, fmt.Errorf("read updated internal application version: %w", err)
 	}
@@ -157,7 +157,7 @@ func (executor *postgresInternalApplicationExecutor) patchInstructions(
 	actorID int64,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
-	applicationID, versionID, err := numericApplicationVersionIDs(arguments)
+	applicationID, versionID, err := typedApplicationVersionIDs(arguments)
 	if err != nil {
 		return internalApplicationBadRequest(err.Error())
 	}
@@ -174,7 +174,7 @@ func (executor *postgresInternalApplicationExecutor) patchInstructions(
 	if !replaceAll && oldText == "" {
 		return internalApplicationBadRequest("old_text is required unless replace_all is true")
 	}
-	schema, ok := projectSchema(fmt.Sprintf("%d", projectID))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return internalApplicationExecution{}, errors.New("internal application project is invalid")
 	}
@@ -185,7 +185,7 @@ func (executor *postgresInternalApplicationExecutor) patchInstructions(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	state, err := lockInternalVersion(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID))
+	state, err := lockInternalVersion(ctx, tx, schema, applicationID, versionID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return internalApplicationNotFound()
 	}
@@ -194,7 +194,7 @@ func (executor *postgresInternalApplicationExecutor) patchInstructions(
 	}
 	if state.status == "published" || state.status == "embedded" {
 		return internalApplicationConflict(fmt.Sprintf(
-			"Version id %d is %s and can not be updated", versionID, state.status,
+			"Version id %s is %s and can not be updated", versionID, state.status,
 		))
 	}
 	if kind, _ := state.meta["origin_kind"].(string); kind == "installed" {
@@ -241,7 +241,7 @@ func (executor *postgresInternalApplicationExecutor) patchInstructions(
 			return internalApplicationExecution{}, fmt.Errorf("check db action operations: %w", err)
 		}
 		// FU-244: and the same composition check as the REST write.
-		if refused, err := refuseInternalComposition(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID), "", updatedInstructions, true); refused != nil || err != nil {
+		if refused, err := refuseInternalComposition(ctx, tx, schema, applicationID, versionID, "", updatedInstructions, true); refused != nil || err != nil {
 			return *refused, err
 		}
 	}
@@ -257,7 +257,7 @@ func (executor *postgresInternalApplicationExecutor) patchInstructions(
 		updatedInstructions, actorID, applicationID, versionID); err != nil {
 		return internalApplicationExecution{}, fmt.Errorf("patch internal application instructions: %w", err)
 	}
-	updated, err := readInternalVersion(ctx, tx, schema, objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID), false)
+	updated, err := readInternalVersion(ctx, tx, schema, applicationID, versionID, false)
 	if err != nil {
 		return internalApplicationExecution{}, fmt.Errorf("read patched internal application version: %w", err)
 	}
@@ -524,12 +524,12 @@ func applyInternalVersionUpdate(
 		return err
 	}
 	if update.hasVars {
-		if err := replaceInternalVariables(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(state.id), update.variables); err != nil {
+		if err := replaceInternalVariables(ctx, tx, schema, state.id, update.variables); err != nil {
 			return err
 		}
 	}
 	if update.hasTags {
-		if err := replaceInternalTags(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(state.id), update.tags); err != nil {
+		if err := replaceInternalTags(ctx, tx, schema, state.id, update.tags); err != nil {
 			return err
 		}
 	}
@@ -550,26 +550,29 @@ func parseInternalToolLinks(raw any) ([]internalToolLink, *internalApplicationEx
 	}
 	entries, ok := raw.([]any)
 	if !ok || len(entries) > maxInternalVersionToolLinks {
-		return invalid(fmt.Sprintf("tools must be a list of at most %d entries like {\"toolkit_id\": 12}", maxInternalVersionToolLinks))
+		return invalid(fmt.Sprintf("tools must be a list of at most %d entries like {\"toolkit_id\": \"<toolkit id>\"}", maxInternalVersionToolLinks))
 	}
 	var links []internalToolLink
-	position := map[int64]int{}
+	position := map[objectids.ToolkitID]int{}
 	for _, entry := range entries {
 		item, ok := entry.(map[string]any)
 		if !ok {
-			return invalid("each tools entry must be an object like {\"toolkit_id\": 12}; to link another agent use patch_elitea_core_application_relation")
+			return invalid("each tools entry must be an object like {\"toolkit_id\": \"<toolkit id>\"}; to link another agent use patch_elitea_core_application_relation")
 		}
 		for name := range item {
 			if name != "toolkit_id" && name != "selected_tools" {
 				return invalid("unsupported tools entry field: " + name + "; accepted are toolkit_id and selected_tools")
 			}
 		}
-		id, err := requiredPositiveID(item, "toolkit_id")
+		id, err := requiredIDArgument(item, "toolkit_id")
 		if err != nil {
 			return invalid("tools entry: " + err.Error())
 		}
-		toolkitID, _ := strconv.ParseInt(id, 10, 64)
-		link := internalToolLink{toolkitID: objectids.ToolkitIDFromInt64(toolkitID)}
+		toolkitID, ok := objectids.Param[objectids.ToolkitID](id)
+		if !ok {
+			return invalid("tools entry: toolkit_id must be a toolkit id (a GUID)")
+		}
+		link := internalToolLink{toolkitID: toolkitID}
 		if rawSelected, present := item["selected_tools"]; present && rawSelected != nil {
 			names, ok := rawSelected.([]any)
 			if !ok {
@@ -602,17 +605,17 @@ func refuseUnknownToolkits(ctx context.Context, tx pgx.Tx, schema string, links 
 	if len(links) == 0 {
 		return nil, nil
 	}
-	ids := make([]int64, 0, len(links))
+	ids := make([]objectids.ToolkitID, 0, len(links))
 	for _, link := range links {
-		ids = append(ids, link.toolkitID.Int64())
+		ids = append(ids, link.toolkitID)
 	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM %s.elitea_tools WHERE id = ANY($1) FOR SHARE`, schema), ids)
 	if err != nil {
 		return nil, fmt.Errorf("check toolkits: %w", err)
 	}
-	found := map[int64]bool{}
+	found := map[objectids.ToolkitID]bool{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ToolkitID
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scan toolkit: %w", err)
@@ -626,7 +629,7 @@ func refuseUnknownToolkits(ctx context.Context, tx pgx.Tx, schema string, links 
 	var missing []string
 	for _, id := range ids {
 		if !found[id] {
-			missing = append(missing, strconv.FormatInt(id, 10))
+			missing = append(missing, id.String())
 		}
 	}
 	if len(missing) == 0 {
@@ -701,7 +704,7 @@ func cloneInternalVersion(
 	actorID int64,
 	now time.Time,
 ) (internalVersionBackup, error) {
-	backup := internalVersionBackup{name: internalBackupName(objectids.ApplicationVersionIDFromInt64(source.id), now)}
+	backup := internalVersionBackup{name: internalBackupName(source.id, now)}
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.application_versions
 			(application_id, name, status, author_id, llm_settings, instructions,
@@ -732,7 +735,7 @@ func cloneInternalVersion(
 		}
 	}
 
-	schemaName, err := tenantschema.NameInt(int64(projectID))
+	schemaName, err := tenantschema.Name(projectID.String())
 	if err != nil {
 		return internalVersionBackup{}, err
 	}
@@ -889,8 +892,8 @@ func internalVersionResponse(
 	rows.Close()
 
 	return map[string]any{
-		"id":                    fmt.Sprintf("%d", state.id),
-		"application_id":        fmt.Sprintf("%d", state.applicationID),
+		"id":                    state.id.String(),
+		"application_id":        state.applicationID.String(),
 		"name":                  state.name,
 		"status":                state.status,
 		"author_id":             fmt.Sprintf("%d", state.authorID),
@@ -909,19 +912,17 @@ func internalVersionResponse(
 	}, nil
 }
 
-func numericApplicationVersionIDs(arguments map[string]any) (int64, int64, error) {
+func typedApplicationVersionIDs(arguments map[string]any) (objectids.ApplicationID, objectids.ApplicationVersionID, error) {
 	application, version, err := applicationVersionIDs(arguments)
 	if err != nil {
-		return 0, 0, err
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, err
 	}
-	applicationID, _ := parsePositiveInt64(application)
-	versionID, _ := parsePositiveInt64(version)
+	applicationID, applicationOK := objectids.Param[objectids.ApplicationID](application)
+	versionID, versionOK := objectids.Param[objectids.ApplicationVersionID](version)
+	if !applicationOK || !versionOK {
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, errors.New("application_id and version_id must be ids (GUIDs)")
+	}
 	return applicationID, versionID, nil
-}
-
-func parsePositiveInt64(value string) (int64, bool) {
-	parsed, err := strconv.ParseInt(value, 10, 64)
-	return parsed, err == nil && parsed > 0
 }
 
 func validInternalAgentType(value string) bool {
@@ -966,7 +967,7 @@ func instructionsSHA256(instructions string) string {
 func internalBackupName(versionID objectids.ApplicationVersionID, now time.Time) string {
 	now = now.UTC()
 	timestamp := now.Format("20060102T150405") + fmt.Sprintf("%06d", now.Nanosecond()/1000) + "Z"
-	return fmt.Sprintf("mcp-backup-%d-%s", versionID, timestamp)
+	return fmt.Sprintf("mcp-backup-%s-%s", versionID, timestamp)
 }
 
 func isHex(value string) bool {

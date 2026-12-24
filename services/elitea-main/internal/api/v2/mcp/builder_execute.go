@@ -193,7 +193,7 @@ func validateBuilderArguments(op internalBuilderOperation, projectID objectids.P
 	if err := json.Unmarshal(encoded, &normalized); err != nil {
 		return err
 	}
-	normalized["project_id"] = float64(projectID)
+	normalized["project_id"] = projectID.String()
 	return schema.Validate(normalized)
 }
 
@@ -201,17 +201,9 @@ func (h *Handler) callInternalBuilderTool(r *http.Request, projectID objectids.P
 	if arguments == nil {
 		arguments = make(map[string]any)
 	}
-	if supplied, present := arguments["project_id"]; present {
-		text := scalarArgument(supplied)
-		parsed, err := objectids.ParseProjectID(text)
-		if err != nil || parsed <= 0 {
-			return errorResult("project_id must be a positive integer; nothing was executed")
-		}
-		if parsed != projectID {
-			return errorResult("project_id must match the project in this MCP endpoint; nothing was executed")
-		}
+	if refusal := bindProjectArgument(arguments, projectID); refusal != "" {
+		return errorResult(refusal)
 	}
-	arguments["project_id"] = json.Number(strconv.FormatInt(projectID.Int64(), 10))
 
 	if err := validateBuilderArguments(target.internalBuilderOperation, projectID, arguments); err != nil {
 		return errorResult("builder arguments do not match the published schema; nothing was executed")
@@ -225,7 +217,7 @@ func (h *Handler) callInternalBuilderTool(r *http.Request, projectID objectids.P
 		return errorResult("this deployment cannot authorize using internal MCP tool '" + target.Name + "', so nothing was executed")
 	}
 	resolution, err := h.permissions.ResolvePermissions(
-		r.Context(), user, runPermissionMode, strconv.FormatInt(projectID.Int64(), 10),
+		r.Context(), user, runPermissionMode, projectID.String(),
 	)
 	if err != nil {
 		return errorResult("your permissions for this project could not be resolved, so nothing was executed")
@@ -311,7 +303,7 @@ func (h *Handler) hasPermissionsForActor(ctx context.Context, projectID objectid
 	if !ok {
 		user = auth.User{ID: strconv.FormatInt(actorID, 10), UserID: strconv.FormatInt(actorID, 10)}
 	}
-	res, err := h.permissions.ResolvePermissions(ctx, user, runPermissionMode, strconv.FormatInt(projectID.Int64(), 10))
+	res, err := h.permissions.ResolvePermissions(ctx, user, runPermissionMode, projectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -617,7 +609,7 @@ func (h *Handler) findToolkitsPage(ctx context.Context, projectID objectids.Proj
 		if query != "" {
 			values.Set("query", query)
 		}
-		resp, err := entitydiscovery.New(h.pool).SearchOptions(searchCtx, strconv.FormatInt(projectID.Int64(), 10), values)
+		resp, err := entitydiscovery.New(h.pool).SearchOptions(searchCtx, projectID.String(), values)
 		if err == nil {
 			items := compactDiscoveryItems(resp, "toolkit", "toolkits", limit)
 			if len(items) > 0 || h.internalToolkits == nil {
@@ -639,7 +631,7 @@ func (h *Handler) findToolkitsPage(ctx context.Context, projectID objectids.Proj
 			if query != "" {
 				q.Set("query", query)
 			}
-			res, err := invokeInternalHandler(listCtx, http.MethodGet, q, nil, map[string]string{"projectID": strconv.FormatInt(projectID.Int64(), 10)}, pgExec.handler.List)
+			res, err := invokeInternalHandler(listCtx, http.MethodGet, q, nil, map[string]string{"projectID": projectID.String()}, pgExec.handler.List)
 			if err != nil {
 				if failOnErr {
 					return nil, err
@@ -786,15 +778,24 @@ func (h *Handler) executeBuilderRead(ctx context.Context, projectID objectids.Pr
 	if !hasAllPermissions(actorPermissions, builderEntityPermission(entityType, "read")) {
 		return jsonExecution(http.StatusForbidden, map[string]any{"error": "insufficient permissions to read entity"})
 	}
-	entityID, _ := integerArg(args["entity_id"])
-	versionID, _ := integerArg(args["version_id"])
+	entityID, _ := idArg(args["entity_id"])
+	versionID, _ := idArg(args["version_id"])
+	configID, _ := integerArg(args["entity_id"])
 	opName, _ := args["operation_id"].(string)
 	filePath, _ := args["file_path"].(string)
 	if filePath != "" && entityType != "skill" {
 		return internalNotificationBadRequest("file_path is only supported when entity_type is skill")
 	}
 
-	snapshot, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, entityVersionIDFromInt64(versionID), opName)
+	var snapshot builderStateSnapshot
+	var status int
+	var err error
+	isConfiguration := entityType == "configuration" || entityType == "model"
+	if isConfiguration {
+		snapshot, status, err = h.readConfigurationState(ctx, projectID, actorID, configID)
+	} else {
+		snapshot, status, err = h.readBuilderState(ctx, projectID, actorID, entityType, entityID, versionID, opName)
+	}
 	if err != nil {
 		return internalApplicationExecution{}, err
 	}
@@ -805,6 +806,9 @@ func (h *Handler) executeBuilderRead(ctx context.Context, projectID objectids.Pr
 		"entity_type": entityType,
 		"state":       RedactSecretFields(snapshot.State),
 		"revision":    snapshot.Revision,
+	}
+	if isConfiguration {
+		resp["entity_id"] = configID
 	}
 	if snapshot.EntityID != nil {
 		resp["entity_id"] = *snapshot.EntityID
@@ -823,11 +827,11 @@ func (h *Handler) executeBuilderRead(ctx context.Context, projectID objectids.Pr
 			return internalApplicationExecution{}, errors.New("internal skill executor unavailable")
 		}
 		fileArgs := map[string]any{
-			"skill_id": entityID,
+			"skill_id": entityID.String(),
 			"path":     filePath,
 		}
-		if snapshot.VersionID != nil && *snapshot.VersionID > 0 {
-			fileArgs["version_id"] = snapshot.VersionID.Int64()
+		if snapshot.VersionID != nil && snapshot.VersionID.Valid() {
+			fileArgs["version_id"] = snapshot.VersionID.String()
 		}
 		fileRes, fileErr := h.internalSkills.Execute(ctx, projectID, actorID, internalGetSkillFile, fileArgs)
 		if fileErr != nil {
@@ -845,7 +849,7 @@ func (h *Handler) executeBuilderRead(ctx context.Context, projectID objectids.Pr
 }
 
 type builderStateSnapshot struct {
-	EntityID      *int64
+	EntityID      *objectids.ObjectID
 	VersionID     *entityVersionID
 	VersionStatus string
 	State         map[string]any
@@ -854,23 +858,48 @@ type builderStateSnapshot struct {
 	ErrorBody     map[string]any
 }
 
+// readConfigurationState reads a configuration or a model for builder_read. Its
+// id is the number of the configuration, which is not an object id: a
+// configuration keeps its number.
+func (h *Handler) readConfigurationState(ctx context.Context, projectID objectids.ProjectID, actorID int64, configID int64) (builderStateSnapshot, int, error) {
+	if configID <= 0 {
+		return builderStateSnapshot{ErrorBody: map[string]any{"error": "entity_id is required"}}, http.StatusBadRequest, nil
+	}
+	if h.internalConfigurations == nil {
+		return builderStateSnapshot{}, 0, errors.New("internal configuration executor unavailable")
+	}
+	res, err := h.internalConfigurations.Execute(ctx, projectID, actorID, internalListConfigurations, map[string]any{
+		"ids":   strconv.FormatInt(configID, 10),
+		"limit": 1,
+	})
+	if err != nil {
+		return builderStateSnapshot{}, 0, err
+	}
+	rows := extractRowList(res.body)
+	if len(rows) == 0 {
+		return builderStateSnapshot{ErrorBody: map[string]any{"error": "configuration not found"}}, http.StatusNotFound, nil
+	}
+	rev, _ := canonicalRevisionSHA256(RedactSecretFields(rows[0]))
+	return builderStateSnapshot{State: rows[0], Revision: rev}, http.StatusOK, nil
+}
+
 func (h *Handler) readBuilderState(
 	ctx context.Context,
 	projectID objectids.ProjectID, actorID int64,
 	entityType string,
-	entityID int64, versionID entityVersionID,
+	entityID objectids.ObjectID, versionID entityVersionID,
 	operationID string,
 ) (builderStateSnapshot, int, error) {
 	switch entityType {
 	case "agent", "pipeline":
-		if entityID <= 0 {
+		if !entityID.Valid() {
 			return builderStateSnapshot{ErrorBody: map[string]any{"error": "entity_id is required"}}, http.StatusBadRequest, nil
 		}
 		if h.internalApplications == nil {
 			return builderStateSnapshot{}, 0, errors.New("internal application executor unavailable")
 		}
 		res, err := h.internalApplications.Execute(ctx, projectID, actorID, internalGetApplication, map[string]any{
-			"application_id": entityID,
+			"application_id": entityID.String(),
 		})
 		if err != nil {
 			return builderStateSnapshot{}, 0, err
@@ -884,15 +913,15 @@ func (h *Handler) readBuilderState(
 		}
 		verMap, _ := appMap["version_details"].(map[string]any)
 		resolvedVerID := versionID
-		if resolvedVerID <= 0 && verMap != nil {
-			if vid, ok := integerArg(verMap["id"]); ok {
-				resolvedVerID = entityVersionIDFromInt64(vid)
+		if !resolvedVerID.Valid() && verMap != nil {
+			if vid, ok := idArg(verMap["id"]); ok {
+				resolvedVerID = vid
 			}
-		} else if versionID > 0 && verMap != nil {
-			if vid, ok := integerArg(verMap["id"]); !ok || vid != versionID.Int64() {
+		} else if versionID.Valid() && verMap != nil {
+			if vid, ok := idArg(verMap["id"]); !ok || vid != versionID {
 				verRes, err := h.internalApplications.Execute(ctx, projectID, actorID, internalGetVersion, map[string]any{
-					"application_id": entityID,
-					"version_id":     versionID.Int64(),
+					"application_id": entityID.String(),
+					"version_id":     versionID.String(),
 				})
 				if err != nil {
 					return builderStateSnapshot{}, 0, err
@@ -925,22 +954,22 @@ func (h *Handler) readBuilderState(
 			return builderStateSnapshot{}, 0, err
 		}
 		var vidPtr *entityVersionID
-		if resolvedVerID > 0 {
+		if resolvedVerID.Valid() {
 			vidPtr = &resolvedVerID
 		}
 		eid := entityID
 		return builderStateSnapshot{EntityID: &eid, VersionID: vidPtr, State: state, Revision: rev, RawSHA: rawSHA}, http.StatusOK, nil
 
 	case "skill":
-		if entityID <= 0 {
+		if !entityID.Valid() {
 			return builderStateSnapshot{ErrorBody: map[string]any{"error": "entity_id is required"}}, http.StatusBadRequest, nil
 		}
 		if h.internalSkills == nil {
 			return builderStateSnapshot{}, 0, errors.New("internal skill executor unavailable")
 		}
-		readArgs := map[string]any{"skill_id": entityID}
-		if versionID > 0 {
-			readArgs["version_id"] = versionID.Int64()
+		readArgs := map[string]any{"skill_id": entityID.String()}
+		if versionID.Valid() {
+			readArgs["version_id"] = versionID.String()
 		}
 		res, err := h.internalSkills.Execute(ctx, projectID, actorID, internalGetSkill, readArgs)
 		if err != nil {
@@ -965,9 +994,9 @@ func (h *Handler) readBuilderState(
 					state[k] = v
 				}
 			}
-			if resolvedVerID <= 0 {
-				if vid, ok := parsePositiveIDArg(verMap["id"]); ok {
-					resolvedVerID = entityVersionIDFromInt64(vid)
+			if !resolvedVerID.Valid() {
+				if vid, ok := idArg(verMap["id"]); ok {
+					resolvedVerID = vid
 				}
 			}
 		}
@@ -981,11 +1010,11 @@ func (h *Handler) readBuilderState(
 				state["tags"] = v
 			}
 		}
-		if resolvedVerID <= 0 {
-			if vid, ok := parsePositiveIDArg(skillMap["version_id"]); ok {
-				resolvedVerID = entityVersionIDFromInt64(vid)
-			} else if vid, ok := parsePositiveIDArg(skillMap["default_version_id"]); ok {
-				resolvedVerID = entityVersionIDFromInt64(vid)
+		if !resolvedVerID.Valid() {
+			if vid, ok := idArg(skillMap["version_id"]); ok {
+				resolvedVerID = vid
+			} else if vid, ok := idArg(skillMap["default_version_id"]); ok {
+				resolvedVerID = vid
 			}
 		}
 		verStatus := ""
@@ -997,10 +1026,10 @@ func (h *Handler) readBuilderState(
 			manifestSHA, _ = verMap["manifest_sha256"].(string)
 		}
 		fileEntries := []skillsapi.SkillFileEntry{}
-		if resolvedVerID > 0 {
+		if resolvedVerID.Valid() {
 			filesRes, filesErr := h.internalSkills.Execute(ctx, projectID, actorID, internalListSkillFiles, map[string]any{
-				"skill_id":   entityID,
-				"version_id": resolvedVerID.Int64(),
+				"skill_id":   entityID.String(),
+				"version_id": resolvedVerID.String(),
 			})
 			if filesErr != nil {
 				return builderStateSnapshot{}, 0, filesErr
@@ -1036,7 +1065,7 @@ func (h *Handler) readBuilderState(
 			return builderStateSnapshot{}, 0, err
 		}
 		var vidPtr *entityVersionID
-		if resolvedVerID > 0 {
+		if resolvedVerID.Valid() {
 			vidPtr = &resolvedVerID
 		}
 		eid := entityID
@@ -1077,13 +1106,13 @@ func (h *Handler) readBuilderState(
 		return builderStateSnapshot{State: state, Revision: rev}, http.StatusOK, nil
 
 	case "toolkit":
-		if entityID <= 0 {
+		if !entityID.Valid() {
 			return builderStateSnapshot{ErrorBody: map[string]any{"error": "entity_id is required"}}, http.StatusBadRequest, nil
 		}
 		if h.internalToolkits == nil {
 			return builderStateSnapshot{}, 0, errors.New("internal toolkit executor unavailable")
 		}
-		res, err := h.internalToolkits.Execute(ctx, projectID, actorID, internalAvailableTools, map[string]any{"toolkit_id": entityID})
+		res, err := h.internalToolkits.Execute(ctx, projectID, actorID, internalAvailableTools, map[string]any{"toolkit_id": entityID.String()})
 		if err != nil {
 			return builderStateSnapshot{}, 0, err
 		}
@@ -1095,28 +1124,6 @@ func (h *Handler) readBuilderState(
 		rev, _ := canonicalRevisionSHA256(RedactSecretFields(state))
 		eid := entityID
 		return builderStateSnapshot{EntityID: &eid, State: state, Revision: rev}, http.StatusOK, nil
-
-	case "configuration", "model":
-		if entityID <= 0 {
-			return builderStateSnapshot{ErrorBody: map[string]any{"error": "entity_id is required"}}, http.StatusBadRequest, nil
-		}
-		if h.internalConfigurations == nil {
-			return builderStateSnapshot{}, 0, errors.New("internal configuration executor unavailable")
-		}
-		res, err := h.internalConfigurations.Execute(ctx, projectID, actorID, internalListConfigurations, map[string]any{
-			"ids":   strconv.FormatInt(entityID, 10),
-			"limit": 1,
-		})
-		if err != nil {
-			return builderStateSnapshot{}, 0, err
-		}
-		rows := extractRowList(res.body)
-		if len(rows) == 0 {
-			return builderStateSnapshot{ErrorBody: map[string]any{"error": "configuration not found"}}, http.StatusNotFound, nil
-		}
-		rev, _ := canonicalRevisionSHA256(RedactSecretFields(rows[0]))
-		eid := entityID
-		return builderStateSnapshot{EntityID: &eid, State: rows[0], Revision: rev}, http.StatusOK, nil
 
 	case "operation":
 		for _, op := range builderAdvancedOperations {
@@ -1145,8 +1152,8 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 	}
 
 	changes, _ := args["changes"].(map[string]any)
-	entityID, _ := integerArg(args["entity_id"])
-	versionID, _ := integerArg(args["version_id"])
+	entityID, _ := idArg(args["entity_id"])
+	versionID, _ := idArg(args["version_id"])
 	entityName, _ := args["entity_name"].(string)
 	baseRevision, _ := args["base_revision"].(string)
 
@@ -1192,7 +1199,7 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 		afterState   map[string]any
 		rawSHA       string
 		destructive  bool
-		eidPtr       *int64
+		eidPtr       *objectids.ObjectID
 		vidPtr       *entityVersionID
 		skillFileOps builderSkillFileOps
 	)
@@ -1261,10 +1268,10 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 				serializeBuilderSkillFileOps(afterState, skillFileOps)
 			}
 		case "update":
-			if entityType != "project_context" && entityID <= 0 {
+			if entityType != "project_context" && !entityID.Valid() {
 				return internalNotificationBadRequest("entity_id is required for update")
 			}
-			snap, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, entityVersionIDFromInt64(versionID), "")
+			snap, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, versionID, "")
 			if err != nil {
 				return internalApplicationExecution{}, err
 			}
@@ -1336,11 +1343,11 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 				return jsonExecution(http.StatusOK, map[string]any{"status": "unchanged", "message": "Nothing to change."})
 			}
 		case "delete":
-			if entityType != "project_context" && entityID <= 0 {
+			if entityType != "project_context" && !entityID.Valid() {
 				return internalNotificationBadRequest("entity_id is required for delete")
 			}
 			if entityType != "project_context" {
-				snap, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, entityVersionIDFromInt64(versionID), "")
+				snap, status, err := h.readBuilderState(ctx, projectID, actorID, entityType, entityID, versionID, "")
 				if err != nil {
 					return internalApplicationExecution{}, err
 				}
@@ -1429,7 +1436,7 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID objectids
 	resp := map[string]any{
 		"status":       statusStr,
 		"changeset_id": cs.ID,
-		"project_id":   projectID.Int64(),
+		"project_id":   projectID.String(),
 		"entity_type":  cs.EntityType,
 		"op":           cs.Op,
 		"destructive":  cs.Destructive,
@@ -1449,7 +1456,7 @@ func (h *Handler) validateBuilderLimitsAndComposition(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 	entityType string,
-	entityID *int64, versionID *entityVersionID,
+	entityID *objectids.ObjectID, versionID *entityVersionID,
 	entityName string,
 	after map[string]any,
 ) string {
@@ -1477,18 +1484,18 @@ func (h *Handler) validateBuilderLimitsAndComposition(
 				for _, node := range nodes {
 					if (entityName != "" && (node.Alias == entityName || node.ID == entityName)) ||
 						(after["name"] != nil && (node.Alias == after["name"] || node.ID == after["name"])) ||
-						(entityID != nil && node.ID == strconv.FormatInt(*entityID, 10)) {
+						(entityID != nil && node.ID == entityID.String()) {
 						return fmt.Sprintf("%s: pipeline node %q introduces a recursive composition cycle", applicationcomposition.Code, node.Alias)
 					}
 				}
 			}
 		}
 		if h.pool != nil && entityID != nil && versionID != nil && instr != "" {
-			if schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10)); ok {
+			if schema, ok := projectSchema(projectID.String()); ok {
 				tx, err := h.pool.Begin(ctx)
 				if err == nil {
 					defer func() { _ = tx.Rollback(ctx) }()
-					checkErr := repos.CheckVersionComposition(ctx, tx, schema, objectids.ApplicationIDFromInt64(*entityID), objectids.ApplicationVersionIDFromInt64(versionID.Int64()), agentType, instr, true)
+					checkErr := repos.CheckVersionComposition(ctx, tx, schema, objectids.ApplicationID(*entityID), objectids.ApplicationVersionID(*versionID), agentType, instr, true)
 					if checkErr != nil {
 						return checkErr.Error()
 					}
@@ -1596,16 +1603,16 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID objectids.Proje
 	// Check optimistic revision lock on update/delete (including project_context) before acquiring lease.
 	if (preview.Op == "update" || preview.Op == "delete") && len(preview.BeforeJSON) > 0 &&
 		(preview.EntityType == "project_context" || preview.EntityID != nil) {
-		var targetEntityID int64
+		var targetEntityID objectids.ObjectID
 		if preview.EntityID != nil {
 			targetEntityID = *preview.EntityID
 		}
-		var verID int64
+		var verID entityVersionID
 		if preview.VersionID != nil {
-			verID = (*preview.VersionID).Int64()
+			verID = *preview.VersionID
 		}
 		expectedRev, _ := canonicalRevisionSHA256(RedactSecretFields(beforeMap))
-		snap, status, err := h.readBuilderState(ctx, projectID, actorID, preview.EntityType, targetEntityID, entityVersionIDFromInt64(verID), "")
+		snap, status, err := h.readBuilderState(ctx, projectID, actorID, preview.EntityType, targetEntityID, verID, "")
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}
@@ -1685,14 +1692,14 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID objectids.Proje
 				h.builderAudit.Record(ctx, audit.Event{
 					Timestamp:  time.Now().UTC(),
 					UserID:     audit.ID(actorID),
-					ProjectID:  audit.ID(projectID),
+					ProjectID:  &projectID,
 					EventType:  audit.EventTypeAPI,
 					Action:     "builder_apply:" + claimed.EntityType + ":" + claimed.Op + ":partial_failure",
 					StatusCode: &statusCode,
 					IsError:    true,
 					ReasonCode: reasonCode,
 					EntityType: claimed.EntityType,
-					EntityID:   claimed.EntityID,
+					EntityGUID: claimed.EntityID,
 					EntityName: auditName,
 				})
 			}
@@ -1718,11 +1725,11 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID objectids.Proje
 		h.builderAudit.Record(ctx, audit.Event{
 			Timestamp:  time.Now().UTC(),
 			UserID:     audit.ID(actorID),
-			ProjectID:  audit.ID(projectID),
+			ProjectID:  &projectID,
 			EventType:  audit.EventTypeAPI,
 			Action:     "builder_apply:" + claimed.EntityType + ":" + claimed.Op,
 			EntityType: claimed.EntityType,
-			EntityID:   claimed.EntityID,
+			EntityGUID: claimed.EntityID,
 			EntityName: auditName,
 		})
 	}
@@ -1767,7 +1774,7 @@ func (h *Handler) applyApplicationChangeset(
 	}
 	actor := strconv.FormatInt(actorID, 10)
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
-	projStr := strconv.FormatInt(projectID.Int64(), 10)
+	projStr := projectID.String()
 
 	switch cs.Op {
 	case "create":
@@ -1815,7 +1822,7 @@ func (h *Handler) applyApplicationChangeset(
 				}
 				patchRes, err := h.internalApplications.Execute(ctx, projectID, actorID, internalPatchInstructions, map[string]any{
 					"application_id":               appID,
-					"version_id":                   verID.Int64(),
+					"version_id":                   verID.String(),
 					"expected_instructions_sha256": expectedSHA,
 					"replacement":                  instrAfter,
 					"replace_all":                  true,
@@ -1827,7 +1834,7 @@ func (h *Handler) applyApplicationChangeset(
 				lastRes = patchRes
 			}
 
-			verUpdate := map[string]any{"application_id": appID, "version_id": verID.Int64()}
+			verUpdate := map[string]any{"application_id": appID, "version_id": verID.String()}
 			verFieldsChanged := false
 			for k := range agentVersionLevelFields {
 				if k == "instructions" {
@@ -1866,7 +1873,7 @@ func (h *Handler) applyApplicationChangeset(
 			}
 			appRes, err := invokeInternalHandler(ctx, http.MethodPut, nil, appUpdate, map[string]string{
 				"projectID":     projStr,
-				"applicationID": strconv.FormatInt(appID, 10),
+				"applicationID": appID.String(),
 			}, pgExec.applications.Update)
 			if err != nil || appRes.status >= http.StatusBadRequest {
 				return appRes, "", mutated, err
@@ -1893,7 +1900,7 @@ func (h *Handler) applyApplicationChangeset(
 		}
 		res, err := invokeInternalHandler(ctx, http.MethodDelete, nil, nil, map[string]string{
 			"projectID":     projStr,
-			"applicationID": strconv.FormatInt(*cs.EntityID, 10),
+			"applicationID": cs.EntityID.String(),
 		}, pgExec.applications.Delete)
 		mutated := err == nil && res.status >= http.StatusOK && res.status < http.StatusBadRequest
 		return res, "", mutated, err
@@ -2020,7 +2027,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 			res, err := internalNotificationBadRequest("missing entity_id")
 			return res, "", false, err
 		}
-		skillID := strconv.FormatInt(*cs.EntityID, 10)
+		skillID := cs.EntityID.String()
 		var versionID string
 		if cs.VersionID != nil {
 			versionID = cs.VersionID.String()
@@ -2063,7 +2070,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 			}
 			ver := map[string]any{}
 			if cs.VersionID != nil {
-				ver["id"] = cs.VersionID.Int64()
+				ver["id"] = cs.VersionID.String()
 			}
 			for k := range skillVersionLevelFields {
 				if v, ok := after[k]; ok {
@@ -2138,7 +2145,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 		for di, delPath := range fileOps.DeleteFiles {
 			delArgs := map[string]any{"skill_id": *cs.EntityID, "path": delPath}
 			if cs.VersionID != nil {
-				delArgs["version_id"] = cs.VersionID.Int64()
+				delArgs["version_id"] = cs.VersionID.String()
 			}
 			guard(delArgs)
 			delRes, delErr := h.internalSkills.Execute(withBuilderApplyCall(ctx), projectID, actorID, internalDeleteSkillFile, delArgs)
@@ -2157,7 +2164,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 		for ri, ren := range fileOps.RenameFiles {
 			renArgs := map[string]any{"skill_id": *cs.EntityID, "path": ren.From, "new_path": ren.To}
 			if cs.VersionID != nil {
-				renArgs["version_id"] = cs.VersionID.Int64()
+				renArgs["version_id"] = cs.VersionID.String()
 			}
 			guard(renArgs)
 			renRes, renErr := h.internalSkills.Execute(withBuilderApplyCall(ctx), projectID, actorID, internalRenameSkillFile, renArgs)
@@ -2176,7 +2183,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 		for pi, f := range fileOps.Files {
 			putArgs := map[string]any{"skill_id": *cs.EntityID, "path": f.Path, "content": f.Content}
 			if cs.VersionID != nil {
-				putArgs["version_id"] = cs.VersionID.Int64()
+				putArgs["version_id"] = cs.VersionID.String()
 			}
 			guard(putArgs)
 			putRes, putErr := h.internalSkills.Execute(withBuilderApplyCall(ctx), projectID, actorID, internalPutSkillFile, putArgs)
@@ -2230,7 +2237,7 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID objectids.P
 		if !ok || repoExec.repo == nil {
 			return internalApplicationExecution{}, "", false, errors.New("skill delete repo unavailable")
 		}
-		if err := repoExec.repo.Delete(ctx, strconv.FormatInt(projectID.Int64(), 10), strconv.FormatInt(*cs.EntityID, 10)); err != nil {
+		if err := repoExec.repo.Delete(ctx, projectID.String(), cs.EntityID.String()); err != nil {
 			return internalApplicationExecution{}, "", false, err
 		}
 		res, err := jsonExecution(http.StatusOK, map[string]any{"status": "deleted", "skill_id": *cs.EntityID})
@@ -2468,7 +2475,7 @@ func (h *Handler) ConfirmChangeset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resolution, err := h.permissions.ResolvePermissions(
-		r.Context(), user, runPermissionMode, strconv.FormatInt(projectID.Int64(), 10),
+		r.Context(), user, runPermissionMode, projectID.String(),
 	)
 	if err != nil {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "permission resolution failed"})

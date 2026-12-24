@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"sync"
 	"time"
 
@@ -49,7 +48,7 @@ type BuilderChangeset struct {
 	Fingerprint     string              `json:"fingerprint"`
 	EntityType      string              `json:"entity_type"`
 	Op              string              `json:"op"`
-	EntityID        *int64              `json:"entity_id,omitempty"`
+	EntityID        *objectids.ObjectID `json:"entity_id,omitempty"`
 	VersionID       *entityVersionID    `json:"version_id,omitempty"`
 	BeforeJSON      json.RawMessage     `json:"before_json,omitempty"`
 	AfterJSON       json.RawMessage     `json:"after_json,omitempty"`
@@ -103,7 +102,7 @@ func canonicalRevisionSHA256(value any) (string, error) {
 }
 
 // computeBuilderFingerprint computes the deterministic SHA-256 fingerprint for deduplication.
-func computeBuilderFingerprint(entityType, op string, entityID *int64, versionID *entityVersionID, beforeJSON, afterJSON json.RawMessage) (string, error) {
+func computeBuilderFingerprint(entityType, op string, entityID *objectids.ObjectID, versionID *entityVersionID, beforeJSON, afterJSON json.RawMessage) (string, error) {
 	var beforeVal, afterVal any
 	if len(beforeJSON) > 0 {
 		_ = json.Unmarshal(beforeJSON, &beforeVal)
@@ -342,7 +341,7 @@ func NewPostgresBuilderChangesetStore(pool *pgxpool.Pool) *PostgresBuilderChange
 }
 
 func (s *PostgresBuilderChangesetStore) FindPendingByFingerprint(ctx context.Context, projectID objectids.ProjectID, userID int64, fingerprint string, now time.Time) (*BuilderChangeset, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
@@ -371,7 +370,7 @@ LIMIT 1`, schema)
 }
 
 func (s *PostgresBuilderChangesetStore) Put(ctx context.Context, cs BuilderChangeset) (BuilderChangeset, error) {
-	schema, ok := projectSchema(strconv.FormatInt(cs.ProjectID.Int64(), 10))
+	schema, ok := projectSchema(cs.ProjectID.String())
 	if !ok {
 		return BuilderChangeset{}, errors.New("invalid project id")
 	}
@@ -441,7 +440,7 @@ RETURNING id, project_id, user_id, fingerprint, entity_type, op,
 }
 
 func (s *PostgresBuilderChangesetStore) Get(ctx context.Context, projectID objectids.ProjectID, id string) (*BuilderChangeset, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
@@ -463,7 +462,7 @@ WHERE id = $1 AND project_id = $2`, schema)
 }
 
 func (s *PostgresBuilderChangesetStore) Confirm(ctx context.Context, projectID objectids.ProjectID, userID int64, id string, now time.Time) (bool, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return false, errors.New("invalid project id")
 	}
@@ -482,7 +481,7 @@ WHERE id = $1 AND project_id = $2 AND user_id = $3 AND NOT applied AND expires_a
 // so concurrent duplicate builder_apply calls cannot race, while pre-mutation failures can release
 // the lease and stale crashed leases (> builderApplyLeaseTTL) can be reclaimed.
 func (s *PostgresBuilderChangesetStore) ClaimApply(ctx context.Context, projectID objectids.ProjectID, userID int64, id string, now time.Time) (*BuilderChangeset, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
@@ -532,7 +531,7 @@ RETURNING id, project_id, user_id, fingerprint, entity_type, op,
 
 // CompleteApply marks the changeset applied and records applied_at under the matching lease.
 func (s *PostgresBuilderChangesetStore) CompleteApply(ctx context.Context, projectID objectids.ProjectID, userID int64, id, leaseID string, now time.Time) error {
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return errors.New("invalid project id")
 	}
@@ -563,7 +562,7 @@ WHERE id = $1
 
 // ReleaseClaim clears a pre-mutation applying lease so retryable failures remain pending.
 func (s *PostgresBuilderChangesetStore) ReleaseClaim(ctx context.Context, projectID objectids.ProjectID, userID int64, id, leaseID string) error {
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return errors.New("invalid project id")
 	}
@@ -582,7 +581,7 @@ WHERE id = $1
 
 // SweepExpired deletes at most `limit` expired changesets to keep table growth bounded.
 func (s *PostgresBuilderChangesetStore) SweepExpired(ctx context.Context, projectID objectids.ProjectID, now time.Time, limit int) (int64, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return 0, errors.New("invalid project id")
 	}

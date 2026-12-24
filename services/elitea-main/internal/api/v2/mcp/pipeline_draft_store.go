@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"sync"
 	"time"
 
@@ -175,11 +174,11 @@ func (m *MemoryPipelineDraftStore) CompareAndSwapWithTarget(
 	}
 	row.Revision++
 	row.DocJSON = append(json.RawMessage(nil), nextDoc...)
-	if applicationID != nil && *applicationID > 0 {
+	if applicationID != nil && applicationID.Valid() {
 		v := *applicationID
 		row.ApplicationID = &v
 	}
-	if versionID != nil && *versionID > 0 {
+	if versionID != nil && versionID.Valid() {
 		v := *versionID
 		row.VersionID = &v
 	}
@@ -223,7 +222,7 @@ func NewPostgresPipelineDraftStore(pool *pgxpool.Pool) *PostgresPipelineDraftSto
 }
 
 func (s *PostgresPipelineDraftStore) Create(ctx context.Context, session PipelineDraftSession) (PipelineDraftSession, error) {
-	schema, ok := projectSchema(strconv.FormatInt(session.ProjectID.Int64(), 10))
+	schema, ok := projectSchema(session.ProjectID.String())
 	if !ok {
 		return PipelineDraftSession{}, errors.New("invalid project id")
 	}
@@ -263,7 +262,7 @@ RETURNING id::text, project_id, user_id, revision, doc_json, trigger_type,
 }
 
 func (s *PostgresPipelineDraftStore) Get(ctx context.Context, projectID objectids.ProjectID, userID int64, draftID string, now time.Time) (*PipelineDraftSession, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
@@ -310,7 +309,7 @@ func (s *PostgresPipelineDraftStore) CompareAndSwapWithTarget(
 	applicationID *objectids.ApplicationID, versionID *objectids.ApplicationVersionID,
 	now time.Time,
 ) (*PipelineDraftSession, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
@@ -327,10 +326,10 @@ func (s *PostgresPipelineDraftStore) CompareAndSwapWithTarget(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if applicationID != nil && *applicationID <= 0 {
+	if applicationID != nil && !applicationID.Valid() {
 		applicationID = nil
 	}
-	if versionID != nil && *versionID <= 0 {
+	if versionID != nil && !versionID.Valid() {
 		versionID = nil
 	}
 	nowUTC := now.UTC()
@@ -339,8 +338,8 @@ func (s *PostgresPipelineDraftStore) CompareAndSwapWithTarget(
 UPDATE %s.pipeline_draft_sessions
 SET doc_json = $1::jsonb,
     revision = revision + 1,
-    application_id = COALESCE($2::bigint, application_id),
-    version_id = COALESCE($3::bigint, version_id),
+    application_id = COALESCE($2::uuid, application_id),
+    version_id = COALESCE($3::uuid, version_id),
     updated_at = $4,
     expires_at = $5
 WHERE id = $6::uuid
@@ -396,7 +395,7 @@ WHERE id = $1::uuid AND project_id = $2 AND user_id = $3`, schema)
 }
 
 func (s *PostgresPipelineDraftStore) SweepExpired(ctx context.Context, projectID objectids.ProjectID, now time.Time, limit int) (int64, error) {
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return 0, errors.New("invalid project id")
 	}

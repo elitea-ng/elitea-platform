@@ -62,9 +62,9 @@ func (h *Handler) executeDraftPipelineInit(
 		})
 	}
 
-	appID, hasAppID := integerArg(args["application_id"])
-	verID, _ := integerArg(args["version_id"])
-	if hasAppID && appID > 0 {
+	appID, hasAppID := idArg(args["application_id"])
+	verID, _ := idArg(args["version_id"])
+	if hasAppID {
 		if !hasAllPermissions(actorPermissions, "models.applications.application.details", "models.applications.version.update") {
 			return jsonExecution(http.StatusForbidden, map[string]any{"error": "insufficient permissions to clone pipeline into draft"})
 		}
@@ -90,8 +90,8 @@ func (h *Handler) executeDraftPipelineInit(
 		verIDPtr *objectids.ApplicationVersionID
 	)
 
-	if hasAppID && appID > 0 {
-		snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", appID, entityVersionIDFromInt64(verID), "")
+	if hasAppID {
+		snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", appID, verID, "")
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}
@@ -101,7 +101,7 @@ func (h *Handler) executeDraftPipelineInit(
 		if agentType, _ := snap.State["agent_type"].(string); agentType != "" && agentType != "pipeline" {
 			return jsonExecution(http.StatusBadRequest, map[string]any{
 				"status":  "invalid",
-				"message": fmt.Sprintf("application %d is of agent_type %q, not pipeline", appID, agentType),
+				"message": fmt.Sprintf("application %s is of agent_type %q, not pipeline", appID, agentType),
 			})
 		}
 		existingName, _ := snap.State["name"].(string)
@@ -210,7 +210,7 @@ func (h *Handler) executeDraftPipelineInit(
 }
 
 func canMutatePipelineDraft(actorPermissions []string, sess *PipelineDraftSession) bool {
-	if sess.ApplicationID != nil && *sess.ApplicationID > 0 {
+	if sess.ApplicationID != nil && sess.ApplicationID.Valid() {
 		return hasAllPermissions(actorPermissions, "models.applications.version.update")
 	}
 	return hasAllPermissions(actorPermissions, "models.applications.applications.create") ||
@@ -465,36 +465,28 @@ func (h *Handler) executeAddOrUpdateNodes(
 	return jsonExecution(http.StatusOK, resp)
 }
 
-func positiveIDFromResponse(value any) (int64, bool) {
-	if v, ok := integerArg(value); ok && v > 0 {
-		return v, true
-	}
-	if s, ok := value.(string); ok {
-		parsed, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
-		if err == nil && parsed > 0 {
-			return parsed, true
-		}
-	}
-	return 0, false
+// idFromResponse reads the id a create answered with (a GUID text).
+func idFromResponse(value any) (objectids.ObjectID, bool) {
+	return idArg(value)
 }
 
-func extractCreatedVersionID(body map[string]any) int64 {
+func extractCreatedVersionID(body map[string]any) objectids.ObjectID {
 	if vd, ok := body["version_details"].(map[string]any); ok {
-		if id, ok := positiveIDFromResponse(vd["id"]); ok {
+		if id, ok := idFromResponse(vd["id"]); ok {
 			return id
 		}
 	}
 	if versions, ok := body["versions"].([]any); ok && len(versions) > 0 {
 		if first, ok := versions[0].(map[string]any); ok {
-			if id, ok := positiveIDFromResponse(first["id"]); ok {
+			if id, ok := idFromResponse(first["id"]); ok {
 				return id
 			}
 		}
 	}
-	if id, ok := positiveIDFromResponse(body["default_version_id"]); ok {
+	if id, ok := idFromResponse(body["default_version_id"]); ok {
 		return id
 	}
-	return 0
+	return objectids.ObjectID{}
 }
 
 func boundedInvalidNodeBatchResponse(errs, warns []string) (internalApplicationExecution, error) {
@@ -595,7 +587,7 @@ func projectToolkitExists(toolkitName string, toolkits []map[string]any) bool {
 		if name == toolkitName || (targetKey != "" && normalizeLegacyKey(name) == targetKey) {
 			return true
 		}
-		if idVal, ok := integerArg(tk["id"]); ok && strconv.FormatInt(idVal, 10) == toolkitName {
+		if idVal, ok := idArg(tk["id"]); ok && idVal.String() == toolkitName {
 			return true
 		}
 	}
@@ -607,7 +599,7 @@ func projectApplicationExists(alias string, apps []map[string]any) bool {
 		if name, _ := app["name"].(string); name == alias {
 			return true
 		}
-		if idVal, ok := integerArg(app["id"]); ok && strconv.FormatInt(idVal, 10) == alias {
+		if idVal, ok := idArg(app["id"]); ok && idVal.String() == alias {
 			return true
 		}
 	}
@@ -1014,15 +1006,15 @@ func (h *Handler) executeSavePipeline(
 		})
 	}
 
-	targetAppID, _ := integerArg(args["application_id"])
-	if targetAppID <= 0 && sess.ApplicationID != nil {
-		targetAppID = (*sess.ApplicationID).Int64()
+	targetAppID, _ := idArg(args["application_id"])
+	if !targetAppID.Valid() && sess.ApplicationID != nil {
+		targetAppID = objectids.ObjectID(*sess.ApplicationID)
 	}
-	targetVerID, _ := integerArg(args["version_id"])
-	if targetVerID <= 0 && sess.VersionID != nil {
-		targetVerID = (*sess.VersionID).Int64()
+	targetVerID, _ := idArg(args["version_id"])
+	if !targetVerID.Valid() && sess.VersionID != nil {
+		targetVerID = objectids.ObjectID(*sess.VersionID)
 	}
-	if (mode == "update_draft" || mode == "new_version") && targetAppID <= 0 {
+	if (mode == "update_draft" || mode == "new_version") && !targetAppID.Valid() {
 		return internalNotificationBadRequest("application_id is required for update_draft and new_version")
 	}
 
@@ -1034,12 +1026,12 @@ func (h *Handler) executeSavePipeline(
 		appIDPtr *objectids.ApplicationID
 		verIDPtr *objectids.ApplicationVersionID
 	)
-	if targetAppID > 0 {
-		typed := objectids.ApplicationIDFromInt64(targetAppID)
+	if targetAppID.Valid() {
+		typed := objectids.ApplicationID(targetAppID)
 		appIDPtr = &typed
 	}
-	if targetVerID > 0 {
-		typed := objectids.ApplicationVersionIDFromInt64(targetVerID)
+	if targetVerID.Valid() {
+		typed := objectids.ApplicationVersionID(targetVerID)
 		verIDPtr = &typed
 	}
 
@@ -1063,11 +1055,11 @@ func (h *Handler) executeSavePipeline(
 	}
 	var beforeState map[string]any
 	var rawSHA string
-	var snapEntityID *int64
+	var snapEntityID *objectids.ObjectID
 	var snapVersionID *entityVersionID
 
 	if mode == "update_draft" || mode == "new_version" {
-		snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", targetAppID, entityVersionIDFromInt64(targetVerID), "")
+		snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", targetAppID, targetVerID, "")
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}
@@ -1077,7 +1069,7 @@ func (h *Handler) executeSavePipeline(
 		if agentType, _ := snap.State["agent_type"].(string); agentType != "" && agentType != "pipeline" {
 			return jsonExecution(http.StatusBadRequest, map[string]any{
 				"status":  "invalid",
-				"message": fmt.Sprintf("application %d is of agent_type %q, not pipeline", targetAppID, agentType),
+				"message": fmt.Sprintf("application %s is of agent_type %q, not pipeline", targetAppID, agentType),
 			})
 		}
 		if mode == "update_draft" {
@@ -1151,8 +1143,8 @@ func (h *Handler) executeSavePipeline(
 
 	var (
 		saveRes         internalApplicationExecution
-		savedAppID      int64
-		savedVerID      int64
+		savedAppID      objectids.ObjectID
+		savedVerID      objectids.ObjectID
 		backupVersionID any
 		mutated         bool
 	)
@@ -1180,7 +1172,7 @@ func (h *Handler) executeSavePipeline(
 			mutated = true
 			var body map[string]any
 			if json.Unmarshal(saveRes.body, &body) == nil {
-				savedAppID, _ = positiveIDFromResponse(body["id"])
+				savedAppID, _ = idFromResponse(body["id"])
 				savedVerID = extractCreatedVersionID(body)
 			}
 		}
@@ -1192,8 +1184,8 @@ func (h *Handler) executeSavePipeline(
 			expectedSHA = instructionsSHA256(prevInstr)
 		}
 		saveRes, err = h.internalApplications.Execute(execCtx, projectID, actorID, internalPatchInstructions, map[string]any{
-			"application_id":               *snapEntityID,
-			"version_id":                   (*snapVersionID).Int64(),
+			"application_id":               snapEntityID.String(),
+			"version_id":                   snapVersionID.String(),
 			"expected_instructions_sha256": expectedSHA,
 			"replacement":                  renderedYAML,
 			"replace_all":                  true,
@@ -1201,7 +1193,7 @@ func (h *Handler) executeSavePipeline(
 		if err == nil && saveRes.status >= http.StatusOK && saveRes.status < http.StatusBadRequest {
 			mutated = true
 			savedAppID = *snapEntityID
-			savedVerID = (*snapVersionID).Int64()
+			savedVerID = *snapVersionID
 			var body map[string]any
 			if json.Unmarshal(saveRes.body, &body) == nil {
 				backupVersionID = body["backup_version_id"]
@@ -1215,7 +1207,7 @@ func (h *Handler) executeSavePipeline(
 			verName = "draft-" + strconv.FormatInt(now.Unix(), 10)
 		}
 		createVerArgs := map[string]any{
-			"application_id": targetAppID,
+			"application_id": targetAppID.String(),
 			"name":           verName,
 			"agent_type":     "pipeline",
 			"instructions":   renderedYAML,
@@ -1229,7 +1221,7 @@ func (h *Handler) executeSavePipeline(
 			savedAppID = targetAppID
 			var body map[string]any
 			if json.Unmarshal(saveRes.body, &body) == nil {
-				savedVerID, _ = positiveIDFromResponse(body["id"])
+				savedVerID, _ = idFromResponse(body["id"])
 			}
 		}
 	}
@@ -1248,18 +1240,14 @@ func (h *Handler) executeSavePipeline(
 	}
 
 	if h.builderAudit != nil {
-		var entityIDRef *int64
-		if savedAppID > 0 {
-			entityIDRef = &savedAppID
-		}
 		h.builderAudit.Record(ctx, audit.Event{
 			Timestamp:  time.Now().UTC(),
 			UserID:     audit.ID(actorID),
-			ProjectID:  audit.ID(projectID),
+			ProjectID:  &projectID,
 			EventType:  audit.EventTypeAPI,
 			Action:     "builder_apply:pipeline:save_" + mode,
 			EntityType: "pipeline",
-			EntityID:   entityIDRef,
+			EntityGUID: audit.GUID(savedAppID),
 			EntityName: doc.Name,
 		})
 	}
@@ -1269,12 +1257,12 @@ func (h *Handler) executeSavePipeline(
 		savedAppPtr *objectids.ApplicationID
 		savedVerPtr *objectids.ApplicationVersionID
 	)
-	if savedAppID > 0 {
-		v := objectids.ApplicationIDFromInt64(savedAppID)
+	if savedAppID.Valid() {
+		v := objectids.ApplicationID(savedAppID)
 		savedAppPtr = &v
 	}
-	if savedVerID > 0 {
-		v := objectids.ApplicationVersionIDFromInt64(savedVerID)
+	if savedVerID.Valid() {
+		v := objectids.ApplicationVersionID(savedVerID)
 		savedVerPtr = &v
 	}
 	doc.BaseRawSHA = report.InstructionsSHA256
@@ -1300,8 +1288,8 @@ func (h *Handler) executeSavePipeline(
 		"changeset_id":        claimed.ID,
 		"draft_id":            sess.ID,
 		"draft_revision":      sess.Revision,
-		"application_id":      savedAppID,
-		"version_id":          savedVerID,
+		"application_id":      savedAppID.String(),
+		"version_id":          savedVerID.String(),
 		"instructions_sha256": report.InstructionsSHA256,
 	}
 	if backupVersionID != nil {
@@ -1320,10 +1308,10 @@ func (h *Handler) linkPipelineReferencedAgents(
 	ctx context.Context,
 	projectID objectids.ProjectID, actorID int64,
 	actorPermissions []string,
-	savedAppID, savedVerID int64,
+	savedAppID, savedVerID objectids.ObjectID,
 	nodes []map[string]any,
 ) ([]string, []string) {
-	if savedAppID <= 0 || savedVerID <= 0 || h.internalApplications == nil {
+	if !savedAppID.Valid() || !savedVerID.Valid() || h.internalApplications == nil {
 		return nil, nil
 	}
 	aliasSet := make(map[string]struct{})
@@ -1355,7 +1343,7 @@ func (h *Handler) linkPipelineReferencedAgents(
 
 	var linked, warnings []string
 	for _, alias := range aliases {
-		childAppID, childVerID, alreadyLinked, lookupErr := h.resolveProjectAgentVersionForLink(ctx, projectID, objectids.ApplicationIDFromInt64(savedAppID), objectids.ApplicationVersionIDFromInt64(savedVerID), alias)
+		childAppID, childVerID, alreadyLinked, lookupErr := h.resolveProjectAgentVersionForLink(ctx, projectID, objectids.ApplicationID(savedAppID), objectids.ApplicationVersionID(savedVerID), alias)
 		if lookupErr != nil {
 			warnings = append(warnings, truncateUTF8(fmt.Sprintf("failed resolving agent %q for linking: %v", alias, lookupErr), maxValidationMessageRunes))
 			continue
@@ -1364,19 +1352,19 @@ func (h *Handler) linkPipelineReferencedAgents(
 			linked = append(linked, alias)
 			continue
 		}
-		if childAppID <= 0 || childVerID <= 0 {
+		if !childAppID.Valid() || !childVerID.Valid() {
 			warnings = append(warnings, truncateUTF8(fmt.Sprintf("referenced agent %q was not found in project to link", alias), maxValidationMessageRunes))
 			continue
 		}
 		res, execErr := h.internalApplications.Execute(ctx, projectID, actorID, internalUpdateAgentRelation, map[string]any{
-			"application_id":    childAppID.Int64(),
-			"version_id":        childVerID.Int64(),
-			"entity_id":         savedAppID,
-			"entity_version_id": savedVerID,
+			"application_id":    childAppID.String(),
+			"version_id":        childVerID.String(),
+			"entity_id":         savedAppID.String(),
+			"entity_version_id": savedVerID.String(),
 			"has_relation":      true,
 		})
 		if execErr != nil || res.status >= http.StatusBadRequest {
-			warnings = append(warnings, truncateUTF8(fmt.Sprintf("failed linking agent %q (app=%d ver=%d): status=%d err=%v", alias, childAppID, childVerID, res.status, execErr), maxValidationMessageRunes))
+			warnings = append(warnings, truncateUTF8(fmt.Sprintf("failed linking agent %q (app=%s ver=%s): status=%d err=%v", alias, childAppID, childVerID, res.status, execErr), maxValidationMessageRunes))
 			continue
 		}
 		linked = append(linked, alias)
@@ -1393,11 +1381,11 @@ func (h *Handler) resolveProjectAgentVersionForLink(
 		return h.pipelineAgentLookup(ctx, projectID, parentAppID, parentVerID, alias)
 	}
 	if h.pool == nil {
-		return 0, 0, false, nil
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, false, nil
 	}
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
-		return 0, 0, false, errors.New("invalid project id")
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, false, errors.New("invalid project id")
 	}
 	var marker int
 	checkQ := fmt.Sprintf(`
@@ -1411,10 +1399,10 @@ func (h *Handler) resolveProjectAgentVersionForLink(
 		LIMIT 1`, schema)
 	err := h.pool.QueryRow(ctx, checkQ, parentVerID, alias).Scan(&marker)
 	if err == nil {
-		return 0, 0, true, nil
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, true, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, 0, false, err
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, false, err
 	}
 
 	var (
@@ -1428,14 +1416,14 @@ func (h *Handler) resolveProjectAgentVersionForLink(
 		WHERE a.name = $1
 		  AND a.id <> $2
 		  AND COALESCE(a.meta->>'system', '') = ''
-		ORDER BY (v.status = 'published') DESC, v.id DESC
+		ORDER BY (v.status = 'published') DESC, v.created_at DESC, v.id DESC
 		LIMIT 1`, schema)
 	err = h.pool.QueryRow(ctx, resolveQ, alias, parentAppID).Scan(&childAppID, &childVerID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, 0, false, nil
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, false, nil
 	}
 	if err != nil {
-		return 0, 0, false, err
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, false, err
 	}
 	return childAppID, childVerID, false, nil
 }
@@ -1459,37 +1447,37 @@ func (h *Handler) executeRunPipeline(
 		})
 	}
 
-	appID, _ := integerArg(args["application_id"])
-	verID, _ := integerArg(args["version_id"])
-	if appID <= 0 {
+	appID, _ := idArg(args["application_id"])
+	verID, _ := idArg(args["version_id"])
+	if !appID.Valid() {
 		if draftID, _ := args["draft_id"].(string); draftID != "" && h.pipelineDrafts != nil {
 			sess, err := h.pipelineDrafts.Get(ctx, projectID, actorID, draftID, time.Now().UTC())
 			if err != nil {
 				return draftStoreErrorExecution(err)
 			}
 			if sess.ApplicationID != nil {
-				appID = (*sess.ApplicationID).Int64()
+				appID = objectids.ObjectID(*sess.ApplicationID)
 			}
-			if verID <= 0 && sess.VersionID != nil {
-				verID = (*sess.VersionID).Int64()
+			if !verID.Valid() && sess.VersionID != nil {
+				verID = objectids.ObjectID(*sess.VersionID)
 			}
 		}
 	}
-	if appID <= 0 {
+	if !appID.Valid() {
 		return jsonExecution(http.StatusBadRequest, map[string]any{
 			"status":  "invalid",
 			"message": "application_id is required (save draft via save_pipeline first)",
 		})
 	}
 
-	snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", appID, entityVersionIDFromInt64(verID), "")
+	snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", appID, verID, "")
 	if err != nil {
 		return internalApplicationExecution{}, err
 	}
 	if status != http.StatusOK {
 		return jsonExecution(status, snap.ErrorBody)
 	}
-	if snap.VersionID == nil || *snap.VersionID <= 0 {
+	if snap.VersionID == nil || !snap.VersionID.Valid() {
 		return jsonExecution(http.StatusBadRequest, map[string]any{
 			"status":  "invalid",
 			"message": "could not resolve saved pipeline version_id",
@@ -1498,7 +1486,7 @@ func (h *Handler) executeRunPipeline(
 	if agentType, _ := snap.State["agent_type"].(string); agentType != "" && agentType != "pipeline" {
 		return jsonExecution(http.StatusBadRequest, map[string]any{
 			"status":  "invalid",
-			"message": fmt.Sprintf("application %d is of agent_type %q, not pipeline", appID, agentType),
+			"message": fmt.Sprintf("application %s is of agent_type %q, not pipeline", appID, agentType),
 		})
 	}
 	if h.start == nil {
@@ -1526,9 +1514,9 @@ func (h *Handler) executeRunPipeline(
 
 	appName, _ := snap.State["name"].(string)
 	if appName == "" {
-		appName = fmt.Sprintf("pipeline_%d", appID)
+		appName = fmt.Sprintf("pipeline_%s", appID)
 	}
-	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return internalNotificationBadRequest("invalid project id")
 	}
@@ -1536,11 +1524,11 @@ func (h *Handler) executeRunPipeline(
 	var outcome map[string]any
 	tool := Tool{
 		Name:                 appName,
-		applicationID:        objectids.ApplicationIDFromInt64(appID),
-		applicationVersionID: objectids.ApplicationVersionIDFromInt64((*snap.VersionID).Int64()),
+		applicationID:        objectids.ApplicationID(appID),
+		applicationVersionID: objectids.ApplicationVersionID(*snap.VersionID),
 	}
 	if h.pipelineRunHook != nil {
-		outcome = h.pipelineRunHook(ctx, schema, projectID.Int64(), actorID, tool, task)
+		outcome = h.pipelineRunHook(ctx, schema, projectID, actorID, tool, task)
 	} else {
 		outcome = h.runAgentToolWithObserver(ctx, schema, projectID, actorID, tool, task, nil)
 	}
@@ -1554,8 +1542,8 @@ func (h *Handler) executeRunPipeline(
 		}
 		return jsonExecution(http.StatusUnprocessableEntity, map[string]any{
 			"status":         "error",
-			"application_id": appID,
-			"version_id":     (*snap.VersionID).Int64(),
+			"application_id": appID.String(),
+			"version_id":     snap.VersionID.String(),
 			"message":        msg,
 		})
 	}
@@ -1569,8 +1557,8 @@ func (h *Handler) executeRunPipeline(
 	}
 	resp := map[string]any{
 		"status":         "completed",
-		"application_id": appID,
-		"version_id":     (*snap.VersionID).Int64(),
+		"application_id": appID.String(),
+		"version_id":     snap.VersionID.String(),
 		"output":         outputText,
 	}
 	if truncated {

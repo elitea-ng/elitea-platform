@@ -36,7 +36,7 @@ var internalSecretToolDefinitions = []internalSecretToolDefinition{
 		permission: "configuration.secrets.secret.list",
 		operation:  internalListSecrets,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 		}, "project_id"),
 	},
 	{
@@ -49,7 +49,7 @@ var internalSecretToolDefinitions = []internalSecretToolDefinition{
 		permission: "configuration.secrets.secret.create",
 		operation:  internalCreateSecret,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"name":       secretNameProperty("Secret name used by {{secret.NAME}} references."),
 		}, "project_id", "name"),
 	},
@@ -63,7 +63,7 @@ var internalSecretToolDefinitions = []internalSecretToolDefinition{
 		permission: "configuration.secrets.secret.edit",
 		operation:  internalUpdateSecret,
 		schema: objectSchema(map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"secret":     secretNameProperty("Existing secret name."),
 		}, "project_id", "secret"),
 	},

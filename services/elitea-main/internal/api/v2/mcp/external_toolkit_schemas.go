@@ -34,11 +34,12 @@ func (p postgresToolSource) toolkitInstanceSchemas(ctx context.Context, schema s
 		return schemas, nil, false, err
 	}
 	// Schema comes from the authenticated route. Require its canonical spelling.
-	projectID, valid := tenantschema.ProjectID(schema)
-	if !valid || tenantschema.QuoteIntOrInvalid(projectID) != schema || actorID <= 0 || toolkitID <= 0 {
+	projectText, valid := tenantschema.ProjectID(schema)
+	projectID, parsed := objectids.Param[objectids.ProjectID](projectText)
+	if !valid || !parsed || tenantschema.QuoteOrInvalid(projectID.String()) != schema || actorID <= 0 || !toolkitID.Valid() {
 		return nil, nil, true, errExternalCatalogIdentity
 	}
-	result, err := p.handler.toolkitDiscovery.AvailableTools(ctx, discovery.Request{ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actorID, ToolkitID: toolkitID})
+	result, err := p.handler.toolkitDiscovery.AvailableTools(ctx, discovery.Request{ProjectID: projectID, ActorUserID: actorID, ToolkitID: toolkitID})
 	if err != nil {
 		return nil, nil, true, err
 	}

@@ -206,7 +206,7 @@ func (i *RemoteAgentInbound) refuse(ctx context.Context, event securityaudit.Sec
 	}
 	event.ID = id.String()
 	refusal := RemoteAgentRefusal{
-		RefusalID: event.ID, Time: time.Now().UTC(), ProjectID: event.TenantProjectID,
+		RefusalID: event.ID, Time: time.Now().UTC(), ProjectID: event.Project(),
 		Code: firstReason(event.Reasons), Operation: operation,
 	}
 	if span := trace.SpanContextFromContext(ctx); span.HasTraceID() {
@@ -234,13 +234,13 @@ func firstReason(reasons []string) string {
 	return reasons[0]
 }
 
-func (i *RemoteAgentInbound) event(ctx context.Context, project int64, action string, effect securityaudit.Effect,
+func (i *RemoteAgentInbound) event(ctx context.Context, project objectids.ProjectID, action string, effect securityaudit.Effect,
 	reason string, verified remoteagent.Verified) securityaudit.SecurityEvent {
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeRemoteAgent, TenantProjectID: objectids.ProjectIDFromInt64(project),
+		Type:   securityaudit.TypeRemoteAgent,
 		Action: action, Effect: effect, Reasons: []string{reason},
-		ResourceType: "mcp_endpoint", ResourceID: strconv.FormatInt(project, 10),
-	}
+		ResourceType: "mcp_endpoint", ResourceID: project.String(),
+	}.InProject(uuid.UUID(project))
 	if user, ok := auth.UserFromContext(ctx); ok {
 		event.PrincipalRef = "user:" + userRef(user)
 		if user.TokenID != "" {
@@ -259,18 +259,15 @@ func (i *RemoteAgentInbound) event(ctx context.Context, project int64, action st
 	return event
 }
 
-// mcpPathProject answers the project id of an MCP endpoint path, 0 when
-// the path is not one.
-func mcpPathProject(path string) int64 {
+// mcpPathProject answers the project id of an MCP endpoint path, the zero id
+// when the path is not one (or names no project).
+func mcpPathProject(path string) objectids.ProjectID {
 	if !mcpEndpointPath.MatchString(path) {
-		return 0
+		return objectids.ProjectID{}
 	}
 	rest := strings.TrimPrefix(path, "/app/")
 	id, _, _ := strings.Cut(rest, "/")
-	project, err := strconv.ParseInt(id, 10, 64)
-	if err != nil {
-		return 0
-	}
+	project, _ := objectids.Param[objectids.ProjectID](id)
 	return project
 }
 
@@ -324,7 +321,7 @@ func (h *Handler) admitAgentInvocation(ctx context.Context, projectID objectids.
 	oauth := oauthCaller(ctx)
 	if h.remoteAgents != nil && h.remoteAgents.governed && !oauth {
 		i := h.remoteAgents
-		i.refuse(ctx, i.event(ctx, projectID.Int64(), remoteagent.ActionInvocationRefused, securityaudit.EffectDeny,
+		i.refuse(ctx, i.event(ctx, projectID, remoteagent.ActionInvocationRefused, securityaudit.EffectDeny,
 			remoteagent.CodeAgentCallerNeeded, remoteagent.Verified{}),
 			OperationToolsCall, "remote agent invocation refusal not audited")
 		return agentInvocation{refusal: errorResult(remoteagent.CodeAgentCallerNeeded + ": the agent behind '" + tool.Name +
@@ -371,7 +368,7 @@ func (h *Handler) scopeRefusal(ctx context.Context, projectID objectids.ProjectI
 	}
 	if i := h.remoteAgents; i != nil {
 		verified, _ := remoteagent.VerifiedFromContext(ctx)
-		i.refuse(ctx, i.event(ctx, projectID.Int64(), remoteagent.ActionInvocationRefused, securityaudit.EffectDeny,
+		i.refuse(ctx, i.event(ctx, projectID, remoteagent.ActionInvocationRefused, securityaudit.EffectDeny,
 			remoteagent.CodeScopeExceeded, verified),
 			OperationToolsCall, "remote agent scope refusal not audited")
 	}

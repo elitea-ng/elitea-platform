@@ -43,7 +43,7 @@ func (executor *handlerInternalConfigurationExecutor) executeTyped(
 		if !ok || name == "" || utf8.RuneCountInString(name) > 1024 {
 			return internalConfigurationBadRequest("name must be a non-empty bounded string")
 		}
-		target, err := requiredPositiveID(arguments, "target_project_id")
+		target, err := requiredIDArgument(arguments, "target_project_id")
 		if err != nil {
 			return internalConfigurationBadRequest("target_project_id must be a positive integer")
 		}

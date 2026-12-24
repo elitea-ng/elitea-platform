@@ -150,8 +150,7 @@ const ToolkitExecutionUnavailableReason = "this MCP server can list this project
 type toolkitResultObserver func(context.Context, objectids.ProjectID, int64, Tool, toolkitexecutionapp.ReadToolResultReference, ToolkitResumeUseCase) map[string]any
 
 func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, tool Tool, arguments map[string]any, observer toolkitResultObserver) map[string]any {
-	if projectID <= 0 || projectID > math.MaxInt32 || actorUserID <= 0 || actorUserID > math.MaxInt32 ||
-		tool.toolkitID <= 0 || tool.toolkitID > math.MaxInt32 || !tool.runnableToolkitTool() {
+	if !projectID.Valid() || actorUserID <= 0 || actorUserID > math.MaxInt32 || !tool.runnableToolkitTool() {
 		return errorResult("the toolkit invocation identity is invalid, so nothing was executed")
 	}
 	if refused := h.toolScopeRefusal(ctx, projectID, tool); refused != nil {
@@ -160,7 +159,7 @@ func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID 
 
 	deadline, cancel := context.WithTimeout(ctx, mcpRunDeadline)
 	defer cancel()
-	project := strconv.FormatInt(projectID.Int64(), 10)
+	project := projectID.String()
 	actor := strconv.FormatInt(actorUserID, 10)
 	request := toolkitexecutionapp.ExecuteCurrentReadToolRequest{
 		Identity: executionapp.AdmissionIdentity{
@@ -168,9 +167,9 @@ func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID 
 			ProjectionProjectID: project, ActorID: actor,
 		},
 		IdempotencyKey: uuid.NewString(),
-		ProjectID:      objectids.ProjectIDFromInt64(int64(projectID)),
+		ProjectID:      projectID,
 		ActorID:        int32(actorUserID),
-		ToolkitID:      objectids.ToolkitIDFromInt64(int64(tool.toolkitID)),
+		ToolkitID:      tool.toolkitID,
 		ToolName:       tool.toolkitToolName,
 		Arguments:      arguments,
 	}
@@ -617,13 +616,12 @@ func (h *Handler) prepareRunConversation(
 	}
 
 	var conversationID objectids.ConversationID
-	var conversationUUID string
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, schema),
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+RETURNING id`, schema),
 		runConversationName(tool.Name), actorUserID, string(meta), mcpConversationSource,
-	).Scan(&conversationID, &conversationUUID); err != nil {
+	).Scan(&conversationID); err != nil {
 		return "", 0, fmt.Errorf("mcp: create run conversation: %w", err)
 	}
 
@@ -640,8 +638,8 @@ RETURNING id, uuid::text`, schema),
 	}
 
 	agentMeta, err := json.Marshal(map[string]any{
-		"id":         tool.applicationID.Int64(),
-		"project_id": projectID.Int64(),
+		"id":         tool.applicationID,
+		"project_id": projectID,
 	})
 	if err != nil {
 		return "", 0, err
@@ -654,7 +652,7 @@ RETURNING id, uuid::text`, schema),
 	// shared across conversations (the identity lookup below finds it again),
 	// while the version this run is pinned to belongs to this conversation.
 	// ResolveCurrentApplicationTurn reads it from exactly here.
-	agentSettings, err := json.Marshal(map[string]any{"version_id": tool.applicationVersionID.Int64()})
+	agentSettings, err := json.Marshal(map[string]any{"version_id": tool.applicationVersionID})
 	if err != nil {
 		return "", 0, err
 	}
@@ -665,7 +663,7 @@ RETURNING id, uuid::text`, schema),
 	if err := transaction.Commit(ctx); err != nil {
 		return "", 0, fmt.Errorf("mcp: commit run conversation: %w", err)
 	}
-	return conversationUUID, agentParticipantID, nil
+	return conversationID.String(), agentParticipantID, nil
 }
 
 // discardRunConversation removes a conversation whose turn was never admitted,

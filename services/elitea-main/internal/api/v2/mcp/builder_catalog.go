@@ -45,7 +45,7 @@ var builderEntityTypes = []string{
 }
 
 func internalBuilderTools() []Tool {
-	id := func(description string) map[string]any { return intProperty(description) }
+	id := func(description string) map[string]any { return guidProperty(description) }
 	entityTypeProp := enumProperty(
 		"Entity type to inspect or modify.",
 		builderEntityTypes...,

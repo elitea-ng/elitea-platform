@@ -134,7 +134,7 @@ func (executor *repositoryInternalSkillExecutor) resolveSkillVersion(
 	projectID string,
 	arguments map[string]any,
 ) (skillID string, versionID string, skill skillsapi.Skill, errExec *internalApplicationExecution, err error) {
-	skillID, idErr := requiredPositiveID(arguments, "skill_id")
+	skillID, idErr := requiredIDArgument(arguments, "skill_id")
 	if idErr != nil {
 		res, _ := internalSkillBadRequest(idErr.Error())
 		return "", "", skillsapi.Skill{}, &res, nil
