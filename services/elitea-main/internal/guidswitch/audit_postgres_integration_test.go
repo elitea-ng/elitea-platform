@@ -107,7 +107,7 @@ func TestTheKeptColumnsAreTheKeepNumberLinesOfTheList(t *testing.T) {
 		}
 	}
 	require.Equal(t, want, got, "a keep-number line of the list that no step claims keeps the helper tables for ever")
-	require.Len(t, got, 9)
+	require.Len(t, got, 17)
 }
 
 func TestTheSwitchClosesTheOldChainsAndTheyVerifyFromEndToEnd(t *testing.T) {

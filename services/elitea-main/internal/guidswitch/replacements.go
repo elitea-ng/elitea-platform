@@ -30,6 +30,20 @@ func DefaultReplacements() map[string]string {
 			replacements["check:"+table+":"+name] = `ALTER TABLE {schema}.` + table + ` ADD CONSTRAINT ` + name + ` CHECK (` + column + ` ~ ` + guidTextPattern + `)`
 		}
 	}
+	// The checks of the text columns that hold a user: a number of digits before, a GUID after.
+	for table, column := range map[string]string{
+		"vector_claim_tokens":       "actor_id",
+		"local_turn_executions":     "actor_id",
+		"inventory_refresh_sources": "actor_user_id",
+	} {
+		name := table + "_actor"
+		if table == "inventory_refresh_sources" {
+			name = table + "_" + column + "_check"
+		}
+		replacements["check:"+table+":"+name] = `ALTER TABLE {schema}.` + table + ` ADD CONSTRAINT ` + name + ` CHECK (` + column + ` ~ ` + guidTextPattern + `)`
+	}
+	replacements["check:browser_sessions:browser_sessions_owner_actor_id_check"] =
+		`ALTER TABLE {schema}.browser_sessions ADD CONSTRAINT browser_sessions_owner_actor_id_check CHECK (owner_actor_id ~ ` + guidTextPattern + `)`
 	replacements["check:inventory_refresh_scan:inventory_refresh_scan_cursor_project_id_check"] =
 		`ALTER TABLE {schema}.inventory_refresh_scan ADD CONSTRAINT inventory_refresh_scan_cursor_project_id_check CHECK (cursor_project_id ~ '^(0|` + guidBody + `)$')`
 	return replacements

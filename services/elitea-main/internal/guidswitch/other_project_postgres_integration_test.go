@@ -115,7 +115,7 @@ func TestIDsOfAnotherProjectAreReadInThatProject(t *testing.T) {
 		fmt.Sprintf(`{"id": %q}`, app2p1),
 		fmt.Sprintf(`{"id": null, "project_id": %q}`, project2),
 		`{"id": null, "project_id": null}`,
-		`{"id": 2}`,
+		fmt.Sprintf(`{"id": %q}`, guid(`SELECT uuid::text FROM public.auth_core__user WHERE id = 2`)),
 	}
 	for _, w := range want {
 		found := false

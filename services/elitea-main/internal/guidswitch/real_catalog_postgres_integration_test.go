@@ -75,6 +75,8 @@ func realDatabase(t *testing.T) *pgxpool.Pool {
 	for _, id := range []int64{1, 2} {
 		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(id, 10)))
 	}
+	// The people that the rows of the tests name: a number without a person is emptied.
+	exec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES (1, 'one@example.test', 'one'), (2, 'two@example.test', 'two')`)
 	return pool
 }
 
@@ -227,11 +229,11 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 	require.Equal(t, 2, scalar[int](t, pool, q(`SELECT count(*) FROM $S.configuration`)), "the configurations keep their numbers and uuids")
 	require.Equal(t, skill1p1, guid(q(`SELECT entity_id::text FROM $S.project_entity_pins`)))
 	require.Equal(t, 1, scalar[int](t, pool, q(`SELECT count(*) FROM $S.project_entity_pins`)))
-	// The participant of an agent has the GUID in its metadata; the user keeps its
-	// number. Agent 1 exists in both projects: the participant names project 2, so
+	// The participant of an agent has the GUID in its metadata; so has the user. Agent 1 exists in both projects: the participant names project 2, so
 	// it is the agent 1 of project 2, and not the agent 1 of the project of the chat.
 	require.JSONEq(t, fmt.Sprintf(`{"id": %q, "project_id": %q}`, app1p2, project2), guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'application'`)))
-	require.JSONEq(t, `{"id": 2}`, guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'user'`)))
+	require.JSONEq(t, fmt.Sprintf(`{"id": %q}`, guid(`SELECT uuid::text FROM public.auth_core__user WHERE id = 2`)),
+		guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'user'`)), "the user of a participant has its GUID")
 
 	// The shared pins: a conversation is a chat.
 	require.ElementsMatch(t, []string{app2p1, chat1p1, cfg3}, column(t, pool, `SELECT entity_id::text FROM centry.social_pins ORDER BY entity_id::text`), "a pin of a configuration holds its uuid")
