@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/jackc/pgx/v5"
 
@@ -378,7 +379,7 @@ VALUES (3, 9, 'history', 'running', (SELECT max(id) FROM elitea_lifecycle.monito
 			for _, s := range sources[i : i+2] {
 				score := 80.0
 				batch = append(batch, agentmonitoring.TurnResult{
-					ConversationID: int64(s.conversation), ConversationUUID: s.conversationUUID, QuestionGroupUUID: s.q,
+					ConversationID: objectids.ConversationID(int64(s.conversation)), ConversationUUID: s.conversationUUID, QuestionGroupUUID: s.q,
 					ResponseGroupUUID: s.resp, Digest: s.digest, AnsweringVersionID: 9, Label: "User 1", Status: "ok", Score: &score,
 					DimensionScores: map[string]float64{"4": 80}, Rationale: "masked reading",
 				})

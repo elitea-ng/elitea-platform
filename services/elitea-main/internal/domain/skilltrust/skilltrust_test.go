@@ -1,6 +1,10 @@
 package skilltrust
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 func TestForeign(t *testing.T) {
 	t.Parallel()
@@ -21,8 +25,8 @@ func TestForeign(t *testing.T) {
 		{"whitespace", " 1 ", 7, 1, true},
 	}
 	for _, tc := range cases {
-		publisher, foreign := Foreign(tc.parent, tc.project)
-		if publisher != tc.wantPublisher || foreign != tc.wantForeign {
+		publisher, foreign := Foreign(tc.parent, objectids.ProjectIDFromInt64(tc.project))
+		if publisher.Int64() != tc.wantPublisher || foreign != tc.wantForeign {
 			t.Errorf("%s: Foreign(%q, %d) = (%d, %v), want (%d, %v)",
 				tc.name, tc.parent, tc.project, publisher, foreign, tc.wantPublisher, tc.wantForeign)
 		}

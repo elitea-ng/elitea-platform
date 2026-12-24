@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"time"
 
@@ -91,9 +92,9 @@ type RunDimension struct {
 // schedule, a person's start, a retry) builds this and calls Runner.Run: there
 // is no other way to read a turn for scoring.
 type RunRequest struct {
-	ProjectID     int64
-	ApplicationID int64
-	VersionID     int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	// Mode is history or hybrid. A live agent reads no real turn and has no
 	// monitoring run.
 	Mode    string
@@ -120,10 +121,10 @@ type ReaderSession interface {
 // RunStore is where a run, its counts and its masked results are kept.
 type RunStore interface {
 	// OpenReader returns a reader bound to the project's tenant schema.
-	OpenReader(ctx context.Context, projectID int64) (ReaderSession, error)
+	OpenReader(ctx context.Context, projectID objectids.ProjectID) (ReaderSession, error)
 	// PreviousHeadline is the headline score of the newest finished run of the
 	// agent in the same mode, or nil.
-	PreviousHeadline(ctx context.Context, projectID, applicationID int64, mode string) (*float64, error)
+	PreviousHeadline(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string) (*float64, error)
 	// StartRun records a running run and reserves its turns from the project's
 	// daily cap, in one step under the project lock, so that two starts at the
 	// same time, on one server or two, cannot spend the same turns twice. It
@@ -131,25 +132,27 @@ type RunStore interface {
 	// agent already has a running run.
 	StartRun(ctx context.Context, run NewRun) (StartedRun, error)
 	// AddResults records the masked results of a batch.
-	AddResults(ctx context.Context, projectID, runID int64, results []TurnResult) error
+	AddResults(ctx context.Context, projectID objectids.ProjectID, runID int64, results []TurnResult) error
 	// FinishRun records the end of the run.
-	FinishRun(ctx context.Context, projectID, runID int64, end RunEnd) error
+	FinishRun(ctx context.Context, projectID objectids.ProjectID, runID int64, end RunEnd) error
 	// SetReason records why an agent was not evaluated, or clears the reason
 	// when it is "".
-	SetReason(ctx context.Context, projectID, applicationID int64, reason string) error
+	SetReason(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, reason string) error
 	// SettleAbandoned ends, errored with ErrorRunAbandoned, the History runs of
 	// the project that started before the time and are still running, and
 	// returns how many. Without it a run whose server died would hold its
 	// agent's one running slot for ever.
-	SettleAbandoned(ctx context.Context, projectID int64, startedBefore time.Time) (int, error)
+	SettleAbandoned(ctx context.Context, projectID objectids.ProjectID, startedBefore time.Time) (int, error)
 }
 
 // NewRun is the row a run starts with.
 type NewRun struct {
-	ProjectID, ApplicationID, VersionID int64
-	Mode, Trigger                       string
-	ConsentID                           int64
-	Actor                               int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
+	Mode, Trigger string
+	ConsentID     int64
+	Actor         int64
 	// Want is the most turns the run may judge (the per agent cap) and DailyCap
 	// the project's ceiling for the UTC day that starts at Day.
 	Want     int
@@ -481,11 +484,11 @@ func finishContext(ctx context.Context) (context.Context, context.CancelFunc) {
 
 // SettleAbandoned ends the History runs of the project that nothing finished
 // (AbandonedAfter), so that their agents can run again.
-func (r *Runner) SettleAbandoned(ctx context.Context, projectID int64) (int, error) {
+func (r *Runner) SettleAbandoned(ctx context.Context, projectID objectids.ProjectID) (int, error) {
 	return r.store.SettleAbandoned(ctx, projectID, r.now().Add(-AbandonedAfter))
 }
 
-func (r *Runner) recheck(ctx context.Context, projectID int64) (Consent, PlatformSettings, error) {
+func (r *Runner) recheck(ctx context.Context, projectID objectids.ProjectID) (Consent, PlatformSettings, error) {
 	consent, platform, err := r.gate.Open(ctx, projectID)
 	if err != nil {
 		return Consent{}, platform, err
@@ -563,7 +566,7 @@ func (r *Runner) StartLive(ctx context.Context, req RunRequest, reason string) (
 // the context, so the call counts against that project's budget and shows in
 // its request log.
 type Billing struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Actor     int64
 }
 

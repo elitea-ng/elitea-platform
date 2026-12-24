@@ -60,6 +60,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -450,7 +451,7 @@ func auditFilterSummary(request auditExportRequest) string {
 		add("user_id", strconv.FormatInt(*f.userID, 10))
 	}
 	if f.projectID != nil {
-		add("project_id", strconv.FormatInt(*f.projectID, 10))
+		add("project_id", strconv.FormatInt((*f.projectID).Int64(), 10))
 	}
 	if f.durationMin != nil {
 		add("duration_min", strconv.FormatFloat(*f.durationMin, 'f', -1, 64))
@@ -582,7 +583,7 @@ func auditCSVRecord(span auditSpan) []string {
 	}
 	return []string{
 		strconv.FormatInt(span.ID, 10), timestamp, integer(span.UserID), text(span.UserEmail),
-		integer(span.ProjectID), csvNeutral(span.EventType), csvNeutral(span.Action),
+		integer(projectNumber(span.ProjectID)), csvNeutral(span.EventType), csvNeutral(span.Action),
 		text(span.HTTPMethod), text(span.HTTPRoute), status, duration, strconv.FormatBool(span.IsError),
 		text(span.EntityName), text(span.ToolName), text(span.ModelName), text(span.TraceID),
 		text(span.SpanID), text(span.ParentSpanID),
@@ -598,4 +599,13 @@ func csvNeutral(value string) string {
 		return "'" + value
 	}
 	return value
+}
+
+// projectNumber is the project of a span as the plain number the export prints.
+func projectNumber(id *objectids.ProjectID) *int64 {
+	if id == nil {
+		return nil
+	}
+	value := id.Int64()
+	return &value
 }

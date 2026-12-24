@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -72,7 +73,7 @@ func TestCurrentStartRouteCarriesProjectSkillIDsToTheUseCase(t *testing.T) {
 	if response.Code != http.StatusOK || useCase.calls != 1 {
 		t.Fatalf("status=%d calls=%d body=%s", response.Code, useCase.calls, response.Body.String())
 	}
-	if got := useCase.request.ProjectSkillIDs; !reflect.DeepEqual(got, []int64{4, 9}) {
+	if got := useCase.request.ProjectSkillIDs; !reflect.DeepEqual(got, []objectids.SkillID{4, 9}) {
 		t.Fatalf("project skill ids = %v, want [4 9]", got)
 	}
 }
@@ -123,7 +124,7 @@ func TestCurrentAdhocStartRouteCarriesProjectSkillIDsToTheUseCase(t *testing.T) 
 	if response.Code != http.StatusOK || useCase.adhocCalls != 1 {
 		t.Fatalf("model chat pick: status=%d adhoc_calls=%d body=%s", response.Code, useCase.adhocCalls, response.Body.String())
 	}
-	if got := useCase.adhocRequest.ProjectSkillIDs; !reflect.DeepEqual(got, []int64{4, 9}) {
+	if got := useCase.adhocRequest.ProjectSkillIDs; !reflect.DeepEqual(got, []objectids.SkillID{4, 9}) {
 		t.Fatalf("project skill ids = %v, want [4 9]", got)
 	}
 

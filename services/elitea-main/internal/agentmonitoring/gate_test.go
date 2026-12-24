@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ type stubConsents struct {
 	err    error
 }
 
-func (s *stubConsents) LatestConsent(context.Context, int64) (ConsentRecord, bool, error) {
+func (s *stubConsents) LatestConsent(context.Context, objectids.ProjectID) (ConsentRecord, bool, error) {
 	return s.record, s.found, s.err
 }
 

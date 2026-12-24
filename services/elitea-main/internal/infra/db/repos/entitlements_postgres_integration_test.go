@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -198,7 +199,7 @@ func TestEntitlements_AgreeWithTheResolver(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolve %+v: %v", check, err)
 		}
-		filter := EntitlementFilter{UserID: check.user, ProjectID: check.project}
+		filter := EntitlementFilter{UserID: check.user, ProjectID: objectids.ProjectID(check.project)}
 		var exported []string
 		if err := store.Stream(ctx, filter, func(int) error { return nil }, func(g entitlements.Grant) error {
 			wanted := entitlements.ScopeProject

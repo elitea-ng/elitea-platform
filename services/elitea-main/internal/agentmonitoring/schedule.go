@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"time"
 )
@@ -11,8 +12,8 @@ import (
 // mode and the user who last saved its row (the actor of the model calls,
 // ADR-0040 A1.8).
 type Target struct {
-	ProjectID     int64
-	ApplicationID int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
 	Mode          string
 	Actor         int64
 	// Fallbacks are the other people who saved the project's watch list, newest
@@ -30,7 +31,7 @@ type Roster interface {
 // dimensions with their targets (the agent's release-gate suites, else the
 // platform health-check dimensions, A1.6).
 type Plan struct {
-	VersionID  int64
+	VersionID  objectids.ApplicationVersionID
 	Dimensions []RunDimension
 }
 
@@ -41,28 +42,28 @@ var ErrNoPlan = errors.New("agent monitoring: the agent has no version or no dim
 // LastRun is the newest monitoring run of an agent in one mode.
 type LastRun struct {
 	ID        int64
-	VersionID int64
+	VersionID objectids.ApplicationVersionID
 	StartedAt time.Time
 }
 
 // Planner resolves what a run needs and when the last one was.
 type Planner interface {
-	Plan(ctx context.Context, projectID, applicationID int64) (Plan, error)
+	Plan(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (Plan, error)
 	// LastRun returns the newest run of the agent in the mode, or nil.
-	LastRun(ctx context.Context, projectID, applicationID int64, mode string) (*LastRun, error)
+	LastRun(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string) (*LastRun, error)
 }
 
 // ActorCheck answers whether the user may still run evaluations and manage
 // monitoring in the project. It is asked again on every start, scheduled or
 // by hand: a person who lost access neither runs nor is billed.
-type ActorCheck func(ctx context.Context, projectID, userID int64) (bool, error)
+type ActorCheck func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error)
 
 // HiddenAgents answers which of the project's watched agents a person may not
 // open, because a folder denies them access (the folder access rule of the
 // rest of the platform). One call answers for every agent of the project, so a
 // pass asks once per project and person, not once per agent. A project with no
 // folder access projection hides nothing.
-type HiddenAgents func(ctx context.Context, projectID, userID int64) (map[int64]bool, error)
+type HiddenAgents func(ctx context.Context, projectID objectids.ProjectID, userID int64) (map[int64]bool, error)
 
 // folderAccess remembers the answers of one pass or one Run now.
 type folderAccess struct {
@@ -70,8 +71,8 @@ type folderAccess struct {
 	seen   map[[2]int64]map[int64]bool
 }
 
-func (f *folderAccess) canOpen(ctx context.Context, projectID, userID, applicationID int64) (bool, error) {
-	key := [2]int64{projectID, userID}
+func (f *folderAccess) canOpen(ctx context.Context, projectID objectids.ProjectID, userID int64, applicationID objectids.ApplicationID) (bool, error) {
+	key := [2]int64{projectID.Int64(), userID}
 	set, ok := f.seen[key]
 	if !ok {
 		var err error
@@ -80,7 +81,7 @@ func (f *folderAccess) canOpen(ctx context.Context, projectID, userID, applicati
 		}
 		f.seen[key] = set
 	}
-	return !set[applicationID], nil
+	return !set[applicationID.Int64()], nil
 }
 
 // PassResult is what a pass did, in counts.
@@ -102,16 +103,16 @@ type Scheduler struct {
 	runner  *Runner
 	actor   ActorCheck
 	hidden  HiddenAgents
-	reason  func(ctx context.Context, projectID, applicationID int64, reason string) error
+	reason  func(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, reason string) error
 	paused  func(context.Context) (bool, error)
 	now     func() time.Time
 	log     *slog.Logger
 	// Settle ends the Live runs whose evaluation run is over, per project.
-	settle func(ctx context.Context, projectID int64) (int, error)
+	settle func(ctx context.Context, projectID objectids.ProjectID) (int, error)
 }
 
 // WithLiveSettle makes a pass settle the Live runs of every project it saw.
-func (s *Scheduler) WithLiveSettle(settle func(ctx context.Context, projectID int64) (int, error)) *Scheduler {
+func (s *Scheduler) WithLiveSettle(settle func(ctx context.Context, projectID objectids.ProjectID) (int, error)) *Scheduler {
 	s.settle = settle
 	return s
 }
@@ -119,7 +120,7 @@ func (s *Scheduler) WithLiveSettle(settle func(ctx context.Context, projectID in
 // NewScheduler returns a scheduler. Every dependency is required: a scheduler
 // without an actor check, a folder check or a gate would start runs nobody vouched for.
 func NewScheduler(gate *Gate, roster Roster, planner Planner, runner *Runner, actor ActorCheck,
-	hidden HiddenAgents, reason func(context.Context, int64, int64, string) error, log *slog.Logger) (*Scheduler, error) {
+	hidden HiddenAgents, reason func(context.Context, objectids.ProjectID, objectids.ApplicationID, string) error, log *slog.Logger) (*Scheduler, error) {
 	if gate == nil || roster == nil || planner == nil || runner == nil || actor == nil || hidden == nil || reason == nil {
 		return nil, errors.New("agent monitoring: a scheduler needs a gate, a roster, a planner, a runner, an actor check, a folder check and a reason store")
 	}
@@ -156,8 +157,8 @@ func (s *Scheduler) Pass(ctx context.Context) (PassResult, error) {
 	settled := map[int64]bool{}
 	folders := s.newFolderAccess()
 	for _, target := range targets {
-		if !settled[target.ProjectID] {
-			settled[target.ProjectID] = true
+		if !settled[target.ProjectID.Int64()] {
+			settled[target.ProjectID.Int64()] = true
 			s.settleProject(ctx, target.ProjectID)
 		}
 		// The switch is read for every target, not once per pass: turning it
@@ -196,7 +197,7 @@ func (s *Scheduler) RunNow(ctx context.Context, target Target) (Result, error) {
 // settleProject ends the runs of the project that nothing will finish: Live
 // runs whose evaluation run is over, and History runs abandoned by a server that
 // died. A failure is logged and tried again at the next pass.
-func (s *Scheduler) settleProject(ctx context.Context, projectID int64) {
+func (s *Scheduler) settleProject(ctx context.Context, projectID objectids.ProjectID) {
 	if s.settle != nil {
 		if _, err := s.settle(ctx, projectID); err != nil {
 			s.log.Warn("agent monitoring: settling Live runs failed", "project", projectID, "err", err)

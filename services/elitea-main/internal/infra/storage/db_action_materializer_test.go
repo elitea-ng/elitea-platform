@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -229,7 +230,7 @@ type stubDBActionRuleLoader struct {
 	calls int
 }
 
-func (l *stubDBActionRuleLoader) LoadFrozenRule(_ context.Context, projectID, actorID int64, ruleName string) (dbaction.FrozenRule, error) {
+func (l *stubDBActionRuleLoader) LoadFrozenRule(_ context.Context, projectID objectids.ProjectID, actorID int64, ruleName string) (dbaction.FrozenRule, error) {
 	l.calls++
 	if l.err != nil {
 		return dbaction.FrozenRule{}, l.err
@@ -345,9 +346,9 @@ nodes:
 		t.Helper()
 		svc, err := NewRuntimeApplicationVersionService(
 			agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-				return RuntimeContextAuthorization{ResourceProjectID: projectID, ActorID: actorID}, nil
+				return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectID(projectID), ActorID: actorID}, nil
 			}),
-			currentApplicationVersionSourceFunc(func(context.Context, int64, int64, int64) (CurrentApplicationVersionRecord, error) {
+			currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 				return CurrentApplicationVersionRecord{ApplicationID: 31, VersionID: 41, VersionDetails: forgedDoc}, nil
 			}),
 			currentApplicationVersionFreezerFunc(func(_ context.Context, _ agentexecutionapp.CurrentApplicationVersionFreezeRequest) (json.RawMessage, error) {

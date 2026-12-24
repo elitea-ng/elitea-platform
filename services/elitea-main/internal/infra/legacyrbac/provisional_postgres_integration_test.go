@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/provisionalgrants"
@@ -78,7 +79,7 @@ INSERT INTO public.auth_core__project_role_permission (project_id, role_id, perm
 	}
 	caller := adminaccess.Caller{UserID: f.holder, Elevated: true,
 		Elevations: []auth.ElevationGrant{{ID: elevation.ID.String(), Level: elevation.Level, Path: elevation.Path}}}
-	if err := adminaccess.GiveProvisionalMembership(t.Context(), f.pool, caller, project, grantee, []int{role},
+	if err := adminaccess.GiveProvisionalMembership(t.Context(), f.pool, caller, objectids.ProjectID(project), grantee, []int{role},
 		elevationTestStart.Add(time.Minute)); err != nil {
 		t.Fatalf("give: %v", err)
 	}

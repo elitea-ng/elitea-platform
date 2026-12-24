@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -20,12 +21,12 @@ type workerEgressMinterStub struct {
 	err   error
 }
 
-func (m workerEgressMinterStub) Mint(executionID string, projectID int64, allowlist []string, ttl time.Duration) (string, error) {
+func (m workerEgressMinterStub) Mint(executionID string, projectID objectids.ProjectID, allowlist []string, ttl time.Duration) (string, error) {
 	*m.calls = append(*m.calls, fmt.Sprintf("mint %s %d %v %s", executionID, projectID, allowlist, ttl))
 	return "ert1.allow", m.err
 }
 
-func (m workerEgressMinterStub) MintOpen(executionID string, projectID int64, ttl time.Duration) (string, error) {
+func (m workerEgressMinterStub) MintOpen(executionID string, projectID objectids.ProjectID, ttl time.Duration) (string, error) {
 	*m.calls = append(*m.calls, fmt.Sprintf("open %s %d %s", executionID, projectID, ttl))
 	return "ert1.open", m.err
 }

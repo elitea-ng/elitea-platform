@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
@@ -1298,7 +1299,7 @@ func (p supportProjectProvisioner) Provision(
 	if err != nil {
 		return 0, err
 	}
-	return result.ProjectID, nil
+	return result.ProjectID.Int64(), nil
 }
 
 // PlatformModelDefaults is what the router needs from the platform default
@@ -1873,7 +1874,7 @@ func (a platformToolAdapter) CallPlatformTool(r *http.Request, call desktopopsap
 // PlatformTools serves desktopops.PlatformToolLister: the resolved
 // definition names a platform MCP server's tools from the same listing the
 // endpoint serves.
-func (a platformToolAdapter) PlatformTools(ctx context.Context, projectID int64, toolkitType string) ([]storage.ClientPlatformTool, error) {
+func (a platformToolAdapter) PlatformTools(ctx context.Context, projectID objectids.ProjectID, toolkitType string) ([]storage.ClientPlatformTool, error) {
 	listed, err := a.handler.PlatformTools(ctx, projectID, toolkitType)
 	if err != nil {
 		return nil, err
@@ -2542,7 +2543,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			v2configs.WithProviderAdmission(cfg.ConfigProviderAdmission),
 			v2configs.WithStoredConfigurationResolver(cfg.ConfigStoredResolver),
 			v2configs.WithSecretSealer(configurationSecretSealer(cfg.Pool)),
-			v2configs.WithPublicProjectID(apimw.PublicProjectID()),
+			v2configs.WithPublicProjectID(objectids.ProjectIDFromInt64(int64(apimw.PublicProjectID()))),
 			v2configs.WithOAuthDiscoveryGuard(mcpAuthorizationEgressGuard(cfg)),
 			v2configs.WithModelDefaults(cfg.PlatformModelDefaults),
 			v2configs.WithCredentialChanges(cfg.CredentialChanges),
@@ -2738,12 +2739,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	var delegationHook v2core.DelegationGrantHook
 	// driftTrigger asks for a drift check of a project after a write that can
 	// change a callee agent (story S4); nil without the grant store.
-	var driftTrigger func(projectID, actorID int64)
+	var driftTrigger func(projectID objectids.ProjectID, actorID int64)
 	var delegationReview admin.DelegationReviewSource
 	if delegation := composeDelegationGrants(cfg, agentLifecycle, permissionResolver); delegation != nil {
 		delegationHook = delegation.store
 		delegationReview = adminDelegationReview{queue: delegation.store, scan: delegation.edges}
-		driftTrigger = delegation.trigger.ProjectChangedBy
+		driftTrigger = func(projectID objectids.ProjectID, actorID int64) {
+			delegation.trigger.ProjectChangedBy(projectID, actorID)
+		}
 		if cfg.DelegationMigrationEnabled {
 			delegation.startMigration()
 		}
@@ -2827,7 +2830,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	if !coreHandler.ToolkitTypeCheckerWired() {
 		panic("api: the import toolkit type checker is not wired")
 	}
-	agentLifecycle.ComposePublisher(coreHandler)
+	agentLifecycle.ComposePublisher(candidatePublisher{Handler: coreHandler})
 	// An approved upgrade or upstream merge is applied by the handler that owns
 	// the tenant schema (ADR-0051 decision 4).
 	agentLifecycle.ComposeMarketplaceApplier(coreHandler)
@@ -4677,7 +4680,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// every committed write is announced to the gateway's
 				// credential cache (issue #3501).
 				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()),
-					gateway.WithGovernanceCredentialChanges(cfg.CredentialChanges, int64(apimw.PublicProjectID())))
+					gateway.WithGovernanceCredentialChanges(cfg.CredentialChanges, objectids.ProjectIDFromInt64(int64(apimw.PublicProjectID()))))
 				// The LLM Proxy surface: the gateway's enforcement status and
 				// the model price catalogue, joined to the usage that makes the
 				// catalogue actionable. The status, usage and logs are usage
@@ -6074,8 +6077,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					inProject := apimw.HoldsPermissionIn(coreResolver, platformauth.PermissionModeDefault, connectorapproval.RequestPermission)
 					approver := apimw.HoldsPermissionIn(permissionResolver, platformauth.PermissionModeAdministration, connectorapproval.ApprovePermission)
 					connectors := v2connectorrequests.NewHandler(connectorRequests, connectorGate).WithRequestScope(v2connectorrequests.RequestScope{
-						InProject: func(r *http.Request, projectID int64) (bool, error) {
-							return inProject(r, strconv.FormatInt(projectID, 10))
+						InProject: func(r *http.Request, projectID objectids.ProjectID) (bool, error) {
+							return inProject(r, strconv.FormatInt(projectID.Int64(), 10))
 						},
 						// Central modes ignore the project id.
 						PlatformWide: func(r *http.Request) (bool, error) { return approver(r, "") },
@@ -7825,4 +7828,12 @@ func reasonCallerCheck(resolver RouterPermissionResolver) func(*http.Request, []
 		}
 		return adminaccess.HoldsEntryPermission(resolution.Permissions, entries)
 	}
+}
+
+// candidatePublisher hands a published candidate to the handler that owns the
+// tenant schema. The lifecycle store names the project by its number.
+type candidatePublisher struct{ *v2core.Handler }
+
+func (c candidatePublisher) AnnouncePublished(ctx context.Context, projectID objectids.ProjectID, published agentlifecycle.PublishedCandidate) {
+	c.Handler.AnnouncePublished(ctx, projectID, published)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerapprovalpolicy"
@@ -59,7 +60,7 @@ func NewChecker(settings SettingsReader, tiers workerapprovalpolicy.TierReader) 
 // without an id yet (a create) has the tier of a new agent, low. A
 // *CapRaiseError is the typed 422; another error is a source that could not
 // be read.
-func (c *Checker) Check(ctx context.Context, projectID, applicationID int64, meta map[string]any) error {
+func (c *Checker) Check(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, meta map[string]any) error {
 	raw, present := meta[MetaKey]
 	if !present || raw == nil {
 		return nil
@@ -85,7 +86,7 @@ func (c *Checker) Check(ctx context.Context, projectID, applicationID int64, met
 // TierCaps answers an agent's risk tier and the platform's caps at it, for
 // the editor to show beside the author's caps (GET run_caps, issue 3137). An
 // applicationID of 0 is a new agent, whose tier is low. A cap of 0 is no cap.
-func (c *Checker) TierCaps(ctx context.Context, projectID, applicationID int64) (agentlifecycle.Tier, platformconfig.TierRunCaps, error) {
+func (c *Checker) TierCaps(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Tier, platformconfig.TierRunCaps, error) {
 	settings, err := c.settings.Get(ctx)
 	if err != nil {
 		return "", platformconfig.TierRunCaps{}, fmt.Errorf("read the platform run caps: %w", err)

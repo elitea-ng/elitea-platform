@@ -1,6 +1,9 @@
 package notifications
 
-import "context"
+import (
+	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // MEMBERSHIP NOTIFICATIONS (issues 3706 and 3707).
 //
@@ -37,7 +40,7 @@ import "context"
 
 // ChatUserAdded is one person added to one conversation.
 type ChatUserAdded struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	RecipientUserID  int64
 	ActorUserID      int64
 	ConversationUUID string
@@ -46,7 +49,7 @@ type ChatUserAdded struct {
 
 // UserAddedToProject is one person added to one project.
 type UserAddedToProject struct {
-	ProjectID       int64
+	ProjectID       objectids.ProjectID
 	RecipientUserID int64
 	ActorUserID     int64
 }
@@ -64,7 +67,7 @@ func ChatAudience(rows []ChatUserAdded) []ChatUserAdded {
 	kept := make([]ChatUserAdded, 0, len(rows))
 	seen := map[[2]int64]bool{}
 	for _, row := range rows {
-		key := [2]int64{row.ProjectID, row.RecipientUserID}
+		key := [2]int64{row.ProjectID.Int64(), row.RecipientUserID}
 		if row.RecipientUserID <= 0 || row.ProjectID <= 0 || row.RecipientUserID == row.ActorUserID || seen[key] {
 			continue
 		}
@@ -79,7 +82,7 @@ func ProjectAudience(rows []UserAddedToProject) []UserAddedToProject {
 	kept := make([]UserAddedToProject, 0, len(rows))
 	seen := map[[2]int64]bool{}
 	for _, row := range rows {
-		key := [2]int64{row.ProjectID, row.RecipientUserID}
+		key := [2]int64{row.ProjectID.Int64(), row.RecipientUserID}
 		if row.RecipientUserID <= 0 || row.ProjectID <= 0 || row.RecipientUserID == row.ActorUserID || seen[key] {
 			continue
 		}

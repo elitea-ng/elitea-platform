@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -34,9 +35,9 @@ var ErrAttachmentTargetNotFound = errors.New("the unattended run target does not
 // pipeline schedule or trigger; ToolkitID and IndexName an index schedule.
 type MandateAttachment struct {
 	Origin    runmandate.Origin
-	ProjectID int64
-	VersionID int64
-	ToolkitID int64
+	ProjectID objectids.ProjectID
+	VersionID objectids.ApplicationVersionID
+	ToolkitID objectids.ToolkitID
 	IndexName string
 	// MandateID is the attached mandate (Attach only).
 	MandateID string
@@ -73,7 +74,7 @@ func (s *UnattendedRunMandates) Target(ctx context.Context, a MandateAttachment)
 	if err := s.ready(); err != nil {
 		return runmandate.Target{}, err
 	}
-	schema, err := tenantschema.Quote(strconv.FormatInt(a.ProjectID, 10))
+	schema, err := tenantschema.Quote(strconv.FormatInt(a.ProjectID.Int64(), 10))
 	if err != nil {
 		return runmandate.Target{}, ErrAttachmentTargetNotFound
 	}
@@ -106,7 +107,7 @@ WHERE id = $1 AND jsonb_typeof(meta::jsonb -> 'indexes_meta' -> $2::text) = 'obj
 			// attachment, so the attach checks each cron (#1122).
 			target.Crons, err = indexScheduleCrons(schedules)
 		}
-		target.ResourceID = strconv.FormatInt(a.ToolkitID, 10) + ":" + a.IndexName
+		target.ResourceID = strconv.FormatInt(a.ToolkitID.Int64(), 10) + ":" + a.IndexName
 	default:
 		return runmandate.Target{}, ErrAttachmentTargetNotFound
 	}
@@ -137,7 +138,7 @@ func (s *UnattendedRunMandates) write(ctx context.Context, a MandateAttachment, 
 	if err := s.ready(); err != nil {
 		return err
 	}
-	schema, err := tenantschema.Quote(strconv.FormatInt(a.ProjectID, 10))
+	schema, err := tenantschema.Quote(strconv.FormatInt(a.ProjectID.Int64(), 10))
 	if err != nil {
 		return ErrAttachmentTargetNotFound
 	}
@@ -213,11 +214,11 @@ ON CONFLICT (toolkit_id, index_name) DO UPDATE SET
 
 // IndexScheduleMandate reads an index schedule's attached mandate; empty
 // when there is none.
-func (s *UnattendedRunMandates) IndexScheduleMandate(ctx context.Context, projectID, toolkitID int64, indexName string) (string, error) {
+func (s *UnattendedRunMandates) IndexScheduleMandate(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, indexName string) (string, error) {
 	if s == nil || s.pool == nil {
 		return "", errors.New("unattended run mandates: no database pool")
 	}
-	schema, err := tenantschema.Quote(strconv.FormatInt(projectID, 10))
+	schema, err := tenantschema.Quote(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return "", err
 	}

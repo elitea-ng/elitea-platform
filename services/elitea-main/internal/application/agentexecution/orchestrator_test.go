@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -169,7 +170,7 @@ func TestOrchestratorCapabilityServiceBoundsAndDepth(t *testing.T) {
 	}
 
 	cycle, err := svc.AdmitDelegatedLaunch(context.Background(), AdmitDelegatedLaunchRequest{
-		ProjectID: 7, ActorUserID: 11, ParentExecutionID: "exec-1", Kind: "pipeline", ID: 5, ActiveAncestorIDs: []int64{9, 5}, CurrentDepth: 1,
+		ProjectID: 7, ActorUserID: 11, ParentExecutionID: "exec-1", Kind: "pipeline", ID: 5, ActiveAncestorIDs: []objectids.ApplicationID{9, 5}, CurrentDepth: 1,
 	})
 	if err != nil || cycle.Admitted || cycle.RefusalCode != LaunchRefusalCompositionInvalid || backend.admitCalls != 0 {
 		t.Fatalf("expected cycle refusal, got %+v err=%v calls=%d", cycle, err, backend.admitCalls)
@@ -217,7 +218,7 @@ type stage1CapabilitiesStub struct {
 	entries []CapabilityEntry
 }
 
-func (s stage1CapabilitiesStub) ListActorVisibleCapabilities(_ context.Context, _, _ int64) ([]CapabilityEntry, error) {
+func (s stage1CapabilitiesStub) ListActorVisibleCapabilities(_ context.Context, _ objectids.ProjectID, _ int64) ([]CapabilityEntry, error) {
 	return s.entries, nil
 }
 
@@ -373,11 +374,11 @@ type orchestratorSkillsRepoStub struct {
 	visible []CurrentProjectSkill
 }
 
-func (s orchestratorSkillsRepoStub) ResolveCurrentProjectSkills(_ context.Context, _ int64, _ []int64) ([]CurrentProjectSkill, error) {
+func (s orchestratorSkillsRepoStub) ResolveCurrentProjectSkills(_ context.Context, _ objectids.ProjectID, _ []objectids.SkillID) ([]CurrentProjectSkill, error) {
 	return nil, ErrProjectSkillUnknown
 }
 
-func (s orchestratorSkillsRepoStub) ListActorVisibleProjectSkills(_ context.Context, _, _ int64, _ int) ([]CurrentProjectSkill, error) {
+func (s orchestratorSkillsRepoStub) ListActorVisibleProjectSkills(_ context.Context, _ objectids.ProjectID, _ int64, _ int) ([]CurrentProjectSkill, error) {
 	return s.visible, nil
 }
 

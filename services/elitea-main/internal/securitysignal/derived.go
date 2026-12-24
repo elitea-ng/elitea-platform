@@ -27,6 +27,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"time"
 
@@ -62,7 +63,7 @@ type Derived struct {
 	Type string
 	// ProjectID is the one project of the members; SpansProjects puts the
 	// signal in the platform partition.
-	ProjectID     int64
+	ProjectID     objectids.ProjectID
 	SpansProjects bool
 	// SubjectType and Subject name the group's subject: a person ("user" or
 	// "principal") by its surrogate, or a system actor by its id. Empty:
@@ -110,7 +111,7 @@ func derivedProject(d Derived) int64 {
 	if d.SpansProjects || d.ProjectID <= 0 {
 		return 0
 	}
-	return d.ProjectID
+	return d.ProjectID.Int64()
 }
 
 // flushDerived writes the queued derived signals. It first locks the
@@ -128,7 +129,7 @@ func (i *Ingester) flushDerived(ctx context.Context, tx pgx.Tx, q *derivedQueue,
 	}
 	slices.Sort(projects)
 	for _, project := range slices.Compact(projects) {
-		if err := i.appender.lockPartitionHead(ctx, tx, PartitionFor(project)); err != nil {
+		if err := i.appender.lockPartitionHead(ctx, tx, PartitionFor(objectids.ProjectIDFromInt64(project))); err != nil {
 			return err
 		}
 	}

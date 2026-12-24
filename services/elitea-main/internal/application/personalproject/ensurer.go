@@ -48,6 +48,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"regexp"
@@ -72,7 +73,7 @@ import (
 // exactly that state by deleting and recreating.
 type Provisioner interface {
 	Provision(ctx context.Context, request projectprovisioning.Request) (projectprovisioning.Result, error)
-	Deprovision(ctx context.Context, projectID int64, options ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error)
+	Deprovision(ctx context.Context, projectID objectids.ProjectID, options ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error)
 }
 
 // AsyncEnsurer is the half of *Ensurer a request path holds: ask for the
@@ -648,7 +649,7 @@ func (e *Ensurer) ensureLocked(ctx context.Context, userID int64, accountKey int
 			// artifact bytes, the schema and the application data are the
 			// journal's, which the reconciler finishes. A login must not wait on
 			// an object store or a vector server.
-			if _, err := e.provisioner.Deprovision(ctx, candidate.id,
+			if _, err := e.provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(candidate.id),
 				projectprovisioning.SkipActiveWorkCheck(), projectprovisioning.HandOffCleanup()); err != nil {
 				switch {
 				case errors.Is(err, projectprovisioning.ErrProjectNotFound):
@@ -695,7 +696,7 @@ func (e *Ensurer) ensureLocked(ctx context.Context, userID int64, accountKey int
 	}
 	e.logger.InfoContext(ctx, "personal project created",
 		"user_id", userID, "project_id", result.ProjectID)
-	return result.ProjectID, nil
+	return result.ProjectID.Int64(), nil
 }
 
 // existingCandidate is one row already carrying this user's personal-project

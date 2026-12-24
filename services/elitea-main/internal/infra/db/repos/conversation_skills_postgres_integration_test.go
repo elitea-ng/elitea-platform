@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -130,7 +131,7 @@ func TestAConversationHoldsAtMostFiveSkills(t *testing.T) {
 		seedTrustSkill(t, f.pool, id, "Skill "+strconv.Itoa(id), "steps", `{}`)
 	}
 	for id := 910; id < 915; id++ {
-		if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, int64(id)); err != nil {
+		if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillID(int64(id))); err != nil {
 			t.Fatalf("pin %d: %v", id, err)
 		}
 	}
@@ -173,7 +174,7 @@ func TestListingPinsAreReadByReferenceAndRefuseWhenYanked(t *testing.T) {
 	f := newPinFixture(t)
 	listing, version := seedListing(t, f.pool, "Reviewer", "Review steps", "listed", "available")
 
-	pin, created, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, listing, version)
+	pin, created, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, listing, objectids.SkillVersionID(version))
 	if err != nil || !created || pin.Kind != conversationskills.KindListing || pin.Name != "Reviewer" ||
 		pin.VersionName != "v1" || pin.Trust.State != "untrusted" || pin.SkillID != nil {
 		t.Fatalf("listing pin = %+v created=%v err=%v", pin, created, err)
@@ -186,7 +187,7 @@ func TestListingPinsAreReadByReferenceAndRefuseWhenYanked(t *testing.T) {
 	// The turn reads the text from the listing version.
 	resolved, err := f.repo.ResolveConversationSkills(f.ctx, 1, f.uuid)
 	if err != nil || len(resolved.Listing) != 1 || resolved.Listing[0].Instructions != "Review steps" ||
-		resolved.Listing[0].ListingID != listing || resolved.Listing[0].VersionID != version {
+		resolved.Listing[0].ListingID != listing || resolved.Listing[0].VersionID.Int64() != version {
 		t.Fatalf("resolved = %+v err=%v", resolved, err)
 	}
 	// Yank the version: the next turn is refused with the answer a missing skill gets.
@@ -205,7 +206,7 @@ func TestListingPinsAreReadByReferenceAndRefuseWhenYanked(t *testing.T) {
 	delisted, delistedVersion := seedListing(t, f.pool, "Delisted", "x", "delisted", "available")
 	for name, ids := range map[string][2]int64{"a yanked version": {yankedListing, yankedVersion}, "a delisted listing": {delisted, delistedVersion}} {
 		var apiErr *apierr.APIError
-		if _, _, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, ids[0], ids[1]); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+		if _, _, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, ids[0], objectids.SkillVersionID(ids[1])); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
 			t.Errorf("%s: error = %v, want a 404", name, err)
 		}
 	}
@@ -278,7 +279,7 @@ func TestResolveConversationSkillsReadsPinsInOrderForTheTurn(t *testing.T) {
 	seedTrustSkill(t, f.pool, 950, "First", "steps", `{}`)
 	seedTrustSkill(t, f.pool, 951, "Second", "steps", `{}`)
 	for _, id := range []int64{951, 950} {
-		if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, id); err != nil {
+		if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillID(id)); err != nil {
 			t.Fatal(err)
 		}
 	}

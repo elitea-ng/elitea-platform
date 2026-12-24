@@ -27,7 +27,7 @@ type targetStore struct {
 }
 
 func (s *targetStore) Target(_ context.Context, a repos.MandateAttachment) (runmandate.Target, error) {
-	if a.ProjectID != project {
+	if a.ProjectID.Int64() != project {
 		return runmandate.Target{}, repos.ErrAttachmentTargetNotFound
 	}
 	if a.Origin == runmandate.OriginPipelineTrigger {

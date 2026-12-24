@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"os"
 	"sync"
@@ -160,7 +161,7 @@ func TestArtifactRetentionSweepDeletesExpiredObjectAndMetadataAgainstRealPostgre
 	const projectID = int64(9101)
 
 	bucket, err := buckets.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: projectID, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromInt64(projectID), Name: "reports", DisplayName: "reports", BucketType: "local",
 	})
 	if err != nil {
 		t.Fatalf("CreateBucket: %v", err)
@@ -202,7 +203,7 @@ func TestArtifactRetentionSweepNotifiesAndMarksBucketAgainstRealPostgres(t *test
 	}
 
 	bucket, err := buckets.CreateBucket(t.Context(), repos.NewBucketInput{
-		ProjectID: projectID, Name: "reports", DisplayName: "reports", BucketType: "local",
+		ProjectID: objectids.ProjectIDFromInt64(projectID), Name: "reports", DisplayName: "reports", BucketType: "local",
 		RetentionDays: int32ptr(1),
 		ExpiresAt:     timeptr(time.Now().Add(2 * time.Hour)), // within the 24h notify window
 	})
@@ -215,7 +216,7 @@ func TestArtifactRetentionSweepNotifiesAndMarksBucketAgainstRealPostgres(t *test
 		t.Fatalf("outcome=%q error=%v", outcome, err)
 	}
 
-	updated, err := buckets.GetBucket(t.Context(), projectID, "reports")
+	updated, err := buckets.GetBucket(t.Context(), objectids.ProjectIDFromInt64(projectID), "reports")
 	if err != nil {
 		t.Fatalf("GetBucket: %v", err)
 	}

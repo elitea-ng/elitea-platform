@@ -3,6 +3,7 @@ package workspaceexecutor
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"strings"
 	"testing"
@@ -68,7 +69,7 @@ func (f *fakeHandoffs) RecordExecutorEvent(_ context.Context, _ workspacehandoff
 	return f.eventErr
 }
 
-func (f *fakeHandoffs) EffectiveCloudPolicy(context.Context, int64) (workspacehandoff.Policy, error) {
+func (f *fakeHandoffs) EffectiveCloudPolicy(context.Context, objectids.ProjectID) (workspacehandoff.Policy, error) {
 	return workspacehandoff.Policy{Enabled: true, Network: true, Limits: workspacestore.Limits{MaxSegmentBytes: 10, MaxFiles: 3}}, nil
 }
 

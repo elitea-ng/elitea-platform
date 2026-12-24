@@ -29,6 +29,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -124,7 +125,7 @@ func (h *Handler) validateImportEntities(ctx context.Context, projectID string, 
 		}
 		name, _ := entry["name"].(string)
 		prefix := fmt.Sprintf("applications[%d]", index)
-		failure, err := h.validateAgentEntry(ctx, project, prefix, entry)
+		failure, err := h.validateAgentEntry(ctx, objectids.ProjectIDFromInt64(project), prefix, entry)
 		if err != nil {
 			return nil, err
 		}
@@ -140,7 +141,7 @@ func (h *Handler) validateImportEntities(ctx context.Context, projectID string, 
 
 // validateAgentEntry checks one agent entry: each version, then the entry's
 // carried definitions.
-func (h *Handler) validateAgentEntry(ctx context.Context, project int64, prefix string, entry map[string]any) (*fieldError, error) {
+func (h *Handler) validateAgentEntry(ctx context.Context, project objectids.ProjectID, prefix string, entry map[string]any) (*fieldError, error) {
 	if versions, ok := entry["versions"].([]any); ok {
 		for position, raw := range versions {
 			version, isObject := raw.(map[string]any)
@@ -160,7 +161,7 @@ func (h *Handler) validateAgentEntry(ctx context.Context, project int64, prefix 
 }
 
 // validateImportedVersion runs the version save's checks on one version.
-func (h *Handler) validateImportedVersion(ctx context.Context, project int64, path string, version map[string]any) (*fieldError, error) {
+func (h *Handler) validateImportedVersion(ctx context.Context, project objectids.ProjectID, path string, version map[string]any) (*fieldError, error) {
 	agentType, _ := version["agent_type"].(string)
 	if stored, known := storedAgentType(agentType); known {
 		agentType = stored
@@ -326,7 +327,7 @@ func validateImportedMeta(path, agentType string, meta map[string]any, instructi
 // its range, and none above the platform's cap for the tier of a NEW agent
 // (low), which is what an imported agent is. Without a checker (a composition
 // without the platform section) the shape is still checked.
-func (h *Handler) validateImportedRunCaps(ctx context.Context, project int64, path string, meta map[string]any) (*fieldError, error) {
+func (h *Handler) validateImportedRunCaps(ctx context.Context, project objectids.ProjectID, path string, meta map[string]any) (*fieldError, error) {
 	raw, present := meta[workerruncaps.MetaKey]
 	if !present || raw == nil {
 		return nil, nil

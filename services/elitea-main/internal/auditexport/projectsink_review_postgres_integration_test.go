@@ -10,6 +10,7 @@ package auditexport
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strconv"
 	"testing"
@@ -43,7 +44,7 @@ func TestPostureCountsNoProjectSinkAsTheCheckpointReceiver(t *testing.T) {
 	ctx := context.Background()
 	h.setPlatform(t, "project_sinks_enabled", true)
 	rcv := exporttest.NewWebhookReceiver(t, registryKey)
-	sink, err := h.projects.Create(ctx, projectA, projectWebhook("posture", rcv.URL()), h.actor())
+	sink, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook("posture", rcv.URL()), h.actor())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +87,7 @@ func TestNarrowingProjectSinkUpdatesWhileTheSettingIsOff(t *testing.T) {
 	rcv := exporttest.NewWebhookReceiver(t, registryKey)
 	in := projectWebhook("narrow", rcv.URL())
 	in.Filter = &StoredFilter{MinSeverity: "low"}
-	sink, err := h.projects.Create(ctx, projectA, in, h.actor())
+	sink, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), in, h.actor())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,25 +100,25 @@ func TestNarrowingProjectSinkUpdatesWhileTheSettingIsOff(t *testing.T) {
 	}
 	for i, patch := range refused {
 		var refusal *SinkError
-		if _, err := h.projects.Update(ctx, projectA, sink.ID, patch, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
+		if _, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectA), sink.ID, patch, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
 			t.Fatalf("refused patch %d with the setting off: %v", i, err)
 		}
 	}
-	tighter, err := h.projects.Update(ctx, projectA, sink.ID, ProjectSinkPatch{Filter: &FilterPatch{MinSeverity: ptr("high")}}, h.actor())
+	tighter, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectA), sink.ID, ProjectSinkPatch{Filter: &FilterPatch{MinSeverity: ptr("high")}}, h.actor())
 	if err != nil || tighter.Filter.MinSeverity != "high" {
 		t.Fatalf("a tighter filter with the setting off: %+v %v", tighter.Filter, err)
 	}
 	var refusal *SinkError
-	if _, err := h.projects.Update(ctx, projectA, sink.ID, ProjectSinkPatch{Filter: &FilterPatch{MinSeverity: ptr("low")}}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
+	if _, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectA), sink.ID, ProjectSinkPatch{Filter: &FilterPatch{MinSeverity: ptr("low")}}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrProjectSinksDisabled {
 		t.Fatalf("a wider filter with the setting off: %v", err)
 	}
-	off, err := h.projects.Update(ctx, projectA, sink.ID, ProjectSinkPatch{Enabled: ptr(false)}, h.actor())
+	off, err := h.projects.Update(ctx, objectids.ProjectIDFromInt64(projectA), sink.ID, ProjectSinkPatch{Enabled: ptr(false)}, h.actor())
 	if err != nil || off.Enabled {
 		t.Fatalf("a disable with the setting off: enabled=%v %v", off.Enabled, err)
 	}
 	// Turned on again, the sink the administrator disabled stays off.
 	h.setPlatform(t, "project_sinks_enabled", true)
-	got, err := h.projects.Get(ctx, projectA, sink.ID)
+	got, err := h.projects.Get(ctx, objectids.ProjectIDFromInt64(projectA), sink.ID)
 	if err != nil || got.Enabled {
 		t.Fatalf("after the setting came back: enabled=%v %v", got.Enabled, err)
 	}
@@ -133,7 +134,7 @@ func TestADeletedProjectsSinkGoesAuditedAndWithoutItsDeadLetters(t *testing.T) {
 	ctx := context.Background()
 	h.setPlatform(t, "project_sinks_enabled", true)
 	rcv := exporttest.NewWebhookReceiver(t, registryKey)
-	gone, err := h.projects.Create(ctx, projectB, projectWebhook("gone", rcv.URL()), h.actor())
+	gone, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectB), projectWebhook("gone", rcv.URL()), h.actor())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +220,7 @@ func TestABrokenGlobalChainDoesNotRepeatAProjectSinksCheckpoint(t *testing.T) {
 	ctx := context.Background()
 	h.setPlatform(t, "project_sinks_enabled", true)
 	rcv := exporttest.NewWebhookReceiver(t, registryKey)
-	if _, err := h.projects.Create(ctx, projectA, projectWebhook("quiet", rcv.URL()), h.actor()); err != nil {
+	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook("quiet", rcv.URL()), h.actor()); err != nil {
 		t.Fatal(err)
 	}
 	svc, relays := h.exportService(t)

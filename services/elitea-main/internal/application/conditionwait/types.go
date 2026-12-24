@@ -17,6 +17,7 @@ package conditionwait
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -29,9 +30,9 @@ import (
 type RunContext struct {
 	ExecutionID       string
 	Generation        int64
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
-	ApplicationID     int64
+	ApplicationID     objectids.ApplicationID
 	ConversationUUID  string
 	ResponseMessageID string
 	// ChainRoot and ChainDeadline name the run's unattended chain.
@@ -44,7 +45,7 @@ type RunContext struct {
 // AdmitRequest is one AdmitExternalWait call.
 type AdmitRequest struct {
 	Run           RunContext
-	ToolkitID     int64
+	ToolkitID     objectids.ToolkitID
 	ToolCallID    string
 	ConditionType string
 	Spec          []byte
@@ -77,7 +78,7 @@ type Toolkit struct {
 
 // Toolkits resolves a toolkit configuration of the project for the actor.
 type Toolkits interface {
-	Toolkit(ctx context.Context, projectID, actorUserID, toolkitID int64) (Toolkit, error)
+	Toolkit(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, toolkitID objectids.ToolkitID) (Toolkit, error)
 }
 
 // ErrToolkitNotFound is a toolkit the actor cannot use in the project.
@@ -85,7 +86,7 @@ var ErrToolkitNotFound = errors.New("toolkit not found")
 
 // GitHub opens one poll's session.
 type GitHub interface {
-	Open(ctx context.Context, projectID int64, source githubci.Source, repository string) (Session, error)
+	Open(ctx context.Context, projectID objectids.ProjectID, source githubci.Source, repository string) (Session, error)
 }
 
 // Session is one poll's reads (githubci.Session).
@@ -121,7 +122,7 @@ type Kicker interface{ Kick() }
 type NewWait struct {
 	WaitID         string
 	Run            RunContext
-	ToolkitID      int64
+	ToolkitID      objectids.ToolkitID
 	ToolkitType    string
 	ToolCallID     string
 	ConditionType  string
@@ -154,15 +155,15 @@ type NewTarget struct {
 // TargetWait is one armed, open wait of a claimed target.
 type TargetWait struct {
 	WaitID         string
-	ProjectID      int64
-	ApplicationID  int64
+	ProjectID      objectids.ProjectID
+	ApplicationID  objectids.ApplicationID
 	ActorUserID    int64
 	Spec           externalwait.Spec
 	CreatedAt      time.Time
 	WaitUntil      time.Time
 	TimeoutLowered bool
 	Governed       bool
-	ToolkitID      int64
+	ToolkitID      objectids.ToolkitID
 }
 
 // Target is one claimed target with its open waits.
@@ -173,8 +174,8 @@ type Target struct {
 	Repository       string
 	SHA              string
 	CredentialKey    string
-	ProjectID        int64
-	ToolkitID        int64
+	ProjectID        objectids.ProjectID
+	ToolkitID        objectids.ToolkitID
 	Governed         bool
 	PollCount        int
 	ErrorKind        string
@@ -245,7 +246,7 @@ type Store interface {
 	// one_wait_per_response.
 	InsertWait(ctx context.Context, wait NewWait) (refusal string, err error)
 	// RecordRefusal writes the run.external_wait.refused audit event.
-	RecordRefusal(ctx context.Context, run RunContext, toolkitID int64, conditionType, repository, reason string) error
+	RecordRefusal(ctx context.Context, run RunContext, toolkitID objectids.ToolkitID, conditionType, repository, reason string) error
 	// Sweep closes waits that can no longer resume (not parked, suspended)
 	// and answers the waits past their deadline.
 	Sweep(ctx context.Context, now time.Time, limit int) ([]TimedOut, error)

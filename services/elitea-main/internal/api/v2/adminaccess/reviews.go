@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strings"
@@ -183,16 +184,16 @@ type reviewBody struct {
 
 // provisionalGrantView is one provisional grant of the elevation (R2.12).
 type provisionalGrantView struct {
-	ID          string      `json:"id"`
-	Kind        string      `json:"kind"`
-	Person      personBody  `json:"person"`
-	GrantedBy   personBody  `json:"granted_by"`
-	Role        *string     `json:"role"`
-	ProjectID   *int64      `json:"project_id"`
-	ProjectRole *string     `json:"project_role"`
-	GrantedAt   time.Time   `json:"granted_at"`
-	ConfirmedAt *time.Time  `json:"confirmed_at"`
-	ConfirmedBy *personBody `json:"confirmed_by"`
+	ID          string               `json:"id"`
+	Kind        string               `json:"kind"`
+	Person      personBody           `json:"person"`
+	GrantedBy   personBody           `json:"granted_by"`
+	Role        *string              `json:"role"`
+	ProjectID   *objectids.ProjectID `json:"project_id"`
+	ProjectRole *string              `json:"project_role"`
+	GrantedAt   time.Time            `json:"granted_at"`
+	ConfirmedAt *time.Time           `json:"confirmed_at"`
+	ConfirmedBy *personBody          `json:"confirmed_by"`
 }
 
 type attestationView struct {

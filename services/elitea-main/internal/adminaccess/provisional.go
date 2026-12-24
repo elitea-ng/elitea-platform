@@ -30,6 +30,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strconv"
 	"time"
@@ -71,7 +72,7 @@ type ProvisionalGrant struct {
 	RoleName string
 	// ProjectID, ProjectRoleID and ProjectRoleName are the membership of a
 	// membership grant.
-	ProjectID       int64
+	ProjectID       objectids.ProjectID
 	ProjectRoleID   int64
 	ProjectRoleName string
 	CreatedAt       time.Time
@@ -161,7 +162,7 @@ ON CONFLICT (elevation_id, user_id, role_mode, role_name) WHERE kind = '`+Provis
 // elevated caller gives to userID in projectID, on q (the write's
 // transaction). It writes no row of auth_core__project_user_role. A role id
 // the project does not define is refused.
-func GiveProvisionalMembership(ctx context.Context, q ExecQuerier, caller Caller, projectID, userID int64, roleIDs []int, at time.Time) error {
+func GiveProvisionalMembership(ctx context.Context, q ExecQuerier, caller Caller, projectID objectids.ProjectID, userID int64, roleIDs []int, at time.Time) error {
 	elevation, err := provisionalElevation(caller)
 	if err != nil {
 		return err
@@ -239,7 +240,7 @@ WHERE grant_row.elevation_id = $1 ORDER BY grant_row.created_at, grant_row.id`, 
 // ProvisionalProjectMembers answers the provisional memberships of a project
 // that are in effect at `at`, for the project's member listing. Without the
 // table, or with the provisional grants switched off, there are none.
-func ProvisionalProjectMembers(ctx context.Context, q Querier, projectID int64, at time.Time) ([]ProvisionalGrant, error) {
+func ProvisionalProjectMembers(ctx context.Context, q Querier, projectID objectids.ProjectID, at time.Time) ([]ProvisionalGrant, error) {
 	if !provisionalgrants.Enabled() {
 		return []ProvisionalGrant{}, nil
 	}

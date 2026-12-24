@@ -20,6 +20,8 @@ import (
 	codeplatformdomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codeplatform"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestPostgresCodeToolkitChildInheritsItsParentsConversation(t *testing.T) {
@@ -113,7 +115,7 @@ func TestPostgresCodeToolkitChildReachesOnlyItsParentsMemoryToolkits(t *testing.
 	given := func(toolkit int64, parent bool) []int64 {
 		t.Helper()
 		admission := toolkitcalltoolapp.Admission{
-			Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "memory", ToolkitID: toolkit},
+			Binding: executiondomain.ToolkitCallToolBinding{ToolkitType: "memory", ToolkitID: objectids.ToolkitID(toolkit)},
 		}
 		if parent {
 			admission.CodeParent = &codeplatformdomain.ParentEffect{}

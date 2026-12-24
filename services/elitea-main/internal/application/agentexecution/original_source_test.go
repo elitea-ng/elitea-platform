@@ -30,11 +30,11 @@ func (owner *originalSourceOwnerFixture) CaptureOriginalRootSource(_ context.Con
 	if owner.err != nil {
 		return scope.SourceReference{}, owner.err
 	}
-	wire, err := scope.NewSourceWire(request.ProjectID, request.ActorID, request.ApplicationID, request.VersionID, request.VersionDetails)
+	wire, err := scope.NewSourceWire(request.ProjectID.Int64(), request.ActorID, request.ApplicationID, request.VersionID, request.VersionDetails)
 	if err != nil {
 		return scope.SourceReference{}, err
 	}
-	owner.source, err = scope.DecodeSourceWire(wire.CanonicalBytes(), request.VersionDetails, wire.Reference(), request.ProjectID, request.ActorID)
+	owner.source, err = scope.DecodeSourceWire(wire.CanonicalBytes(), request.VersionDetails, wire.Reference(), request.ProjectID.Int64(), request.ActorID)
 	return wire.Reference(), err
 }
 func (owner *originalSourceOwnerFixture) RestoreOriginalRootSource(_ context.Context, request RootSourceRestoreRequest) (scope.SourceDefinition, error) {

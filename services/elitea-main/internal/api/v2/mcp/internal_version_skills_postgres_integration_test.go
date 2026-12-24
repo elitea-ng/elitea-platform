@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strconv"
 	"testing"
@@ -291,7 +292,7 @@ func TestInternalCreateVersionSkillsStayInTenantAndReleaseConnection(t *testing.
 	}
 	repo := repos.NewApplicationsRepo(single)
 	created, err := repo.CreateVersion(ctx, "2", strconv.FormatInt(appID, 10), applications.Version{
-		Name: "isolated", AuthorID: 41, CopySkillsFromVersionID: int32(sourceID),
+		Name: "isolated", AuthorID: 41, CopySkillsFromVersionID: objectids.SkillVersionIDFromInt64(int64(sourceID)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -327,7 +328,7 @@ func TestInternalCreateVersionSkillCopyCancellationRollsBack(t *testing.T) {
 	deadline, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	created, err := repos.NewApplicationsRepo(pool).CreateVersion(deadline, "1", strconv.FormatInt(appID, 10), applications.Version{
-		Name: "cancelled", AuthorID: 41, CopySkillsFromVersionID: int32(sourceID),
+		Name: "cancelled", AuthorID: 41, CopySkillsFromVersionID: objectids.SkillVersionIDFromInt64(int64(sourceID)),
 	})
 	if !errors.Is(err, context.DeadlineExceeded) || created.ID != "" {
 		t.Fatalf("cancelled copy returned a version: id=%q err=%v", created.ID, err)

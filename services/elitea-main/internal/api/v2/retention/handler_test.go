@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -63,9 +64,7 @@ func (f *fakeStore) SetProjectOverride(
 	return p, nil
 }
 
-func (f *fakeStore) DeleteProjectOverride(
-	_ context.Context, _ retention.DataClass, _ int64, check retention.WriteCheck,
-) error {
+func (f *fakeStore) DeleteProjectOverride(_ context.Context, _ retention.DataClass, _ objectids.ProjectID, check retention.WriteCheck) error {
 	if f.override == nil {
 		return apierr.NotFound("no override for this project and data class")
 	}

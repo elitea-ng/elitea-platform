@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
@@ -73,7 +74,7 @@ const ChatMentionNotificationEventType = notifications.EventTypeChatUserMentione
 
 // MentionNotification is one row to write.
 type MentionNotification struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// UserID is the RECIPIENT — the person who was named.
 	UserID int64
 	// ConversationUUID and MessageID land in `meta` under the snake_case keys
@@ -96,7 +97,7 @@ type MentionNotificationWriter interface {
 	// a subset of it. Separate from the write so the resolution can be
 	// asserted on its own, and so a deployment without it notifies nobody
 	// rather than notifying the client's list.
-	ProjectMemberUserIDs(ctx context.Context, projectID int64) ([]int64, error)
+	ProjectMemberUserIDs(ctx context.Context, projectID objectids.ProjectID) ([]int64, error)
 }
 
 // WithMentionNotifications attaches the writer, in the same

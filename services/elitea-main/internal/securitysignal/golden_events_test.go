@@ -9,6 +9,7 @@ package securitysignal_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"slices"
 	"testing"
@@ -112,7 +113,7 @@ func goldenEvent(t *testing.T, typ securitysignal.Type, row securitysignal.Sever
 	if typ.Name != "platform.sink_test" {
 		// The sink test event is in no chain (ADR-0058 decision 1).
 		event.Chain = &auditexport.Chain{
-			Partition: securitysignal.PartitionFor(project), Sequence: int64(n),
+			Partition: securitysignal.PartitionFor(objectids.ProjectIDFromInt64(project)), Sequence: int64(n),
 			PrevHash: "0000000000000000000000000000000000000000000000000000000000000000",
 			Hash:     "2222222222222222222222222222222222222222222222222222222222222222",
 		}

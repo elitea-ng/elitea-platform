@@ -3,6 +3,7 @@ package agentteams_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,7 +29,7 @@ type fakeStore struct {
 	after    *agentteams.ListCursor
 }
 
-func (s *fakeStore) ListTeams(_ context.Context, _ int64, _ string, _, _ int, after *agentteams.ListCursor) ([]agentteams.Stored, int, error) {
+func (s *fakeStore) ListTeams(_ context.Context, _ objectids.ProjectID, _ string, _ int, _ int, after *agentteams.ListCursor) ([]agentteams.Stored, int, error) {
 	s.after = after
 	out := []agentteams.Stored{}
 	for _, team := range s.teams {
@@ -37,39 +38,39 @@ func (s *fakeStore) ListTeams(_ context.Context, _ int64, _ string, _, _ int, af
 	return out, len(out), nil
 }
 
-func (s *fakeStore) GetTeam(_ context.Context, _ int64, teamID int64) (agentteams.Stored, error) {
-	team, ok := s.teams[teamID]
+func (s *fakeStore) GetTeam(_ context.Context, _ objectids.ProjectID, teamID objectids.AgentTeamID) (agentteams.Stored, error) {
+	team, ok := s.teams[teamID.Int64()]
 	if !ok {
 		return agentteams.Stored{}, agentteams.ErrNotFound
 	}
 	return team, nil
 }
 
-func (s *fakeStore) CreateTeam(_ context.Context, projectID, actorID int64, team agentteams.Team) (agentteams.Stored, error) {
+func (s *fakeStore) CreateTeam(_ context.Context, projectID objectids.ProjectID, actorID int64, team agentteams.Team) (agentteams.Stored, error) {
 	s.created = &team
 	return agentteams.Stored{Team: team, ID: 9, ProjectID: projectID, CreatedBy: actorID}, nil
 }
 
-func (s *fakeStore) UpdateTeam(_ context.Context, projectID, teamID int64, team agentteams.Team) (agentteams.Stored, error) {
-	if _, ok := s.teams[teamID]; !ok {
+func (s *fakeStore) UpdateTeam(_ context.Context, projectID objectids.ProjectID, teamID objectids.AgentTeamID, team agentteams.Team) (agentteams.Stored, error) {
+	if _, ok := s.teams[teamID.Int64()]; !ok {
 		return agentteams.Stored{}, agentteams.ErrNotFound
 	}
-	return agentteams.Stored{Team: team, ID: teamID, ProjectID: projectID}, nil
+	return agentteams.Stored{Team: team, ID: teamID.Int64(), ProjectID: projectID}, nil
 }
 
-func (s *fakeStore) DeleteTeam(_ context.Context, _ int64, teamID int64) error {
-	if _, ok := s.teams[teamID]; !ok {
+func (s *fakeStore) DeleteTeam(_ context.Context, _ objectids.ProjectID, teamID objectids.AgentTeamID) error {
+	if _, ok := s.teams[teamID.Int64()]; !ok {
 		return agentteams.ErrNotFound
 	}
 	return nil
 }
 
-func (s *fakeStore) ConversationRoster(_ context.Context, _ int64, conversationID string) ([]agentteams.Member, int, error) {
+func (s *fakeStore) ConversationRoster(_ context.Context, _ objectids.ProjectID, conversationID string) ([]agentteams.Member, int, error) {
 	s.rosterOf = conversationID
 	return s.roster, s.lead, nil
 }
 
-func (s *fakeStore) MissingMembers(context.Context, int64, []agentteams.Member) (int, error) {
+func (s *fakeStore) MissingMembers(context.Context, objectids.ProjectID, []agentteams.Member) (int, error) {
 	return s.missing, nil
 }
 

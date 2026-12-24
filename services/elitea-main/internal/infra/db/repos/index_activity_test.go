@@ -13,27 +13,19 @@ import (
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type recordingCurrentIndexActivityProjector struct {
 	terminals []currentIndexActivityTerminal
 }
 
-func (*recordingCurrentIndexActivityProjector) projectNodeEvent(
-	context.Context,
-	sqlExecutor,
-	int64,
-	outputapp.NodeEventFrame,
-) error {
+func (*recordingCurrentIndexActivityProjector) projectNodeEvent(context.Context, sqlExecutor, objectids.ProjectID, outputapp.NodeEventFrame) error {
 	return nil
 }
 
-func (p *recordingCurrentIndexActivityProjector) projectTerminal(
-	_ context.Context,
-	_ sqlExecutor,
-	_ int64,
-	terminal currentIndexActivityTerminal,
-) error {
+func (p *recordingCurrentIndexActivityProjector) projectTerminal(_ context.Context, _ sqlExecutor, _ objectids.ProjectID, terminal currentIndexActivityTerminal) error {
 	p.terminals = append(p.terminals, terminal)
 	return nil
 }

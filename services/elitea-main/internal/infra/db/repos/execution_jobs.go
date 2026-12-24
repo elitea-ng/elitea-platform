@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -168,10 +169,10 @@ func (r *ExecutionJobsRepository) AdmitValidation(ctx context.Context, admission
 		if err != nil {
 			return err
 		}
-		if err := insertInputBundle(ctx, tx, resourceProjectID, admission.Record.Job.ActorID, admission.Record.InputBundle, timing.AdmittedAt); err != nil {
+		if err := insertInputBundle(ctx, tx, objectids.ProjectIDFromInt64(resourceProjectID), admission.Record.Job.ActorID, admission.Record.InputBundle, timing.AdmittedAt); err != nil {
 			return err
 		}
-		created, err := insertExecutionJob(ctx, tx, resourceProjectID, projectionProjectID, r.policy, admission, timing.AdmittedAt)
+		created, err := insertExecutionJob(ctx, tx, objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), r.policy, admission, timing.AdmittedAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A concurrent transaction won the unique idempotency key. Returning a
 			// private replay error forces this transaction to roll back its newly
@@ -347,7 +348,7 @@ WHERE j.idempotency_scope = $1 AND j.idempotency_key = $2`, scope, key).Scan(
 	return outcome, digest, nil
 }
 
-func insertExecutionJob(ctx context.Context, tx sqlExecutor, resourceProjectID, projectionProjectID int64, policy ExecutionDispatchPolicy, admission executionapp.ValidationAdmission, admittedAt time.Time) (bool, error) {
+func insertExecutionJob(ctx context.Context, tx sqlExecutor, resourceProjectID, projectionProjectID objectids.ProjectID, policy ExecutionDispatchPolicy, admission executionapp.ValidationAdmission, admittedAt time.Time) (bool, error) {
 	record := admission.Record
 	command := admission.Command
 	var executionID string

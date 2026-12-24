@@ -3,6 +3,7 @@ package runbrief
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync"
 	"testing"
@@ -55,7 +56,9 @@ func (f *fakeCompleter) calls() []CompletionRequest {
 
 type fakeModels struct{ model string }
 
-func (f fakeModels) LowTierModel(context.Context, int64) (string, error) { return f.model, nil }
+func (f fakeModels) LowTierModel(context.Context, objectids.ProjectID) (string, error) {
+	return f.model, nil
+}
 
 type fakeSettings struct {
 	off bool

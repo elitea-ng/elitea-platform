@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerapprovalpolicy"
 )
 
@@ -19,7 +20,7 @@ var _ workerapprovalpolicy.TierReader = (*WorkerEgressSources)(nil)
 // (elitea_lifecycle.agent_registry, shared 0204). No row, or a database
 // without the registry, is the empty tier, which the policy reads as low. It
 // reads through the pool: no admission writes the registry.
-func (s *WorkerEgressSources) AgentRiskTier(ctx context.Context, projectID, applicationID int64) (string, error) {
+func (s *WorkerEgressSources) AgentRiskTier(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
 	var tier string
 	err := s.pool.QueryRow(ctx, `
 SELECT risk_tier FROM elitea_lifecycle.agent_registry

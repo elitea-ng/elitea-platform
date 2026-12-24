@@ -3,6 +3,7 @@ package eliteacore
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -62,8 +63,8 @@ func writeFeedbackError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-func parseFeedbackIDs(w http.ResponseWriter, r *http.Request) (projectID, listingID int64, ok bool) {
-	projectID = parseProjectID(chi.URLParam(r, "projectID"))
+func parseFeedbackIDs(w http.ResponseWriter, r *http.Request) (projectID objectids.ProjectID, listingID int64, ok bool) {
+	projectID = objectids.ProjectIDFromInt64(parseProjectID(chi.URLParam(r, "projectID")))
 	listingID, err := strconv.ParseInt(chi.URLParam(r, "listingID"), 10, 64)
 	if projectID <= 0 || err != nil || listingID <= 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project or listing id"})
@@ -75,11 +76,11 @@ func parseFeedbackIDs(w http.ResponseWriter, r *http.Request) (projectID, listin
 // readableListing answers the listing the caller may read, with their role on
 // it. It writes the error response and answers false for a listing the caller
 // may not read.
-func (h *Handler) readableListing(w http.ResponseWriter, r *http.Request, projectID, listingID int64) (marketplace.Detail, bool) {
+func (h *Handler) readableListing(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, listingID int64) (marketplace.Detail, bool) {
 	ctx := r.Context()
 	h.ensureListings(ctx)
 	detail, err := marketplace.Get(ctx, h.pool, marketplace.GetParams{
-		ListingID: listingID, ProjectID: projectID, UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
+		ListingID: listingID, ProjectID: projectID.Int64(), UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
 		Moderator: h.holdsModerationPermission(ctx),
 	})
 	if errors.Is(err, marketplace.ErrNotFound) {
@@ -114,7 +115,7 @@ func (h *Handler) MarketplaceFeedback(w http.ResponseWriter, r *http.Request) {
 	}
 	values := r.URL.Query()
 	query := marketplace.FeedbackQuery{
-		ListingID: listingID, Kind: values.Get("kind"), UserID: callerUserID(ctx), ProjectID: projectID,
+		ListingID: listingID, Kind: values.Get("kind"), UserID: callerUserID(ctx), ProjectID: projectID.Int64(),
 		Moderator: detail.CanModerate, Publisher: detail.CanManage,
 	}
 	if raw := values.Get("version_id"); raw != "" {
@@ -158,14 +159,14 @@ func (h *Handler) MarketplaceFeedback(w http.ResponseWriter, r *http.Request) {
 		CanReply: detail.CanManage, CanFlag: detail.CanManage || detail.CanModerate, CanModerate: detail.CanModerate,
 	}
 	if !detail.CanManage {
-		view.ReviewVersions, err = marketplace.ReviewableVersions(ctx, h.pool, projectID, listingID)
+		view.ReviewVersions, err = marketplace.ReviewableVersions(ctx, h.pool, projectID.Int64(), listingID)
 		if err != nil {
 			slog.ErrorContext(ctx, "marketplace: read the reviewable versions failed", "listing_id", listingID, "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to read the feedback"})
 			return
 		}
 		view.CanReview = len(view.ReviewVersions) > 0
-		if view.MyReview, err = marketplace.MyReview(ctx, h.pool, listingID, query.UserID, projectID); err != nil {
+		if view.MyReview, err = marketplace.MyReview(ctx, h.pool, listingID, query.UserID, projectID.Int64()); err != nil {
 			slog.ErrorContext(ctx, "marketplace: read the caller's review failed", "listing_id", listingID, "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to read the feedback"})
 			return
@@ -203,17 +204,17 @@ func (h *Handler) MarketplaceFeedbackReview(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a signed-in person is required"})
 		return
 	}
-	var versionID int64
+	var versionID objectids.ApplicationVersionID
 	if body.VersionID != "" {
 		parsed, err := strconv.ParseInt(body.VersionID, 10, 64)
 		if err != nil || parsed <= 0 {
 			writeMarketplaceParamError(w, &marketplace.ParamError{Param: "version_id", Message: "must be a positive integer"})
 			return
 		}
-		versionID = parsed
+		versionID = objectids.ApplicationVersionIDFromInt64(parsed)
 	}
 	id, created, err := marketplace.SaveReview(ctx, h.pool, marketplace.ReviewInput{
-		ListingID: listingID, VersionID: versionID, ProjectID: projectID, UserID: caller,
+		ListingID: listingID, VersionID: versionID.Int64(), ProjectID: projectID.Int64(), UserID: caller,
 		Rating: body.Rating, Body: body.Body,
 	})
 	if writeFeedbackError(w, err) {
@@ -268,7 +269,7 @@ func (h *Handler) MarketplaceFeedbackReport(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "only an agent manager publishes a workforce report", "code": "workforce_forbidden"})
 		return
 	}
-	manages, err := h.holdsWorkforceManage(r, strconv.FormatInt(projectID, 10))
+	manages, err := h.holdsWorkforceManage(r, strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace: resolve the agent manager permission failed", "project_id", projectID, "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to check the permission"})
@@ -289,7 +290,7 @@ func (h *Handler) MarketplaceFeedbackReport(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	id, err := marketplace.PublishReportProposal(ctx, h.pool, marketplace.PublishReportInput{
-		ProjectID: projectID, ProposalID: proposalID, ListingID: listingID, ApprovedBy: caller, Text: body.Text,
+		ProjectID: projectID.Int64(), ProposalID: proposalID, ListingID: listingID, ApprovedBy: caller, Text: body.Text,
 	})
 	if writeFeedbackError(w, err) {
 		return

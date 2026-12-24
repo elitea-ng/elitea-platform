@@ -3,6 +3,7 @@ package admission_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -30,9 +31,9 @@ func (p *plane) Present(context.Context) bool {
 	return p.present
 }
 
-func (p *plane) Latest(_ context.Context, projectID int64, providerID string) (providerhub.Admitted, bool, error) {
+func (p *plane) Latest(_ context.Context, projectID objectids.ProjectID, providerID string) (providerhub.Admitted, bool, error) {
 	p.latestCalls++
-	p.lastProject, p.lastProvider = projectID, providerID
+	p.lastProject, p.lastProvider = projectID.Int64(), providerID
 	if p.err != nil {
 		return providerhub.Admitted{}, false, p.err
 	}

@@ -3,6 +3,7 @@ package microsoftapps
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 )
@@ -70,7 +71,7 @@ func NewResolver(store *Store) *Resolver { return &Resolver{store: store, now: t
 type Request struct {
 	AppID          string
 	CredentialType string
-	ProjectID      int64
+	ProjectID      objectids.ProjectID
 	// TenantID is the credential's tenant_id (Dataverse only).
 	TenantID string
 }
@@ -247,7 +248,7 @@ type Offer struct {
 // Offers lists the apps a credential form may offer for a type and project: active,
 // serving the type, serving the project. An empty registry offers nothing, and the
 // form shows only Custom app.
-func (r *Resolver) Offers(ctx context.Context, credentialType string, projectID int64) ([]Offer, error) {
+func (r *Resolver) Offers(ctx context.Context, credentialType string, projectID objectids.ProjectID) ([]Offer, error) {
 	if !ValidType(credentialType) {
 		return nil, refuse(CodeTypeNotServed, "This credential type does not use Default apps.")
 	}

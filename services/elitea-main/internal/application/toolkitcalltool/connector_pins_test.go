@@ -3,6 +3,7 @@ package toolkitcalltool
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
@@ -11,7 +12,7 @@ import (
 
 type pinGrants []connectorapproval.ApprovedConnector
 
-func (g pinGrants) ApprovedConnectors(context.Context, int64) ([]connectorapproval.ApprovedConnector, error) {
+func (g pinGrants) ApprovedConnectors(context.Context, objectids.ProjectID) ([]connectorapproval.ApprovedConnector, error) {
 	return g, nil
 }
 

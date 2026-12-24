@@ -24,7 +24,7 @@ func TestTheTableHoldsTheThreeResourcesWithTheirLifetimes(t *testing.T) {
 		{tableOrigin + "/llm", ResourceModel, 0, coding},
 	} {
 		got, ok := resources.Lookup(test.uri)
-		if !ok || got.Kind != test.kind || got.ProjectID != test.project || got.Lifetimes != test.lifetimes || got.URI != test.uri {
+		if !ok || got.Kind != test.kind || got.ProjectID.Int64() != test.project || got.Lifetimes != test.lifetimes || got.URI != test.uri {
 			t.Errorf("Lookup(%q) = %+v, %v", test.uri, got, ok)
 		}
 	}

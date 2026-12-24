@@ -42,6 +42,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -98,7 +99,7 @@ type approvalCall struct {
 
 // approvalEntry is one ledger row.
 type approvalEntry struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ExecutionID       string
 	ResponseMessageID string
 	ConversationUUID  string

@@ -2,6 +2,7 @@ package contextsettings_test
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -80,7 +81,7 @@ func TestResolveFlattensTheSummarizationDefaults(t *testing.T) {
 	resolved := contextsettings.Resolve(nil, contextsettings.UserDefaults{
 		Summarization: &contextsettings.Summarization{
 			SummaryModelName:      &name,
-			SummaryModelProjectID: &projectID,
+			SummaryModelProjectID: new(objectids.ProjectIDFromInt64(int64(projectID))),
 			TargetSummaryTokens:   &target,
 		},
 	})

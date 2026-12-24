@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -23,8 +24,8 @@ const (
 )
 
 type currentIndexActivityProjector interface {
-	projectNodeEvent(context.Context, sqlExecutor, int64, outputapp.NodeEventFrame) error
-	projectTerminal(context.Context, sqlExecutor, int64, currentIndexActivityTerminal) error
+	projectNodeEvent(context.Context, sqlExecutor, objectids.ProjectID, outputapp.NodeEventFrame) error
+	projectTerminal(context.Context, sqlExecutor, objectids.ProjectID, currentIndexActivityTerminal) error
 }
 
 type currentIndexActivityTerminal struct {
@@ -47,11 +48,11 @@ func currentIndexActivityCancellation(record outputRecord) currentIndexActivityT
 
 type noopCurrentIndexActivityProjector struct{}
 
-func (noopCurrentIndexActivityProjector) projectNodeEvent(context.Context, sqlExecutor, int64, outputapp.NodeEventFrame) error {
+func (noopCurrentIndexActivityProjector) projectNodeEvent(context.Context, sqlExecutor, objectids.ProjectID, outputapp.NodeEventFrame) error {
 	return nil
 }
 
-func (noopCurrentIndexActivityProjector) projectTerminal(context.Context, sqlExecutor, int64, currentIndexActivityTerminal) error {
+func (noopCurrentIndexActivityProjector) projectTerminal(context.Context, sqlExecutor, objectids.ProjectID, currentIndexActivityTerminal) error {
 	return nil
 }
 
@@ -79,7 +80,7 @@ type currentIndexActivityNode struct {
 func (p *postgresCurrentIndexActivityProjector) projectNodeEvent(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID int64,
+	projectID objectids.ProjectID,
 	frame outputapp.NodeEventFrame,
 ) error {
 	node, ok, err := currentIndexActivityNodeFromFrame(frame)
@@ -102,7 +103,7 @@ func (p *postgresCurrentIndexActivityProjector) projectNodeEvent(
 func (p *postgresCurrentIndexActivityProjector) projectTerminal(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID int64,
+	projectID objectids.ProjectID,
 	terminal currentIndexActivityTerminal,
 ) error {
 	if terminal.ExecutionID == "" || terminal.Generation == 0 ||
@@ -264,7 +265,7 @@ LIMIT 1`,
 func (p *postgresCurrentIndexActivityProjector) currentSchemaReady(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (string, bool, error) {
 	if tx == nil || projectID <= 0 {
 		return "", false, errors.New("invalid current index Activity schema binding")
@@ -311,7 +312,7 @@ func projectCurrentIndexActivityNode(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	projectID int64,
+	projectID objectids.ProjectID,
 	executionID string,
 	generation uint64,
 	occurredAt time.Time,
@@ -581,11 +582,11 @@ func currentActivityTime(value string, fallback time.Time) time.Time {
 	return parsed.UTC()
 }
 
-func currentProjectSchema(projectID int64) (string, error) {
+func currentProjectSchema(projectID objectids.ProjectID) (string, error) {
 	if projectID <= 0 {
 		return "", errors.New("invalid current project schema")
 	}
-	return tenantschema.QuoteInt(projectID)
+	return tenantschema.QuoteInt(projectID.Int64())
 }
 
 func validCurrentActivityText(value string, maxBytes int) bool {

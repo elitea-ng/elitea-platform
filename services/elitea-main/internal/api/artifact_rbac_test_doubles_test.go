@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strings"
@@ -99,11 +100,11 @@ var _ auth.PermissionResolver = fakePermissionResolver{}
 // Repository, not just a not-yet-implemented stub.
 type alwaysSucceedsArtifactRepo struct{}
 
-func (alwaysSucceedsArtifactRepo) ListBuckets(context.Context, int64) ([]repos.BucketRow, error) {
+func (alwaysSucceedsArtifactRepo) ListBuckets(context.Context, objectids.ProjectID) ([]repos.BucketRow, error) {
 	return []repos.BucketRow{}, nil
 }
 
-func (alwaysSucceedsArtifactRepo) GetBucket(_ context.Context, projectID int64, name string) (repos.BucketRow, error) {
+func (alwaysSucceedsArtifactRepo) GetBucket(_ context.Context, projectID objectids.ProjectID, name string) (repos.BucketRow, error) {
 	now := time.Now()
 	return repos.BucketRow{
 		ID: 1, ProjectID: projectID, Name: name, DisplayName: name, BucketType: "local",
@@ -156,7 +157,7 @@ func (alwaysSucceedsArtifactRepo) CountBucketObjects(context.Context, int64) (in
 	return 0, nil
 }
 
-func (alwaysSucceedsArtifactRepo) GetProjectStoragePolicy(_ context.Context, projectID int64) (repos.ProjectStoragePolicy, error) {
+func (alwaysSucceedsArtifactRepo) GetProjectStoragePolicy(_ context.Context, projectID objectids.ProjectID) (repos.ProjectStoragePolicy, error) {
 	return repos.ProjectStoragePolicy{ProjectID: projectID}, nil
 }
 
@@ -178,7 +179,7 @@ func (alwaysSucceedsArtifactRepo) ListObjects(context.Context, int64, string) ([
 
 func (alwaysSucceedsArtifactRepo) DeleteObjects(context.Context, int64, []string) error { return nil }
 
-func (alwaysSucceedsArtifactRepo) SumProjectBytes(context.Context, int64) (int64, error) {
+func (alwaysSucceedsArtifactRepo) SumProjectBytes(context.Context, objectids.ProjectID) (int64, error) {
 	return 0, nil
 }
 
@@ -214,7 +215,7 @@ var fixedMultipartUploadID = "fixed-upload-id"
 // also satisfies requireOwnedMultipartGrant for the multipart continuation
 // routes — CommitTransferGrant itself never inspects UploadID, so this has
 // no effect on the pre-S16 single-shot commit tests.
-func (alwaysSucceedsArtifactRepo) GetTransferGrant(_ context.Context, id string, projectID int64) (repos.TransferGrantRow, error) {
+func (alwaysSucceedsArtifactRepo) GetTransferGrant(_ context.Context, id string, projectID objectids.ProjectID) (repos.TransferGrantRow, error) {
 	return repos.TransferGrantRow{
 		ID: id, ProjectID: projectID, BucketID: 1, Key: id, Method: "PUT",
 		ContentType: "application/octet-stream", MaxBytes: 1 << 20,
@@ -252,27 +253,27 @@ func (alwaysSucceedsArtifactRepo) GetTransferGrantByID(_ context.Context, id str
 // which is the state every RBAC test here means: those tests are about the
 // ROUTE gate (RequireResolvedPermissions), and an exception seeded here would
 // silently move the subject of the test to the second gate.
-func (alwaysSucceedsArtifactRepo) ListBucketPermissions(context.Context, int64) ([]repos.BucketPermissionRow, error) {
+func (alwaysSucceedsArtifactRepo) ListBucketPermissions(context.Context, objectids.ProjectID) ([]repos.BucketPermissionRow, error) {
 	return nil, nil
 }
 
-func (alwaysSucceedsArtifactRepo) GetBucketPermission(context.Context, int64, int64, string) ([]string, bool, error) {
+func (alwaysSucceedsArtifactRepo) GetBucketPermission(context.Context, objectids.ProjectID, int64, string) ([]string, bool, error) {
 	return nil, false, nil
 }
 
-func (alwaysSucceedsArtifactRepo) ListUserBucketPermissions(context.Context, int64, int64) (map[string][]string, error) {
+func (alwaysSucceedsArtifactRepo) ListUserBucketPermissions(context.Context, objectids.ProjectID, int64) (map[string][]string, error) {
 	return nil, nil
 }
 
-func (alwaysSucceedsArtifactRepo) ReplaceUserBucketPermissions(context.Context, int64, int64, map[string][]string) error {
+func (alwaysSucceedsArtifactRepo) ReplaceUserBucketPermissions(context.Context, objectids.ProjectID, int64, map[string][]string) error {
 	return nil
 }
 
-func (alwaysSucceedsArtifactRepo) DeleteUserBucketPermission(context.Context, int64, int64, string) (bool, error) {
+func (alwaysSucceedsArtifactRepo) DeleteUserBucketPermission(context.Context, objectids.ProjectID, int64, string) (bool, error) {
 	return true, nil
 }
 
-func (alwaysSucceedsArtifactRepo) IsProjectAdmin(context.Context, int64, int64) (bool, error) {
+func (alwaysSucceedsArtifactRepo) IsProjectAdmin(context.Context, objectids.ProjectID, int64) (bool, error) {
 	return false, nil
 }
 
@@ -368,13 +369,13 @@ func (testPrincipalValidator) ValidatePrincipal(_ context.Context, user auth.Use
 // IsWorkspaceBucket treats the reserved name as the project's hidden
 // workspace bucket (the production lookup is by type, see
 // repos.ArtifactBucketsRepository.IsWorkspaceBucket).
-func (alwaysSucceedsArtifactRepo) IsWorkspaceBucket(_ context.Context, _ int64, name string) (bool, error) {
+func (alwaysSucceedsArtifactRepo) IsWorkspaceBucket(_ context.Context, _ objectids.ProjectID, name string) (bool, error) {
 	return name == storage.WorkspaceBucketName, nil
 }
 
 // BucketGate answers the workspace check by the reserved name and no
 // exception, as IsWorkspaceBucket and GetBucketPermission above do.
-func (r alwaysSucceedsArtifactRepo) BucketGate(ctx context.Context, projectID, _ int64, bucket string) (repos.BucketGate, error) {
+func (r alwaysSucceedsArtifactRepo) BucketGate(ctx context.Context, projectID objectids.ProjectID, _ int64, bucket string) (repos.BucketGate, error) {
 	hidden, err := r.IsWorkspaceBucket(ctx, projectID, bucket)
 	return repos.BucketGate{Workspace: hidden}, err
 }

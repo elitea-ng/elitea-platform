@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -79,7 +80,7 @@ func (r *PostgresContentRepository) AuthorizeArtifactReadRuntimeContext(
 		return RuntimeContextAuthorization{}, err
 	}
 	// The frozen toolkit of a tool run; an agent turn joins no such entry.
-	var toolkitID int64
+	var toolkitID objectids.ToolkitID
 	var toolRun bool
 	err = r.store.QueryRow(ctx, `
 SELECT j.capability_id = 'toolkit.call_tool.v1',
@@ -108,7 +109,7 @@ WHERE j.execution_id = $1 AND j.generation = $2`,
 	if toolkitID <= 0 {
 		return RuntimeContextAuthorization{}, ErrContentUnauthorized
 	}
-	schema := tenantschema.QuoteIntOrInvalid(authorization.ResourceProjectID)
+	schema := tenantschema.QuoteIntOrInvalid(authorization.ResourceProjectID.Int64())
 	var artifact bool
 	err = r.store.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM `+schema+`.elitea_tools WHERE id = $1 AND type = 'artifact')`,
@@ -154,7 +155,7 @@ WHERE claim_id = $1
 // request by the worker holding it, is allowed: its project, its actor and its
 // own conversation (chat_conversations.uuid).
 type PublicRuntimeClaimScope struct {
-	ProjectID      int64
+	ProjectID      objectids.ProjectID
 	ActorID        int64
 	ConversationID string
 }

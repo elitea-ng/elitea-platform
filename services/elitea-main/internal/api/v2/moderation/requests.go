@@ -138,12 +138,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -170,24 +172,24 @@ const (
 // request whose author has since been deleted still lists — with an empty
 // address rather than vanishing.
 type requestRow struct {
-	ID               int64     `json:"id"`
-	UserID           int64     `json:"user_id"`
-	UserEmail        string    `json:"user_email"`
-	ProjectID        int64     `json:"project_id"`
-	IssueType        string    `json:"issue_type"`
-	EntityID         string    `json:"entity_id"`
-	Description      string    `json:"description"`
-	Status           string    `json:"status"`
-	RejectionComment *string   `json:"rejection_comment"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	ID               int64               `json:"id"`
+	UserID           int64               `json:"user_id"`
+	UserEmail        string              `json:"user_email"`
+	ProjectID        objectids.ProjectID `json:"project_id"`
+	IssueType        string              `json:"issue_type"`
+	EntityID         string              `json:"entity_id"`
+	Description      string              `json:"description"`
+	Status           string              `json:"status"`
+	RejectionComment *string             `json:"rejection_comment"`
+	CreatedAt        time.Time           `json:"created_at"`
+	UpdatedAt        time.Time           `json:"updated_at"`
 	// CreatedProjectID is set ONLY by decideProjectRequest (project_requests.go),
 	// on an APPROVED Project Request row — the id `projectprovisioning
 	// .Provision` returned, kept in memory rather than round-tripped through
 	// `meta` for the response. Every other decision path leaves it nil, which
 	// `omitempty` keeps out of the JSON body entirely rather than serialising
 	// a null every existing caller has never seen.
-	CreatedProjectID *int64 `json:"created_project_id,omitempty"`
+	CreatedProjectID *objectids.ProjectID `json:"created_project_id,omitempty"`
 }
 
 // sortableRequestColumns is both the sort allow-list and what keeps the ORDER BY
@@ -367,15 +369,15 @@ LEFT JOIN public.auth_core__user u ON u.id = m.user_id`+where, args...).Scan(&to
 // be refused explicitly. None of them is ever applied. See this file's header on
 // why the person answering a request may not edit what was asked.
 type requestDecisionBody struct {
-	ID               *int64          `json:"id"`
-	Status           *string         `json:"status"`
-	RejectionComment *string         `json:"rejection_comment"`
-	Meta             json.RawMessage `json:"meta"`
-	UserID           *int64          `json:"user_id"`
-	ProjectID        *int64          `json:"project_id"`
-	EntityID         *string         `json:"entity_id"`
-	IssueType        *string         `json:"issue_type"`
-	Description      *string         `json:"description"`
+	ID               *int64               `json:"id"`
+	Status           *string              `json:"status"`
+	RejectionComment *string              `json:"rejection_comment"`
+	Meta             json.RawMessage      `json:"meta"`
+	UserID           *int64               `json:"user_id"`
+	ProjectID        *objectids.ProjectID `json:"project_id"`
+	EntityID         *string              `json:"entity_id"`
+	IssueType        *string              `json:"issue_type"`
+	Description      *string              `json:"description"`
 }
 
 // AdministrationRequestUpdate serves `PUT /admin/moderation_status/administration`.
@@ -461,7 +463,7 @@ func (h *Handler) AdministrationRequestUpdate(w http.ResponseWriter, r *http.Req
 	// e-mail is a second channel that never fails the decision (ADR-0024 WP7).
 	h.mailDecision(r.Context(), row)
 	if h.events != nil && row != nil {
-		h.events.Emit(r.Context(), strconv.FormatInt(row.ProjectID, 10), "moderation.request.decided", map[string]any{
+		h.events.Emit(r.Context(), strconv.FormatInt(row.ProjectID.Int64(), 10), "moderation.request.decided", map[string]any{
 			"request_id": row.ID,
 			"issue_type": row.IssueType,
 			"status":     row.Status,
@@ -881,7 +883,7 @@ func (h *Handler) RequestDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, notifications, err := h.deleteOwnRequests(r.Context(), int64(projectID), entityID, userID)
+	rows, notifications, err := h.deleteOwnRequests(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)), entityID, userID)
 	if err != nil {
 		writeModerationError(w, http.StatusInternalServerError, "failed to delete the app request")
 		return
@@ -908,7 +910,7 @@ func (h *Handler) RequestDelete(w http.ResponseWriter, r *http.Request) {
 // request that no longer exists, and the reverse would leave the row this
 // endpoint was called to remove.
 func (h *Handler) deleteOwnRequests(
-	ctx context.Context, projectID int64, entityID string, userID int64,
+	ctx context.Context, projectID objectids.ProjectID, entityID string, userID int64,
 ) ([]requestRow, int64, error) {
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
@@ -1026,12 +1028,12 @@ func scanRequests(ctx context.Context, query queryFunc, statement string, args .
 // .tsx) never rendered for ANY listed row: `requestColumns` used to omit
 // `meta` entirely, so `CreatedProjectID` stayed nil on every read except the
 // single decide response that set it in memory (#882 CI).
-func createdProjectIDFromMeta(meta []byte) *int64 {
+func createdProjectIDFromMeta(meta []byte) *objectids.ProjectID {
 	if len(meta) == 0 {
 		return nil
 	}
 	var decoded struct {
-		CreatedProjectID *int64 `json:"created_project_id"`
+		CreatedProjectID *objectids.ProjectID `json:"created_project_id"`
 	}
 	if err := json.Unmarshal(meta, &decoded); err != nil {
 		return nil

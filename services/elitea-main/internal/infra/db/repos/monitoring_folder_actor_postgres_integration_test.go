@@ -10,16 +10,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 )
 
 type fixedPlanner struct{}
 
-func (fixedPlanner) Plan(context.Context, int64, int64) (agentmonitoring.Plan, error) {
+func (fixedPlanner) Plan(context.Context, objectids.ProjectID, objectids.ApplicationID) (agentmonitoring.Plan, error) {
 	return agentmonitoring.Plan{VersionID: 9, Dimensions: monitoringRunRequest(agentmonitoring.TriggerScheduled).Dimensions}, nil
 }
 
-func (fixedPlanner) LastRun(context.Context, int64, int64, string) (*agentmonitoring.LastRun, error) {
+func (fixedPlanner) LastRun(context.Context, objectids.ProjectID, objectids.ApplicationID, string) (*agentmonitoring.LastRun, error) {
 	return nil, nil
 }
 
@@ -40,7 +41,7 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 		t.Fatal(err)
 	}
 	scheduler, err := agentmonitoring.NewScheduler(gate, watch, fixedPlanner{}, runner,
-		func(context.Context, int64, int64) (bool, error) { return true, nil }, watch.HiddenAgents, runs.SetReason, nil)
+		func(context.Context, objectids.ProjectID, int64) (bool, error) { return true, nil }, watch.HiddenAgents, runs.SetReason, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +49,7 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 	// project's agents, 8 the next person by the same rule.
 	f.applications("p_1", 4)
 	for _, save := range []struct{ app, by int64 }{{3, 8}, {4, 7}} {
-		if _, _, err := watch.SaveAgent(t.Context(), 1, save.app, agentmonitoring.ModeHistory, save.by, 25); err != nil {
+		if _, _, err := watch.SaveAgent(t.Context(), 1, objectids.ApplicationID(save.app), agentmonitoring.ModeHistory, save.by, 25); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -96,7 +97,7 @@ func TestHiddenAgentsAnswersForTheWholeProjectAndOnlyWhereAFolderDenies(t *testi
 	watch := newWatchStore(t, f)
 	f.applications("p_1", 401, 402, 403)
 	for _, id := range []int64{401, 402, 403} {
-		if _, _, err := watch.SaveAgent(t.Context(), 1, id, agentmonitoring.ModeLive, 7, 25); err != nil {
+		if _, _, err := watch.SaveAgent(t.Context(), 1, objectids.ApplicationID(id), agentmonitoring.ModeLive, 7, 25); err != nil {
 			t.Fatal(err)
 		}
 	}

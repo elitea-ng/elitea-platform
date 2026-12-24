@@ -11,6 +11,7 @@ package eliteacore
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -23,7 +24,7 @@ import (
 var unassignableProjectRoleNames = []string{"system"}
 
 // unassignableProjectRoleIDs are the ids of the project's unassignable roles.
-func unassignableProjectRoleIDs(ctx context.Context, tx pgx.Tx, projectID int) ([]int, error) {
+func unassignableProjectRoleIDs(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) ([]int, error) {
 	rows, err := tx.Query(ctx,
 		`SELECT id FROM auth_core__project_role WHERE project_id = $1 AND name = ANY($2::text[])`,
 		projectID, unassignableProjectRoleNames)
@@ -47,7 +48,7 @@ func unassignableProjectRoleIDs(ctx context.Context, tx pgx.Tx, projectID int) (
 // now. It reads in tx, under the role-writes lock, so the held set cannot
 // change before the write.
 func keepUnassignableRoles(
-	ctx context.Context, tx pgx.Tx, projectID int, userIDs, assignable, reserved []int,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs, assignable, reserved []int,
 ) (map[int][]int, error) {
 	finals := make(map[int][]int, len(userIDs))
 	for _, userID := range userIDs {

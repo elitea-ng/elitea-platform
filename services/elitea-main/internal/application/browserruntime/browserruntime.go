@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/url"
 	"slices"
@@ -82,7 +83,7 @@ var (
 // Claim is the claimed execution the field is built for.
 type Claim struct {
 	ExecutionID string
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	// Governed: the run is pinned to the governed credential profile. Its
 	// token always has an allowlist.
 	Governed bool
@@ -104,14 +105,14 @@ type PlatformReader interface {
 // ProjectReader reads the project settings. A project with no row answers
 // the zero setting and no entries.
 type ProjectReader interface {
-	BrowserProjectSetting(ctx context.Context, projectID int64) (ProjectSetting, error)
-	WorkerEgressProjectEntries(ctx context.Context, projectID int64) ([]string, error)
+	BrowserProjectSetting(ctx context.Context, projectID objectids.ProjectID) (ProjectSetting, error)
+	WorkerEgressProjectEntries(ctx context.Context, projectID objectids.ProjectID) ([]string, error)
 }
 
 // UsageReader sums the settled browser engine seconds of one project since
 // a time.
 type UsageReader interface {
-	BrowserSecondsSince(ctx context.Context, projectID int64, since time.Time) (int64, error)
+	BrowserSecondsSince(ctx context.Context, projectID objectids.ProjectID, since time.Time) (int64, error)
 }
 
 // TriggerReader reads who is behind an execution: its trigger origin
@@ -125,8 +126,8 @@ type TriggerReader interface {
 
 // Minter signs egress run tokens (egresstoken.Minter).
 type Minter interface {
-	Mint(executionID string, projectID int64, allowlist []string, ttl time.Duration) (string, error)
-	MintOpen(executionID string, projectID int64, ttl time.Duration) (string, error)
+	Mint(executionID string, projectID objectids.ProjectID, allowlist []string, ttl time.Duration) (string, error)
+	MintOpen(executionID string, projectID objectids.ProjectID, ttl time.Duration) (string, error)
 }
 
 // Egress is the deployment's egress proxy: the workspace runtime's proxy URL
@@ -354,7 +355,7 @@ func (r *Resolver) egressFor(ctx context.Context, claim Claim, platform platform
 // grammar fails the field. An entry the run-token grammar cannot carry (a
 // CIDR block, a private IP literal) is left out: the proxy never admits it,
 // so leaving it out only narrows.
-func (r *Resolver) allowlist(ctx context.Context, projectID int64, setting ProjectSetting) ([]string, error) {
+func (r *Resolver) allowlist(ctx context.Context, projectID objectids.ProjectID, setting ProjectSetting) ([]string, error) {
 	platform, err := r.platform.WorkerEgressSettings(ctx)
 	if err != nil {
 		return nil, errors.Join(ErrUnavailable, err)

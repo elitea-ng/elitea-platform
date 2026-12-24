@@ -199,7 +199,7 @@ func foreignEntity(e securitysignal.Entry) string {
 		}
 	}
 	if e.ProjectID > 0 {
-		return "project:" + strconv.FormatInt(e.ProjectID, 10)
+		return "project:" + strconv.FormatInt(e.ProjectID.Int64(), 10)
 	}
 	return ""
 }

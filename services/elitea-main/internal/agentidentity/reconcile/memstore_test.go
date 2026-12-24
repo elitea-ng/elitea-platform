@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"sync"
 	"time"
@@ -283,7 +284,7 @@ func (m *memStore) TransitionExternalIdentity(_ context.Context, id string, appl
 	return next, nil
 }
 
-func (m *memStore) ActiveBindingCount(_ context.Context, _ int64, id string) (int, error) {
+func (m *memStore) ActiveBindingCount(_ context.Context, _ objectids.ProjectID, id string) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.bindings[id], nil

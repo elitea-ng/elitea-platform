@@ -51,6 +51,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sort"
 	"strings"
@@ -78,7 +79,7 @@ var (
 // satisfied by *platformops.Client; the errors it returns are platformops's
 // (ErrRetryLater, ErrNotSupported, ErrNotAllowed, ErrConfig).
 type Remover interface {
-	DeleteToolkitData(ctx context.Context, projectID, toolkitID int64) (platformops.ToolkitDeletion, error)
+	DeleteToolkitData(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (platformops.ToolkitDeletion, error)
 }
 
 // AppMemory is the application a memory toolkit's rows are filed under: the
@@ -103,10 +104,10 @@ const AppMemoryUser = "memory_user"
 type MemoryRemover interface {
 	// DeleteMemoryToolkit removes every memory point of one memory toolkit of
 	// a project: every namespace, every owner.
-	DeleteMemoryToolkit(ctx context.Context, projectID, toolkitID int64) error
+	DeleteMemoryToolkit(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) error
 	// DeleteMemoryUser removes every PERSONAL memory point of one user in one
 	// project, or (projectID 0) in every project.
-	DeleteMemoryUser(ctx context.Context, projectID, userID int64) error
+	DeleteMemoryUser(ctx context.Context, projectID objectids.ProjectID, userID int64) error
 }
 
 // The outcomes a closed row records (migration shared/0163).
@@ -258,7 +259,7 @@ func AppToEnqueue(toolkitType string) string {
 // cleared, and the generation bumped so a run still holding the old claim
 // cannot touch the new obligation. A replica without the application's client
 // enqueues all the same, and logs that another replica has to drain the row.
-func (j *Journal) Enqueue(ctx context.Context, tx pgx.Tx, projectID, toolkitID int64, toolkitType string) (string, error) {
+func (j *Journal) Enqueue(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, toolkitType string) (string, error) {
 	app := AppToEnqueue(toolkitType)
 	if app == "" {
 		return "", nil
@@ -300,8 +301,8 @@ RETURNING id, generation`, projectID, toolkitID, app, toolkitType).Scan(&id, &ge
 // returns AppMemory, or "" when this deployment keeps no memories in the vector
 // store (the journal was built with recorded false). Like Enqueue, a row for the
 // same toolkit is REOPENED, its generation bumped.
-func (j *Journal) EnqueueMemory(ctx context.Context, tx pgx.Tx, projectID, toolkitID int64) (string, error) {
-	return j.enqueueMemoryRows(ctx, tx, AppMemory, projectID, toolkitID)
+func (j *Journal) EnqueueMemory(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (string, error) {
+	return j.enqueueMemoryRows(ctx, tx, AppMemory, projectID, toolkitID.Int64())
 }
 
 // EnqueueMemoryUsers records, in tx (the transaction that deletes the users or
@@ -314,7 +315,7 @@ func (j *Journal) EnqueueMemory(ctx context.Context, tx pgx.Tx, projectID, toolk
 // when this deployment keeps no memories in the vector store or userIDs names
 // nobody. Ids that are not positive are ignored. A row for the same user and
 // project is REOPENED, its generation bumped.
-func (j *Journal) EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID int64, userIDs ...int64) (string, error) {
+func (j *Journal) EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs ...int64) (string, error) {
 	ids := make([]int64, 0, len(userIDs))
 	for _, id := range userIDs {
 		if id > 0 {
@@ -330,7 +331,7 @@ func (j *Journal) EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID i
 // enqueueMemoryRows writes one journal row per id in one statement: the
 // toolkit id of AppMemory rows, the user ids of AppMemoryUser rows (both go in
 // the toolkit_id column).
-func (j *Journal) enqueueMemoryRows(ctx context.Context, tx pgx.Tx, app string, projectID int64, ids ...int64) (string, error) {
+func (j *Journal) enqueueMemoryRows(ctx context.Context, tx pgx.Tx, app string, projectID objectids.ProjectID, ids ...int64) (string, error) {
 	if !j.memoryRecorded {
 		return "", nil
 	}
@@ -416,8 +417,8 @@ RETURNING journal.id, journal.generation`,
 type row struct {
 	id          int64
 	generation  int64
-	projectID   int64
-	toolkitID   int64
+	projectID   objectids.ProjectID
+	toolkitID   objectids.ToolkitID
 	app         string
 	toolkitType string
 }
@@ -556,7 +557,7 @@ func (j *Journal) deleteInEngine(ctx context.Context, r row) outcome {
 		if r.app == AppMemory {
 			err = j.memory.DeleteMemoryToolkit(ctx, r.projectID, r.toolkitID)
 		} else {
-			err = j.memory.DeleteMemoryUser(ctx, r.projectID, r.toolkitID)
+			err = j.memory.DeleteMemoryUser(ctx, r.projectID, r.toolkitID.Int64())
 		}
 		if err == nil {
 			deletion.Deleted = true
@@ -606,7 +607,7 @@ func (j *Journal) deleteInEngine(ctx context.Context, r row) outcome {
 // is read only once it is known to exist (its name is dynamic, so it cannot be
 // in the first statement).
 func (j *Journal) toolkitRowExists(ctx context.Context, r row) (bool, error) {
-	schema, err := tenantschema.QuoteInt(r.projectID)
+	schema, err := tenantschema.QuoteInt(r.projectID.Int64())
 	if err != nil {
 		return false, err
 	}

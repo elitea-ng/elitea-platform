@@ -3,6 +3,7 @@ package social_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,20 +21,12 @@ type currentFeedbackCreatorStub struct {
 	calls  int
 }
 
-func (stub *currentFeedbackCreatorStub) CreateCurrentFeedback(
-	ctx context.Context,
-	userID int64,
-	projectID int64,
-	description string,
-	rating int,
-	referrer *string,
-	userAgent string,
-) (int64, error) {
+func (stub *currentFeedbackCreatorStub) CreateCurrentFeedback(ctx context.Context, userID int64, projectID objectids.ProjectID, description string, rating int, referrer *string, userAgent string) (int64, error) {
 	stub.calls++
 	if stub.create == nil {
 		return 0, nil
 	}
-	return stub.create(ctx, userID, projectID, description, rating, referrer, userAgent)
+	return stub.create(ctx, userID, projectID.Int64(), description, rating, referrer, userAgent)
 }
 
 type currentFeedbackPrincipalValidatorFunc func(context.Context, auth.User) (auth.User, error)

@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -20,11 +21,11 @@ import (
 )
 
 type publicVersion struct {
-	ID        int       `json:"id"`
-	Name      string    `json:"name"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-	Tags      []string  `json:"tags"`
+	ID        objectids.SkillVersionID `json:"id"`
+	Name      string                   `json:"name"`
+	Status    string                   `json:"status"`
+	CreatedAt time.Time                `json:"created_at"`
+	Tags      []string                 `json:"tags"`
 }
 
 type publicVersionDetail struct {
@@ -128,7 +129,7 @@ func (h *Handler) PublicSkills(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	type listRow struct {
-		id                int
+		id                objectids.SkillID
 		name, description string
 		ownerID           int
 		createdAt         time.Time
@@ -146,7 +147,7 @@ func (h *Handler) PublicSkills(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 
-	skillIDs := make([]int, 0, len(collected))
+	skillIDs := make([]objectids.SkillID, 0, len(collected))
 	for _, item := range collected {
 		skillIDs = append(skillIDs, item.id)
 	}
@@ -200,8 +201,8 @@ func parseIDList(raw string) []int {
 	return ids
 }
 
-func (h *Handler) publishedVersions(ctx context.Context, schema string, skillID int) []publicVersion {
-	versions := h.publishedVersionsFor(ctx, schema, []int{skillID})[skillID]
+func (h *Handler) publishedVersions(ctx context.Context, schema string, skillID objectids.SkillID) []publicVersion {
+	versions := h.publishedVersionsFor(ctx, schema, []objectids.SkillID{skillID})[skillID]
 	if versions == nil {
 		return []publicVersion{}
 	}
@@ -214,8 +215,8 @@ func (h *Handler) publishedVersions(ctx context.Context, schema string, skillID 
 // Per-skill lookups would make a listing O(rows × versions) round trips — a
 // 100-row page of 3-version skills is ~400 sequential queries for one browse
 // of the catalog, which is the listing's hottest path.
-func (h *Handler) publishedVersionsFor(ctx context.Context, schema string, skillIDs []int) map[int][]publicVersion {
-	result := make(map[int][]publicVersion, len(skillIDs))
+func (h *Handler) publishedVersionsFor(ctx context.Context, schema string, skillIDs []objectids.SkillID) map[objectids.SkillID][]publicVersion {
+	result := make(map[objectids.SkillID][]publicVersion, len(skillIDs))
 	if len(skillIDs) == 0 {
 		return result
 	}
@@ -229,10 +230,10 @@ func (h *Handler) publishedVersionsFor(ctx context.Context, schema string, skill
 	}
 	defer rows.Close()
 
-	byVersionID := make(map[int]*publicVersion)
-	var versionIDs []int
+	byVersionID := make(map[objectids.SkillVersionID]*publicVersion)
+	var versionIDs []objectids.SkillVersionID
 	for rows.Next() {
-		var skillID int
+		var skillID objectids.SkillID
 		var version publicVersion
 		if rows.Scan(&skillID, &version.ID, &version.Name, &version.Status, &version.CreatedAt) != nil {
 			continue
@@ -264,7 +265,7 @@ func (h *Handler) publishedVersionsFor(ctx context.Context, schema string, skill
 	}
 	defer tagRows.Close()
 	for tagRows.Next() {
-		var versionID int
+		var versionID objectids.SkillVersionID
 		var name string
 		if tagRows.Scan(&versionID, &name) != nil {
 			continue
@@ -320,7 +321,7 @@ func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 			delete(detail.Meta, key)
 		}
 	}
-	detail.Tags = h.readVersionTags(ctx, schema, detail.ID)
+	detail.Tags = h.readVersionTags(ctx, schema, objectids.SkillVersionIDFromInt64(int64(detail.ID)))
 	if detail.Tags == nil {
 		detail.Tags = []string{}
 	}
@@ -348,7 +349,7 @@ func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 		"owner_id":        ownerID,
 		"created_at":      createdAt,
 		"meta":            skillMeta,
-		"versions":        h.publishedVersions(ctx, schema, numericID),
+		"versions":        h.publishedVersions(ctx, schema, objectids.SkillIDFromInt64(int64(numericID))),
 		"version_details": detail,
 	})
 }

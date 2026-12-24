@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -20,9 +21,9 @@ type pipelineApprovalStub struct {
 	children PipelineChildVersions
 }
 
-func (s *pipelineApprovalStub) AdmitPipeline(_ context.Context, projectID, applicationID int64, version json.RawMessage, children PipelineChildVersions) error {
+func (s *pipelineApprovalStub) AdmitPipeline(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, version json.RawMessage, children PipelineChildVersions) error {
 	s.calls++
-	s.project, s.app, s.version, s.children = projectID, applicationID, version, children
+	s.project, s.app, s.version, s.children = projectID.Int64(), applicationID.Int64(), version, children
 	return s.err
 }
 
@@ -143,9 +144,9 @@ type pipelineChildSourceStub struct {
 	saved   json.RawMessage
 }
 
-func (s *pipelineChildSourceStub) ReadPipelineChildVersion(_ context.Context, projectID, applicationID, versionID int64) (json.RawMessage, error) {
+func (s *pipelineChildSourceStub) ReadPipelineChildVersion(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (json.RawMessage, error) {
 	s.reads++
-	s.project = projectID
+	s.project = projectID.Int64()
 	if applicationID != 32 || versionID != 42 {
 		return nil, errors.New("not found")
 	}

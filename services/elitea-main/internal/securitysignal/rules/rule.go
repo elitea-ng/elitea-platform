@@ -352,7 +352,7 @@ func MemberProject(e securitysignal.Entry) (string, bool) {
 	if e.ProjectID <= 0 {
 		return "", false
 	}
-	return strconv.FormatInt(e.ProjectID, 10), true
+	return strconv.FormatInt(e.ProjectID.Int64(), 10), true
 }
 
 // MemberTarget counts distinct targets (type and id).

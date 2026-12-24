@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -36,7 +37,7 @@ func TestExternalCatalogueUsesLiveSavedInstanceSchemas(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, []any{"query"}, schema["required"])
 		require.Equal(t, false, schema["additionalProperties"])
-		require.Equal(t, discovery.Request{ProjectID: 1, ActorUserID: callerUserID, ToolkitID: id}, live.requests[len(live.requests)-1])
+		require.Equal(t, discovery.Request{ProjectID: 1, ActorUserID: callerUserID, ToolkitID: objectids.ToolkitIDFromInt64(id)}, live.requests[len(live.requests)-1])
 		listed := listToolNames(t, router, fmt.Sprintf("/app/1/mcp/toolkit/%d", id))
 		require.NotContains(t, listed, family+"_withdrawn")
 	}

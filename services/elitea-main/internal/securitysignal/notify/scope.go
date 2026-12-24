@@ -20,6 +20,7 @@ package notify
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"sync"
@@ -32,7 +33,7 @@ import (
 // in a project. A refusal is false; an error is a failure to decide, and
 // fails the page (it is read again on the next pass).
 type ProjectViews interface {
-	HoldsProjectView(ctx context.Context, userID, projectID int64) (bool, error)
+	HoldsProjectView(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error)
 }
 
 // ResolverProjectViews answers through a permission resolver in the
@@ -44,13 +45,13 @@ type ResolverProjectViews struct {
 }
 
 // HoldsProjectView implements ProjectViews.
-func (r ResolverProjectViews) HoldsProjectView(ctx context.Context, userID, projectID int64) (bool, error) {
+func (r ResolverProjectViews) HoldsProjectView(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
 	if r.Resolver == nil || userID <= 0 || projectID <= 0 {
 		return false, nil
 	}
 	id := strconv.FormatInt(userID, 10)
 	res, err := r.Resolver.ResolvePermissions(ctx, auth.User{ID: id, UserID: id}, auth.PermissionModeDefault,
-		strconv.FormatInt(projectID, 10))
+		strconv.FormatInt(projectID.Int64(), 10))
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return false, nil
 	}
@@ -72,7 +73,7 @@ func (r ResolverProjectViews) HoldsProjectView(ctx context.Context, userID, proj
 type DenyProjectViews struct{}
 
 // HoldsProjectView implements ProjectViews.
-func (DenyProjectViews) HoldsProjectView(context.Context, int64, int64) (bool, error) {
+func (DenyProjectViews) HoldsProjectView(context.Context, int64, objectids.ProjectID) (bool, error) {
 	return false, nil
 }
 
@@ -105,11 +106,11 @@ func (c *viewCache) reset() {
 	c.mu.Unlock()
 }
 
-func (c *viewCache) holds(ctx context.Context, user, project int64) bool {
+func (c *viewCache) holds(ctx context.Context, user int64, project objectids.ProjectID) bool {
 	if c == nil || c.views == nil {
 		return false
 	}
-	key := viewKey{user, project}
+	key := viewKey{user, project.Int64()}
 	c.mu.Lock()
 	held, ok := c.held[key]
 	c.mu.Unlock()
@@ -137,7 +138,7 @@ type recipientScope struct {
 
 // allows reports whether user may receive a signal of projectID (0 is the
 // platform partition).
-func (s recipientScope) allows(ctx context.Context, user, projectID int64) bool {
+func (s recipientScope) allows(ctx context.Context, user int64, projectID objectids.ProjectID) bool {
 	if s.central[user] {
 		return true
 	}

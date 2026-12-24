@@ -3,6 +3,7 @@ package configurations
 import (
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -11,24 +12,24 @@ import (
 // route can accidentally claim row/DTO parity before the remaining registry,
 // secret, event, pin, options, and error behavior has moved.
 type CurrentConfigurationDTO struct {
-	ID          int32           `json:"id"`
-	UUID        string          `json:"uuid"`
-	ProjectID   int32           `json:"project_id"`
-	EliteaTitle string          `json:"elitea_title"`
-	Label       *string         `json:"label"`
-	Type        string          `json:"type"`
-	Section     string          `json:"section"`
-	Data        map[string]any  `json:"data"`
-	Meta        map[string]any  `json:"meta"`
-	Shared      bool            `json:"shared"`
-	StatusOK    bool            `json:"status_ok"`
-	StatusLogs  *string         `json:"status_logs"`
-	Source      string          `json:"source"`
-	AuthorID    *int32          `json:"author_id"`
-	CreatedAt   string          `json:"created_at"`
-	UpdatedAt   *string         `json:"updated_at"`
-	IsPinned    bool            `json:"is_pinned"`
-	Options     *map[string]any `json:"options,omitempty"`
+	ID          int32               `json:"id"`
+	UUID        string              `json:"uuid"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	EliteaTitle string              `json:"elitea_title"`
+	Label       *string             `json:"label"`
+	Type        string              `json:"type"`
+	Section     string              `json:"section"`
+	Data        map[string]any      `json:"data"`
+	Meta        map[string]any      `json:"meta"`
+	Shared      bool                `json:"shared"`
+	StatusOK    bool                `json:"status_ok"`
+	StatusLogs  *string             `json:"status_logs"`
+	Source      string              `json:"source"`
+	AuthorID    *int32              `json:"author_id"`
+	CreatedAt   string              `json:"created_at"`
+	UpdatedAt   *string             `json:"updated_at"`
+	IsPinned    bool                `json:"is_pinned"`
+	Options     *map[string]any     `json:"options,omitempty"`
 }
 
 type CurrentConfigurationPageDTO struct {
@@ -50,7 +51,7 @@ func newCurrentConfigurationDTO(configuration configurationapp.CurrentConfigurat
 	return CurrentConfigurationDTO{
 		ID:          configuration.ID,
 		UUID:        configuration.UUID,
-		ProjectID:   configuration.ProjectID,
+		ProjectID:   objectids.ProjectIDFromInt64(int64(configuration.ProjectID)),
 		EliteaTitle: configuration.EliteaTitle,
 		Label:       configuration.Label,
 		Type:        configuration.Type,

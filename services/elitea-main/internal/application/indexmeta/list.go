@@ -7,6 +7,7 @@ package indexmeta
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -25,9 +26,9 @@ var (
 // Request contains only identities derived from the authenticated request.
 // No storage target is accepted from HTTP input.
 type Request struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorUserID int64
-	ToolkitID   int64
+	ToolkitID   objectids.ToolkitID
 }
 
 // Item is the exact current UI list element. A non-nil empty []Item serializes

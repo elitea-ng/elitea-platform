@@ -45,7 +45,7 @@ func (h *handler) readableThread(writer http.ResponseWriter, request *http.Reque
 		return workspacestore.Thread{}, false
 	}
 	if h.changes == nil || h.conversations.AuthorizeChatResource(request.Context(),
-		strconv.FormatInt(target.ProjectID, 10), "conversation", target.ConversationUUID) != nil {
+		strconv.FormatInt(target.ProjectID.Int64(), 10), "conversation", target.ConversationUUID) != nil {
 		desktopwire.WriteError(writer, http.StatusNotFound, "handoff_not_found", "The conversation was not found.")
 		return workspacestore.Thread{}, false
 	}

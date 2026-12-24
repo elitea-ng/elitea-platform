@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	"github.com/jackc/pgx/v5"
@@ -21,7 +22,7 @@ func NewCurrentAgentProjectContextRepository(pool *pgxpool.Pool) *CurrentAgentPr
 	return &CurrentAgentProjectContextRepository{tenants: tenant.NewExecutor(pool)}
 }
 
-func (repository *CurrentAgentProjectContextRepository) ResolveCurrentAgentProjectContext(ctx context.Context, projectID, actorID int32) (agentexecutionapp.CurrentAgentProjectContext, error) {
+func (repository *CurrentAgentProjectContextRepository) ResolveCurrentAgentProjectContext(ctx context.Context, projectID objectids.ProjectID, actorID int32) (agentexecutionapp.CurrentAgentProjectContext, error) {
 	var result agentexecutionapp.CurrentAgentProjectContext
 	if repository == nil || repository.tenants == nil || ctx == nil || projectID <= 0 || actorID <= 0 {
 		return result, errors.New("project context admission identity is required")

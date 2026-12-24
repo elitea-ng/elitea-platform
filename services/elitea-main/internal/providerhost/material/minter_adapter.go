@@ -14,6 +14,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 )
 
@@ -40,7 +41,7 @@ func (a authCallbackMinter) Mint(
 	name string,
 	lifetime time.Duration,
 ) (Grant, error) {
-	token, err := a.minter.Mint(ctx, ownerID, projectID, name, lifetime)
+	token, err := a.minter.Mint(ctx, ownerID, objectids.ProjectIDFromInt64(projectID), name, lifetime)
 	if err != nil {
 		return Grant{}, err
 	}

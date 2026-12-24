@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -286,7 +287,7 @@ func TestNodeRecoveryFanoutChildVisitRefusesForeignActorAndForeignProject(t *tes
 				},
 			}
 			sel := app.Selector{
-				ProjectID:         tc.projectID,
+				ProjectID:         objectids.ProjectID(tc.projectID),
 				ActorUserID:       tc.actorID,
 				ResponseMessageID: "10000000-0000-4000-8000-000000000043",
 				GraphThread:       childThread,
@@ -327,7 +328,7 @@ func TestNodeRecoveryFanoutChildVisitRefusesForeignActorAndForeignProject(t *tes
 			}
 			sub := app.Submission{
 				Selector: app.Selector{
-					ProjectID:         tc.projectID,
+					ProjectID:         objectids.ProjectID(tc.projectID),
 					ActorUserID:       tc.actorID,
 					ResponseMessageID: "10000000-0000-4000-8000-000000000043",
 				},

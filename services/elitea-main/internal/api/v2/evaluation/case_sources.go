@@ -2,6 +2,7 @@ package evaluation
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -40,7 +41,7 @@ const (
 
 // CaseTurnFilter selects the turns of one agent.
 type CaseTurnFilter struct {
-	ApplicationID int
+	ApplicationID objectids.ApplicationID
 	Kind          string
 	Query         string
 	Limit         int

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	conversationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	agentapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -43,16 +44,16 @@ func WithInternalChatRuntime(conversations *conversationsapi.Handler, models *co
 }
 
 type internalChatSendArguments struct {
-	ProjectID        int64           `json:"project_id"`
-	ConversationUUID string          `json:"conversation_uuid"`
-	ParticipantID    int64           `json:"participant_id"`
-	QuestionID       string          `json:"question_id"`
-	UserInput        string          `json:"user_input"`
-	LLMSettings      json.RawMessage `json:"llm_settings"`
-	AwaitTaskTimeout *int            `json:"await_task_timeout"`
+	ProjectID        objectids.ProjectID `json:"project_id"`
+	ConversationUUID string              `json:"conversation_uuid"`
+	ParticipantID    int64               `json:"participant_id"`
+	QuestionID       string              `json:"question_id"`
+	UserInput        string              `json:"user_input"`
+	LLMSettings      json.RawMessage     `json:"llm_settings"`
+	AwaitTaskTimeout *int                `json:"await_task_timeout"`
 }
 
-func (e *internalChatSendRuntime) execute(ctx context.Context, projectID, actorID int64, args map[string]any) (internalApplicationExecution, error) {
+func (e *internalChatSendRuntime) execute(ctx context.Context, projectID objectids.ProjectID, actorID int64, args map[string]any) (internalApplicationExecution, error) {
 	if e == nil || e.start == nil || e.read == nil || ctx == nil || actorID <= 0 {
 		return internalApplicationExecution{}, errors.New("chat execution unavailable")
 	}
@@ -111,7 +112,7 @@ func (e *internalChatSendRuntime) execute(ctx context.Context, projectID, actorI
 	if wait <= 0 {
 		return finish(http.StatusAccepted)
 	}
-	schema, err := tenantschema.NameInt(projectID)
+	schema, err := tenantschema.NameInt(projectID.Int64())
 	if err != nil {
 		return internalApplicationExecution{}, err
 	}

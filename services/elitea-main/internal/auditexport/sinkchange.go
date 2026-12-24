@@ -22,6 +22,7 @@ package auditexport
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -300,6 +301,6 @@ func sinkChangeEvent(action string, state SinkState, actor SinkActor, reasons []
 		PrincipalRef:    actor.principal(),
 		ResourceType:    sinkResourceType,
 		ResourceID:      state.ID,
-		TenantProjectID: state.Project,
+		TenantProjectID: objectids.ProjectIDFromInt64(state.Project),
 	}
 }

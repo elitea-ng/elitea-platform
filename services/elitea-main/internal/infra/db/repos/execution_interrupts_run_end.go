@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 )
 
@@ -104,7 +105,7 @@ func closeCardsAtRunEnd(ctx context.Context, tx sqlExecutor, rootResponseID, cla
 // open cards when its run ended without parking. The caller holds the
 // chat_message_group response row lock. It reports whether the run had
 // ended.
-func closeCardsIfRunEnded(ctx context.Context, tx sqlExecutor, projectID int64, rootResponseID string) (bool, resolvedNotice, error) {
+func closeCardsIfRunEnded(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID string) (bool, resolvedNotice, error) {
 	var ended bool
 	var claimID string
 	err := tx.QueryRow(ctx, `SELECT `+runEndedColumnsSQL+`
@@ -135,7 +136,7 @@ func (r *ExecutionInterruptRepository) CloseStrandedCards(ctx context.Context) (
 	}
 	type candidate struct {
 		responseID string
-		projectID  int64
+		projectID  objectids.ProjectID
 	}
 	var candidates []candidate
 	rows, err := r.shared.Query(ctx, strandedCandidatesSQL, strandedCardsBatch)

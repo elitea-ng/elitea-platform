@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"time"
 
@@ -115,8 +116,8 @@ type Capabilities struct {
 // ProvisionSpec asks a provider for the object of one record.
 type ProvisionSpec struct {
 	ExternalAgentIdentityID string
-	TenantProjectID         int64
-	ApplicationID           int64
+	TenantProjectID         objectids.ProjectID
+	ApplicationID           objectids.ApplicationID
 	Mode                    identity.IdentityMode
 	ProviderTenant          string
 	ProviderConfigKey       string
@@ -161,7 +162,7 @@ type AssumeSpec struct {
 // RunContext names the run a credential is for: references and the epochs
 // the broker checked, never a token.
 type RunContext struct {
-	TenantProjectID         int64
+	TenantProjectID         objectids.ProjectID
 	ExecutionID             string
 	Generation              int64
 	AgentBindingID          string

@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -118,7 +119,7 @@ func TestInternalProjectContextExecutorRejectsInvalidRequestsBeforeInvocation(t 
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalProjectContextHandler{}
 			executor := newHandlerInternalProjectContextExecutor(handler)
-			if _, err := executor.Execute(test.ctx, test.projectID, test.actorID, test.operation, nil); err == nil {
+			if _, err := executor.Execute(test.ctx, objectids.ProjectIDFromInt64(test.projectID), test.actorID, test.operation, nil); err == nil {
 				t.Fatal("invalid request unexpectedly succeeded")
 			}
 			if handler.calls != 0 {

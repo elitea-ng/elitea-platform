@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"sort"
@@ -31,7 +32,7 @@ type Handoffs interface {
 	StartCloudTurn(ctx context.Context, thread workspacehandoff.Thread, epoch int64, executionID, responseMessageID string) (workspacehandoff.Handoff, workspacehandoff.Policy, error)
 	FinishCloudTurn(ctx context.Context, thread workspacehandoff.Thread, epoch int64, executionID string) (workspacehandoff.Handoff, error)
 	CloudTurnEnv(ctx context.Context, thread workspacehandoff.Thread, epoch int64, executionID string) (map[string]string, error)
-	EffectiveCloudPolicy(ctx context.Context, projectID int64) (workspacehandoff.Policy, error)
+	EffectiveCloudPolicy(ctx context.Context, projectID objectids.ProjectID) (workspacehandoff.Policy, error)
 	RecordExecutorEvent(ctx context.Context, thread workspacehandoff.Thread, epoch int64, executionID, kind string, attrs map[string]string) error
 }
 
@@ -213,7 +214,7 @@ func (a *Adapter) ResolveCloudTurn(ctx context.Context, claim workspaceruntime.T
 // ---- PolicyEvaluator ----
 
 // EffectiveCloudPolicy is the policy recomputed at this claim.
-func (a *Adapter) EffectiveCloudPolicy(ctx context.Context, projectID int64, _ string) (workspaceruntime.Policy, error) {
+func (a *Adapter) EffectiveCloudPolicy(ctx context.Context, projectID objectids.ProjectID, _ string) (workspaceruntime.Policy, error) {
 	policy, err := a.handoffs.EffectiveCloudPolicy(ctx, projectID)
 	if err != nil {
 		return workspaceruntime.Policy{}, err

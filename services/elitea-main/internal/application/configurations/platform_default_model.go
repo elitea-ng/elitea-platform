@@ -63,6 +63,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sort"
 	"strconv"
@@ -262,7 +263,9 @@ func NewPlatformModelDefaultService(
 }
 
 // PublicProjectID is the catalogue project the service is bound to.
-func (s *PlatformModelDefaultService) PublicProjectID() int32 { return s.publicProjectID }
+func (s *PlatformModelDefaultService) PublicProjectID() objectids.ProjectID {
+	return objectids.ProjectIDFromInt64(int64(s.publicProjectID))
+}
 
 // Get reports the stored platform default and the models it may name.
 func (s *PlatformModelDefaultService) Get(
@@ -343,8 +346,8 @@ func (s *PlatformModelDefaultService) Clear(ctx context.Context, section Current
 // vault. It writes nothing when no platform default is stored, or when the
 // stored one is no longer eligible: the project then reads the precedence at
 // request time.
-func (s *PlatformModelDefaultService) SeedProjectModelDefault(ctx context.Context, projectID int64) error {
-	if ctx == nil || projectID <= 0 || projectID > int64(^uint32(0)>>1) {
+func (s *PlatformModelDefaultService) SeedProjectModelDefault(ctx context.Context, projectID objectids.ProjectID) error {
+	if ctx == nil || projectID <= 0 || projectID.Int64() > int64(^uint32(0)>>1) {
 		return ErrInvalidPlatformModelDefault
 	}
 	if int32(projectID) == s.publicProjectID {

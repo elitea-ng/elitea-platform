@@ -29,6 +29,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"time"
@@ -143,7 +144,7 @@ func (s PostureSources) now() time.Time {
 // PlaintextCredentialCount is the number of AI provider configuration rows of
 // one project that hold a credential in plain text.
 type PlaintextCredentialCount struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Rows      int
 }
 

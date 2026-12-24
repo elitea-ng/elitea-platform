@@ -34,6 +34,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -82,7 +83,7 @@ type CredentialReferenceRecord struct {
 // CredentialReferenceFilter selects a page of one tenant project's
 // references.
 type CredentialReferenceFilter struct {
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	State           credentialgrant.ReferenceState
 	Limit, Offset   int
 }
@@ -99,14 +100,14 @@ const (
 
 // ToolkitAttachment names one toolkit of a tenant project.
 type ToolkitAttachment struct {
-	ProjectID int64
-	ToolkitID int64
+	ProjectID objectids.ProjectID
+	ToolkitID objectids.ToolkitID
 }
 
 // ToolkitAttachmentResult is what an attach or a detach changed.
 type ToolkitAttachmentResult struct {
-	ProjectID             int64
-	ToolkitID             int64
+	ProjectID             objectids.ProjectID
+	ToolkitID             objectids.ToolkitID
 	Field                 string
 	CredentialReferenceID string
 	// ToolkitDigest is the toolkit's digest after the write.
@@ -116,8 +117,8 @@ type ToolkitAttachmentResult struct {
 // AgentToolkitPin is one written agent toolkit binding.
 type AgentToolkitPin struct {
 	AgentBindingID  string
-	TenantProjectID int64
-	ToolkitID       int64
+	TenantProjectID objectids.ProjectID
+	ToolkitID       objectids.ToolkitID
 	ToolkitDigest   [32]byte
 }
 
@@ -403,8 +404,8 @@ func toolkitReferenceField(settings map[string]any) (string, configurationapp.To
 // lockedToolkit reads a tenant toolkit row FOR UPDATE inside tx and decodes
 // its settings the way the admission's toolkit reader does, so a digest
 // computed here equals the digest admission computes.
-func lockedToolkit(ctx context.Context, tx pgx.Tx, projectID, toolkitID int64) (string, string, map[string]any, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func lockedToolkit(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (string, string, map[string]any, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil || toolkitID <= 0 {
 		return "", "", nil, ErrToolkitNotFound
 	}
@@ -521,7 +522,7 @@ SET settings = settings::jsonb #- ARRAY[$2::text, $3::text] WHERE id = $1`, sche
 	if !attach {
 		action = "credential_reference.detach"
 	}
-	event := credentialReferenceEvent(ref.withoutTime(), action, actor, "toolkit."+strconv.FormatInt(target.ToolkitID, 10))
+	event := credentialReferenceEvent(ref.withoutTime(), action, actor, "toolkit."+strconv.FormatInt(target.ToolkitID.Int64(), 10))
 	if err := s.audit.Append(ctx, tx, event); err != nil {
 		return ToolkitAttachmentResult{}, fmt.Errorf("audit toolkit attachment: %w", err)
 	}
@@ -584,11 +585,11 @@ ON CONFLICT (agent_binding_id, toolkit_id) DO UPDATE SET toolkit_digest = EXCLUD
 		TenantProjectID: target.ProjectID,
 		Action:          "agent_toolkit_binding.pin",
 		Effect:          securityaudit.EffectAllow,
-		Reasons:         []string{"toolkit." + strconv.FormatInt(target.ToolkitID, 10)},
+		Reasons:         []string{"toolkit." + strconv.FormatInt(target.ToolkitID.Int64(), 10)},
 		PrincipalRef:    auditUserRef(actor),
 		AgentBindingID:  agentBindingID,
 		ResourceType:    "agent_toolkit_binding",
-		ResourceID:      strconv.FormatInt(target.ToolkitID, 10),
+		ResourceID:      strconv.FormatInt(target.ToolkitID.Int64(), 10),
 	}
 	if err := s.audit.Append(ctx, tx, event); err != nil {
 		return AgentToolkitPin{}, fmt.Errorf("audit toolkit pin: %w", err)
@@ -627,11 +628,11 @@ WHERE agent_binding_id = $1::uuid AND toolkit_id = $2 AND tenant_project_id = $3
 			TenantProjectID: target.ProjectID,
 			Action:          "agent_toolkit_binding.unpin",
 			Effect:          securityaudit.EffectAllow,
-			Reasons:         []string{"toolkit." + strconv.FormatInt(target.ToolkitID, 10)},
+			Reasons:         []string{"toolkit." + strconv.FormatInt(target.ToolkitID.Int64(), 10)},
 			PrincipalRef:    auditUserRef(actor),
 			AgentBindingID:  agentBindingID,
 			ResourceType:    "agent_toolkit_binding",
-			ResourceID:      strconv.FormatInt(target.ToolkitID, 10),
+			ResourceID:      strconv.FormatInt(target.ToolkitID.Int64(), 10),
 		})
 	})
 }
@@ -645,7 +646,7 @@ type StagedReference struct {
 	// newID. The admin API sets it first, because its secret store check
 	// names the reference it is made for.
 	ID              string
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	ProviderType    string
 	TargetIdentity  string
 	Class           credentialgrant.CredentialClass
@@ -680,7 +681,7 @@ type StageResult struct {
 
 // FindTarget reads the target binding of a canonical identity; empty when
 // there is none.
-func (s *CredentialReferences) FindTarget(ctx context.Context, tenantProjectID int64, providerType, identity string) (string, error) {
+func (s *CredentialReferences) FindTarget(ctx context.Context, tenantProjectID objectids.ProjectID, providerType, identity string) (string, error) {
 	if err := s.readReady(); err != nil {
 		return "", err
 	}
@@ -701,7 +702,7 @@ const liveMigratedFrom = `r.tenant_project_id = $1 AND r.migrated_from = $2 AND 
 
 // FindMigrated reads the live (not retired) reference a migration source
 // staged.
-func (s *CredentialReferences) FindMigrated(ctx context.Context, tenantProjectID int64, migratedFrom string) (CredentialReferenceRecord, bool, error) {
+func (s *CredentialReferences) FindMigrated(ctx context.Context, tenantProjectID objectids.ProjectID, migratedFrom string) (CredentialReferenceRecord, bool, error) {
 	if err := s.readReady(); err != nil {
 		return CredentialReferenceRecord{}, false, err
 	}
@@ -863,7 +864,7 @@ WHERE id = $1::uuid`, id, generation, s.now().UTC()); err != nil {
 // `credential_reference.copy_to_vault` for a --copy-to vault copy, and
 // `credential_reference.copy_to_pgvault` for a composite key map written to
 // a new pgvault name (#1481).
-func (s *CredentialReferences) RecordSecretCopy(ctx context.Context, tenantProjectID int64, referenceID, decisionID, actor, backend string) error {
+func (s *CredentialReferences) RecordSecretCopy(ctx context.Context, tenantProjectID objectids.ProjectID, referenceID, decisionID, actor, backend string) error {
 	if err := s.writeReady(); err != nil {
 		return err
 	}

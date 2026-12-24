@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -44,7 +45,7 @@ func newArtifactRetentionNotificationRepository(queries artifactRetentionNotific
 // ProjectOwnerUserID resolves projectID's owning user via centry.project —
 // see the wrapped sqlc query's own comment for why this, not a new
 // bucket-owner column, is what the sweeper notifies.
-func (r *ArtifactRetentionNotificationRepository) ProjectOwnerUserID(ctx context.Context, projectID int64) (int64, error) {
+func (r *ArtifactRetentionNotificationRepository) ProjectOwnerUserID(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
 	ownerID, err := r.queries.GetArtifactBucketOwningProjectUserID(ctx, int32(projectID))
 	if err != nil {
 		return 0, fmt.Errorf("get project owner: %w", err)
@@ -63,7 +64,7 @@ func (r *ArtifactRetentionNotificationRepository) ProjectOwnerUserID(ctx context
 // Callers still must call MarkBucketNotified so a later tick does not
 // immediately reselect the same bucket via
 // ListArtifactBucketsNeedingExpiryNotice.
-func (r *ArtifactRetentionNotificationRepository) NotifyBucketExpiring(ctx context.Context, projectID, userID, bucketID int64, expiresAt time.Time) error {
+func (r *ArtifactRetentionNotificationRepository) NotifyBucketExpiring(ctx context.Context, projectID objectids.ProjectID, userID, bucketID int64, expiresAt time.Time) error {
 	meta, err := json.Marshal(map[string]any{
 		"bucket_id":  bucketID,
 		"expires_at": expiresAt.UTC().Format(time.RFC3339),

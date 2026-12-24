@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -324,7 +325,7 @@ func (r *ToolkitExecuteReadJobsRepository) RetireNoAuthorityToolkitExecuteRead(
 		for _, row := range cancelled {
 			changed, err := retireLockedNoAuthorityValidation(ctx, tx, noAuthorityRetirementCandidate{
 				OutboxID: row.OutboxID, ExecutionID: row.ExecutionID,
-				Generation: row.Generation, ProjectionProjectID: int64(row.ProjectionProjectID),
+				Generation: row.Generation, ProjectionProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectionProjectID)),
 				DesiredState: row.DesiredState,
 			})
 			if err != nil {
@@ -350,7 +351,7 @@ func (r *ToolkitExecuteReadJobsRepository) RetireNoAuthorityToolkitExecuteRead(
 		for _, row := range expired {
 			changed, err := retireLockedNoAuthorityValidation(ctx, tx, noAuthorityRetirementCandidate{
 				OutboxID: row.OutboxID, ExecutionID: row.ExecutionID,
-				Generation: row.Generation, ProjectionProjectID: int64(row.ProjectionProjectID),
+				Generation: row.Generation, ProjectionProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectionProjectID)),
 				DesiredState: row.DesiredState,
 			})
 			if err != nil {

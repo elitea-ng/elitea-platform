@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 )
 
@@ -26,7 +27,7 @@ import (
 // WithDelegationCallees composes the reader of what a callee version holds.
 // Without it the attach path creates no grant.
 func WithDelegationCallees(callees interface {
-	Snapshot(ctx context.Context, projectID, applicationID, versionID int64) (dg.Callee, error)
+	Snapshot(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (dg.Callee, error)
 }) DelegationGrantsOption {
 	return func(s *DelegationGrants) { s.callees = callees }
 }
@@ -40,10 +41,10 @@ func WithDelegationGoverned(governed func(context.Context) bool) DelegationGrant
 
 // DelegationAttach is an attachment written in the caller's transaction.
 type DelegationAttach struct {
-	ProjectID       int64
+	ProjectID       objectids.ProjectID
 	CallerID        int64
 	CalleeID        int64
-	CalleeVersionID int64
+	CalleeVersionID objectids.ApplicationVersionID
 	// Pipeline is true when the caller is a pipeline: the edge is then a
 	// pipeline child, and an agent tool otherwise.
 	Pipeline bool
@@ -67,7 +68,7 @@ func (s *DelegationGrants) AttachTx(ctx context.Context, tx pgx.Tx, attach Deleg
 	if s == nil || s.callees == nil || attach.Actor <= 0 {
 		return nil
 	}
-	callee, err := s.callees.Snapshot(ctx, attach.ProjectID, attach.CalleeID, attach.CalleeVersionID)
+	callee, err := s.callees.Snapshot(ctx, attach.ProjectID, objectids.ApplicationIDFromInt64(attach.CalleeID), attach.CalleeVersionID)
 	if errors.Is(err, dg.ErrCalleeNotFound) {
 		return nil // the attach itself refuses a version that does not exist
 	}
@@ -95,7 +96,7 @@ func (s *DelegationGrants) DetachTx(ctx context.Context, tx pgx.Tx, attach Deleg
 	if s == nil {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(attach.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(attach.ProjectID.Int64(), 10))
 	if err != nil {
 		return err
 	}

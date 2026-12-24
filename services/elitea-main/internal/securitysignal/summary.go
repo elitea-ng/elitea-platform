@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"time"
 
@@ -59,7 +60,7 @@ type sweptWindow struct {
 	key          string
 	start        time.Time
 	partition    string
-	projectID    int64
+	projectID    objectids.ProjectID
 	signalType   string
 	firstEventID string
 	firstSeen    time.Time

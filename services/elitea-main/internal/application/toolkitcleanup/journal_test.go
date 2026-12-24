@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"slices"
@@ -24,8 +25,8 @@ type fakeRemover struct {
 	err     error
 }
 
-func (f *fakeRemover) DeleteToolkitData(_ context.Context, projectID, toolkitID int64) (platformops.ToolkitDeletion, error) {
-	f.calls = append(f.calls, [2]int64{projectID, toolkitID})
+func (f *fakeRemover) DeleteToolkitData(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (platformops.ToolkitDeletion, error) {
+	f.calls = append(f.calls, [2]int64{projectID.Int64(), toolkitID.Int64()})
 	return platformops.ToolkitDeletion{Deleted: f.deleted}, f.err
 }
 

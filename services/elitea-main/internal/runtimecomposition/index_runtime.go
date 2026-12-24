@@ -144,7 +144,7 @@ func newCurrentIndexRuntime(
 	// facade being composed.
 	embeddings, err := indexingapp.NewCurrentEmbeddingBindingResolver(
 		configurations.rows,
-		configurations.publicProjectID,
+		int32(configurations.publicProjectID.Int64()),
 	)
 	if err != nil {
 		return nil, err
@@ -154,7 +154,7 @@ func newCurrentIndexRuntime(
 		models,
 		settings,
 		embeddings,
-		configurations.publicProjectID,
+		int32(configurations.publicProjectID.Int64()),
 	)
 	if err != nil {
 		return nil, err

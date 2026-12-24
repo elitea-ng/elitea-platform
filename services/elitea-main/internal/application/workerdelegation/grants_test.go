@@ -3,6 +3,7 @@ package workerdelegation
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 
@@ -15,7 +16,7 @@ type grantSourceStub struct {
 	calls    int
 }
 
-func (s *grantSourceStub) ConsumableFromCallers(_ context.Context, _ int64, callers []int64) ([]dg.Grant, error) {
+func (s *grantSourceStub) ConsumableFromCallers(_ context.Context, _ objectids.ProjectID, callers []int64) ([]dg.Grant, error) {
 	s.calls++
 	var out []dg.Grant
 	for _, caller := range callers {
@@ -157,7 +158,7 @@ func TestPendingOnlyGrantsPopulateRootApplicationIDForPipelineAndOrdinaryRoots(t
 			if tc.withBound {
 				r.WithPrincipalBound(&principalStub{
 					principal: Principal{UserID: 7},
-					reachable: []int64{100},
+					reachable: []objectids.ToolkitID{100},
 				})
 			}
 			r.WithGrants(source, true)
@@ -240,12 +241,12 @@ type graphGrantSourceStub struct {
 	edgeErr        error
 }
 
-func (s *graphGrantSourceStub) ReachableApplicationCallees(_ context.Context, projectID int64, callers []int64) (map[int64][]int64, error) {
+func (s *graphGrantSourceStub) ReachableApplicationCallees(_ context.Context, projectID objectids.ProjectID, callers []int64) (map[int64][]int64, error) {
 	s.edgeCalls++
 	if s.edgeErr != nil {
 		return nil, s.edgeErr
 	}
-	byCaller := s.edgesByProject[projectID]
+	byCaller := s.edgesByProject[projectID.Int64()]
 	out := make(map[int64][]int64, len(callers))
 	for _, caller := range callers {
 		if callees := byCaller[caller]; len(callees) > 0 {

@@ -43,6 +43,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -55,7 +56,7 @@ import (
 type ToolkitCleanupJournal interface {
 	// Enqueue writes the journal row for the toolkit when its type owes one,
 	// and returns the application queued ("" when none).
-	Enqueue(ctx context.Context, tx pgx.Tx, projectID, toolkitID int64, toolkitType string) (app string, err error)
+	Enqueue(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, toolkitType string) (app string, err error)
 }
 
 // MemoryCleanupJournal is the part of the journal a MEMORY toolkit's delete
@@ -63,7 +64,7 @@ type ToolkitCleanupJournal interface {
 // delete records that id. *toolkitcleanup.Journal satisfies it; a journal that
 // does not is simply not asked.
 type MemoryCleanupJournal interface {
-	EnqueueMemory(ctx context.Context, tx pgx.Tx, projectID, toolkitID int64) (app string, err error)
+	EnqueueMemory(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (app string, err error)
 }
 
 // WithToolkitCleanupJournal makes Delete row-first with a journal
@@ -113,11 +114,11 @@ func (r *pgRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, toolkitID
 		// them must not be guessed.
 		return fmt.Errorf("toolkit %q of project %q: ids are not integers", toolkitID, projectID)
 	}
-	if err := tombstoneToolkitIndexes(ctx, tx, project, toolkit); err != nil {
+	if err := tombstoneToolkitIndexes(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ToolkitIDFromInt64(toolkit)); err != nil {
 		return err
 	}
 	if journal != nil {
-		if _, err := journal.Enqueue(ctx, tx, project, toolkit, toolkitType); err != nil {
+		if _, err := journal.Enqueue(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ToolkitIDFromInt64(toolkit), toolkitType); err != nil {
 			return err
 		}
 		// A memory toolkit's memories are in the vector store, stamped with
@@ -125,7 +126,7 @@ func (r *pgRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, toolkitID
 		// records them, so a rename or a changed namespace setting orphans
 		// nothing.
 		if memory, ok := journal.(MemoryCleanupJournal); ok && toolkitType == "memory" {
-			if _, err := memory.EnqueueMemory(ctx, tx, project, toolkit); err != nil {
+			if _, err := memory.EnqueueMemory(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ToolkitIDFromInt64(toolkit)); err != nil {
 				return err
 			}
 		}
@@ -146,7 +147,7 @@ func (r *pgRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, toolkitID
 // tables it only sometimes has (toolkitcleanup.Journal.toolkitRowExists).
 // Both reads are in the delete's transaction, so a table that appears between
 // them is impossible.
-func tombstoneToolkitIndexes(ctx context.Context, tx pgx.Tx, projectID, toolkitID int64) error {
+func tombstoneToolkitIndexes(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) error {
 	var present bool
 	if err := tx.QueryRow(ctx,
 		`SELECT to_regclass('elitea_runtime.index_registry') IS NOT NULL`,

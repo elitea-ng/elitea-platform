@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -48,7 +49,7 @@ const (
 type GrantSource interface {
 	// ConsumableFromCallers lists the approved and stale grants whose caller is
 	// one of callerIDs.
-	ConsumableFromCallers(ctx context.Context, projectID int64, callerIDs []int64) ([]dg.Grant, error)
+	ConsumableFromCallers(ctx context.Context, projectID objectids.ProjectID, callerIDs []int64) ([]dg.Grant, error)
 }
 
 // CompositionEdgeSource reads direct saved-application and pipeline attachment
@@ -57,7 +58,7 @@ type GrantSource interface {
 // no extra toolkits (and therefore has no grant row of its own) so approved
 // grants at hop 2, hop 3, and beyond are still collected.
 type CompositionEdgeSource interface {
-	ReachableApplicationCallees(ctx context.Context, projectID int64, callerIDs []int64) (map[int64][]int64, error)
+	ReachableApplicationCallees(ctx context.Context, projectID objectids.ProjectID, callerIDs []int64) (map[int64][]int64, error)
 }
 
 // WithGrants composes the grant source and turns the grant switch on or off.
@@ -95,9 +96,9 @@ type grantDedupKey struct {
 // that a hop without its own grant (for example an intermediate coordinator
 // whose toolkits are a subset of its caller's) does not hide approved grants
 // at hop 2, hop 3, or deeper.
-func (r *Resolver) closureGrants(ctx context.Context, projectID, rootApplicationID int64, input []byte) ([]*runtimev1.WorkerDelegationGrantV1, error) {
-	seen := map[int64]bool{rootApplicationID: true}
-	frontier := []int64{rootApplicationID}
+func (r *Resolver) closureGrants(ctx context.Context, projectID objectids.ProjectID, rootApplicationID objectids.ApplicationID, input []byte) ([]*runtimev1.WorkerDelegationGrantV1, error) {
+	seen := map[int64]bool{rootApplicationID.Int64(): true}
+	frontier := []int64{rootApplicationID.Int64()}
 	rootSeedCallees := directAttachedApplicationIDs(input, projectID)
 	emitted := map[grantDedupKey]bool{}
 	var out []*runtimev1.WorkerDelegationGrantV1
@@ -191,7 +192,7 @@ func (r *Resolver) closureGrants(ctx context.Context, projectID, rootApplication
 // directly attached to the root input (application.version_details.tools and
 // input.tools). Any foreign or non-canonical project_id fails closed and is
 // ignored so traversal never crosses a project boundary.
-func directAttachedApplicationIDs(content []byte, projectID int64) []int64 {
+func directAttachedApplicationIDs(content []byte, projectID objectids.ProjectID) []int64 {
 	if len(content) == 0 || projectID <= 0 {
 		return nil
 	}
@@ -215,7 +216,7 @@ func directAttachedApplicationIDs(content []byte, projectID int64) []int64 {
 	return slices.Compact(ids)
 }
 
-func appendSameProjectApplicationTools(dst []int64, raw json.RawMessage, projectID int64) []int64 {
+func appendSameProjectApplicationTools(dst []int64, raw json.RawMessage, projectID objectids.ProjectID) []int64 {
 	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return dst
 	}
@@ -246,12 +247,12 @@ func appendSameProjectApplicationTools(dst []int64, raw json.RawMessage, project
 
 // sameProjectJSON reports whether an optional JSON project_id field is either
 // absent/null or an exact canonical positive JSON integer equal to projectID.
-func sameProjectJSON(raw json.RawMessage, projectID int64) bool {
+func sameProjectJSON(raw json.RawMessage, projectID objectids.ProjectID) bool {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return true
 	}
-	return strictPositiveJSONInt(trimmed) == projectID
+	return objectids.ProjectIDFromInt64(strictPositiveJSONInt(trimmed)) == projectID
 }
 
 // strictPositiveJSONInt parses an exact canonical positive JSON integer (no
@@ -300,7 +301,7 @@ func (r *Resolver) withGrants(ctx context.Context, command *runtimev1.WorkerComm
 	if err != nil || projectID <= 0 {
 		return policy, nil
 	}
-	grants, err := r.closureGrants(ctx, projectID, rootID, input)
+	grants, err := r.closureGrants(ctx, objectids.ProjectIDFromInt64(projectID), rootID, input)
 	if err != nil {
 		return policy, err
 	}

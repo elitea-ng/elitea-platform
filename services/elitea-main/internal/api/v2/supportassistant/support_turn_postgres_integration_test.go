@@ -29,6 +29,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"mime/multipart"
@@ -466,7 +467,7 @@ func newTestAttachmentStore(t *testing.T, pool *pgxpool.Pool) conversations.Atta
 	return &testAttachmentStore{buckets: buckets, objects: objects, chunks: chunks}
 }
 
-func (a *testAttachmentStore) AttachmentPolicy(ctx context.Context, projectID int64) (string, *int64, *int32, error) {
+func (a *testAttachmentStore) AttachmentPolicy(ctx context.Context, projectID objectids.ProjectID) (string, *int64, *int32, error) {
 	policy, err := a.objects.GetProjectStoragePolicy(ctx, projectID)
 	if err != nil {
 		return "", nil, nil, err
@@ -478,7 +479,7 @@ func (a *testAttachmentStore) AttachmentPolicy(ctx context.Context, projectID in
 	return bucketName, policy.MaxObjectBytes, policy.RetentionDefaultDays, nil
 }
 
-func (a *testAttachmentStore) RequireAttachmentBucket(ctx context.Context, projectID int64, bucketName string, retentionDays int32) (int64, error) {
+func (a *testAttachmentStore) RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (int64, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err == nil {
 		return row.ID, nil
@@ -515,7 +516,7 @@ func (a *testAttachmentStore) RecordAttachmentObject(ctx context.Context, bucket
 	return err
 }
 
-func (a *testAttachmentStore) LookupAttachmentBucket(ctx context.Context, projectID int64, bucketName string) (int64, error) {
+func (a *testAttachmentStore) LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (int64, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err != nil {
 		return 0, err
@@ -539,15 +540,15 @@ func (a *testAttachmentStore) DeleteAttachmentObjects(ctx context.Context, bucke
 	return a.objects.DeleteObjects(ctx, bucketID, keys)
 }
 
-func (a *testAttachmentStore) UpsertAttachmentChunk(ctx context.Context, projectID int64, conversationID, fileID string, chunkIndex, totalChunks int32, fileName, contentType string, body []byte) error {
+func (a *testAttachmentStore) UpsertAttachmentChunk(ctx context.Context, projectID objectids.ProjectID, conversationID string, fileID string, chunkIndex int32, totalChunks int32, fileName string, contentType string, body []byte) error {
 	return a.chunks.UpsertChunk(ctx, projectID, conversationID, fileID, chunkIndex, totalChunks, fileName, contentType, body)
 }
 
-func (a *testAttachmentStore) CountAttachmentChunks(ctx context.Context, projectID int64, conversationID, fileID string) (int64, error) {
+func (a *testAttachmentStore) CountAttachmentChunks(ctx context.Context, projectID objectids.ProjectID, conversationID string, fileID string) (int64, error) {
 	return a.chunks.CountChunks(ctx, projectID, conversationID, fileID)
 }
 
-func (a *testAttachmentStore) ListAttachmentChunksOrdered(ctx context.Context, projectID int64, conversationID, fileID string) ([]conversations.AttachmentChunk, error) {
+func (a *testAttachmentStore) ListAttachmentChunksOrdered(ctx context.Context, projectID objectids.ProjectID, conversationID string, fileID string) ([]conversations.AttachmentChunk, error) {
 	rows, err := a.chunks.ListChunksOrdered(ctx, projectID, conversationID, fileID)
 	if err != nil {
 		return nil, err
@@ -559,11 +560,11 @@ func (a *testAttachmentStore) ListAttachmentChunksOrdered(ctx context.Context, p
 	return out, nil
 }
 
-func (a *testAttachmentStore) DeleteAttachmentChunks(ctx context.Context, projectID int64, conversationID, fileID string) error {
+func (a *testAttachmentStore) DeleteAttachmentChunks(ctx context.Context, projectID objectids.ProjectID, conversationID string, fileID string) error {
 	return a.chunks.DeleteChunks(ctx, projectID, conversationID, fileID)
 }
 
-func (a *testAttachmentStore) AttachmentObject(ctx context.Context, projectID int64, bucketName, key string) (conversations.AttachmentObjectInfo, error) {
+func (a *testAttachmentStore) AttachmentObject(ctx context.Context, projectID objectids.ProjectID, bucketName string, key string) (conversations.AttachmentObjectInfo, error) {
 	bucket, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err != nil {
 		return conversations.AttachmentObjectInfo{}, err

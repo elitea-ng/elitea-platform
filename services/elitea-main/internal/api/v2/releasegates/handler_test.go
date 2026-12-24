@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,10 +23,10 @@ type fakeGates struct {
 	gate    releasegate.GateResult
 }
 
-func (f *fakeGates) ListSuites(context.Context, int64, int64) ([]releasegate.SuiteConfig, error) {
+func (f *fakeGates) ListSuites(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]releasegate.SuiteConfig, error) {
 	return f.put, nil
 }
-func (f *fakeGates) PutSuite(_ context.Context, _ int64, suite releasegate.SuiteConfig) (releasegate.SuiteConfig, error) {
+func (f *fakeGates) PutSuite(_ context.Context, _ objectids.ProjectID, suite releasegate.SuiteConfig) (releasegate.SuiteConfig, error) {
 	if f.putErr != nil {
 		return releasegate.SuiteConfig{}, f.putErr
 	}
@@ -35,14 +36,14 @@ func (f *fakeGates) PutSuite(_ context.Context, _ int64, suite releasegate.Suite
 	f.put = append(f.put, suite)
 	return suite, nil
 }
-func (f *fakeGates) DeleteSuite(context.Context, int64, int64, int64) (bool, error) {
+func (f *fakeGates) DeleteSuite(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (bool, error) {
 	f.deleted++
 	return true, nil
 }
-func (f *fakeGates) ListGates(context.Context, int64, int64, int) ([]releasegate.GateResult, error) {
+func (f *fakeGates) ListGates(context.Context, objectids.ProjectID, objectids.ApplicationID, int) ([]releasegate.GateResult, error) {
 	return []releasegate.GateResult{f.gate}, nil
 }
-func (f *fakeGates) Result(_ context.Context, _, gateID int64) (releasegate.GateResult, error) {
+func (f *fakeGates) Result(_ context.Context, _ objectids.ProjectID, gateID int64) (releasegate.GateResult, error) {
 	if gateID != f.gate.ID {
 		return releasegate.GateResult{}, releasegate.ErrGateNotFound
 	}
@@ -144,7 +145,9 @@ func TestNoGateAnswers503(t *testing.T) {
 
 type fakeGovernor struct{ err error }
 
-func (f fakeGovernor) CheckDirectPublish(context.Context, int64, int64) error { return f.err }
+func (f fakeGovernor) CheckDirectPublish(context.Context, objectids.ProjectID, objectids.ApplicationID) error {
+	return f.err
+}
 
 // TestPutSuiteLooseningNeedsGovernance proves the author of an agent whose
 // tier needs approval cannot loosen its gate (403 governance_role_required),

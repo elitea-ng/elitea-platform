@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -155,7 +156,7 @@ type workspaceTestToolkit struct {
 	calls int
 }
 
-func (r *workspaceTestToolkit) GetCurrentMCPToolkit(_ context.Context, p, a, id int32) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
+func (r *workspaceTestToolkit) GetCurrentMCPToolkit(_ context.Context, p objectids.ProjectID, a int32, id objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
 	r.calls++
 	if p != 7 || a != 9 || id != 12 {
 		return toolkitexecution.CurrentMCPToolkitSnapshot{}, false, nil
@@ -433,5 +434,19 @@ func TestCodeWorkspaceFinalIntentRequiresCompletedExactSnapshot(t *testing.T) {
 	job.Workspace.PolicySHA256 = strings.Repeat("f", 64)
 	if err := h.service.VerifyOriginalCodeWorkspace(context.Background(), tx, h.claim, h.authorizer.visit, job); !errors.Is(err, ErrContentUnauthorized) {
 		t.Fatal("changed policy authorized final intent")
+	}
+}
+
+func TestCodeWorkspaceSelectionRefusesAToolkitIDAboveTheDatabaseRange(t *testing.T) {
+	policy := DefaultCodeWorkspacePolicy()
+	for _, id := range []int64{0, -1, 1 << 31, 1<<32 + 1} {
+		selection := workspaceSelectionFixture()
+		selection.ToolkitID = objectids.ToolkitIDFromInt64(id)
+		if err := selection.Validate(policy); err == nil {
+			t.Fatalf("accepted toolkit id %d", id)
+		}
+	}
+	if err := workspaceSelectionFixture().Validate(policy); err != nil {
+		t.Fatal(err)
 	}
 }

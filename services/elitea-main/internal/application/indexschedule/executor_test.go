@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 )
@@ -47,14 +48,14 @@ func (stub *scheduledSettingsStub) Resolve(
 }
 
 type scheduledSystemIdentityStub struct {
-	projectID int64
+	projectID objectids.ProjectID
 	err       error
 	calls     int
 }
 
 func (stub *scheduledSystemIdentityStub) CheckProjectSystemIdentity(
 	_ context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) error {
 	stub.calls++
 	stub.projectID = projectID

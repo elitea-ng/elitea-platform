@@ -12,6 +12,8 @@ import (
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestNodeEventsRepositoryProjectsThroughLiveAuthorityAndReplayLog(t *testing.T) {
@@ -91,22 +93,12 @@ type recordingNodeEventActivityProjector struct {
 	calls int
 }
 
-func (p *recordingNodeEventActivityProjector) projectNodeEvent(
-	context.Context,
-	sqlExecutor,
-	int64,
-	outputapp.NodeEventFrame,
-) error {
+func (p *recordingNodeEventActivityProjector) projectNodeEvent(context.Context, sqlExecutor, objectids.ProjectID, outputapp.NodeEventFrame) error {
 	p.calls++
 	return nil
 }
 
-func (*recordingNodeEventActivityProjector) projectTerminal(
-	context.Context,
-	sqlExecutor,
-	int64,
-	currentIndexActivityTerminal,
-) error {
+func (*recordingNodeEventActivityProjector) projectTerminal(context.Context, sqlExecutor, objectids.ProjectID, currentIndexActivityTerminal) error {
 	return nil
 }
 
@@ -116,14 +108,9 @@ type recordingCurrentAgentTraceProjector struct {
 	frame     outputapp.NodeEventFrame
 }
 
-func (p *recordingCurrentAgentTraceProjector) projectAgentTraceDelta(
-	_ context.Context,
-	_ sqlExecutor,
-	projectID int64,
-	frame outputapp.NodeEventFrame,
-) error {
+func (p *recordingCurrentAgentTraceProjector) projectAgentTraceDelta(_ context.Context, _ sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
 	p.calls++
-	p.projectID = projectID
+	p.projectID = projectID.Int64()
 	p.frame = frame
 	return nil
 }
@@ -179,14 +166,9 @@ type recordingCurrentAgentTextProjector struct {
 	frame     outputapp.NodeEventFrame
 }
 
-func (p *recordingCurrentAgentTextProjector) projectAgentTextDelta(
-	_ context.Context,
-	_ sqlExecutor,
-	projectID int64,
-	frame outputapp.NodeEventFrame,
-) error {
+func (p *recordingCurrentAgentTextProjector) projectAgentTextDelta(_ context.Context, _ sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
 	p.calls++
-	p.projectID = projectID
+	p.projectID = projectID.Int64()
 	p.frame = frame
 	return nil
 }

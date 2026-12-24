@@ -25,6 +25,7 @@ package securitysignal
 //     by its count, as the gateway's folded refusals do.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net"
 	"strconv"
 	"strings"
@@ -43,7 +44,7 @@ type EgressProxySignal struct {
 	Host        string
 	Port        int
 	ExecutionID string
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ClientKey   string
 	Count       int64
 	FirstSeen   time.Time

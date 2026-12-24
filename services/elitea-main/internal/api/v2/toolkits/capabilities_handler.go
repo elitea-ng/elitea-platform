@@ -2,6 +2,7 @@ package toolkits
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -42,7 +43,7 @@ func WithImageGenerationModel(model string) Option {
 // image_generation tool on, "" when it has none (issue 4233). The project's own
 // model, a shared model the project holds a grant for, or its default among them.
 type ProjectImageModelSource interface {
-	ProjectImageModel(ctx context.Context, projectID int32) (string, error)
+	ProjectImageModel(ctx context.Context, projectID objectids.ProjectID) (string, error)
 }
 
 // WithProjectImageModels supplies the project-scoped image model answer
@@ -226,7 +227,7 @@ func (h *Handler) imageGenerationModelFor(r *http.Request) string {
 	if err != nil || projectID < 1 {
 		return ""
 	}
-	model, err := h.projectImageModels.ProjectImageModel(r.Context(), int32(projectID))
+	model, err := h.projectImageModels.ProjectImageModel(r.Context(), objectids.ProjectIDFromInt64(int64(int32(projectID))))
 	if err != nil {
 		slog.WarnContext(r.Context(), "runtime capabilities: project image model unavailable",
 			"project_id", projectID, "err", err)

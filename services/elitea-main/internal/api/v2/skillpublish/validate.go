@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"regexp"
 	"strings"
@@ -236,7 +237,7 @@ func hasCustomIcon(meta map[string]any) bool {
 // versionNameTaken reports whether the skill already carries a version of this
 // name. The unique constraint _skill_version_name_uc makes this the collision
 // the INSERT would hit later.
-func (h *Handler) versionNameTaken(ctx context.Context, schema string, skillID int, versionName string) bool {
+func (h *Handler) versionNameTaken(ctx context.Context, schema string, skillID objectids.SkillID, versionName string) bool {
 	var exists bool
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT EXISTS(SELECT 1 FROM %s.skill_versions WHERE skill_id = $1 AND name = $2)`, schema),

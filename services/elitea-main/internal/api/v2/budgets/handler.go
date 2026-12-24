@@ -59,6 +59,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"time"
@@ -246,7 +247,7 @@ func callerID(r *http.Request) (int64, bool) {
 // and treated it as "not an admin", which turns a database blip into a 403 on a
 // page the caller is entitled to. Here the error propagates and the caller
 // answers 500.
-func (h *Handler) isProjectAdmin(ctx context.Context, projectID, userID int64) (bool, error) {
+func (h *Handler) isProjectAdmin(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
 	isAdmin, err := repos.NewAmountVisibility(h.pool).IsProjectAdmin(ctx, projectID, userID)
 	if err != nil {
 		return false, fmt.Errorf("budgets: %w", err)

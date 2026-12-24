@@ -17,12 +17,13 @@ import (
 	"log/slog"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // InventoryRefreshRecorder records the person who saved an Inventory toolkit.
 type InventoryRefreshRecorder interface {
-	Record(ctx context.Context, project, toolkit, actorUserID int64, settings map[string]any) error
+	Record(ctx context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, actorUserID int64, settings map[string]any) error
 }
 
 // WithInventoryRefreshGrants installs the recorder. Nil records nothing, and
@@ -43,9 +44,9 @@ func (h *Handler) recordInventoryRefresh(ctx context.Context, projectID string, 
 	}
 	user, _ := auth.UserFromContext(ctx)
 	actor, actorErr := strconv.ParseInt(user.ID, 10, 64)
-	project, projectErr := strconv.ParseInt(projectID, 10, 64)
-	toolkit, toolkitErr := strconv.ParseInt(idText(item["id"]), 10, 64)
-	if actorErr != nil || projectErr != nil || toolkitErr != nil || actor <= 0 || project <= 0 || toolkit <= 0 {
+	project, projectErr := objectids.ParseProjectID(projectID)
+	toolkit, toolkitErr := objectids.ParseToolkitID(idText(item["id"]))
+	if actorErr != nil || projectErr != nil || toolkitErr != nil || actor <= 0 || !project.Valid() || !toolkit.Valid() {
 		return
 	}
 	settings := settingsOf(item)

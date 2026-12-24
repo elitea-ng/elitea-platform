@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 )
 
@@ -55,7 +56,7 @@ func (r *LocalChildTurnsRepo) PrepareChildConversation(
 	if r == nil || r.pool == nil {
 		return localturn.ChildConversation{}, localturn.ErrUnavailable
 	}
-	project := strconv.FormatInt(request.ProjectID, 10)
+	project := strconv.FormatInt(request.ProjectID.Int64(), 10)
 	schema, err := tenantSchema(project)
 	if err != nil {
 		return localturn.ChildConversation{}, localturn.ErrInvalid
@@ -128,7 +129,7 @@ func (r *LocalChildTurnsRepo) createChildConversation(
 	if err != nil {
 		return localturn.ChildConversation{}, err
 	}
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	created := localturn.ChildConversation{Created: true, InputSHA256: request.InputSHA256}
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
@@ -192,7 +193,7 @@ RETURNING id`, schema), entityName, string(encoded)).Scan(&id); err != nil {
 	return id, nil
 }
 
-func mapChildParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID, participantID int64, settings map[string]any) error {
+func mapChildParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings map[string]any) error {
 	encoded, err := json.Marshal(settings)
 	if err != nil {
 		return err
@@ -217,11 +218,11 @@ func childConversationName(name string) string {
 	return string([]rune(name)[:maxChildConversationName])
 }
 
-func (r *LocalChildTurnsRepo) RecordChildStart(ctx context.Context, projectID int64, conversationUUID, executionID, responseMessageID string) error {
+func (r *LocalChildTurnsRepo) RecordChildStart(ctx context.Context, projectID objectids.ProjectID, conversationUUID, executionID, responseMessageID string) error {
 	if r == nil || r.pool == nil {
 		return localturn.ErrUnavailable
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return localturn.ErrInvalid
 	}
@@ -239,11 +240,11 @@ UPDATE %s.chat_conversations
 // [DiscardUnadmittedConversation]: guarded on the source and on the
 // conversation holding no message group, so it can never remove a turn's
 // transcript, and its participant mappings go first in the same transaction.
-func (r *LocalChildTurnsRepo) DiscardChildConversation(ctx context.Context, projectID int64, conversationUUID string) {
+func (r *LocalChildTurnsRepo) DiscardChildConversation(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) {
 	if r == nil || r.pool == nil || conversationUUID == "" {
 		return
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return
 	}
@@ -257,12 +258,12 @@ func (r *LocalChildTurnsRepo) DiscardChildConversation(ctx context.Context, proj
 // answered in. A resumed turn keeps that group (its continuation runs under a
 // new execution id, which `ExecutionID` reports).
 func (r *LocalChildTurnsRepo) ReadChildTurn(
-	ctx context.Context, projectID, actorUserID int64, parentExecutionID, childExecutionID string,
+	ctx context.Context, projectID objectids.ProjectID, actorUserID int64, parentExecutionID, childExecutionID string,
 ) (localturn.ChildTurnState, error) {
 	if r == nil || r.pool == nil {
 		return localturn.ChildTurnState{}, localturn.ErrUnavailable
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return localturn.ChildTurnState{}, localturn.ErrInvalid
 	}
@@ -365,7 +366,7 @@ SELECT step.tool_name, step.is_error
 // first and the current one). The log lives in another schema that a
 // deployment may not have migrated: then the usage is left out, and the read
 // still answers (an absent table is not a failed turn).
-func (r *LocalChildTurnsRepo) childUsage(ctx context.Context, projectID int64, executionIDs ...string) *localturn.ChildUsage {
+func (r *LocalChildTurnsRepo) childUsage(ctx context.Context, projectID objectids.ProjectID, executionIDs ...string) *localturn.ChildUsage {
 	var usage localturn.ChildUsage
 	if err := r.pool.QueryRow(ctx, `
 SELECT count(*)::bigint, COALESCE(sum(prompt_tokens), 0)::bigint, COALESCE(sum(completion_tokens), 0)::bigint,

@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
 )
 
@@ -104,7 +105,7 @@ type AttachmentObjectRecord struct {
 type AttachmentObjectSource interface {
 	ReadAttachmentObject(
 		ctx context.Context,
-		projectID int64,
+		projectID objectids.ProjectID,
 		bucket string,
 		name string,
 		maxBytes int64,
@@ -156,7 +157,7 @@ type AttachmentExtraction struct {
 type AttachmentExtractionCache interface {
 	LoadAttachmentExtraction(
 		ctx context.Context,
-		projectID int64,
+		projectID objectids.ProjectID,
 		bucket string,
 		name string,
 		extractorVersion string,
@@ -222,7 +223,7 @@ type RuntimeAttachmentUnit struct {
 // than one response carries).
 type RuntimeAttachmentObjectContext struct {
 	SchemaVersion    string                  `json:"schema_version"`
-	ProjectID        int64                   `json:"project_id"`
+	ProjectID        objectids.ProjectID     `json:"project_id"`
 	Bucket           string                  `json:"bucket"`
 	Name             string                  `json:"name"`
 	MediaType        string                  `json:"media_type"`
@@ -355,7 +356,7 @@ const (
 // it shares the turn path's slots and queue. Without a sidecar store there
 // is nothing to warm, and a warm-up past maxAttachmentExtractionWarmups is
 // skipped: the first turn then extracts, as before.
-func (service *RuntimeAttachmentObjectService) WarmAttachmentExtraction(projectID int64, bucket, name string) {
+func (service *RuntimeAttachmentObjectService) WarmAttachmentExtraction(projectID objectids.ProjectID, bucket, name string) {
 	if service == nil || service.cache == nil || service.objects == nil ||
 		service.extractor == nil || service.extractions == nil || projectID <= 0 ||
 		!addressableAttachmentBucket(bucket) || !addressableAttachmentKey(name) {
@@ -487,7 +488,7 @@ func (service *RuntimeAttachmentObjectService) Resolve(
 // taking another slot.
 func (service *RuntimeAttachmentObjectService) extraction(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	bucket string,
 	name string,
 ) (AttachmentExtraction, string, int64, error) {
@@ -518,7 +519,7 @@ func (service *RuntimeAttachmentObjectService) extraction(
 	// The key names the object VERSION, so a re-upload under the same key
 	// starts its own extraction rather than joining the old one.
 	key := strings.Join([]string{
-		strconv.FormatInt(projectID, 10), bucket, name,
+		strconv.FormatInt(projectID.Int64(), 10), bucket, name,
 		strconv.FormatInt(version.ObjectID, 10), strconv.FormatInt(version.UpdatedAt, 10),
 		extract.Version,
 	}, "\x00")
@@ -596,7 +597,7 @@ func (service *RuntimeAttachmentObjectService) retryDue(hit AttachmentExtraction
 // once are bounded by the slots, not by the number of waiting requests.
 func (service *RuntimeAttachmentObjectService) extractDetached(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	bucket string,
 	name string,
 	cached bool,
@@ -705,7 +706,7 @@ func (service *RuntimeAttachmentObjectService) extractDetached(
 // document projects an extraction onto the wire, serving at most maxServed
 // bytes of text and cutting only at a unit boundary when one fits.
 func (service *RuntimeAttachmentObjectService) document(
-	projectID int64,
+	projectID objectids.ProjectID,
 	bucket string,
 	name string,
 	mediaType string,

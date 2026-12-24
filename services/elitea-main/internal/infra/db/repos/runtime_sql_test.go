@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -164,7 +165,7 @@ type scriptedProjectStore struct {
 	*scriptedExecutor
 }
 
-func (s *scriptedProjectStore) WithinProjectTx(ctx context.Context, projectID int64, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projectID = projectID
+func (s *scriptedProjectStore) WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
+	s.projectID = projectID.Int64()
 	return fn(s.scriptedExecutor)
 }

@@ -56,6 +56,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"net/http"
@@ -156,7 +157,7 @@ type permissionMatrix struct {
 	// materialise the WHOLE submitted matrix, not a diff — see saveGrants.
 	inherited bool
 	// projectID is 0 for the central (administration) scope.
-	projectID int
+	projectID objectids.ProjectID
 	// columns describes each role of a central matrix; nil for a project one.
 	columns []matrixColumn
 }
@@ -277,20 +278,20 @@ func (h *Handler) readMatrix(ctx context.Context, scope, mode string) (permissio
 	if err != nil {
 		return permissionMatrix{}, err
 	}
-	if err := h.requireProject(ctx, projectID, scope); err != nil {
+	if err := h.requireProject(ctx, objectids.ProjectIDFromInt64(int64(projectID)), scope); err != nil {
 		return permissionMatrix{}, err
 	}
-	roles, err := h.projectRoles(ctx, projectID)
+	roles, err := h.projectRoles(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
 	if err != nil {
 		return permissionMatrix{}, err
 	}
-	granted, inherited, err := h.projectGrants(ctx, projectID, roles)
+	granted, inherited, err := h.projectGrants(ctx, objectids.ProjectIDFromInt64(int64(projectID)), roles)
 	if err != nil {
 		return permissionMatrix{}, err
 	}
 	return permissionMatrix{
 		roles: roles, catalogue: catalogue, granted: granted,
-		inherited: inherited, projectID: projectID,
+		inherited: inherited, projectID: objectids.ProjectIDFromInt64(int64(projectID)),
 	}, nil
 }
 
@@ -458,7 +459,7 @@ func (h *Handler) centralRoles(ctx context.Context, mode string) ([]string, erro
 	return scanNames(rows, "role")
 }
 
-func (h *Handler) projectRoles(ctx context.Context, projectID int) ([]string, error) {
+func (h *Handler) projectRoles(ctx context.Context, projectID objectids.ProjectID) ([]string, error) {
 	rows, err := h.pool.Query(ctx,
 		`SELECT name FROM public.auth_core__project_role WHERE project_id = $1 ORDER BY id`, projectID)
 	if err != nil {
@@ -505,7 +506,7 @@ WHERE role.mode = $1 AND grant_row.permission IS NOT NULL`, mode)
 // The second return value says which of the two happened. It matters: a save
 // against an inherited matrix must write the whole thing (see saveGrants).
 func (h *Handler) projectGrants(
-	ctx context.Context, projectID int, roles []string,
+	ctx context.Context, projectID objectids.ProjectID, roles []string,
 ) (map[string]map[string]bool, bool, error) {
 	rows, err := h.pool.Query(ctx, `
 SELECT role.name, override.permission
@@ -1044,7 +1045,7 @@ func (h *Handler) appendRolePermissionChanges(
 		if projectID, ok := scopeArg.(int); ok {
 			change.SubjectType = "project_role"
 			change.SubjectID = strconv.Itoa(projectID) + ":" + role
-			change.TenantProjectID = int64(projectID)
+			change.TenantProjectID = objectids.ProjectIDFromInt64(int64(projectID))
 			// As roleLifecycleChange: a project role has no central mode.
 			change.Change.Mode = ""
 		}
@@ -1386,7 +1387,7 @@ func envProjectID(variable string, fallback int) (int, error) {
 // requireProject refuses a project id that names no project. Without it a
 // mis-set AI_PROJECT_ID would render an empty matrix that looks like "this
 // project grants nothing" — and a PUT against it would silently write nothing.
-func (h *Handler) requireProject(ctx context.Context, projectID int, scope string) error {
+func (h *Handler) requireProject(ctx context.Context, projectID objectids.ProjectID, scope string) error {
 	var exists bool
 	err := h.pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)`, projectID).Scan(&exists)

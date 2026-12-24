@@ -1,6 +1,10 @@
 package configurations
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // CurrentConfigurationToolHandler shares the production typed REST handlers
 // with internal MCP. Its caller owns authentication and project permissions.
@@ -17,7 +21,7 @@ func NewCurrentConfigurationToolHandler(
 	types CurrentConfigurationTypesReader,
 	models CurrentModelCatalogReader,
 	defaults CurrentModelDefaultWriter,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) *CurrentConfigurationToolHandler {
 	if types == nil || models == nil || defaults == nil || publicProjectID <= 0 {
 		return nil

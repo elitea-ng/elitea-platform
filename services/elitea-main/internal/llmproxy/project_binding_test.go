@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/llmproxytest"
@@ -29,7 +30,7 @@ const (
 // costs no query on the request path (spec-llm-project-scope §5).
 type refusingMembershipChecker struct{ t *testing.T }
 
-func (c refusingMembershipChecker) IsProjectMember(_ context.Context, userID int64, projectID int) (bool, error) {
+func (c refusingMembershipChecker) IsProjectMember(_ context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
 	c.t.Helper()
 	c.t.Errorf("the edge ran a membership query for a bound token (user %d, project %d)", userID, projectID)
 	return false, nil
@@ -82,7 +83,7 @@ func boundEdgeRequest(binding int64, header, value string) *http.Request {
 		TokenID:        "900",
 		Name:           "Regular User",
 		AuthType:       "token",
-		TokenProjectID: &binding,
+		TokenProjectID: new(objectids.ProjectIDFromInt64(binding)),
 	}
 	return withEdgeProvenance(req, user)
 }

@@ -26,6 +26,7 @@ package toolkitcatalogue
 
 import (
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 )
@@ -94,7 +95,7 @@ type Policy struct {
 // Grant is one row of centry.toolkit_type_project_grant.
 type Grant struct {
 	ToolkitType  string
-	ProjectID    int64
+	ProjectID    objectids.ProjectID
 	Availability Availability
 	Reason       string
 	GrantedBy    string

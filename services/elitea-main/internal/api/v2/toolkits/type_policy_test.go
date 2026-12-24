@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -30,10 +31,8 @@ type policySourceStub struct {
 	projects []int64
 }
 
-func (stub *policySourceStub) ProjectFilter(
-	_ context.Context, projectID int64,
-) (toolkitcatalogue.Filter, error) {
-	stub.projects = append(stub.projects, projectID)
+func (stub *policySourceStub) ProjectFilter(_ context.Context, projectID objectids.ProjectID) (toolkitcatalogue.Filter, error) {
+	stub.projects = append(stub.projects, projectID.Int64())
 	if stub.err != nil {
 		return toolkitcatalogue.EmptyFilter(), stub.err
 	}

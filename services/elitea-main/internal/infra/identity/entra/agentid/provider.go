@@ -224,7 +224,7 @@ func (p *Provider) Provision(ctx context.Context, spec agentidentity.ProvisionSp
 	if err := p.checkConfigKey(spec.ProviderConfigKey); err != nil {
 		return agentidentity.ProvisionResult{}, err
 	}
-	sponsor := p.cfg.SponsorGroups[spec.TenantProjectID]
+	sponsor := p.cfg.SponsorGroups[spec.TenantProjectID.Int64()]
 	if sponsor == "" {
 		sponsor = p.cfg.DefaultSponsorGroupID
 	}
@@ -259,8 +259,8 @@ func (p *Provider) Provision(ctx context.Context, spec agentidentity.ProvisionSp
 			slog.String("blueprint", p.cfg.BlueprintAppID), slog.Int("count", count), slog.Int("limit", p.cfg.IdentityLimit))
 		return agentidentity.ProvisionResult{}, ErrIdentityLimit
 	}
-	tags := []string{tagManaged, recordTag, tagProjectPrefix + strconv.FormatInt(spec.TenantProjectID, 10)}
-	object, err := p.createAgent(ctx, p.cfg.DisplayNamePrefix+strconv.FormatInt(spec.ApplicationID, 10), sponsor, tags)
+	tags := []string{tagManaged, recordTag, tagProjectPrefix + strconv.FormatInt(spec.TenantProjectID.Int64(), 10)}
+	object, err := p.createAgent(ctx, p.cfg.DisplayNamePrefix+strconv.FormatInt(spec.ApplicationID.Int64(), 10), sponsor, tags)
 	if err != nil {
 		return agentidentity.ProvisionResult{}, err
 	}

@@ -101,7 +101,7 @@ func serveRunToken(next http.Handler, w http.ResponseWriter, r *http.Request, cf
 // than the token, wherever it names one: the route's project, a project
 // selector header, a project_id query parameter or the execution header.
 func admitRunScope(w http.ResponseWriter, r *http.Request, source string, scope *RunTokenScope, user auth.User, binding runtoken.Binding) bool {
-	project := strconv.FormatInt(binding.ProjectID, 10)
+	project := strconv.FormatInt(binding.ProjectID.Int64(), 10)
 	refuse := func() bool {
 		// The token and its principal were validated: an authenticated
 		// caller's refusal, with the run's actor (authn_signals.go).

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"math"
@@ -99,18 +100,18 @@ func WithGovernanceAudit(audit securityaudit.Appender) GovernanceOption {
 // announced: the kind of a deleted row is not read before the delete, and an
 // announcement costs one cache drop. ownerProjectID is the project the event
 // names (the public project); a value that is not positive names project 1.
-func WithGovernanceCredentialChanges(n credentialchange.Notifier, ownerProjectID int64) GovernanceOption {
+func WithGovernanceCredentialChanges(n credentialchange.Notifier, ownerProjectID objectids.ProjectID) GovernanceOption {
 	if ownerProjectID <= 0 {
 		ownerProjectID = 1
 	}
-	return func(h *GovernanceHandler) { h.credentialChanges, h.announceOwner = n, ownerProjectID }
+	return func(h *GovernanceHandler) { h.credentialChanges, h.announceOwner = n, ownerProjectID.Int64() }
 }
 
 // announceModels announces one committed governance write. It never fails
 // the write.
 func (h *GovernanceHandler) announceModels(ctx context.Context) {
 	credentialchange.Notify(h.credentialChanges, func(n credentialchange.Notifier) {
-		n.ModelsChanged(context.WithoutCancel(ctx), h.announceOwner)
+		n.ModelsChanged(context.WithoutCancel(ctx), objectids.ProjectIDFromInt64(h.announceOwner))
 	})
 }
 

@@ -11,6 +11,7 @@ package eliteacore
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -49,7 +50,7 @@ var errMembershipEvent = errors.New("eliteacore: the membership security audit e
 // carries none and appends nothing.
 type centralMembership struct {
 	central   bool
-	projectID int64
+	projectID objectids.ProjectID
 	bulk      bool
 	before    map[int64][]string
 	// given are the project roles each person was given provisionally under
@@ -76,9 +77,9 @@ func (m *centralMembership) gave(caller adminaccess.Caller, userID int, roleIDs 
 // before a write through mode. bulk is whether the request writes more than
 // one membership.
 func beginCentralMembership(
-	ctx context.Context, tx pgx.Tx, mode string, projectID int, userIDs []int, bulk bool,
+	ctx context.Context, tx pgx.Tx, mode string, projectID objectids.ProjectID, userIDs []int, bulk bool,
 ) (*centralMembership, error) {
-	m := &centralMembership{central: mode == userWriteModeAdministration, projectID: int64(projectID), bulk: bulk}
+	m := &centralMembership{central: mode == userWriteModeAdministration, projectID: projectID, bulk: bulk}
 	if !m.central {
 		return m, nil
 	}

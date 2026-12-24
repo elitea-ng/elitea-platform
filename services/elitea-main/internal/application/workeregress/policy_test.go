@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"testing"
@@ -29,9 +30,9 @@ type projectStub struct {
 	calls   int
 }
 
-func (p *projectStub) WorkerEgressProjectEntries(_ context.Context, projectID int64) ([]string, error) {
+func (p *projectStub) WorkerEgressProjectEntries(_ context.Context, projectID objectids.ProjectID) ([]string, error) {
 	p.calls++
-	return p.entries[projectID], p.err
+	return p.entries[projectID.Int64()], p.err
 }
 
 type inputStub struct {

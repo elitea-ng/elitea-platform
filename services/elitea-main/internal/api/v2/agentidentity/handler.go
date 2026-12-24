@@ -20,6 +20,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -64,7 +65,7 @@ var _ Service = (*governance.Service)(nil)
 // compares with the binding's. found is false when the tenant project holds
 // no such version.
 type DefinitionDigests interface {
-	DefinitionDigest(ctx context.Context, tenantProjectID, applicationID, applicationVersionID int64) (digest [32]byte, found bool, err error)
+	DefinitionDigest(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, applicationVersionID objectids.ApplicationVersionID) (digest [32]byte, found bool, err error)
 }
 
 // Handler serves the routes.
@@ -156,7 +157,7 @@ func decode(w http.ResponseWriter, r *http.Request, into any) bool {
 }
 
 type listWindow struct {
-	tenantProjectID int64
+	tenantProjectID objectids.ProjectID
 	state           string
 	limit, offset   int
 }
@@ -176,7 +177,7 @@ func parseListWindow(r *http.Request) (listWindow, bool) {
 	if !ok {
 		return listWindow{}, false
 	}
-	out.tenantProjectID = int64(tenantProjectID)
+	out.tenantProjectID = objectids.ProjectIDFromInt64(int64(tenantProjectID))
 	limit, ok := parseInt("limit", 1)
 	if !ok || limit > 200 {
 		return listWindow{}, false
@@ -197,21 +198,21 @@ func pathID(r *http.Request, verb string) string {
 // ---- bindings ----
 
 type bindingView struct {
-	ID                      string  `json:"id"`
-	TenantProjectID         int64   `json:"tenant_project_id"`
-	ApplicationID           int64   `json:"application_id"`
-	ApplicationVersionID    int64   `json:"application_version_id"`
-	DefinitionDigest        string  `json:"definition_digest"`
-	Mode                    string  `json:"mode"`
-	ExternalAgentIdentityID *string `json:"external_agent_identity_id"`
-	WorkloadIdentity        string  `json:"workload_identity"`
-	State                   string  `json:"state"`
-	RevocationEpoch         int64   `json:"revocation_epoch"`
-	PolicyRevisionID        string  `json:"policy_revision_id"`
-	ProposedBy              string  `json:"proposed_by"`
-	ApprovedBy              *string `json:"approved_by"`
-	CreatedAt               string  `json:"created_at"`
-	UpdatedAt               string  `json:"updated_at"`
+	ID                      string                         `json:"id"`
+	TenantProjectID         objectids.ProjectID            `json:"tenant_project_id"`
+	ApplicationID           objectids.ApplicationID        `json:"application_id"`
+	ApplicationVersionID    objectids.ApplicationVersionID `json:"application_version_id"`
+	DefinitionDigest        string                         `json:"definition_digest"`
+	Mode                    string                         `json:"mode"`
+	ExternalAgentIdentityID *string                        `json:"external_agent_identity_id"`
+	WorkloadIdentity        string                         `json:"workload_identity"`
+	State                   string                         `json:"state"`
+	RevocationEpoch         int64                          `json:"revocation_epoch"`
+	PolicyRevisionID        string                         `json:"policy_revision_id"`
+	ProposedBy              string                         `json:"proposed_by"`
+	ApprovedBy              *string                        `json:"approved_by"`
+	CreatedAt               string                         `json:"created_at"`
+	UpdatedAt               string                         `json:"updated_at"`
 	// ComputedDefinitionDigest is the canonical digest of the version as it
 	// is stored now (#1462); null when it cannot be computed. Admission
 	// binds the binding only when it equals DefinitionDigest.
@@ -246,10 +247,10 @@ func (h *Handler) computedDigests(ctx context.Context, views []bindingView) {
 	type version struct{ tenant, application, version int64 }
 	seen := map[version]*string{}
 	for i := range views {
-		key := version{views[i].TenantProjectID, views[i].ApplicationID, views[i].ApplicationVersionID}
+		key := version{views[i].TenantProjectID.Int64(), views[i].ApplicationID.Int64(), views[i].ApplicationVersionID.Int64()}
 		value, ok := seen[key]
 		if !ok {
-			digest, found, err := h.definitions.DefinitionDigest(ctx, key.tenant, key.application, key.version)
+			digest, found, err := h.definitions.DefinitionDigest(ctx, objectids.ProjectIDFromInt64(key.tenant), objectids.ApplicationIDFromInt64(key.application), objectids.ApplicationVersionIDFromInt64(key.version))
 			if err == nil && found {
 				encoded := hex.EncodeToString(digest[:])
 				value = &encoded
@@ -291,13 +292,13 @@ func (h *Handler) ListBindings(w http.ResponseWriter, r *http.Request) {
 }
 
 type bindingCreate struct {
-	TenantProjectID         int64  `json:"tenant_project_id"`
-	ApplicationID           int64  `json:"application_id"`
-	ApplicationVersionID    int64  `json:"application_version_id"`
-	DefinitionDigest        string `json:"definition_digest"`
-	Mode                    string `json:"mode"`
-	ExternalAgentIdentityID string `json:"external_agent_identity_id"`
-	WorkloadIdentity        string `json:"workload_identity"`
+	TenantProjectID         objectids.ProjectID            `json:"tenant_project_id"`
+	ApplicationID           objectids.ApplicationID        `json:"application_id"`
+	ApplicationVersionID    objectids.ApplicationVersionID `json:"application_version_id"`
+	DefinitionDigest        string                         `json:"definition_digest"`
+	Mode                    string                         `json:"mode"`
+	ExternalAgentIdentityID string                         `json:"external_agent_identity_id"`
+	WorkloadIdentity        string                         `json:"workload_identity"`
 }
 
 // CreateBinding serves POST /admin/agent_identities.
@@ -397,23 +398,23 @@ func (h *Handler) RepinBinding(w http.ResponseWriter, r *http.Request) {
 // ---- mandates ----
 
 type mandateView struct {
-	ID               string   `json:"id"`
-	TenantProjectID  int64    `json:"tenant_project_id"`
-	Kind             string   `json:"kind"`
-	AgentBindingID   string   `json:"agent_binding_id"`
-	SubjectUserID    *int64   `json:"subject_user_id"`
-	DelegationID     *string  `json:"delegation_id"`
-	OperationScopes  []string `json:"operation_scopes"`
-	ResourceScopes   []string `json:"resource_scopes"`
-	NotBefore        string   `json:"not_before"`
-	ExpiresAt        string   `json:"expires_at"`
-	State            string   `json:"state"`
-	RevocationEpoch  int64    `json:"revocation_epoch"`
-	PolicyRevisionID string   `json:"policy_revision_id"`
-	IssuedBy         string   `json:"issued_by"`
-	ApprovedBy       *string  `json:"approved_by"`
-	CreatedAt        string   `json:"created_at"`
-	UpdatedAt        string   `json:"updated_at"`
+	ID               string              `json:"id"`
+	TenantProjectID  objectids.ProjectID `json:"tenant_project_id"`
+	Kind             string              `json:"kind"`
+	AgentBindingID   string              `json:"agent_binding_id"`
+	SubjectUserID    *int64              `json:"subject_user_id"`
+	DelegationID     *string             `json:"delegation_id"`
+	OperationScopes  []string            `json:"operation_scopes"`
+	ResourceScopes   []string            `json:"resource_scopes"`
+	NotBefore        string              `json:"not_before"`
+	ExpiresAt        string              `json:"expires_at"`
+	State            string              `json:"state"`
+	RevocationEpoch  int64               `json:"revocation_epoch"`
+	PolicyRevisionID string              `json:"policy_revision_id"`
+	IssuedBy         string              `json:"issued_by"`
+	ApprovedBy       *string             `json:"approved_by"`
+	CreatedAt        string              `json:"created_at"`
+	UpdatedAt        string              `json:"updated_at"`
 }
 
 func (h *Handler) viewMandate(m mandate.Mandate) mandateView {
@@ -456,15 +457,15 @@ func (h *Handler) ListMandates(w http.ResponseWriter, r *http.Request) {
 }
 
 type mandateCreate struct {
-	TenantProjectID int64      `json:"tenant_project_id"`
-	Kind            string     `json:"kind"`
-	AgentBindingID  string     `json:"agent_binding_id"`
-	SubjectUserID   *int64     `json:"subject_user_id"`
-	DelegationID    *string    `json:"delegation_id"`
-	OperationScopes []string   `json:"operation_scopes"`
-	ResourceScopes  []string   `json:"resource_scopes"`
-	NotBefore       *time.Time `json:"not_before"`
-	ExpiresAt       *time.Time `json:"expires_at"`
+	TenantProjectID objectids.ProjectID `json:"tenant_project_id"`
+	Kind            string              `json:"kind"`
+	AgentBindingID  string              `json:"agent_binding_id"`
+	SubjectUserID   *int64              `json:"subject_user_id"`
+	DelegationID    *string             `json:"delegation_id"`
+	OperationScopes []string            `json:"operation_scopes"`
+	ResourceScopes  []string            `json:"resource_scopes"`
+	NotBefore       *time.Time          `json:"not_before"`
+	ExpiresAt       *time.Time          `json:"expires_at"`
 }
 
 // CreateMandate serves POST /admin/mandates.
@@ -543,7 +544,7 @@ func (h *Handler) DefinitionDigestOf(w http.ResponseWriter, r *http.Request) {
 		}
 		ids[i] = value
 	}
-	digest, found, err := h.definitions.DefinitionDigest(r.Context(), ids[0], ids[1], ids[2])
+	digest, found, err := h.definitions.DefinitionDigest(r.Context(), objectids.ProjectIDFromInt64(ids[0]), objectids.ApplicationIDFromInt64(ids[1]), objectids.ApplicationVersionIDFromInt64(ids[2]))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "agent identity admin: internal error")
 		return

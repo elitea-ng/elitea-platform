@@ -18,6 +18,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
 )
 
@@ -33,9 +34,7 @@ func attachmentFixture(t *testing.T, name string) []byte {
 }
 
 func fixtureSource(bucket, name string, data []byte, mediaType string) AttachmentObjectSource {
-	return attachmentObjectSourceFunc(func(
-		context.Context, int64, string, string, int64,
-	) (AttachmentObjectRecord, error) {
+	return attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 		return AttachmentObjectRecord{
 			Bucket: bucket, Name: name, MediaType: mediaType,
 			ByteLength: int64(len(data)), Content: bytes.Clone(data),
@@ -167,9 +166,7 @@ func (cache *fakeExtractionCache) savedCount() int {
 	return len(cache.saved)
 }
 
-func (cache *fakeExtractionCache) LoadAttachmentExtraction(
-	_ context.Context, projectID int64, _ string, _ string, extractorVersion string,
-) (AttachmentExtraction, AttachmentObjectVersion, bool, error) {
+func (cache *fakeExtractionCache) LoadAttachmentExtraction(_ context.Context, projectID objectids.ProjectID, _ string, _ string, extractorVersion string) (AttachmentExtraction, AttachmentObjectVersion, bool, error) {
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	cache.loads++
@@ -228,7 +225,7 @@ func TestAttachmentObjectServiceUsesTheSidecar(t *testing.T) {
 		}
 		service, err := NewRuntimeAttachmentObjectService(
 			attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
-			attachmentObjectSourceFunc(func(context.Context, int64, string, string, int64) (AttachmentObjectRecord, error) {
+			attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 				t.Fatal("a sidecar hit must not read the object")
 				return AttachmentObjectRecord{}, nil
 			}),

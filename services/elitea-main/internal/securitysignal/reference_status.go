@@ -12,6 +12,7 @@ package securitysignal
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/google/uuid"
 )
@@ -32,7 +33,7 @@ const (
 
 // StepKey names one side of one step of a run of a project.
 type StepKey struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	RunID     string
 	StepID    uuid.UUID
 	Side      string
@@ -66,7 +67,7 @@ func (s PostgresStepStatus) StepContentStatuses(ctx context.Context, keys []Step
 	var order []stepRun
 	for _, k := range keys {
 		out[k] = StepContentAbsent
-		r := stepRun{k.ProjectID, k.RunID}
+		r := stepRun{k.ProjectID.Int64(), k.RunID}
 		if _, seen := runs[r]; !seen {
 			order = append(order, r)
 		}
@@ -78,7 +79,7 @@ func (s PostgresStepStatus) StepContentStatuses(ctx context.Context, keys []Step
 			return nil, err
 		}
 		for _, k := range keys {
-			if k.ProjectID != r.project || k.RunID != r.run {
+			if k.ProjectID != objectids.ProjectIDFromInt64(r.project) || k.RunID != r.run {
 				continue
 			}
 			if row, ok := found[k.StepID]; ok {

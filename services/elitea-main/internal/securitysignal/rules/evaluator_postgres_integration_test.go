@@ -8,6 +8,7 @@ package rules_test
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"sync"
 	"testing"
@@ -403,7 +404,7 @@ func spreadRule() rules.Rule {
 // account by its surrogate (#2578).
 func grant(actor int64, project int64, account int64) securitysignal.Input {
 	return securitysignal.Input{
-		EventID: uuid.NewString(), Time: nine, ProjectID: project,
+		EventID: uuid.NewString(), Time: nine, ProjectID: objectids.ProjectIDFromInt64(project),
 		Actor:        securitysignal.InputActor{Type: "user", UserID: actor, Role: "subject"},
 		TargetUserID: account,
 		Type:         securitysignal.TypeAdminMembershipGranted, Disposition: securitysignal.DispositionObserved,

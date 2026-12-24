@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -21,7 +22,7 @@ const (
 // InternalOBOValidator verifies an eio1. internal OBO run token against live
 // context/epoch state and target project scope.
 type InternalOBOValidator interface {
-	ValidateOBO(ctx context.Context, token string, targetProjectID int64) (auth.User, context.Context, error)
+	ValidateOBO(ctx context.Context, token string, targetProjectID objectids.ProjectID) (auth.User, context.Context, error)
 }
 
 // InternalOBOScope admits eio1. internal OBO run tokens exclusively on the
@@ -51,7 +52,7 @@ func serveInternalOBOToken(next http.Handler, w http.ResponseWriter, r *http.Req
 			"internal OBO token requires a valid project scope")
 		return
 	}
-	user, oboCtx, err := scope.Validator.ValidateOBO(r.Context(), token, targetProjectID)
+	user, oboCtx, err := scope.Validator.ValidateOBO(r.Context(), token, objectids.ProjectIDFromInt64(targetProjectID))
 	if err != nil {
 		if errors.Is(err, auth.ErrCredentialValidationUnavailable) {
 			logCredentialRefusal(r, source, reasonTokenStoreUnavailable)

@@ -9,6 +9,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -88,7 +89,7 @@ func (r *CurrentToolkitsRepository) Get(
 	projectID int32,
 	toolkitID int32,
 ) (CurrentToolkit, error) {
-	return r.get(ctx, projectID, toolkitID, nil)
+	return r.get(ctx, objectids.ProjectIDFromInt64(int64(projectID)), objectids.ToolkitIDFromInt64(int64(toolkitID)), nil)
 }
 
 // GetMCPVisible reads one toolkit with the current folder restriction for the
@@ -96,9 +97,9 @@ func (r *CurrentToolkitsRepository) Get(
 // preserves project RBAC, while a partial projection fails closed.
 func (r *CurrentToolkitsRepository) GetMCPVisible(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	actorID int32,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) (CurrentToolkit, error) {
 	if actorID <= 0 {
 		return CurrentToolkit{}, ErrInvalidCurrentToolkitRequest
@@ -108,8 +109,8 @@ func (r *CurrentToolkitsRepository) GetMCPVisible(
 
 func (r *CurrentToolkitsRepository) get(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 	actorID *int32,
 ) (CurrentToolkit, error) {
 	if ctx == nil || projectID <= 0 || toolkitID <= 0 {
@@ -120,7 +121,7 @@ func (r *CurrentToolkitsRepository) get(
 	}
 
 	var toolkit CurrentToolkit
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -130,19 +131,19 @@ func (r *CurrentToolkitsRepository) get(
 		}
 		var row sqlcgen.EliteaTool
 		if actorID == nil {
-			row, err = queries.GetCurrentToolkit(ctx, toolkitID)
+			row, err = queries.GetCurrentToolkit(ctx, int32(toolkitID.Int64()))
 		} else {
 			var state int32
 			state, err = queries.CurrentFolderAccessState(ctx)
 			if err == nil {
 				switch state {
 				case 0:
-					row, err = queries.GetCurrentToolkit(ctx, toolkitID)
+					row, err = queries.GetCurrentToolkit(ctx, int32(toolkitID.Int64()))
 				case 1:
 					row, err = queries.GetCurrentMCPToolkitVisibleToActor(
 						ctx,
 						sqlcgen.GetCurrentMCPToolkitVisibleToActorParams{
-							ToolkitID: toolkitID,
+							ToolkitID: int32(toolkitID.Int64()),
 							ActorID:   *actorID,
 						},
 					)
@@ -166,8 +167,8 @@ func (r *CurrentToolkitsRepository) get(
 	return toolkit, nil
 }
 
-func mapCurrentToolkit(row sqlcgen.EliteaTool, toolkitID int32) (CurrentToolkit, error) {
-	if row.ID != toolkitID || !row.CreatedAt.Valid {
+func mapCurrentToolkit(row sqlcgen.EliteaTool, toolkitID objectids.ToolkitID) (CurrentToolkit, error) {
+	if objectids.ToolkitIDFromInt64(int64(row.ID)) != toolkitID || !row.CreatedAt.Valid {
 		return CurrentToolkit{}, ErrInvalidCurrentToolkitRow
 	}
 	settings, err := decodeCurrentToolkitJSON(row.Settings, "settings")

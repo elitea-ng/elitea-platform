@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -44,8 +45,8 @@ var (
 type currentModelQueries interface {
 	GetCurrentModelCatalogBounds(context.Context, sqlcgen.GetCurrentModelCatalogBoundsParams) (sqlcgen.GetCurrentModelCatalogBoundsRow, error)
 	ListCurrentModelConfigurations(context.Context, sqlcgen.ListCurrentModelConfigurationsParams) ([]sqlcgen.ListCurrentModelConfigurationsRow, error)
-	ListCurrentModelCredentialTypes(ctx context.Context, projectID int32, sharedOnly bool) ([]currentModelCredentialType, error)
-	ListGatewayModelRows(ctx context.Context, projectID int32, sharedOnly bool) ([]configurationapp.GatewayModelRow, error)
+	ListCurrentModelCredentialTypes(ctx context.Context, projectID objectids.ProjectID, sharedOnly bool) ([]currentModelCredentialType, error)
+	ListGatewayModelRows(ctx context.Context, projectID objectids.ProjectID, sharedOnly bool) ([]configurationapp.GatewayModelRow, error)
 }
 
 // currentModelCredentialType is one ai_credentials row's title and type. No
@@ -74,7 +75,7 @@ ORDER BY id ASC
 LIMIT $3`
 
 func (q currentModelSQL) ListCurrentModelCredentialTypes(
-	ctx context.Context, projectID int32, sharedOnly bool,
+	ctx context.Context, projectID objectids.ProjectID, sharedOnly bool,
 ) ([]currentModelCredentialType, error) {
 	rows, err := q.queryer.Query(ctx, currentModelCredentialTypesSQL, projectID, sharedOnly, currentModelCatalogQueryRows)
 	if err != nil {
@@ -110,7 +111,7 @@ ORDER BY s.ord, c.id
 LIMIT $3`
 
 func (q currentModelSQL) ListGatewayModelRows(
-	ctx context.Context, projectID int32, sharedOnly bool,
+	ctx context.Context, projectID objectids.ProjectID, sharedOnly bool,
 ) ([]configurationapp.GatewayModelRow, error) {
 	rows, err := q.queryer.Query(ctx, gatewayModelRowsSQL, projectID, sharedOnly, currentModelCatalogQueryRows)
 	if err != nil {
@@ -175,13 +176,14 @@ func newCurrentModelQueries(tx sqlExecutor) (currentModelQueries, error) {
 // title (configurations.CurrentModelCredentialTypeReader, issue #4114). The
 // first row of a title wins, as in the gateway's credential lookup.
 func (r *CurrentModelsRepository) CredentialTypes(
-	ctx context.Context, projectID int32, sharedOnly bool,
+	ctx context.Context, projectNumber int32, sharedOnly bool,
 ) (map[string]string, error) {
-	if ctx == nil || projectID <= 0 {
+	if ctx == nil || projectNumber <= 0 {
 		return nil, configurationapp.ErrInvalidCurrentModelCatalogRequest
 	}
+	projectID := objectids.ProjectIDFromInt64(int64(projectNumber))
 	var rows []currentModelCredentialType
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.RepeatableRead,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -213,13 +215,14 @@ func (r *CurrentModelsRepository) CredentialTypes(
 // GatewayModelRows reads the model rows of projectID that the LLM gateway
 // lists, in its order (configurations.GatewayModelRowReader, issue 4291).
 func (r *CurrentModelsRepository) GatewayModelRows(
-	ctx context.Context, projectID int32, sharedOnly bool,
+	ctx context.Context, projectNumber int32, sharedOnly bool,
 ) ([]configurationapp.GatewayModelRow, error) {
-	if ctx == nil || projectID <= 0 {
+	if ctx == nil || projectNumber <= 0 {
 		return nil, configurationapp.ErrInvalidCurrentModelCatalogRequest
 	}
+	projectID := objectids.ProjectIDFromInt64(int64(projectNumber))
 	var rows []configurationapp.GatewayModelRow
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.RepeatableRead,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -250,7 +253,7 @@ func (r *CurrentModelsRepository) List(
 	section configurationapp.CurrentModelSection,
 	sharedOnly bool,
 ) ([]configurationapp.CurrentModelCatalogItem, error) {
-	if err := validateCurrentModelRepositoryRequest(ctx, projectID, section); err != nil {
+	if err := validateCurrentModelRepositoryRequest(ctx, objectids.ProjectIDFromInt64(int64(projectID)), section); err != nil {
 		return nil, err
 	}
 	// The vector storage section held `pgvector` rows only, and that type is
@@ -261,7 +264,7 @@ func (r *CurrentModelsRepository) List(
 	}
 
 	rows := []sqlcgen.ListCurrentModelConfigurationsRow{}
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
 		IsoLevel:   pgx.RepeatableRead,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -270,7 +273,7 @@ func (r *CurrentModelsRepository) List(
 			return err
 		}
 		bounds, err := queries.GetCurrentModelCatalogBounds(ctx, sqlcgen.GetCurrentModelCatalogBoundsParams{
-			ProjectID:  projectID,
+			ProjectID:  int32(projectID),
 			Section:    string(section),
 			SharedOnly: sharedOnly,
 			LimitRows:  currentModelCatalogQueryRows,
@@ -285,7 +288,7 @@ func (r *CurrentModelsRepository) List(
 			return errCurrentModelCatalogTooLarge
 		}
 		rows, err = queries.ListCurrentModelConfigurations(ctx, sqlcgen.ListCurrentModelConfigurationsParams{
-			ProjectID:  projectID,
+			ProjectID:  int32(projectID),
 			Section:    string(section),
 			SharedOnly: sharedOnly,
 			LimitRows:  currentModelCatalogQueryRows,
@@ -319,7 +322,7 @@ func (r *CurrentModelsRepository) List(
 
 	candidates := make([]currentModelCandidate, 0, len(rows))
 	for _, row := range rows {
-		candidate, err := mapCurrentModelCandidate(row, projectID, section, sharedOnly)
+		candidate, err := mapCurrentModelCandidate(row, objectids.ProjectIDFromInt64(int64(projectID)), section, sharedOnly)
 		if errors.Is(err, errInvalidCurrentModelConfiguration) {
 			// Skip the row. Do not fail the read.
 			//
@@ -369,14 +372,14 @@ type currentModelCandidate struct {
 
 func mapCurrentModelCandidate(
 	row sqlcgen.ListCurrentModelConfigurationsRow,
-	projectID int32,
+	projectID objectids.ProjectID,
 	section configurationapp.CurrentModelSection,
 	sharedOnly bool,
 ) (currentModelCandidate, error) {
 	// A tenant-invariant break is NOT a skippable row. It means the query or
 	// the transaction handed back a row from another scope, so the whole read
 	// is untrustworthy.
-	if row.ID <= 0 || row.ProjectID != projectID || row.Section != string(section) || (sharedOnly && !row.Shared) {
+	if row.ID <= 0 || objectids.ProjectIDFromInt64(int64(row.ProjectID)) != projectID || row.Section != string(section) || (sharedOnly && !row.Shared) {
 		return currentModelCandidate{}, errCurrentModelRowNotOwned
 	}
 
@@ -701,9 +704,16 @@ func currentModelEffectiveMaxOutput(item configurationapp.CurrentModelCatalogIte
 	return *item.MaxOutputTokens
 }
 
-func validateCurrentModelRepositoryRequest(ctx context.Context, projectID int32, section configurationapp.CurrentModelSection) error {
+func validateCurrentModelRepositoryRequest(ctx context.Context, projectID objectids.ProjectID, section configurationapp.CurrentModelSection) error {
 	if ctx == nil || projectID <= 0 || !configurationapp.IsSupportedCurrentModelSection(section) {
 		return configurationapp.ErrInvalidCurrentConfigurationRequest
 	}
 	return ctx.Err()
 }
+
+// The catalogue service finds these two reads by an optional interface check,
+// so a drifted signature would switch them off without a compile error.
+var (
+	_ configurationapp.CurrentModelCredentialTypeReader = (*CurrentModelsRepository)(nil)
+	_ configurationapp.GatewayModelRowReader            = (*CurrentModelsRepository)(nil)
+)

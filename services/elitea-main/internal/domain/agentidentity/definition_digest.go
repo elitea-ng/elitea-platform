@@ -3,6 +3,7 @@ package agentidentity
 import (
 	"encoding/hex"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 )
@@ -26,12 +27,12 @@ var ErrDefinitionUnreadable = errors.New("agent identity binding: the agent vers
 //
 // An AgentIdentityBinding's DefinitionDigest must equal this digest of its
 // application version, or admission binds no agent identity to the run.
-func VersionDefinitionDigest(projectID, applicationID, versionID int64, definition []byte) ([32]byte, error) {
+func VersionDefinitionDigest(projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, definition []byte) ([32]byte, error) {
 	var digest [32]byte
 	if projectID <= 0 || applicationID <= 0 || versionID <= 0 || len(definition) == 0 {
 		return digest, ErrDefinitionUnreadable
 	}
-	raw, err := hex.DecodeString(scope.FrozenDefinitionDigest(projectID, uint64(applicationID), uint64(versionID), definition))
+	raw, err := hex.DecodeString(scope.FrozenDefinitionDigest(projectID.Int64(), uint64(applicationID), uint64(versionID), definition))
 	if err != nil || len(raw) != len(digest) {
 		return digest, ErrDefinitionUnreadable
 	}

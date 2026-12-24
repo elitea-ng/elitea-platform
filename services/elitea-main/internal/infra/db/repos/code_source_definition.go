@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
@@ -32,7 +33,7 @@ func (reader *CodeDefinitionSourceAdapter) readOriginalCodeSource(ctx context.Co
 	}
 	// These facts come only from the Code owner's already locked actual access.
 	// A sealed Supervisor read therefore needs no fabricated Worker certificate.
-	original := storage.HTTPActionInput{Payload: bytes.Clone(access.input), ProjectID: access.project, ProjectionProjectID: access.projection, ActorID: access.actorID, TenantID: access.tenant, LeaseEpoch: access.epoch, Deadline: access.deadline}
+	original := storage.HTTPActionInput{Payload: bytes.Clone(access.input), ProjectID: objectids.ProjectIDFromInt64(access.project), ProjectionProjectID: objectids.ProjectIDFromInt64(access.projection), ActorID: access.actorID, TenantID: access.tenant, LeaseEpoch: access.epoch, Deadline: access.deadline}
 	if bytes.Equal(bytes.TrimSpace(rawScope), []byte("null")) {
 		var input runtimev1.AgentExecutionInputV1
 		if proto.Unmarshal(original.Payload, &input) != nil || thread != httpapp.RootGraphThread(access.tenant, access.project, access.projection, input.GetThreadId()) {

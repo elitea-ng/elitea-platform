@@ -38,6 +38,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/platformcall"
@@ -104,7 +105,7 @@ func (s *Server) PlatformService(clients grpcauth.Allowlist) runtimegrpc.Platfor
 
 // ListBuckets serves GET /api/v2/artifacts/buckets/{project}.
 func (s *Server) ListBuckets(ctx context.Context, request *runtimev1.ArtifactListBucketsRequestV1) (*runtimev1.ArtifactListBucketsResponseV1, error) {
-	path, err := bucketsPath(request.GetProjectId())
+	path, err := bucketsPath(objectids.ProjectIDFromInt64(request.GetProjectId()))
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +124,7 @@ func (s *Server) ListBuckets(ctx context.Context, request *runtimev1.ArtifactLis
 
 // CreateBucket serves POST /api/v2/artifacts/buckets/{project}.
 func (s *Server) CreateBucket(ctx context.Context, request *runtimev1.ArtifactCreateBucketRequestV1) (*runtimev1.ArtifactCreateBucketResponseV1, error) {
-	path, err := bucketsPath(request.GetProjectId())
+	path, err := bucketsPath(objectids.ProjectIDFromInt64(request.GetProjectId()))
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +150,7 @@ func (s *Server) CreateBucket(ctx context.Context, request *runtimev1.ArtifactCr
 // response per page, following the cursor up to max_pages.
 func (s *Server) ListObjects(request *runtimev1.ArtifactListObjectsRequestV1, stream grpc.ServerStreamingServer[runtimev1.ArtifactListObjectsResponseV1]) error {
 	ctx := stream.Context()
-	path, err := objectsPath(request.GetProjectId(), request.GetBucket(), "")
+	path, err := objectsPath(objectids.ProjectIDFromInt64(request.GetProjectId()), request.GetBucket(), "")
 	if err != nil {
 		return err
 	}
@@ -287,7 +288,7 @@ func (s *Server) PutObject(stream grpc.ClientStreamingServer[runtimev1.ArtifactP
 	if head == nil {
 		return status.Error(codes.InvalidArgument, "a PutObject call starts with its head")
 	}
-	path, err := objectsPath(head.GetProjectId(), head.GetBucket(), "")
+	path, err := objectsPath(objectids.ProjectIDFromInt64(head.GetProjectId()), head.GetBucket(), "")
 	if err != nil {
 		return err
 	}
@@ -389,7 +390,7 @@ func (s *Server) Delete(ctx context.Context, request *runtimev1.ArtifactDeleteRe
 
 // DeleteBatch serves POST /api/v2/artifacts/objects/{project}/{bucket}:batchDelete.
 func (s *Server) DeleteBatch(ctx context.Context, request *runtimev1.ArtifactDeleteBatchRequestV1) (*runtimev1.ArtifactDeleteBatchResponseV1, error) {
-	path, err := objectsPath(request.GetProjectId(), request.GetBucket(), "")
+	path, err := objectsPath(objectids.ProjectIDFromInt64(request.GetProjectId()), request.GetBucket(), "")
 	if err != nil {
 		return nil, err
 	}
@@ -495,23 +496,23 @@ func refuse(ctx context.Context, httpStatus int, body []byte) error {
 }
 
 // bucketsPath is /api/v2/artifacts/buckets/{project}.
-func bucketsPath(projectID int64) (string, error) {
+func bucketsPath(projectID objectids.ProjectID) (string, error) {
 	if projectID <= 0 {
 		return "", status.Error(codes.InvalidArgument, "project_id must be positive")
 	}
-	return "/api/v2/artifacts/buckets/" + strconv.FormatInt(projectID, 10), nil
+	return "/api/v2/artifacts/buckets/" + projectID.String(), nil
 }
 
 // objectsPath is /api/v2/artifacts/objects/{project}/{bucket}[/{key}]. The
 // path is routed decoded, so each value lands in its route parameter whole.
-func objectsPath(projectID int64, bucket, key string) (string, error) {
+func objectsPath(projectID objectids.ProjectID, bucket, key string) (string, error) {
 	if projectID <= 0 {
 		return "", status.Error(codes.InvalidArgument, "project_id must be positive")
 	}
 	if !validName(bucket) {
 		return "", status.Error(codes.InvalidArgument, "bucket is not a bucket name")
 	}
-	path := "/api/v2/artifacts/objects/" + strconv.FormatInt(projectID, 10) + "/" + bucket
+	path := "/api/v2/artifacts/objects/" + projectID.String() + "/" + bucket
 	if key == "" {
 		return path, nil
 	}
@@ -526,7 +527,7 @@ func objectPath(ref *runtimev1.ArtifactObjectRefV1) (string, error) {
 	if !validKey(ref.GetKey()) {
 		return "", status.Error(codes.InvalidArgument, "key is not an object key")
 	}
-	return objectsPath(ref.GetProjectId(), ref.GetBucket(), ref.GetKey())
+	return objectsPath(objectids.ProjectIDFromInt64(ref.GetProjectId()), ref.GetBucket(), ref.GetKey())
 }
 
 // validName is one path segment: the bucket route parameter. The route

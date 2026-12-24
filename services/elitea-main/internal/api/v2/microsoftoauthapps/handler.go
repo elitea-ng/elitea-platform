@@ -20,6 +20,7 @@ package microsoftoauthapps
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -34,7 +35,7 @@ const Path = "/microsoft_oauth_apps/{projectID}"
 
 // Source is the resolver (microsoftapps.Resolver).
 type Source interface {
-	Offers(ctx context.Context, credentialType string, projectID int64) ([]microsoftapps.Offer, error)
+	Offers(ctx context.Context, credentialType string, projectID objectids.ProjectID) ([]microsoftapps.Offer, error)
 	CustomAppsAllowed(ctx context.Context) bool
 }
 
@@ -77,7 +78,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	offers, err := h.source.Offers(r.Context(), credentialType, projectID)
+	offers, err := h.source.Offers(r.Context(), credentialType, objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		slog.ErrorContext(r.Context(), "microsoft apps: the offers were not read", "error", err)
 		write(w, http.StatusServiceUnavailable, map[string]any{"error": "the Microsoft apps could not be read"})

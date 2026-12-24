@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcpwire"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -360,7 +361,7 @@ func (h *Handler) callToolWithObservers(r *http.Request, schema string, s scope,
 // dispatch both the MCP endpoint and CallPlatformTool (the desktop's
 // executeRemoteToolkitTool, in process) go through, so the two cannot disagree
 // about which executor, permission or project clamp an operation gets.
-func (h *Handler) callInternalTarget(r *http.Request, projectID int64, target Tool, arguments map[string]any) (map[string]any, bool) {
+func (h *Handler) callInternalTarget(r *http.Request, projectID objectids.ProjectID, target Tool, arguments map[string]any) (map[string]any, bool) {
 	if claims, ok := InternalOBOClaimsFromContext(r.Context()); ok {
 		if refusal := AuthorizeOBOOperation(claims, projectID, "", target); refusal != nil {
 			return oboRefusalResult(refusal), true
@@ -396,7 +397,7 @@ func (h *Handler) callInternalTarget(r *http.Request, projectID int64, target To
 
 func (h *Handler) callInternalApplicationTool(
 	r *http.Request,
-	projectID int64,
+	projectID objectids.ProjectID,
 	target Tool,
 	arguments map[string]any,
 ) map[string]any {
@@ -428,7 +429,7 @@ func (h *Handler) callInternalApplicationTool(
 
 func (h *Handler) callInternalSkillTool(
 	r *http.Request,
-	projectID int64,
+	projectID objectids.ProjectID,
 	target Tool,
 	arguments map[string]any,
 ) map[string]any {
@@ -452,7 +453,7 @@ func (h *Handler) callInternalSkillTool(
 
 func (h *Handler) callInternalToolkitTool(
 	r *http.Request,
-	projectID int64,
+	projectID objectids.ProjectID,
 	target Tool,
 	arguments map[string]any,
 ) map[string]any {
@@ -468,7 +469,7 @@ func (h *Handler) callInternalToolkitTool(
 
 func (h *Handler) callInternalConfigurationTool(
 	r *http.Request,
-	projectID int64,
+	projectID objectids.ProjectID,
 	target Tool,
 	arguments map[string]any,
 ) map[string]any {
@@ -484,7 +485,7 @@ func (h *Handler) callInternalConfigurationTool(
 
 func (h *Handler) callInternalNotificationTool(
 	r *http.Request,
-	projectID int64,
+	projectID objectids.ProjectID,
 	target Tool,
 	arguments map[string]any,
 ) map[string]any {
@@ -500,7 +501,7 @@ func (h *Handler) callInternalNotificationTool(
 
 func (h *Handler) callInternalProjectContextTool(
 	r *http.Request,
-	projectID int64,
+	projectID objectids.ProjectID,
 	target Tool,
 	arguments map[string]any,
 ) map[string]any {
@@ -516,7 +517,7 @@ func (h *Handler) callInternalProjectContextTool(
 
 func (h *Handler) callInternalSecretTool(
 	r *http.Request,
-	projectID int64,
+	projectID objectids.ProjectID,
 	target Tool,
 	arguments map[string]any,
 ) map[string]any {
@@ -532,7 +533,7 @@ func (h *Handler) callInternalSecretTool(
 
 func (h *Handler) callInternalTool(
 	r *http.Request,
-	projectID int64,
+	projectID objectids.ProjectID,
 	target Tool,
 	arguments map[string]any,
 	category string,
@@ -543,7 +544,7 @@ func (h *Handler) callInternalTool(
 	}
 	if supplied, present := arguments["project_id"]; present {
 		text := scalarArgument(supplied)
-		parsed, err := strconv.ParseInt(text, 10, 64)
+		parsed, err := objectids.ParseProjectID(text)
 		if err != nil || parsed <= 0 {
 			return errorResult("project_id must be a positive integer; nothing was executed")
 		}
@@ -554,7 +555,7 @@ func (h *Handler) callInternalTool(
 	// The path is the authority. Injection also lets an MCP client omit the
 	// otherwise repetitive project field without creating a second defaulting
 	// rule in each operation.
-	arguments["project_id"] = json.Number(strconv.FormatInt(projectID, 10))
+	arguments["project_id"] = json.Number(strconv.FormatInt(projectID.Int64(), 10))
 
 	if target.permission == "" {
 		return errorResult("this internal MCP tool has no permission contract, so nothing was executed")
@@ -599,13 +600,13 @@ func (h *Handler) callInternalTool(
 // importing the route package from this one would point the dependency the
 // wrong way. If those constants ever change, TestMCPRunUsesTheChatStartPermission
 // fails.
-func (h *Handler) authorizeRun(r *http.Request, projectID int64) (int64, map[string]any) {
+func (h *Handler) authorizeRun(r *http.Request, projectID objectids.ProjectID) (int64, map[string]any) {
 	return h.authorizePermission(r, projectID, runPermission, "running an agent")
 }
 
 func (h *Handler) authorizePermission(
 	r *http.Request,
-	projectID int64,
+	projectID objectids.ProjectID,
 	permission string,
 	action string,
 ) (int64, map[string]any) {
@@ -620,7 +621,7 @@ func (h *Handler) authorizePermission(
 		return 0, errorResult("this deployment cannot authorize " + action + ", so nothing was executed")
 	}
 	resolution, err := h.permissions.ResolvePermissions(
-		r.Context(), user, runPermissionMode, strconv.FormatInt(projectID, 10),
+		r.Context(), user, runPermissionMode, strconv.FormatInt(projectID.Int64(), 10),
 	)
 	if err != nil {
 		return 0, errorResult("your permissions for this project could not be resolved, so nothing was executed")
@@ -659,8 +660,8 @@ const (
 // cannot be turned back into an id; the admission contract needs the number.
 // Both come from the same URL parameter through the same validation, so they
 // cannot name different projects.
-func runProjectID(r *http.Request) (int64, bool) {
-	parsed, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
+func runProjectID(r *http.Request) (objectids.ProjectID, bool) {
+	parsed, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
 	if err != nil || parsed <= 0 {
 		return 0, false
 	}

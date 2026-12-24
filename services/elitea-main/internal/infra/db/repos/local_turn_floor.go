@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
@@ -23,7 +24,7 @@ import (
 // (readConversationFloor), with the executor of each mapping. A floor block
 // that does not parse is the default floor.
 func readLocalTurnFloor(
-	ctx context.Context, queryer floorQueryer, schema string, projectID, actorUserID int64, conversationUUID string,
+	ctx context.Context, queryer floorQueryer, schema string, projectID objectids.ProjectID, actorUserID int64, conversationUUID string,
 ) (localturn.ConversationFloor, error) {
 	var raw []byte
 	err := queryer.QueryRow(ctx, fmt.Sprintf(`
@@ -82,7 +83,7 @@ ORDER BY participant.id`, schema), conversationUUID, projectID)
 
 // localTurnExecutor is the executor of the answering participant's mapping:
 // cloud only for an `application` participant whose entity_settings say so.
-func localTurnExecutor(ctx context.Context, tx pgx.Tx, schema string, conversationID, participantID int64) (string, error) {
+func localTurnExecutor(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64) (string, error) {
 	var executor string
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT CASE WHEN participant.entity_name = 'application'

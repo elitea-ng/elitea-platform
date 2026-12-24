@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"time"
@@ -60,7 +61,7 @@ type IdleCompactionAdmitter struct {
 	interval        time.Duration
 	kick            chan struct{}
 	catalog         CurrentAgentModelCatalog
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 	userDefaults    CurrentSummaryDefaultSource
 }
 
@@ -77,7 +78,7 @@ func NewIdleCompactionAdmitter(store IdleCompactionStore, submit FanoutWakeSubmi
 // models before submitting to the worker.
 func (a *IdleCompactionAdmitter) WithSummaryRevalidation(
 	catalog CurrentAgentModelCatalog,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 	userDefaults CurrentSummaryDefaultSource,
 ) *IdleCompactionAdmitter {
 	if a == nil {
@@ -214,7 +215,7 @@ func (a *IdleCompactionAdmitter) populateSummaryRevalidation(ctx context.Context
 	catalog, err := a.catalog.Get(ctx, configurationapp.CurrentModelCatalogQuery{
 		Section:         configurationapp.CurrentModelSectionLLM,
 		ProjectID:       int32(target.Turn.ProjectID),
-		PublicProjectID: a.publicProjectID,
+		PublicProjectID: int32(a.publicProjectID.Int64()),
 		IncludeShared:   true,
 	})
 	if err != nil {

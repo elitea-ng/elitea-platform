@@ -21,6 +21,7 @@ package safety
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"net/http"
 	"strconv"
@@ -126,10 +127,10 @@ const (
 type Target struct {
 	Scope Scope
 	// ProjectID is the project of a project or agent scope; 0 otherwise.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// ApplicationID is the agent of an agent scope; 0 otherwise. The
 	// self-test's synthetic agent is project 0, application 0.
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	// ToolkitType is the toolkit type of a toolkit_type scope, raw or
 	// canonical; Normalize canonicalises it.
 	ToolkitType string
@@ -183,9 +184,9 @@ func (t Target) Normalize() (Target, error) {
 func (t Target) Key() string {
 	switch t.Scope {
 	case ScopeProject:
-		return strconv.FormatInt(t.ProjectID, 10)
+		return strconv.FormatInt(t.ProjectID.Int64(), 10)
 	case ScopeAgent:
-		return strconv.FormatInt(t.ApplicationID, 10)
+		return strconv.FormatInt(t.ApplicationID.Int64(), 10)
 	case ScopeToolkitType:
 		return t.ToolkitType
 	}
@@ -232,8 +233,8 @@ func (s Suspension) Active() bool { return s.ResumedAt == nil }
 // chat, an index run or a toolkit run) and its toolkit type (empty unless the
 // run is one toolkit's tool call).
 type Subject struct {
-	ProjectID     int64
-	ApplicationID int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
 	ToolkitType   string
 }
 
@@ -267,7 +268,7 @@ var ErrStateUnavailable = errors.New("suspension state unavailable")
 type SuspendedError struct {
 	SuspensionID int64
 	Scope        Scope
-	ProjectID    int64
+	ProjectID    objectids.ProjectID
 	Key          string
 	// Source is who wrote the suspension. A certification suspension
 	// answers CertificationLapsedCode.

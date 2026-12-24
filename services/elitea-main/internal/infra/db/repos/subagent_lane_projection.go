@@ -41,6 +41,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 )
 
@@ -394,7 +395,7 @@ func flattenSubAgentLanes(lanes []subAgentLane) []subAgentLane {
 // projectSubAgentLane folds one accepted `agent_subagent` frame onto its
 // answer's `meta.subagents_v1`. A frame of another type is not its
 // business.
-func projectSubAgentLane(ctx context.Context, tx sqlExecutor, projectID int64, frame outputapp.NodeEventFrame) error {
+func projectSubAgentLane(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
 	// Every accepted agent frame passes here: only one that names the type
 	// is decoded.
 	if !bytes.Contains(frame.BrowserData, subAgentLaneEventMarker) {
@@ -418,11 +419,11 @@ func projectSubAgentLane(ctx context.Context, tx sqlExecutor, projectID int64, f
 	if !ok {
 		return nil
 	}
-	projectDatabaseID, valid := currentAgentDatabaseID(projectID)
+	projectDatabaseID, valid := currentAgentDatabaseID(projectID.Int64())
 	if !valid {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
 	if err != nil {
 		return err
 	}

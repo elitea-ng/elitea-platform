@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"os"
@@ -551,7 +552,7 @@ func TestArtifactTeardownRemovesUserBucketsToo(t *testing.T) {
 		id      int64
 	}{{projectID, 9010}, {bystanderID, 9011}} {
 		bucket, err := repo.CreateBucket(t.Context(), repos.NewBucketInput{
-			ProjectID: seed.id, Name: "user-files", DisplayName: "User files", BucketType: "local",
+			ProjectID: objectids.ProjectIDFromInt64(seed.id), Name: "user-files", DisplayName: "User files", BucketType: "local",
 		})
 		if err != nil {
 			t.Fatalf("CreateBucket(%s): %v", seed.project, err)

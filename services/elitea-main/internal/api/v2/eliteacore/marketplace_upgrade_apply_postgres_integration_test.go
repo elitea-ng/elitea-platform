@@ -2,6 +2,7 @@ package eliteacore_test
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -36,7 +37,7 @@ UPDATE p_2.entity_tool_mapping SET selected_tools = '["list_issues", "create_iss
 	if _, err := h.pool.Exec(ctx, `DELETE FROM p_2.elitea_tools WHERE id = $1`, toolkit); err != nil {
 		t.Fatalf("delete the toolkit: %v", err)
 	}
-	_, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: appID, ChangeID: changeID, ApproverID: 12, Governance: true})
+	_, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 12, Governance: true})
 	if err == nil || !strings.Contains(err.Error(), "deleted or changed") {
 		t.Fatalf("approval after the toolkit was deleted = %v, want a stale refusal that says so", err)
 	}

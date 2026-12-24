@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -21,7 +22,7 @@ import (
 type Admission struct {
 	ExecutionID string
 	Generation  uint64
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorID     int64
 	ClaimID     string
 	LeaseEpoch  uint64
@@ -55,7 +56,7 @@ type Admitter interface {
 
 // Rules reads the live rule a template names inside the execution's project.
 type Rules interface {
-	Rule(ctx context.Context, projectID int64, name string) (Rule, error)
+	Rule(ctx context.Context, projectID objectids.ProjectID, name string) (Rule, error)
 }
 
 // Intent is the immutable record Begin persists before the one dispatch.
@@ -483,7 +484,7 @@ func logHTTPActionFault(
 		attrs = append(attrs, slog.String("execution_id", admitted.ExecutionID), slog.Uint64("generation", admitted.Generation))
 	}
 	if admitted.ProjectID > 0 {
-		attrs = append(attrs, slog.Int64("project_id", admitted.ProjectID))
+		attrs = append(attrs, slog.Int64("project_id", admitted.ProjectID.Int64()))
 	}
 	if inv.NodeID != "" {
 		attrs = append(attrs, slog.String("node_id", inv.NodeID), slog.Uint64("step", inv.Step), slog.Uint64("attempt", uint64(inv.Attempt)))

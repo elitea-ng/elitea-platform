@@ -9,6 +9,7 @@ package localturns
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -30,7 +31,7 @@ const (
 // Hands is *localturn.Hands.
 type Hands interface {
 	Hand(context.Context, localturn.HandRequest) (localturn.HandResult, error)
-	Skip(ctx context.Context, projectID, actorUserID int64, questionID string, handIDs []string, code string) ([]string, error)
+	Skip(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, questionID string, handIDs []string, code string) ([]string, error)
 }
 
 var _ Hands = (*localturn.Hands)(nil)
@@ -81,7 +82,7 @@ func (h *handler) handFloor(writer http.ResponseWriter, request *http.Request) {
 		consults = append(consults, turntaking.Turn{From: consult.From, To: consult.To})
 	}
 	result, err := h.hands.Hand(request.Context(), localturn.HandRequest{
-		ProjectID: projectID, ActorUserID: actor,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actor,
 		Credential:  localturn.Credential{TokenID: user.TokenID, NativeClientID: user.NativeClientID},
 		ExecutionID: chi.URLParam(request, "executionID"), ParticipantIDs: body.ParticipantIDs,
 		Message: body.Message, Consults: consults,
@@ -122,7 +123,7 @@ func (h *handler) skipHands(writer http.ResponseWriter, request *http.Request) {
 		writeUseCaseError(request.Context(), writer, "hand_floor_skip", localturn.ErrUnavailable)
 		return
 	}
-	skipped, err := h.hands.Skip(request.Context(), projectID, actor, chi.URLParam(request, "questionID"), body.HandIDs, body.Code)
+	skipped, err := h.hands.Skip(request.Context(), objectids.ProjectIDFromInt64(projectID), actor, chi.URLParam(request, "questionID"), body.HandIDs, body.Code)
 	if err != nil {
 		writeUseCaseError(request.Context(), writer, "hand_floor_skip", err)
 		return

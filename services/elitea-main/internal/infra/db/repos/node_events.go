@@ -8,6 +8,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -104,7 +105,7 @@ type durableNodeEvent struct {
 	Cursor              int64
 	ExecutionID         string
 	Generation          int64
-	ProjectionProjectID int64
+	ProjectionProjectID objectids.ProjectID
 	EventType           string
 	EventBytes          []byte
 	EventDigest         runtimedomain.Digest
@@ -128,11 +129,11 @@ func (r *NodeEventsRepository) ProjectNodeEvent(ctx context.Context, frame outpu
 	if int64(len(frame.BrowserData)) > r.retention.maxProgressBytes {
 		return outputapp.ProjectionOutcome{}, outputapp.ErrInvalidNodeEventOutput
 	}
-	resourceProjectID, err := parseProjectID(frame.ResourceProjectID)
+	resourceProjectID, err := parseProjectIdentity(frame.ResourceProjectID)
 	if err != nil {
 		return outputapp.ProjectionOutcome{}, outputapp.ErrInvalidNodeEventOutput
 	}
-	projectionProjectID, err := parseProjectID(frame.ProjectionProjectID)
+	projectionProjectID, err := parseProjectIdentity(frame.ProjectionProjectID)
 	if err != nil {
 		return outputapp.ProjectionOutcome{}, outputapp.ErrInvalidNodeEventOutput
 	}
@@ -347,7 +348,7 @@ func (r *NodeEventsRepository) ProjectNodeEvent(ctx context.Context, frame outpu
 	return outcome, nil
 }
 
-func initializeReplayExecutionState(ctx context.Context, tx sqlExecutor, executionID string, generation, projectionProjectID int64) error {
+func initializeReplayExecutionState(ctx context.Context, tx sqlExecutor, executionID string, generation int64, projectionProjectID objectids.ProjectID) error {
 	tag, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_replay_state (
     execution_id, generation, projection_project_id
@@ -371,7 +372,7 @@ ON CONFLICT (execution_id, generation) DO NOTHING`,
 	return nil
 }
 
-func lockReplayExecutionState(ctx context.Context, tx sqlExecutor, executionID string, generation, projectionProjectID int64) (replayExecutionState, error) {
+func lockReplayExecutionState(ctx context.Context, tx sqlExecutor, executionID string, generation int64, projectionProjectID objectids.ProjectID) (replayExecutionState, error) {
 	var state replayExecutionState
 	var digest []byte
 	err := tx.QueryRow(ctx, `
@@ -432,7 +433,7 @@ FOR UPDATE`,
 // lockNodeEventAuthority locks the run of a progress frame. A frame that raises
 // a card locks the answer next, so the job lock has the mode that
 // lockOutputInboxAuthority explains.
-func lockNodeEventAuthority(ctx context.Context, tx sqlExecutor, frame outputapp.NodeEventFrame, resourceProjectID, projectionProjectID int64) (bool, error) {
+func lockNodeEventAuthority(ctx context.Context, tx sqlExecutor, frame outputapp.NodeEventFrame, resourceProjectID, projectionProjectID objectids.ProjectID) (bool, error) {
 	var claimID string
 	err := tx.QueryRow(ctx, `
 SELECT c.claim_id
@@ -530,7 +531,7 @@ LIMIT 1`, eventID, replayEventNodeEvent).Scan(
 	return event, nil
 }
 
-func sameDurableNodeEvent(existing durableNodeEvent, frame outputapp.NodeEventFrame, projectionProjectID int64, digest runtimedomain.Digest) bool {
+func sameDurableNodeEvent(existing durableNodeEvent, frame outputapp.NodeEventFrame, projectionProjectID objectids.ProjectID, digest runtimedomain.Digest) bool {
 	return existing.ExecutionID == frame.Fence.ExecutionID &&
 		existing.Generation == int64(frame.Fence.Generation) &&
 		existing.ProjectionProjectID == projectionProjectID &&

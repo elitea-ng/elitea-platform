@@ -27,6 +27,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/platformcall"
 )
 
@@ -94,7 +95,7 @@ func referencedToolkitID(value any) (id int64, set, ok bool) {
 // read the way the web app reads it: in process, through the public handler
 // (or the governed one) with the caller's bearer, so access is decided
 // where it is decided for every other read.
-func (s *Server) checkReference(ctx context.Context, projectID int64, ownID string, toolkit providerToolkit) error {
+func (s *Server) checkReference(ctx context.Context, projectID objectids.ProjectID, ownID string, toolkit providerToolkit) error {
 	reference, pointsAtAnother := providerReferences[toolkit.Type]
 	if !pointsAtAnother {
 		return nil
@@ -106,7 +107,7 @@ func (s *Server) checkReference(ctx context.Context, projectID int64, ownID stri
 	if own, err := strconv.ParseInt(ownID, 10, 64); !ok || (err == nil && own == target) {
 		return referenceRefusal(reference.unavailable)
 	}
-	path := "/api/v2/elitea_core/tool/prompt_lib/" + strconv.FormatInt(projectID, 10) + "/" + strconv.FormatInt(target, 10)
+	path := "/api/v2/elitea_core/tool/prompt_lib/" + projectID.String() + "/" + strconv.FormatInt(target, 10)
 	request, err := platformcall.NewRequest(ctx, http.MethodGet, path, nil, nil)
 	if err != nil {
 		return err

@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 )
 
@@ -36,9 +37,9 @@ import (
 
 // CompositionApproval is the Marketplace change that wrote a composition.
 type CompositionApproval struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// RootApplicationID is the installed or forked agent.
-	RootApplicationID int64
+	RootApplicationID objectids.ApplicationID
 	Origin            dg.Origin
 	// ProposerID asked for the change and ApproverIDs approved it (the same
 	// person for a direct, low-tier change).
@@ -62,7 +63,7 @@ func (s *DelegationGrants) ReconcileCompositionTx(ctx context.Context, tx pgx.Tx
 	if s == nil || s.callees == nil || s.access == nil || in.RootApplicationID <= 0 || len(in.ApproverIDs) == 0 {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(in.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(in.ProjectID.Int64(), 10))
 	if err != nil {
 		return err
 	}
@@ -79,7 +80,7 @@ func (s *DelegationGrants) ReconcileCompositionTx(ctx context.Context, tx pgx.Tx
 	} else if err := orphans.Commit(ctx); err != nil {
 		return err
 	}
-	edges, err := compositionEdges(ctx, tx, schema, in.RootApplicationID)
+	edges, err := compositionEdges(ctx, tx, schema, in.RootApplicationID.Int64())
 	if err != nil {
 		return err
 	}
@@ -119,7 +120,7 @@ func (s *DelegationGrants) ReconcileCompositionTx(ctx context.Context, tx pgx.Tx
 }
 
 func (s *DelegationGrants) reconcileEdgeTx(ctx context.Context, tx pgx.Tx, schema string, in CompositionApproval, edge compositionEdge, access dg.Access, governed bool) error {
-	callee, err := s.callees.Snapshot(ctx, in.ProjectID, edge.callee, edge.calleeVersion)
+	callee, err := s.callees.Snapshot(ctx, in.ProjectID, objectids.ApplicationIDFromInt64(edge.callee), objectids.ApplicationVersionIDFromInt64(edge.calleeVersion))
 	if errors.Is(err, dg.ErrCalleeNotFound) {
 		return nil
 	}
@@ -146,7 +147,7 @@ func (s *DelegationGrants) reconcileEdgeTx(ctx context.Context, tx pgx.Tx, schem
 	switch {
 	case !found:
 		grant, err := s.ProposeTx(ctx, tx, ProposeInput{
-			ProjectID: in.ProjectID, Edge: dgEdge, CalleeVersionID: edge.calleeVersion, Requested: callee.Set,
+			ProjectID: in.ProjectID, Edge: dgEdge, CalleeVersionID: objectids.ApplicationVersionIDFromInt64(edge.calleeVersion), Requested: callee.Set,
 			Origin: in.Origin, Governed: governed, ProposedBy: proposer, NoChangeRequest: true,
 		})
 		if err != nil {
@@ -159,7 +160,7 @@ func (s *DelegationGrants) reconcileEdgeTx(ctx context.Context, tx pgx.Tx, schem
 		// The callee holds more than the grant recorded: approving the change
 		// request re-approves the edge.
 		_, err := s.reapproveTx(ctx, tx, schema, ReapproveInput{
-			ProjectID: in.ProjectID, GrantID: existing.ID, CalleeVersionID: edge.calleeVersion, Requested: callee.Set,
+			ProjectID: in.ProjectID, GrantID: existing.ID, CalleeVersionID: objectids.ApplicationVersionIDFromInt64(edge.calleeVersion), Requested: callee.Set,
 			Access: access, Origin: in.Origin, Governed: existing.Governed || governed, ProposedBy: proposer, ApprovedBy: approver,
 		})
 		return ignoreNothingToApprove2(err)
@@ -181,7 +182,7 @@ func ignoreNothingToApprove2(err error) error {
 // revokeOrphanedTx revokes the active grants of edges whose caller or callee
 // application no longer exists (an upgrade removes the old nested agents and
 // writes new ones; a deleted agent takes its edges with it).
-func (s *DelegationGrants) revokeOrphanedTx(ctx context.Context, tx pgx.Tx, schema string, projectID, actor int64) error {
+func (s *DelegationGrants) revokeOrphanedTx(ctx context.Context, tx pgx.Tx, schema string, projectID objectids.ProjectID, actor int64) error {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
 SELECT id FROM %[1]s.delegation_grants AS grant_row
 WHERE state IN ('pending', 'approved', 'stale')

@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcp"
 )
 
@@ -71,8 +72,8 @@ func TestPostgresPipelineDraftSessionsCASAndTTLSweep(t *testing.T) {
 		t.Fatalf("expected 1 CAS win and 7 conflicts, got wins=%d conflicts=%d", wins.Load(), conflicts.Load())
 	}
 
-	appID := int64(701)
-	verID := int64(801)
+	appID := objectids.ApplicationIDFromInt64(701)
+	verID := objectids.ApplicationVersionIDFromInt64(801)
 	swappedTarget, err := store.CompareAndSwapWithTarget(
 		ctx, 1, 41, draftID, 2,
 		json.RawMessage(`{"name":"PGPipe","trigger":"chat","state":{},"nodes":[{"id":"n1","type":"state_modifier"}]}`),

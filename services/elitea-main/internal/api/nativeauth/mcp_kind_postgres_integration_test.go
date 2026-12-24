@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/url"
 	"slices"
@@ -78,7 +79,7 @@ func (s *stack) approve(userID int64, clientID, redirect, resource string, scope
 		// The sign-in for the model endpoint is made for a project: the
 		// person's own, as the consent page offers it first.
 		decision, err := s.store.DecideResource(ctx, authorization.ID, domain.Consent{
-			UserID: userID, Allow: true, Scopes: scopes, DeviceName: "Agent on macOS", DefaultProjectID: s.modelProject(userID),
+			UserID: userID, Allow: true, Scopes: scopes, DeviceName: "Agent on macOS", DefaultProjectID: objectids.ProjectIDFromInt64(s.modelProject(userID)),
 		})
 		if err != nil {
 			s.t.Fatalf("approve: %v", err)

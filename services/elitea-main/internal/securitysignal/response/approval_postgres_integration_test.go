@@ -10,6 +10,7 @@ package response_test
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 	"time"
@@ -37,7 +38,9 @@ func (noInputs) InputEntries(context.Context, string, []string) (map[string][]by
 
 type noTiers struct{}
 
-func (noTiers) AgentRiskTier(context.Context, int64, int64) (string, error) { return "", nil }
+func (noTiers) AgentRiskTier(context.Context, objectids.ProjectID, objectids.ApplicationID) (string, error) {
+	return "", nil
+}
 
 type principalOf int64
 

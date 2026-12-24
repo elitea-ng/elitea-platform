@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -44,12 +45,12 @@ func newBrokerFixture(t *testing.T, policy agentidentity.SessionPolicy, provider
 		policy = agentidentity.DenyAssertedUser{ModePolicy: allowAllRevision().Document}
 	}
 	f.store.identities[externalA] = identity.ExternalAgentIdentity{
-		ID: externalA, TenantProjectID: tenantID, ApplicationID: 11, Mode: identity.IdentityModeDedicatedAgent,
+		ID: externalA, TenantProjectID: objectids.ProjectIDFromInt64(tenantID), ApplicationID: 11, Mode: identity.IdentityModeDedicatedAgent,
 		Ref:   identity.ExternalRef{Provider: "fake", ProviderTenant: "t1", Kind: "fake.agent", ID: "obj-a"},
 		State: identity.ExternalIdentityActive, RevocationEpoch: 3,
 	}
 	f.store.bindings[bindingA] = identity.AgentIdentityBinding{
-		ID: bindingA, TenantProjectID: tenantID, ApplicationID: 11, ApplicationVersionID: 13,
+		ID: bindingA, TenantProjectID: objectids.ProjectIDFromInt64(tenantID), ApplicationID: 11, ApplicationVersionID: 13,
 		Mode: identity.IdentityModeDedicatedAgent, ExternalAgentIdentityID: externalA,
 		State: identity.BindingActive, RevocationEpoch: 2,
 	}
@@ -66,7 +67,7 @@ func newBrokerFixture(t *testing.T, policy agentidentity.SessionPolicy, provider
 
 func appOnlyAdmission() agentidentity.SessionAdmission {
 	return agentidentity.SessionAdmission{
-		TenantProjectID: tenantID, ExecutionID: executionID, Generation: 1,
+		TenantProjectID: objectids.ProjectIDFromInt64(tenantID), ExecutionID: executionID, Generation: 1,
 		AgentBindingID: bindingA, AgentBindingEpoch: 2, Profile: agentidentity.ProfileAutonomousAttributed,
 		MandateID: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0d01",
 		Ceiling:   agentidentity.Narrowing{Audiences: []string{"api://crm"}, Scopes: []string{"read", "write"}},

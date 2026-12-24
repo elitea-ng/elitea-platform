@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -54,7 +55,7 @@ func (r *ToolkitExecuteReadResultsRepository) ProjectToolkitExecuteRead(
 	cancellationWon := false
 	err = r.projects.WithinProjectTx(
 		ctx,
-		projectID,
+		objectids.ProjectIDFromInt64(projectID),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
 			existing, err := loadExistingOutput(ctx, tx, record)
@@ -171,7 +172,7 @@ func toolkitExecuteReadOutputRecord(
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
-		resourceProjectID, projectionProjectID, frame.Sequence,
+		objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), frame.Sequence,
 		frame.ClaimHandoffWatermark, frame.OccurredAt, frame.Fence,
 		payloadTypeToolkitExecuteReadResult, frame.PayloadDigest, frame.EncodedResult,
 		frame.Settlement, frame.EncodedSettlement,

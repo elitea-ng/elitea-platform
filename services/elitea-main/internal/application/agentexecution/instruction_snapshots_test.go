@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -17,8 +18,8 @@ type currentProjectContextStub struct {
 	calls              int
 }
 
-func (s *currentProjectContextStub) ResolveCurrentAgentProjectContext(_ context.Context, projectID, actorID int32) (CurrentAgentProjectContext, error) {
-	s.projectID, s.actorID = projectID, actorID
+func (s *currentProjectContextStub) ResolveCurrentAgentProjectContext(_ context.Context, projectID objectids.ProjectID, actorID int32) (CurrentAgentProjectContext, error) {
+	s.projectID, s.actorID = int32(projectID.Int64()), actorID
 	s.calls++
 	return s.source, s.err
 }
@@ -142,11 +143,11 @@ type skillVersionTrustStub struct {
 	trust     map[int64]CurrentSkillVersionTrust
 	err       error
 	projectID int64
-	asked     []int64
+	asked     []objectids.SkillVersionID
 }
 
-func (s *skillVersionTrustStub) ResolveSkillVersionTrust(_ context.Context, projectID int64, versionIDs []int64) (map[int64]CurrentSkillVersionTrust, error) {
-	s.projectID, s.asked = projectID, versionIDs
+func (s *skillVersionTrustStub) ResolveSkillVersionTrust(_ context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[int64]CurrentSkillVersionTrust, error) {
+	s.projectID, s.asked = projectID.Int64(), versionIDs
 	return s.trust, s.err
 }
 
@@ -179,7 +180,7 @@ func TestCurrentInstructionSnapshotStatesAttachedSkillTrust(t *testing.T) {
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
 		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, version))
 	require.Equal(t, int64(7), resolver.projectID)
-	require.Equal(t, []int64{4, 6, 8, 10, 12, 14}, resolver.asked)
+	require.Equal(t, []objectids.SkillVersionID{4, 6, 8, 10, 12, 14}, resolver.asked)
 	skills, ok := currentAttachedSkillObjects(version["skills"])
 	require.True(t, ok)
 	require.Equal(t, "trusted", skills[0]["trust"], "a version made in the project is its own")
@@ -218,15 +219,15 @@ func TestCurrentInstructionSnapshotSkillTrustFailure(t *testing.T) {
 // perProjectTrustStub answers by project, and records which projects were asked.
 type perProjectTrustStub struct {
 	trust map[int64]map[int64]CurrentSkillVersionTrust
-	asked map[int64][]int64
+	asked map[int64][]objectids.SkillVersionID
 }
 
-func (s *perProjectTrustStub) ResolveSkillVersionTrust(_ context.Context, projectID int64, versionIDs []int64) (map[int64]CurrentSkillVersionTrust, error) {
+func (s *perProjectTrustStub) ResolveSkillVersionTrust(_ context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[int64]CurrentSkillVersionTrust, error) {
 	if s.asked == nil {
-		s.asked = map[int64][]int64{}
+		s.asked = map[int64][]objectids.SkillVersionID{}
 	}
-	s.asked[projectID] = append(s.asked[projectID], versionIDs...)
-	return s.trust[projectID], nil
+	s.asked[projectID.Int64()] = append(s.asked[projectID.Int64()], versionIDs...)
+	return s.trust[projectID.Int64()], nil
 }
 
 // #3757: a skill that a run from the Marketplace took from the publisher's
@@ -248,8 +249,8 @@ func TestCurrentInstructionSnapshotJudgesSkillsPublishedWithTheAgentInThePublish
 	require.NoError(t, err)
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
 		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, version))
-	require.Equal(t, []int64{6}, resolver.asked[7], "this project is asked about its own skill only")
-	require.Equal(t, []int64{4, 14, 16}, resolver.asked[9], "the publisher's project is asked about the published ones")
+	require.Equal(t, []objectids.SkillVersionID{6}, resolver.asked[7], "this project is asked about its own skill only")
+	require.Equal(t, []objectids.SkillVersionID{4, 14, 16}, resolver.asked[9], "the publisher's project is asked about the published ones")
 	skills, ok := currentAttachedSkillObjects(version["skills"])
 	require.True(t, ok)
 	require.Equal(t, "trusted", skills[0]["trust"], "the publisher's own text")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strings"
 
@@ -56,7 +57,7 @@ func WithMCPAuthorization(validator MCPAuthorizationValidator) ResolverOption {
 // IndexCatalogResolver lists the searchable indexes of one toolkit from the
 // index registry (ADR-0030 I1, ELITEA_INDEXING_RUNTIME=rust).
 type IndexCatalogResolver interface {
-	ToolkitIndexCatalog(ctx context.Context, projectID, toolkitID int32) ([]map[string]any, error)
+	ToolkitIndexCatalog(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) ([]map[string]any, error)
 }
 
 // WithIndexCatalog makes the resolver write an I1 indexing toolkit's index
@@ -148,7 +149,7 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 		return AuthoritativeInputs{}, ErrInvalidAuthoritativeToolRunInput
 	}
 	if r.connectors != nil {
-		expanded, err = connectorapproval.PinDirectSettings(ctx, r.connectors, int64(projectID), toolkit.Type, expanded)
+		expanded, err = connectorapproval.PinDirectSettings(ctx, r.connectors, objectids.ProjectIDFromInt64(int64(projectID)), toolkit.Type, expanded)
 		if err != nil {
 			return AuthoritativeInputs{}, settingsResolutionError(ctx, err)
 		}
@@ -168,7 +169,7 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 	// Rust worker's index tools know the toolkit's indexes without a
 	// registry connection. Written only under the Rust indexing runtime.
 	if r.indexes != nil && indexcatalog.Family(toolkit.Type) {
-		catalog, err := r.indexes.ToolkitIndexCatalog(ctx, projectID, toolkitID)
+		catalog, err := r.indexes.ToolkitIndexCatalog(ctx, objectids.ProjectIDFromInt64(int64(projectID)), objectids.ToolkitIDFromInt64(int64(toolkitID)))
 		if err != nil {
 			return AuthoritativeInputs{}, settingsResolutionError(ctx, err)
 		}

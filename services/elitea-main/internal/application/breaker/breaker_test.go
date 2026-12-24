@@ -3,6 +3,7 @@ package breaker
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -328,7 +329,7 @@ func TestPassStormLimit(t *testing.T) {
 	settings.Tiers[agentlifecycle.TierLow] = low
 	store := &fakeStore{observations: map[AgentKey]Observation{}, spend: map[AgentKey]float64{}}
 	for i := range 3 {
-		key := AgentKey{1, int64(20 + i)}
+		key := AgentKey{1, objectids.ApplicationIDFromInt64(int64(20 + i))}
 		store.touched = append(store.touched, key)
 		store.observations[key] = Observation{Tier: agentlifecycle.TierLow, Outcomes: outcomes(20, 20)}
 	}
@@ -587,7 +588,7 @@ func TestPassStormLimitCoversGuardrailBlockRate(t *testing.T) {
 	store := &fakeStore{observations: map[AgentKey]Observation{}}
 	states, flags := blockedRuns(20, 20)
 	for i := range 3 {
-		key := AgentKey{1, int64(40 + i)}
+		key := AgentKey{1, objectids.ApplicationIDFromInt64(int64(40 + i))}
 		store.touched = append(store.touched, key)
 		store.observations[key] = Observation{Tier: agentlifecycle.TierLow, Outcomes: states, Blocked: flags}
 	}

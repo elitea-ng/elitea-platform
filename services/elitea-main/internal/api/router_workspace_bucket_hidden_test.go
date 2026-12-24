@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -143,11 +144,11 @@ type hiddenSuffixedBucketRepo struct{ alwaysSucceedsArtifactRepo }
 
 const suffixedWorkspaceBucket = storage.WorkspaceBucketName + "-0a1b2c3d"
 
-func (hiddenSuffixedBucketRepo) IsWorkspaceBucket(_ context.Context, _ int64, name string) (bool, error) {
+func (hiddenSuffixedBucketRepo) IsWorkspaceBucket(_ context.Context, _ objectids.ProjectID, name string) (bool, error) {
 	return name == suffixedWorkspaceBucket, nil
 }
 
-func (hiddenSuffixedBucketRepo) BucketGate(_ context.Context, _, _ int64, name string) (repos.BucketGate, error) {
+func (hiddenSuffixedBucketRepo) BucketGate(_ context.Context, _ objectids.ProjectID, _ int64, name string) (repos.BucketGate, error) {
 	return repos.BucketGate{Workspace: name == suffixedWorkspaceBucket}, nil
 }
 

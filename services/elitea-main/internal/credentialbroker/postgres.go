@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -86,7 +87,7 @@ FOR SHARE`, run.ExecutionID, int64(run.Generation), inv.InvocationID).Scan(
 	copy(stored.ArgumentsDigest[:], digest)
 	if stored.ToolCallID != inv.ToolCallID || stored.ToolkitID != inv.ToolkitID || stored.OperationID != inv.OperationID ||
 		stored.ResourceRef != inv.ResourceRef || stored.CredentialReferenceID != inv.CredentialReferenceID ||
-		tenant != run.TenantProjectID ||
+		objectids.ProjectIDFromInt64(tenant) != run.TenantProjectID ||
 		subtle.ConstantTimeCompare(stored.ArgumentsDigest[:], inv.ArgumentsDigest[:]) != 1 {
 		return ErrInvocationMismatch
 	}
@@ -150,8 +151,8 @@ WHERE execution_id = $1 AND generation = $2 AND NOT EXISTS (SELECT 1 FROM insert
 }
 
 // ResolveCredentialReference implements Store.
-func (s *PostgresStore) ResolveCredentialReference(ctx context.Context, tenantProjectID int64, agentBindingID string,
-	toolkitID int64, operationID string) (string, error) {
+func (s *PostgresStore) ResolveCredentialReference(ctx context.Context, tenantProjectID objectids.ProjectID, agentBindingID string,
+	toolkitID objectids.ToolkitID, operationID string) (string, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT credential_reference_id::text
 FROM elitea_identity.credential_use_grants
@@ -174,7 +175,7 @@ LIMIT 2`, tenantProjectID, agentBindingID, toolkitID, operationID)
 
 // SessionCeiling implements Store: the audience, or else the canonical
 // identity, of every target the binding's active, unexpired grants name.
-func (s *PostgresStore) SessionCeiling(ctx context.Context, tenantProjectID int64, agentBindingID string) ([]string, error) {
+func (s *PostgresStore) SessionCeiling(ctx context.Context, tenantProjectID objectids.ProjectID, agentBindingID string) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT DISTINCT COALESCE(NULLIF(t.audience, ''), t.target_identity) AS audience
 FROM elitea_identity.credential_use_grants AS g

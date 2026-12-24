@@ -13,6 +13,7 @@ package security
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strconv"
@@ -37,7 +38,7 @@ func newFakeRoutes() *fakeRoutes {
 	return &fakeRoutes{next: 2, routes: []notify.Route{{
 		ID: 1, Name: "Default security route", Enabled: true, IsDefault: true,
 		MinSeverity: securitysignal.SeverityHigh, MinConfidence: securitysignal.ConfidenceMedium,
-		Categories: []string{}, ProjectIDs: []int64{}, IncludeFloorTypes: true, IncludeDerived: true,
+		Categories: []string{}, ProjectIDs: []objectids.ProjectID{}, IncludeFloorTypes: true, IncludeDerived: true,
 		Recipients: notify.Recipients{Kind: notify.RecipientPermission, Permission: "security.signals.view"},
 		Channels:   []notify.Channel{notify.ChannelBell, notify.ChannelEmail}, RateCapPerHour: 20, DigestHourUTC: &hour,
 	}}}

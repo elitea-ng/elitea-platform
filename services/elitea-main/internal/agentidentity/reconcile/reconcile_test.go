@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"sync"
@@ -106,7 +107,7 @@ func (f *fixture) activeRecord(t *testing.T, id string, application int64) ident
 	}
 	now := f.clock.Now()
 	e := identity.ExternalAgentIdentity{
-		ID: id, TenantProjectID: 7, ApplicationID: application, Mode: identity.IdentityModeDedicatedAgent,
+		ID: id, TenantProjectID: 7, ApplicationID: objectids.ApplicationIDFromInt64(application), Mode: identity.IdentityModeDedicatedAgent,
 		Ref: result.Ref, OwnerRef: ownerCanary, State: identity.ExternalIdentityActive, RevocationEpoch: 2,
 		CreatedBy: "100", LastTransitionBy: "200", CreatedAt: now, UpdatedAt: now,
 	}

@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strings"
 	"time"
@@ -163,7 +164,7 @@ type SettingsSource interface {
 
 // ConsentSource reads the newest consent row of a project.
 type ConsentSource interface {
-	LatestConsent(ctx context.Context, tenantProjectID int64) (ConsentRecord, bool, error)
+	LatestConsent(ctx context.Context, tenantProjectID objectids.ProjectID) (ConsentRecord, bool, error)
 }
 
 // Gate answers, per project, the Consent that Reader.Read checks and the caps a
@@ -190,7 +191,7 @@ var ErrUnavailable = errors.New("agent monitoring: the consent or the platform s
 // Open returns the consent and the caps of one project, as of now. A read error
 // is the zero Consent (nothing is read) and ErrUnavailable. A missing table is
 // the caller's error to map to "off": the zero Consent reads nothing either way.
-func (g *Gate) Open(ctx context.Context, tenantProjectID int64) (Consent, PlatformSettings, error) {
+func (g *Gate) Open(ctx context.Context, tenantProjectID objectids.ProjectID) (Consent, PlatformSettings, error) {
 	if g == nil || tenantProjectID <= 0 {
 		return Consent{}, PlatformSettings{}, &Refusal{Code: faults.MonitoringPlatformDisabled}
 	}

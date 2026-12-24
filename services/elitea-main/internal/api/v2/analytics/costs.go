@@ -62,6 +62,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -220,7 +221,7 @@ func (h *CostsHandler) Costs(w http.ResponseWriter, r *http.Request) {
 	// The money first, and from an aggregate: every figure this endpoint
 	// reports is summed over the whole window by PostgreSQL, so the row listing
 	// below cannot influence a total by being short.
-	totals, err := scopeTotals(ctx, tx, projectID, from, to)
+	totals, err := scopeTotals(ctx, tx, objectids.ProjectIDFromInt64(projectID), from, to)
 	if err != nil {
 		// Not an empty breakdown: "no spend" and "the query failed" must not
 		// render as the same screen.
@@ -229,7 +230,7 @@ func (h *CostsHandler) Costs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	periods, truncated, err := periods(ctx, tx, projectID, from, to)
+	periods, truncated, err := periods(ctx, tx, objectids.ProjectIDFromInt64(projectID), from, to)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError,
 			map[string]any{"error": "failed to query analytics costs"})
@@ -240,7 +241,7 @@ func (h *CostsHandler) Costs(w http.ResponseWriter, r *http.Request) {
 	// accumulator (estimate.go). It is nil when this database carries no
 	// request log, and the key is then absent — the answer a deployment
 	// without the gateway's own tables must give.
-	estimate, err := buildEstimate(ctx, tx, projectID, from, to)
+	estimate, err := buildEstimate(ctx, tx, objectids.ProjectIDFromInt64(projectID), from, to)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError,
 			map[string]any{"error": "failed to query analytics costs"})
@@ -359,7 +360,7 @@ type querier interface {
 // per-row detail and nothing else. Its result is bounded by the number of
 // distinct scopes — a four-value vocabulary — not by the number of rows.
 func scopeTotals(
-	ctx context.Context, db querier, projectID int64, from, to time.Time,
+	ctx context.Context, db querier, projectID objectids.ProjectID, from, to time.Time,
 ) ([]scopeTotal, error) {
 	const statement = `
 SELECT scope, sum(accumulated_cost)::text AS total_cost, count(*) AS rows
@@ -397,7 +398,7 @@ ORDER BY scope ASC`
 // headline figure are the ones that survive a truncation. Within each group the
 // order is chronological.
 func periods(
-	ctx context.Context, db querier, projectID int64, from, to time.Time,
+	ctx context.Context, db querier, projectID objectids.ProjectID, from, to time.Time,
 ) (listed []costPeriod, truncated bool, err error) {
 	const statement = `
 SELECT scope, scope_id, period_start, period_end,

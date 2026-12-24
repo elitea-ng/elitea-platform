@@ -24,6 +24,7 @@ package releasegate
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -141,13 +142,13 @@ type Criterion struct {
 
 // SuiteConfig is one gate suite of an agent.
 type SuiteConfig struct {
-	ApplicationID       int64       `json:"application_id"`
-	DatasetID           int64       `json:"dataset_id"`
-	Regression          bool        `json:"regression"`
-	Criteria            []Criterion `json:"criteria"`
-	ReevaluateEveryDays *int        `json:"reevaluate_every_days"`
-	UpdatedBy           *int64      `json:"updated_by"`
-	UpdatedAt           time.Time   `json:"updated_at"`
+	ApplicationID       objectids.ApplicationID `json:"application_id"`
+	DatasetID           int64                   `json:"dataset_id"`
+	Regression          bool                    `json:"regression"`
+	Criteria            []Criterion             `json:"criteria"`
+	ReevaluateEveryDays *int                    `json:"reevaluate_every_days"`
+	UpdatedBy           *int64                  `json:"updated_by"`
+	UpdatedAt           time.Time               `json:"updated_at"`
 	// DatasetMissing is true when the dataset was deleted after it was
 	// marked. It is read, not stored: a gate fails such a suite with
 	// gate_suite_not_runnable.
@@ -220,10 +221,10 @@ func (s SuiteConfig) DimensionIDs() []string {
 
 // GateRun is one evaluation run of a gate.
 type GateRun struct {
-	DatasetID            int64  `json:"dataset_id"`
-	Role                 string `json:"role"`
-	ApplicationVersionID *int64 `json:"application_version_id"`
-	EvalRunID            int64  `json:"eval_run_id"`
+	DatasetID            int64                           `json:"dataset_id"`
+	Role                 string                          `json:"role"`
+	ApplicationVersionID *objectids.ApplicationVersionID `json:"application_version_id"`
+	EvalRunID            int64                           `json:"eval_run_id"`
 	// Reused marks a baseline run that an earlier gate started.
 	Reused bool `json:"reused"`
 }
@@ -296,21 +297,21 @@ type Override struct {
 
 // GateResult is a gate with its runs and outcome.
 type GateResult struct {
-	ID                 int64          `json:"id"`
-	TenantProjectID    int64          `json:"-"`
-	ApplicationID      int64          `json:"application_id"`
-	Kind               string         `json:"kind"`
-	CandidateVersionID int64          `json:"candidate_version_id"`
-	CurrentReleaseID   *int64         `json:"current_release_id"`
-	BaselineVersionID  *int64         `json:"baseline_version_id"`
-	State              string         `json:"state"`
-	Suites             []SuiteConfig  `json:"suites"`
-	Runs               []GateRun      `json:"runs"`
-	Outcome            []SuiteOutcome `json:"outcome"`
-	Failures           []GateFailure  `json:"failures"`
-	CreatedBy          *int64         `json:"created_by"`
-	CreatedAt          time.Time      `json:"created_at"`
-	EvaluatedAt        *time.Time     `json:"evaluated_at"`
+	ID                 int64                           `json:"id"`
+	TenantProjectID    objectids.ProjectID             `json:"-"`
+	ApplicationID      objectids.ApplicationID         `json:"application_id"`
+	Kind               string                          `json:"kind"`
+	CandidateVersionID objectids.ApplicationVersionID  `json:"candidate_version_id"`
+	CurrentReleaseID   *int64                          `json:"current_release_id"`
+	BaselineVersionID  *objectids.ApplicationVersionID `json:"baseline_version_id"`
+	State              string                          `json:"state"`
+	Suites             []SuiteConfig                   `json:"suites"`
+	Runs               []GateRun                       `json:"runs"`
+	Outcome            []SuiteOutcome                  `json:"outcome"`
+	Failures           []GateFailure                   `json:"failures"`
+	CreatedBy          *int64                          `json:"created_by"`
+	CreatedAt          time.Time                       `json:"created_at"`
+	EvaluatedAt        *time.Time                      `json:"evaluated_at"`
 	// PendingReason says why a pending gate has not decided, when it is more
 	// than "its runs are still going": results waiting for human scores.
 	PendingReason string    `json:"pending_reason,omitempty"`

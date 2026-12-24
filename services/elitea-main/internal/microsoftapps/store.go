@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strconv"
 	"strings"
@@ -159,7 +160,7 @@ SELECT app_id::text, tenant_project_id FROM elitea_identity.microsoft_oauth_app_
 		if err := rows.Scan(&id, &project); err != nil {
 			return err
 		}
-		apps[index[id]].ProjectIDs = append(apps[index[id]].ProjectIDs, project)
+		apps[index[id]].ProjectIDs = append(apps[index[id]].ProjectIDs, objectids.ProjectIDFromInt64(project))
 	}
 	return rows.Err()
 }
@@ -299,7 +300,7 @@ RETURNING `+appColumns,
 	return created, nil
 }
 
-func replaceProjects(ctx context.Context, tx pgx.Tx, id string, projects []int64) error {
+func replaceProjects(ctx context.Context, tx pgx.Tx, id string, projects []objectids.ProjectID) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM elitea_identity.microsoft_oauth_app_projects WHERE app_id = $1::uuid`, id); err != nil {
 		return err
 	}
@@ -453,7 +454,7 @@ func changedFields(current App, in Input) []string {
 	add("scope_ceiling", string(ceilingNow) != string(ceilingNew))
 	add("auto_refresh_token", current.AutoRefreshToken != in.AutoRefreshToken)
 	add("project_scope", current.ProjectScope != in.ProjectScope)
-	nowProjects := append([]int64(nil), current.ProjectIDs...)
+	nowProjects := append([]objectids.ProjectID(nil), current.ProjectIDs...)
 	sort.Slice(nowProjects, func(i, j int) bool { return nowProjects[i] < nowProjects[j] })
 	add("project_ids", fmt.Sprint(nowProjects) != fmt.Sprint(in.ProjectIDs))
 	add("secret_expires_at", !sameTime(current.SecretExpiresAt, in.SecretExpiresAt))

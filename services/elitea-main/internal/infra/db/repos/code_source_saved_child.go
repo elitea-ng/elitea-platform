@@ -113,14 +113,14 @@ func (reader *CodeDefinitionSourceAdapter) readSavedCodeChildSource(ctx context.
 	} else if err != nil {
 		return scope.SourceDefinition{}, staged("saved_child_capture", err)
 	}
-	if len(definition) == 0 || len(definition) > scope.MaxDefinitionBytes || scope.FrozenDefinitionDigest(original.ProjectID, child.ApplicationID, child.VersionID, definition) != child.DefinitionSHA256 {
+	if len(definition) == 0 || len(definition) > scope.MaxDefinitionBytes || scope.FrozenDefinitionDigest(original.ProjectID.Int64(), child.ApplicationID, child.VersionID, definition) != child.DefinitionSHA256 {
 		return scope.SourceDefinition{}, staged("saved_child_capture", code.ErrRejected)
 	}
 	var wire scope.SourceWire
 	if json.Unmarshal(sourceWire, &wire) != nil || wire.ApplicationID != child.ApplicationID || wire.VersionID != child.VersionID {
 		return scope.SourceDefinition{}, staged("saved_child_capture", code.ErrRejected)
 	}
-	source, err := scope.DecodeSourceWire(sourceWire, sourceDefinition, wire.Reference(), original.ProjectID, original.ActorID)
+	source, err := scope.DecodeSourceWire(sourceWire, sourceDefinition, wire.Reference(), original.ProjectID.Int64(), original.ActorID)
 	if err != nil || source.Reference.ApplicationID != child.ApplicationID || source.Reference.VersionID != child.VersionID {
 		return scope.SourceDefinition{}, staged("saved_child_capture", code.ErrRejected)
 	}

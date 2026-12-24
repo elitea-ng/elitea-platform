@@ -18,6 +18,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -148,7 +149,7 @@ func (splitBindings) ListGroups(context.Context, scimdirectory.Filter, int, int)
 	return []scimdirectory.Group{{ID: 1, DisplayName: "Team", ProjectID: 1, RoleName: "viewer"}}, 1, nil
 }
 
-func (splitBindings) ProjectRoleNames(context.Context, int) ([]string, error) {
+func (splitBindings) ProjectRoleNames(context.Context, objectids.ProjectID) ([]string, error) {
 	return []string{"viewer"}, nil
 }
 

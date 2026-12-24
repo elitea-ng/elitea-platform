@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -28,7 +29,7 @@ var ErrReferencedSignalNotFound = errors.New("security signal reference: the sig
 type ReferencedSignal struct {
 	ID        int64
 	EventID   string
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Type      string
 	// RunID is the signal's correlation_id; StepRef its locator's step
 	// reference. Either is empty when the signal has none.
@@ -82,7 +83,7 @@ const TypeEvidenceRead = "access.evidence_read"
 // central read by userID of a signal of projectID, with the reason code the
 // reader stated as its one label. It holds no step id, no run id and no
 // text.
-func EvidenceReadSignal(eventID string, at time.Time, projectID, userID int64, reasonCode string) Input {
+func EvidenceReadSignal(eventID string, at time.Time, projectID objectids.ProjectID, userID int64, reasonCode string) Input {
 	in := Input{
 		EventID: eventID, Time: at.UTC(), ProjectID: max(projectID, 0), Type: TypeEvidenceRead, Disposition: DispositionObserved,
 		Actor:  InputActor{Type: "user", UserID: userID, Role: "subject"},

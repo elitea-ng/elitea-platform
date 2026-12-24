@@ -3,6 +3,7 @@ package retention
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -76,7 +77,7 @@ func platformStore(override *int) *fakeStore {
 	}
 	if override != nil {
 		projectID := int64(1)
-		store.override = &retention.Policy{Class: retention.ClassConversation, ProjectID: &projectID, MaxAgeDays: override}
+		store.override = &retention.Policy{Class: retention.ClassConversation, ProjectID: new(objectids.ProjectIDFromInt64(projectID)), MaxAgeDays: override}
 	}
 	return store
 }

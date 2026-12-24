@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ type txJournal struct {
 	err   error
 }
 
-func (j *txJournal) Enqueue(ctx context.Context, tx pgx.Tx, _, _ int64, toolkitType string) (string, error) {
+func (j *txJournal) Enqueue(ctx context.Context, tx pgx.Tx, _ objectids.ProjectID, _ objectids.ToolkitID, toolkitType string) (string, error) {
 	j.types = append(j.types, toolkitType)
 	j.inTx = append(j.inTx, tx != nil)
 	if j.err != nil {
@@ -141,7 +142,7 @@ func TestDeleteToolkitRowFirstWithoutAJournalDeletesTheRow(t *testing.T) {
 
 type countingJournal struct{ calls int }
 
-func (j *countingJournal) Enqueue(context.Context, pgx.Tx, int64, int64, string) (string, error) {
+func (j *countingJournal) Enqueue(context.Context, pgx.Tx, objectids.ProjectID, objectids.ToolkitID, string) (string, error) {
 	j.calls++
 	return "inventory", nil
 }
@@ -288,10 +289,10 @@ func TestDeleteToolkitRowFirstOnADatabaseWithoutTheIndexRegistryTable(t *testing
 // memoryJournal is a journal that also takes the memory toolkit's id.
 type memoryJournal struct {
 	txJournal
-	toolkits []int64
+	toolkits []objectids.ToolkitID
 }
 
-func (j *memoryJournal) EnqueueMemory(_ context.Context, tx pgx.Tx, projectID, toolkitID int64) (string, error) {
+func (j *memoryJournal) EnqueueMemory(_ context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (string, error) {
 	if tx == nil || projectID != 1 || toolkitID <= 0 {
 		return "", errors.New("unexpected memory enqueue")
 	}

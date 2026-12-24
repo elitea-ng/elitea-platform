@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"reflect"
 	"strings"
@@ -24,19 +25,14 @@ type embeddingConfigurationCall struct {
 	sharedOnly bool
 }
 
-func (s *embeddingConfigurationReaderStub) FindCurrentEmbeddingConfiguration(
-	_ context.Context,
-	projectID int32,
-	modelName string,
-	sharedOnly bool,
-) (CurrentEmbeddingConfiguration, bool, error) {
+func (s *embeddingConfigurationReaderStub) FindCurrentEmbeddingConfiguration(_ context.Context, projectID objectids.ProjectID, modelName string, sharedOnly bool) (CurrentEmbeddingConfiguration, bool, error) {
 	s.calls = append(s.calls, embeddingConfigurationCall{
-		projectID: projectID, modelName: modelName, sharedOnly: sharedOnly,
+		projectID: int32(projectID.Int64()), modelName: modelName, sharedOnly: sharedOnly,
 	})
 	if s.err != nil {
 		return CurrentEmbeddingConfiguration{}, false, s.err
 	}
-	configuration, found := s.configurations[projectID]
+	configuration, found := s.configurations[int32(projectID.Int64())]
 	return configuration, found, nil
 }
 
@@ -232,12 +228,7 @@ type embeddingNameAwareReaderStub struct {
 	rows map[string]CurrentEmbeddingConfiguration
 }
 
-func (s *embeddingNameAwareReaderStub) FindCurrentEmbeddingConfiguration(
-	_ context.Context,
-	_ int32,
-	modelName string,
-	_ bool,
-) (CurrentEmbeddingConfiguration, bool, error) {
+func (s *embeddingNameAwareReaderStub) FindCurrentEmbeddingConfiguration(_ context.Context, _ objectids.ProjectID, modelName string, _ bool) (CurrentEmbeddingConfiguration, bool, error) {
 	configuration, found := s.rows[modelName]
 	return configuration, found, nil
 }

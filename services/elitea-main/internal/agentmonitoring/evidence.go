@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 // RunReadEvent is what the audit of a run's read names: ids and codes, never
 // content (ADR-0040 A1.7).
 type RunReadEvent struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	RunID     int64
 	Actor     int64
 	ConsentID int64
@@ -21,7 +22,7 @@ type RunReadEvent struct {
 
 // TurnViewEvent is what the audit of a person opening a cited turn names.
 type TurnViewEvent struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	RunID            int64
 	Viewer           int64
 	ConversationUUID string
@@ -43,10 +44,10 @@ type EvidenceStore interface {
 	// keepConsentID (0 keeps none), and returns how many rows it erased. A
 	// result of an older consent is chat-derived text that the project took
 	// back: a consent granted again does not bring it back.
-	EraseText(ctx context.Context, projectID, keepConsentID int64) (int, error)
+	EraseText(ctx context.Context, projectID objectids.ProjectID, keepConsentID int64) (int, error)
 	// DeleteOlderThan deletes the results created before the cutoff that no
 	// legal hold covers, and returns how many rows it deleted.
-	DeleteOlderThan(ctx context.Context, projectID int64, cutoff time.Time) (int, error)
+	DeleteOlderThan(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time) (int, error)
 }
 
 // RetentionPolicies is the retention policy of the monitoring_evidence class.
@@ -135,7 +136,7 @@ func (s *EvidenceSweeper) Pass(ctx context.Context) (SweepResult, error) {
 	}
 	for _, project := range projects {
 		result.Projects++
-		consent, _, err := s.gate.Open(ctx, project)
+		consent, _, err := s.gate.Open(ctx, objectids.ProjectIDFromInt64(project))
 		switch {
 		case err != nil:
 			result.Skipped++
@@ -149,7 +150,7 @@ func (s *EvidenceSweeper) Pass(ctx context.Context) (SweepResult, error) {
 			if consent.Allows() == nil {
 				keep = consent.ID
 			}
-			erased, err := s.store.EraseText(ctx, project, keep)
+			erased, err := s.store.EraseText(ctx, objectids.ProjectIDFromInt64(project), keep)
 			if err != nil {
 				return result, err
 			}
@@ -161,7 +162,7 @@ func (s *EvidenceSweeper) Pass(ctx context.Context) (SweepResult, error) {
 		}
 		if days := retention.Effective(platform, override); days != nil {
 			cutoff := s.now().UTC().Add(-time.Duration(*days) * 24 * time.Hour)
-			expired, err := s.store.DeleteOlderThan(ctx, project, cutoff)
+			expired, err := s.store.DeleteOlderThan(ctx, objectids.ProjectIDFromInt64(project), cutoff)
 			if err != nil {
 				return result, err
 			}

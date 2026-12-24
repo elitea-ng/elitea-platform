@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentmemoryvector"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -68,8 +69,8 @@ RETURNING journal.project_id, journal.entry_id, journal.application_id, journal.
 
 // Entries answers which of ids are active, non-cursor entries of the project
 // right now, by id. A project whose schema is gone has none.
-func (j *AgentMemoryVectorJournal) Entries(ctx context.Context, projectID int64, ids []int64) (map[int64]agentmemoryvector.Entry, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (j *AgentMemoryVectorJournal) Entries(ctx context.Context, projectID objectids.ProjectID, ids []int64) (map[int64]agentmemoryvector.Entry, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +148,7 @@ WHERE journal.project_id = failed.project_id AND journal.entry_id = failed.entry
 
 // NoteModel records the model slug a project embeds with. It answers true only
 // when it replaced a different slug: the first record is not a change.
-func (j *AgentMemoryVectorJournal) NoteModel(ctx context.Context, projectID int64, modelSlug string) (bool, error) {
+func (j *AgentMemoryVectorJournal) NoteModel(ctx context.Context, projectID objectids.ProjectID, modelSlug string) (bool, error) {
 	var inserted bool
 	err := j.pool.QueryRow(ctx, `
 INSERT INTO centry.agent_memory_vector_models AS models (project_id, model_slug)
@@ -167,8 +168,8 @@ RETURNING (xmax = 0)`, projectID, modelSlug).Scan(&inserted)
 
 // Requeue enqueues every active, non-cursor entry of the project again, at a
 // higher generation, due at once.
-func (j *AgentMemoryVectorJournal) Requeue(ctx context.Context, projectID int64) error {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (j *AgentMemoryVectorJournal) Requeue(ctx context.Context, projectID objectids.ProjectID) error {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return err
 	}
@@ -193,7 +194,7 @@ func splitJobs(jobs []agentmemoryvector.Job) (projects, entries, generations []i
 	entries = make([]int64, len(jobs))
 	generations = make([]int64, len(jobs))
 	for i, job := range jobs {
-		projects[i], entries[i], generations[i] = job.ProjectID, job.EntryID, job.Generation
+		projects[i], entries[i], generations[i] = job.ProjectID.Int64(), job.EntryID, job.Generation
 	}
 	return projects, entries, generations
 }

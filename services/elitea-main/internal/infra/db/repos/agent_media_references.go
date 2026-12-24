@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -166,6 +167,6 @@ func (r *AgentMediaReferencesRepository) sources(ctx context.Context) ([]agentMe
 }
 
 // AgentMediaReferenceKey is the key Referenced answers for one file.
-func AgentMediaReferenceKey(projectID int64, file string) string {
-	return strconv.FormatInt(projectID, 10) + "/" + strings.TrimSpace(file)
+func AgentMediaReferenceKey(projectID objectids.ProjectID, file string) string {
+	return strconv.FormatInt(projectID.Int64(), 10) + "/" + strings.TrimSpace(file)
 }

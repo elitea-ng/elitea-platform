@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"os"
 	"sync"
@@ -146,7 +147,7 @@ func (fenceSeam) ResolveCloudTurn(context.Context, workspaceruntime.TurnClaim) (
 func (fenceSeam) HandedOff(context.Context, workspaceruntime.TurnClaim) (bool, error) {
 	return false, nil
 }
-func (fenceSeam) EffectiveCloudPolicy(context.Context, int64, string) (workspaceruntime.Policy, error) {
+func (fenceSeam) EffectiveCloudPolicy(context.Context, objectids.ProjectID, string) (workspaceruntime.Policy, error) {
 	return workspaceruntime.Policy{}, nil
 }
 func (fenceSeam) FinishExecution(context.Context, string) error { return nil }

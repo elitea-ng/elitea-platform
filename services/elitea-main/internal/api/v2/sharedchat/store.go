@@ -3,6 +3,7 @@ package sharedchat
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -43,7 +44,7 @@ type Link struct {
 // CreateInput is one authorised request to publish a conversation.
 type CreateInput struct {
 	ProjectID       string
-	ConversationID  int64
+	ConversationID  objectids.ConversationID
 	Scope           string
 	MessageGroupIDs []int64
 	// TokenHash is SHA-256 of the minted token. The plaintext never crosses
@@ -66,7 +67,7 @@ type CreateInput struct {
 type Resolved struct {
 	ID              int64
 	ProjectID       string
-	ConversationID  int64
+	ConversationID  objectids.ConversationID
 	Scope           string
 	MessageGroupIDs []int64
 	PasswordHash    []byte
@@ -123,17 +124,17 @@ type TranscriptStore interface {
 	// SharedTranscript returns the conversation's display name and the
 	// messages in scope, oldest first. `groupIDs` empty means the whole
 	// conversation; otherwise ONLY those groups.
-	SharedTranscript(ctx context.Context, projectID string, conversationID int64, groupIDs []int64) (name string, messages []SharedMessage, err error)
+	SharedTranscript(ctx context.Context, projectID string, conversationID objectids.ConversationID, groupIDs []int64) (name string, messages []SharedMessage, err error)
 }
 
 // Store is the central share-link table.
 type Store interface {
 	Create(ctx context.Context, in CreateInput) (Link, error)
-	ListByConversation(ctx context.Context, projectID string, conversationID int64) ([]Link, error)
+	ListByConversation(ctx context.Context, projectID string, conversationID objectids.ConversationID) ([]Link, error)
 	// Revoke stamps revoked_at. It is scoped by project AND conversation as
 	// well as by id, so that a caller authorised on one conversation cannot
 	// revoke a link belonging to another by guessing a serial id.
-	Revoke(ctx context.Context, projectID string, conversationID, linkID int64) error
+	Revoke(ctx context.Context, projectID string, conversationID objectids.ConversationID, linkID int64) error
 	// ResolveByTokenHash returns ErrNoLink for a hash that matches nothing,
 	// matches a revoked row, or matches an expired row. The three are one
 	// answer by design.

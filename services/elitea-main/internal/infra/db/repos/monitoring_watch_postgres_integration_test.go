@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 )
 
@@ -76,7 +77,7 @@ func TestWatchListCapHoldsUnderConcurrentAdds(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, made, err := store.SaveAgent(t.Context(), 1, int64(id), "live", 7, 25)
+			_, made, err := store.SaveAgent(t.Context(), 1, objectids.ApplicationID(int64(id)), "live", 7, 25)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -99,7 +100,7 @@ func TestWatchListCapHoldsUnderConcurrentAdds(t *testing.T) {
 	// Changing the mode of a watched agent is not an add: it works at the cap.
 	var watched int64
 	f.scan(&watched, `SELECT application_id FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = 1 LIMIT 1`)
-	if _, made, err := store.SaveAgent(t.Context(), 1, watched, "history", 7, 25); err != nil || made {
+	if _, made, err := store.SaveAgent(t.Context(), 1, objectids.ApplicationID(watched), "history", 7, 25); err != nil || made {
 		t.Fatalf("mode change at the cap: made = %v, err = %v", made, err)
 	}
 }
@@ -115,7 +116,7 @@ func TestWatchListCapFollowsTheLoweredPlatformValueUnderTwoStartsAtOnce(t *testi
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, _, results[i] = store.SaveAgent(t.Context(), 1, id, "live", 7, 1)
+			_, _, results[i] = store.SaveAgent(t.Context(), 1, objectids.ApplicationID(id), "live", 7, 1)
 		}()
 	}
 	wg.Wait()
@@ -155,22 +156,22 @@ func TestWatchListNeverShowsAnotherProjectsAgents(t *testing.T) {
 	f.exec(`INSERT INTO p_2.monitoring_runs (application_id, application_version_id, mode, status, outcome, headline_score, finished_at)
 VALUES (302, 5, 'history', 'finished', 'passed', 91, now())`)
 	for project, want := range map[int64]int64{1: 301, 2: 302} {
-		list, err := store.ListWatched(t.Context(), project)
+		list, err := store.ListWatched(t.Context(), objectids.ProjectID(project))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(list) != 1 || list[0].ApplicationID != want {
+		if len(list) != 1 || list[0].ApplicationID.Int64() != want {
 			t.Fatalf("project %d lists %+v, want only agent %d", project, list, want)
 		}
 	}
-	runs, err := store.RecentRuns(t.Context(), 1, []int64{301, 302}, 10)
+	runs, err := store.RecentRuns(t.Context(), 1, []objectids.ApplicationID{301, 302}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(runs) != 0 {
 		t.Fatalf("project 1 read the runs of project 2: %+v", runs)
 	}
-	if runs, _ := store.RecentRuns(t.Context(), 2, []int64{302}, 10); len(runs[302]) != 1 {
+	if runs, _ := store.RecentRuns(t.Context(), 2, []objectids.ApplicationID{302}, 10); len(runs[302]) != 1 {
 		t.Fatalf("project 2 runs = %+v", runs)
 	}
 }

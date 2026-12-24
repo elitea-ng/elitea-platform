@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
@@ -152,7 +153,7 @@ FROM elitea_identity.external_agent_identities WHERE id = $1::uuid`, id))
 
 // ExternalIdentityState answers the state of the record in tenantProjectID.
 // A record of another tenant project is not found.
-func (s *ExternalAgentIdentities) ExternalIdentityState(ctx context.Context, tenantProjectID int64, id string) (domain.ExternalIdentityState, error) {
+func (s *ExternalAgentIdentities) ExternalIdentityState(ctx context.Context, tenantProjectID objectids.ProjectID, id string) (domain.ExternalIdentityState, error) {
 	e, err := s.GetExternalIdentity(ctx, id)
 	if err != nil {
 		return "", err
@@ -203,7 +204,7 @@ SELECT count(*) FROM (
 ) AS live`
 
 // ActiveBindingCount counts the active bindings that reference the record.
-func (s *ExternalAgentIdentities) ActiveBindingCount(ctx context.Context, tenantProjectID int64, id string) (int, error) {
+func (s *ExternalAgentIdentities) ActiveBindingCount(ctx context.Context, tenantProjectID objectids.ProjectID, id string) (int, error) {
 	if err := s.ready(); err != nil {
 		return 0, err
 	}

@@ -47,6 +47,7 @@ package toolkits
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -71,7 +72,7 @@ type PolicyFilter interface {
 // is one: the implementation owns a database pool, and this package must not
 // grow one to answer a policy question.
 type ToolkitTypePolicySource interface {
-	ProjectFilter(ctx context.Context, projectID int64) (toolkitcatalogue.Filter, error)
+	ProjectFilter(ctx context.Context, projectID objectids.ProjectID) (toolkitcatalogue.Filter, error)
 }
 
 // WithTypePolicy supplies the policy source.
@@ -121,7 +122,7 @@ func (h *Handler) typePolicyFilter(ctx context.Context, surface, projectID strin
 	if err != nil || numericProjectID <= 0 {
 		numericProjectID = 0
 	}
-	filter, err := h.typePolicy.ProjectFilter(ctx, numericProjectID)
+	filter, err := h.typePolicy.ProjectFilter(ctx, objectids.ProjectIDFromInt64(numericProjectID))
 	if err != nil {
 		slog.ErrorContext(ctx,
 			"toolkit_type_policy: policy read failed; serving this surface unfiltered",
