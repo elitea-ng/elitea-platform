@@ -134,6 +134,14 @@ func (o *objectCleaner) RemoveOldNames(ctx context.Context) (int64, error) {
 		if err != nil {
 			return total, err
 		}
+		// The sandbox bundles lie under their own keys (tenant hash, then the
+		// project): the ones with a project number are not copied by the
+		// upgrade, so they go with the old names.
+		swept, err := storage.SweepOldSandboxKeys(ctx, s.raw)
+		total += swept
+		if err != nil {
+			return total, err
+		}
 	}
 	return total, nil
 }
