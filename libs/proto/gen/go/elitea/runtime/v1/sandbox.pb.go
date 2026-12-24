@@ -323,7 +323,7 @@ func (x *SkillScriptInputArtifactV1) GetSizeBytes() uint64 {
 // Air-gapped gVisor execution specification for a frozen skill package script.
 type SkillScriptSpecV1 struct {
 	state                  protoimpl.MessageState        `protogen:"open.v1"`
-	SkillVersionId         int64                         `protobuf:"varint,1,opt,name=skill_version_id,json=skillVersionId,proto3" json:"skill_version_id,omitempty"`
+	SkillVersionId         string                        `protobuf:"bytes,16,opt,name=skill_version_id,json=skillVersionId,proto3" json:"skill_version_id,omitempty"`
 	ManifestSha256         string                        `protobuf:"bytes,2,opt,name=manifest_sha256,json=manifestSha256,proto3" json:"manifest_sha256,omitempty"`
 	ScriptPath             string                        `protobuf:"bytes,3,opt,name=script_path,json=scriptPath,proto3" json:"script_path,omitempty"`
 	Args                   []string                      `protobuf:"bytes,4,rep,name=args,proto3" json:"args,omitempty"`
@@ -367,11 +367,11 @@ func (*SkillScriptSpecV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *SkillScriptSpecV1) GetSkillVersionId() int64 {
+func (x *SkillScriptSpecV1) GetSkillVersionId() string {
 	if x != nil {
 		return x.SkillVersionId
 	}
-	return 0
+	return ""
 }
 
 func (x *SkillScriptSpecV1) GetManifestSha256() string {
@@ -444,7 +444,7 @@ type SandboxJobGrantClaimsV1 struct {
 	state                     protoimpl.MessageState `protogen:"open.v1"`
 	Revision                  uint32                 `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
 	TenantId                  string                 `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	ProjectId                 int32                  `protobuf:"varint,3,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId                 string                 `protobuf:"bytes,35,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	ExecutionId               string                 `protobuf:"bytes,4,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
 	ActivationId              string                 `protobuf:"bytes,5,opt,name=activation_id,json=activationId,proto3" json:"activation_id,omitempty"`
 	RequestDigest             []byte                 `protobuf:"bytes,6,opt,name=request_digest,json=requestDigest,proto3" json:"request_digest,omitempty"`
@@ -511,11 +511,11 @@ func (x *SandboxJobGrantClaimsV1) GetTenantId() string {
 	return ""
 }
 
-func (x *SandboxJobGrantClaimsV1) GetProjectId() int32 {
+func (x *SandboxJobGrantClaimsV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *SandboxJobGrantClaimsV1) GetExecutionId() string {
@@ -2761,9 +2761,9 @@ const file_elitea_runtime_v1_sandbox_proto_rawDesc = "" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x16\n" +
 	"\x06sha256\x18\x03 \x01(\tR\x06sha256\x12\x1d\n" +
 	"\n" +
-	"size_bytes\x18\x04 \x01(\x04R\tsizeBytesJ\x04\b\x05\x10\x10\"\xbf\x03\n" +
+	"size_bytes\x18\x04 \x01(\x04R\tsizeBytesJ\x04\b\x05\x10\x10\"\xc5\x03\n" +
 	"\x11SkillScriptSpecV1\x12(\n" +
-	"\x10skill_version_id\x18\x01 \x01(\x03R\x0eskillVersionId\x12'\n" +
+	"\x10skill_version_id\x18\x10 \x01(\tR\x0eskillVersionId\x12'\n" +
 	"\x0fmanifest_sha256\x18\x02 \x01(\tR\x0emanifestSha256\x12\x1f\n" +
 	"\vscript_path\x18\x03 \x01(\tR\n" +
 	"scriptPath\x12\x12\n" +
@@ -2774,12 +2774,12 @@ const file_elitea_runtime_v1_sandbox_proto_rawDesc = "" +
 	"\x18dependency_bundle_sha256\x18\b \x01(\tR\x16dependencyBundleSha256\x12'\n" +
 	"\x0ftimeout_seconds\x18\t \x01(\rR\x0etimeoutSeconds\x12!\n" +
 	"\fstdin_sha256\x18\n" +
-	" \x01(\tR\vstdinSha256J\x04\b\v\x10\x10\"\xd5\x04\n" +
+	" \x01(\tR\vstdinSha256J\x04\b\v\x10\x10J\x04\b\x01\x10\x02\"\xdb\x04\n" +
 	"\x17SandboxJobGrantClaimsV1\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\rR\brevision\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x03 \x01(\x05R\tprojectId\x12!\n" +
+	"project_id\x18# \x01(\tR\tprojectId\x12!\n" +
 	"\fexecution_id\x18\x04 \x01(\tR\vexecutionId\x12#\n" +
 	"\ractivation_id\x18\x05 \x01(\tR\factivationId\x12%\n" +
 	"\x0erequest_digest\x18\x06 \x01(\fR\rrequestDigest\x12>\n" +
@@ -2794,7 +2794,7 @@ const file_elitea_runtime_v1_sandbox_proto_rawDesc = "" +
 	"\vcancel_only\x18  \x01(\bR\n" +
 	"cancelOnly\x128\n" +
 	"\x18dependency_bundle_sha256\x18! \x01(\fR\x16dependencyBundleSha256\x12.\n" +
-	"\x13skill_script_sha256\x18\" \x01(\fR\x11skillScriptSha256J\x04\b\f\x10 \"w\n" +
+	"\x13skill_script_sha256\x18\" \x01(\fR\x11skillScriptSha256J\x04\b\f\x10 J\x04\b\x03\x10\x04\"w\n" +
 	"\x17SignedSandboxJobGrantV1\x12\x15\n" +
 	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12!\n" +
 	"\fclaims_bytes\x18\x02 \x01(\fR\vclaimsBytes\x12\x1c\n" +

@@ -177,10 +177,11 @@ func (CredentialRefusal) EnumDescriptor() ([]byte, []int) {
 
 // ProviderCredentialRef names one row: the project whose schema holds it and
 // its configuration id (the row's uuid, or its numeric id when it has none:
-// COALESCE(uuid::text, id::text)).
+// COALESCE(uuid::text, id::text)). The project id is an object id (see
+// "Object ids" in elitea/runtime/v1/common.proto).
 type ProviderCredentialRef struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
-	OwnerProjectId  int64                  `protobuf:"varint,1,opt,name=owner_project_id,json=ownerProjectId,proto3" json:"owner_project_id,omitempty"`
+	OwnerProjectId  string                 `protobuf:"bytes,3,opt,name=owner_project_id,json=ownerProjectId,proto3" json:"owner_project_id,omitempty"`
 	ConfigurationId string                 `protobuf:"bytes,2,opt,name=configuration_id,json=configurationId,proto3" json:"configuration_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -216,11 +217,11 @@ func (*ProviderCredentialRef) Descriptor() ([]byte, []int) {
 	return file_elitea_gateway_v1_credential_resolver_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *ProviderCredentialRef) GetOwnerProjectId() int64 {
+func (x *ProviderCredentialRef) GetOwnerProjectId() string {
 	if x != nil {
 		return x.OwnerProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ProviderCredentialRef) GetConfigurationId() string {
@@ -565,10 +566,10 @@ var File_elitea_gateway_v1_credential_resolver_proto protoreflect.FileDescriptor
 
 const file_elitea_gateway_v1_credential_resolver_proto_rawDesc = "" +
 	"\n" +
-	"+elitea/gateway/v1/credential_resolver.proto\x12\x11elitea.gateway.v1\"l\n" +
+	"+elitea/gateway/v1/credential_resolver.proto\x12\x11elitea.gateway.v1\"r\n" +
 	"\x15ProviderCredentialRef\x12(\n" +
-	"\x10owner_project_id\x18\x01 \x01(\x03R\x0eownerProjectId\x12)\n" +
-	"\x10configuration_id\x18\x02 \x01(\tR\x0fconfigurationId\"\xa6\x01\n" +
+	"\x10owner_project_id\x18\x03 \x01(\tR\x0eownerProjectId\x12)\n" +
+	"\x10configuration_id\x18\x02 \x01(\tR\x0fconfigurationIdJ\x04\b\x01\x10\x02\"\xa6\x01\n" +
 	"!ResolveProviderCredentialsRequest\x12\x14\n" +
 	"\x05grant\x18\x01 \x01(\tR\x05grant\x12J\n" +
 	"\vcredentials\x18\x02 \x03(\v2(.elitea.gateway.v1.ProviderCredentialRefR\vcredentials\x12\x1f\n" +

@@ -35,11 +35,12 @@ type ReportedSignalV1 struct {
 	// When the event happened, Unix milliseconds: no older than one hour and
 	// no more than five minutes ahead of Main's clock.
 	OccurredAtUnixMs int64 `protobuf:"varint,4,opt,name=occurred_at_unix_ms,json=occurredAtUnixMs,proto3" json:"occurred_at_unix_ms,omitempty"`
-	// The project whose control fired, when the reporter's control belongs to
-	// one; 0 for none (the platform partition). A reporter names only the
+	// The project whose control fired (an object id, see "Object ids" in
+	// elitea/runtime/v1/common.proto), when the reporter's control belongs to
+	// one; empty for none (the platform partition). A reporter names only the
 	// project of its own call, never one taken from unverified caller input.
 	// Main refuses a project that does not exist.
-	ProjectId int64 `protobuf:"varint,5,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId string `protobuf:"bytes,21,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	// The person the signal is about, as a numeric user id; 0 for none. Main
 	// replaces it with the person's surrogate and never stores the id.
 	ActorUserId int64 `protobuf:"varint,6,opt,name=actor_user_id,json=actorUserId,proto3" json:"actor_user_id,omitempty"`
@@ -118,11 +119,11 @@ func (x *ReportedSignalV1) GetOccurredAtUnixMs() int64 {
 	return 0
 }
 
-func (x *ReportedSignalV1) GetProjectId() int64 {
+func (x *ReportedSignalV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ReportedSignalV1) GetActorUserId() int64 {
@@ -256,21 +257,21 @@ var File_elitea_security_v1_security_signal_proto protoreflect.FileDescriptor
 
 const file_elitea_security_v1_security_signal_proto_rawDesc = "" +
 	"\n" +
-	"(elitea/security/v1/security_signal.proto\x12\x12elitea.security.v1\"\xd5\x02\n" +
+	"(elitea/security/v1/security_signal.proto\x12\x12elitea.security.v1\"\xdb\x02\n" +
 	"\x10ReportedSignalV1\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12 \n" +
 	"\vdisposition\x18\x03 \x01(\tR\vdisposition\x12-\n" +
 	"\x13occurred_at_unix_ms\x18\x04 \x01(\x03R\x10occurredAtUnixMs\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x05 \x01(\x03R\tprojectId\x12\"\n" +
+	"project_id\x18\x15 \x01(\tR\tprojectId\x12\"\n" +
 	"\ractor_user_id\x18\x06 \x01(\x03R\vactorUserId\x12\x16\n" +
 	"\x06labels\x18\a \x03(\tR\x06labels\x12\x1d\n" +
 	"\n" +
 	"client_key\x18\b \x01(\tR\tclientKey\x12\x14\n" +
 	"\x05count\x18\t \x01(\x03R\x05count\x12+\n" +
 	"\x12first_seen_unix_ms\x18\n" +
-	" \x01(\x03R\x0ffirstSeenUnixMsJ\x04\b\v\x10\x15\"W\n" +
+	" \x01(\x03R\x0ffirstSeenUnixMsJ\x04\b\v\x10\x15J\x04\b\x05\x10\x06\"W\n" +
 	"\x0fReportRequestV1\x12>\n" +
 	"\asignals\x18\x01 \x03(\v2$.elitea.security.v1.ReportedSignalV1R\asignalsJ\x04\b\x02\x10\x06\"4\n" +
 	"\x10ReportResponseV1\x12\x1a\n" +

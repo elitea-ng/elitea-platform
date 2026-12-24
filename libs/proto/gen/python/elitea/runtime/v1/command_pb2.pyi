@@ -191,9 +191,9 @@ class WorkerDelegationPolicyV1(_message.Message):
     root_data_classes: _containers.RepeatedScalarFieldContainer[str]
     principal_bound: WorkerPrincipalBoundV1
     grants: _containers.RepeatedCompositeFieldContainer[WorkerDelegationGrantV1]
-    root_application_id: int
+    root_application_id: str
     grants_enforced: bool
-    def __init__(self, max_depth: _Optional[int] = ..., mode: _Optional[_Union[WorkerDelegationModeV1, str]] = ..., root_data_classes: _Optional[_Iterable[str]] = ..., principal_bound: _Optional[_Union[WorkerPrincipalBoundV1, _Mapping]] = ..., grants: _Optional[_Iterable[_Union[WorkerDelegationGrantV1, _Mapping]]] = ..., root_application_id: _Optional[int] = ..., grants_enforced: _Optional[bool] = ...) -> None: ...
+    def __init__(self, max_depth: _Optional[int] = ..., mode: _Optional[_Union[WorkerDelegationModeV1, str]] = ..., root_data_classes: _Optional[_Iterable[str]] = ..., principal_bound: _Optional[_Union[WorkerPrincipalBoundV1, _Mapping]] = ..., grants: _Optional[_Iterable[_Union[WorkerDelegationGrantV1, _Mapping]]] = ..., root_application_id: _Optional[str] = ..., grants_enforced: _Optional[bool] = ...) -> None: ...
 
 class WorkerDelegationGrantV1(_message.Message):
     __slots__ = ("caller_application_id", "callee_application_id", "edge_kind", "grant_id", "digest", "grant_set")
@@ -203,13 +203,13 @@ class WorkerDelegationGrantV1(_message.Message):
     GRANT_ID_FIELD_NUMBER: _ClassVar[int]
     DIGEST_FIELD_NUMBER: _ClassVar[int]
     GRANT_SET_FIELD_NUMBER: _ClassVar[int]
-    caller_application_id: int
-    callee_application_id: int
+    caller_application_id: str
+    callee_application_id: str
     edge_kind: str
     grant_id: int
     digest: str
     grant_set: str
-    def __init__(self, caller_application_id: _Optional[int] = ..., callee_application_id: _Optional[int] = ..., edge_kind: _Optional[str] = ..., grant_id: _Optional[int] = ..., digest: _Optional[str] = ..., grant_set: _Optional[str] = ...) -> None: ...
+    def __init__(self, caller_application_id: _Optional[str] = ..., callee_application_id: _Optional[str] = ..., edge_kind: _Optional[str] = ..., grant_id: _Optional[int] = ..., digest: _Optional[str] = ..., grant_set: _Optional[str] = ...) -> None: ...
 
 class WorkerPrincipalBoundV1(_message.Message):
     __slots__ = ("bounded", "toolkits", "credentials_bounded", "credential_reference_ids", "data_classes")
@@ -230,10 +230,10 @@ class WorkerPrincipalToolkitV1(_message.Message):
     TOOLKIT_ID_FIELD_NUMBER: _ClassVar[int]
     ALL_TOOLS_FIELD_NUMBER: _ClassVar[int]
     TOOL_NAMES_FIELD_NUMBER: _ClassVar[int]
-    toolkit_id: int
+    toolkit_id: str
     all_tools: bool
     tool_names: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, toolkit_id: _Optional[int] = ..., all_tools: _Optional[bool] = ..., tool_names: _Optional[_Iterable[str]] = ...) -> None: ...
+    def __init__(self, toolkit_id: _Optional[str] = ..., all_tools: _Optional[bool] = ..., tool_names: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class WorkerApprovalPolicyV1(_message.Message):
     __slots__ = ("risk_tier", "approval_categories")

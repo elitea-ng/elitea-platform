@@ -170,14 +170,15 @@ message Namespace {
   string generation = 3;
   // memory_scope is required for SOURCE_MEMORY and refused otherwise.
   MemoryScope memory_scope = 4;
-  // toolkit_id is the memory toolkit the points belong to: required (positive)
+  // toolkit_id is the memory toolkit the points belong to: required (not empty)
   // for SOURCE_MEMORY and refused otherwise. The claim token binds a run, not a
   // toolkit, so the worker names it from the toolkit reference Main froze into
   // the claim; the service stamps it on every point and narrows every
   // operation by it, so two toolkits never share a store whatever their
   // namespace_id, and a toolkit delete removes exactly its own points. It is
   // not a filter key a caller can use.
-  int64 toolkit_id = 5;
+  string toolkit_id = 6;
+  reserved 5;
 }
 
 // Point is one chunk to write. project_id, source, namespace_id and
@@ -201,9 +202,10 @@ message Point {
 
 // UpsertHeader is the first message of an Upsert stream.
 message UpsertHeader {
-  int64 project_id = 1;
+  string project_id = 4;
   EmbeddingSpace space = 2;
   Namespace namespace = 3;
+  reserved 1;
 }
 
 // UpsertBatch is one group of points. A batch holds at most 512 points.
@@ -245,7 +247,7 @@ message GenerationsExcept {
 message WholeNamespace {}
 
 message DeleteRequest {
-  int64 project_id = 1;
+  string project_id = 8;
   // space is optional. Without it, the delete applies to every collection.
   EmbeddingSpace space = 2;
   // namespace.generation is ignored here; use the selector.
@@ -256,6 +258,7 @@ message DeleteRequest {
     Generations generations = 6;
     GenerationsExcept generations_except = 7;
   }
+  reserved 1;
 }
 
 message DeleteResponse {
@@ -264,7 +267,8 @@ message DeleteResponse {
 }
 
 message DropProjectRequest {
-  int64 project_id = 1;
+  string project_id = 2;
+  reserved 1;
 }
 
 message DropProjectResponse {
@@ -340,7 +344,7 @@ message ActiveGeneration {
 
 // Scope selects the namespaces a read works in.
 message Scope {
-  int64 project_id = 1;
+  string project_id = 8;
   Source source = 2;
   // namespace_ids holds 1 to 64 UUIDs.
   repeated string namespace_ids = 3;
@@ -355,14 +359,15 @@ message Scope {
   // memory_scope is required for SOURCE_MEMORY and refused otherwise.
   MemoryScope memory_scope = 6;
   // toolkit_id: as in Namespace.
-  int64 toolkit_id = 7;
+  string toolkit_id = 9;
+  reserved 1, 7;
 }
 
 message ScoredPoint {
   // id is the point's UUID.
   string id = 1;
   float score = 2;
-  int64 project_id = 3;
+  string project_id = 16;
   Source source = 4;
   string namespace_id = 5;
   string generation = 6;
@@ -378,6 +383,7 @@ message ScoredPoint {
   // Search it equals score; in HybridSearch score is the fused score and
   // this is the dense side's, for every returned point.
   optional float dense_score = 15;
+  reserved 3;
 }
 
 message SearchRequest {
@@ -446,9 +452,10 @@ message CountResponse {
 }
 
 message ListIndexesRequest {
-  int64 project_id = 1;
+  string project_id = 3;
   // source, when set, narrows the list to one source.
   Source source = 2;
+  reserved 1;
 }
 
 message IndexInfo {
@@ -464,7 +471,7 @@ message ListIndexesResponse {
 }
 
 message ListDocumentsRequest {
-  int64 project_id = 1;
+  string project_id = 5;
   // namespace names the points to list. Its generation, when set, narrows
   // the listing to one build; empty lists every generation of the
   // namespace.
@@ -478,6 +485,7 @@ message ListDocumentsRequest {
   // it to what one run can handle, so an index that outgrew the indexer costs
   // the store no more than that.
   uint64 max_documents = 4;
+  reserved 1;
 }
 
 // IndexedDocument is one (document_key, document_version) pair the store
@@ -532,16 +540,18 @@ message SetMemoryMetadataRequest {
 message SetMemoryMetadataResponse {}
 
 message DeleteMemoryUserRequest {
-  // project_id is the project to clean; 0 cleans every project (a deleted
-  // user), a positive id only that project (a user removed from it).
-  int64 project_id = 1;
+  // project_id is the project to clean; empty cleans every project (a deleted
+  // user), an id only that project (a user removed from it).
+  string project_id = 3;
   // user_id is the platform user whose personal memories go.
   int64 user_id = 2;
+  reserved 1;
 }
 
 message DeleteMemoryToolkitRequest {
-  int64 project_id = 1;
-  int64 toolkit_id = 2;
+  string project_id = 3;
+  string toolkit_id = 4;
+  reserved 1, 2;
 }
 
 message DeleteMemoryUserResponse {
@@ -560,16 +570,18 @@ message GuidKeyGroup {
   Source source = 1;
   // namespace_id is set for every source but memory.
   string namespace_id = 2;
-  // toolkit_id is the memory toolkit's number, set for memory only.
-  int64 toolkit_id = 3;
+  // toolkit_id is the memory toolkit's id, set for memory only.
+  string toolkit_id = 5;
   // points counts all points of the group.
   uint64 points = 4;
+  reserved 3;
 }
 
 message ListGuidKeyWorkRequest {
-  int64 project_id = 1;
+  string project_id = 3;
   // project_guid is the project's GUID as the caller's database holds it.
   string project_guid = 2;
+  reserved 1;
 }
 
 message ListGuidKeyWorkResponse {
@@ -581,7 +593,7 @@ message ListGuidKeyWorkResponse {
 }
 
 message StampGuidKeysRequest {
-  int64 project_id = 1;
+  string project_id = 7;
   string project_guid = 2;
   // group selects the points: source, and namespace_id or (memory) toolkit_id.
   GuidKeyGroup group = 3;
@@ -595,6 +607,7 @@ message StampGuidKeysRequest {
   // check_only counts and writes nothing: the response holds only remaining and
   // conflicts, so a caller can compare a group without changing it.
   bool check_only = 6;
+  reserved 1;
 }
 
 message StampGuidKeysResponse {
@@ -612,8 +625,9 @@ message StampGuidKeysResponse {
 message ListUnstampedProjectsRequest {}
 
 message UnstampedProject {
-  int64 project_id = 1;
+  string project_id = 3;
   uint64 points = 2;
+  reserved 1;
 }
 
 message ListUnstampedProjectsResponse {

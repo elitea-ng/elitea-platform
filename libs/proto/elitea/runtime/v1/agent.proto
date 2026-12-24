@@ -286,9 +286,9 @@ message SkillRunSettingsV1 {
 // Frozen turn skill record resolved from skill_versions + skill_version_files
 // and skill_trust at admission. Never contains mutable head or credentials.
 message SkillExecutionItemV1 {
-  int64 skill_id = 1;
-  int64 skill_version_id = 2;
-  int64 publisher_project_id = 3;
+  string skill_id = 23;
+  string skill_version_id = 24;
+  string publisher_project_id = 25;
   string name = 4;
   string description = 5;
   string instructions = 6;
@@ -301,6 +301,7 @@ message SkillExecutionItemV1 {
   reserved 13 to 20;
   repeated string allowed_tools = 21;
   SkillRunSettingsV1 run_settings = 22;
+  reserved 1, 2, 3;
 }
 
 // Configuration for an unpinned Orchestrator turn, frozen at admission by Main.
@@ -534,9 +535,10 @@ message McpTokenReferenceV1 {
   string reference = 2;
   // At least 1.
   uint64 revision = 3;
-  // The frozen toolkit the grant is bound to; at least 1.
-  uint64 toolkit_id = 4;
+  // The frozen toolkit the grant is bound to.
+  string toolkit_id = 16;
   reserved 5 to 15;
+  reserved 4;
 }
 
 // One revision of the platform preamble (shared 0216). The command's

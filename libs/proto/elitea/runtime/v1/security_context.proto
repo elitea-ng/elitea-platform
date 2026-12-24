@@ -22,7 +22,7 @@ message ExecutionSecurityContextV1 {
   string profile = 2;
   string policy_revision_id = 3;
   DigestV1 policy_digest = 4;
-  int64 tenant_project_id = 5;
+  string tenant_project_id = 35;
   // The Elitea user id as a string; empty for an autonomous run.
   string subject_principal_ref = 6;
   string agent_binding_id = 7;
@@ -42,20 +42,21 @@ message ExecutionSecurityContextV1 {
   // credential: only the credential broker can turn it into one.
   string agent_session_ref = 17;
   reserved 18 to 31;
-  // The application and version the run executes (#1119); 0 for a run with
-  // none. The credential broker compares the agent binding with them.
-  int64 application_id = 32;
-  int64 application_version_id = 33;
+  // The application and version the run executes (#1119); empty for a run
+  // with none. The credential broker compares the agent binding with them.
+  string application_id = 36;
+  string application_version_id = 37;
   // The governed-credential-references entry (#1119): the exact credential
   // reference admission resolved for each credentialed toolkit of the bound
   // agent, and the toolkit digest it was resolved at. A redemption must
   // name the reference frozen here for its toolkit.
   repeated GovernedCredentialReferenceV1 credential_references = 34;
+  reserved 5, 32, 33;
 }
 
 // GovernedCredentialReferenceV1 is one toolkit's frozen credential reference.
 message GovernedCredentialReferenceV1 {
-  int64 toolkit_id = 1;
+  string toolkit_id = 16;
   // Empty, with target_binding_id, for a bound toolkit whose stored
   // settings name no configuration reference: the broker resolves its
   // reference from the one usable grant.
@@ -66,6 +67,7 @@ message GovernedCredentialReferenceV1 {
   // sha256 over the toolkit's stored definition (credentialgrant.ToolkitDigest).
   DigestV1 toolkit_digest = 5;
   reserved 6 to 15;
+  reserved 1;
 }
 
 // CallerContextV1 names how the subject reached Elitea.

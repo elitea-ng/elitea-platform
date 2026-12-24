@@ -82,7 +82,7 @@ class SkillScriptSpecV1(_message.Message):
     DEPENDENCY_BUNDLE_SHA256_FIELD_NUMBER: _ClassVar[int]
     TIMEOUT_SECONDS_FIELD_NUMBER: _ClassVar[int]
     STDIN_SHA256_FIELD_NUMBER: _ClassVar[int]
-    skill_version_id: int
+    skill_version_id: str
     manifest_sha256: str
     script_path: str
     args: _containers.RepeatedScalarFieldContainer[str]
@@ -92,7 +92,7 @@ class SkillScriptSpecV1(_message.Message):
     dependency_bundle_sha256: str
     timeout_seconds: int
     stdin_sha256: str
-    def __init__(self, skill_version_id: _Optional[int] = ..., manifest_sha256: _Optional[str] = ..., script_path: _Optional[str] = ..., args: _Optional[_Iterable[str]] = ..., input_artifacts: _Optional[_Iterable[_Union[SkillScriptInputArtifactV1, _Mapping]]] = ..., env_empty: _Optional[bool] = ..., network_none: _Optional[bool] = ..., dependency_bundle_sha256: _Optional[str] = ..., timeout_seconds: _Optional[int] = ..., stdin_sha256: _Optional[str] = ...) -> None: ...
+    def __init__(self, skill_version_id: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., script_path: _Optional[str] = ..., args: _Optional[_Iterable[str]] = ..., input_artifacts: _Optional[_Iterable[_Union[SkillScriptInputArtifactV1, _Mapping]]] = ..., env_empty: _Optional[bool] = ..., network_none: _Optional[bool] = ..., dependency_bundle_sha256: _Optional[str] = ..., timeout_seconds: _Optional[int] = ..., stdin_sha256: _Optional[str] = ...) -> None: ...
 
 class SandboxJobGrantClaimsV1(_message.Message):
     __slots__ = ("revision", "tenant_id", "project_id", "execution_id", "activation_id", "request_digest", "submitter_workload_identity", "audience", "issued_at_unix_millis", "expires_at_unix_millis", "generation", "cancel_only", "dependency_bundle_sha256", "skill_script_sha256")
@@ -112,7 +112,7 @@ class SandboxJobGrantClaimsV1(_message.Message):
     SKILL_SCRIPT_SHA256_FIELD_NUMBER: _ClassVar[int]
     revision: int
     tenant_id: str
-    project_id: int
+    project_id: str
     execution_id: str
     activation_id: str
     request_digest: bytes
@@ -124,7 +124,7 @@ class SandboxJobGrantClaimsV1(_message.Message):
     cancel_only: bool
     dependency_bundle_sha256: bytes
     skill_script_sha256: bytes
-    def __init__(self, revision: _Optional[int] = ..., tenant_id: _Optional[str] = ..., project_id: _Optional[int] = ..., execution_id: _Optional[str] = ..., activation_id: _Optional[str] = ..., request_digest: _Optional[bytes] = ..., submitter_workload_identity: _Optional[str] = ..., audience: _Optional[str] = ..., issued_at_unix_millis: _Optional[int] = ..., expires_at_unix_millis: _Optional[int] = ..., generation: _Optional[int] = ..., cancel_only: _Optional[bool] = ..., dependency_bundle_sha256: _Optional[bytes] = ..., skill_script_sha256: _Optional[bytes] = ...) -> None: ...
+    def __init__(self, revision: _Optional[int] = ..., tenant_id: _Optional[str] = ..., project_id: _Optional[str] = ..., execution_id: _Optional[str] = ..., activation_id: _Optional[str] = ..., request_digest: _Optional[bytes] = ..., submitter_workload_identity: _Optional[str] = ..., audience: _Optional[str] = ..., issued_at_unix_millis: _Optional[int] = ..., expires_at_unix_millis: _Optional[int] = ..., generation: _Optional[int] = ..., cancel_only: _Optional[bool] = ..., dependency_bundle_sha256: _Optional[bytes] = ..., skill_script_sha256: _Optional[bytes] = ...) -> None: ...
 
 class SignedSandboxJobGrantV1(_message.Message):
     __slots__ = ("key_id", "claims_bytes", "signature")

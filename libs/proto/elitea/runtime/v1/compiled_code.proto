@@ -31,7 +31,7 @@ message RustCompiledSnapshotBindingV1 {
   uint32 revision = 1;
   string reuse_policy = 2; // exactly "snapshot_v1"
   string tenant_id = 3;
-  int32 project_id = 4;
+  string project_id = 32;
   bytes base_prepared_request_sha256 = 5;
   bytes source_sha256 = 6;
   string compilation_image_digest = 7;
@@ -48,6 +48,7 @@ message RustCompiledSnapshotBindingV1 {
   bytes wrapper_sha256 = 18;
   bytes compiler_flags_sha256 = 19;
   reserved 20 to 31;
+  reserved 4;
 }
 
 // Strict runner JSON is at most 16 KiB, one regular executable at most 32 MiB.
@@ -94,7 +95,7 @@ message OriginalCodeVisitAccessV1 {
 message RustCompiledSnapshotGrantClaimsV1 {
   uint32 revision = 1;
   string tenant_id = 2;
-  int32 project_id = 3;
+  string project_id = 64;
   string execution_id = 4;
   string activation_id = 5;
   bytes request_digest = 6;
@@ -117,6 +118,7 @@ message RustCompiledSnapshotGrantClaimsV1 {
   uint64 compilation_lease_epoch = 41;
   OriginalCodeVisitAccessV1 original_code_visit_access = 42;
   reserved 43 to 63;
+  reserved 3;
 }
 
 message AuthorizeRustCompiledSnapshotRequestV1 {

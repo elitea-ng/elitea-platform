@@ -1049,9 +1049,9 @@ func (x *SkillRunSettingsV1) GetIgnoreProjectContext() bool {
 // and skill_trust at admission. Never contains mutable head or credentials.
 type SkillExecutionItemV1 struct {
 	state                  protoimpl.MessageState      `protogen:"open.v1"`
-	SkillId                int64                       `protobuf:"varint,1,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
-	SkillVersionId         int64                       `protobuf:"varint,2,opt,name=skill_version_id,json=skillVersionId,proto3" json:"skill_version_id,omitempty"`
-	PublisherProjectId     int64                       `protobuf:"varint,3,opt,name=publisher_project_id,json=publisherProjectId,proto3" json:"publisher_project_id,omitempty"`
+	SkillId                string                      `protobuf:"bytes,23,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
+	SkillVersionId         string                      `protobuf:"bytes,24,opt,name=skill_version_id,json=skillVersionId,proto3" json:"skill_version_id,omitempty"`
+	PublisherProjectId     string                      `protobuf:"bytes,25,opt,name=publisher_project_id,json=publisherProjectId,proto3" json:"publisher_project_id,omitempty"`
 	Name                   string                      `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
 	Description            string                      `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
 	Instructions           string                      `protobuf:"bytes,6,opt,name=instructions,proto3" json:"instructions,omitempty"`
@@ -1097,25 +1097,25 @@ func (*SkillExecutionItemV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_agent_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *SkillExecutionItemV1) GetSkillId() int64 {
+func (x *SkillExecutionItemV1) GetSkillId() string {
 	if x != nil {
 		return x.SkillId
 	}
-	return 0
+	return ""
 }
 
-func (x *SkillExecutionItemV1) GetSkillVersionId() int64 {
+func (x *SkillExecutionItemV1) GetSkillVersionId() string {
 	if x != nil {
 		return x.SkillVersionId
 	}
-	return 0
+	return ""
 }
 
-func (x *SkillExecutionItemV1) GetPublisherProjectId() int64 {
+func (x *SkillExecutionItemV1) GetPublisherProjectId() string {
 	if x != nil {
 		return x.PublisherProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *SkillExecutionItemV1) GetName() string {
@@ -2225,8 +2225,8 @@ type McpTokenReferenceV1 struct {
 	Reference string `protobuf:"bytes,2,opt,name=reference,proto3" json:"reference,omitempty"`
 	// At least 1.
 	Revision uint64 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
-	// The frozen toolkit the grant is bound to; at least 1.
-	ToolkitId     uint64 `protobuf:"varint,4,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	// The frozen toolkit the grant is bound to.
+	ToolkitId     string `protobuf:"bytes,16,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2282,11 +2282,11 @@ func (x *McpTokenReferenceV1) GetRevision() uint64 {
 	return 0
 }
 
-func (x *McpTokenReferenceV1) GetToolkitId() uint64 {
+func (x *McpTokenReferenceV1) GetToolkitId() string {
 	if x != nil {
 		return x.ToolkitId
 	}
-	return 0
+	return ""
 }
 
 // One revision of the platform preamble (shared 0216). The command's
@@ -3107,11 +3107,11 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\f_temperatureB\r\n" +
 	"\v_max_tokensB\x13\n" +
 	"\x11_reasoning_effortB\x19\n" +
-	"\x17_ignore_project_contextJ\x04\b\x06\x10\x10\"\xfc\x04\n" +
+	"\x17_ignore_project_contextJ\x04\b\x06\x10\x10\"\x8e\x05\n" +
 	"\x14SkillExecutionItemV1\x12\x19\n" +
-	"\bskill_id\x18\x01 \x01(\x03R\askillId\x12(\n" +
-	"\x10skill_version_id\x18\x02 \x01(\x03R\x0eskillVersionId\x120\n" +
-	"\x14publisher_project_id\x18\x03 \x01(\x03R\x12publisherProjectId\x12\x12\n" +
+	"\bskill_id\x18\x17 \x01(\tR\askillId\x12(\n" +
+	"\x10skill_version_id\x18\x18 \x01(\tR\x0eskillVersionId\x120\n" +
+	"\x14publisher_project_id\x18\x19 \x01(\tR\x12publisherProjectId\x12\x12\n" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x05 \x01(\tR\vdescription\x12\"\n" +
 	"\finstructions\x18\x06 \x01(\tR\finstructions\x12!\n" +
@@ -3124,7 +3124,7 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\rargument_hint\x18\v \x01(\tR\fargumentHint\x12R\n" +
 	"\x0efiles_manifest\x18\f \x03(\v2+.elitea.runtime.v1.SkillFileManifestEntryV1R\rfilesManifest\x12#\n" +
 	"\rallowed_tools\x18\x15 \x03(\tR\fallowedTools\x12H\n" +
-	"\frun_settings\x18\x16 \x01(\v2%.elitea.runtime.v1.SkillRunSettingsV1R\vrunSettingsJ\x04\b\r\x10\x15\"\xf5\x01\n" +
+	"\frun_settings\x18\x16 \x01(\v2%.elitea.runtime.v1.SkillRunSettingsV1R\vrunSettingsJ\x04\b\r\x10\x15J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"\xf5\x01\n" +
 	"\x14OrchestratorConfigV1\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x122\n" +
 	"\x15capability_index_json\x18\x02 \x01(\fR\x13capabilityIndexJson\x12(\n" +
@@ -3192,13 +3192,13 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\x17UnattendedChainLimitsV1\x12+\n" +
 	"\x11max_continuations\x18\x01 \x01(\rR\x10maxContinuations\x12\"\n" +
 	"\rmax_spend_usd\x18\x02 \x01(\x01R\vmaxSpendUsd\x122\n" +
-	"\x15deadline_unix_seconds\x18\x03 \x01(\x03R\x13deadlineUnixSecondsJ\x04\b\x04\x10\b\"\x90\x01\n" +
+	"\x15deadline_unix_seconds\x18\x03 \x01(\x03R\x13deadlineUnixSecondsJ\x04\b\x04\x10\b\"\x96\x01\n" +
 	"\x13McpTokenReferenceV1\x12\x1a\n" +
 	"\bresource\x18\x01 \x01(\tR\bresource\x12\x1c\n" +
 	"\treference\x18\x02 \x01(\tR\treference\x12\x1a\n" +
 	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x04 \x01(\x04R\ttoolkitIdJ\x04\b\x05\x10\x10\"j\n" +
+	"toolkit_id\x18\x10 \x01(\tR\ttoolkitIdJ\x04\b\x05\x10\x10J\x04\b\x04\x10\x05\"j\n" +
 	"\x1aPlatformPreambleSnapshotV1\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\rR\brevision\x12\x16\n" +
 	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x12\n" +

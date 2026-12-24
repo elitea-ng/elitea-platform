@@ -110,9 +110,9 @@ class GetApplicationVersionRequestV1(_message.Message):
     APPLICATION_ID_FIELD_NUMBER: _ClassVar[int]
     VERSION_ID_FIELD_NUMBER: _ClassVar[int]
     scope: RuntimeContentScopeV1
-    application_id: int
-    version_id: int
-    def __init__(self, scope: _Optional[_Union[RuntimeContentScopeV1, _Mapping]] = ..., application_id: _Optional[int] = ..., version_id: _Optional[int] = ...) -> None: ...
+    application_id: str
+    version_id: str
+    def __init__(self, scope: _Optional[_Union[RuntimeContentScopeV1, _Mapping]] = ..., application_id: _Optional[str] = ..., version_id: _Optional[str] = ...) -> None: ...
 
 class GetApplicationVersionResponseV1(_message.Message):
     __slots__ = ("version_json",)
@@ -384,11 +384,11 @@ class AdmitExternalWaitRequestV1(_message.Message):
     CONDITION_TYPE_FIELD_NUMBER: _ClassVar[int]
     SPEC_JSON_FIELD_NUMBER: _ClassVar[int]
     scope: RuntimeContentScopeV1
-    toolkit_id: int
+    toolkit_id: str
     tool_call_id: str
     condition_type: str
     spec_json: bytes
-    def __init__(self, scope: _Optional[_Union[RuntimeContentScopeV1, _Mapping]] = ..., toolkit_id: _Optional[int] = ..., tool_call_id: _Optional[str] = ..., condition_type: _Optional[str] = ..., spec_json: _Optional[bytes] = ...) -> None: ...
+    def __init__(self, scope: _Optional[_Union[RuntimeContentScopeV1, _Mapping]] = ..., toolkit_id: _Optional[str] = ..., tool_call_id: _Optional[str] = ..., condition_type: _Optional[str] = ..., spec_json: _Optional[bytes] = ...) -> None: ...
 
 class AdmitExternalWaitResponseV1(_message.Message):
     __slots__ = ("outcome", "wait_id", "result_json", "reason")

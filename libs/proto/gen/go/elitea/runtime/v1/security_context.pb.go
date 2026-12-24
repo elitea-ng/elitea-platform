@@ -38,7 +38,7 @@ type ExecutionSecurityContextV1 struct {
 	Profile          string    `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
 	PolicyRevisionId string    `protobuf:"bytes,3,opt,name=policy_revision_id,json=policyRevisionId,proto3" json:"policy_revision_id,omitempty"`
 	PolicyDigest     *DigestV1 `protobuf:"bytes,4,opt,name=policy_digest,json=policyDigest,proto3" json:"policy_digest,omitempty"`
-	TenantProjectId  int64     `protobuf:"varint,5,opt,name=tenant_project_id,json=tenantProjectId,proto3" json:"tenant_project_id,omitempty"`
+	TenantProjectId  string    `protobuf:"bytes,35,opt,name=tenant_project_id,json=tenantProjectId,proto3" json:"tenant_project_id,omitempty"`
 	// The Elitea user id as a string; empty for an autonomous run.
 	SubjectPrincipalRef string `protobuf:"bytes,6,opt,name=subject_principal_ref,json=subjectPrincipalRef,proto3" json:"subject_principal_ref,omitempty"`
 	AgentBindingId      string `protobuf:"bytes,7,opt,name=agent_binding_id,json=agentBindingId,proto3" json:"agent_binding_id,omitempty"`
@@ -57,10 +57,10 @@ type ExecutionSecurityContextV1 struct {
 	// The opaque run-scoped agent session reference (#1151). Never a
 	// credential: only the credential broker can turn it into one.
 	AgentSessionRef string `protobuf:"bytes,17,opt,name=agent_session_ref,json=agentSessionRef,proto3" json:"agent_session_ref,omitempty"`
-	// The application and version the run executes (#1119); 0 for a run with
-	// none. The credential broker compares the agent binding with them.
-	ApplicationId        int64 `protobuf:"varint,32,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
-	ApplicationVersionId int64 `protobuf:"varint,33,opt,name=application_version_id,json=applicationVersionId,proto3" json:"application_version_id,omitempty"`
+	// The application and version the run executes (#1119); empty for a run
+	// with none. The credential broker compares the agent binding with them.
+	ApplicationId        string `protobuf:"bytes,36,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	ApplicationVersionId string `protobuf:"bytes,37,opt,name=application_version_id,json=applicationVersionId,proto3" json:"application_version_id,omitempty"`
 	// The governed-credential-references entry (#1119): the exact credential
 	// reference admission resolved for each credentialed toolkit of the bound
 	// agent, and the toolkit digest it was resolved at. A redemption must
@@ -128,11 +128,11 @@ func (x *ExecutionSecurityContextV1) GetPolicyDigest() *DigestV1 {
 	return nil
 }
 
-func (x *ExecutionSecurityContextV1) GetTenantProjectId() int64 {
+func (x *ExecutionSecurityContextV1) GetTenantProjectId() string {
 	if x != nil {
 		return x.TenantProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ExecutionSecurityContextV1) GetSubjectPrincipalRef() string {
@@ -219,18 +219,18 @@ func (x *ExecutionSecurityContextV1) GetAgentSessionRef() string {
 	return ""
 }
 
-func (x *ExecutionSecurityContextV1) GetApplicationId() int64 {
+func (x *ExecutionSecurityContextV1) GetApplicationId() string {
 	if x != nil {
 		return x.ApplicationId
 	}
-	return 0
+	return ""
 }
 
-func (x *ExecutionSecurityContextV1) GetApplicationVersionId() int64 {
+func (x *ExecutionSecurityContextV1) GetApplicationVersionId() string {
 	if x != nil {
 		return x.ApplicationVersionId
 	}
-	return 0
+	return ""
 }
 
 func (x *ExecutionSecurityContextV1) GetCredentialReferences() []*GovernedCredentialReferenceV1 {
@@ -243,7 +243,7 @@ func (x *ExecutionSecurityContextV1) GetCredentialReferences() []*GovernedCreden
 // GovernedCredentialReferenceV1 is one toolkit's frozen credential reference.
 type GovernedCredentialReferenceV1 struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
-	ToolkitId int64                  `protobuf:"varint,1,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
+	ToolkitId string                 `protobuf:"bytes,16,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
 	// Empty, with target_binding_id, for a bound toolkit whose stored
 	// settings name no configuration reference: the broker resolves its
 	// reference from the one usable grant.
@@ -287,11 +287,11 @@ func (*GovernedCredentialReferenceV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_security_context_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *GovernedCredentialReferenceV1) GetToolkitId() int64 {
+func (x *GovernedCredentialReferenceV1) GetToolkitId() string {
 	if x != nil {
 		return x.ToolkitId
 	}
-	return 0
+	return ""
 }
 
 func (x *GovernedCredentialReferenceV1) GetCredentialReferenceId() string {
@@ -497,13 +497,13 @@ var File_elitea_runtime_v1_security_context_proto protoreflect.FileDescriptor
 
 const file_elitea_runtime_v1_security_context_proto_rawDesc = "" +
 	"\n" +
-	"(elitea/runtime/v1/security_context.proto\x12\x11elitea.runtime.v1\x1a\x1eelitea/runtime/v1/common.proto\"\x8d\b\n" +
+	"(elitea/runtime/v1/security_context.proto\x12\x11elitea.runtime.v1\x1a\x1eelitea/runtime/v1/common.proto\"\x9f\b\n" +
 	"\x1aExecutionSecurityContextV1\x12'\n" +
 	"\x0fschema_revision\x18\x01 \x01(\tR\x0eschemaRevision\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12,\n" +
 	"\x12policy_revision_id\x18\x03 \x01(\tR\x10policyRevisionId\x12@\n" +
 	"\rpolicy_digest\x18\x04 \x01(\v2\x1b.elitea.runtime.v1.DigestV1R\fpolicyDigest\x12*\n" +
-	"\x11tenant_project_id\x18\x05 \x01(\x03R\x0ftenantProjectId\x122\n" +
+	"\x11tenant_project_id\x18# \x01(\tR\x0ftenantProjectId\x122\n" +
 	"\x15subject_principal_ref\x18\x06 \x01(\tR\x13subjectPrincipalRef\x12(\n" +
 	"\x10agent_binding_id\x18\a \x01(\tR\x0eagentBindingId\x12.\n" +
 	"\x13agent_binding_epoch\x18\b \x01(\x03R\x11agentBindingEpoch\x12\x1d\n" +
@@ -519,18 +519,18 @@ const file_elitea_runtime_v1_security_context_proto_rawDesc = "" +
 	"actorChain\x121\n" +
 	"\x15issued_at_unix_millis\x18\x10 \x01(\x03R\x12issuedAtUnixMillis\x12*\n" +
 	"\x11agent_session_ref\x18\x11 \x01(\tR\x0fagentSessionRef\x12%\n" +
-	"\x0eapplication_id\x18  \x01(\x03R\rapplicationId\x124\n" +
-	"\x16application_version_id\x18! \x01(\x03R\x14applicationVersionId\x12e\n" +
-	"\x15credential_references\x18\" \x03(\v20.elitea.runtime.v1.GovernedCredentialReferenceV1R\x14credentialReferencesJ\x04\b\x12\x10 \"\x8c\x02\n" +
+	"\x0eapplication_id\x18$ \x01(\tR\rapplicationId\x124\n" +
+	"\x16application_version_id\x18% \x01(\tR\x14applicationVersionId\x12e\n" +
+	"\x15credential_references\x18\" \x03(\v20.elitea.runtime.v1.GovernedCredentialReferenceV1R\x14credentialReferencesJ\x04\b\x12\x10 J\x04\b\x05\x10\x06J\x04\b \x10!J\x04\b!\x10\"\"\x92\x02\n" +
 	"\x1dGovernedCredentialReferenceV1\x12\x1d\n" +
 	"\n" +
-	"toolkit_id\x18\x01 \x01(\x03R\ttoolkitId\x126\n" +
+	"toolkit_id\x18\x10 \x01(\tR\ttoolkitId\x126\n" +
 	"\x17credential_reference_id\x18\x02 \x01(\tR\x15credentialReferenceId\x12*\n" +
 	"\x11target_binding_id\x18\x03 \x01(\tR\x0ftargetBindingId\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x04 \x01(\x03R\n" +
 	"generation\x12B\n" +
-	"\x0etoolkit_digest\x18\x05 \x01(\v2\x1b.elitea.runtime.v1.DigestV1R\rtoolkitDigestJ\x04\b\x06\x10\x10\"\x82\x01\n" +
+	"\x0etoolkit_digest\x18\x05 \x01(\v2\x1b.elitea.runtime.v1.DigestV1R\rtoolkitDigestJ\x04\b\x06\x10\x10J\x04\b\x01\x10\x02\"\x82\x01\n" +
 	"\x0fCallerContextV1\x123\n" +
 	"\x15authentication_source\x18\x01 \x01(\tR\x14authenticationSource\x124\n" +
 	"\x16calling_application_id\x18\x02 \x01(\tR\x14callingApplicationIdJ\x04\b\x03\x10\x10\"9\n" +

@@ -60,7 +60,7 @@ class ReportRunSummaryRequestV1(_message.Message):
     OTHER_HOSTS_FIELD_NUMBER: _ClassVar[int]
     replica_id: str
     execution_id: str
-    project_id: int
+    project_id: str
     final: bool
     replica_shutdown: bool
     token_expires_at_unix: int
@@ -70,7 +70,7 @@ class ReportRunSummaryRequestV1(_message.Message):
     hosts_reached: _containers.RepeatedCompositeFieldContainer[EgressHostReachedV1]
     hosts_refused: _containers.RepeatedCompositeFieldContainer[EgressHostRefusedV1]
     other_hosts: int
-    def __init__(self, replica_id: _Optional[str] = ..., execution_id: _Optional[str] = ..., project_id: _Optional[int] = ..., final: _Optional[bool] = ..., replica_shutdown: _Optional[bool] = ..., token_expires_at_unix: _Optional[int] = ..., connections: _Optional[int] = ..., bytes_up: _Optional[int] = ..., bytes_down: _Optional[int] = ..., hosts_reached: _Optional[_Iterable[_Union[EgressHostReachedV1, _Mapping]]] = ..., hosts_refused: _Optional[_Iterable[_Union[EgressHostRefusedV1, _Mapping]]] = ..., other_hosts: _Optional[int] = ...) -> None: ...
+    def __init__(self, replica_id: _Optional[str] = ..., execution_id: _Optional[str] = ..., project_id: _Optional[str] = ..., final: _Optional[bool] = ..., replica_shutdown: _Optional[bool] = ..., token_expires_at_unix: _Optional[int] = ..., connections: _Optional[int] = ..., bytes_up: _Optional[int] = ..., bytes_down: _Optional[int] = ..., hosts_reached: _Optional[_Iterable[_Union[EgressHostReachedV1, _Mapping]]] = ..., hosts_refused: _Optional[_Iterable[_Union[EgressHostRefusedV1, _Mapping]]] = ..., other_hosts: _Optional[int] = ...) -> None: ...
 
 class ReportRunSummaryResponseV1(_message.Message):
     __slots__ = ()
@@ -95,12 +95,12 @@ class EgressSignalV1(_message.Message):
     host: str
     port: int
     execution_id: str
-    project_id: int
+    project_id: str
     client_key: str
     count: int
     first_seen_unix_ms: int
     last_seen_unix_ms: int
-    def __init__(self, event_id: _Optional[str] = ..., type: _Optional[_Union[EgressSignalTypeV1, str]] = ..., reason: _Optional[str] = ..., host: _Optional[str] = ..., port: _Optional[int] = ..., execution_id: _Optional[str] = ..., project_id: _Optional[int] = ..., client_key: _Optional[str] = ..., count: _Optional[int] = ..., first_seen_unix_ms: _Optional[int] = ..., last_seen_unix_ms: _Optional[int] = ...) -> None: ...
+    def __init__(self, event_id: _Optional[str] = ..., type: _Optional[_Union[EgressSignalTypeV1, str]] = ..., reason: _Optional[str] = ..., host: _Optional[str] = ..., port: _Optional[int] = ..., execution_id: _Optional[str] = ..., project_id: _Optional[str] = ..., client_key: _Optional[str] = ..., count: _Optional[int] = ..., first_seen_unix_ms: _Optional[int] = ..., last_seen_unix_ms: _Optional[int] = ...) -> None: ...
 
 class ReportSignalsRequestV1(_message.Message):
     __slots__ = ("replica_id", "signals")

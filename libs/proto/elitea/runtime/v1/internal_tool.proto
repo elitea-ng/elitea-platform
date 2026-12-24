@@ -82,10 +82,11 @@ service InternalToolService {
 
 // InternalToolScopeV1 names the MCP endpoint: /app/{project_id}/mcp/{scope}.
 message InternalToolScopeV1 {
-  int64 project_id = 1;
+  string project_id = 3;
   // scope is the path below /mcp/, e.g. "applications"; empty is the bare
   // endpoint.
   string scope = 2;
+  reserved 1;
 }
 
 // InternalToolRefusalV1 is the `elitea-internal-tool-refusal-bin` trailer of a
@@ -139,7 +140,7 @@ message InternalToolCallFrameV1 {
 }
 
 message InternalToolInvokeRequestV1 {
-  int64 project_id = 1;
+  string project_id = 6;
   // toolkit_id is the saved toolkit's id, as the route's path names it.
   string toolkit_id = 2;
   string tool_name = 3;
@@ -147,6 +148,7 @@ message InternalToolInvokeRequestV1 {
   bytes tool_params_json = 4;
   // request_id labels the call in the platform's logs.
   string request_id = 5;
+  reserved 1;
 }
 
 message InternalToolInvokeFrameV1 {
@@ -159,23 +161,25 @@ message InternalToolInvokeFrameV1 {
 }
 
 message SearchCapabilitiesRequestV1 {
-  int64 project_id = 1;
+  string project_id = 16;
   string query = 2;
   repeated string kinds = 3;
   repeated string tags = 4;
   uint32 limit = 5;
   reserved 6 to 15;
+  reserved 1;
 }
 
 message CapabilityIndexEntryV1 {
-  int64 id = 1;
-  int64 version_id = 2;
+  string id = 16;
+  string version_id = 17;
   string kind = 3;
   string name = 4;
   repeated string tags = 5;
   string summary = 6;
   string trust = 7;
   reserved 8 to 15;
+  reserved 1, 2;
 }
 
 message SearchCapabilitiesResponseV1 {
@@ -185,16 +189,17 @@ message SearchCapabilitiesResponseV1 {
 }
 
 message DescribeCapabilityRequestV1 {
-  int64 project_id = 1;
+  string project_id = 16;
   string kind = 2;
-  int64 id = 3;
-  int64 version_id = 4;
+  string id = 17;
+  string version_id = 18;
   reserved 5 to 15;
+  reserved 1, 3, 4;
 }
 
 message DescribeCapabilityResponseV1 {
-  int64 id = 1;
-  int64 version_id = 2;
+  string id = 16;
+  string version_id = 17;
   string kind = 3;
   string name = 4;
   string trust = 5;
@@ -203,26 +208,28 @@ message DescribeCapabilityResponseV1 {
   bytes spec_json = 6;
   bool truncated = 7;
   reserved 8 to 15;
+  reserved 1, 2;
 }
 
 message AdmitDelegatedLaunchRequestV1 {
-  int64 project_id = 1;
+  string project_id = 16;
   string parent_execution_id = 2;
   uint64 parent_generation = 3;
   string kind = 4;
-  int64 id = 5;
-  int64 version_id = 6;
+  string id = 17;
+  string version_id = 18;
   repeated int64 active_ancestor_ids = 7;
   uint32 current_depth = 8;
   reserved 9 to 15;
+  reserved 1, 5, 6;
 }
 
 message AdmitDelegatedLaunchResponseV1 {
   bool admitted = 1;
   string refusal_code = 2;
   string refusal_message = 3;
-  int64 application_id = 4;
-  int64 version_id = 5;
+  string application_id = 16;
+  string version_id = 17;
   string kind = 6;
   string name = 7;
   // Frozen application version details JSON when admitted.
@@ -232,18 +239,20 @@ message AdmitDelegatedLaunchResponseV1 {
   repeated string required_toolkit_types = 10;
   repeated string required_data_classes = 11;
   reserved 12 to 15;
+  reserved 4, 5;
 }
 
 message ReadSkillFileRequestV1 {
-  int64 project_id = 1;
-  int64 skill_id = 2;
-  int64 skill_version_id = 3;
+  string project_id = 16;
+  string skill_id = 17;
+  string skill_version_id = 18;
   string manifest_sha256 = 4;
   string path = 5;
   uint64 offset_bytes = 6;
   uint32 max_bytes = 7;
   bool allow_binary = 8;
   reserved 9 to 15;
+  reserved 1, 2, 3;
 }
 
 message ReadSkillFileResponseV1 {
@@ -263,10 +272,11 @@ message ReadSkillFileResponseV1 {
 message ProviderToolListRequestV1 {
   // project_id is the conversation's project (the run's), never the agent
   // owner's: the toolkit must belong to it.
-  int64 project_id = 1;
+  string project_id = 16;
   // toolkit_id is the saved toolkit's id.
   string toolkit_id = 2;
   reserved 3 to 15;
+  reserved 1;
 }
 
 // ProviderToolV1 is one tool a provider toolkit offers.
@@ -293,7 +303,7 @@ message ProviderToolInvokeRequestV1 {
   // project_id is the conversation's project (the run's), never the agent
   // owner's: the toolkit must belong to it, and the provider's model spend is
   // billed to it.
-  int64 project_id = 1;
+  string project_id = 16;
   string toolkit_id = 2;
   string tool_name = 3;
   // tool_params_json is the JSON object of the tool's arguments; empty is {}.
@@ -302,6 +312,7 @@ message ProviderToolInvokeRequestV1 {
   // request_id labels the call in the platform's logs.
   string request_id = 5;
   reserved 6 to 15;
+  reserved 1;
 }
 
 // ProviderToolResultV1 is a finished provider invocation.

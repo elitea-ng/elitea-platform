@@ -158,7 +158,7 @@ func (x *ArtifactRefusalV1) GetMessage() string {
 
 type ArtifactListBucketsRequestV1 struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId     int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId     string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -193,11 +193,11 @@ func (*ArtifactListBucketsRequestV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_artifact_object_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *ArtifactListBucketsRequestV1) GetProjectId() int64 {
+func (x *ArtifactListBucketsRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 type ArtifactBucketV1 struct {
@@ -359,7 +359,7 @@ func (x *ArtifactCreateBucketResponseV1) GetBucket() *ArtifactBucketV1 {
 
 type ArtifactCreateBucketRequestV1 struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId string                 `protobuf:"bytes,4,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	// name follows the platform's rule, ^[a-z][a-z0-9-]{1,62}$.
 	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	RetentionDays *int32 `protobuf:"varint,3,opt,name=retention_days,json=retentionDays,proto3,oneof" json:"retention_days,omitempty"`
@@ -397,11 +397,11 @@ func (*ArtifactCreateBucketRequestV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_artifact_object_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *ArtifactCreateBucketRequestV1) GetProjectId() int64 {
+func (x *ArtifactCreateBucketRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ArtifactCreateBucketRequestV1) GetName() string {
@@ -420,7 +420,7 @@ func (x *ArtifactCreateBucketRequestV1) GetRetentionDays() int32 {
 
 type ArtifactListObjectsRequestV1 struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId string                 `protobuf:"bytes,9,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Bucket    string                 `protobuf:"bytes,2,opt,name=bucket,proto3" json:"bucket,omitempty"`
 	Prefix    string                 `protobuf:"bytes,3,opt,name=prefix,proto3" json:"prefix,omitempty"`
 	Delimiter string                 `protobuf:"bytes,4,opt,name=delimiter,proto3" json:"delimiter,omitempty"`
@@ -465,11 +465,11 @@ func (*ArtifactListObjectsRequestV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_artifact_object_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *ArtifactListObjectsRequestV1) GetProjectId() int64 {
+func (x *ArtifactListObjectsRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ArtifactListObjectsRequestV1) GetBucket() string {
@@ -663,7 +663,7 @@ func (x *ArtifactListObjectsResponseV1) GetNextCursor() string {
 // ArtifactObjectRefV1 names one object of a project's bucket.
 type ArtifactObjectRefV1 struct {
 	state         protoimpl.MessageState  `protogen:"open.v1"`
-	ProjectId     int64                   `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId     string                  `protobuf:"bytes,5,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Bucket        string                  `protobuf:"bytes,2,opt,name=bucket,proto3" json:"bucket,omitempty"`
 	Key           string                  `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
 	Claim         *ArtifactRuntimeClaimV1 `protobuf:"bytes,4,opt,name=claim,proto3" json:"claim,omitempty"`
@@ -701,11 +701,11 @@ func (*ArtifactObjectRefV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_artifact_object_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *ArtifactObjectRefV1) GetProjectId() int64 {
+func (x *ArtifactObjectRefV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ArtifactObjectRefV1) GetBucket() string {
@@ -991,7 +991,7 @@ func (*ArtifactGetObjectResponseV1_Data) isArtifactGetObjectResponseV1_Frame() {
 
 type ArtifactPutObjectHeadV1 struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId string                 `protobuf:"bytes,7,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Bucket    string                 `protobuf:"bytes,2,opt,name=bucket,proto3" json:"bucket,omitempty"`
 	Key       string                 `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
 	// media_type empty derives the type from the key's extension, as the
@@ -1034,11 +1034,11 @@ func (*ArtifactPutObjectHeadV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_artifact_object_proto_rawDescGZIP(), []int{16}
 }
 
-func (x *ArtifactPutObjectHeadV1) GetProjectId() int64 {
+func (x *ArtifactPutObjectHeadV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ArtifactPutObjectHeadV1) GetBucket() string {
@@ -1240,7 +1240,7 @@ func (*ArtifactDeleteResponseV1) Descriptor() ([]byte, []int) {
 
 type ArtifactDeleteBatchRequestV1 struct {
 	state         protoimpl.MessageState  `protogen:"open.v1"`
-	ProjectId     int64                   `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ProjectId     string                  `protobuf:"bytes,5,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Bucket        string                  `protobuf:"bytes,2,opt,name=bucket,proto3" json:"bucket,omitempty"`
 	Keys          []string                `protobuf:"bytes,3,rep,name=keys,proto3" json:"keys,omitempty"`
 	Claim         *ArtifactRuntimeClaimV1 `protobuf:"bytes,4,opt,name=claim,proto3" json:"claim,omitempty"`
@@ -1278,11 +1278,11 @@ func (*ArtifactDeleteBatchRequestV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_artifact_object_proto_rawDescGZIP(), []int{20}
 }
 
-func (x *ArtifactDeleteBatchRequestV1) GetProjectId() int64 {
+func (x *ArtifactDeleteBatchRequestV1) GetProjectId() string {
 	if x != nil {
 		return x.ProjectId
 	}
-	return 0
+	return ""
 }
 
 func (x *ArtifactDeleteBatchRequestV1) GetBucket() string {
@@ -1435,10 +1435,10 @@ const file_elitea_runtime_v1_artifact_object_proto_rawDesc = "" +
 	"\vhttp_status\x18\x01 \x01(\x05R\n" +
 	"httpStatus\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"=\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"C\n" +
 	"\x1cArtifactListBucketsRequestV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\"\xa7\x01\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectIdJ\x04\b\x01\x10\x02\"\xa7\x01\n" +
 	"\x10ArtifactBucketV1\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12*\n" +
 	"\x0eretention_days\x18\x02 \x01(\x05H\x00R\rretentionDays\x88\x01\x01\x12\x1d\n" +
@@ -1449,23 +1449,23 @@ const file_elitea_runtime_v1_artifact_object_proto_rawDesc = "" +
 	"\x1dArtifactListBucketsResponseV1\x12=\n" +
 	"\abuckets\x18\x01 \x03(\v2#.elitea.runtime.v1.ArtifactBucketV1R\abuckets\"]\n" +
 	"\x1eArtifactCreateBucketResponseV1\x12;\n" +
-	"\x06bucket\x18\x01 \x01(\v2#.elitea.runtime.v1.ArtifactBucketV1R\x06bucket\"\x91\x01\n" +
+	"\x06bucket\x18\x01 \x01(\v2#.elitea.runtime.v1.ArtifactBucketV1R\x06bucket\"\x97\x01\n" +
 	"\x1dArtifactCreateBucketRequestV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x12\n" +
+	"project_id\x18\x04 \x01(\tR\tprojectId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12*\n" +
 	"\x0eretention_days\x18\x03 \x01(\x05H\x00R\rretentionDays\x88\x01\x01B\x11\n" +
-	"\x0f_retention_days\"\x9e\x02\n" +
+	"\x0f_retention_daysJ\x04\b\x01\x10\x02\"\xa4\x02\n" +
 	"\x1cArtifactListObjectsRequestV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x16\n" +
+	"project_id\x18\t \x01(\tR\tprojectId\x12\x16\n" +
 	"\x06bucket\x18\x02 \x01(\tR\x06bucket\x12\x16\n" +
 	"\x06prefix\x18\x03 \x01(\tR\x06prefix\x12\x1c\n" +
 	"\tdelimiter\x18\x04 \x01(\tR\tdelimiter\x12\x1b\n" +
 	"\tpage_size\x18\x05 \x01(\x05R\bpageSize\x12\x16\n" +
 	"\x06cursor\x18\x06 \x01(\tR\x06cursor\x12\x1b\n" +
 	"\tmax_pages\x18\a \x01(\x05R\bmaxPages\x12?\n" +
-	"\x05claim\x18\b \x01(\v2).elitea.runtime.v1.ArtifactRuntimeClaimV1R\x05claim\"\x9b\x01\n" +
+	"\x05claim\x18\b \x01(\v2).elitea.runtime.v1.ArtifactRuntimeClaimV1R\x05claimJ\x04\b\x01\x10\x02\"\x9b\x01\n" +
 	"\x14ArtifactObjectInfoV1\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x1d\n" +
 	"\n" +
@@ -1479,13 +1479,13 @@ const file_elitea_runtime_v1_artifact_object_proto_rawDesc = "" +
 	"\aobjects\x18\x01 \x03(\v2'.elitea.runtime.v1.ArtifactObjectInfoV1R\aobjects\x12'\n" +
 	"\x0fcommon_prefixes\x18\x02 \x03(\tR\x0ecommonPrefixes\x12\x1f\n" +
 	"\vnext_cursor\x18\x03 \x01(\tR\n" +
-	"nextCursor\"\x9f\x01\n" +
+	"nextCursor\"\xa5\x01\n" +
 	"\x13ArtifactObjectRefV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x16\n" +
+	"project_id\x18\x05 \x01(\tR\tprojectId\x12\x16\n" +
 	"\x06bucket\x18\x02 \x01(\tR\x06bucket\x12\x10\n" +
 	"\x03key\x18\x03 \x01(\tR\x03key\x12?\n" +
-	"\x05claim\x18\x04 \x01(\v2).elitea.runtime.v1.ArtifactRuntimeClaimV1R\x05claim\"W\n" +
+	"\x05claim\x18\x04 \x01(\v2).elitea.runtime.v1.ArtifactRuntimeClaimV1R\x05claimJ\x04\b\x01\x10\x02\"W\n" +
 	"\x15ArtifactStatRequestV1\x12>\n" +
 	"\x06object\x18\x01 \x01(\v2&.elitea.runtime.v1.ArtifactObjectRefV1R\x06object\"U\n" +
 	"\x16ArtifactStatResponseV1\x12;\n" +
@@ -1497,29 +1497,29 @@ const file_elitea_runtime_v1_artifact_object_proto_rawDesc = "" +
 	"\x1bArtifactGetObjectResponseV1\x12=\n" +
 	"\x04info\x18\x01 \x01(\v2'.elitea.runtime.v1.ArtifactObjectInfoV1H\x00R\x04info\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04dataB\a\n" +
-	"\x05frame\"\xe0\x01\n" +
+	"\x05frame\"\xe6\x01\n" +
 	"\x17ArtifactPutObjectHeadV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x16\n" +
+	"project_id\x18\a \x01(\tR\tprojectId\x12\x16\n" +
 	"\x06bucket\x18\x02 \x01(\tR\x06bucket\x12\x10\n" +
 	"\x03key\x18\x03 \x01(\tR\x03key\x12\x1d\n" +
 	"\n" +
 	"media_type\x18\x04 \x01(\tR\tmediaType\x12\x1c\n" +
 	"\toverwrite\x18\x05 \x01(\bR\toverwrite\x12?\n" +
-	"\x05claim\x18\x06 \x01(\v2).elitea.runtime.v1.ArtifactRuntimeClaimV1R\x05claim\"}\n" +
+	"\x05claim\x18\x06 \x01(\v2).elitea.runtime.v1.ArtifactRuntimeClaimV1R\x05claimJ\x04\b\x01\x10\x02\"}\n" +
 	"\x1aArtifactPutObjectRequestV1\x12@\n" +
 	"\x04head\x18\x01 \x01(\v2*.elitea.runtime.v1.ArtifactPutObjectHeadV1H\x00R\x04head\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04dataB\a\n" +
 	"\x05frame\"Z\n" +
 	"\x1bArtifactPutObjectResponseV1\x12;\n" +
 	"\x04info\x18\x01 \x01(\v2'.elitea.runtime.v1.ArtifactObjectInfoV1R\x04info\"\x1a\n" +
-	"\x18ArtifactDeleteResponseV1\"\xaa\x01\n" +
+	"\x18ArtifactDeleteResponseV1\"\xb0\x01\n" +
 	"\x1cArtifactDeleteBatchRequestV1\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x16\n" +
+	"project_id\x18\x05 \x01(\tR\tprojectId\x12\x16\n" +
 	"\x06bucket\x18\x02 \x01(\tR\x06bucket\x12\x12\n" +
 	"\x04keys\x18\x03 \x03(\tR\x04keys\x12?\n" +
-	"\x05claim\x18\x04 \x01(\v2).elitea.runtime.v1.ArtifactRuntimeClaimV1R\x05claim\"Y\n" +
+	"\x05claim\x18\x04 \x01(\v2).elitea.runtime.v1.ArtifactRuntimeClaimV1R\x05claimJ\x04\b\x01\x10\x02\"Y\n" +
 	"\x17ArtifactDeleteFailureV1\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x18\n" +

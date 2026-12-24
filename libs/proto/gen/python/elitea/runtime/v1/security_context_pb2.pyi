@@ -33,7 +33,7 @@ class ExecutionSecurityContextV1(_message.Message):
     profile: str
     policy_revision_id: str
     policy_digest: _common_pb2.DigestV1
-    tenant_project_id: int
+    tenant_project_id: str
     subject_principal_ref: str
     agent_binding_id: str
     agent_binding_epoch: int
@@ -46,10 +46,10 @@ class ExecutionSecurityContextV1(_message.Message):
     actor_chain: _containers.RepeatedCompositeFieldContainer[ActorLinkV1]
     issued_at_unix_millis: int
     agent_session_ref: str
-    application_id: int
-    application_version_id: int
+    application_id: str
+    application_version_id: str
     credential_references: _containers.RepeatedCompositeFieldContainer[GovernedCredentialReferenceV1]
-    def __init__(self, schema_revision: _Optional[str] = ..., profile: _Optional[str] = ..., policy_revision_id: _Optional[str] = ..., policy_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ..., tenant_project_id: _Optional[int] = ..., subject_principal_ref: _Optional[str] = ..., agent_binding_id: _Optional[str] = ..., agent_binding_epoch: _Optional[int] = ..., mandate_id: _Optional[str] = ..., mandate_epoch: _Optional[int] = ..., delegation_id: _Optional[str] = ..., delegation_epoch: _Optional[int] = ..., caller: _Optional[_Union[CallerContextV1, _Mapping]] = ..., definition_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ..., actor_chain: _Optional[_Iterable[_Union[ActorLinkV1, _Mapping]]] = ..., issued_at_unix_millis: _Optional[int] = ..., agent_session_ref: _Optional[str] = ..., application_id: _Optional[int] = ..., application_version_id: _Optional[int] = ..., credential_references: _Optional[_Iterable[_Union[GovernedCredentialReferenceV1, _Mapping]]] = ...) -> None: ...
+    def __init__(self, schema_revision: _Optional[str] = ..., profile: _Optional[str] = ..., policy_revision_id: _Optional[str] = ..., policy_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ..., tenant_project_id: _Optional[str] = ..., subject_principal_ref: _Optional[str] = ..., agent_binding_id: _Optional[str] = ..., agent_binding_epoch: _Optional[int] = ..., mandate_id: _Optional[str] = ..., mandate_epoch: _Optional[int] = ..., delegation_id: _Optional[str] = ..., delegation_epoch: _Optional[int] = ..., caller: _Optional[_Union[CallerContextV1, _Mapping]] = ..., definition_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ..., actor_chain: _Optional[_Iterable[_Union[ActorLinkV1, _Mapping]]] = ..., issued_at_unix_millis: _Optional[int] = ..., agent_session_ref: _Optional[str] = ..., application_id: _Optional[str] = ..., application_version_id: _Optional[str] = ..., credential_references: _Optional[_Iterable[_Union[GovernedCredentialReferenceV1, _Mapping]]] = ...) -> None: ...
 
 class GovernedCredentialReferenceV1(_message.Message):
     __slots__ = ("toolkit_id", "credential_reference_id", "target_binding_id", "generation", "toolkit_digest")
@@ -58,12 +58,12 @@ class GovernedCredentialReferenceV1(_message.Message):
     TARGET_BINDING_ID_FIELD_NUMBER: _ClassVar[int]
     GENERATION_FIELD_NUMBER: _ClassVar[int]
     TOOLKIT_DIGEST_FIELD_NUMBER: _ClassVar[int]
-    toolkit_id: int
+    toolkit_id: str
     credential_reference_id: str
     target_binding_id: str
     generation: int
     toolkit_digest: _common_pb2.DigestV1
-    def __init__(self, toolkit_id: _Optional[int] = ..., credential_reference_id: _Optional[str] = ..., target_binding_id: _Optional[str] = ..., generation: _Optional[int] = ..., toolkit_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ...) -> None: ...
+    def __init__(self, toolkit_id: _Optional[str] = ..., credential_reference_id: _Optional[str] = ..., target_binding_id: _Optional[str] = ..., generation: _Optional[int] = ..., toolkit_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ...) -> None: ...
 
 class CallerContextV1(_message.Message):
     __slots__ = ("authentication_source", "calling_application_id")
