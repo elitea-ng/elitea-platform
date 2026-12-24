@@ -2423,7 +2423,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 271: tenant/0271_monitoring_run_reservation.sql, monitoring_runs
 	// .reserved_count and one running run per agent (issue 4131). No
 	// permission.
-	require.EqualValues(t, 271, Head(tenant))
+	//
+	// 272: tenant/0272_chat_tombstone_group_number.sql,
+	// chat_sync_tombstones.group_id, the number of a deleted message group, so
+	// the tombstone keeps it when entity_id becomes a uuid (ADR-0068). No
+	// permission.
+	require.EqualValues(t, 272, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

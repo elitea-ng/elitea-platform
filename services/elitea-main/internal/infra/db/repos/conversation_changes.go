@@ -3,7 +3,6 @@ package repos
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -68,7 +67,7 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 
 	tombsStart := cursor.TombstonesStart(bound)
 	tombRows, err := r.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, entity_id::text, entity_uuid::text, deleted_at
+		SELECT id, group_id, entity_uuid::text, deleted_at
 		FROM %s.chat_sync_tombstones
 		WHERE kind = 'message_group' AND conversation_id = $1
 		  AND (deleted_at, id) > ($2::timestamptz, $3::bigint)
@@ -81,18 +80,17 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 	tombPositions := []changesync.Position{}
 	for tombRows.Next() {
 		var tombID int64
-		var entity string
+		var group *int64
 		var uuid *string
 		var deletedAt time.Time
-		if err := tombRows.Scan(&tombID, &entity, &uuid, &deletedAt); err != nil {
+		if err := tombRows.Scan(&tombID, &group, &uuid, &deletedAt); err != nil {
 			return conversations.MessageChanges{}, fmt.Errorf("conversations: scan message tombstone: %w", err)
 		}
-		// The column is a number before the switch and the group's uuid after it (the
-		// trigger writes the uuid); a message keeps its number, so only a tombstone made
-		// before the switch can name it, and a later one names the uuid alone.
-		groupID, _ := strconv.ParseInt(entity, 10, 64)
-		if uuid == nil && groupID == 0 {
-			uuid = &entity
+		// group_id keeps the number of the group (a message keeps its number); a
+		// tombstone made before migration 0272 of a switched database has none.
+		var groupID int64
+		if group != nil {
+			groupID = *group
 		}
 		page.Tombstones = append(page.Tombstones, changesync.Tombstone{
 			ID: groupID, UUID: uuid, Reason: changesync.ReasonDeleted, DeletedAt: changesync.FormatTime(deletedAt),

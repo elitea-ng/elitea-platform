@@ -66,11 +66,11 @@ var functionRewrites = map[string][]rewrite{
 	},
 	"p_*.chat_sync_conversation_changed": {{`OLD.uuid`, `OLD.id`}, {`NEW.uuid`, `NEW.id`}},
 	"p_*.chat_sync_mapping_changed":      {{`c.uuid`, `c.id`}},
-	// The number of a message group is not an id that moves. The tombstone names
-	// the group by its uuid, which the group keeps.
+	// The number of a message group is not an id that moves: group_id keeps it. The
+	// tombstone names the group by its uuid, which the group keeps, in entity_id.
 	"p_*.chat_sync_group_changed": {{
-		`VALUES ('message_group', OLD.id, OLD.uuid, OLD.conversation_id)`,
-		`VALUES ('message_group', COALESCE(OLD.uuid, gen_random_uuid()), OLD.uuid, OLD.conversation_id)`,
+		`VALUES ('message_group', OLD.id, OLD.uuid, OLD.conversation_id, OLD.id)`,
+		`VALUES ('message_group', COALESCE(OLD.uuid, gen_random_uuid()), OLD.uuid, OLD.conversation_id, OLD.id)`,
 	}},
 	// The id of a chat is a uuid: the function takes one. The function with the
 	// number stays until the new one exists, and goes after it.

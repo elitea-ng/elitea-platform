@@ -686,6 +686,7 @@
   {"scope": "project", "table": "chat_selected_conversations", "column": "user_id", "type": "integer", "object": "user", "decision": "stays", "on_deleted": "none"},
   {"scope": "project", "table": "chat_sync_tombstones", "column": "author_id", "type": "integer", "object": "user", "decision": "stays", "on_deleted": "none"},
   {"scope": "project", "table": "chat_sync_tombstones", "column": "conversation_id", "type": "integer", "object": "chat", "decision": "moves", "on_deleted": "set-empty", "unsure": "The chat of the row can be gone, so its GUID may be known only from the row of the chat itself."},
+  {"scope": "project", "table": "chat_sync_tombstones", "column": "group_id", "type": "integer", "object": "project.chat_message_group", "decision": "stays", "on_deleted": "none", "note": "The number of the deleted message group; a message keeps its number."},
   {"scope": "project", "table": "chat_sync_tombstones", "column": "entity_id", "type": "integer", "object": "chat", "decision": "moves", "on_deleted": "remove-row", "unsure": "The chat is gone and its GUID is in entity_uuid. For entity_type \"message_group\" the number is a message group and stays."},
   {"scope": "project", "table": "configuration", "column": "author_id", "type": "integer", "object": "user", "decision": "stays", "on_deleted": "none"},
   {"scope": "project", "table": "configuration", "column": "data", "path": "$..configuration_project_id", "type": "jsonb", "object": "project", "decision": "moves", "on_deleted": "set-empty", "note": "Beside a reference to another configuration."},
