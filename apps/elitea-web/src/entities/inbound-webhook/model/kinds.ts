@@ -16,10 +16,10 @@ export type WebhookApprovalRule = 'fail' | 'skip' | 'notify_and_wait';
 /** What a webhook runs: an agent version or a pipeline version. */
 export type WebhookTargetKind = 'agent' | 'pipeline';
 
-export const WEBHOOK_APPROVAL_RULES: readonly WebhookApprovalRule[] = ['notify_and_wait', 'skip', 'fail'];
+const WEBHOOK_APPROVAL_RULES: readonly WebhookApprovalRule[] = ['notify_and_wait', 'skip', 'fail'];
 
 /** The authentication modes a provider can use. */
-export function authModesFor(provider: WebhookProvider): readonly WebhookAuthMode[] {
+function authModesFor(provider: WebhookProvider): readonly WebhookAuthMode[] {
   switch (provider) {
     case 'github':
       return ['hmac_sha256'];
@@ -124,7 +124,7 @@ export function draftProblem(draft: WebhookDraft): DraftProblem | undefined {
   return undefined;
 }
 
-export function parseEvents(text: string): string[] {
+function parseEvents(text: string): string[] {
   return text
     .split(',')
     .map((event) => event.trim())

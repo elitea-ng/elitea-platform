@@ -14,7 +14,7 @@ interface WebhookFailure {
 }
 
 /** The status, the code and the message of an answer the server refused, or undefined for anything else. */
-export function webhookFailureOf(error: unknown): WebhookFailure | undefined {
+function webhookFailureOf(error: unknown): WebhookFailure | undefined {
   if (!(error instanceof EliteaApiError) || error.failure.kind !== 'http') return undefined;
   const body = error.failure.body;
   const code = isRecord(body) && typeof body['code'] === 'string' ? body['code'] : undefined;

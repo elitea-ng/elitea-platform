@@ -18,8 +18,8 @@ interface ActionDialogBase {
   readonly onClose: () => void;
 }
 
-export const MAX_OVERLAP_HOURS = 168;
-export const DEFAULT_OVERLAP_HOURS = 24;
+const MAX_OVERLAP_HOURS = 168;
+const DEFAULT_OVERLAP_HOURS = 24;
 
 function SigningTokenField({ value, onChange }: { readonly value: string; readonly onChange: (value: string) => void }): ReactNode {
   return (
