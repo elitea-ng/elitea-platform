@@ -350,7 +350,9 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
   report.check(at("the stored files were given their GUID names"), logHas(preLines, "stored objects: every object has its name with the project GUID"), "");
   report.check(at("the object pass ended"), logHas(preLines, "guid copies: pass ended"), "");
   report.check(at("the vector keys were stamped"), logHas(preLines, "vector guids: pass ended"), "");
-  report.check(at("no line of the pre step is an error"), !preLines.some((l) => l.level === "ERROR"), preLines.filter((l) => l.level === "ERROR").map((l) => l.msg).slice(0, 3).join("; "));
+  // A pod that is killed in time to say so logs its stop as an error; the next instance resumes.
+  const errors = preLines.filter((l) => l.level === "ERROR" && !String(l.err ?? "").includes("stopped by a signal"));
+  report.check(at("no line of the pre step is an error"), errors.length === 0, errors.map((l) => l.msg).slice(0, 3).join("; "));
   report.check(at("the open step ended with the platform open"), logHas(openLines, "the platform is open on the converted database"), "");
   const table = parseWindowTable(open);
   report.check(at("the window table has a row for every step and each is ok"), table.rows.length >= 12 && table.rows.every((r) => r.outcome === "ok"), `${table.rows.length} rows; not ok: ${table.rows.filter((r) => r.outcome !== "ok").map((r) => r.label).join(", ") || "none"}`);
