@@ -71,7 +71,7 @@ INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_
 VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, 'tool_call', 'user:11', $5, '51',
     jsonb_strip_nulls(jsonb_build_object('status', $6::text, 'error', NULLIF($7::text, ''))),
     now(), now(), decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
-			runID, base+i+1, projectID, applicationID, tool, status, errorText); err != nil {
+			runID, base+i+1, objectids.ProjectIDFromTestNumber(uint64(projectID)), objectids.ApplicationIDFromTestNumber(uint64(applicationID)), tool, status, errorText); err != nil {
 			t.Fatalf("seed step %d: %v", i+1, err)
 		}
 	}
@@ -99,7 +99,7 @@ func seedWorkerCapFailure(t *testing.T, pool *pgxpool.Pool, executionID string, 
 INSERT INTO elitea_runtime.execution_replay_events
     (event_id, execution_id, generation, projection_project_id, event_type, event_bytes, event_digest)
 VALUES ('failed-' || $1, $1, 1, $2, 'execution.failed', convert_to($3, 'UTF8'), sha256(convert_to($3, 'UTF8')))`,
-		executionID, projectID, event); err != nil {
+		executionID, objectids.ProjectIDFromTestNumber(uint64(projectID)), event); err != nil {
 		t.Fatalf("seed the cap failure of %s: %v", executionID, err)
 	}
 }
@@ -597,7 +597,7 @@ func seedPlatformRefusal(t *testing.T, pool *pgxpool.Pool, executionID string, p
 INSERT INTO elitea_runtime.execution_replay_events
     (event_id, execution_id, generation, projection_project_id, event_type, event_bytes, event_digest)
 VALUES ('failed-' || $1, $1, 1, $2, 'execution.failed', convert_to($3, 'UTF8'), sha256(convert_to($3, 'UTF8')))`,
-		executionID, projectID, event); err != nil {
+		executionID, objectids.ProjectIDFromTestNumber(uint64(projectID)), event); err != nil {
 		t.Fatalf("seed the refusal of %s: %v", executionID, err)
 	}
 }
