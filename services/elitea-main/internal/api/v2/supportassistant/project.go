@@ -102,7 +102,7 @@ func settingsFromContext(ctx context.Context) (platformconfig.SupportAssistant, 
 // request through.
 func projectIDFromContext(r *http.Request) (string, bool) {
 	settings, ok := settingsFromContext(r.Context())
-	if !ok || settings.ProjectID <= 0 {
+	if !ok || !settings.ProjectID.Valid() {
 		return "", false
 	}
 	return strconv.FormatInt(settings.ProjectID.Int64(), 10), true

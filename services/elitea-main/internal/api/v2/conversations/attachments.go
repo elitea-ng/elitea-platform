@@ -285,7 +285,7 @@ func (h *Handler) writeAttachmentBytes(w http.ResponseWriter, r *http.Request) {
 	projectIDStr := chi.URLParam(r, "projectID")
 	conversationID := chi.URLParam(r, "conversationID")
 	projectID, err := objectids.ParseProjectID(projectIDStr)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		apierr.Write(w, apierr.BadRequest("invalid project id"))
 		return
 	}

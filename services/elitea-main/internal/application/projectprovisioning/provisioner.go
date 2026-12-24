@@ -32,7 +32,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -144,7 +143,7 @@ type WorkspaceStorePurger interface {
 	PurgeProject(ctx context.Context, projectID objectids.ProjectID) error
 	// PurgeOrphanedProjects purges the segments of projects that are gone and
 	// whose delete is recorded as completed; it answers the projects it purged.
-	PurgeOrphanedProjects(ctx context.Context, limit int) ([]int64, error)
+	PurgeOrphanedProjects(ctx context.Context, limit int) ([]objectids.ProjectID, error)
 }
 
 // ProjectVaultBootstrapper creates and removes a project's secrets vault. It is
@@ -414,7 +413,7 @@ func (p *Provisioner) markCreated(ctx context.Context, projectID objectids.Proje
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("project %d disappeared during provisioning", projectID)
+		return fmt.Errorf("project %s disappeared during provisioning", projectID)
 	}
 	return nil
 }
@@ -501,7 +500,7 @@ func (p *Provisioner) removeTenantSchemaWhenTheRowIsGone(
 	ctx context.Context, state *provisionState, schemaStep step,
 ) StepStatus {
 	status := StepStatus{Step: schemaStep.name, Initialized: true}
-	if state.projectID != 0 {
+	if !state.projectID.IsZero() {
 		var survived bool
 		if err := p.pool.QueryRow(ctx,
 			`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)`, state.projectID,
@@ -539,15 +538,15 @@ type provisionState struct {
 	systemUserID int64
 }
 
-// projectIDString is the decimal project id, for the interfaces that take one.
+// projectIDString is the canonical project GUID text, for the interfaces that take one.
 func (s *provisionState) projectIDString() string {
-	return strconv.FormatInt(s.projectID.Int64(), 10)
+	return s.projectID.String()
 }
 
 // tenantSchema is the tenant schema name for the project being provisioned.
 // The DDL path still quotes it.
 func (s *provisionState) tenantSchema() (string, error) {
-	return tenantschema.NameInt(s.projectID.Int64())
+	return tenantschema.Name(s.projectID.String())
 }
 
 // safeStepMessage is what the caller is told about a failed step.
@@ -596,7 +595,7 @@ func deleteTenantLedger(ctx context.Context, q *pgxpool.Pool, projectID objectid
 	if _, err := q.Exec(ctx, `
 DELETE FROM elitea_runtime.schema_migrations
 WHERE target_kind = 'tenant' AND target_id = $1`,
-		strconv.FormatInt(projectID.Int64(), 10),
+		projectID.String(),
 	); err != nil {
 		return fmt.Errorf("delete tenant ledger rows: %w", err)
 	}
@@ -606,7 +605,7 @@ WHERE target_kind = 'tenant' AND target_id = $1`,
 // dropTenantSchema removes the project's tenant ledger rows, then its schema
 // and everything in it, as one owner operation.
 func (p *Provisioner) dropTenantSchema(ctx context.Context, projectID objectids.ProjectID) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return fmt.Errorf("drop tenant schema: %w", err)
 	}

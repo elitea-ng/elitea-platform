@@ -81,7 +81,7 @@ func (n SignalNotice) validate() error {
 	if n.Confidence != "" && !slices.Contains(securitySignalConfidences, n.Confidence) {
 		return fmt.Errorf("mailer: security signal confidence is not a confidence")
 	}
-	if _, err := uuid.Parse(n.EventID); err != nil || n.ProjectID < 0 {
+	if _, err := uuid.Parse(n.EventID); err != nil {
 		return fmt.Errorf("mailer: security signal ids are not ids")
 	}
 	return nil
@@ -90,13 +90,13 @@ func (n SignalNotice) validate() error {
 // Where is "the platform" or the project, for the message. A project
 // without a usable name is named by its id.
 func (n SignalNotice) Where() string {
-	if n.ProjectID == 0 {
+	if n.ProjectID.IsZero() {
 		return "the platform"
 	}
 	if name := cleanProjectName(n.ProjectName); name != "" {
 		return fmt.Sprintf("project %s", name)
 	}
-	return fmt.Sprintf("project %d", n.ProjectID)
+	return fmt.Sprintf("project %s", n.ProjectID)
 }
 
 // cleanProjectName drops control characters and bounds the length: a

@@ -52,7 +52,9 @@ func body(extra string) string { return strings.Replace(createBodyFor, "%s", ext
 func TestCreateRefusesProjectsAndPlatformBeyondTheRequesterScope(t *testing.T) {
 	store := &createStore{}
 	handler := NewHandler(store, nil).WithRequestScope(RequestScope{
-		InProject:    func(_ *http.Request, projectID objectids.ProjectID) (bool, error) { return projectID == 2, nil },
+		InProject: func(_ *http.Request, projectID objectids.ProjectID) (bool, error) {
+			return projectID == objectids.ProjectIDFromTestNumber(2), nil
+		},
 		PlatformWide: func(*http.Request) (bool, error) { return false, nil },
 	})
 

@@ -11,6 +11,7 @@ package projectprovisioning
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -56,7 +57,7 @@ func TestCreateProjectSecretsSealsTheHeaderValue(t *testing.T) {
 
 	vault := &recordingVault{}
 	provisioner := New(nil, nil, nil, WithProjectVault(vault))
-	state := &provisionState{projectID: 7}
+	state := &provisionState{projectID: objectids.ProjectIDFromTestNumber(7)}
 
 	if err := createProjectSecrets(context.Background(), provisioner, state); err != nil {
 		t.Fatalf("createProjectSecrets: %v", err)
@@ -80,7 +81,7 @@ func TestCreateProjectSecretsFailsWhenTheHeaderValueCannotBeSealed(t *testing.T)
 	vault := &recordingVault{headerValErr: sealFailed}
 	provisioner := New(nil, nil, nil, WithProjectVault(vault))
 
-	err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: 7})
+	err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: objectids.ProjectIDFromTestNumber(7)})
 
 	if err == nil {
 		t.Fatal("the step reported success while the X-SECRET value was not written")
@@ -99,7 +100,7 @@ func TestCreateProjectSecretsKeepsAValueThatIsAlreadyThere(t *testing.T) {
 	vault := &recordingVault{alreadyHeld: true}
 	provisioner := New(nil, nil, nil, WithProjectVault(vault))
 
-	if err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: 7}); err != nil {
+	if err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: objectids.ProjectIDFromTestNumber(7)}); err != nil {
 		t.Fatalf("createProjectSecrets over an existing value: %v", err)
 	}
 }
@@ -113,7 +114,7 @@ func TestRemoveProjectSecretsCompensatesTheHeaderValue(t *testing.T) {
 
 	vault := &recordingVault{}
 	provisioner := New(nil, nil, nil, WithProjectVault(vault))
-	state := &provisionState{projectID: 7}
+	state := &provisionState{projectID: objectids.ProjectIDFromTestNumber(7)}
 
 	if err := createProjectSecrets(context.Background(), provisioner, state); err != nil {
 		t.Fatalf("createProjectSecrets: %v", err)

@@ -162,21 +162,21 @@ func TestTheLegacyDropStepRunsDropsClosesRetiredOrRefuses(t *testing.T) {
 	evidence := &deletionCleanup{HadVectorStore: true}
 
 	databases := &fakeLegacyDatabases{summary: "dropped legacy PgVector database project_7 and role project_7_user"}
-	note, err := cleanupLegacyVectorDatabase(ctx, New(nil, nil, nil, WithLegacyVectorDatabases(databases)), 7, evidence)
+	note, err := cleanupLegacyVectorDatabase(ctx, New(nil, nil, nil, WithLegacyVectorDatabases(databases)), objectids.ProjectIDFromTestNumber(7), evidence)
 	if err != nil || note != databases.summary || databases.calls != 1 {
 		t.Fatalf("with a dropper: note=%q err=%v calls=%d", note, err, databases.calls)
 	}
 	databases = &fakeLegacyDatabases{err: errors.New("connection refused")}
-	if _, err := cleanupLegacyVectorDatabase(ctx, New(nil, nil, nil, WithLegacyVectorDatabases(databases)), 7, evidence); err == nil {
+	if _, err := cleanupLegacyVectorDatabase(ctx, New(nil, nil, nil, WithLegacyVectorDatabases(databases)), objectids.ProjectIDFromTestNumber(7), evidence); err == nil {
 		t.Fatal("a failed drop was reported done")
 	}
 
-	note, err = cleanupLegacyVectorDatabase(ctx, New(nil, nil, nil, WithLegacyVectorDatabasesRetired()), 7, evidence)
+	note, err = cleanupLegacyVectorDatabase(ctx, New(nil, nil, nil, WithLegacyVectorDatabasesRetired()), objectids.ProjectIDFromTestNumber(7), evidence)
 	if err != nil || note != NoteLegacyVectorDatabasesRetired {
 		t.Fatalf("retired: note=%q err=%v", note, err)
 	}
 
-	_, err = cleanupLegacyVectorDatabase(ctx, New(nil, nil, nil), 7, evidence)
+	_, err = cleanupLegacyVectorDatabase(ctx, New(nil, nil, nil), objectids.ProjectIDFromTestNumber(7), evidence)
 	if err == nil || !strings.Contains(err.Error(), LegacyPgvectorAdminURLEnv) || !strings.Contains(err.Error(), "project_7") {
 		t.Fatalf("no URL, not retired: err=%v, want a failure naming the database and %s", err, LegacyPgvectorAdminURLEnv)
 	}

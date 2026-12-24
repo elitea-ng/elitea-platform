@@ -45,7 +45,7 @@ func (service *CurrentAuthorsService) ListCurrentProjectAuthors(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 ) ([]CurrentAuthor, error) {
-	if ctx == nil || projectID <= 0 {
+	if ctx == nil || !projectID.Valid() {
 		return nil, ErrInvalidCurrentAuthorsRequest
 	}
 	if err := ctx.Err(); err != nil {

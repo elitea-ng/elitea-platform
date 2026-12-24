@@ -131,7 +131,7 @@ func TestSettlementHookEmitsSucceededForATrackedRun(t *testing.T) {
 	if !ok {
 		t.Fatalf("payload type = %T, want RunOutcomePayload", call.payload)
 	}
-	if payload.ExecutionID != "exec-1" || payload.ApplicationID != 42 || payload.VersionID != 7 || payload.ConversationUUID != "conv-1" {
+	if payload.ExecutionID != "exec-1" || payload.ApplicationID != objectids.ApplicationIDFromTestNumber(42) || payload.VersionID != objectids.ApplicationVersionIDFromTestNumber(7) || payload.ConversationUUID != "conv-1" {
 		t.Errorf("payload identity = %+v", payload)
 	}
 	if payload.Status != "succeeded" {

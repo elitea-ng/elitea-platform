@@ -69,7 +69,7 @@ func TestDisabledConfigCarriesNothingButTheSwitch(t *testing.T) {
 	if err := json.Unmarshal(encoded, &body); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if body.Enabled || body.SupportProjectID != 0 || body.Title != "" ||
+	if body.Enabled || !body.SupportProjectID.IsZero() || body.Title != "" ||
 		body.WelcomeMessage != "" || body.Placeholder != "" ||
 		body.User.ID != 0 || body.User.Name != "" || body.User.Avatar != "" {
 		t.Fatalf("disabled config carries data: %+v", body)

@@ -268,7 +268,7 @@ func (h *Handler) copyForkAttachments(ctx context.Context, projectIDText string,
 		return nil
 	}
 	projectID, err := objectids.ParseProjectID(projectIDText)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		return apierr.BadRequest("invalid project id")
 	}
 	_, _, policyRetention, err := h.attachments.AttachmentPolicy(ctx, projectID)

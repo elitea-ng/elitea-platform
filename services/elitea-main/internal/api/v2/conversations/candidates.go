@@ -90,7 +90,7 @@ func (h *Handler) ListParticipantCandidates(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	projectID, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		apierr.Write(w, apierr.BadRequest("invalid project id"))
 		return
 	}

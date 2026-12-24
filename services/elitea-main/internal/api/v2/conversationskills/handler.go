@@ -147,8 +147,8 @@ type pinBody struct {
 }
 
 func (b pinBody) valid() bool {
-	project := b.SkillID != nil && b.ListingID == nil && b.ListingVersionID == nil && *b.SkillID > 0
-	listing := b.SkillID == nil && b.ListingID != nil && b.ListingVersionID != nil && *b.ListingID > 0 && *b.ListingVersionID > 0
+	project := b.SkillID != nil && b.ListingID == nil && b.ListingVersionID == nil && (*b.SkillID).Valid()
+	listing := b.SkillID == nil && b.ListingID != nil && b.ListingVersionID != nil && *b.ListingID > 0 && (*b.ListingVersionID).Valid()
 	return project || listing
 }
 
@@ -170,7 +170,7 @@ func (h *Handler) Pin(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&body); err != nil || decoder.More() || !body.valid() {
-		apierr.Write(w, apierr.BadRequest("the body must be {\"skill_id\": n} or {\"listing_id\": n, \"listing_version_id\": n}"))
+		apierr.Write(w, apierr.BadRequest("the body must be {\"skill_id\": GUID} or {\"listing_id\": n, \"listing_version_id\": GUID}"))
 		return
 	}
 	var (
@@ -178,7 +178,7 @@ func (h *Handler) Pin(w http.ResponseWriter, r *http.Request) {
 		created bool
 	)
 	if body.SkillID != nil {
-		pin, created, err = h.repo.PinSkill(r.Context(), projectID, conversationID, objectids.SkillIDFromInt64((*body.SkillID).Int64()))
+		pin, created, err = h.repo.PinSkill(r.Context(), projectID, conversationID, *body.SkillID)
 	} else {
 		pin, created, err = h.repo.PinListing(r.Context(), projectID, conversationID, *body.ListingID, *body.ListingVersionID)
 	}

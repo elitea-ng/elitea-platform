@@ -1134,7 +1134,7 @@ UPDATE p_7.applications SET meta = '{"default_version_id":"42"}'::jsonb WHERE id
 		predictBody("second", "4f2504e0-4f89-41d3-9a0c-0305e82c3302")); recorder.Code != http.StatusOK {
 		t.Fatalf("predict status = %d, body %s", recorder.Code, recorder.Body.String())
 	}
-	if harness.start.target.ApplicationVersionID != 42 {
+	if harness.start.target.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(42) {
 		t.Fatalf("the second turn ran version %d, want the republished 42",
 			harness.start.target.ApplicationVersionID)
 	}
@@ -1385,7 +1385,7 @@ func TestTheProvisionerMintsTheProjectOnceAndTheIDIsRecorded(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolve settings: %v", err)
 		}
-		if settings.ProjectID != 900 {
+		if settings.ProjectID != objectids.ProjectIDFromTestNumber(900) {
 			t.Fatalf("project id = %d, want the minted 900", settings.ProjectID)
 		}
 	}

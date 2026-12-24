@@ -28,7 +28,7 @@ func TestCreateProjectSecretsSeedsThePlatformDefaultModel(t *testing.T) {
 	seeder := &recordingSeeder{}
 	provisioner := New(nil, nil, nil, WithProjectVault(vault), WithDefaultModelSeeder(seeder))
 
-	if err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: 7}); err != nil {
+	if err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: objectids.ProjectIDFromTestNumber(7)}); err != nil {
 		t.Fatalf("createProjectSecrets: %v", err)
 	}
 	if len(seeder.seeded) != 1 || seeder.seeded[0] != 7 {
@@ -48,7 +48,7 @@ func TestCreateProjectSecretsKeepsTheProjectWhenTheSeedFails(t *testing.T) {
 	seeder := &recordingSeeder{err: errors.New("vault write refused")}
 	provisioner := New(nil, nil, nil, WithProjectVault(&recordingVault{}), WithDefaultModelSeeder(seeder))
 
-	if err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: 9}); err != nil {
+	if err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: objectids.ProjectIDFromTestNumber(9)}); err != nil {
 		t.Fatalf("a seed failure failed the step: %v", err)
 	}
 	if len(seeder.seeded) != 1 {
@@ -64,7 +64,7 @@ func TestWithDefaultModelSeederTreatsATypedNilAsAbsent(t *testing.T) {
 	if provisioner.defaultModels != nil {
 		t.Fatal("a typed nil seeder was stored; the step would call a nil receiver")
 	}
-	if err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: 3}); err != nil {
+	if err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: objectids.ProjectIDFromTestNumber(3)}); err != nil {
 		t.Fatalf("createProjectSecrets without a seeder: %v", err)
 	}
 }

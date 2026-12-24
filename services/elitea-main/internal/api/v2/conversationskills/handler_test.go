@@ -155,7 +155,7 @@ func TestPinningWhatIsPinnedAnswersTheExistingPinWithOK(t *testing.T) {
 		t.Fatalf("status = %d", response.Code)
 	}
 	var pin Pin
-	if err := json.Unmarshal(response.Body.Bytes(), &pin); err != nil || pin.ID != 11 || pin.SkillID == nil || *pin.SkillID != 4 {
+	if err := json.Unmarshal(response.Body.Bytes(), &pin); err != nil || pin.ID != 11 || pin.SkillID == nil || *pin.SkillID != objectids.SkillIDFromTestNumber(4) {
 		t.Fatalf("pin = %s err=%v", response.Body.String(), err)
 	}
 }

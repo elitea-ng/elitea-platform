@@ -1412,7 +1412,7 @@ func DeleteStoredAttachments(ctx context.Context, store storage.ObjectStore, att
 		return nil
 	}
 	projectID, err := objectids.ParseProjectID(projectIDStr)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		return apierr.BadRequest("invalid project id")
 	}
 
@@ -2124,7 +2124,7 @@ func (h *Handler) deleteStoredAttachments(ctx context.Context, projectIDStr, con
 	}
 
 	projectID, err := objectids.ParseProjectID(projectIDStr)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		return apierr.BadRequest("invalid project id")
 	}
 
@@ -2424,7 +2424,7 @@ func signalForeignConversation(r *http.Request, kind, id string, err error) {
 		return
 	}
 	project, parseErr := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
-	if parseErr != nil || project <= 0 {
+	if parseErr != nil || !project.Valid() {
 		return
 	}
 	apimw.SignalForeignEntity(r, project, accesssignal.EntityConversation, id)

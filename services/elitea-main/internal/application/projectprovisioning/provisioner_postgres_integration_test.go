@@ -414,7 +414,7 @@ func TestProvisionLeavesNothingBehindWhenAStepFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("provision reported success while the tenant corpus could not be applied")
 	}
-	if result.ProjectID == 0 {
+	if result.ProjectID.IsZero() {
 		t.Fatal("the failure path reported no project id, so the test cannot check what was left behind")
 	}
 	projectID := result.ProjectID

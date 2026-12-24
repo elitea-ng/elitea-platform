@@ -108,17 +108,18 @@ func (p *Provisioner) recordOwnerOperation(ctx context.Context, projectID object
 	}
 	if recorder := p.tenantOwner.recorder; recorder != nil {
 		project := projectID
-		schema, _ := tenantschema.NameInt(projectID.Int64())
+		schema, _ := tenantschema.Name(projectID.String())
 		// WithoutCancel: a compensation or a client that hung up must still
 		// leave the record of DDL that ran.
 		recorder.Record(context.WithoutCancel(ctx), audit.Event{
-			EventType:      audit.EventTypeAdminTask,
-			Action:         operation,
-			StatusCode:     &status,
-			IsError:        isError,
-			ProjectID:      &project,
-			EntityType:     "project",
-			EntityID:       audit.ID(project.Int64()),
+			EventType:  audit.EventTypeAdminTask,
+			Action:     operation,
+			StatusCode: &status,
+			IsError:    isError,
+			ProjectID:  &project,
+			EntityType: "project",
+			// No EntityID: that column holds a number, and the project is
+			// named by ProjectID (its GUID).
 			EntityName:     schema,
 			CredentialKind: audit.CredentialKindSystem,
 		})

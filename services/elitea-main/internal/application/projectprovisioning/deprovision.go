@@ -85,7 +85,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"strconv"
 	"time"
 
@@ -468,7 +467,7 @@ func (p *Provisioner) ReconcileWorkspaceOrphans(ctx context.Context, limit int) 
 		failures = append(failures, err)
 	}
 	for _, id := range ids {
-		if err := p.removeWorkspaceStore(ctx, objectids.ProjectIDFromInt64(id)); err != nil {
+		if err := p.removeWorkspaceStore(ctx, id); err != nil {
 			failures = append(failures, err)
 			continue
 		}
@@ -516,7 +515,7 @@ func (step cleanupStep) failure(err error) error {
 // session advisory lock and no dedicated connection is held, so two deletes on
 // a pool of two connections cannot starve each other.
 func (p *Provisioner) Deprovision(ctx context.Context, projectID objectids.ProjectID, options ...DeprovisionOption) (Result, error) {
-	if projectID <= 0 || projectID > math.MaxInt32 {
+	if !projectID.Valid() {
 		return Result{}, ErrProjectNotFound
 	}
 	var config deprovisionConfig
@@ -542,7 +541,7 @@ func (p *Provisioner) Deprovision(ctx context.Context, projectID objectids.Proje
 			status := StepStatus{Step: StepProjectModel, Initialized: true}
 			status.setFailed(safeStepMessage(StepProjectModel))
 			return Result{ProjectID: projectID, RollbackSteps: []StepStatus{status}},
-				fmt.Errorf("%w: look for leftovers of project %d: %w", ErrProjectNotRemoved, projectID, adoptErr)
+				fmt.Errorf("%w: look for leftovers of project %s: %w", ErrProjectNotRemoved, projectID, adoptErr)
 		case cleanup == nil:
 			return Result{}, ErrProjectNotFound
 		}
@@ -699,7 +698,7 @@ func (p *Provisioner) pendingFromJournal(runCtx context.Context, projectID objec
 // connection broke); it is settled by asking on a fresh connection.
 func (p *Provisioner) decideDeletion(ctx context.Context, projectID objectids.ProjectID, skipActiveWork bool) (*deletionCleanup, error) {
 	notRemoved := func(what string, err error) error {
-		return fmt.Errorf("%w: %s for project %d: %w", ErrProjectNotRemoved, what, projectID, err)
+		return fmt.Errorf("%w: %s for project %s: %w", ErrProjectNotRemoved, what, projectID, err)
 	}
 	transaction, err := p.pool.Begin(ctx)
 	if err != nil {
@@ -798,7 +797,7 @@ RETURNING project_id`,
 	// The change hook of the request, in this transaction: the announcement
 	// of a project delete made under an elevation (ADR-0059 R2.8b, issue
 	// 3087) commits with the delete, and a failed one rolls it back.
-	if err := securityaudit.RunChangeHook(ctx, transaction, strconv.FormatInt(projectID.Int64(), 10)); err != nil {
+	if err := securityaudit.RunChangeHook(ctx, transaction, projectID.String()); err != nil {
 		return nil, notRemoved("announce the change", err)
 	}
 	// Committed even if the request was cancelled meanwhile: a commit cut off by
@@ -858,7 +857,7 @@ func (p *Provisioner) adoptLeftovers(ctx context.Context, projectID objectids.Pr
 		return nil, nil
 	}
 
-	schemaName, err := tenantschema.NameInt(projectID.Int64())
+	schemaName, err := tenantschema.Name(projectID.String())
 	if err != nil {
 		return nil, fmt.Errorf("look for the tenant schema: %w", err)
 	}
@@ -882,12 +881,12 @@ func (p *Provisioner) adoptLeftovers(ctx context.Context, projectID objectids.Pr
 	if err != nil {
 		return nil, fmt.Errorf("encode cleanup: %w", err)
 	}
-	var inserted int64
+	var inserted objectids.ProjectID
 	switch err := p.pool.QueryRow(ctx, `
 INSERT INTO centry.project_deletions (project_id, cleanup, created_at, next_attempt_at, claimed_until)
-SELECT $1::bigint, $2::jsonb, clock_timestamp(), clock_timestamp(),
+SELECT $1::uuid, $2::jsonb, clock_timestamp(), clock_timestamp(),
        clock_timestamp() + make_interval(secs => $3::float8)
-WHERE NOT EXISTS (SELECT 1 FROM centry.project WHERE id = $1::bigint)
+WHERE NOT EXISTS (SELECT 1 FROM centry.project WHERE id = $1::uuid)
 ON CONFLICT (project_id) DO NOTHING
 RETURNING project_id`,
 		projectID, string(encoded), cleanupLease(cleanupTimeout).Seconds(),
@@ -1332,10 +1331,10 @@ WHERE project_id = $1`,
 // steps run.
 func (p *Provisioner) ClaimNextDeletion(ctx context.Context, grace time.Duration) (projectID objectids.ProjectID, ok bool, err error) {
 	if p.pool == nil {
-		return 0, false, errors.New("projectprovisioning: provisioner is not configured")
+		return objectids.ProjectID{}, false, errors.New("projectprovisioning: provisioner is not configured")
 	}
 	if grace < 0 {
-		return 0, false, errors.New("projectprovisioning: claim needs a non-negative grace")
+		return objectids.ProjectID{}, false, errors.New("projectprovisioning: claim needs a non-negative grace")
 	}
 	switch err := p.pool.QueryRow(ctx, `
 WITH claimable AS (
@@ -1357,9 +1356,9 @@ RETURNING journal.project_id`,
 		grace.Seconds(), cleanupLease(cleanupTimeout).Seconds(),
 	).Scan(&projectID); {
 	case errors.Is(err, pgx.ErrNoRows):
-		return 0, false, nil
+		return objectids.ProjectID{}, false, nil
 	case err != nil:
-		return 0, false, fmt.Errorf("projectprovisioning: claim project deletion: %w", err)
+		return objectids.ProjectID{}, false, fmt.Errorf("projectprovisioning: claim project deletion: %w", err)
 	}
 	return projectID, true, nil
 }
@@ -1390,14 +1389,14 @@ func (p *Provisioner) ResumeDeletion(ctx context.Context, projectID objectids.Pr
 	case errors.Is(err, pgx.ErrNoRows):
 		return false, ErrProjectNotFound
 	case err != nil:
-		return false, fmt.Errorf("projectprovisioning: read cleanup journal of project %d: %w", projectID, err)
+		return false, fmt.Errorf("projectprovisioning: read cleanup journal of project %s: %w", projectID, err)
 	}
 	if done != nil {
 		return true, nil
 	}
 	var cleanup deletionCleanup
 	if err := json.Unmarshal(encoded, &cleanup); err != nil {
-		return false, fmt.Errorf("projectprovisioning: decode cleanup journal of project %d: %w", projectID, err)
+		return false, fmt.Errorf("projectprovisioning: decode cleanup journal of project %s: %w", projectID, err)
 	}
 	_, completed, err = p.runCleanup(ctx, projectID, &cleanup)
 	return completed, err

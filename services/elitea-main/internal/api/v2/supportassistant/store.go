@@ -82,7 +82,7 @@ func (s *store) settings(ctx context.Context) (platformconfig.SupportAssistant, 
 	if err != nil {
 		return platformconfig.SupportAssistant{}, err
 	}
-	if !resolved.Enabled || resolved.ProjectID > 0 {
+	if !resolved.Enabled || resolved.ProjectID.Valid() {
 		return resolved, nil
 	}
 	projectID, err := s.bootstrapProject(ctx)

@@ -111,7 +111,7 @@ func (reader *CurrentChatConfigVaultReader) GetCurrentChatConfig(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 ) (CurrentChatConfig, error) {
-	if reader == nil || reader.vaults == nil || ctx == nil || projectID <= 0 {
+	if reader == nil || reader.vaults == nil || ctx == nil || !projectID.Valid() {
 		return CurrentChatConfig{}, ErrInvalidCurrentChatConfigRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -213,7 +213,7 @@ func (repository *CurrentProjectContextRepository) GetCurrentProjectContext(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 ) (CurrentProjectContext, error) {
-	if repository == nil || repository.tenants == nil || ctx == nil || projectID <= 0 {
+	if repository == nil || repository.tenants == nil || ctx == nil || !projectID.Valid() {
 		return CurrentProjectContext{}, ErrInvalidCurrentProjectContextRequest
 	}
 	if err := ctx.Err(); err != nil {

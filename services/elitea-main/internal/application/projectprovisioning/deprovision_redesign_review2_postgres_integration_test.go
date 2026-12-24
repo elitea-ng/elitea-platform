@@ -298,7 +298,7 @@ func TestDeleteAdoptsTheLeftoversOfAProjectWithNoJournal(t *testing.T) {
 
 	t.Run("nothing left: 404 and no journal row", func(t *testing.T) {
 		provisioner := newReview2Provisioner(t, pool, nil, nil, nil)
-		if _, err := provisioner.Deprovision(ctx, 777001); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
+		if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromTestNumber(777001)); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
 			t.Fatalf("delete = %v, want ErrProjectNotFound", err)
 		}
 		if journalRows(ctx, t, pool, 777001) != 0 {

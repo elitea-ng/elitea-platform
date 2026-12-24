@@ -67,7 +67,7 @@ func (h *Handler) DownloadAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	projectIDText := chi.URLParam(r, "projectID")
 	projectID, err := objectids.ParseProjectID(projectIDText)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		apierr.Write(w, apierr.BadRequest("invalid project id"))
 		return
 	}

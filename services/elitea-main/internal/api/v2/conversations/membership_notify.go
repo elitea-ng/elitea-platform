@@ -91,7 +91,7 @@ func (h *Handler) notifyUsersAdded(ctx context.Context, projectID string, conv C
 		return
 	}
 	project, err := objectids.ParseProjectID(projectID)
-	if err != nil || project <= 0 {
+	if err != nil || !project.Valid() {
 		return
 	}
 	actorID, err := chatauthority.Actor(ctx)

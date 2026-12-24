@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"net/http"
@@ -120,7 +121,7 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 	}
 	present := byID[101]
 	if present.Name != "deploy" || present.Description != "Deploy safely" ||
-		present.VersionID == nil || *present.VersionID != 201 ||
+		present.VersionID == nil || *present.VersionID != objectids.SkillVersionIDFromTestNumber(201) ||
 		present.VersionName != "release" || present.VersionMissing {
 		t.Fatalf("present version=%+v icon=%s", present, present.IconMeta)
 	}
@@ -132,7 +133,7 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 	}
 	review := byID[102]
 	if review.Name != "review" || review.VersionID == nil ||
-		*review.VersionID != 202 ||
+		*review.VersionID != objectids.SkillVersionIDFromTestNumber(202) ||
 		review.VersionName != "base" || review.VersionMissing ||
 		string(review.IconMeta) != "null" {
 		t.Fatalf("review version=%+v icon=%s", review, review.IconMeta)
@@ -159,7 +160,7 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 	}
 	if len(projectTwoBody.Skills) != 1 ||
 		projectTwoBody.Skills[0].Name != "private-project-skill" ||
-		projectTwoBody.Skills[0].SkillID != 101 {
+		projectTwoBody.Skills[0].SkillID != objectids.SkillIDFromTestNumber(101) {
 		t.Fatalf("project two response=%+v", projectTwoBody)
 	}
 }

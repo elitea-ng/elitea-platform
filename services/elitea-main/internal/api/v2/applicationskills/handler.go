@@ -94,7 +94,7 @@ func (repository *CurrentApplicationSkillsRepository) ListCurrentApplicationSkil
 	appVersionID objectids.ApplicationVersionID,
 ) ([]CurrentApplicationSkill, error) {
 	if repository == nil || repository.tenants == nil || ctx == nil ||
-		projectID <= 0 || appVersionID <= 0 {
+		!projectID.Valid() || !appVersionID.Valid() {
 		return nil, ErrInvalidCurrentApplicationSkillsRequest
 	}
 	if err := ctx.Err(); err != nil {

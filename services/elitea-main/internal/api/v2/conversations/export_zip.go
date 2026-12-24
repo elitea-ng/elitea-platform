@@ -129,7 +129,7 @@ func (h *Handler) collectExportFiles(r *http.Request, projectIDText string, doc 
 		return nil, apierr.NotImplemented("chat attachments are not stored on this deployment")
 	}
 	projectID, err := objectids.ParseProjectID(projectIDText)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		return nil, apierr.BadRequest("invalid project id")
 	}
 	bucketName, _, _, err := h.attachments.AttachmentPolicy(r.Context(), projectID)

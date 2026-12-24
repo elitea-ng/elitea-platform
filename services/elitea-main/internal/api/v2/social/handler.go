@@ -551,7 +551,7 @@ func (h *Handler) resolvePersonalProjectID(ctx context.Context, userID string) s
 		ORDER BY candidate.priority, candidate.id
 		LIMIT 1
 	`, uid, personalproject.Name(int64(uid))).Scan(&projectID)
-	if err != nil || projectID <= 0 {
+	if err != nil || !projectID.Valid() {
 		return ""
 	}
 	return intToStr(int(projectID.Int64()))

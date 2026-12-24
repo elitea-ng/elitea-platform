@@ -14,6 +14,7 @@ package conversations_test
 import (
 	"bytes"
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -106,7 +107,7 @@ func TestAForeignConversationAnswers404AndHandsACandidateToTheDrain(t *testing.T
 		t.Fatalf("candidates = %+v, want one", sink.got)
 	}
 	c := sink.got[0]
-	if c.Kind != accesssignal.KindCrossTenant || c.Check != accesssignal.CheckEntityOwner || c.ProjectID != 1 || c.UserID != 9 ||
+	if c.Kind != accesssignal.KindCrossTenant || c.Check != accesssignal.CheckEntityOwner || c.ProjectID != objectids.ProjectIDFromTestNumber(1) || c.UserID != 9 ||
 		c.EntityKind != accesssignal.EntityConversation || c.EntityID != foreign || c.Reason != "foreign_entity" {
 		t.Fatalf("candidate %+v", c)
 	}

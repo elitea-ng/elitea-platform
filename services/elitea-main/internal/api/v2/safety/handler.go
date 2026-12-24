@@ -19,7 +19,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"math"
@@ -200,9 +199,11 @@ func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if raw := r.URL.Query().Get("project_id"); raw != "" {
-		id, err := objectids.ParseProjectID32(raw)
-		if err != nil || !id.Valid() {
-			apierr.WriteStatus(w, http.StatusBadRequest, "invalid project_id")
+		id, ok := objectids.Param[objectids.ProjectID](raw)
+		if !ok {
+			// Not a GUID: it names no project, so nothing is listed, as for a
+			// GUID nobody has.
+			writeJSON(w, http.StatusOK, map[string]any{"suspensions": []Suspension{}})
 			return
 		}
 		filter.ProjectID = id
@@ -270,11 +271,6 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if name := outOfRangeTarget(body); name != "" {
-		apierr.WriteStatus(w, http.StatusBadRequest,
-			fmt.Sprintf("%s must be between 1 and %d", name, safetyapp.MaxTargetID))
-		return
-	}
 	target := safetyapp.Target{Scope: safetyapp.Scope(body.Scope), ToolkitType: body.ToolkitType}
 	if body.ProjectID != nil {
 		target.ProjectID = *body.ProjectID
@@ -290,8 +286,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp
 		}
 		target.ProjectID = actor.ProjectID
 	}
-	if target.Scope == safetyapp.ScopeAgent && target.ApplicationID <= 0 {
-		// The synthetic agent (0, 0) is the self-test's; no caller sets it.
+	if target.Scope == safetyapp.ScopeAgent && !target.ApplicationID.Valid() {
+		// The synthetic agent (the zero ids) is the self-test's; no caller sets it.
 		apierr.WriteStatus(w, http.StatusBadRequest, "an agent suspension needs application_id")
 		return
 	}
@@ -376,27 +372,18 @@ func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID object
 	return safetyapp.Actor{UserID: userID, PlatformAdmin: projectID.IsZero(), ProjectID: projectID}, true
 }
 
-func pathProject(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
-	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
-	if err != nil || !projectID.Valid() {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
-		return 0, false
+// noProject is the project a path that is not a GUID names: a GUID no project
+// has (its version nibble is 15, a database never generates it). The caller is
+// then a member of nothing, so the route answers as it does for a project
+// nobody has. The zero id is not used: it is the admin surface.
+var noProject = objectids.ProjectID{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+
+func pathProject(_ http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		return noProject, true
 	}
 	return projectID, true
-}
-
-// outOfRangeTarget names the first id of a suspension that is outside
-// 1..MaxTargetID, or returns "". Both ids are PostgreSQL integers: a value
-// outside that range names nothing, and is refused here rather than narrowed
-// into an id that does.
-func outOfRangeTarget(body createBody) string {
-	if body.ProjectID != nil && (body.ProjectID.Int64() < 1 || body.ProjectID.Int64() > safetyapp.MaxTargetID) {
-		return "project_id"
-	}
-	if body.ApplicationID != nil && (body.ApplicationID.Int64() < 1 || body.ApplicationID.Int64() > safetyapp.MaxTargetID) {
-		return "application_id"
-	}
-	return ""
 }
 
 func listFilter(w http.ResponseWriter, r *http.Request) (safetyapp.ListFilter, bool) {
@@ -424,7 +411,7 @@ func annotate(ctx context.Context, action string, s safetyapp.Suspension) {
 	if key := s.Target.Key(); key != "" {
 		annotation.EntityName += ":" + key
 	}
-	if s.Target.Scope.ProjectScoped() && s.Target.ProjectID > 0 {
+	if s.Target.Scope.ProjectScoped() && s.Target.ProjectID.Valid() {
 		project := s.Target.ProjectID
 		annotation.ProjectID = &project
 	}

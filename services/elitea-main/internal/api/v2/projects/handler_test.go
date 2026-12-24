@@ -154,7 +154,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 
 func TestGetProjectPreservesCurrentQuerySemantics(t *testing.T) {
 	store := projectListerFunc(func(_ context.Context, params sqlcgen.ListCurrentUserProjectsParams) ([]sqlcgen.ListCurrentUserProjectsRow, error) {
-		if !params.CheckPublicRole || params.PublicProjectID != 1 || params.UserID != 7 ||
+		if !params.CheckPublicRole || params.PublicProjectID != objectids.ProjectIDFromTestNumber(1) || params.UserID != 7 ||
 			params.Search == nil || *params.Search != "Private" ||
 			params.Offset == nil || *params.Offset != 2 ||
 			params.Limit == nil || *params.Limit != 5 {

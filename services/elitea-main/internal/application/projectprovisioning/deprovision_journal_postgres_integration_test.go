@@ -606,7 +606,7 @@ INSERT INTO centry.project_deletions (project_id, cleanup, created_at, next_atte
 
 	// The most overdue row, and only that row is leased.
 	id, ok, err := provisioner.ClaimNextDeletion(ctx, 5*time.Minute)
-	if err != nil || !ok || id != 101 {
+	if err != nil || !ok || id != objectids.ProjectIDFromTestNumber(101) {
 		t.Fatalf("first claim = %d, %v, %v; want 101", id, ok, err)
 	}
 	if got := leased(); !slices.Equal(got, []int64{101}) {
@@ -635,14 +635,14 @@ INSERT INTO centry.project_deletions (project_id, cleanup, created_at, next_atte
 	if err := holder.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if id, ok, err := provisioner.ClaimNextDeletion(ctx, 5*time.Minute); err != nil || !ok || id != 106 {
+	if id, ok, err := provisioner.ClaimNextDeletion(ctx, 5*time.Minute); err != nil || !ok || id != objectids.ProjectIDFromTestNumber(106) {
 		t.Fatalf("claim after the lock went = %d, %v, %v; want 106", id, ok, err)
 	}
 	if _, ok, err := provisioner.ClaimNextDeletion(ctx, 5*time.Minute); err != nil || ok {
 		t.Fatalf("claim with nothing due = %v, %v; want none", ok, err)
 	}
 	// A claimed row with no journal content to resume is reported, not hidden.
-	if _, err := provisioner.ResumeDeletion(ctx, 999); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
+	if _, err := provisioner.ResumeDeletion(ctx, objectids.ProjectIDFromTestNumber(999)); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
 		t.Fatalf("resume of an unknown id = %v, want ErrProjectNotFound", err)
 	}
 }

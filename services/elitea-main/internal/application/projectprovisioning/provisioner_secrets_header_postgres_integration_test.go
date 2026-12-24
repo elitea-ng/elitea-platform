@@ -119,7 +119,7 @@ func TestProvisionCompensationRemovesTheHeaderValue(t *testing.T) {
 	if err == nil {
 		t.Fatal("provision reported success while the bucket step could not run")
 	}
-	if result.ProjectID == 0 {
+	if result.ProjectID.IsZero() {
 		t.Fatal("the failure path reported no project id, so the test cannot check what was left behind")
 	}
 

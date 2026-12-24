@@ -322,7 +322,7 @@ func TestDispatcherSendsAContentFreeDecryptablePayload(t *testing.T) {
 	for _, payload := range got {
 		byType[payload.Type] = payload
 	}
-	if p := byType[EventRunFinished]; p.NotificationID != 1 || p.Outcome != "waiting" || p.ProjectID != 3 ||
+	if p := byType[EventRunFinished]; p.NotificationID != 1 || p.Outcome != "waiting" || p.ProjectID != objectids.ProjectIDFromTestNumber(3) ||
 		p.ConversationUUID != "0b7f5c86-29f4-4c5a-9b0f-5a6f8e0b2c11" {
 		t.Fatalf("run_finished payload = %+v", p)
 	}

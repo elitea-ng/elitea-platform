@@ -113,7 +113,7 @@ func TestTheEleventhUnlockAttemptGivesOneThrottledSignal(t *testing.T) {
 	}
 	last := got[10]
 	if last.Kind != accesssignal.KindAuthnThrottled || last.Stage != sharedchat.SignalStage ||
-		last.Plane != sharedchat.SignalPlane || last.ProjectID != 0 || last.ClientKey != unlockClientKey {
+		last.Plane != sharedchat.SignalPlane || !last.ProjectID.IsZero() || last.ClientKey != unlockClientKey {
 		t.Fatalf("the budget refusal gave %+v, want one throttled signal in the platform partition", last)
 	}
 }

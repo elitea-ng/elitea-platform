@@ -37,7 +37,7 @@ func TestBreakerTripSignalCarriesTheAgentAndNoFreeText(t *testing.T) {
 		t.Fatalf("signals = %+v, want the trip and the failure streak", signals)
 	}
 	for _, s := range signals {
-		if s.ProjectID != 12 || s.Target == nil || s.Target.Type != "application" || s.Target.ID != "345" {
+		if s.ProjectID != objectids.ProjectIDFromTestNumber(12) || s.Target == nil || s.Target.Type != "application" || s.Target.ID != "345" {
 			t.Errorf("%s: project %d target %+v", s.Type, s.ProjectID, s.Target)
 		}
 		if s.Disposition != securitysignal.DispositionSuspended || s.Actor.Type != "system" {

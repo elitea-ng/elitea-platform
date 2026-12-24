@@ -137,7 +137,7 @@ WHERE NOT EXISTS (
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
 	}
-	h.writeProject(w, r, objectids.ProjectIDFromInt64(int64(projectID)), http.StatusCreated)
+	h.writeProject(w, r, projectID, http.StatusCreated)
 }
 
 // GroupDelete serves
@@ -291,27 +291,28 @@ WHERE grp.name = ANY($2::text[])
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
 	}
-	h.writeProject(w, r, objectids.ProjectIDFromInt64(int64(projectID)), http.StatusOK)
+	h.writeProject(w, r, projectID, http.StatusOK)
 }
 
 // groupWriteContext performs the two checks every group write shares and writes
 // the failure response itself.
 //
-// The id is parsed into int32 rather than int: `centry.project.id` is a
-// `serial`, so anything outside int32 names no project, and `writeProject`
-// carries the value into a field of that width. Parsing wide and narrowing
-// later would silently truncate — id 4294967297 would address project 1.
-func (h *Handler) groupWriteContext(w http.ResponseWriter, r *http.Request) (int32, bool) {
+// The id is the GUID of the address. A segment that is not a GUID is the zero
+// id, which no project has: the write then answers as it does for a GUID
+// nobody has, so a number, upper case and the nil GUID are not told apart from
+// an unknown project.
+func (h *Handler) groupWriteContext(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	if h.pool == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database unavailable"})
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || projectID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
-		return 0, false
-	}
-	return int32(projectID), true
+	return pathProject(r), true
+}
+
+// pathProject reads {projectID} of the address. "Not a GUID" is the zero id.
+func pathProject(r *http.Request) objectids.ProjectID {
+	id, _ := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	return id
 }
 
 // writeProject answers with the project and its groups — the body the legacy
@@ -319,7 +320,7 @@ func (h *Handler) groupWriteContext(w http.ResponseWriter, r *http.Request) (int
 // re-fetch.
 func (h *Handler) writeProject(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, status int) {
 	ctx := r.Context()
-	project := Project{ID: int32(projectID.Int64()), Groups: []Group{}, Plugins: []string{}}
+	project := Project{ID: projectID, Groups: []Group{}, Plugins: []string{}}
 	var keycloakGroups string
 	err := h.pool.QueryRow(ctx, `
 SELECT project.name, project.owner_id, COALESCE(project.plugins, '{}'),

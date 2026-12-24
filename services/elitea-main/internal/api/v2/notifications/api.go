@@ -579,7 +579,7 @@ const (
 // contract 1.0, so a platform notification (no project in the database)
 // reads as 0, which no project has. A client before 1.75 keeps parsing it.
 func wireProjectID(row *objectids.ProjectID) objectids.ProjectID {
-	if row == nil || *row <= 0 {
+	if row == nil || !(*row).Valid() {
 		return 0
 	}
 	return *row
@@ -588,7 +588,7 @@ func wireProjectID(row *objectids.ProjectID) objectids.ProjectID {
 // notificationScope tells a 1.75 client which kind the row is, so it does
 // not rely on the 0 sentinel.
 func notificationScope(row *objectids.ProjectID) string {
-	if wireProjectID(row) == 0 {
+	if wireProjectID(row).IsZero() {
 		return NotificationScopePlatform
 	}
 	return NotificationScopeProject
