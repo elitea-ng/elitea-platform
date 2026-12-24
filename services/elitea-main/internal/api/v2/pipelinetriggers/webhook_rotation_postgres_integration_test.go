@@ -54,7 +54,7 @@ func (h *harness) rotate(t *testing.T, id, action, body string) map[string]any {
 
 func TestThePreviousSecretWorksInsideTheWindowAndNotAfterIt(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	created := h.createHook(t, version, `{"name":"Alerts"}`)
 	id, oldSecret := created["id"].(string), created["secret"].(string)
 
@@ -91,7 +91,7 @@ func TestThePreviousSecretWorksInsideTheWindowAndNotAfterIt(t *testing.T) {
 
 func TestASigningWebhookTriesThePreviousSecretOnlyInsideTheWindow(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	created := h.createHook(t, version, `{"name":"Hub","type":"github"}`)
 	id, oldSecret := created["id"].(string), created["secret"].(string)
 	if created["secret_url"] != nil {
@@ -119,7 +119,7 @@ func TestASigningWebhookTriesThePreviousSecretOnlyInsideTheWindow(t *testing.T) 
 
 func TestOneRotationRunsAtATimeAndARegenerationCutsTheOldSecretAtOnce(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	created := h.createHook(t, version, `{"name":"Alerts"}`)
 	id, first := created["id"].(string), created["secret"].(string)
 
@@ -159,7 +159,7 @@ func TestOneRotationRunsAtATimeAndARegenerationCutsTheOldSecretAtOnce(t *testing
 
 func TestAfterTheWindowTheSweepRemovesTheVaultEntry(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	created := h.createHook(t, version, `{"name":"Alerts"}`)
 	id := created["id"].(string)
 	h.rotate(t, id, ":rotate", `{}`)
@@ -194,7 +194,7 @@ func TestAfterTheWindowTheSweepRemovesTheVaultEntry(t *testing.T) {
 // the previous secret that rotation wrote under the same vault name.
 func TestASweepWithAStaleListLeavesANewRotationAlone(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	id := h.createHook(t, version, `{"name":"Alerts"}`)["id"].(string)
 	h.rotate(t, id, ":rotate", `{}`)
 	h.endOverlap(t, id)
@@ -213,7 +213,7 @@ func TestASweepWithAStaleListLeavesANewRotationAlone(t *testing.T) {
 
 func TestARevokeEndsARunningRotationAndRemovesBothSecrets(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	id := h.createHook(t, version, `{"name":"Alerts"}`)["id"].(string)
 	h.rotate(t, id, ":rotate", `{}`)
 	if code := h.do(t, http.MethodDelete, hookPath(id), "", nil).Code; code != http.StatusOK {
@@ -231,7 +231,7 @@ func TestARevokeEndsARunningRotationAndRemovesBothSecrets(t *testing.T) {
 // sweep removes the entries once the vault answers again.
 func TestARevokeWithADownVaultKeepsTheNamesAndTheSweepRetriesThem(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	id := h.createHook(t, version, `{"name":"Alerts"}`)["id"].(string)
 	h.rotate(t, id, ":rotate", `{}`)
 
@@ -265,7 +265,7 @@ func TestARevokeWithADownVaultKeepsTheNamesAndTheSweepRetriesThem(t *testing.T) 
 
 func TestAGitLabSigningTokenIsPastedAndNotMadeByThePlatform(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	const first = "whsec_c2lnbmluZy10b2tlbi1vZi10aGUtY3JlYXRl"
 	for body, want := range map[string]string{
 		`{"name":"Lab","type":"gitlab","auth_mode":"standard_webhooks_hmac"}`:                                 "webhook_secret_required",
@@ -301,7 +301,7 @@ func TestAGitLabSigningTokenIsPastedAndNotMadeByThePlatform(t *testing.T) {
 
 func TestASuspendedWebhookIsResumedWithANewSecretAndTheOldOneStaysDead(t *testing.T) {
 	h := newWebhookHarness(t)
-	version := seedPipelineVersion(t, h.pool, homeSchema, "Reports", ownerUserID)
+	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
 	created := h.createHook(t, version, `{"name":"Alerts"}`)
 	id, oldSecret := created["id"].(string), created["secret"].(string)
 	h.setWebhookState(t, id, "suspended")

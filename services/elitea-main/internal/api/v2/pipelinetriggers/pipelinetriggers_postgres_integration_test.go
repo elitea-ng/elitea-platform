@@ -29,11 +29,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,7 +38,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
@@ -50,7 +46,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 const (
@@ -61,22 +57,6 @@ const (
 
 	ownerUserID = int64(41)
 )
-
-// tenantMigrations are applied as the SHIPPED FILES, not as a copy of their
-// DDL, so a change to one that these tests do not expect fails here rather
-// than passing against a stale duplicate. In ledger order, which is the order
-// a real deployment applies them in: 0138 ALTERs the table 0133 creates.
-var tenantMigrations = []string{
-	"tenant/0133_pipeline_triggers_and_schedules.sql",
-	"tenant/0138_pipeline_trigger_auth_mode.sql",
-	"tenant/0139_pipeline_trigger_gitlab_modes.sql",
-	"tenant/0140_pipeline_trigger_deliveries.sql",
-	"tenant/0142_pipeline_trigger_agent_controls.sql",
-	"tenant/0159_workspace_thread_targets.sql",
-	"tenant/0261_pipeline_schedule_timezone.sql",
-	"tenant/0263_pipeline_trigger_external_condition_recheck.sql",
-	"tenant/0272_inbound_webhooks.sql",
-}
 
 /* ── doubles ───────────────────────────────────────────────────────────── */
 
@@ -1158,91 +1138,27 @@ func TestAnInactiveScheduleNeverFires(t *testing.T) {
 
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	// A converted database: every migration, then the conversion of a fresh
+	// install, so the tables hold GUIDs as a running deployment does (the shipped
+	// tenant files alone would make number columns).
+	database := dbtest.New(t)
+	database.CreateProject(t, objectids.ProjectIDFromTestNumber(2), "Other")
+	return database.Pool
+}
 
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
+// projectOfSchema is the project that a tenant schema belongs to: the owner of
+// its applications and toolkits is the project.
+func projectOfSchema(t *testing.T, schema string) objectids.ProjectID {
+	t.Helper()
+	text, ok := tenantschema.ProjectID(schema)
+	if !ok {
+		t.Fatalf("%q is not a tenant schema", schema)
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
+	project, err := objectids.ParseProjectID(text)
 	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_pt_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	initial, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "db", "migrations", "001_initial.sql"))
-	if err != nil {
-		t.Fatalf("read 001_initial.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply 001_initial.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, otherSchema); err != nil {
-		t.Fatalf("create second project schema: %v", err)
-	}
-
-	// The SHIPPED migration file, applied with the search_path the real runner
-	// pins (internal/infra/db/migrate/runner.go), because its table names are
-	// unqualified.
-	for _, name := range tenantMigrations {
-		migration, err := platformmigrations.Files.ReadFile(name)
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-		for _, schema := range []string{homeSchema, otherSchema} {
-			if _, err := pool.Exec(ctx,
-				fmt.Sprintf("SET search_path TO %s; %s", pgx.Identifier{schema}.Sanitize(), string(migration)),
-			); err != nil {
-				t.Fatalf("apply %s to %s: %v", name, schema, err)
-			}
-		}
-	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	return pool
+	return project
 }
 
 // seedPipeline writes one application and one PIPELINE version, and returns the
@@ -1254,7 +1170,7 @@ func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name string, owner i
 	var applicationID objectids.ApplicationID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, '', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
-		name, owner).Scan(&applicationID); err != nil {
+		name, projectOfSchema(t, schema)).Scan(&applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	var versionID objectids.ApplicationVersionID

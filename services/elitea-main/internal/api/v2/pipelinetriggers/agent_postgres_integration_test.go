@@ -29,7 +29,7 @@ func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int6
 	var applicationID objectids.ApplicationID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, '', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
-		name, owner).Scan(&applicationID); err != nil {
+		name, projectOfSchema(t, schema)).Scan(&applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	rows := make([]map[string]string, 0, len(variables))

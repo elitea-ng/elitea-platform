@@ -13,7 +13,7 @@ import (
 
 // The trigger route answers every unknown address in the same way.
 func TestInboundTriggerAnswersEveryUnknownAddressInTheSameWay(t *testing.T) {
-	const unknownProject = "987654"
+	const unknownProject = "00000000-0000-0000-0000-000000987654"
 	h := newHarness(t)
 	_, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
 	sink := &accesssignaltest.Recorder{}
