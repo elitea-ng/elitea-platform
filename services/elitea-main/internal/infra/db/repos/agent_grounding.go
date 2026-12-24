@@ -2,6 +2,8 @@ package repos
 
 import (
 	"encoding/json"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The worker reports a grounding indicator on the final message of an agent
@@ -30,13 +32,13 @@ type groundingSpan struct {
 }
 
 type groundingIndicator struct {
-	Version          int             `json:"version"`
-	SourcesAvailable int             `json:"sources_available"`
-	SourcesCited     int             `json:"sources_cited"`
-	ClaimSpans       int             `json:"claim_spans"`
-	UncitedSpans     int             `json:"uncited_spans"`
-	Uncited          []groundingSpan `json:"uncited"`
-	InvalidMarkers   int             `json:"invalid_markers"`
+	Version          objectids.ApplicationVersionID `json:"version"`
+	SourcesAvailable int                            `json:"sources_available"`
+	SourcesCited     int                            `json:"sources_cited"`
+	ClaimSpans       int                            `json:"claim_spans"`
+	UncitedSpans     int                            `json:"uncited_spans"`
+	Uncited          []groundingSpan                `json:"uncited"`
+	InvalidMarkers   int                            `json:"invalid_markers"`
 }
 
 func groundingCount(value int) bool {
@@ -44,7 +46,7 @@ func groundingCount(value int) bool {
 }
 
 func (indicator groundingIndicator) valid() bool {
-	if indicator.Version != groundingVersion || indicator.SourcesAvailable < 1 ||
+	if indicator.Version != objectids.ApplicationVersionIDFromTestNumber(1) || indicator.SourcesAvailable < 1 ||
 		!groundingCount(indicator.SourcesAvailable) || !groundingCount(indicator.SourcesCited) ||
 		!groundingCount(indicator.ClaimSpans) || !groundingCount(indicator.UncitedSpans) ||
 		!groundingCount(indicator.InvalidMarkers) ||

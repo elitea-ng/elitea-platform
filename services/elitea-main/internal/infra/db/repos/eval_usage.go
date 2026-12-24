@@ -66,7 +66,7 @@ func (r *AnalyticsRepo) EvaluationUsage(ctx context.Context, projectIDRaw, runID
 	createdAt, finishedAt := meta.createdAt, (*time.Time)(nil)
 	sources := figuresSources{prices: meta.prices}
 
-	schema := tenantschema.QuoteIntOrInvalid(id)
+	schema := tenantschema.QuoteOrInvalid(id.String())
 	runScope, caseRunSources, err := evaluationScopeFor(ctx, tx, schema, run)
 	if err != nil {
 		return evaluation.Usage{}, err
@@ -131,7 +131,7 @@ func (c *evalUsageMetaCache) get(ctx context.Context, q analyticsQuerier, projec
 	if ok {
 		return meta, nil
 	}
-	schema := tenantschema.QuoteIntOrInvalid(project)
+	schema := tenantschema.QuoteOrInvalid(project.String())
 	present, err := checkRelations(ctx, q, "gateway.llm_request_logs", schema+".eval_runs")
 	if err != nil {
 		return evalUsageMeta{}, err

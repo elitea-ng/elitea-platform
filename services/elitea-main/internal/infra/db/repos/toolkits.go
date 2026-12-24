@@ -22,11 +22,12 @@ var (
 	ErrCurrentFolderAccessPartial   = errors.New("current folder access projection is incomplete")
 )
 
-// CurrentToolkit is the provider-neutral row stored in p_<project_id>.elitea_tools.
+// CurrentToolkit is the provider-neutral row stored in the tenant schema of
+// the project, table elitea_tools.
 // Settings and Meta retain their JSON shapes; JSON numbers remain json.Number
-// values so integral identifiers are not rounded through float64.
+// values so integral numbers are not rounded through float64.
 type CurrentToolkit struct {
-	ID            int32
+	ID            objectids.ToolkitID
 	CreatedAt     time.Time
 	UpdatedAt     *time.Time
 	Type          string
@@ -34,8 +35,8 @@ type CurrentToolkit struct {
 	Description   *string
 	Settings      any
 	AuthorID      int32
-	SharedOwnerID *int32
-	SharedID      *int32
+	SharedOwnerID *objectids.ProjectID
+	SharedID      *objectids.ToolkitID
 	Meta          any
 }
 
@@ -45,7 +46,7 @@ type currentToolkitQueries interface {
 		context.Context,
 		sqlcgen.GetCurrentMCPToolkitVisibleToActorParams,
 	) (sqlcgen.EliteaTool, error)
-	GetCurrentToolkit(context.Context, int32) (sqlcgen.EliteaTool, error)
+	GetCurrentToolkit(context.Context, objectids.ToolkitID) (sqlcgen.EliteaTool, error)
 }
 
 type currentToolkitQueryFactory func(sqlExecutor) (currentToolkitQueries, error)
@@ -86,10 +87,10 @@ func newCurrentToolkitQueries(tx sqlExecutor) (currentToolkitQueries, error) {
 
 func (r *CurrentToolkitsRepository) Get(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 ) (CurrentToolkit, error) {
-	return r.get(ctx, objectids.ProjectIDFromInt64(int64(projectID)), objectids.ToolkitIDFromInt64(int64(toolkitID)), nil)
+	return r.get(ctx, projectID, toolkitID, nil)
 }
 
 // GetMCPVisible reads one toolkit with the current folder restriction for the
@@ -113,7 +114,7 @@ func (r *CurrentToolkitsRepository) get(
 	toolkitID objectids.ToolkitID,
 	actorID *int32,
 ) (CurrentToolkit, error) {
-	if ctx == nil || projectID <= 0 || toolkitID <= 0 {
+	if ctx == nil || !projectID.Valid() || !toolkitID.Valid() {
 		return CurrentToolkit{}, ErrInvalidCurrentToolkitRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -121,7 +122,7 @@ func (r *CurrentToolkitsRepository) get(
 	}
 
 	var toolkit CurrentToolkit
-	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -131,19 +132,19 @@ func (r *CurrentToolkitsRepository) get(
 		}
 		var row sqlcgen.EliteaTool
 		if actorID == nil {
-			row, err = queries.GetCurrentToolkit(ctx, int32(toolkitID.Int64()))
+			row, err = queries.GetCurrentToolkit(ctx, toolkitID)
 		} else {
 			var state int32
 			state, err = queries.CurrentFolderAccessState(ctx)
 			if err == nil {
 				switch state {
 				case 0:
-					row, err = queries.GetCurrentToolkit(ctx, int32(toolkitID.Int64()))
+					row, err = queries.GetCurrentToolkit(ctx, toolkitID)
 				case 1:
 					row, err = queries.GetCurrentMCPToolkitVisibleToActor(
 						ctx,
 						sqlcgen.GetCurrentMCPToolkitVisibleToActorParams{
-							ToolkitID: int32(toolkitID.Int64()),
+							ToolkitID: toolkitID,
 							ActorID:   *actorID,
 						},
 					)
@@ -168,7 +169,7 @@ func (r *CurrentToolkitsRepository) get(
 }
 
 func mapCurrentToolkit(row sqlcgen.EliteaTool, toolkitID objectids.ToolkitID) (CurrentToolkit, error) {
-	if objectids.ToolkitIDFromInt64(int64(row.ID)) != toolkitID || !row.CreatedAt.Valid {
+	if row.ID != toolkitID || !row.CreatedAt.Valid {
 		return CurrentToolkit{}, ErrInvalidCurrentToolkitRow
 	}
 	settings, err := decodeCurrentToolkitJSON(row.Settings, "settings")

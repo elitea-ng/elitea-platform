@@ -70,7 +70,7 @@ RETURNING journal.project_id, journal.entry_id, journal.application_id, journal.
 // Entries answers which of ids are active, non-cursor entries of the project
 // right now, by id. A project whose schema is gone has none.
 func (j *AgentMemoryVectorJournal) Entries(ctx context.Context, projectID objectids.ProjectID, ids []int64) (map[int64]agentmemoryvector.Entry, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +169,7 @@ RETURNING (xmax = 0)`, projectID, modelSlug).Scan(&inserted)
 // Requeue enqueues every active, non-cursor entry of the project again, at a
 // higher generation, due at once.
 func (j *AgentMemoryVectorJournal) Requeue(ctx context.Context, projectID objectids.ProjectID) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return err
 	}
@@ -194,7 +194,7 @@ func splitJobs(jobs []agentmemoryvector.Job) (projects, entries, generations []i
 	entries = make([]int64, len(jobs))
 	generations = make([]int64, len(jobs))
 	for i, job := range jobs {
-		projects[i], entries[i], generations[i] = job.ProjectID.Int64(), job.EntryID, job.Generation
+		projects[i], entries[i], generations[i] = job.ProjectID, job.EntryID, job.Generation
 	}
 	return projects, entries, generations
 }

@@ -115,7 +115,7 @@ func desktopThreadID(ctx context.Context, tx rowQueryer, projectID objectids.Pro
 	if _, err := uuid.Parse(conversationUUID); err != nil {
 		return "", nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return "", nil
 	}
@@ -153,7 +153,7 @@ SELECT EXISTS (
 // insertRunFinished writes one run_finished row. The uuid comes from the
 // chain root, so a second write of the same chain is a no-op.
 func insertRunFinished(ctx context.Context, tx chainExecutor, owner int64, meta runfinished.Meta) error {
-	if owner <= 0 || owner > math.MaxInt32 || meta.ProjectID <= 0 || meta.ProjectID > math.MaxInt32 ||
+	if owner <= 0 || owner > math.MaxInt32 || !meta.ProjectID.Valid() ||
 		meta.ChainRootExecutionID == "" {
 		return nil
 	}
@@ -166,7 +166,7 @@ INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, even
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
 ON CONFLICT (uuid) DO NOTHING`,
 		reviewNotificationUUID(runfinished.NotificationKey(meta.ChainRootExecutionID)),
-		int32(meta.ProjectID), int32(owner), string(raw), string(runfinished.EventType)); err != nil {
+		meta.ProjectID, int32(owner), string(raw), string(runfinished.EventType)); err != nil {
 		return fmt.Errorf("run finished: write the notification: %w", err)
 	}
 	return nil
@@ -250,7 +250,7 @@ func readStandaloneRun(ctx context.Context, tx pgx.Tx, executionID string) (stan
 	var (
 		run     standaloneRun
 		actor   string
-		project int32
+		project objectids.ProjectID
 	)
 	err := tx.QueryRow(ctx, `
 SELECT job.trigger_origin, job.actor_id, job.projection_project_id, binding.client_stream_id,
@@ -273,7 +273,7 @@ LIMIT 1`, executionID).Scan(&run.TriggerOrigin, &actor, &project, &run.Conversat
 	if err != nil {
 		return standaloneRun{}, false, fmt.Errorf("run finished: read the run: %w", err)
 	}
-	run.ProjectID = objectids.ProjectIDFromInt64(int64(project))
+	run.ProjectID = project
 	run.ActorUserID, _ = strconv.ParseInt(actor, 10, 64)
 	return run, true, nil
 }
@@ -347,7 +347,7 @@ func readResponseFacts(ctx context.Context, queryer rowQueryer, projectID object
 	if _, err := uuid.Parse(messageID); err != nil {
 		return facts, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return facts, err
 	}

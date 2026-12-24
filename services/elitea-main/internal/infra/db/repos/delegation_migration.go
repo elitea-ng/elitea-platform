@@ -12,7 +12,7 @@ import (
 
 // DelegationMigrationReport counts what one pass of the startup migration did.
 type DelegationMigrationReport struct {
-	Projects int
+	Projects objectids.ProjectID
 	// Done are the projects the marker said had been migrated already.
 	Done int
 	// Migrated are the projects migrated by this pass, Failed the ones that
@@ -39,7 +39,7 @@ func (e *DelegationEdges) MigrateAll(ctx context.Context) (DelegationMigrationRe
 		if err := ctx.Err(); err != nil {
 			return report, err
 		}
-		result, err := e.Run(ctx, objectids.ProjectIDFromInt64(projectID), DelegationEdgeOptions{
+		result, err := e.Run(ctx, projectID, DelegationEdgeOptions{
 			Origin: dg.OriginMigration, Legacy: true, Notify: true, Marker: DelegationEdgesMigrationName,
 		})
 		switch {
@@ -75,7 +75,7 @@ func (e *DelegationEdges) ScanAll(ctx context.Context) (DelegationMigrationRepor
 		if err := ctx.Err(); err != nil {
 			return report, err
 		}
-		result, err := e.Run(ctx, objectids.ProjectIDFromInt64(projectID), DelegationEdgeOptions{Origin: dg.OriginMigration, Legacy: true, Notify: true})
+		result, err := e.Run(ctx, projectID, DelegationEdgeOptions{Origin: dg.OriginMigration, Legacy: true, Notify: true})
 		if err != nil {
 			report.Failed++
 			slog.WarnContext(ctx, "delegation scan: the project was not scanned", "project_id", projectID, "error", err)

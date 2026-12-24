@@ -209,7 +209,7 @@ GROUP BY tenant_project_id`, filter.ProjectID, owners)
 	byProject := map[int64][]int64{}
 	for rows.Next() {
 		var (
-			project int64
+			project objectids.ProjectID
 			ids     []int64
 		)
 		if err := rows.Scan(&project, &ids); err != nil {
@@ -224,7 +224,7 @@ GROUP BY tenant_project_id`, filter.ProjectID, owners)
 	}
 	names := map[[2]int64]string{}
 	for project, ids := range byProject {
-		schema, err := tenantschema.QuoteInt(project)
+		schema, err := tenantschema.Quote(project.String())
 		if err != nil {
 			continue
 		}
@@ -266,7 +266,7 @@ func nameAgent(g *entitlements.Grant, names map[[2]int64]string) {
 	}
 	var id int64
 	_, _ = fmt.Sscan(g.ScopeID, &id)
-	g.ScopeName = names[[2]int64{g.ProjectID.Int64(), id}]
+	g.ScopeName = names[[2]int64{g.ProjectID, id}]
 }
 
 func (s *Entitlements) ready() error {

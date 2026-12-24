@@ -62,7 +62,7 @@ func (repository *CurrentToolkitTypesRepository) ListCurrentToolkitTypes(
 	filterMCP bool,
 	filterApplication bool,
 ) ([]string, error) {
-	if ctx == nil || projectID <= 0 {
+	if ctx == nil || !projectID.Valid() {
 		return nil, ErrInvalidCurrentToolkitTypesRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -70,7 +70,7 @@ func (repository *CurrentToolkitTypesRepository) ListCurrentToolkitTypes(
 	}
 
 	types := []string{}
-	err := repository.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
+	err := repository.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {

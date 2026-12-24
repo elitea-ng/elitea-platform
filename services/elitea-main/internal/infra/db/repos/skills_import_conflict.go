@@ -352,7 +352,7 @@ func (r *SkillsRepo) ImportWithChoice(ctx context.Context, projectID string, aut
 				pkg.Name = name
 				outcome = skills.OutcomeDuplicated
 			}
-			id, err := insertImportedSkillInTx(ctx, tx, s, ownerID.Int64(), authorID, pid, pkg)
+			id, err := insertImportedSkillInTx(ctx, tx, s, ownerID.ID(), authorID, pid, pkg)
 			if err != nil {
 				return skills.ImportChoiceResult{}, err
 			}
@@ -516,7 +516,7 @@ func lockReplaceTargets(ctx context.Context, tx pgx.Tx, s string, plan importPla
 	ids := make([]int64, 0, len(plan.targets))
 	for _, t := range plan.targets {
 		if t != nil {
-			ids = append(ids, t.id.Int64())
+			ids = append(ids, t.id)
 		}
 	}
 	if len(ids) == 0 {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 )
 
@@ -22,7 +23,7 @@ const endedRunClaim = "platform-upgrade"
 // reason "run_ended". The GUID switch calls it for every run it ends.
 func CloseWaitsOfEndedRun(ctx context.Context, tx pgx.Tx, rootResponseID string) error {
 	executor := pgxExecutor{queryer: tx}
-	var projectID int64
+	var projectID objectids.ProjectID
 	err := tx.QueryRow(ctx, `SELECT project_id FROM elitea_runtime.execution_interrupt_responses
 WHERE root_response_id = $1::uuid`, rootResponseID).Scan(&projectID)
 	switch {

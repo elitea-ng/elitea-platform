@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -93,7 +92,7 @@ func (s *ReleaseGates) ListSuites(ctx context.Context, tenantProjectID objectids
 // existingDatasets answers which of the datasets exist in the tenant. A
 // project whose schema or dataset table is gone has none.
 func (s *ReleaseGates) existingDatasets(ctx context.Context, tenantProjectID objectids.ProjectID, ids []int64) (map[int64]bool, error) {
-	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID.Int64(), 10))
+	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +163,7 @@ func (s *ReleaseGates) DeleteSuite(ctx context.Context, tenantProjectID objectid
 // DatasetApplication answers the agent of a dataset (nil for a
 // project-wide dataset).
 func (s *ReleaseGates) DatasetApplication(ctx context.Context, tenantProjectID objectids.ProjectID, datasetID int64) (*int64, error) {
-	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID.Int64(), 10))
+	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +181,7 @@ func (s *ReleaseGates) DatasetApplication(ctx context.Context, tenantProjectID o
 
 // VersionApplication answers the agent of a version.
 func (s *ReleaseGates) VersionApplication(ctx context.Context, tenantProjectID objectids.ProjectID, versionID objectids.ApplicationVersionID) (int64, error) {
-	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID.Int64(), 10))
+	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return 0, err
 	}

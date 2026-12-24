@@ -107,7 +107,7 @@ WHERE started_execution_id = $1 AND project_id = $2`, scope.ExecutionID, scope.P
 func (r *LocalTurnsRepo) HandLocalFloor(
 	ctx context.Context, scope localturn.HandScope, decide func(localturn.HandView) localturn.HandWrite,
 ) ([]string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(scope.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(scope.ProjectID.String())
 	if err != nil {
 		return nil, localturn.ErrInvalid
 	}

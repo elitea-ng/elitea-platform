@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"strconv"
 	"sync"
 	"time"
@@ -63,7 +62,7 @@ func (r runCapsRecord) caps() platformconfig.TierRunCaps {
 // grant on a worker cap is consumed only when the command carries the caps
 // (Binding.WorkerCapsSent).
 func (r *RunCapsRepository) BindRunCaps(ctx context.Context, binding workerruncaps.Binding) (platformconfig.TierRunCaps, error) {
-	if binding.ExecutionID == "" || binding.Generation == 0 || binding.ProjectID <= 0 {
+	if binding.ExecutionID == "" || binding.Generation == 0 || !binding.ProjectID.Valid() {
 		return platformconfig.TierRunCaps{}, errors.New("run caps: execution identity is required")
 	}
 	var bound platformconfig.TierRunCaps
@@ -296,7 +295,7 @@ func (r *RunCapsRepository) GrantRunCapOverride(
 	ctx context.Context, request workerruncaps.OverrideRequest,
 ) (workerruncaps.OverrideGrant, error) {
 	schema, err := currentProjectSchema(request.ProjectID)
-	if err != nil || request.ProjectID > math.MaxInt32 {
+	if err != nil {
 		return workerruncaps.OverrideGrant{}, workerruncaps.ErrOverrideInvalid
 	}
 	appender, err := runCapOverrideAppender()
@@ -379,19 +378,18 @@ RETURNING id, granted_at, expires_at`,
 			return err
 		}
 		return appender.Append(ctx, tx, securityaudit.SecurityEvent{
-			ID:              eventID.String(),
-			Type:            securityaudit.TypeAgentCapOverride,
-			TenantProjectID: request.ProjectID,
-			Action:          "agent.cap.override.granted",
-			Effect:          securityaudit.EffectAllow,
-			Reasons:         []string{"cap:" + cap, "raise:double", "ttl_seconds:" + strconv.FormatInt(int64(request.ExpiresIn/time.Second), 10)},
-			PrincipalRef:    auditUserRef(strconv.FormatInt(request.ActorUserID, 10)),
-			ActorFidelity:   securityaudit.FidelityAttributed,
-			ExecutionID:     auditText(sourceExecution),
-			DecisionID:      strconv.FormatInt(grant.ID, 10),
-			ResourceType:    "chat_message",
-			ResourceID:      request.MessageID,
-		})
+			ID:            eventID.String(),
+			Type:          securityaudit.TypeAgentCapOverride,
+			Action:        "agent.cap.override.granted",
+			Effect:        securityaudit.EffectAllow,
+			Reasons:       []string{"cap:" + cap, "raise:double", "ttl_seconds:" + strconv.FormatInt(int64(request.ExpiresIn/time.Second), 10)},
+			PrincipalRef:  auditUserRef(strconv.FormatInt(request.ActorUserID, 10)),
+			ActorFidelity: securityaudit.FidelityAttributed,
+			ExecutionID:   auditText(sourceExecution),
+			DecisionID:    strconv.FormatInt(grant.ID, 10),
+			ResourceType:  "chat_message",
+			ResourceID:    request.MessageID,
+		}.InProject(uuid.UUID(request.ProjectID)))
 	})
 	if err != nil {
 		if undefinedColumnOrTable(err) {

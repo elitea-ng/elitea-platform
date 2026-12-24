@@ -284,14 +284,14 @@ RETURNING cursor_project_id`, now.UTC(), every.Seconds(), refreshScanLease.Secon
 	if err != nil {
 		return refreshapp.ScanClaim{}, fmt.Errorf("claim inventory refresh scan: %w", err)
 	}
-	return refreshapp.ScanClaim{Due: true, Cursor: objectids.ProjectIDFromInt64(parseID(cursor))}, nil
+	return refreshapp.ScanClaim{Due: true, Cursor: parseID(cursor)}, nil
 }
 
 // ScanAdvance records the project the round got to, and ends the round when
 // finished (the cursor is 0 again and the claim is released).
 func (r *InventoryRefreshRepository) ScanAdvance(ctx context.Context, cursor objectids.ProjectID, finished bool) error {
 	if finished {
-		cursor = 0
+		cursor = objectids.ProjectID{}
 	}
 	_, err := r.pool.Exec(ctx, `
 UPDATE elitea_runtime.inventory_refresh_scan SET cursor_project_id = $1, scan_leased_until = NULL WHERE singleton`, cursor.String())
@@ -350,7 +350,7 @@ RETURNING s.project_id, s.toolkit_id, s.source_id, s.head_sha, s.etag, s.pending
 			&state.Outcome, &outcomeAt, &busySince, &notedAt); err != nil {
 			return state, err
 		}
-		state.Key = refreshapp.Key{ProjectID: objectids.ProjectIDFromInt64(parseID(project)), ToolkitID: objectids.ToolkitIDFromInt64(parseID(toolkit)), SourceID: objectids.ToolkitIDFromInt64(parseID(source))}
+		state.Key = refreshapp.Key{ProjectID: parseID(project), ToolkitID: parseID(toolkit), SourceID: parseID(source)}
 		state.AdmittedAt, state.LastPolledAt, state.OutcomeAt = timeOrZero(admitted), timeOrZero(polled), timeOrZero(outcomeAt)
 		state.BusySince, state.NotedAt = timeOrZero(busySince), timeOrZero(notedAt)
 		return state, nil

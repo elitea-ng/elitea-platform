@@ -3,7 +3,6 @@ package repos
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -165,7 +164,7 @@ func (s *RunSteps) GuardrailNoticeReferences(ctx context.Context, projectID obje
 	if len(eventIDs) == 0 {
 		return out, nil
 	}
-	rows, err := s.pool.Query(ctx, guardrailNoticeReferencesSQL, strconv.FormatInt(projectID.Int64(), 10), eventIDs)
+	rows, err := s.pool.Query(ctx, guardrailNoticeReferencesSQL, projectID.String(), eventIDs)
 	if err != nil {
 		return nil, fmt.Errorf("run steps: read notice references: %w", err)
 	}

@@ -50,12 +50,12 @@ func NewExecutionObserverAuthority(pool *pgxpool.Pool) (*ExecutionObserverAuthor
 // answer false.
 func (a *ExecutionObserverAuthority) MayObserveAgentExecution(
 	ctx context.Context,
-	project int64,
+	project objectids.ProjectID,
 	executionID string,
 	principal auth.User,
 ) (bool, error) {
 	actor, ok := principal.OwningUserID()
-	if !ok || project <= 0 || executionID == "" {
+	if !ok || !project.Valid() || executionID == "" {
 		return false, nil
 	}
 	var actorID, conversationUUID string
@@ -80,7 +80,7 @@ func (a *ExecutionObserverAuthority) MayObserveAgentExecution(
 	if conversationUUID == "" {
 		return false, nil
 	}
-	return a.mayReadConversation(ctx, strconv.FormatInt(project, 10), conversationUUID, principal)
+	return a.mayReadConversation(ctx, project.String(), conversationUUID, principal)
 }
 
 // MayReadConversation reports whether principal may read conversationUUID in
@@ -93,10 +93,10 @@ func (a *ExecutionObserverAuthority) MayReadConversation(
 	conversationUUID string,
 	principal auth.User,
 ) (bool, error) {
-	if _, ok := principal.OwningUserID(); !ok || project <= 0 || conversationUUID == "" {
+	if _, ok := principal.OwningUserID(); !ok || !project.Valid() || conversationUUID == "" {
 		return false, nil
 	}
-	return a.mayReadConversation(ctx, strconv.FormatInt(project.Int64(), 10), conversationUUID, principal)
+	return a.mayReadConversation(ctx, project.String(), conversationUUID, principal)
 }
 
 func (a *ExecutionObserverAuthority) mayReadConversation(

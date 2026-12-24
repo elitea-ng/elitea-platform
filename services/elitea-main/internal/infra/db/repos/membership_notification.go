@@ -179,7 +179,7 @@ JOIN public.auth_core__user AS account ON account.id = source.user_id
 WHERE account.email NOT LIKE '%@centry.user'
   AND EXISTS (SELECT 1 FROM public.auth_core__project_user_role AS member
               WHERE member.project_id = source.project_id AND member.user_id = source.user_id)`,
-		rawIDs(projectIDs), userIDs, metas, string(eventType),
+		projectIDs, userIDs, metas, string(eventType),
 	); err != nil {
 		return fmt.Errorf("insert %d %s notifications: %w", len(userIDs), eventType, err)
 	}
@@ -202,7 +202,7 @@ SELECT project.id, coalesce(project.name, '') FROM centry.project AS project WHE
 
 func lookupNames[K ~int64](ctx context.Context, repo *MembershipNotificationRepo, query string, ids []K) map[K]string {
 	names := map[K]string{}
-	rows, err := repo.pool.Query(ctx, query, rawIDs(ids))
+	rows, err := repo.pool.Query(ctx, query, ids)
 	if err != nil {
 		slog.Warn("membership notification: name lookup failed; writing without names", "err", err)
 		return names

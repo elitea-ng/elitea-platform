@@ -145,7 +145,7 @@ func (r *RetentionPolicyRepo) ProjectOverrides(ctx context.Context, class retent
 	out := make(map[int64]retention.Policy, len(list))
 	for _, p := range list {
 		if p.ProjectID != nil {
-			out[(*p.ProjectID).Int64()] = p
+			out[*p.ProjectID] = p
 		}
 	}
 	return out, nil

@@ -72,11 +72,11 @@ func decodeCurrentAgentInvokedSkills(raw json.RawMessage) ([]currentAgentInvoked
 		if err != nil {
 			return nil, err
 		}
-		skill := currentAgentInvokedSkill{SkillID: objectids.SkillIDFromInt64(skillID), Name: name, IconMeta: iconMeta}
+		skill := currentAgentInvokedSkill{SkillID: skillID, Name: name, IconMeta: iconMeta}
 		if loaded, _ := value["loaded_by_model"].(bool); loaded {
 			skill.LoadedByModel = true
 			versionID, _ := currentAgentPositiveJSONInteger(value["skill_version_id"])
-			skill.SkillVersionID = objectids.SkillVersionIDFromInt64(versionID)
+			skill.SkillVersionID = versionID
 		}
 		result = append(result, skill)
 	}

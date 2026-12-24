@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerdelegation"
@@ -25,18 +24,18 @@ var _ workerdelegation.CompositionEdgeSource = (*DelegationGrants)(nil)
 // and exact project_id verification on tool settings. Both caller input count
 // and returned edges per caller / per batch are strictly bounded.
 func (s *DelegationGrants) ReachableApplicationCallees(ctx context.Context, projectID objectids.ProjectID, callerIDs []int64) (map[int64][]int64, error) {
-	if projectID <= 0 || len(callerIDs) == 0 {
+	if !projectID.Valid() || len(callerIDs) == 0 {
 		return nil, nil
 	}
 	boundedCallers := normalizeBoundedCallerIDs(callerIDs)
 	if len(boundedCallers) == 0 {
 		return nil, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
-	projectText := strconv.FormatInt(projectID.Int64(), 10)
+	projectText := projectID.String()
 	legacy, err := legacyApplicationToolsExists(ctx, pgxReader{s.pool}, schema)
 	if err != nil {
 		if undefinedTable(err) {

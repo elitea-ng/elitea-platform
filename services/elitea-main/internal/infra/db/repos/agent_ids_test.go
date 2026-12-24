@@ -1,27 +1,25 @@
 package repos
 
 import (
-	"math"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-func TestCurrentAgentDatabaseIDBoundsCurrentIntegerSchema(t *testing.T) {
+func TestCurrentAgentDatabaseIDAcceptsOnlyAGUID(t *testing.T) {
 	for _, test := range []struct {
 		name  string
-		value int64
-		want  int32
+		value objectids.ProjectID
 		ok    bool
 	}{
-		{name: "minimum", value: 1, want: 1, ok: true},
-		{name: "maximum", value: math.MaxInt32, want: math.MaxInt32, ok: true},
-		{name: "zero", value: 0},
-		{name: "negative", value: -1},
-		{name: "overflow", value: math.MaxInt32 + 1},
+		{name: "a GUID", value: objectids.ProjectIDFromTestNumber(1), ok: true},
+		{name: "another GUID", value: objectids.ProjectIDFromTestNumber(2147483648), ok: true},
+		{name: "the zero id", value: objectids.ProjectID{}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, ok := currentAgentDatabaseID(test.value)
-			if got != test.want || ok != test.ok {
-				t.Fatalf("current agent database ID = (%d, %t), want (%d, %t)", got, ok, test.want, test.ok)
+			if got != test.value || ok != test.ok {
+				t.Fatalf("current agent database ID = (%s, %t), want (%s, %t)", got, ok, test.value, test.ok)
 			}
 		})
 	}

@@ -184,7 +184,7 @@ func (r *SharedChatLinksRepo) ResolveByTokenHash(ctx context.Context, tokenHash 
 		}
 		return sharedchat.Resolved{}, fmt.Errorf("shared chat links: resolve: %w", err)
 	}
-	out.ProjectID = strconv.FormatInt(projectID.Int64(), 10)
+	out.ProjectID = projectID.String()
 	if out.Scope != "partial" {
 		// An 'all' link exposes the whole conversation regardless of what the
 		// column happens to hold. Normalising here means a reader can treat

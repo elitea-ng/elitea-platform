@@ -202,7 +202,7 @@ func mapCurrentConfigurationLifecycleEvent(
 		AttemptCount:      int(row.AttemptCount),
 		LeaseToken:        row.LeaseToken,
 	}, currentConfigurationLifecycleIdentity{
-		projectID: objectids.ProjectIDFromInt64(int64(row.ResourceProjectID)), configurationUUID: row.ConfigurationUuid,
+		projectID: pgID[objectids.ProjectID](row.ResourceProjectID), configurationUUID: row.ConfigurationUuid,
 	}, true
 }
 

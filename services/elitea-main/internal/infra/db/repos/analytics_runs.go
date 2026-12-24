@@ -820,7 +820,7 @@ func (r *AnalyticsRepo) GetEvaluationRunAnalytics(ctx context.Context, projectID
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	schema := tenantschema.QuoteIntOrInvalid(id)
+	schema := tenantschema.QuoteOrInvalid(id.String())
 	present, err := checkRelations(ctx, tx, "gateway.llm_request_logs", schema+".eval_runs")
 	if err != nil {
 		return analytics.EvaluationRunAnalytics{}, err

@@ -156,7 +156,7 @@ func (s *AgentMemory) ResolveAgentMemoryRun(ctx context.Context, projectID objec
 	attended := origin == string(executiondomain.TriggerOriginManual) && !continuation
 	var settings agentmemory.Settings
 
-	if target.ApplicationID == 0 {
+	if target.ApplicationID.IsZero() {
 		settings, err = frozenMemorySettings(input)
 		if err != nil {
 			return storage.AgentMemoryRun{}, storage.ErrContentRejected
@@ -244,7 +244,7 @@ func (s *AgentMemory) authorizeNestedMemoryTarget(
 	input *runtimev1.AgentExecutionInputV1,
 	target storage.AgentMemoryTarget,
 ) (json.RawMessage, []objectids.ApplicationID, error) {
-	if projectID <= 0 || actorID <= 0 || target.ApplicationID <= 0 || target.VersionID <= 0 {
+	if !projectID.Valid() || actorID <= 0 || !target.ApplicationID.Valid() || !target.VersionID.Valid() {
 		return nil, nil, storage.ErrContentUnauthorized
 	}
 	delegationSettings, err := platformconfig.LoadDelegationSettings(ctx, s.pool)
@@ -325,7 +325,7 @@ func resolveReachableNestedVersion(
 		return nil, nil, storage.ErrContentUnauthorized
 	}
 	var rootAncestors []objectids.ApplicationID
-	if rootApplicationID > 0 {
+	if rootApplicationID.Valid() {
 		rootAncestors = []objectids.ApplicationID{rootApplicationID}
 	}
 	rootChildren := nestedApplicationChildren(rootTools, projectID)
@@ -426,15 +426,15 @@ func (s *AgentMemory) readNestedMemoryVersionsBatch(
 	if len(pairs) == 0 {
 		return nil, nil
 	}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
 	appIDs := make([]int32, 0, len(pairs))
 	verIDs := make([]int32, 0, len(pairs))
 	for _, pair := range pairs {
-		appKey, okApp := currentAgentDatabaseID(pair.ApplicationID.Int64())
-		verKey, okVer := currentAgentDatabaseID(pair.VersionID.Int64())
+		appKey, okApp := currentAgentDatabaseID(pair.ApplicationID)
+		verKey, okVer := currentAgentDatabaseID(pair.VersionID)
 		if !okApp || !okVer {
 			continue
 		}
@@ -519,13 +519,13 @@ func nestedApplicationChildren(rawTools json.RawMessage, projectID objectids.Pro
 		}
 		if rawTopProject, hasTop := entry["project_id"]; hasTop && rawTopProject != nil {
 			topProject, ok := canonicalPositiveJSONInt64(rawTopProject)
-			if !ok || topProject != projectID.Int64() {
+			if !ok || topProject != projectID {
 				continue
 			}
 		}
 		if rawSettingsProject, hasSettings := settings["project_id"]; hasSettings && rawSettingsProject != nil {
 			settingsProject, ok := canonicalPositiveJSONInt64(rawSettingsProject)
-			if !ok || settingsProject != projectID.Int64() {
+			if !ok || settingsProject != projectID {
 				continue
 			}
 		}
@@ -534,7 +534,7 @@ func nestedApplicationChildren(rawTools json.RawMessage, projectID objectids.Pro
 		if !okApp || !okVer || appID > math.MaxInt32 || verID > math.MaxInt32 {
 			continue
 		}
-		out = append(out, nestedPair{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: objectids.ApplicationVersionIDFromInt64(verID)})
+		out = append(out, nestedPair{ApplicationID: appID, VersionID: verID})
 	}
 	return out
 }
@@ -566,10 +566,10 @@ func canonicalPositiveJSONInt64(raw any) (int64, bool) {
 // a positive numeric actor id is required for folder visibility checks
 // (FU-353-07).
 func validateNestedMemoryTargetActor(rootApplicationID objectids.ApplicationID, hasActor bool, target storage.AgentMemoryTarget) error {
-	if target.ApplicationID <= 0 || target.VersionID <= 0 {
+	if !target.ApplicationID.Valid() || !target.VersionID.Valid() {
 		return storage.ErrContentUnauthorized
 	}
-	if rootApplicationID > 0 && target.ApplicationID == rootApplicationID {
+	if rootApplicationID.Valid() && target.ApplicationID == rootApplicationID {
 		return storage.ErrContentUnauthorized
 	}
 	if !hasActor {
@@ -626,15 +626,15 @@ func (s *AgentMemory) capAutoWriteForAgents(ctx context.Context, projectID objec
 	}
 	limit, err := platformconfig.LoadMemoryAutoMaxTier(ctx, s.pool)
 	if err != nil {
-		return downgrade("the limit is not readable", 0, err)
+		return downgrade("the limit is not readable", objectids.ApplicationID{}, err)
 	}
 	sources, err := NewWorkerEgressSources(s.pool)
 	if err != nil {
-		return downgrade("the tier is not readable", 0, err)
+		return downgrade("the tier is not readable", objectids.ApplicationID{}, err)
 	}
 	highest := agentlifecycle.TierLow
 	for _, applicationID := range applicationIDs {
-		if applicationID <= 0 {
+		if !applicationID.Valid() {
 			continue
 		}
 		stored, err := sources.AgentRiskTier(ctx, projectID, applicationID)
@@ -653,7 +653,7 @@ func (s *AgentMemory) capAutoWriteForAgents(ctx context.Context, projectID objec
 		}
 	}
 	if highest.Above(limit) {
-		return downgrade("the agent's tier is above the limit", 0, nil)
+		return downgrade("the agent's tier is above the limit", objectids.ApplicationID{}, nil)
 	}
 	return settings
 }
@@ -661,7 +661,7 @@ func (s *AgentMemory) capAutoWriteForAgents(ctx context.Context, projectID objec
 // personalRecallInConversation reports whether any turn of the conversation
 // had personal memories recalled into its instructions.
 func (s *AgentMemory) personalRecallInConversation(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -685,7 +685,7 @@ func lockAgent(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, ap
 	// text a `$1::text` cast asks for, so a SQL-side concatenation failed
 	// every locked write on a real database.
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`,
-		fmt.Sprintf("elitea_agent_memory:%d:%d", projectID.Int64(), applicationID.Int64()))
+		fmt.Sprintf("elitea_agent_memory:%s:%s", projectID, applicationID))
 	return err
 }
 
@@ -764,7 +764,7 @@ func frozenInputToolsRaw(input *runtimev1.AgentExecutionInputV1) (json.RawMessag
 
 // conversationPeople answers the people in a conversation with their names.
 func (s *AgentMemory) conversationPeople(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) (map[int64]string, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -797,7 +797,7 @@ WHERE conversation.uuid = $1::uuid
 // InsertAgentMemory stores one agent write, archives the oldest unpinned
 // episodes past the active limit, and audits it, in one transaction.
 func (s *AgentMemory) InsertAgentMemory(ctx context.Context, run storage.AgentMemoryRun, write storage.AgentMemoryWrite) (int64, error) {
-	schema, err := tenantschema.QuoteInt(run.ProjectID.Int64())
+	schema, err := tenantschema.Quote(run.ProjectID.String())
 	if err != nil {
 		return 0, err
 	}
@@ -881,7 +881,7 @@ FROM oldest WHERE entry.id = oldest.id`, schema), applicationID, s.activeLimit)
 // ActiveAgentMemory answers the recall pool of one agent: its pinned active
 // entries and its newest active ones, at most agentmemory.RecallPool.
 func (s *AgentMemory) ActiveAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentmemory.Candidate, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -911,7 +911,7 @@ LIMIT %d`, schema, agentmemory.RecallPool), applicationID)
 // ForgetAgentMemory deletes one entry of the run's agent. An entry about a
 // person not in the conversation is out of reach.
 func (s *AgentMemory) ForgetAgentMemory(ctx context.Context, run storage.AgentMemoryRun, entryID int64) (bool, error) {
-	schema, err := tenantschema.QuoteInt(run.ProjectID.Int64())
+	schema, err := tenantschema.Quote(run.ProjectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -946,7 +946,7 @@ func delegatedReasons(base string, delegatedFrom objectids.ApplicationID) []stri
 	if base != "" {
 		reasons = append(reasons, base)
 	}
-	if delegatedFrom > 0 {
+	if delegatedFrom.Valid() {
 		reasons = append(reasons, "delegated_from:"+delegatedFrom.String())
 	}
 	return reasons
@@ -962,20 +962,20 @@ func buildAgentMemoryAuditEvent(projectID objectids.ProjectID, action string, ac
 		resource += ":" + strconv.FormatInt(entryID, 10)
 	}
 	var actorChain []string
-	if delegatedFrom > 0 {
+	if delegatedFrom.Valid() {
 		actorChain = []string{"agent:" + delegatedFrom.String()}
 	}
 	return securityaudit.SecurityEvent{
-		Type: securityaudit.TypeAgentMemoryChanged, TenantProjectID: projectID, Action: action,
+		Type: securityaudit.TypeAgentMemoryChanged, Action: action,
 		Reasons: delegatedReasons(reason, delegatedFrom), PrincipalRef: principal, ActorChain: actorChain,
 		ResourceType: "agent_memory_entry", ResourceID: resource,
 		ExecutionID: executionID, Time: time.Now().UTC(),
-	}
+	}.InProject(uuid.UUID(projectID))
 }
 
 // append writes one audit event. actorID 0 is the agent.
 func (s *AgentMemory) append(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, action string, actorID int64, applicationID objectids.ApplicationID, entryID int64, reason, executionID string) error {
-	return s.appendDelegated(ctx, tx, projectID, action, actorID, applicationID, entryID, 0, reason, executionID)
+	return s.appendDelegated(ctx, tx, projectID, action, actorID, applicationID, entryID, objectids.ApplicationID{}, reason, executionID)
 }
 
 func (s *AgentMemory) appendDelegated(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, action string, actorID int64, applicationID objectids.ApplicationID, entryID int64, delegatedFrom objectids.ApplicationID, reason, executionID string) error {
@@ -989,7 +989,7 @@ func (s *AgentMemory) appendDelegated(ctx context.Context, tx pgx.Tx, projectID 
 // ResolveAgentMemoryRecall is the recall at turn start
 // (agentexecution.AgentMemoryRecallResolver).
 func (s *AgentMemory) ResolveAgentMemoryRecall(ctx context.Context, request agentexecutionapp.AgentMemoryRecallRequest) (agentexecutionapp.AgentMemoryRecall, error) {
-	if request.ProjectID <= 0 || request.ApplicationID <= 0 || uuid.Validate(request.ConversationUUID) != nil {
+	if !request.ProjectID.Valid() || !request.ApplicationID.Valid() || uuid.Validate(request.ConversationUUID) != nil {
 		return agentexecutionapp.AgentMemoryRecall{}, nil
 	}
 	candidates, err := s.ActiveAgentMemory(ctx, request.ProjectID, request.ApplicationID)
@@ -1028,34 +1028,34 @@ func (s *AgentMemory) ResolveAgentMemoryRecall(ctx context.Context, request agen
 
 // AgentMemoryEntry is one entry as the Memory routes show it.
 type AgentMemoryEntry struct {
-	ID               int64                   `json:"id"`
-	ApplicationID    objectids.ApplicationID `json:"application_id"`
-	Kind             string                  `json:"kind"`
-	Content          string                  `json:"content"`
-	SubjectUserID    *int64                  `json:"subject_user_id"`
-	Pinned           bool                    `json:"pinned"`
-	Status           string                  `json:"status"`
-	Version          int                     `json:"version"`
-	ConversationUUID *string                 `json:"conversation_uuid"`
-	MessageID        *string                 `json:"message_id"`
-	ExecutionID      *string                 `json:"execution_id"`
-	WrittenByKind    string                  `json:"written_by_kind"`
-	WrittenByUserID  *int64                  `json:"written_by_user_id"`
-	CreatedAt        time.Time               `json:"created_at"`
-	UpdatedAt        time.Time               `json:"updated_at"`
-	History          []AgentMemoryVersion    `json:"history,omitempty"`
+	ID               int64                          `json:"id"`
+	ApplicationID    objectids.ApplicationID        `json:"application_id"`
+	Kind             string                         `json:"kind"`
+	Content          string                         `json:"content"`
+	SubjectUserID    *int64                         `json:"subject_user_id"`
+	Pinned           bool                           `json:"pinned"`
+	Status           string                         `json:"status"`
+	Version          objectids.ApplicationVersionID `json:"version"`
+	ConversationUUID *string                        `json:"conversation_uuid"`
+	MessageID        *string                        `json:"message_id"`
+	ExecutionID      *string                        `json:"execution_id"`
+	WrittenByKind    string                         `json:"written_by_kind"`
+	WrittenByUserID  *int64                         `json:"written_by_user_id"`
+	CreatedAt        time.Time                      `json:"created_at"`
+	UpdatedAt        time.Time                      `json:"updated_at"`
+	History          []AgentMemoryVersion           `json:"history,omitempty"`
 }
 
 // AgentMemoryVersion is one stored version of an entry.
 type AgentMemoryVersion struct {
-	Version         int       `json:"version"`
-	Kind            string    `json:"kind"`
-	Content         string    `json:"content"`
-	Status          string    `json:"status"`
-	Pinned          bool      `json:"pinned"`
-	WrittenByKind   string    `json:"written_by_kind"`
-	WrittenByUserID *int64    `json:"written_by_user_id"`
-	CreatedAt       time.Time `json:"created_at"`
+	Version         objectids.ApplicationVersionID `json:"version"`
+	Kind            string                         `json:"kind"`
+	Content         string                         `json:"content"`
+	Status          string                         `json:"status"`
+	Pinned          bool                           `json:"pinned"`
+	WrittenByKind   string                         `json:"written_by_kind"`
+	WrittenByUserID *int64                         `json:"written_by_user_id"`
+	CreatedAt       time.Time                      `json:"created_at"`
 }
 
 // AgentMemoryViewer is who reads: an entry about another person is visible only
@@ -1104,7 +1104,7 @@ var ErrAgentMemoryNotFound = errors.New("agent memory entry not found")
 
 // ListMemory lists one agent's entries the viewer may see, newest first.
 func (s *AgentMemory) ListMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer AgentMemoryViewer, filter AgentMemoryFilter) ([]AgentMemoryEntry, int, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1193,7 +1193,7 @@ ORDER BY u.id`, ids)
 
 // GetMemory reads one visible entry with its history.
 func (s *AgentMemory) GetMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer AgentMemoryViewer) (AgentMemoryEntry, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return AgentMemoryEntry{}, err
 	}
@@ -1266,7 +1266,7 @@ var ErrAgentMemoryInvalid = errors.New("invalid agent memory change")
 // only correct the content of an entry about themself. approver says whether
 // the viewer may move a pending entry.
 func (s *AgentMemory) UpdateMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer AgentMemoryViewer, approver bool, update AgentMemoryUpdate) (AgentMemoryEntry, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return AgentMemoryEntry{}, err
 	}
@@ -1343,7 +1343,7 @@ RETURNING `+agentMemoryColumns, schema), entryID, applicationID, content, kind, 
 
 // DeleteMemory deletes one entry: a manager any, a person their own.
 func (s *AgentMemory) DeleteMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer AgentMemoryViewer) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return err
 	}
@@ -1369,7 +1369,7 @@ func (s *AgentMemory) DeleteMemory(ctx context.Context, projectID objectids.Proj
 // ClearMemory deletes every entry of one agent (managers only) and answers
 // how many.
 func (s *AgentMemory) ClearMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID int64) (int64, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
 	}
@@ -1392,7 +1392,7 @@ func (s *AgentMemory) ClearMemory(ctx context.Context, projectID objectids.Proje
 // for one person and one agent. Turning it off also deletes what the agent
 // already holds about that person.
 func (s *AgentMemory) SetSubjectOptOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, optOut bool) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return err
 	}
@@ -1415,7 +1415,7 @@ ON CONFLICT DO NOTHING`, schema), applicationID, userID); err != nil {
 
 // SubjectOptedOut reports a person's opt-out for one agent.
 func (s *AgentMemory) SubjectOptedOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -1434,7 +1434,7 @@ func (s *AgentMemory) BackfillDeletedAgents(ctx context.Context, projectID objec
 	if limit <= 0 {
 		return 0, nil
 	}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
 	}
@@ -1467,7 +1467,7 @@ func (s *AgentMemory) PurgeDeletedAgents(ctx context.Context, projectID objectid
 	if limit <= 0 {
 		return 0, nil
 	}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
 	}
@@ -1511,7 +1511,7 @@ LIMIT $3`, schema), projectID, cutoff, limit)
 			return s.append(ctx, tx, projectID, "agent.memory.cleared", 0, applicationID, 0, "retention_after_deletion", "")
 		})
 		if err != nil {
-			return cleared, fmt.Errorf("agent memory: purge the memory of agent %d: %w", applicationID, err)
+			return cleared, fmt.Errorf("agent memory: purge the memory of agent %s: %w", applicationID, err)
 		}
 		cleared++
 	}

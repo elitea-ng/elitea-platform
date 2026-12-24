@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -60,10 +59,10 @@ type compositionEdge struct {
 // in line with what the Marketplace change wrote. It does nothing when the
 // store has no callee reader or approver access resolver composed.
 func (s *DelegationGrants) ReconcileCompositionTx(ctx context.Context, tx pgx.Tx, in CompositionApproval) error {
-	if s == nil || s.callees == nil || s.access == nil || in.RootApplicationID <= 0 || len(in.ApproverIDs) == 0 {
+	if s == nil || s.callees == nil || s.access == nil || !in.RootApplicationID.Valid() || len(in.ApproverIDs) == 0 {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(in.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(in.ProjectID.String())
 	if err != nil {
 		return err
 	}
@@ -80,7 +79,7 @@ func (s *DelegationGrants) ReconcileCompositionTx(ctx context.Context, tx pgx.Tx
 	} else if err := orphans.Commit(ctx); err != nil {
 		return err
 	}
-	edges, err := compositionEdges(ctx, tx, schema, in.RootApplicationID.Int64())
+	edges, err := compositionEdges(ctx, tx, schema, in.RootApplicationID)
 	if err != nil {
 		return err
 	}
@@ -120,7 +119,7 @@ func (s *DelegationGrants) ReconcileCompositionTx(ctx context.Context, tx pgx.Tx
 }
 
 func (s *DelegationGrants) reconcileEdgeTx(ctx context.Context, tx pgx.Tx, schema string, in CompositionApproval, edge compositionEdge, access dg.Access, governed bool) error {
-	callee, err := s.callees.Snapshot(ctx, in.ProjectID, objectids.ApplicationIDFromInt64(edge.callee), objectids.ApplicationVersionIDFromInt64(edge.calleeVersion))
+	callee, err := s.callees.Snapshot(ctx, in.ProjectID, edge.callee, edge.calleeVersion)
 	if errors.Is(err, dg.ErrCalleeNotFound) {
 		return nil
 	}
@@ -147,7 +146,7 @@ func (s *DelegationGrants) reconcileEdgeTx(ctx context.Context, tx pgx.Tx, schem
 	switch {
 	case !found:
 		grant, err := s.ProposeTx(ctx, tx, ProposeInput{
-			ProjectID: in.ProjectID, Edge: dgEdge, CalleeVersionID: objectids.ApplicationVersionIDFromInt64(edge.calleeVersion), Requested: callee.Set,
+			ProjectID: in.ProjectID, Edge: dgEdge, CalleeVersionID: edge.calleeVersion, Requested: callee.Set,
 			Origin: in.Origin, Governed: governed, ProposedBy: proposer, NoChangeRequest: true,
 		})
 		if err != nil {
@@ -160,7 +159,7 @@ func (s *DelegationGrants) reconcileEdgeTx(ctx context.Context, tx pgx.Tx, schem
 		// The callee holds more than the grant recorded: approving the change
 		// request re-approves the edge.
 		_, err := s.reapproveTx(ctx, tx, schema, ReapproveInput{
-			ProjectID: in.ProjectID, GrantID: existing.ID, CalleeVersionID: objectids.ApplicationVersionIDFromInt64(edge.calleeVersion), Requested: callee.Set,
+			ProjectID: in.ProjectID, GrantID: existing.ID, CalleeVersionID: edge.calleeVersion, Requested: callee.Set,
 			Access: access, Origin: in.Origin, Governed: existing.Governed || governed, ProposedBy: proposer, ApprovedBy: approver,
 		})
 		return ignoreNothingToApprove2(err)

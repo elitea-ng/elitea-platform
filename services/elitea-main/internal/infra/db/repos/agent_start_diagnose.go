@@ -212,7 +212,7 @@ func currentApplicationTurnRefusal(
 		err := tx.QueryRow(
 			ctx, diagnoseCurrentApplicationTurnSQL,
 			conversationUUID, actorUserID, targetParticipantID,
-			int64(projectID), int64(catalogueProjectID), questionID,
+			projectID, catalogueProjectID, questionID,
 			authorableInternalToolNames(),
 		).Scan(&code, &toolkits)
 		return code, toolkits, err

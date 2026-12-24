@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -196,7 +197,7 @@ func scanRegistry(row pgx.Row) (agentlifecycle.Registry, error) {
 // the technical owner. It creates nothing for an application that does not
 // exist.
 func ensureRegistry(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The project id is invalid.")
 	}
@@ -286,17 +287,17 @@ func lifecycleEvent(projectID objectids.ProjectID, action string, actorID int64,
 		reasons = []string{}
 	}
 	return securityaudit.SecurityEvent{
-		Type: securityaudit.TypeAgentLifecycle, TenantProjectID: projectID, Action: action,
+		Type: securityaudit.TypeAgentLifecycle, Action: action,
 		Reasons: reasons, PrincipalRef: principal, ResourceType: resourceType, ResourceID: resourceID,
-	}
+	}.InProject(uuid.UUID(projectID))
 }
 
 func agentRef(applicationID objectids.ApplicationID) string {
-	return strconv.FormatInt(applicationID.Int64(), 10)
+	return applicationID.String()
 }
 
 func changeRef(applicationID objectids.ApplicationID, changeID int64) string {
-	return strconv.FormatInt(applicationID.Int64(), 10) + ":" + strconv.FormatInt(changeID, 10)
+	return applicationID.String() + ":" + strconv.FormatInt(changeID, 10)
 }
 
 func (s *AgentLifecycle) append(ctx context.Context, tx pgx.Tx, event securityaudit.SecurityEvent) error {
@@ -340,11 +341,11 @@ func (s *AgentLifecycle) Registry(ctx context.Context, projectID objectids.Proje
 func (s *AgentLifecycle) decorate(ctx context.Context, rows []*agentlifecycle.Registry) {
 	byProject := map[int64][]int64{}
 	for _, row := range rows {
-		byProject[row.ProjectID.Int64()] = append(byProject[row.ProjectID.Int64()], row.ApplicationID.Int64())
+		byProject[row.ProjectID] = append(byProject[row.ProjectID], row.ApplicationID)
 	}
 	names := map[[2]int64]string{}
 	for projectID, ids := range byProject {
-		schema, err := tenantschema.QuoteInt(projectID)
+		schema, err := tenantschema.Quote(projectID.String())
 		if err != nil {
 			continue
 		}
@@ -372,13 +373,13 @@ WHERE scope = 'agent' AND resumed_at IS NULL AND scope_key ~ '^[0-9]{1,18}$'`); 
 			var projectID objectids.ProjectID
 			var applicationID objectids.ApplicationID
 			if result.Scan(&id, &projectID, &applicationID) == nil {
-				suspensions[[2]int64{projectID.Int64(), applicationID.Int64()}] = id
+				suspensions[[2]int64{projectID, applicationID}] = id
 			}
 		}
 		result.Close()
 	}
 	for _, row := range rows {
-		key := [2]int64{row.ProjectID.Int64(), row.ApplicationID.Int64()}
+		key := [2]int64{row.ProjectID, row.ApplicationID}
 		row.ApplicationName = names[key]
 		row.SuspensionID = suspensions[key]
 	}
@@ -901,12 +902,12 @@ WHERE h.tenant_project_id = $1 AND h.application_id = $2`, projectID, applicatio
 	if err != nil {
 		return 0, 0, fmt.Errorf("agent lifecycle: read the published release: %w", err)
 	}
-	return releaseID, versionID.Int64(), nil
+	return releaseID, versionID, nil
 }
 
 // candidateVersion reads the application and status of a version.
 func candidateVersion(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID) (int64, string, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, "", agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The project id is invalid.")
 	}
@@ -922,7 +923,7 @@ func candidateVersion(ctx context.Context, q lifecycleQuerier, projectID objecti
 	if err != nil {
 		return 0, "", fmt.Errorf("agent lifecycle: read the candidate version: %w", err)
 	}
-	return applicationID.Int64(), status, nil
+	return applicationID, status, nil
 }
 
 // latestRevision is the newest draft revision of a version, 0 when none.
@@ -952,7 +953,7 @@ func (s *AgentLifecycle) CreateChangeRequest(ctx context.Context, request agentl
 	}
 	switch request.Kind {
 	case agentlifecycle.KindRelease:
-		if request.CandidateVersionID <= 0 || request.VersionName == "" ||
+		if !request.CandidateVersionID.Valid() || request.VersionName == "" ||
 			len(request.VersionName) > agentlifecycle.MaxVersionName || !versionNamePattern.MatchString(request.VersionName) {
 			return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode,
 				"A release change request needs version_id and a version_name of letters, digits, '.', '_' and '-'.")
@@ -961,7 +962,7 @@ func (s *AgentLifecycle) CreateChangeRequest(ctx context.Context, request agentl
 			return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The category is too long.")
 		}
 	case agentlifecycle.KindRecertification:
-		request.CandidateVersionID, request.VersionName, request.Category = 0, "", ""
+		request.CandidateVersionID, request.VersionName, request.Category = objectids.ApplicationVersionID{}, "", ""
 	default:
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "kind must be release or recertification.")
 	}
@@ -992,7 +993,7 @@ func (s *AgentLifecycle) CreateChangeRequest(ctx context.Context, request agentl
 			if err != nil {
 				return err
 			}
-			if objectids.ApplicationIDFromInt64(applicationID) != request.ApplicationID {
+			if applicationID != request.ApplicationID {
 				return agentlifecycle.Refuse(agentlifecycle.NotFoundCode, "The version is not a version of this agent.")
 			}
 			if status == "published" || status == "embedded" {
@@ -1004,7 +1005,7 @@ func (s *AgentLifecycle) CreateChangeRequest(ctx context.Context, request agentl
 				return agentlifecycle.Refuse(agentlifecycle.NotReleasedCode,
 					"The agent has no published release to recertify. Publish it through a release change request.")
 			}
-			candidateVersionID = objectids.ApplicationVersionIDFromInt64(headVersion)
+			candidateVersionID = headVersion
 		}
 		currentReleaseID = head
 		created, err = scanChangeRequest(tx.QueryRow(ctx, `
@@ -1014,7 +1015,7 @@ INSERT INTO elitea_lifecycle.change_requests
 VALUES ($1, $2, $3, 'draft', $4, $5, NULLIF($6, ''), $7, $8, $9, $10, $11, $12)
 RETURNING `+changeRequestColumns,
 			request.ProjectID, request.ApplicationID, string(request.Kind), string(registry.Tier),
-			nullablePositive(candidateVersionID.Int64()), request.VersionName, request.Category, request.Summary,
+			nullablePositive(candidateVersionID), request.VersionName, request.Category, request.Summary,
 			request.ProposedBy, requirement.Approvals, requirement.GovernanceApprovals, nullablePositive(currentReleaseID)))
 		if isUniqueViolation(err, "change_requests_one_open") {
 			return agentlifecycle.Refuse(agentlifecycle.OpenChangeCode,
@@ -1079,7 +1080,7 @@ func (s *AgentLifecycle) SubmitChangeRequest(ctx context.Context, projectID obje
 		if head == 0 {
 			return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.NotReleasedCode, "The agent has no published release to recertify.")
 		}
-		candidateVersionID = objectids.ApplicationVersionIDFromInt64(headVersion)
+		candidateVersionID = headVersion
 	}
 	revision, err := latestRevision(ctx, s.pool, projectID, candidateVersionID)
 	if err != nil {
@@ -1166,7 +1167,7 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND id = $3
 RETURNING `+changeRequestColumns,
 			projectID, applicationID, changeID, string(registry.Tier), requirement.Approvals,
 			requirement.GovernanceApprovals, nullablePositive(gateID), nullablePositive(revision), nullablePositive(head),
-			nullablePositive(candidateVersionID.Int64()), digest))
+			nullablePositive(candidateVersionID), digest))
 		if err != nil {
 			return fmt.Errorf("agent lifecycle: submit the change request: %w", err)
 		}
@@ -1736,7 +1737,7 @@ func subjectExists(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID
 		if err != nil || id <= 0 {
 			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "An agent subject is the agent's numeric id.")
 		}
-		if _, err := readRegistry(ctx, tx, projectID, objectids.ApplicationIDFromInt64(id), false); err != nil {
+		if _, err := readRegistry(ctx, tx, projectID, id, false); err != nil {
 			return err
 		}
 	case agentlifecycle.SubjectRelease:

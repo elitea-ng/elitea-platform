@@ -148,7 +148,7 @@ func (s *ScheduledEvaluations) Now(ctx context.Context) (time.Time, error) {
 // version, else `base`, else the first (the rule of cardVersionJoin).
 func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID) (map[objectids.ApplicationID]scheduledeval.Version, error) {
 	versions := make(map[objectids.ApplicationID]scheduledeval.Version, len(applicationIDs))
-	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID.Int64(), 10))
+	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +316,7 @@ func (s *ScheduledEvaluations) OpenAttempts(ctx context.Context) ([]scheduledeva
 
 // AttemptRuns finds the runs of an attempt by their uuids.
 func (s *ScheduledEvaluations) AttemptRuns(ctx context.Context, tenantProjectID objectids.ProjectID, uuids []string) ([]scheduledeval.Run, error) {
-	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID.Int64(), 10))
+	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return nil, err
 	}

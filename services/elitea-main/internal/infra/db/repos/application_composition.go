@@ -229,7 +229,7 @@ func (s *CompositionSource) Prefetch(ctx context.Context, ids []applicationcompo
 			version.AgentNodes, version.StaticPause, version.ParallelNode, version.LLMBranches = applicationcomposition.ReadPipeline(instructions)
 		}
 		s.cache[id] = cachedVersion{version: version, ok: true}
-		found[id.VersionID.Int64()] = id
+		found[id.VersionID] = id
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -270,7 +270,7 @@ func (s *CompositionSource) Parents(ctx context.Context, ids []applicationcompos
 	}
 	children := make([]string, 0, len(ids))
 	for _, id := range ids {
-		children = append(children, strconv.FormatInt(id.VersionID.Int64(), 10))
+		children = append(children, id.VersionID.String())
 	}
 	sql := fmt.Sprintf(`
 		SELECT DISTINCT version.application_id::bigint, version.id::bigint
@@ -341,7 +341,7 @@ func (s *CompositionSource) attachments(ctx context.Context, parents []int64) (m
 			}
 			byParent[parent] = append(byParent[parent], applicationcomposition.Attachment{
 				Alias:    name,
-				Identity: applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(childApplication), VersionID: objectids.ApplicationVersionIDFromInt64(childVersion)},
+				Identity: applicationcomposition.Identity{ApplicationID: childApplication, VersionID: childVersion},
 			})
 		}
 		return rows.Err()
@@ -390,7 +390,7 @@ func checkParticipantComposition(ctx context.Context, q relationReader, conversa
 	if !okApplication || !okVersion {
 		return nil
 	}
-	root := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(applicationID), VersionID: objectids.ApplicationVersionIDFromInt64(versionID)}
+	root := applicationcomposition.Identity{ApplicationID: applicationID, VersionID: versionID}
 	schema, err := participantSchema(ctx, q, conversationSchema, meta["project_id"], root)
 	if err != nil {
 		return err
@@ -441,7 +441,7 @@ func participantSchema(ctx context.Context, q relationReader, conversationSchema
 	if member {
 		return ownerSchema, nil
 	}
-	if owner != int64(publicproject.ID()) {
+	if owner != publicproject.ID() {
 		return "", errParticipantNotFound
 	}
 	var published bool
@@ -494,7 +494,7 @@ func positiveInteger(value any) (int64, bool) {
 // (FU-244, PLAN §8.8) with the typed composition refusal, read in the start's
 // own project transaction.
 func checkStartComposition(ctx context.Context, q sqlExecutor, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) error {
-	root := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(int64(applicationID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(versionID))}
+	root := applicationcomposition.Identity{ApplicationID: applicationID, VersionID: versionID}
 	err := applicationcomposition.Check(ctx, newCompositionSource(q, schema), root, nil)
 	if applicationcomposition.Refusal(err) != nil {
 		return applicationcomposition.AtStart(err)

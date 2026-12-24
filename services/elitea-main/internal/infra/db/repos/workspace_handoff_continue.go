@@ -279,7 +279,7 @@ func threadParticipant(
 	ctx context.Context, db floorQueryer, projectID objectids.ProjectID, conversationUUID string,
 ) (handoffcontinue.ThreadTarget, error) {
 	out := handoffcontinue.ThreadTarget{Target: handoffcontinue.Target{ConversationUUID: conversationUUID}}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return handoffcontinue.ThreadTarget{}, workspacehandoff.ErrInvalid
 	}
@@ -309,7 +309,7 @@ ORDER BY participant.id`, schema), conversationUUID, projectID)
 	for rows.Next() {
 		var (
 			candidate handoffcontinue.ThreadCandidate
-			version   *int64
+			version   *objectids.ApplicationVersionID
 			last      bool
 		)
 		if err := rows.Scan(&candidate.ParticipantID, &candidate.Agent, &version, &last); err != nil {
@@ -317,7 +317,7 @@ ORDER BY participant.id`, schema), conversationUUID, projectID)
 			return handoffcontinue.ThreadTarget{}, fmt.Errorf("workspace handoff: scan the thread's participant: %w", err)
 		}
 		if candidate.Agent && version != nil {
-			candidate.VersionID = objectids.ApplicationVersionIDFromInt64(*version)
+			candidate.VersionID = *version
 		}
 		if last {
 			sticky = candidate.ParticipantID
@@ -352,7 +352,7 @@ func (r *WorkspaceHandoffsRepository) ThreadTarget(
 	if !workspacestore.ValidUUID(conversationUUID) {
 		return handoffcontinue.ThreadTarget{}, workspacehandoff.ErrNotFound
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return handoffcontinue.ThreadTarget{}, workspacehandoff.ErrInvalid
 	}
@@ -428,7 +428,7 @@ var (
 func (r *WorkspaceHandoffsRepository) LastCloudRun(
 	ctx context.Context, handoff workspacehandoff.Handoff,
 ) (*workspacehandoff.CloudRun, error) {
-	schema, err := tenantSchema(strconv.FormatInt(handoff.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(handoff.ProjectID.String())
 	if err != nil || !workspacestore.ValidUUID(handoff.ConversationUUID) || handoff.Epoch <= 0 {
 		return nil, nil
 	}

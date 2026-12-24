@@ -270,7 +270,7 @@ func userAgents(ctx context.Context, q analyticsQuerier, id int64, params analyt
 	// Without the chat projection no execution maps to an agent, so the
 	// dimension is not recorded here; agentUsage would answer an empty list,
 	// which the Agents tab may show but this detail must not.
-	schema := tenantschema.QuoteIntOrInvalid(id)
+	schema := tenantschema.QuoteOrInvalid(id.String())
 	projection, err := checkRelations(ctx, q, schema+".chat_message_group", schema+".chat_participants")
 	if err != nil || !projection {
 		return analytics.AgentBreakdown{}, err

@@ -27,7 +27,7 @@ type SteeringRepository struct {
 }
 
 func NewSteeringRepository(pool *pgxpool.Pool) (*SteeringRepository, error) {
-	return NewSteeringRepositoryWithCatalogue(pool, 0)
+	return NewSteeringRepositoryWithCatalogue(pool, objectids.ProjectID{})
 }
 
 func NewSteeringRepositoryWithCatalogue(pool *pgxpool.Pool, catalogueProjectID objectids.ProjectID) (*SteeringRepository, error) {
@@ -204,12 +204,12 @@ type steeringCatalogueVersionCheck struct {
 var errSteeringCatalogueLookup = errors.New("steering cross-project catalogue lookup")
 
 func (r *SteeringRepository) lookupCatalogueAgentType(ctx context.Context, versionID objectids.ApplicationVersionID) (string, error) {
-	if r.catalogueProjectID <= 0 || versionID <= 0 {
+	if !r.catalogueProjectID.Valid() || !versionID.Valid() {
 		return "", agentexecutionapp.ErrSteeringNotSupported
 	}
 	var agentType string
 	readTx := pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}
-	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(r.catalogueProjectID)), readTx, func(tx sqlExecutor) error {
+	err := r.projects.WithinProjectTx(ctx, r.catalogueProjectID, readTx, func(tx sqlExecutor) error {
 		rowErr := tx.QueryRow(ctx, `
 SELECT COALESCE(agent_type, '')
 FROM application_versions
@@ -261,8 +261,8 @@ WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
 			if target.agentType == "pipeline" {
 				return agentexecutionapp.ErrSteeringNotSupported
 			}
-			if target.targetEntityName == "application" && target.targetProjectID != 0 && target.targetProjectID != request.ProjectID {
-				if r.catalogueProjectID <= 0 || target.targetProjectID != objectids.ProjectIDFromInt64(int64(r.catalogueProjectID)) || target.targetVersionID <= 0 {
+			if target.targetEntityName == "application" && !target.targetProjectID.IsZero() && target.targetProjectID != request.ProjectID {
+				if !r.catalogueProjectID.Valid() || target.targetProjectID != r.catalogueProjectID || !target.targetVersionID.Valid() {
 					return agentexecutionapp.ErrSteeringNotSupported
 				}
 				if verifiedCatalogue != nil && verifiedCatalogue.projectID == target.targetProjectID && verifiedCatalogue.versionID == target.targetVersionID {
@@ -603,7 +603,7 @@ WHERE execution_id = $1 AND generation = $2`, fence.ExecutionID, int64(fence.Gen
 				return fmt.Errorf("lock steering claim: %w", err)
 			}
 		}
-		if objectids.ProjectIDFromInt64(lockedProject) != projectID {
+		if lockedProject != projectID {
 			return runtimedomain.ErrStaleFence
 		}
 		var err error

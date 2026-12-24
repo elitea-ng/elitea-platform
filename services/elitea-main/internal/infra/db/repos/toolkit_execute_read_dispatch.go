@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -51,8 +49,8 @@ func (r *ToolkitExecuteReadJobsRepository) LoadPendingToolkitExecuteRead(
 		OutboxID: row.OutboxID, CommandID: row.CommandID, ExecutionID: row.ExecutionID,
 		Generation: uint64(row.Generation), DispatchOrdinal: uint64(row.DispatchOrdinal),
 		TenantID:            row.TenantID,
-		ResourceProjectID:   strconv.FormatInt(int64(row.ResourceProjectID), 10),
-		ProjectionProjectID: strconv.FormatInt(int64(row.ProjectionProjectID), 10),
+		ResourceProjectID:   row.ResourceProjectID.String(),
+		ProjectionProjectID: row.ProjectionProjectID.String(),
 		PrincipalRef:        row.PrincipalRef,
 		InputBundleID:       row.InputBundleID, InputBundleVersion: row.ImmutableVersion,
 		InputBundleMediaType: row.MediaType, InputBundleByteLength: uint64(row.ManifestSize),
@@ -325,7 +323,7 @@ func (r *ToolkitExecuteReadJobsRepository) RetireNoAuthorityToolkitExecuteRead(
 		for _, row := range cancelled {
 			changed, err := retireLockedNoAuthorityValidation(ctx, tx, noAuthorityRetirementCandidate{
 				OutboxID: row.OutboxID, ExecutionID: row.ExecutionID,
-				Generation: row.Generation, ProjectionProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectionProjectID)),
+				Generation: row.Generation, ProjectionProjectID: row.ProjectionProjectID,
 				DesiredState: row.DesiredState,
 			})
 			if err != nil {
@@ -351,7 +349,7 @@ func (r *ToolkitExecuteReadJobsRepository) RetireNoAuthorityToolkitExecuteRead(
 		for _, row := range expired {
 			changed, err := retireLockedNoAuthorityValidation(ctx, tx, noAuthorityRetirementCandidate{
 				OutboxID: row.OutboxID, ExecutionID: row.ExecutionID,
-				Generation: row.Generation, ProjectionProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectionProjectID)),
+				Generation: row.Generation, ProjectionProjectID: row.ProjectionProjectID,
 				DesiredState: row.DesiredState,
 			})
 			if err != nil {

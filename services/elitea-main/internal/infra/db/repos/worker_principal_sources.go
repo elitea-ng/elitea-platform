@@ -108,14 +108,14 @@ func positiveUserID(ref string) int64 {
 // reads versions level by level (CompositionSource, the save-time check's
 // reader) and refuses a closure past workerdelegation.MaxClosureVersions.
 func (s *WorkerEgressSources) ReachableToolkits(ctx context.Context, projectID objectids.ProjectID, seeds workerdelegation.ClosureSeeds) ([]objectids.ToolkitID, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
 	toolkits := map[int64]bool{}
 	for _, id := range seeds.ToolkitIDs {
-		if id > 0 {
-			toolkits[id.Int64()] = true
+		if id.Valid() {
+			toolkits[id] = true
 		}
 	}
 	source := NewCompositionSource(s.pool, schema)
@@ -167,7 +167,7 @@ func (s *WorkerEgressSources) ReachableToolkits(ctx context.Context, projectID o
 	}
 	out := make([]objectids.ToolkitID, 0, len(toolkits))
 	for id := range toolkits {
-		out = append(out, objectids.ToolkitIDFromInt64(id))
+		out = append(out, id)
 	}
 	slices.Sort(out)
 	return out, nil
@@ -245,7 +245,7 @@ func (s *WorkerEgressSources) hiddenToolkits(ctx context.Context, projectID obje
 }
 
 func hiddenEntities[T ~int64](s *WorkerEgressSources, ctx context.Context, projectID objectids.ProjectID, userID int64, entityIDs []T, entities []string) ([]T, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -383,10 +383,10 @@ ORDER BY 1, 2`, projectID)
 // ListProjectToolkitIDs lists up to limit toolkit IDs in projectID for Stage 1
 // Orchestrator search-only PrincipalBound assembly.
 func (s *WorkerEgressSources) ListProjectToolkitIDs(ctx context.Context, projectID objectids.ProjectID, limit int) ([]objectids.ToolkitID, error) {
-	if projectID <= 0 || limit <= 0 {
+	if !projectID.Valid() || limit <= 0 {
 		return nil, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -406,7 +406,7 @@ LIMIT $1`, schema), limit)
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("worker delegation: scan project toolkit id: %w", err)
 		}
-		ids = append(ids, objectids.ToolkitIDFromInt64(id))
+		ids = append(ids, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("worker delegation: iterate project toolkits: %w", err)

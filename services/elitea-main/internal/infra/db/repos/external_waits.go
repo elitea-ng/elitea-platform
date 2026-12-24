@@ -123,8 +123,8 @@ func recordExternalWaitEvent(ctx context.Context, executor sqlExecutor, event ex
 	add("reason:", event.Reason)
 	add("resumed_by:", event.ResumedBy)
 	add("conversation:", event.ConversationID)
-	if event.ToolkitID > 0 {
-		add("toolkit:", strconv.FormatInt(event.ToolkitID.Int64(), 10))
+	if event.ToolkitID.Valid() {
+		add("toolkit:", event.ToolkitID.String())
 	}
 	if event.PersonID > 0 {
 		add("person:", strconv.FormatInt(event.PersonID, 10))
@@ -138,17 +138,16 @@ func recordExternalWaitEvent(ctx context.Context, executor sqlExecutor, event ex
 		resourceID = event.ExecutionID
 	}
 	if err := appender.Append(ctx, tx, securityaudit.SecurityEvent{
-		ID:              id.String(),
-		Type:            securityaudit.TypeRunExternalWait,
-		TenantProjectID: event.ProjectID,
-		Action:          "run.external_wait." + event.Event,
-		Reasons:         reasons,
-		PrincipalRef:    principal,
-		ExecutionID:     auditText(event.ExecutionID),
-		ResourceType:    "external_wait",
-		ResourceID:      auditText(resourceID),
-		ToolName:        "wait_for_ci",
-	}); err != nil {
+		ID:           id.String(),
+		Type:         securityaudit.TypeRunExternalWait,
+		Action:       "run.external_wait." + event.Event,
+		Reasons:      reasons,
+		PrincipalRef: principal,
+		ExecutionID:  auditText(event.ExecutionID),
+		ResourceType: "external_wait",
+		ResourceID:   auditText(resourceID),
+		ToolName:     "wait_for_ci",
+	}.InProject(uuid.UUID(event.ProjectID))); err != nil {
 		return fmt.Errorf("external wait audit: %w", err)
 	}
 	return nil
@@ -223,7 +222,7 @@ RETURNING target_id::text, (xmax = 0)`,
 			return err
 		}
 		var application any
-		if wait.Run.ApplicationID > 0 {
+		if wait.Run.ApplicationID.Valid() {
 			application = wait.Run.ApplicationID
 		}
 		var chainRoot any
@@ -344,7 +343,7 @@ func (r *ExternalWaitRepository) PollerRunning(ctx context.Context) (bool, error
 // RecordRefusal writes the run.external_wait.refused event.
 func (r *ExternalWaitRepository) RecordRefusal(ctx context.Context, run conditionwait.RunContext, toolkitID objectids.ToolkitID,
 	conditionType, repository, reason string) error {
-	if run.ProjectID <= 0 {
+	if !run.ProjectID.Valid() {
 		return nil
 	}
 	return pgx.BeginTxFunc(ctx, r.pool, interruptWriteTx, func(tx pgx.Tx) error {
@@ -529,7 +528,7 @@ func externalConditionCard(pause externalConditionPause, toolkitID objectids.Too
 		"toolkit_type":   externalwait.ToolkitTypeGitHub,
 		"tool_call_id":   pause.ToolCallID,
 	}
-	if toolkitID > 0 {
+	if toolkitID.Valid() {
 		display["toolkit_id"] = toolkitID
 	}
 	if name := strings.TrimSpace(pause.ToolkitName); name != "" && len(name) <= 512 && !strings.ContainsAny(name, "\x00\r\n\t") {

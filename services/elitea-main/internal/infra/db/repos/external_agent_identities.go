@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -317,7 +318,6 @@ func externalIdentityAuditEvent(e domain.ExternalAgentIdentity, previous *domain
 	return securityaudit.SecurityEvent{
 		Type:            securityaudit.TypeExternalIdentityChanged,
 		Time:            e.UpdatedAt,
-		TenantProjectID: e.TenantProjectID,
 		Action:          action,
 		Reasons:         reasons,
 		PrincipalRef:    externalIdentityActorRef(e.LastTransitionBy),
@@ -325,7 +325,7 @@ func externalIdentityAuditEvent(e domain.ExternalAgentIdentity, previous *domain
 		ResourceType:    "external_agent_identity",
 		ResourceID:      e.ID,
 		RevocationEpoch: e.RevocationEpoch,
-	}
+	}.InProject(uuid.UUID(e.TenantProjectID))
 }
 
 // externalIdentityActorRef keeps a system actor ("system:...") as it is and

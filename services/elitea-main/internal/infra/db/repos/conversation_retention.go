@@ -102,7 +102,7 @@ func conversationHeld(ctx context.Context, tx holdQuerier, projectID string, id 
 // conversationHeldByUUID is conversationHeld for a conversation addressed by
 // its uuid; a conversation that does not exist is not held.
 func conversationHeldByUUID(ctx context.Context, q holdQuerier, projectID objectids.ProjectID, conversationUUID string) (bool, error) {
-	project := strconv.FormatInt(projectID.Int64(), 10)
+	project := projectID.String()
 	var id int64
 	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema(project)),
 		conversationUUID).Scan(&id)
@@ -137,7 +137,7 @@ func (r *ConversationsRepo) ConversationHeld(ctx context.Context, projectID, con
 	if err != nil {
 		return false, err
 	}
-	return conversationHeld(ctx, r.pool, projectID, id.Int64())
+	return conversationHeld(ctx, r.pool, projectID, id)
 }
 
 // RetentionTenantProjects lists the projects whose tenant schema carries the
@@ -162,7 +162,7 @@ func (r *ConversationsRepo) RetentionTenantProjects(ctx context.Context) ([]int6
 // last activity is before cutoff and that no active legal hold covers, oldest
 // first.
 func (r *ConversationsRepo) ExpiredConversations(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time, limit int) ([]retentionapp.Candidate, error) {
-	s := schema(strconv.FormatInt(projectID.Int64(), 10))
+	s := schema(projectID.String())
 	activity := fmt.Sprintf(conversationActivitySQL, s)
 	held := fmt.Sprintf(conversationHeldSQL, s)
 
@@ -192,7 +192,7 @@ func (r *ConversationsRepo) ExpiredConversations(ctx context.Context, projectID 
 // activity is before cutoff and that an active legal hold keeps. It reads
 // the whole tenant, so the sweep asks once per project per pass.
 func (r *ConversationsRepo) HeldExpiredConversations(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time) (int64, error) {
-	s := schema(strconv.FormatInt(projectID.Int64(), 10))
+	s := schema(projectID.String())
 	var heldCount int64
 	if err := r.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT count(*) FROM (
@@ -224,7 +224,7 @@ func retentionOutcome(ctx context.Context, tx pgx.Tx, project string, conversati
 	if !expired {
 		return retentionapp.Active, nil
 	}
-	held, err := conversationHeld(ctx, tx, project, conversationID.Int64())
+	held, err := conversationHeld(ctx, tx, project, conversationID)
 	if err != nil {
 		return "", err
 	}
@@ -239,7 +239,7 @@ func retentionOutcome(ctx context.Context, tx pgx.Tx, project string, conversati
 // not held, and journals its stored attachments in the same transaction.
 // It returns the outcome and the number of attachment objects journalled.
 func (r *ConversationsRepo) DeleteExpiredConversation(ctx context.Context, projectID objectids.ProjectID, conversationID objectids.ConversationID, cutoff time.Time) (retentionapp.Outcome, int, error) {
-	project := strconv.FormatInt(projectID.Int64(), 10)
+	project := projectID.String()
 	s := schema(project)
 
 	tx, err := r.pool.Begin(ctx)
@@ -258,7 +258,7 @@ func (r *ConversationsRepo) DeleteExpiredConversation(ctx context.Context, proje
 	// Runs and answers before the conversation (see beginAnswerDelete). When
 	// the checks below keep the conversation, the rollback also undoes the
 	// cancellation, so no run stops for a conversation that stays.
-	if err := beginAnswerDelete(ctx, tx, project, "conversation_id", []int64{conversationID.Int64()}); err != nil {
+	if err := beginAnswerDelete(ctx, tx, project, "conversation_id", []int64{conversationID}); err != nil {
 		return "", 0, err
 	}
 

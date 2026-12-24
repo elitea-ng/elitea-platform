@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
@@ -35,7 +36,7 @@ func (repo *ExecutionChildScopesRepository) CaptureOriginalRootSource(ctx contex
 	var reference scope.SourceReference
 	err := repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx sqlExecutor) error {
 		var err error
-		reference, err = captureMainSourceReference(ctx, tx, request.ProjectID.Int64(), request.ActorID, request.ApplicationID, request.VersionID, request.VersionDetails)
+		reference, err = captureMainSourceReference(ctx, tx, request.ProjectID, request.ActorID, request.ApplicationID, request.VersionID, request.VersionDetails)
 		return err
 	})
 	return reference, err
@@ -82,9 +83,9 @@ func originalRootSourceReference(payload []byte) (scope.SourceReference, error) 
 		return scope.SourceReference{}, scope.ErrDenied
 	}
 	var application struct {
-		ID        uint64          `json:"id"`
-		VersionID uint64          `json:"version_id"`
-		Source    json.RawMessage `json:"source_definition"`
+		ID        uint64                         `json:"id"`
+		VersionID objectids.ApplicationVersionID `json:"version_id"`
+		Source    json.RawMessage                `json:"source_definition"`
 	}
 	if json.Unmarshal(input.Application, &application) != nil || len(application.Source) == 0 || len(application.Source) > 8192 {
 		return scope.SourceReference{}, scope.ErrDenied
@@ -108,7 +109,7 @@ func (repo *ExecutionChildScopesRepository) readOriginalRootSourceUnderOriginalA
 	if err != nil {
 		return scope.SourceDefinition{}, err
 	}
-	return readCapturedRootSource(ctx, tx, ref, original.ProjectID.Int64(), original.ActorID)
+	return readCapturedRootSource(ctx, tx, ref, original.ProjectID, original.ActorID)
 }
 
 // Continue uses the exact original admitted input relation selected by the
@@ -119,7 +120,7 @@ func (repo *ExecutionChildScopesRepository) RestoreOriginalRootSource(ctx contex
 }
 
 func (repo *ExecutionChildScopesRepository) RestoreOriginalRootContinuation(ctx context.Context, request app.RootSourceRestoreRequest) (app.RootSourceContinuation, error) {
-	if repo == nil || repo.store == nil || request.ProjectID <= 0 || request.ActorID <= 0 || request.ConversationID == "" || request.ResponseMessageID == "" || request.ExecutionGeneration == "" {
+	if repo == nil || repo.store == nil || !request.ProjectID.Valid() || request.ActorID <= 0 || request.ConversationID == "" || request.ResponseMessageID == "" || request.ExecutionGeneration == "" {
 		return app.RootSourceContinuation{}, scope.ErrDenied
 	}
 	var result app.RootSourceContinuation
@@ -164,7 +165,7 @@ func (repo *ExecutionChildScopesRepository) RestoreOriginalRootContinuation(ctx 
 		if err != nil {
 			return err
 		}
-		result.Source, err = readCapturedRootSource(ctx, tx, selected, request.ProjectID.Int64(), request.ActorID)
+		result.Source, err = readCapturedRootSource(ctx, tx, selected, request.ProjectID, request.ActorID)
 		if err != nil {
 			return err
 		}

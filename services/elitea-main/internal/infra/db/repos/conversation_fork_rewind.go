@@ -12,7 +12,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 )
@@ -124,7 +123,7 @@ func refuseForkWhileHandedOff(ctx context.Context, tx pgx.Tx, projectID string, 
 	if !present {
 		return nil
 	}
-	state, err := workspaceThreadState(ctx, tx, objectids.ProjectIDFromInt64(project), src.uuid)
+	state, err := workspaceThreadState(ctx, tx, project, src.uuid)
 	if err != nil {
 		return err
 	}

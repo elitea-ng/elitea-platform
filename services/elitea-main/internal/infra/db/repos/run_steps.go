@@ -146,7 +146,7 @@ func (s *RunSteps) EvidenceFields(ctx context.Context, projectID objectids.Proje
 	if err != nil || id <= 0 {
 		return nil, false, nil
 	}
-	project := strconv.FormatInt(projectID.Int64(), 10)
+	project := projectID.String()
 	var present bool
 	if err := s.pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema(project)+".elitea_tools").Scan(&present); err != nil {
 		return nil, false, fmt.Errorf("run steps: toolkit lookup: %w", err)
@@ -254,7 +254,7 @@ func appendRunSteps(ctx context.Context, tx pgx.Tx, run runevidence.RunContext, 
 		nullableString(run.ConversationUUID), nullableString(run.MessageID)).Scan(&headProject, &lastSeq, &lastHash); err != nil {
 		return 0, fmt.Errorf("run steps: lock the run head: %w", err)
 	}
-	if objectids.ProjectIDFromInt64(headProject) != run.ProjectID {
+	if headProject != run.ProjectID {
 		return 0, fmt.Errorf("run steps: run %s belongs to another project", run.RunID)
 	}
 	ids := make([]string, len(records))
@@ -481,15 +481,14 @@ SELECT project_id, last_seq, last_hash, anchored_seq FROM elitea_runtime.run_ste
 		return nil
 	}
 	if err := s.appender.Append(ctx, tx, securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeRunStepsAnchored,
-		TenantProjectID: project,
-		Action:          "run.steps.anchored",
-		ExecutionID:     truncateEvidence(runID, 256),
-		ResourceType:    "run",
-		ResourceID:      truncateEvidence(runID, 256),
-		ChainHead:       hex.EncodeToString(lastHash),
-		ChainLength:     lastSeq,
-	}); err != nil {
+		Type:         securityaudit.TypeRunStepsAnchored,
+		Action:       "run.steps.anchored",
+		ExecutionID:  truncateEvidence(runID, 256),
+		ResourceType: "run",
+		ResourceID:   truncateEvidence(runID, 256),
+		ChainHead:    hex.EncodeToString(lastHash),
+		ChainLength:  lastSeq,
+	}.InProject(uuid.UUID(project))); err != nil {
 		return fmt.Errorf("run steps: anchor: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
@@ -891,16 +890,15 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'POST resolve evidence reference', 'PO
 	}
 	if read.Central {
 		if err := s.appender.Append(ctx, tx, securityaudit.SecurityEvent{
-			Type:            securityaudit.TypeEvidenceRead,
-			TenantProjectID: read.ProjectID,
-			Action:          "evidence.reference.resolved",
-			Effect:          securityaudit.EffectAllow,
-			Reasons:         []string{"reason:" + read.ReasonCode, "side:" + string(read.Side), "step:" + read.StepID},
-			PrincipalRef:    "user:" + strconv.FormatInt(read.UserID, 10),
-			ResourceType:    "security_signal",
-			ResourceID:      strconv.FormatInt(read.SignalID, 10),
-			ExecutionID:     truncateEvidence(read.RunID, 256),
-		}); err != nil {
+			Type:         securityaudit.TypeEvidenceRead,
+			Action:       "evidence.reference.resolved",
+			Effect:       securityaudit.EffectAllow,
+			Reasons:      []string{"reason:" + read.ReasonCode, "side:" + string(read.Side), "step:" + read.StepID},
+			PrincipalRef: "user:" + strconv.FormatInt(read.UserID, 10),
+			ResourceType: "security_signal",
+			ResourceID:   strconv.FormatInt(read.SignalID, 10),
+			ExecutionID:  truncateEvidence(read.RunID, 256),
+		}.InProject(uuid.UUID(read.ProjectID))); err != nil {
 			return fmt.Errorf("run steps: append the evidence read event: %w", err)
 		}
 	}

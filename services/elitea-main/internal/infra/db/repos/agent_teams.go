@@ -146,7 +146,7 @@ ORDER BY team_id, position`, ids)
 		if err := rows.Scan(&teamID, &member.ApplicationID, &member.ProjectID, &member.VersionID, &member.Name); err != nil {
 			return fmt.Errorf("agent teams: scan a member: %w", err)
 		}
-		team := &teams[index[teamID.Int64()]]
+		team := &teams[index[teamID]]
 		team.Members = append(team.Members, member)
 	}
 	return rows.Err()
@@ -175,10 +175,10 @@ func InsertTeam(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, a
 INSERT INTO elitea_chat.agent_teams (project_id, name, description, floor_policy, lead_position, created_by)
 VALUES ($1, $2, $3, $4, NULLIF($5, 0), $6) RETURNING id`,
 		projectID, team.Name, team.Description, string(team.Policy), team.Lead, actorID).Scan(&id); err != nil {
-		return 0, teamWriteError("create", err)
+		return objectids.AgentTeamID{}, teamWriteError("create", err)
 	}
 	if err := writeTeamMembers(ctx, tx, id, team.Members); err != nil {
-		return 0, teamWriteError("create", err)
+		return objectids.AgentTeamID{}, teamWriteError("create", err)
 	}
 	return id, nil
 }
@@ -315,13 +315,13 @@ ORDER BY mapping.id`, schema, predicate), conversationID)
 		}
 		memberProject, okProject := positiveInteger(projectText)
 		if !okProject {
-			memberProject = projectID.Int64()
+			memberProject = projectID
 		}
 		key := [2]int64{memberProject, applicationID}
 		at, seen := position[key]
 		if !seen {
 			members = append(members, agentteams.Member{
-				ApplicationID: objectids.ApplicationIDFromInt64(applicationID), ProjectID: objectids.ProjectIDFromInt64(memberProject), VersionID: objectids.ApplicationVersionIDFromInt64(versionID), Name: name,
+				ApplicationID: applicationID, ProjectID: memberProject, VersionID: versionID, Name: name,
 			})
 			at = len(members)
 			position[key] = at
@@ -357,8 +357,8 @@ func (s *AgentTeams) MissingMembers(ctx context.Context, projectID objectids.Pro
 			continue
 		}
 		positions = append(positions, int64(index+1))
-		versions = append(versions, member.VersionID.Int64())
-		applications = append(applications, member.ApplicationID.Int64())
+		versions = append(versions, member.VersionID)
+		applications = append(applications, member.ApplicationID)
 	}
 	if len(positions) == 0 {
 		return 0, nil

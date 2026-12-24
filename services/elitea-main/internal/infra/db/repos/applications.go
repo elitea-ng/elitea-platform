@@ -755,7 +755,7 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 		VALUES ($1, $2, $3, $4, '{}'::jsonb, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 		RETURNING `+applicationColumns, s)
 	app, err := scanApplication(
-		tx.QueryRow(ctx, query, req.Name, req.Description, req.Icon, ownerID.Int64()),
+		tx.QueryRow(ctx, query, req.Name, req.Description, req.Icon, ownerID.ID()),
 		req.ProjectID,
 	)
 	if err != nil {
@@ -776,9 +776,9 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 
 	// ADR-0040 decision 1: a new agent has a registry record from its
 	// creation, tier low, its author as the owner.
-	if projectID, perr := strconv.ParseInt(req.ProjectID, 10, 64); perr == nil {
-		if applicationID, aerr := strconv.ParseInt(app.ID, 10, 64); aerr == nil {
-			if err := EnsureRegistryTx(ctx, tx, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), req.AuthorID.Int64()); err != nil {
+	if projectID, ok := guidText[objectids.ProjectID](req.ProjectID); ok {
+		if applicationID, ok := guidText[objectids.ApplicationID](app.ID); ok {
+			if err := EnsureRegistryTx(ctx, tx, projectID, applicationID, req.AuthorID.Int64()); err != nil {
 				return applications.Application{}, err
 			}
 		}
@@ -1060,7 +1060,7 @@ RETURNING tool.id`, s), applicationID)
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 DELETE FROM %[1]s.elitea_tools AS tool
 WHERE tool.id = ANY($1)
-  AND NOT EXISTS (SELECT 1 FROM %[1]s.entity_tool_mapping AS other WHERE other.tool_id = tool.id)`, s), rawIDs(toolIDs)); err != nil {
+  AND NOT EXISTS (SELECT 1 FROM %[1]s.entity_tool_mapping AS other WHERE other.tool_id = tool.id)`, s), toolIDs); err != nil {
 		return fmt.Errorf("applications: delete orphaned sub-agent references: %w", err)
 	}
 	return nil
@@ -1153,7 +1153,7 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 	if marketplace.IsInstalledApplication(ctx, r.pool, s, applicationID) {
 		return applications.Version{}, apierr.Conflict(marketplace.ReadOnlyMessage)
 	}
-	if v.CopySkillsFromVersionID <= 0 && v.CopyToolsFromVersionID <= 0 {
+	if !v.CopySkillsFromVersionID.Valid() && !v.CopyToolsFromVersionID.Valid() {
 		return insertVersion(ctx, r.pool, s, applicationID, v)
 	}
 	project, err := parseProjectID(projectID)
@@ -1167,24 +1167,24 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 		if err != nil {
 			return err
 		}
-		if v.CopySkillsFromVersionID > 0 {
+		if v.CopySkillsFromVersionID.Valid() {
 			if _, err = sqlcgen.New(tx).CopyApplicationVersionSkills(ctx, sqlcgen.CopyApplicationVersionSkillsParams{
-				SourceVersionID: int32(v.CopySkillsFromVersionID.Int64()),
-				TargetVersionID: created.ID,
+				SourceVersionID: objectids.ApplicationVersionID(v.CopySkillsFromVersionID),
+				TargetVersionID: mustGUIDText[objectids.ApplicationVersionID](created.ID),
 			}); err != nil {
 				return err
 			}
 			// A version made from a PUBLISHED one is a draft: it follows the
 			// live skills, not the copies frozen at the publish (#3714).
-			targetID, convErr := strconv.ParseInt(created.ID, 10, 64)
-			if convErr != nil {
-				return fmt.Errorf("applications: create version: id %q: %w", created.ID, convErr)
+			targetID, ok := guidText[objectids.ApplicationVersionID](created.ID)
+			if !ok {
+				return fmt.Errorf("applications: create version: id %q is not a GUID", created.ID)
 			}
-			if err := ThawSkillAttachmentsTx(ctx, tx, s, objectids.ApplicationVersionIDFromInt64(targetID)); err != nil {
+			if err := ThawSkillAttachmentsTx(ctx, tx, s, targetID); err != nil {
 				return err
 			}
 		}
-		if v.CopyToolsFromVersionID > 0 {
+		if v.CopyToolsFromVersionID.Valid() {
 			if err := r.copyVersionTools(ctx, tx, s, v.CopyToolsFromVersionID, created.ID); err != nil {
 				return err
 			}
@@ -1211,12 +1211,12 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 // a version that did not exist before this transaction, so there are no
 // ancestors to walk. A refusal rolls the whole create back.
 func checkCreatedVersionComposition(ctx context.Context, tx pgx.Tx, schema, applicationID, versionID string) error {
-	appID, appErr := strconv.ParseInt(applicationID, 10, 64)
-	verID, verErr := strconv.ParseInt(versionID, 10, 64)
-	if appErr != nil || verErr != nil {
+	appID, appOK := guidText[objectids.ApplicationID](applicationID)
+	verID, verOK := guidText[objectids.ApplicationVersionID](versionID)
+	if !appOK || !verOK {
 		return apierr.NotFound("version not found")
 	}
-	root := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: objectids.ApplicationVersionIDFromInt64(verID)}
+	root := applicationcomposition.Identity{ApplicationID: appID, VersionID: verID}
 	err := applicationcomposition.Check(ctx, NewCompositionSource(tx, schema), root, nil)
 	if refusal := applicationcomposition.Refusal(err); refusal != nil {
 		return refusal
@@ -1571,9 +1571,9 @@ func (r *ApplicationsRepo) updateVersion(ctx context.Context, q relationReader, 
 		return applications.Version{}, fmt.Errorf("applications: update version: %w", err)
 	}
 	project, _ := parseProjectID(projectID)
-	application, _ := strconv.ParseInt(applicationID, 10, 64)
-	version, _ := strconv.ParseInt(versionID, 10, 64)
-	if err := appendVersionRevision(ctx, q, objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application), objectids.ApplicationVersionIDFromInt64(version), before, after, v.EditorID); err != nil {
+	application := mustGUIDText[objectids.ApplicationID](applicationID)
+	version := mustGUIDText[objectids.ApplicationVersionID](versionID)
+	if err := appendVersionRevision(ctx, q, project, application, version, before, after, v.EditorID); err != nil {
 		return applications.Version{}, fmt.Errorf("applications: update version: %w", err)
 	}
 	return ver, nil
@@ -1645,11 +1645,12 @@ func checkHTTPActionOperationsForSchema(ctx context.Context, q querier, schema, 
 }
 
 func checkHTTPActionOperationRefs(ctx context.Context, q querier, schema string, ops []pipelinelimits.HTTPNodeOperation) error {
-	projectID, ok := tenantschema.ProjectID(schema)
-	if !ok {
+	projectText, ok := tenantschema.ProjectID(schema)
+	projectID, valid := guidText[objectids.ProjectID](projectText)
+	if !ok || !valid {
 		return apierr.BadRequest("invalid project id")
 	}
-	return checkHTTPActionOperationRefsForProject(ctx, q, objectids.ProjectIDFromInt64(projectID), ops)
+	return checkHTTPActionOperationRefsForProject(ctx, q, projectID, ops)
 }
 
 func checkHTTPActionOperationRefsForProject(ctx context.Context, q querier, projectID objectids.ProjectID, ops []pipelinelimits.HTTPNodeOperation) error {
@@ -1702,7 +1703,7 @@ func checkDBActionOperationRefs(ctx context.Context, q querier, schema string, o
 	if !ok {
 		return apierr.BadRequest("invalid project id")
 	}
-	return checkDBActionOperationRefsForProject(ctx, q, objectids.ProjectIDFromInt64(projectID), ops)
+	return checkDBActionOperationRefsForProject(ctx, q, projectID, ops)
 }
 
 func checkDBActionOperationRefsForProject(ctx context.Context, q querier, projectID objectids.ProjectID, ops []pipelinelimits.DBNodeOperation) error {
@@ -1741,7 +1742,7 @@ func checkDBActionOperationRefsForProject(ctx context.Context, q querier, projec
 // a version (the internal MCP update and instruction patch), inside their
 // transaction: a refusal is an *apierr.APIError (applicationcomposition.Refusal).
 func CheckVersionComposition(ctx context.Context, q relationReader, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, agentType, instructions string, instructionsWritten bool) error {
-	return checkVersionComposition(ctx, q, schema, strconv.FormatInt(applicationID.Int64(), 10), strconv.FormatInt(versionID.Int64(), 10),
+	return checkVersionComposition(ctx, q, schema, applicationID.String(), versionID.String(),
 		agentType, instructions, instructionsWritten)
 }
 
@@ -1753,13 +1754,13 @@ func CheckVersionComposition(ctx context.Context, q relationReader, schema strin
 // instructionsWritten says whether instructions is the body's new text or the
 // stored text of a kind switch.
 func checkVersionComposition(ctx context.Context, q relationReader, schema, applicationID, versionID, agentType, instructions string, instructionsWritten bool) error {
-	appID, appErr := strconv.ParseInt(applicationID, 10, 64)
-	verID, verErr := strconv.ParseInt(versionID, 10, 64)
-	if appErr != nil || verErr != nil {
+	appID, appOK := guidText[objectids.ApplicationID](applicationID)
+	verID, verOK := guidText[objectids.ApplicationVersionID](versionID)
+	if !appOK || !verOK {
 		return apierr.NotFound("version not found")
 	}
 	source := NewCompositionSource(q, schema)
-	id := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: objectids.ApplicationVersionIDFromInt64(verID)}
+	id := applicationcomposition.Identity{ApplicationID: appID, VersionID: verID}
 	stored, ok, err := source.Version(ctx, id)
 	if err != nil {
 		return fmt.Errorf("applications: update version: %w", err)
@@ -1848,8 +1849,8 @@ func (r *ApplicationsRepo) DeleteVersion(ctx context.Context, projectID, applica
 	err = tenant.NewExecutor(r.pool).WithinTx(ctx, tenant.Project{ID: project}, pgx.TxOptions{}, func(ctx context.Context, tx pgx.Tx) error {
 		var err error
 		count, err = sqlcgen.New(tx).DeleteApplicationVersionWithSkills(ctx, sqlcgen.DeleteApplicationVersionWithSkillsParams{
-			ApplicationID: applicationID,
-			VersionID:     versionID,
+			ApplicationID: mustGUIDText[objectids.ApplicationID](applicationID),
+			VersionID:     mustGUIDText[objectids.ApplicationVersionID](versionID),
 		})
 		return err
 	})
@@ -2003,11 +2004,11 @@ func (r *ApplicationsRepo) fillNestingTiers(ctx context.Context, schema string, 
 	var ids []applicationcomposition.Identity
 	var indexes []int
 	for i := range items {
-		appID, err := strconv.ParseInt(items[i].ID, 10, 64)
-		if err != nil || items[i].DefaultVersionID <= 0 {
+		appID, ok := guidText[objectids.ApplicationID](items[i].ID)
+		if !ok || !items[i].DefaultVersionID.Valid() {
 			continue
 		}
-		ids = append(ids, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(appID), VersionID: items[i].DefaultVersionID})
+		ids = append(ids, applicationcomposition.Identity{ApplicationID: appID, VersionID: items[i].DefaultVersionID})
 		indexes = append(indexes, i)
 	}
 	if len(ids) == 0 {

@@ -56,7 +56,7 @@ SELECT brief_state FROM elitea_runtime.run_chains WHERE root_execution_id = $1`,
 
 // markMessageMeta merges fields into one answer's meta.
 func markMessageMeta(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, messageID string, fields map[string]any) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return err
 	}
@@ -245,7 +245,7 @@ func (r *RunChainsRepository) RecordCheck(
 		var (
 			response *string
 			origin   string
-			project  int64
+			project  objectids.ProjectID
 		)
 		err := tx.QueryRow(ctx, `
 WITH linked AS (
@@ -281,7 +281,7 @@ WHERE execution_id = $2 AND root_execution_id = $1`, root, executionID).Scan(&pr
 		if origin != unattended.OriginCloud || response == nil {
 			return nil
 		}
-		return markMessageMeta(ctx, tx, objectids.ProjectIDFromInt64(project), *response, map[string]any{"goal_check": result.Public()})
+		return markMessageMeta(ctx, tx, project, *response, map[string]any{"goal_check": result.Public()})
 	})
 	return stored, err
 }
@@ -442,7 +442,7 @@ func transcriptPart(question bool, tools, text string) string {
 // rootAnswer is a chain's project and its root's answer message.
 func (r *RunChainsRepository) rootAnswer(ctx context.Context, root string) (int64, string, error) {
 	var (
-		project  int64
+		project  objectids.ProjectID
 		response *string
 	)
 	err := r.pool.QueryRow(ctx, `

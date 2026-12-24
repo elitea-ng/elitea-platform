@@ -188,7 +188,7 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 	if err := validateCurrentAgentPipelineTraceDelta(delta); err != nil {
 		return err
 	}
-	projectDatabaseID, ok := currentAgentDatabaseID(projectID.Int64())
+	projectDatabaseID, ok := currentAgentDatabaseID(projectID)
 	if !ok {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
@@ -197,7 +197,7 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 		tx,
 		frame.Fence.ExecutionID,
 		frame.Fence.Generation,
-		objectids.ProjectIDFromInt64(int64(projectDatabaseID)),
+		projectDatabaseID,
 	)
 	if err != nil {
 		return err
@@ -278,7 +278,7 @@ func (p *postgresCurrentAgentTraceProjector) currentSchemaReady(
 	tx sqlExecutor,
 	projectID objectids.ProjectID,
 ) (string, bool, error) {
-	if tx == nil || projectID <= 0 {
+	if tx == nil || !projectID.Valid() {
 		return "", false, errors.New("invalid current agent trace schema binding")
 	}
 	schema, err := currentProjectSchema(projectID)
@@ -459,7 +459,7 @@ func loadCurrentAgentTraceBinding(
 	row, err := querier.GetCurrentAgentTraceBinding(ctx, sqlcgen.GetCurrentAgentTraceBindingParams{
 		ExecutionID: executionID,
 		Generation:  int64(generation),
-		ProjectID:   int32(projectID.Int64()),
+		ProjectID:   projectID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return currentAgentTraceBinding{}, false, nil
@@ -1984,7 +1984,7 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 			// frozen toolkit row it bound the tool from (demo issue 6). A
 			// frame without one stores NULL. Resolving the name back to a row
 			// here would store a guess as a fact, so it is never done.
-			ToolkitID:   objectids.ToolkitIDFromInt64(currentAgentToolkitIDAttr(row.attrs)),
+			ToolkitID:   currentAgentToolkitIDAttr(row.attrs),
 			ToolkitName: currentAgentToolkitAttr(row.attrs, "toolkit_name"),
 			ToolkitType: currentAgentToolkitAttr(row.attrs, "toolkit_type"),
 			ToolName:    row.toolName,

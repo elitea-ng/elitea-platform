@@ -22,7 +22,7 @@ import (
 // with no row (or no tenant table) keeps screenshots on the device. An
 // undecodable row is an error, never "on".
 func (r *LocalTurnsRepo) UploadScreenshots(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return false, err
 	}

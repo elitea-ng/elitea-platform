@@ -65,7 +65,7 @@ var ErrInvalidToolCallRecord = errors.New("invalid tool call record")
 
 func (r ToolCallRecord) validate() error {
 	switch {
-	case r.ProjectID <= 0,
+	case !r.ProjectID.Valid(),
 		r.Source != ToolCallSourceExplicitRun && r.Source != ToolCallSourceAgentTurn,
 		strings.TrimSpace(r.SourceRef) == "",
 		strings.TrimSpace(r.ToolName) == "",
@@ -126,8 +126,8 @@ func RecordToolCall(ctx context.Context, exec sqlExecutor, record ToolCallRecord
 		finished = record.FinishedAt.UTC()
 	}
 	var toolkitID any
-	if record.ToolkitID > 0 {
-		toolkitID = record.ToolkitID.Int64()
+	if record.ToolkitID.Valid() {
+		toolkitID = record.ToolkitID
 	}
 	var actorUserID any
 	if record.ActorUserID > 0 {
@@ -154,7 +154,7 @@ ON CONFLICT (project_id, source, source_ref) DO UPDATE SET
     is_error      = EXCLUDED.is_error,
     actor_user_id = COALESCE(EXCLUDED.actor_user_id, elitea_runtime.tool_call_records.actor_user_id),
     execution_id  = COALESCE(EXCLUDED.execution_id, elitea_runtime.tool_call_records.execution_id)`,
-		record.ProjectID.Int64(), record.Source, record.SourceRef, toolkitID,
+		record.ProjectID, record.Source, record.SourceRef, toolkitID,
 		record.ToolkitName, record.ToolkitType, record.ToolName,
 		record.StartedAt.UTC(), finished, record.IsError, actorUserID,
 		record.ExecutionID,
@@ -181,7 +181,7 @@ func RecordToolCalls(ctx context.Context, exec sqlExecutor, records []ToolCallRe
 		if err := record.validate(); err != nil {
 			return err
 		}
-		key := fmt.Sprintf("%d\x00%s\x00%s", record.ProjectID, record.Source, record.SourceRef)
+		key := fmt.Sprintf("%s\x00%s\x00%s", record.ProjectID, record.Source, record.SourceRef)
 		if idx, exists := seen[key]; exists {
 			deduped[idx] = record
 			continue
@@ -208,11 +208,11 @@ func RecordToolCalls(ctx context.Context, exec sqlExecutor, records []ToolCallRe
 	executionIDs := make([]string, n)
 
 	for i, record := range deduped {
-		projectIDs[i] = record.ProjectID.Int64()
+		projectIDs[i] = record.ProjectID
 		sources[i] = record.Source
 		sourceRefs[i] = record.SourceRef
-		if record.ToolkitID > 0 {
-			id := record.ToolkitID.Int64()
+		if record.ToolkitID.Valid() {
+			id := record.ToolkitID
 			toolkitIDs[i] = &id
 		}
 		toolkitNames[i] = record.ToolkitName

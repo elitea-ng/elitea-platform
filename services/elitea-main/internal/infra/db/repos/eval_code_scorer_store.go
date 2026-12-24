@@ -55,21 +55,21 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 ) (objectids.ApplicationID, objectids.ApplicationVersionID, error) {
 	schema, err := evalSchemaOf(projectID)
 	if err != nil {
-		return 0, 0, err
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, err
 	}
 	author, err := ownership.NewUserID(authorID)
 	if err != nil {
-		return 0, 0, fmt.Errorf("evaluation: the scorer's author is invalid: %w", err)
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: the scorer's author is invalid: %w", err)
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return 0, 0, fmt.Errorf("evaluation: begin: %w", err)
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-		"evaluation-code-scorer:"+strconv.FormatInt(projectID.Int64(), 10)); err != nil {
-		return 0, 0, fmt.Errorf("evaluation: lock: %w", err)
+		"evaluation-code-scorer:"+projectID.String()); err != nil {
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: lock: %w", err)
 	}
 
 	version := applications.Version{
@@ -93,7 +93,7 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		created, createErr := createApplicationTx(ctx, tx, applications.CreateRequest{
-			ProjectID:      strconv.FormatInt(projectID.Int64(), 10),
+			ProjectID:      projectID.String(),
 			Name:           EvalCodeScorerAppName,
 			Description:    evalCodeScorerDescription,
 			Type:           pipelineAgentType,
@@ -101,29 +101,29 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 			InitialVersion: &version,
 		})
 		if createErr != nil {
-			return 0, 0, fmt.Errorf("evaluation: create the scorer: %w", createErr)
+			return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: create the scorer: %w", createErr)
 		}
 		if len(created.Versions) != 1 {
-			return 0, 0, errors.New("evaluation: the scorer was created without its version")
+			return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, errors.New("evaluation: the scorer was created without its version")
 		}
 		createdApp, parseErr := strconv.ParseInt(created.ID, 10, 64)
 		if parseErr == nil {
 			if _, markErr := tx.Exec(ctx, fmt.Sprintf(
 				`UPDATE %s.applications SET meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('system', $1::text) WHERE id = $2`, schema),
 				evalCodeScorerMarker, createdApp); markErr != nil {
-				return 0, 0, fmt.Errorf("evaluation: mark the scorer: %w", markErr)
+				return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: mark the scorer: %w", markErr)
 			}
 		}
 		createdVersion, versionErr := strconv.ParseInt(created.Versions[0].ID, 10, 64)
 		if parseErr != nil || versionErr != nil {
-			return 0, 0, errors.New("evaluation: the scorer's ids could not be read")
+			return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, errors.New("evaluation: the scorer's ids could not be read")
 		}
 		if err := tx.Commit(ctx); err != nil {
-			return 0, 0, fmt.Errorf("evaluation: commit: %w", err)
+			return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: commit: %w", err)
 		}
-		return objectids.ApplicationIDFromInt64(createdApp), objectids.ApplicationVersionIDFromInt64(createdVersion), nil
+		return createdApp, createdVersion, nil
 	case err != nil:
-		return 0, 0, fmt.Errorf("evaluation: find the scorer: %w", err)
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: find the scorer: %w", err)
 	}
 
 	// A version that exists is used only with the program it is named for. A
@@ -139,24 +139,24 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 	case errors.Is(err, pgx.ErrNoRows):
 		inserted, insertErr := insertVersion(ctx, tx, schema, appID.String(), version)
 		if insertErr != nil {
-			return 0, 0, fmt.Errorf("evaluation: create the scorer version: %w", insertErr)
+			return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: create the scorer version: %w", insertErr)
 		}
 		parsed, parseErr := strconv.ParseInt(inserted.ID, 10, 64)
 		if parseErr != nil {
-			return 0, 0, errors.New("evaluation: the scorer version's id could not be read")
+			return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, errors.New("evaluation: the scorer version's id could not be read")
 		}
-		versionID = objectids.ApplicationVersionIDFromInt64(parsed)
+		versionID = parsed
 	case err != nil:
-		return 0, 0, fmt.Errorf("evaluation: find the scorer version: %w", err)
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: find the scorer version: %w", err)
 	case stored == nil || *stored != instructions:
 		if _, err := tx.Exec(ctx, fmt.Sprintf(
 			`UPDATE %s.application_versions SET instructions = $1, agent_type = 'pipeline' WHERE id = $2`, schema),
 			instructions, versionID); err != nil {
-			return 0, 0, fmt.Errorf("evaluation: restore the scorer version: %w", err)
+			return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: restore the scorer version: %w", err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return 0, 0, fmt.Errorf("evaluation: commit: %w", err)
+		return objectids.ApplicationID{}, objectids.ApplicationVersionID{}, fmt.Errorf("evaluation: commit: %w", err)
 	}
 	return appID, versionID, nil
 }

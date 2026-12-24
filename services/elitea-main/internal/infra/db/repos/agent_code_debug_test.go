@@ -5,11 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
+	"testing"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
-	"strings"
-	"testing"
 )
 
 func debugTraceFixture(status string) (currentAgentCodeDebug, currentAgentToolCall) {

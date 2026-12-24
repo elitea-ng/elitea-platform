@@ -101,9 +101,9 @@ func (repository *CurrentIndexSchedulePatchRepository) Patch(
 	mutation indexscheduleapp.Mutation,
 ) (indexscheduleapp.MutationResult, error) {
 	if repository == nil || repository.projects == nil || ctx == nil ||
-		mutation.ProjectID <= 0 || mutation.ProjectID > math.MaxInt32 ||
+		!mutation.ProjectID.Valid() ||
 		mutation.ActorUserID <= 0 || mutation.ActorUserID > math.MaxInt32 ||
-		mutation.ToolkitID <= 0 || mutation.ToolkitID > math.MaxInt32 ||
+		!mutation.ToolkitID.Valid() ||
 		mutation.IndexMetaID == "" {
 		return indexscheduleapp.MutationResult{}, indexscheduleapp.ErrInvalidRequest
 	}
@@ -123,7 +123,7 @@ func (repository *CurrentIndexSchedulePatchRepository) Patch(
 			}
 			toolkit, err := queries.LockCurrentIndexScheduleToolkit(
 				ctx,
-				int32(mutation.ToolkitID),
+				mutation.ToolkitID,
 			)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return indexscheduleapp.ErrToolkitNotFound
@@ -186,7 +186,7 @@ func (repository *CurrentIndexSchedulePatchRepository) Patch(
 				ctx,
 				sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams{
 					Meta:      updatedMeta,
-					ToolkitID: int32(mutation.ToolkitID),
+					ToolkitID: mutation.ToolkitID,
 				},
 			)
 			if err != nil || updatedRows != 1 {

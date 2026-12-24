@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -80,7 +79,7 @@ type floorQueryer interface {
 func readConversationFloor(
 	ctx context.Context, queryer floorQueryer, projectID objectids.ProjectID, conversationUUID string,
 ) (agentexecutionapp.ConversationFloor, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return agentexecutionapp.ConversationFloor{}, err
 	}
@@ -214,7 +213,7 @@ type floorRun struct {
 func readFloorRun(ctx context.Context, queryer rowQueryer, executionID string) (floorRun, bool, error) {
 	var run floorRun
 	var participant *int32
-	var project int32
+	var project objectids.ProjectID
 	err := queryer.QueryRow(ctx, `
 SELECT job.projection_project_id, binding.participant_id, binding.client_stream_id,
        binding.client_execution_generation, binding.client_message_id
@@ -233,10 +232,10 @@ ORDER BY job.generation DESC LIMIT 1`, executionID).Scan(
 		}
 		return floorRun{}, false, fmt.Errorf("agent floor: read the run: %w", err)
 	}
-	if participant == nil || *participant <= 0 || project <= 0 {
+	if participant == nil || *participant <= 0 || !project.Valid() {
 		return floorRun{}, false, nil
 	}
-	run.projectID, run.participantID = objectids.ProjectIDFromInt64(int64(project)), int64(*participant)
+	run.projectID, run.participantID = project, int64(*participant)
 	return run, true, nil
 }
 
@@ -478,7 +477,7 @@ const floorAnswerCut = "\n[cut here: the whole answer is in the conversation abo
 func readFloorReturn(
 	ctx context.Context, tx pgx.Tx, key agentexecutionapp.FloorExchangeKey, first int64, next *agentexecutionapp.QueuedFloorTurn,
 ) error {
-	schema, err := tenantSchema(strconv.FormatInt(key.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(key.ProjectID.String())
 	if err != nil {
 		return err
 	}
@@ -572,7 +571,7 @@ ORDER BY peers.position`, schema),
 // handed it the floor, so only that participant is joined). An agent that
 // left the conversation has no name ("").
 func readFloorAgentName(ctx context.Context, queryer rowQueryer, projectID objectids.ProjectID, conversationUUID string, participantID int64) (string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return "", err
 	}
@@ -874,7 +873,7 @@ func appendFloorSystemMessage(ctx context.Context, tx pgx.Tx, projectID objectid
 	if text == "" {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return err
 	}

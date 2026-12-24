@@ -68,7 +68,7 @@ func (s *DelegationGrants) AttachTx(ctx context.Context, tx pgx.Tx, attach Deleg
 	if s == nil || s.callees == nil || attach.Actor <= 0 {
 		return nil
 	}
-	callee, err := s.callees.Snapshot(ctx, attach.ProjectID, objectids.ApplicationIDFromInt64(attach.CalleeID), attach.CalleeVersionID)
+	callee, err := s.callees.Snapshot(ctx, attach.ProjectID, attach.CalleeID, attach.CalleeVersionID)
 	if errors.Is(err, dg.ErrCalleeNotFound) {
 		return nil // the attach itself refuses a version that does not exist
 	}
@@ -96,7 +96,7 @@ func (s *DelegationGrants) DetachTx(ctx context.Context, tx pgx.Tx, attach Deleg
 	if s == nil {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(attach.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(attach.ProjectID.String())
 	if err != nil {
 		return err
 	}

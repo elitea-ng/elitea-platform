@@ -83,7 +83,7 @@ func (r *RemoteAgentRuns) ReadRun(ctx context.Context, executionID string, gener
 		run.AgentBindingID = sc.GetAgentBindingId()
 		run.MandateID = sc.GetMandateId()
 		run.SubjectPrincipalRef = sc.GetSubjectPrincipalRef()
-		if tenant := sc.GetTenantProjectId(); tenant > 0 && objectids.ProjectIDFromInt64(tenant) != project {
+		if tenant := sc.GetTenantProjectId(); tenant > 0 && tenant != project {
 			return remoteagent.Run{}, errors.New("remote agent runs: the security context names another project")
 		}
 	}

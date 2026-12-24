@@ -28,6 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -336,7 +337,7 @@ func (b *AgentBreaker) ObserveWindow(ctx context.Context, key breaker.AgentKey, 
 
 func (b *AgentBreaker) observe(ctx context.Context, key breaker.AgentKey, window int, ignoreSuspension bool) (breaker.Observation, error) {
 	observation := breaker.Observation{Key: key, Tier: agentlifecycle.TierLow, Outcomes: []string{}}
-	agentRefText := strconv.FormatInt(key.ApplicationID.Int64(), 10)
+	agentRefText := key.ApplicationID.String()
 	var (
 		active    *bool
 		resumedAt *time.Time
@@ -461,11 +462,11 @@ func (b *AgentBreaker) Trip(ctx context.Context, trip breaker.Trip) (safety.Susp
 		return safety.Suspension{}, err
 	}
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeAgentBreaker, TenantProjectID: trip.Key.ProjectID, Action: ActionBreakerTripped,
+		Type: securityaudit.TypeAgentBreaker, Action: ActionBreakerTripped,
 		Reasons: trip.AuditReasons(created.ID), PrincipalRef: "system:agent_breaker",
-		ResourceType: "agent", ResourceID: strconv.FormatInt(trip.Key.ApplicationID.Int64(), 10),
+		ResourceType: "agent", ResourceID: trip.Key.ApplicationID.String(),
 		ExecutionID: trip.ExecutionID,
-	}
+	}.InProject(uuid.UUID(trip.Key.ProjectID))
 	if name, ok := trip.Detail()["tool_name"].(string); ok {
 		event.ToolName = name
 	}
@@ -508,7 +509,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 		add(*technical)
 	}
 	name := ""
-	if schema, err := tenantSchema(strconv.FormatInt(trip.Key.ProjectID.Int64(), 10)); err == nil {
+	if schema, err := tenantSchema(trip.Key.ProjectID.String()); err == nil {
 		var owner *int64
 		var appName *string
 		if err := b.pool.QueryRow(ctx, fmt.Sprintf(`SELECT owner_id::bigint, name FROM %s.applications WHERE id = $1`, schema),
@@ -527,7 +528,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 		}
 	}
 	if name == "" {
-		name = "#" + strconv.FormatInt(trip.Key.ApplicationID.Int64(), 10)
+		name = "#" + trip.Key.ApplicationID.String()
 	}
 	message := fmt.Sprintf("The circuit breaker stopped agent %q. %s Who can resume it: %s.",
 		name, trip.Reason(), resumeWords(trip.ResumeRequires))

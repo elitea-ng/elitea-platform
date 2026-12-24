@@ -45,7 +45,7 @@ func (r *CurrentAgentContextPolicyRepository) ContextStrategyWithUserSummary(
 	if !validContextPolicyIdentity(projectID, actorID, conversationID) {
 		return contextsettings.Strategy{}, nil, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
-	state, err := r.conversations.GetContextState(ctx, strconv.FormatInt(projectID.Int64(), 10), conversationID)
+	state, err := r.conversations.GetContextState(ctx, projectID.String(), conversationID)
 	if err != nil {
 		return contextsettings.Strategy{}, nil, err
 	}
@@ -93,7 +93,7 @@ func (r *CurrentAgentContextPolicyRepository) ContinuationContextPolicy(
 		return agentexecutionapp.FrozenContextPolicy{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
 	var encoded, storedDigest []byte
-	err := r.pool.QueryRow(ctx, continuationContextPolicySQL, strconv.FormatInt(projectID.Int64(), 10), strconv.FormatInt(actorID, 10), conversationID, responseID, generation).Scan(&encoded, &storedDigest)
+	err := r.pool.QueryRow(ctx, continuationContextPolicySQL, projectID.String(), strconv.FormatInt(actorID, 10), conversationID, responseID, generation).Scan(&encoded, &storedDigest)
 	if err != nil {
 		return agentexecutionapp.FrozenContextPolicy{}, fmt.Errorf("read admitted context policy: %w", err)
 	}
@@ -119,5 +119,5 @@ func decodeFrozenContextPolicy(encoded, storedDigest []byte, conversationID, gen
 
 func validContextPolicyIdentity(projectID objectids.ProjectID, actorID int64, conversationID string) bool {
 	const maxRowID = 1<<31 - 1
-	return projectID > 0 && projectID <= maxRowID && actorID > 0 && actorID <= maxRowID && uuid.Validate(conversationID) == nil
+	return projectID.Valid() && actorID > 0 && actorID <= maxRowID && uuid.Validate(conversationID) == nil
 }

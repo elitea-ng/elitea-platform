@@ -156,7 +156,7 @@ ON CONFLICT (project_id) DO UPDATE SET
 				return err
 			}
 		}
-		return s.append(ctx, tx, projectID, "agent.workforce.policy_changed", personRef(actor.UserID), strconv.FormatInt(projectID.Int64(), 10), "",
+		return s.append(ctx, tx, projectID, "agent.workforce.policy_changed", personRef(actor.UserID), projectID.String(), "",
 			fmt.Sprintf("auto_hire:%t", policy.AutoHireEnabled), fmt.Sprintf("auto_dismiss:%t", policy.AutoDismissEnabled),
 			fmt.Sprintf("auto_feedback:%t", policy.AutoFeedbackEnabled),
 			fmt.Sprintf("rules:%d", len(policy.Rules)), fmt.Sprintf("grace_days:%d", policy.GraceDays),
@@ -201,7 +201,7 @@ WHERE project_id = $1 AND status IN ('pending', 'flagged', 'held')`, projectID, 
 
 func lockPolicyProject(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`,
-		fmt.Sprintf("elitea_workforce_policy:%d", projectID))
+		fmt.Sprintf("elitea_workforce_policy:%s", projectID))
 	return err
 }
 
@@ -297,11 +297,11 @@ LIMIT $4 OFFSET $5`, projectID, filter.ApplicationID, filter.Status, limit, max(
 	if len(out) > 0 {
 		ids := make([]int64, 0, len(out))
 		for _, action := range out {
-			ids = append(ids, action.ApplicationID.Int64())
+			ids = append(ids, action.ApplicationID)
 		}
 		names := applicationNames(ctx, s.pool, projectID, ids)
 		for i := range out {
-			out[i].ApplicationName = names[out[i].ApplicationID.Int64()]
+			out[i].ApplicationName = names[out[i].ApplicationID]
 		}
 	}
 	return out, total, nil
@@ -319,7 +319,7 @@ func (s *AgentWorkforce) readAction(ctx context.Context, q lifecycleQuerier, pro
 	if err != nil {
 		return AutomaticAction{}, fmt.Errorf("agent workforce: read the automatic action: %w", err)
 	}
-	action.ApplicationName = applicationNames(ctx, q, projectID, []int64{action.ApplicationID.Int64()})[action.ApplicationID.Int64()]
+	action.ApplicationName = applicationNames(ctx, q, projectID, []int64{action.ApplicationID})[action.ApplicationID]
 	return action, nil
 }
 
@@ -397,7 +397,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, action.Applica
 			return err
 		}
 		return s.append(ctx, tx, projectID, "agent.workforce.auto_hire_"+verb, personRef(actor.UserID), actionRef(action.ID), "",
-			"agent:"+strconv.FormatInt(action.ApplicationID.Int64(), 10), "evidence:"+action.EvidenceDigest)
+			"agent:"+action.ApplicationID.String(), "evidence:"+action.EvidenceDigest)
 	})
 	if err != nil {
 		return AutomaticAction{}, err
@@ -442,7 +442,7 @@ WHERE project_id = $1 AND id = $2 AND status IN ('proposed', 'asked_owner')`,
 			return err
 		}
 		return s.append(ctx, tx, projectID, "agent.workforce.policy_objected", personRef(actor.UserID), actionRef(action.ID), "",
-			"rule:"+action.Rule, "agent:"+strconv.FormatInt(action.ApplicationID.Int64(), 10), "evidence:"+action.EvidenceDigest)
+			"rule:"+action.Rule, "agent:"+action.ApplicationID.String(), "evidence:"+action.EvidenceDigest)
 	})
 	if err != nil {
 		return AutomaticAction{}, err
@@ -458,7 +458,7 @@ func policyRef(rule string) string { return "policy:" + rule }
 
 // PolicySummary is what one pass did.
 type PolicySummary struct {
-	Projects   int
+	Projects   objectids.ProjectID
 	Hired      int
 	Applied    int
 	Noticed    int
@@ -469,7 +469,7 @@ type PolicySummary struct {
 }
 
 func (s PolicySummary) String() string {
-	return fmt.Sprintf("projects=%d hired=%d applied=%d noticed=%d retired=%d held=%d orphans=%d reconciled=%d",
+	return fmt.Sprintf("projects=%s hired=%d applied=%d noticed=%d retired=%d held=%d orphans=%d reconciled=%d",
 		s.Projects, s.Hired, s.Applied, s.Noticed, s.Retired, s.Held, s.Orphans, s.Reconciled)
 }
 
@@ -497,7 +497,7 @@ WHERE auto_hire_enabled OR auto_dismiss_enabled ORDER BY project_id`)
 			return summary, err
 		}
 		summary.Projects++
-		if err := s.projectPass(ctx, objectids.ProjectIDFromInt64(projectID), &summary); err != nil {
+		if err := s.projectPass(ctx, projectID, &summary); err != nil {
 			failed = append(failed, fmt.Errorf("project %d: %w", projectID, err))
 		}
 	}
@@ -682,7 +682,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, policy.ProjectID, ca
 			"suggested_tier": agentworkforce.SuggestedTier(evidence.ToolCategories), "owner_id": candidate.forUser,
 			"probation_until": until, "unpublished": true, "tools_bound": 0,
 		}
-		action, err := s.insertAction(ctx, tx, policy.ProjectID, objectids.ApplicationIDFromInt64(applicationID), agentworkforce.ActionAutoHire, agentworkforce.RuleAutoHire,
+		action, err := s.insertAction(ctx, tx, policy.ProjectID, applicationID, agentworkforce.ActionAutoHire, agentworkforce.RuleAutoHire,
 			"", candidate.id, agentworkforce.ActionApplied, &until, record, true)
 		if err != nil {
 			return err
@@ -721,7 +721,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, policy.ProjectID, ca
 // (agentmedia.PackForAvatarKey, #1949, the same mapping the person's create
 // from the same proposal applies); any other key leaves the default look.
 func (s *AgentWorkforce) createHiredAgent(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, candidate hireCandidate) (int64, error) {
-	if _, err := tenantschema.QuoteInt(projectID.Int64()); err != nil {
+	if _, err := tenantschema.Quote(projectID.String()); err != nil {
 		return 0, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}
 	author, err := ownership.NewUserID(candidate.forUser)
@@ -757,7 +757,7 @@ func (s *AgentWorkforce) createHiredAgent(ctx context.Context, tx pgx.Tx, projec
 	memory := agentmemory.DefaultNew
 	memory.Write = agentmemory.WriteReview
 	created, err := createApplicationTx(ctx, tx, applications.CreateRequest{
-		ProjectID:   strconv.FormatInt(projectID.Int64(), 10),
+		ProjectID:   projectID.String(),
 		Name:        name,
 		Description: description,
 		AuthorID:    author,
@@ -1107,7 +1107,7 @@ WHERE project_id = $1 AND id = $2`, agent.ProjectID, proposal.ID, "Applied by th
 		return nil, fmt.Errorf("agent workforce: record the policy decision: %w", err)
 	}
 	if err := s.append(ctx, tx, agent.ProjectID, "agent.workforce.policy_applied", policyRef(rule), proposalRef(proposal.ID), "",
-		"stage:"+proposal.Stage, "evidence:"+proposal.EvidenceDigest, "agent:"+strconv.FormatInt(agent.ApplicationID.Int64(), 10)); err != nil {
+		"stage:"+proposal.Stage, "evidence:"+proposal.EvidenceDigest, "agent:"+agent.ApplicationID.String()); err != nil {
 		return nil, err
 	}
 	return suspensions, nil
@@ -1272,7 +1272,7 @@ WHERE project_id = $1 AND id = $2`, action.ProjectID, action.ID, note); err != n
 		return fmt.Errorf("agent workforce: hold the action: %w", err)
 	}
 	return s.append(ctx, tx, action.ProjectID, "agent.workforce.policy_held", policyRef(action.Rule), actionRef(action.ID), "",
-		"agent:"+strconv.FormatInt(action.ApplicationID.Int64(), 10))
+		"agent:"+action.ApplicationID.String())
 }
 
 /* ── orphans ───────────────────────────────────────────────────────────── */
@@ -1301,7 +1301,7 @@ func (s *AgentWorkforce) orphanPass(ctx context.Context, policy WorkforcePolicy,
 		var action AutomaticAction
 		flagged := false
 		err := s.inTx(ctx, func(tx pgx.Tx) error {
-			agent, err := readWorkforceAgent(ctx, tx, policy.ProjectID, objectids.ApplicationIDFromInt64(applicationID), true)
+			agent, err := readWorkforceAgent(ctx, tx, policy.ProjectID, applicationID, true)
 			if err != nil {
 				return err
 			}
@@ -1318,7 +1318,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, policy.ProjectID, applica
 			evidence := map[string]any{
 				"business_owner_id": agent.BusinessOwnerID, "technical_owner_id": agent.TechnicalOwnerID, "watch_on": due,
 			}
-			if action, err = s.insertAction(ctx, tx, policy.ProjectID, objectids.ApplicationIDFromInt64(applicationID), agentworkforce.ActionOrphan, agentworkforce.RuleOrphan,
+			if action, err = s.insertAction(ctx, tx, policy.ProjectID, applicationID, agentworkforce.ActionOrphan, agentworkforce.RuleOrphan,
 				string(agentworkforce.StageWatch), 0, agentworkforce.ActionFlagged, &due, evidence, false); err != nil {
 				return err
 			}

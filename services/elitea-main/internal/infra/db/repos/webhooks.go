@@ -498,9 +498,9 @@ func (r *WebhooksRepo) purgeSecret(ctx context.Context, tx pgx.Tx, projectID, re
 func vaultProjectID(projectID string) (objectids.ProjectID, error) {
 	id, err := strconv.ParseInt(projectID, 10, 64)
 	if err != nil || id <= 0 {
-		return 0, apierr.BadRequest("a webhook secret needs a numeric project id")
+		return objectids.ProjectID{}, apierr.BadRequest("a webhook secret needs a numeric project id")
 	}
-	return objectids.ProjectIDFromInt64(id), nil
+	return id, nil
 }
 
 // webhookSecretName extracts NAME from `{{secret.NAME}}`.

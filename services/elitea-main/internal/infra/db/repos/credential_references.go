@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -208,7 +209,7 @@ func (s *CredentialReferences) List(ctx context.Context, filter CredentialRefere
 	if err := s.readReady(); err != nil {
 		return nil, err
 	}
-	if filter.TenantProjectID <= 0 {
+	if !filter.TenantProjectID.Valid() {
 		return nil, errors.New("credential references: a tenant project is required")
 	}
 	limit, offset := agentIdentityListWindow(filter.Limit, filter.Offset)
@@ -374,7 +375,6 @@ func credentialReferenceEvent(rec CredentialReferenceRecord, action, actor strin
 	return securityaudit.SecurityEvent{
 		Type:            securityaudit.TypeDecision,
 		Time:            rec.UpdatedAt,
-		TenantProjectID: rec.TenantProjectID,
 		Action:          action,
 		Effect:          securityaudit.EffectAllow,
 		Reasons:         reasons,
@@ -382,7 +382,7 @@ func credentialReferenceEvent(rec CredentialReferenceRecord, action, actor strin
 		ResourceType:    "credential_reference",
 		ResourceID:      rec.ID,
 		RevocationEpoch: rec.Generation,
-	}
+	}.InProject(uuid.UUID(rec.TenantProjectID))
 }
 
 // toolkitReferenceField finds the one configuration reference of stored
@@ -405,8 +405,8 @@ func toolkitReferenceField(settings map[string]any) (string, configurationapp.To
 // its settings the way the admission's toolkit reader does, so a digest
 // computed here equals the digest admission computes.
 func lockedToolkit(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (string, string, map[string]any, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
-	if err != nil || toolkitID <= 0 {
+	schema, err := tenantschema.Quote(projectID.String())
+	if err != nil || !toolkitID.Valid() {
 		return "", "", nil, ErrToolkitNotFound
 	}
 	var (
@@ -522,7 +522,7 @@ SET settings = settings::jsonb #- ARRAY[$2::text, $3::text] WHERE id = $1`, sche
 	if !attach {
 		action = "credential_reference.detach"
 	}
-	event := credentialReferenceEvent(ref.withoutTime(), action, actor, "toolkit."+strconv.FormatInt(target.ToolkitID.Int64(), 10))
+	event := credentialReferenceEvent(ref.withoutTime(), action, actor, "toolkit."+target.ToolkitID.String())
 	if err := s.audit.Append(ctx, tx, event); err != nil {
 		return ToolkitAttachmentResult{}, fmt.Errorf("audit toolkit attachment: %w", err)
 	}
@@ -581,16 +581,15 @@ ON CONFLICT (agent_binding_id, toolkit_id) DO UPDATE SET toolkit_digest = EXCLUD
 		return AgentToolkitPin{}, fmt.Errorf("write the agent toolkit binding: %w", err)
 	}
 	event := securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeDecision,
-		TenantProjectID: target.ProjectID,
-		Action:          "agent_toolkit_binding.pin",
-		Effect:          securityaudit.EffectAllow,
-		Reasons:         []string{"toolkit." + strconv.FormatInt(target.ToolkitID.Int64(), 10)},
-		PrincipalRef:    auditUserRef(actor),
-		AgentBindingID:  agentBindingID,
-		ResourceType:    "agent_toolkit_binding",
-		ResourceID:      strconv.FormatInt(target.ToolkitID.Int64(), 10),
-	}
+		Type:           securityaudit.TypeDecision,
+		Action:         "agent_toolkit_binding.pin",
+		Effect:         securityaudit.EffectAllow,
+		Reasons:        []string{"toolkit." + target.ToolkitID.String()},
+		PrincipalRef:   auditUserRef(actor),
+		AgentBindingID: agentBindingID,
+		ResourceType:   "agent_toolkit_binding",
+		ResourceID:     target.ToolkitID.String(),
+	}.InProject(uuid.UUID(target.ProjectID))
 	if err := s.audit.Append(ctx, tx, event); err != nil {
 		return AgentToolkitPin{}, fmt.Errorf("audit toolkit pin: %w", err)
 	}
@@ -624,16 +623,15 @@ WHERE agent_binding_id = $1::uuid AND toolkit_id = $2 AND tenant_project_id = $3
 			return ErrToolkitNotFound
 		}
 		return s.audit.Append(ctx, tx, securityaudit.SecurityEvent{
-			Type:            securityaudit.TypeDecision,
-			TenantProjectID: target.ProjectID,
-			Action:          "agent_toolkit_binding.unpin",
-			Effect:          securityaudit.EffectAllow,
-			Reasons:         []string{"toolkit." + strconv.FormatInt(target.ToolkitID.Int64(), 10)},
-			PrincipalRef:    auditUserRef(actor),
-			AgentBindingID:  agentBindingID,
-			ResourceType:    "agent_toolkit_binding",
-			ResourceID:      strconv.FormatInt(target.ToolkitID.Int64(), 10),
-		})
+			Type:           securityaudit.TypeDecision,
+			Action:         "agent_toolkit_binding.unpin",
+			Effect:         securityaudit.EffectAllow,
+			Reasons:        []string{"toolkit." + target.ToolkitID.String()},
+			PrincipalRef:   auditUserRef(actor),
+			AgentBindingID: agentBindingID,
+			ResourceType:   "agent_toolkit_binding",
+			ResourceID:     target.ToolkitID.String(),
+		}.InProject(uuid.UUID(target.ProjectID)))
 	})
 }
 
@@ -723,7 +721,7 @@ func (s *CredentialReferences) StageReference(ctx context.Context, staged Staged
 	if err := s.writeReady(); err != nil {
 		return StageResult{}, err
 	}
-	if staged.TenantProjectID <= 0 || !staged.Class.Valid() || newID == nil {
+	if !staged.TenantProjectID.Valid() || !staged.Class.Valid() || newID == nil {
 		return StageResult{}, errors.New("credential references: a staged reference needs a tenant, a class and a stager")
 	}
 	if staged.ID != "" && !agentIdentityIsUUID(staged.ID) {
@@ -873,15 +871,14 @@ func (s *CredentialReferences) RecordSecretCopy(ctx context.Context, tenantProje
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		return s.audit.Append(ctx, tx, securityaudit.SecurityEvent{
-			Type:            securityaudit.TypeDecision,
-			TenantProjectID: tenantProjectID,
-			Action:          "credential_reference.copy_to_" + backend,
-			Effect:          securityaudit.EffectAllow,
-			Reasons:         []string{"operator.migrate_references"},
-			PrincipalRef:    auditUserRef(actor),
-			DecisionID:      decisionID,
-			ResourceType:    "credential_reference",
-			ResourceID:      referenceID,
-		})
+			Type:         securityaudit.TypeDecision,
+			Action:       "credential_reference.copy_to_" + backend,
+			Effect:       securityaudit.EffectAllow,
+			Reasons:      []string{"operator.migrate_references"},
+			PrincipalRef: auditUserRef(actor),
+			DecisionID:   decisionID,
+			ResourceType: "credential_reference",
+			ResourceID:   referenceID,
+		}.InProject(uuid.UUID(tenantProjectID)))
 	})
 }

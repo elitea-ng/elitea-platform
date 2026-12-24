@@ -75,7 +75,7 @@ LIMIT $%[3]d`, candidateSortKey, strings.Join(conditions, " AND "), len(args))
 
 	rows, err := repo.pool.Query(ctx, statement, args...)
 	if err != nil {
-		return nil, nil, fmt.Errorf("participant candidates of project %d: %w", projectID, err)
+		return nil, nil, fmt.Errorf("participant candidates of project %s: %w", projectID, err)
 	}
 	defer rows.Close()
 	candidates := make([]conversations.ParticipantCandidate, 0, limit)
@@ -90,7 +90,7 @@ LIMIT $%[3]d`, candidateSortKey, strings.Join(conditions, " AND "), len(args))
 		keys = append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("participant candidates of project %d: %w", projectID, err)
+		return nil, nil, fmt.Errorf("participant candidates of project %s: %w", projectID, err)
 	}
 	return candidates, keys, nil
 }

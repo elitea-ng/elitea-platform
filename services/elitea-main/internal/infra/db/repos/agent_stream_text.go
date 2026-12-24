@@ -63,7 +63,7 @@ func (postgresCurrentAgentTextProjector) projectAgentTextDelta(
 	if err != nil || !recognized || (delta.content == "" && !delta.resetProvisional) {
 		return err
 	}
-	projectDatabaseID, ok := currentAgentDatabaseID(projectID.Int64())
+	projectDatabaseID, ok := currentAgentDatabaseID(projectID)
 	if !ok {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
@@ -72,7 +72,7 @@ func (postgresCurrentAgentTextProjector) projectAgentTextDelta(
 		tx,
 		frame.Fence.ExecutionID,
 		frame.Fence.Generation,
-		objectids.ProjectIDFromInt64(int64(projectDatabaseID)),
+		projectDatabaseID,
 	)
 	if err != nil {
 		return err

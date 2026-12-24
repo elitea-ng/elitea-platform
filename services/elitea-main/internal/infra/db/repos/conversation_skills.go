@@ -78,15 +78,15 @@ func (r *ConversationSkillsRepo) scanPins(ctx context.Context, projectID objecti
 		}
 		pin.PinnedAt = pinnedAt.UTC()
 		if skillID != nil {
-			id := objectids.SkillIDFromInt64(int64(*skillID))
+			id := *skillID
 			pin.Kind, pin.SkillID = conversationskills.KindProject, &id
 			pin.Trust = conversationskills.Trust{State: "trusted"}
 			// Readable by THIS caller? The turn skips a pin they cannot read.
 			_, readErr := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, projectID, []objectids.SkillID{id})
 			pin.Available = readErr == nil
 			if publisher, foreign := skilltrust.Foreign(parent, projectID); foreign {
-				if publisher > 0 {
-					pin.Trust.PublisherProjectID = typedRef[objectids.ProjectID](publisher.Int64())
+				if publisher.Valid() {
+					pin.Trust.PublisherProjectID = typedRef[objectids.ProjectID](publisher)
 				}
 				if !skilltrust.Trusted(instructions, trusted) && !skilltrust.PublisherTrusted(publisher, publishers) {
 					pin.Trust.State = "untrusted"
@@ -151,12 +151,12 @@ func (r *ConversationSkillsRepo) List(ctx context.Context, projectID, conversati
 	if err != nil {
 		return nil, fmt.Errorf("conversation skills: list: %w", err)
 	}
-	return r.scanPins(ctx, objectids.ProjectIDFromInt64(project), rows)
+	return r.scanPins(ctx, project, rows)
 }
 
 // lockConversation takes the conversation's row lock and answers how many pins
 // it holds, so the five-pin bound holds under concurrent pins.
-func lockConversation(ctx context.Context, tx pgx.Tx, schema string, conversation int64) (int, error) {
+func lockConversation(ctx context.Context, tx pgx.Tx, schema string, conversation objectids.ConversationID) (int, error) {
 	var locked int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE id = $1 FOR UPDATE`, schema), conversation).Scan(&locked); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -186,7 +186,7 @@ func (r *ConversationSkillsRepo) PinSkill(ctx context.Context, projectID, conver
 	}
 	// The caller must be able to read the skill: the same read, and the same
 	// answer for a missing or hidden one, as a message's pick.
-	if _, err := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, objectids.ProjectIDFromInt64(project), []objectids.SkillID{skillID}); err != nil {
+	if _, err := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, project, []objectids.SkillID{skillID}); err != nil {
 		if errors.Is(err, agentexecutionapp.ErrProjectSkillUnknown) {
 			return conversationskills.Pin{}, false, apierr.NotFound("skill not found")
 		}
@@ -201,7 +201,7 @@ func (r *ConversationSkillsRepo) PinSkill(ctx context.Context, projectID, conver
 		return conversationskills.Pin{}, false, fmt.Errorf("conversation skills: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	held, err := lockConversation(ctx, tx, schema, conversation.Int64())
+	held, err := lockConversation(ctx, tx, schema, conversation)
 	if err != nil {
 		return conversationskills.Pin{}, false, err
 	}
@@ -235,7 +235,7 @@ func (r *ConversationSkillsRepo) one(ctx context.Context, schema string, project
 	if err != nil {
 		return conversationskills.Pin{}, fmt.Errorf("conversation skills: read pin: %w", err)
 	}
-	pins, err := r.scanPins(ctx, objectids.ProjectIDFromInt64(project), rows)
+	pins, err := r.scanPins(ctx, project, rows)
 	if err != nil {
 		return conversationskills.Pin{}, err
 	}
@@ -282,7 +282,7 @@ SELECT EXISTS (
 		return conversationskills.Pin{}, false, fmt.Errorf("conversation skills: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	held, err := lockConversation(ctx, tx, schema, conversation.Int64())
+	held, err := lockConversation(ctx, tx, schema, conversation)
 	if err != nil {
 		return conversationskills.Pin{}, false, err
 	}
@@ -367,7 +367,7 @@ SET model_skills = EXCLUDED.model_skills, updated_by = EXCLUDED.updated_by, upda
 		conversation, on, actor); err != nil {
 		return 0, fmt.Errorf("conversation skills: set the skill setting: %w", err)
 	}
-	return conversation.Int64(), nil
+	return conversation, nil
 }
 
 // readModelSkills reads the setting of the one conversation the predicate
@@ -397,7 +397,7 @@ func (r *ConversationSkillsRepo) ResolveConversationSkills(ctx context.Context, 
 	if r == nil || r.pool == nil {
 		return result, errors.New("conversation skills: no pool")
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return result, err
 	}
@@ -421,9 +421,9 @@ WHERE c.uuid = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
 		}
 		switch {
 		case skillID != nil:
-			result.ProjectSkillIDs = append(result.ProjectSkillIDs, objectids.SkillIDFromInt64(int64(*skillID)))
+			result.ProjectSkillIDs = append(result.ProjectSkillIDs, *skillID)
 		case listingID != nil && versionID != nil:
-			listings = append(listings, listingRef{*listingID, (*versionID).Int64()})
+			listings = append(listings, listingRef{*listingID, *versionID})
 		}
 	}
 	rows.Close()
@@ -462,7 +462,7 @@ WHERE lv.listing_id = $1 AND lv.version_id = $2
 			return result, agentexecutionapp.ErrProjectSkillUnknown
 		}
 		result.Listing = append(result.Listing, agentexecutionapp.CurrentListingSkill{
-			ListingID: ref.listing, VersionID: objectids.SkillVersionIDFromInt64(ref.version),
+			ListingID: ref.listing, VersionID: ref.version,
 			Name: body.Name, Description: body.Description, Instructions: body.Instructions,
 		})
 	}

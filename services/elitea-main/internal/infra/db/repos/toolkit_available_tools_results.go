@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -49,7 +47,7 @@ func (r *ToolkitAvailableToolsResultsRepository) ExpectedToolkitAvailableTools(
 	if err != nil {
 		return outputapp.ExpectedToolkitAvailableTools{}, fmt.Errorf("load discovery output binding: %w", err)
 	}
-	if header.Generation <= 0 || header.ResourceProjectID <= 0 || header.ProjectionProjectID <= 0 {
+	if header.Generation <= 0 || !header.ResourceProjectID.Valid() || !header.ProjectionProjectID.Valid() {
 		return outputapp.ExpectedToolkitAvailableTools{}, outputapp.ErrInvalidToolkitAvailableToolsOutput
 	}
 	bundleDigest, err := storedDigest(header.InputBundleDigest)
@@ -99,8 +97,8 @@ func (r *ToolkitAvailableToolsResultsRepository) ExpectedToolkitAvailableTools(
 	}
 	expected := outputapp.ExpectedToolkitAvailableTools{
 		TenantID:            header.TenantID,
-		ResourceProjectID:   strconv.FormatInt(int64(header.ResourceProjectID), 10),
-		ProjectionProjectID: strconv.FormatInt(int64(header.ProjectionProjectID), 10),
+		ResourceProjectID:   header.ResourceProjectID.String(),
+		ProjectionProjectID: header.ProjectionProjectID.String(),
 		CapabilityID:        header.CapabilityID,
 		CommandID:           header.CommandID,
 		ExecutionID:         header.ExecutionID,
@@ -206,7 +204,7 @@ func toolkitAvailableToolsOutputRecord(frame outputapp.ToolkitAvailableToolsFram
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
-		objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), frame.Sequence,
+		resourceProjectID, projectionProjectID, frame.Sequence,
 		frame.ClaimHandoffWatermark, frame.OccurredAt, frame.Fence,
 		payloadTypeToolkitAvailableToolsResult, frame.PayloadDigest, frame.EncodedResult,
 		frame.Settlement, frame.EncodedSettlement,
@@ -251,7 +249,7 @@ func verifyToolkitAvailableToolsArtifact(ctx context.Context, queries *sqlcgen.Q
 func toolkitAvailableToolsPreparedType(header sqlcgen.GetExpectedToolkitAvailableToolsHeaderRow, settings outputapp.ToolkitAvailableToolsInputBinding) (string, error) {
 	toolkitType, err := discovery.PreparedToolkitType(header.PreparedSignedEnvelopeBytes, header.PreparedSignedEnvelopeDigest, discovery.PreparedIdentity{
 		CommandID: header.CommandID, ExecutionID: header.ExecutionID, Generation: uint64(header.Generation), TenantID: header.TenantID,
-		ResourceProjectID: strconv.FormatInt(int64(header.ResourceProjectID), 10), ProjectionProjectID: strconv.FormatInt(int64(header.ProjectionProjectID), 10),
+		ResourceProjectID: header.ResourceProjectID.String(), ProjectionProjectID: header.ProjectionProjectID.String(),
 		InputBundleID: header.InputBundleID, InputBundleDigest: header.InputBundleDigest, SettingsEntryID: settings.EntryID,
 	})
 	if err != nil {

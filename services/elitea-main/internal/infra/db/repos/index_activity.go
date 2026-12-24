@@ -267,7 +267,7 @@ func (p *postgresCurrentIndexActivityProjector) currentSchemaReady(
 	tx sqlExecutor,
 	projectID objectids.ProjectID,
 ) (string, bool, error) {
-	if tx == nil || projectID <= 0 {
+	if tx == nil || !projectID.Valid() {
 		return "", false, errors.New("invalid current index Activity schema binding")
 	}
 	schema, err := currentProjectSchema(projectID)
@@ -583,10 +583,10 @@ func currentActivityTime(value string, fallback time.Time) time.Time {
 }
 
 func currentProjectSchema(projectID objectids.ProjectID) (string, error) {
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return "", errors.New("invalid current project schema")
 	}
-	return tenantschema.QuoteInt(projectID.Int64())
+	return tenantschema.Quote(projectID.String())
 }
 
 func validCurrentActivityText(value string, maxBytes int) bool {

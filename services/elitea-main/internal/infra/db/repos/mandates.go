@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -367,7 +368,6 @@ func mandateAuditEvent(m mandate.Mandate, cascade string) securityaudit.Security
 	event := securityaudit.SecurityEvent{
 		Type:             securityaudit.TypeMandateChanged,
 		Time:             m.UpdatedAt,
-		TenantProjectID:  m.TenantProjectID,
 		Action:           action,
 		Reasons:          reasons,
 		PrincipalRef:     auditUserRef(m.LastTransitionBy),
@@ -377,7 +377,7 @@ func mandateAuditEvent(m mandate.Mandate, cascade string) securityaudit.Security
 		ResourceID:       m.ID,
 		PolicyRevisionID: m.PolicyRevisionID,
 		RevocationEpoch:  m.RevocationEpoch,
-	}
+	}.InProject(uuid.UUID(m.TenantProjectID))
 	if m.DelegationID != nil {
 		event.DelegationRef = *m.DelegationID
 	}

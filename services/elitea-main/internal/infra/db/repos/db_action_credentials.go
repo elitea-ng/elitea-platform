@@ -26,7 +26,7 @@ const dbConfigurationPermission = "configurations.configuration.details"
 // DBActionUnsecreter resolves {{secret.NAME}} placeholders of one frozen SQL
 // configuration from the project vault (storage.CurrentVaultUnsecreter).
 type DBActionUnsecreter interface {
-	Unsecret(ctx context.Context, projectID int32, data map[string]any) (map[string]any, error)
+	Unsecret(ctx context.Context, projectID objectids.ProjectID, data map[string]any) (map[string]any, error)
 }
 
 // DBActionCredentials resolves DB action rules at start time into frozen
@@ -70,7 +70,7 @@ func (c *DBActionCredentials) LoadFrozenRule(
 	if err := ctx.Err(); err != nil {
 		return dbaction.FrozenRule{}, err
 	}
-	if projectID <= 0 || projectID > 2147483647 || actorID <= 0 || !dbaction.ValidRuleName(ruleName) {
+	if !projectID.Valid() || actorID <= 0 || !dbaction.ValidRuleName(ruleName) {
 		return dbaction.FrozenRule{}, dbaction.ErrPolicyDenied
 	}
 	var frozen dbaction.FrozenRule
@@ -131,7 +131,7 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 	if err := ctx.Err(); err != nil {
 		return dbaction.MaterializedSQLCredential{}, err
 	}
-	if c.unsecreter == nil || projectID <= 0 || projectID > 2147483647 || frozenConfig == nil {
+	if c.unsecreter == nil || !projectID.Valid() || frozenConfig == nil {
 		return dbaction.MaterializedSQLCredential{}, dbaction.ErrPolicyDenied
 	}
 	if !validFlatFrozenSQLConfig(frozenConfig) {
@@ -144,7 +144,7 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 		return dbaction.MaterializedSQLCredential{}, dbaction.ErrPolicyDenied
 	}
 	ownerProjectID, ok := frozenProjectID(frozenConfig["configuration_project_id"])
-	if !ok || objectids.ProjectIDFromInt64(int64(ownerProjectID)) != projectID {
+	if !ok || ownerProjectID != projectID {
 		return dbaction.MaterializedSQLCredential{}, dbaction.ErrPolicyDenied
 	}
 	rawPassword, ok := frozenConfig["password"].(string)
@@ -153,7 +153,7 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 	}
 	// Unsecret strictly the sealed password field; never pass host, username,
 	// or nested structures through vault expansion.
-	unsecretedPasswordMap, err := c.unsecreter.Unsecret(ctx, int32(ownerProjectID.Int64()), map[string]any{"password": rawPassword})
+	unsecretedPasswordMap, err := c.unsecreter.Unsecret(ctx, ownerProjectID, map[string]any{"password": rawPassword})
 	if err != nil {
 		if isContextErr(ctx, err) {
 			return dbaction.MaterializedSQLCredential{}, contextErr(ctx, err)
@@ -186,14 +186,14 @@ func sqlConfigurationFreeze(
 	dialect string,
 ) (map[string]any, error) {
 	executor, ok := tx.(pgxExecutor)
-	if !ok || projectID <= 0 || projectID > 2147483647 || actorID <= 0 || configurationID <= 0 {
+	if !ok || !projectID.Valid() || actorID <= 0 || configurationID <= 0 {
 		return nil, dbaction.ErrPolicyDenied
 	}
 	result, err := legacyrbac.NewTransactionResolver(executor.queryer).ResolvePermissions(
 		ctx,
 		auth.User{UserID: strconv.FormatInt(actorID, 10)},
 		auth.PermissionModeDefault,
-		strconv.FormatInt(projectID.Int64(), 10),
+		projectID.String(),
 	)
 	if isContextErr(ctx, err) {
 		return nil, contextErr(ctx, err)
@@ -215,7 +215,7 @@ func sqlConfigurationFreeze(
 		return nil, dbaction.ErrPolicyDenied
 	}
 
-	table := tenantschema.QuoteIntOrInvalid(projectID.Int64()) + ".configuration"
+	table := tenantschema.QuoteOrInvalid(projectID.String()) + ".configuration"
 	var (
 		uuid   string
 		kind   string
@@ -224,7 +224,7 @@ func sqlConfigurationFreeze(
 		author *int64
 	)
 	err = tx.QueryRow(ctx, `SELECT uuid::text, type, data::text, shared, author_id FROM `+table+` WHERE id = $1 AND project_id = $2`,
-		configurationID, int32(projectID)).Scan(&uuid, &kind, &data, &shared, &author)
+		configurationID, projectID).Scan(&uuid, &kind, &data, &shared, &author)
 	if isContextErr(ctx, err) {
 		return nil, contextErr(ctx, err)
 	}
@@ -260,7 +260,7 @@ func sqlConfigurationFreeze(
 	return map[string]any{
 		configurationapp.CurrentFrozenConfigurationMarker: true,
 		"configuration_uuid":                              uuid,
-		"configuration_project_id":                        int32(projectID),
+		"configuration_project_id":                        projectID,
 		"configuration_type":                              "sql",
 		"host":                                            host,
 		"port":                                            int(port),
@@ -314,21 +314,21 @@ func frozenProjectID(raw any) (objectids.ProjectID, bool) {
 	case json.Number:
 		n, err := strconv.ParseInt(string(v), 10, 64)
 		if err != nil {
-			return 0, false
+			return objectids.ProjectID{}, false
 		}
 		parsed = n
 	case float64:
 		if math.IsNaN(v) || math.IsInf(v, 0) || math.Trunc(v) != v || v < 1 || v > math.MaxInt32 {
-			return 0, false
+			return objectids.ProjectID{}, false
 		}
 		parsed = int64(v)
 	default:
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
 	if parsed < 1 || parsed > math.MaxInt32 {
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	return objectids.ProjectIDFromInt64(int64(int32(parsed))), true
+	return int64(int32(parsed)), true
 }
 
 func isContextErr(ctx context.Context, err error) bool {

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -89,7 +88,7 @@ func (s *WorkerEgressSources) WorkerEgressSettings(ctx context.Context) (platfor
 // writes this row, and a missing tenant table (undefinedTable) inside the
 // admission's transaction would abort it.
 func (s *WorkerEgressSources) WorkerEgressProjectEntries(ctx context.Context, projectID objectids.ProjectID) ([]string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +182,7 @@ WHERE execution_id = $1`, executionID).Scan(&contextBytes, &digest)
 	// reads: reference "" is a toolkit whose reference the broker resolves
 	// from the one usable grant.
 	var frozenRefs []string
-	var frozenToolkits []int64
+	var frozenToolkits []objectids.ToolkitID
 	for _, frozen := range stored.GetCredentialReferences() {
 		switch {
 		case frozen.GetTargetBindingId() != "":
@@ -269,7 +268,7 @@ WHERE $3::text <> '' AND r.state = 'active' AND r.class = 'oauth_delegated'
 // project's text. It reads through the pool, as WorkerEgressProjectEntries
 // does.
 func (s *WorkerEgressSources) AIDisclosureProjectSetting(ctx context.Context, projectID objectids.ProjectID) (workercontentcontrols.ProjectSetting, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return workercontentcontrols.ProjectSetting{}, err
 	}

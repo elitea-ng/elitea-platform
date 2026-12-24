@@ -435,6 +435,6 @@ func notificationProject(projectKey *int32) *objectids.ProjectID {
 	if projectKey == nil || *projectKey <= 0 {
 		return nil
 	}
-	value := objectids.ProjectIDFromInt64(int64(*projectKey))
+	value := int64(*projectKey)
 	return &value
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -122,7 +121,7 @@ func NewDelegationEdges(grants *DelegationGrants) (*DelegationEdges, error) {
 // whose callee exceeds its caller and that has none.
 func (e *DelegationEdges) Run(ctx context.Context, projectID objectids.ProjectID, options DelegationEdgeOptions) (DelegationEdgeResult, error) {
 	var result DelegationEdgeResult
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return result, err
 	}
@@ -351,7 +350,7 @@ WHERE tool.type = 'application'
 		return nil, err
 	}
 	for i := range out {
-		if out[i].pipeline && !aliases[out[i].callerVersionID.Int64()][out[i].alias] {
+		if out[i].pipeline && !aliases[out[i].callerVersionID][out[i].alias] {
 			out[i].alias = "" // attached, but no Agent node of its YAML runs it
 		}
 	}
@@ -458,14 +457,14 @@ func (e *DelegationEdges) exceeding(ctx context.Context, projectID objectids.Pro
 		exceed bool
 	)
 	for _, attachment := range attachments {
-		callee, err := e.grants.callees.Snapshot(ctx, projectID, objectids.ApplicationIDFromInt64(pair.callee), attachment.calleeVersionID)
+		callee, err := e.grants.callees.Snapshot(ctx, projectID, pair.callee, attachment.calleeVersionID)
 		if errors.Is(err, dg.ErrCalleeNotFound) {
 			continue // a deleted version holds nothing
 		}
 		if err != nil {
 			return dg.Callee{}, false, err
 		}
-		caller, err := e.grants.callees.Snapshot(ctx, projectID, objectids.ApplicationIDFromInt64(pair.caller), attachment.callerVersionID)
+		caller, err := e.grants.callees.Snapshot(ctx, projectID, pair.caller, attachment.callerVersionID)
 		if errors.Is(err, dg.ErrCalleeNotFound) {
 			continue
 		}
@@ -510,7 +509,7 @@ func (e *DelegationEdges) notifyCallers(ctx context.Context, tx pgx.Tx, schema s
 		if err != nil {
 			return 0, err
 		}
-		callerName := agentName(ctx, tx, schema, objectids.ApplicationIDFromInt64(caller))
+		callerName := agentName(ctx, tx, schema, caller)
 		meta := map[string]any{
 			"message":               legacyMessage(ctx, tx, schema, callerName, group),
 			"project_id":            projectID,
@@ -523,8 +522,8 @@ func (e *DelegationEdges) notifyCallers(ctx context.Context, tx pgx.Tx, schema s
 		}
 		meta["grant_ids"] = ids
 		for _, person := range people {
-			key := fmt.Sprintf("delegation-legacy-%d-%d-%d-%d", projectID, caller, group[0].ID, person)
-			if err := marketplace.Notify(ctx, tx, key, projectID.Int64(), person, NotifyLegacyPending, meta); err != nil {
+			key := fmt.Sprintf("delegation-legacy-%s-%d-%d-%d", projectID, caller, group[0].ID, person)
+			if err := marketplace.Notify(ctx, tx, key, projectID, person, NotifyLegacyPending, meta); err != nil {
 				return 0, err
 			}
 			told++
@@ -543,7 +542,7 @@ func legacyMessage(ctx context.Context, q grantQuerier, schema, callerName strin
 		if index > 0 {
 			names += ", "
 		}
-		names += agentName(ctx, q, schema, objectids.ApplicationIDFromInt64(grant.Edge.CalleeEntityID))
+		names += agentName(ctx, q, schema, grant.Edge.CalleeEntityID)
 	}
 	return fmt.Sprintf("Delegations awaiting review: %s calls %s, which hold more than it does. Nothing was approved, "+
 		"and the agent keeps what it could use before. Review each delegation so %s can use what it brings.",
@@ -608,14 +607,14 @@ ORDER BY p.id`)
 		batch := projects[start:end]
 		var union strings.Builder
 		for index, project := range batch {
-			schema, err := tenantSchema(strconv.FormatInt(project.ProjectID.Int64(), 10))
+			schema, err := tenantSchema(project.ProjectID.String())
 			if err != nil {
 				continue
 			}
 			if index > 0 && union.Len() > 0 {
 				union.WriteString(" UNION ALL ")
 			}
-			fmt.Fprintf(&union, `SELECT %d::bigint AS project_id,
+			fmt.Fprintf(&union, `SELECT %s::bigint AS project_id,
        count(*) FILTER (WHERE state = 'pending')::int AS pending,
        count(*) FILTER (WHERE state = 'pending' AND legacy)::int AS legacy,
        count(*) FILTER (WHERE state = 'stale')::int AS stale
@@ -635,14 +634,14 @@ FROM %s.delegation_grants WHERE state IN ('pending', 'stale')`, project.ProjectI
 				counts.Close()
 				return nil, err
 			}
-			byProject[counted.ProjectID.Int64()] = counted
+			byProject[counted.ProjectID] = counted
 		}
 		counts.Close()
 		if err := counts.Err(); err != nil {
 			return nil, err
 		}
 		for _, project := range batch {
-			counted, ok := byProject[project.ProjectID.Int64()]
+			counted, ok := byProject[project.ProjectID]
 			if !ok || counted.Pending+counted.Stale == 0 {
 				continue
 			}
@@ -664,7 +663,7 @@ const queueBatch = 100
 // queueCallers lists the calling agents of a project with the most delegations
 // to review.
 func (s *DelegationGrants) queueCallers(ctx context.Context, projectID objectids.ProjectID) ([]DelegationQueueCaller, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -678,7 +677,7 @@ GROUP BY grants.caller_entity_id, application.name
 ORDER BY count(*) DESC, grants.caller_entity_id
 LIMIT %[2]d`, schema, maxQueueCallers))
 	if err != nil {
-		return nil, fmt.Errorf("delegation review: list the callers of project %d: %w", projectID, err)
+		return nil, fmt.Errorf("delegation review: list the callers of project %s: %w", projectID, err)
 	}
 	defer rows.Close()
 	var callers []DelegationQueueCaller

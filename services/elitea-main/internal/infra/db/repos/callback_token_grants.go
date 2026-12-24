@@ -83,9 +83,9 @@ func (g *CallbackTokenGrants) Record(ctx context.Context, grant CallbackTokenGra
 		return fmt.Errorf("%w: no database", ErrCallbackGrantNotRecorded)
 	}
 	owner, ownerOK := narrowPositive(grant.OwnerID)
-	project, projectOK := narrowPositive(grant.ProjectID.Int64())
+	project, projectOK := narrowPositive(grant.ProjectID)
 	if !ownerOK || !projectOK || grant.TokenUUID == "" || len(grant.TokenUUID) > 36 ||
-		grant.Provider == "" || grant.Tool == "" || grant.OwnerToolkitID <= 0 {
+		grant.Provider == "" || grant.Tool == "" || !grant.OwnerToolkitID.Valid() {
 		return fmt.Errorf("%w: incomplete grant", ErrCallbackGrantNotRecorded)
 	}
 	sources := grant.SourceToolkitIDs
@@ -141,7 +141,7 @@ func (g *CallbackTokenGrants) RecordInvocation(ctx context.Context, grant Callba
 		return fmt.Errorf("%w: no database", ErrCallbackGrantNotRecorded)
 	}
 	owner, ownerOK := narrowPositive(grant.OwnerID)
-	project, projectOK := narrowPositive(grant.ProjectID.Int64())
+	project, projectOK := narrowPositive(grant.ProjectID)
 	if !ownerOK || !projectOK || grant.TokenUUID == "" || len(grant.TokenUUID) > 36 ||
 		grant.Provider == "" || grant.Tool == "" {
 		return fmt.Errorf("%w: incomplete grant", ErrCallbackGrantNotRecorded)
@@ -185,10 +185,10 @@ func (g *CallbackTokenGrants) AdmitsSourceTool(
 	if g == nil || g.pool == nil {
 		return false, nil
 	}
-	project, projectOK := narrowPositive(projectID.Int64())
+	project, projectOK := narrowPositive(projectID)
 	user, userOK := narrowPositive(userID)
 	token, tokenOK := narrowPositive(tokenID)
-	toolkit, toolkitOK := narrowPositive(toolkitID.Int64())
+	toolkit, toolkitOK := narrowPositive(toolkitID)
 	if !projectOK || !userOK || !tokenOK || !toolkitOK || provider == "" || tool == "" {
 		return false, nil
 	}
@@ -266,7 +266,7 @@ WHERE t.id = $1
 	}
 	return CallbackTokenFacts{
 		UserID:    int64(userID),
-		ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		ProjectID: projectID,
 		// auth_core__token.expires is a UTC wall clock without a zone.
 		ExpiresAt: time.Date(expires.Year(), expires.Month(), expires.Day(),
 			expires.Hour(), expires.Minute(), expires.Second(), expires.Nanosecond(), time.UTC),

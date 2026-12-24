@@ -22,7 +22,7 @@ func (r *CurrentConfigurationsRepository) ListCurrentConfigurationOptionCandidat
 	items := make([]configurationapp.CurrentConfigurationOption, 0)
 	projectItems, err := r.listCurrentConfigurationOptionScope(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(query.ProjectID)),
+		int64(query.ProjectID),
 		false,
 		query.Types,
 		query.Sections,
@@ -44,7 +44,7 @@ func (r *CurrentConfigurationsRepository) ListCurrentConfigurationOptionCandidat
 
 	publicItems, err := r.listCurrentConfigurationOptionScope(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(query.PublicProjectID)),
+		int64(query.PublicProjectID),
 		true,
 		query.Types,
 		query.Sections,
@@ -66,7 +66,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 	maxRows int,
 ) ([]configurationapp.CurrentConfigurationOption, error) {
 	items := make([]configurationapp.CurrentConfigurationOption, 0)
-	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -77,7 +77,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 		rows, err := queries.ListCurrentConfigurationOptionCandidates(
 			ctx,
 			sqlcgen.ListCurrentConfigurationOptionCandidatesParams{
-				ProjectID:  int32(projectID.Int64()),
+				ProjectID:  projectID,
 				Types:      append([]string(nil), types...),
 				Sections:   append([]string(nil), sections...),
 				SharedOnly: sharedOnly,
@@ -93,7 +93,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 
 		items = make([]configurationapp.CurrentConfigurationOption, 0, len(rows))
 		for _, row := range rows {
-			if objectids.ProjectIDFromInt64(int64(row.ProjectID)) != projectID || (sharedOnly && !row.Shared) {
+			if row.ProjectID != projectID || (sharedOnly && !row.Shared) {
 				return errors.New("current configuration option candidate escaped its authorized scope")
 			}
 			items = append(items, configurationapp.CurrentConfigurationOption{

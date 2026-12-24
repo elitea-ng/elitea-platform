@@ -53,7 +53,7 @@ func (repository *CurrentSocialAuthorsRepository) ListCurrentProjectAuthors(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 ) ([]socialapp.CurrentAuthor, error) {
-	if ctx == nil || projectID <= 0 {
+	if ctx == nil || !projectID.Valid() {
 		return nil, ErrInvalidCurrentSocialAuthorsRequest
 	}
 	if err := ctx.Err(); err != nil {
@@ -62,7 +62,7 @@ func (repository *CurrentSocialAuthorsRepository) ListCurrentProjectAuthors(
 
 	queryContext, cancel := context.WithTimeout(ctx, CurrentSocialAuthorsQueryTimeout)
 	defer cancel()
-	rows, err := repository.queries.ListCurrentProjectAuthors(queryContext, int32(projectID.Int64()))
+	rows, err := repository.queries.ListCurrentProjectAuthors(queryContext, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("query current social authors: %w", err)
 	}

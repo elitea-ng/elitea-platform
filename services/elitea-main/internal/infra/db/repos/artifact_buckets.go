@@ -39,7 +39,7 @@ type BucketRow struct {
 func bucketRowFromModel(row sqlcgen.EliteaStorageBucket) BucketRow {
 	return BucketRow{
 		ID:            row.ID,
-		ProjectID:     objectids.ProjectIDFromInt64(row.ProjectID),
+		ProjectID:     row.ProjectID,
 		Name:          row.Name,
 		DisplayName:   row.DisplayName,
 		BucketType:    row.BucketType,
@@ -124,7 +124,7 @@ func newArtifactBucketsRepository(queries artifactBucketQueries) (*ArtifactBucke
 }
 
 func (r *ArtifactBucketsRepository) ListBuckets(ctx context.Context, projectID objectids.ProjectID) ([]BucketRow, error) {
-	rows, err := r.queries.ListArtifactBuckets(ctx, projectID.Int64())
+	rows, err := r.queries.ListArtifactBuckets(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list artifact buckets: %w", err)
 	}
@@ -140,7 +140,7 @@ func (r *ArtifactBucketsRepository) ListBuckets(ctx context.Context, projectID o
 // objects in it are purged with the rest and the step that counts what is left
 // (CountProjectBucketsForTeardown) agrees with what was purged.
 func (r *ArtifactBucketsRepository) ListBucketsForTeardown(ctx context.Context, projectID objectids.ProjectID) ([]BucketRow, error) {
-	rows, err := r.queries.ListProjectBucketsForTeardown(ctx, projectID.Int64())
+	rows, err := r.queries.ListProjectBucketsForTeardown(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list project buckets for teardown: %w", err)
 	}
@@ -153,7 +153,7 @@ func (r *ArtifactBucketsRepository) ListBucketsForTeardown(ctx context.Context, 
 
 func (r *ArtifactBucketsRepository) GetBucket(ctx context.Context, projectID objectids.ProjectID, name string) (BucketRow, error) {
 	row, err := r.queries.GetArtifactBucket(ctx, sqlcgen.GetArtifactBucketParams{
-		ProjectID: projectID.Int64(),
+		ProjectID: projectID,
 		Name:      name,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -192,7 +192,7 @@ func (r *ArtifactBucketsRepository) CreateBucket(ctx context.Context, input NewB
 		return BucketRow{}, fmt.Errorf("%w: reserved bucket name", storage.ErrInvalidKey)
 	}
 	row, err := r.queries.CreateArtifactBucket(ctx, sqlcgen.CreateArtifactBucketParams{
-		ProjectID:     input.ProjectID.Int64(),
+		ProjectID:     input.ProjectID,
 		Name:          input.Name,
 		DisplayName:   input.DisplayName,
 		BucketType:    input.BucketType,

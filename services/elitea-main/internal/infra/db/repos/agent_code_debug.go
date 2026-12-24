@@ -8,12 +8,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
-	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"reflect"
 	"strconv"
 	"strings"
+
+	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
+	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
 const currentAgentCodeDebugKey = "code_debug_v1"
@@ -44,7 +45,7 @@ func decodeCurrentAgentCodeDebug(raw any) (currentAgentCodeDebug, error) {
 		return p, invalid
 	}
 	if a := p.Artifact; a != nil {
-		if a.SchemaVersion != storage.CodeDebugArtifactSchema || a.ProjectID <= 0 || a.ProjectID > 2147483647 || a.Bucket != "code-debug" || a.MediaType != "application/json" || a.ByteLength < 1 || a.ByteLength > storage.MaxCodeDebugSnapshotBytes || !codeDebugDigest(a.SHA256) || len(a.Name) != 69 || !strings.HasSuffix(a.Name, ".json") || !codeDebugDigest(a.Name[:64]) {
+		if a.SchemaVersion != storage.CodeDebugArtifactSchema || !a.ProjectID.Valid() || a.Bucket != "code-debug" || a.MediaType != "application/json" || a.ByteLength < 1 || a.ByteLength > storage.MaxCodeDebugSnapshotBytes || !codeDebugDigest(a.SHA256) || len(a.Name) != 69 || !strings.HasSuffix(a.Name, ".json") || !codeDebugDigest(a.Name[:64]) {
 			return p, invalid
 		}
 	}
@@ -104,7 +105,7 @@ func validateCurrentAgentCodeDebugDelta(ctx context.Context, tx sqlExecutor, del
 		if p.Artifact == nil {
 			continue
 		}
-		if strconv.FormatInt(p.Artifact.ProjectID.Int64(), 10) != frame.ResourceProjectID {
+		if p.Artifact.ProjectID.String() != frame.ResourceProjectID {
 			return errors.New("code debug artifact project conflicts")
 		}
 		var key string

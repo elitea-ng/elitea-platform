@@ -94,7 +94,7 @@ LIMIT 1`, schema), conversationUUID, actorUserID, participantID).
 // StartLocalTurn opens the execution, or replays the one this caller already
 // opened for the same question.
 func (r *LocalTurnsRepo) StartLocalTurn(ctx context.Context, record localturn.StartRecord) (localturn.StartedTurn, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(record.ProjectID.String())
 	if err != nil {
 		return localturn.StartedTurn{}, localturn.ErrInvalid
 	}
@@ -289,7 +289,7 @@ UPDATE elitea_runtime.local_turn_executions SET memories_used = $2 WHERE executi
 
 // CommitLocalTurn writes the finished turn, once per execution.
 func (r *LocalTurnsRepo) CommitLocalTurn(ctx context.Context, record localturn.CommitRecord) (localturn.CommittedTurn, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID.Int64(), 10))
+	schema, err := tenantSchema(record.ProjectID.String())
 	if err != nil {
 		return localturn.CommittedTurn{}, localturn.ErrInvalid
 	}
@@ -679,8 +679,7 @@ LIMIT 1`, schema), conversationID, participantID).Scan(&applicationID, &applicat
 	// a catalogue agent that shares its number with one of this project's.
 	// Both ids fit the INTEGER columns: the patterns admit at most 10 digits,
 	// and an id above MaxInt32 is no agent.
-	if applicationID == nil || versionID == nil || applicationProject == nil || *applicationProject != projectID ||
-		*applicationID > 2147483647 || *versionID > 2147483647 {
+	if applicationID == nil || versionID == nil || applicationProject == nil || *applicationProject != projectID {
 		return nil, nil, nil
 	}
 	return applicationID, versionID, nil
@@ -697,7 +696,7 @@ func (r *LocalTurnsRepo) ReadLocalTurnBinding(
 	actorUserID int64,
 	executionID string,
 ) (localturn.StoredBinding, error) {
-	if _, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10)); err != nil {
+	if _, err := tenantSchema(projectID.String()); err != nil {
 		return localturn.StoredBinding{}, localturn.ErrInvalid
 	}
 	var (

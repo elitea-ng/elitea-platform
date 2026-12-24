@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -60,11 +61,11 @@ func (repo *HumanMessageRepo) PostHumanMessage(ctx context.Context, message agen
 			_ = tx.Rollback(context.WithoutCancel(ctx))
 		}
 	}()
-	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: message.ProjectID.Int64()}); err != nil {
+	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: message.ProjectID}); err != nil {
 		return false, fmt.Errorf("bind human message project: %w", err)
 	}
 	queries := sqlcgen.New(tx)
-	conversationID, err := queries.LockCurrentAgentConversation(ctx, conversationUUID)
+	conversationID, err := queries.LockCurrentAgentConversation(ctx, pgID[objectids.ConversationID](conversationUUID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalConversationGone)
 	}

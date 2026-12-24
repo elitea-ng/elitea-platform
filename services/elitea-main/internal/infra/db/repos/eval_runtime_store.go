@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -63,7 +62,7 @@ func NewEvalRuntimeStore(pool *pgxpool.Pool, logger *slog.Logger) (*EvalRuntimeS
 }
 
 func evalSchemaOf(projectID objectids.ProjectID) (string, error) {
-	return tenantschema.Quote(strconv.FormatInt(projectID.Int64(), 10))
+	return tenantschema.Quote(projectID.String())
 }
 
 // PrepareConversation creates the five rows a turn needs, in one transaction

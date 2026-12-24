@@ -17,7 +17,7 @@ import (
 func TestARestoredTwinAlwaysHasAGUID(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	schema, err := tenantschema.QuoteInt(int64(publicproject.ID()))
+	schema, err := tenantschema.Quote(int64(publicproject.ID()).String())
 	require.NoError(t, err)
 	// This corpus has no legacy tables: the one a twin goes back to.
 	_, err = pool.Exec(ctx, fmt.Sprintf(`CREATE TABLE %s.applications (id integer PRIMARY KEY, name text NOT NULL, owner_id integer NOT NULL, uuid uuid NOT NULL UNIQUE)`, schema))

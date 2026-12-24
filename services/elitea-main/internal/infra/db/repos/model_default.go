@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
@@ -21,7 +20,7 @@ func (r *CurrentSecretVaultRepository) SetCurrentModelDefault(
 ) error {
 	target := selection.TargetProjectID
 	prefix := "default_" + selection.Section + "_model_"
-	return r.MutateProject(ctx, objectids.ProjectIDFromInt64(int64(selection.ProjectID)), []centrysecrets.Mutation{
+	return r.MutateProject(ctx, int64(selection.ProjectID), []centrysecrets.Mutation{
 		{
 			Collection: centrysecrets.RegularSecrets,
 			Name:       prefix + "name",

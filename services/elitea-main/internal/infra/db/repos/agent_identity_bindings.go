@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -445,7 +446,6 @@ func bindingAuditEvent(b agentidentity.AgentIdentityBinding, previous *agentiden
 	return securityaudit.SecurityEvent{
 		Type:             securityaudit.TypeBindingChanged,
 		Time:             b.UpdatedAt,
-		TenantProjectID:  b.TenantProjectID,
 		Action:           action,
 		Reasons:          reasons,
 		PrincipalRef:     auditUserRef(b.LastTransitionBy),
@@ -454,7 +454,7 @@ func bindingAuditEvent(b agentidentity.AgentIdentityBinding, previous *agentiden
 		ResourceID:       b.ID,
 		PolicyRevisionID: b.PolicyRevisionID,
 		RevocationEpoch:  b.RevocationEpoch,
-	}
+	}.InProject(uuid.UUID(b.TenantProjectID))
 }
 
 func bindingVerb(state agentidentity.BindingState) string {

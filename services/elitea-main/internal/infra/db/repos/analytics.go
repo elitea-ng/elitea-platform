@@ -603,7 +603,7 @@ WHERE l.project_id = $1
 // detail); zero reads every caller, as the Agents tab does. human is
 // humanCallFilter's fragment for the detail, "" for the Agents tab.
 func agentUsage(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, actor int64, human string) ([]analytics.AgentAnalytics, bool, error) {
-	schema := tenantschema.QuoteIntOrInvalid(id)
+	schema := tenantschema.QuoteOrInvalid(id.String())
 
 	// The chat projection is REQUIRED — without it there is no execution-to-agent
 	// mapping at all. chat_message_group and chat_participants are created by

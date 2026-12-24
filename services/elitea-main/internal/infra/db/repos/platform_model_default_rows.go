@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -87,7 +86,7 @@ func (r *PlatformModelDefaultRowsRepository) ModelRowExists(
 		return false, configurationapp.ErrInvalidPlatformModelDefault
 	}
 	var exists bool
-	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(query.ProjectID)), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, int64(query.ProjectID), pgx.TxOptions{
 		IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
 		return tx.QueryRow(ctx, modelRowExists,

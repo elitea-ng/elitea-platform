@@ -33,7 +33,7 @@ const maxEditorVersions = 25
 // callees; nil lists every grant of the project. A tenant schema without the
 // table answers none.
 func (s *DelegationGrants) ListTracked(ctx context.Context, projectID objectids.ProjectID, calleeIDs []int64, callerID int64) ([]dg.Tracked, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +98,7 @@ func parseClosure(raw []byte) (dg.Closure, error) {
 func encodeClosure(closure dg.Closure) ([]byte, error) {
 	encoded := make(map[string]string, len(closure))
 	for id, digest := range closure {
-		encoded[strconv.FormatInt(id, 10)] = digest
+		encoded[id.String()] = digest
 	}
 	return json.Marshal(encoded)
 }
@@ -108,7 +108,7 @@ func encodeClosure(closure dg.Closure) ([]byte, error) {
 // longer in the state the verdict was made for (it was revoked, superseded or
 // re-approved meanwhile) is left alone.
 func (s *DelegationGrants) ApplyDrift(ctx context.Context, projectID objectids.ProjectID, grantID int64, expect dg.State, verdict dg.Verdict, closure dg.Closure) (dg.DriftApplied, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return dg.DriftApplied{}, err
 	}
@@ -164,7 +164,7 @@ UPDATE %s.delegation_grants SET state = 'stale', drift = $2, updated_at = clock_
 		if err := s.append(ctx, tx, grantEvent(updated, action, 0, "callee_drifted")); err != nil {
 			return err
 		}
-		out.NotifiedStale, err = s.notifyDrift(ctx, tx, schema, updated, "stale", verdict.Drift.Digest, driftMessage(agentName(ctx, tx, schema, objectids.ApplicationIDFromInt64(updated.Edge.CallerEntityID)), agentName(ctx, tx, schema, objectids.ApplicationIDFromInt64(updated.Edge.CalleeEntityID)), verdict.Drift))
+		out.NotifiedStale, err = s.notifyDrift(ctx, tx, schema, updated, "stale", verdict.Drift.Digest, driftMessage(agentName(ctx, tx, schema, updated.Edge.CallerEntityID), agentName(ctx, tx, schema, updated.Edge.CalleeEntityID), verdict.Drift))
 		return err
 	case dg.DriftRestore:
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
@@ -208,8 +208,8 @@ func (s *DelegationGrants) applyClosure(ctx context.Context, tx pgx.Tx, schema s
 		return nil
 	}
 	message := fmt.Sprintf("The delegation from %s to %s now reaches more agents. Nothing changed for what %s may use, and each new hop still needs its own approval.",
-		agentName(ctx, tx, schema, objectids.ApplicationIDFromInt64(out.Grant.Edge.CallerEntityID)), agentName(ctx, tx, schema, objectids.ApplicationIDFromInt64(out.Grant.Edge.CalleeEntityID)),
-		agentName(ctx, tx, schema, objectids.ApplicationIDFromInt64(out.Grant.Edge.CallerEntityID)))
+		agentName(ctx, tx, schema, out.Grant.Edge.CallerEntityID), agentName(ctx, tx, schema, out.Grant.Edge.CalleeEntityID),
+		agentName(ctx, tx, schema, out.Grant.Edge.CallerEntityID))
 	out.NotifiedClosure, err = s.notifyDrift(ctx, tx, schema, out.Grant, "closure", closure.Key(), message)
 	return err
 }
@@ -249,9 +249,9 @@ VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, schema),
 		meta["added"] = grant.Drift.Added
 	}
 	for _, person := range people {
-		key := fmt.Sprintf("delegation-%s-%d-%d-%d-%s-%s-%d", kind, grant.ProjectID,
+		key := fmt.Sprintf("delegation-%s-%s-%s-%s-%s-%s-%d", kind, grant.ProjectID,
 			grant.Edge.CallerEntityID, grant.Edge.CalleeEntityID, grant.Edge.Kind, digest, person)
-		if err := marketplace.Notify(ctx, tx, key, grant.ProjectID.Int64(), person, eventType, meta); err != nil {
+		if err := marketplace.Notify(ctx, tx, key, grant.ProjectID, person, eventType, meta); err != nil {
 			return 0, err
 		}
 	}
@@ -271,7 +271,7 @@ func callerEditors(ctx context.Context, tx pgx.Tx, schema string, grant dg.Grant
 			out = append(out, id)
 		}
 	}
-	for _, id := range marketplace.OwnersOf(ctx, tx, grant.ProjectID.Int64(), grant.Edge.CallerEntityID, 0) {
+	for _, id := range marketplace.OwnersOf(ctx, tx, grant.ProjectID, grant.Edge.CallerEntityID, 0) {
 		add(id)
 	}
 	for _, id := range []*int64{grant.ProposedBy, grant.ApprovedBy} {
@@ -300,7 +300,7 @@ SELECT DISTINCT author_id FROM (
 func agentName(ctx context.Context, q grantQuerier, schema string, applicationID objectids.ApplicationID) string {
 	var name string
 	if err := q.QueryRow(ctx, fmt.Sprintf(`SELECT name FROM %s.applications WHERE id = $1`, schema), applicationID).Scan(&name); err != nil || name == "" {
-		return "agent " + strconv.FormatInt(applicationID.Int64(), 10)
+		return "agent " + applicationID.String()
 	}
 	return name
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -50,7 +49,7 @@ func (r *ConversationActivityRepo) ConversationByMessage(ctx context.Context, pr
 	if !validUUIDText(messageUUID) {
 		return conversationactivity.Snapshot{}, false, nil
 	}
-	s, err := tenantschema.Quote(strconv.FormatInt(projectID.Int64(), 10))
+	s, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return conversationactivity.Snapshot{}, false, err
 	}
@@ -82,7 +81,7 @@ func (r *ConversationActivityRepo) ConversationByExecution(ctx context.Context, 
 // snapshot reads one conversation selected by where (alias c, $1 bound to
 // arg) with its audience and activity.
 func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objectids.ProjectID, where string, arg any) (conversationactivity.Snapshot, bool, error) {
-	project := strconv.FormatInt(projectID.Int64(), 10)
+	project := projectID.String()
 	s, err := tenantschema.Quote(project)
 	if err != nil {
 		return conversationactivity.Snapshot{}, false, err
@@ -124,11 +123,11 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objec
 			audience.Users = mergeUserIDs(audience.Users, admins)
 		}
 	}
-	activity, err := chatactivity.Load(ctx, r.pool, s, 0, []int64{id.Int64()})
+	activity, err := chatactivity.Load(ctx, r.pool, s, 0, []int64{id})
 	if err != nil {
 		return conversationactivity.Snapshot{}, false, err
 	}
-	a, ok := activity[id.Int64()]
+	a, ok := activity[id]
 	if !ok {
 		return conversationactivity.Snapshot{}, false, nil
 	}

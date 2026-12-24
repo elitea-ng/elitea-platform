@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
-	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"testing"
 	"time"
+
+	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
+	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 )
 
 func TestPostgresToolkitDiscoveryAdmissionBindsScopeInputsAndReplay(t *testing.T) {

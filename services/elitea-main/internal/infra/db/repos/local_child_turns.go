@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -56,7 +55,7 @@ func (r *LocalChildTurnsRepo) PrepareChildConversation(
 	if r == nil || r.pool == nil {
 		return localturn.ChildConversation{}, localturn.ErrUnavailable
 	}
-	project := strconv.FormatInt(request.ProjectID.Int64(), 10)
+	project := request.ProjectID.String()
 	schema, err := tenantSchema(project)
 	if err != nil {
 		return localturn.ChildConversation{}, localturn.ErrInvalid
@@ -222,7 +221,7 @@ func (r *LocalChildTurnsRepo) RecordChildStart(ctx context.Context, projectID ob
 	if r == nil || r.pool == nil {
 		return localturn.ErrUnavailable
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return localturn.ErrInvalid
 	}
@@ -244,7 +243,7 @@ func (r *LocalChildTurnsRepo) DiscardChildConversation(ctx context.Context, proj
 	if r == nil || r.pool == nil || conversationUUID == "" {
 		return
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return
 	}
@@ -263,7 +262,7 @@ func (r *LocalChildTurnsRepo) ReadChildTurn(
 	if r == nil || r.pool == nil {
 		return localturn.ChildTurnState{}, localturn.ErrUnavailable
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return localturn.ChildTurnState{}, localturn.ErrInvalid
 	}

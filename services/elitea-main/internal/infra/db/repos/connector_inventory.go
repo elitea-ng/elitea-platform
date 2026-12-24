@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -30,7 +29,7 @@ type ConnectorInUse struct {
 	Target      string
 	ToolkitType string
 	// Projects are the projects whose toolkits use it, ascending.
-	Projects []int64
+	Projects []objectids.ProjectID
 	// Tools are the tools the toolkits select (a custom MCP server's with
 	// the description and input schema its last Load Tools stored, so they
 	// can be pinned), as the toolkits hold them: the on-ramp sanitises them
@@ -55,7 +54,7 @@ type connectorKey struct {
 
 type connectorAccumulator struct {
 	use       ConnectorInUse
-	projects  map[int64]bool
+	projects  map[objectids.ProjectID]bool
 	selected  map[string]bool
 	hosts     map[string]bool
 	everyTool bool
@@ -91,7 +90,7 @@ ORDER BY p.id`)
 	if err != nil {
 		return nil, fmt.Errorf("connector inventory: list the projects: %w", err)
 	}
-	var projects []int64
+	var projects []objectids.ProjectID
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
@@ -107,13 +106,13 @@ ORDER BY p.id`)
 
 	connectors := map[connectorKey]*connectorAccumulator{}
 	for _, projectID := range projects {
-		schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+		schema, err := tenantSchema(projectID.String())
 		if err != nil {
 			continue
 		}
 		toolkits, err := s.pool.Query(ctx, fmt.Sprintf(`SELECT type, COALESCE(settings, '{}'::jsonb) FROM %s.elitea_tools ORDER BY id`, schema))
 		if err != nil {
-			return nil, fmt.Errorf("connector inventory: read the toolkits of project %d: %w", projectID, err)
+			return nil, fmt.Errorf("connector inventory: read the toolkits of project %s: %w", projectID, err)
 		}
 		for toolkits.Next() {
 			var toolkitType string
@@ -233,7 +232,7 @@ func (s *ConnectorRequests) inventoryTools(ctx context.Context, use ConnectorInU
 // server (elitea_mcp.registered_tools, shared 0073) in one of the projects,
 // matched by the server's canonical URL: the most recently updated
 // registration wins.
-func (s *ConnectorRequests) registeredMCPTools(ctx context.Context, projects []int64, target string) ([]connectorapproval.DeclaredTool, error) {
+func (s *ConnectorRequests) registeredMCPTools(ctx context.Context, projects []objectids.ProjectID, target string) ([]connectorapproval.DeclaredTool, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT s.id, s.server_url FROM elitea_mcp.registered_servers AS s
 WHERE s.project_id = ANY($1::bigint[]) AND s.server_url <> ''
@@ -351,7 +350,7 @@ SELECT target_kind, target, platform_wide, project_ids FROM centry.connector_req
 	for rows.Next() {
 		var kind, target string
 		var platform bool
-		var projects []int64
+		var projects []objectids.ProjectID
 		if err := rows.Scan(&kind, &target, &platform, &projects); err != nil {
 			return coverage, err
 		}

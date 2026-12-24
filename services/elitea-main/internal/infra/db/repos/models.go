@@ -181,7 +181,7 @@ func (r *CurrentModelsRepository) CredentialTypes(
 	if ctx == nil || projectNumber <= 0 {
 		return nil, configurationapp.ErrInvalidCurrentModelCatalogRequest
 	}
-	projectID := objectids.ProjectIDFromInt64(int64(projectNumber))
+	projectID := int64(projectNumber)
 	var rows []currentModelCredentialType
 	err := r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.RepeatableRead,
@@ -220,7 +220,7 @@ func (r *CurrentModelsRepository) GatewayModelRows(
 	if ctx == nil || projectNumber <= 0 {
 		return nil, configurationapp.ErrInvalidCurrentModelCatalogRequest
 	}
-	projectID := objectids.ProjectIDFromInt64(int64(projectNumber))
+	projectID := int64(projectNumber)
 	var rows []configurationapp.GatewayModelRow
 	err := r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.RepeatableRead,
@@ -249,11 +249,11 @@ func (r *CurrentModelsRepository) GatewayModelRows(
 // sharedOnly is used for the public-project query and is enforced in SQL.
 func (r *CurrentModelsRepository) List(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	section configurationapp.CurrentModelSection,
 	sharedOnly bool,
 ) ([]configurationapp.CurrentModelCatalogItem, error) {
-	if err := validateCurrentModelRepositoryRequest(ctx, objectids.ProjectIDFromInt64(int64(projectID)), section); err != nil {
+	if err := validateCurrentModelRepositoryRequest(ctx, projectID, section); err != nil {
 		return nil, err
 	}
 	// The vector storage section held `pgvector` rows only, and that type is
@@ -264,7 +264,7 @@ func (r *CurrentModelsRepository) List(
 	}
 
 	rows := []sqlcgen.ListCurrentModelConfigurationsRow{}
-	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.RepeatableRead,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -273,7 +273,7 @@ func (r *CurrentModelsRepository) List(
 			return err
 		}
 		bounds, err := queries.GetCurrentModelCatalogBounds(ctx, sqlcgen.GetCurrentModelCatalogBoundsParams{
-			ProjectID:  int32(projectID),
+			ProjectID:  projectID,
 			Section:    string(section),
 			SharedOnly: sharedOnly,
 			LimitRows:  currentModelCatalogQueryRows,
@@ -288,7 +288,7 @@ func (r *CurrentModelsRepository) List(
 			return errCurrentModelCatalogTooLarge
 		}
 		rows, err = queries.ListCurrentModelConfigurations(ctx, sqlcgen.ListCurrentModelConfigurationsParams{
-			ProjectID:  int32(projectID),
+			ProjectID:  projectID,
 			Section:    string(section),
 			SharedOnly: sharedOnly,
 			LimitRows:  currentModelCatalogQueryRows,
@@ -322,7 +322,7 @@ func (r *CurrentModelsRepository) List(
 
 	candidates := make([]currentModelCandidate, 0, len(rows))
 	for _, row := range rows {
-		candidate, err := mapCurrentModelCandidate(row, objectids.ProjectIDFromInt64(int64(projectID)), section, sharedOnly)
+		candidate, err := mapCurrentModelCandidate(row, projectID, section, sharedOnly)
 		if errors.Is(err, errInvalidCurrentModelConfiguration) {
 			// Skip the row. Do not fail the read.
 			//
@@ -379,7 +379,7 @@ func mapCurrentModelCandidate(
 	// A tenant-invariant break is NOT a skippable row. It means the query or
 	// the transaction handed back a row from another scope, so the whole read
 	// is untrustworthy.
-	if row.ID <= 0 || objectids.ProjectIDFromInt64(int64(row.ProjectID)) != projectID || row.Section != string(section) || (sharedOnly && !row.Shared) {
+	if row.ID <= 0 || row.ProjectID != projectID || row.Section != string(section) || (sharedOnly && !row.Shared) {
 		return currentModelCandidate{}, errCurrentModelRowNotOwned
 	}
 
@@ -705,7 +705,7 @@ func currentModelEffectiveMaxOutput(item configurationapp.CurrentModelCatalogIte
 }
 
 func validateCurrentModelRepositoryRequest(ctx context.Context, projectID objectids.ProjectID, section configurationapp.CurrentModelSection) error {
-	if ctx == nil || projectID <= 0 || !configurationapp.IsSupportedCurrentModelSection(section) {
+	if ctx == nil || !projectID.Valid() || !configurationapp.IsSupportedCurrentModelSection(section) {
 		return configurationapp.ErrInvalidCurrentConfigurationRequest
 	}
 	return ctx.Err()

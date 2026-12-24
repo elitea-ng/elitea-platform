@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -105,12 +104,12 @@ ORDER BY g.project_id, g.application_id`
 // ScorecardSummary is what one pass did.
 type ScorecardSummary struct {
 	Agents   int
-	Projects int
+	Projects objectids.ProjectID
 	Pruned   int64
 }
 
 func (s ScorecardSummary) String() string {
-	return fmt.Sprintf("agents=%d projects=%d pruned=%d", s.Agents, s.Projects, s.Pruned)
+	return fmt.Sprintf("agents=%d projects=%s pruned=%d", s.Agents, s.Projects, s.Pruned)
 }
 
 // ScorecardPass computes today's scorecard of every active agent and
@@ -141,7 +140,7 @@ func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, e
 			return ScorecardSummary{}, fmt.Errorf("agent workforce: scan a scorecard: %w", err)
 		}
 		cards[k] = &card
-		byProject[k.project.Int64()] = append(byProject[k.project.Int64()], k.application.Int64())
+		byProject[k.project] = append(byProject[k.project], k.application)
 		order = append(order, k)
 	}
 	rows.Close()
@@ -150,13 +149,13 @@ func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, e
 	}
 	summary := ScorecardSummary{Projects: len(byProject)}
 	for project, applications := range byProject {
-		feedback, err := s.projectFeedback(ctx, objectids.ProjectIDFromInt64(project), applications, now)
+		feedback, err := s.projectFeedback(ctx, project, applications, now)
 		if err != nil {
 			return summary, err
 		}
 		spends := make([]float64, 0, len(applications))
 		for _, application := range applications {
-			card := cards[key{objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application)}]
+			card := cards[key{project, application}]
 			if counts, ok := feedback[application]; ok {
 				card.ThumbsUp30d, card.ThumbsDown30d = counts[0], counts[1]
 			}
@@ -164,7 +163,7 @@ func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, e
 		}
 		median := medianOf(spends)
 		for _, application := range applications {
-			cards[key{objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application)}].ProjectMedianSpendUSD = median
+			cards[key{project, application}].ProjectMedianSpendUSD = median
 		}
 	}
 	for _, k := range order {
@@ -200,9 +199,9 @@ ON CONFLICT (project_id, application_id, day) DO UPDATE SET
 
 // projectFeedback counts the thumbs up and down people gave the agents'
 // answers in the project in the last 30 days.
-func (s *AgentWorkforce) projectFeedback(ctx context.Context, projectID objectids.ProjectID, applications []int64, now time.Time) (map[int64][2]int, error) {
+func (s *AgentWorkforce) projectFeedback(ctx context.Context, projectID objectids.ProjectID, applications []objectids.ApplicationID, now time.Time) (map[int64][2]int, error) {
 	out := map[int64][2]int{}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return out, nil
 	}
@@ -212,7 +211,7 @@ func (s *AgentWorkforce) projectFeedback(ctx context.Context, projectID objectid
 	}
 	ids := make([]string, 0, len(applications))
 	for _, id := range applications {
-		ids = append(ids, strconv.FormatInt(id, 10))
+		ids = append(ids, id.String())
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
 SELECT (participant.entity_meta ->> 'id')::bigint,

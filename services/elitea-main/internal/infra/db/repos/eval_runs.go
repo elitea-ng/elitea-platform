@@ -265,7 +265,7 @@ func (r *EvalRunsRepo) CreateRun(
 	if run.ApplicationID != nil {
 		// A tenant with no applications table (or no marker column) has no
 		// system application to refuse.
-		if err := refuseSystemApplication(ctx, r.pool, schema, strconv.Itoa(int((*run.ApplicationID).Int64()))); err != nil && !systemMarkerAbsent(err) {
+		if err := refuseSystemApplication(ctx, r.pool, schema, (*run.ApplicationID).String()); err != nil && !systemMarkerAbsent(err) {
 			return evaluation.Run{}, err
 		}
 	}
@@ -686,7 +686,7 @@ func (r *EvalRunsRepo) RequeueStaleRuns(ctx context.Context, olderThanSeconds in
 			SET status = $1, heartbeat_at = NULL, resume_count = resume_count + 1
 			WHERE status = $2
 			  AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $3))
-			RETURNING id::text`, tenantschema.QuoteIntOrInvalid(projectID)),
+			RETURNING id::text`, tenantschema.QuoteOrInvalid(projectID.String())),
 			evaluation.RunStatusCreated, evaluation.RunStatusRunning, olderThanSeconds)
 		if queryErr != nil {
 			// One project's failure must not stop the sweep for every other
@@ -736,7 +736,7 @@ func (r *EvalRunsRepo) FailAbandonedRuns(
 			WHERE status = $3
 			  AND (heartbeat_at IS NULL OR heartbeat_at < now() - make_interval(secs => $4::double precision))
 			  AND resume_count >= $5
-			RETURNING id::text`, tenantschema.QuoteIntOrInvalid(projectID)),
+			RETURNING id::text`, tenantschema.QuoteOrInvalid(projectID.String())),
 			evaluation.RunStatusErrored, reason, evaluation.RunStatusRunning,
 			float64(staleSeconds), maxResumes)
 		if queryErr != nil {
@@ -797,7 +797,7 @@ func (r *EvalRunsRepo) PendingRuns(ctx context.Context, limit int) ([]evaluation
 		}
 		rows, queryErr := r.pool.Query(ctx, fmt.Sprintf(
 			`SELECT id::text FROM %s.eval_runs WHERE status = $1 ORDER BY id ASC LIMIT $2`,
-			tenantschema.QuoteIntOrInvalid(projectID)), evaluation.RunStatusCreated, limit-len(pending))
+			tenantschema.QuoteOrInvalid(projectID.String())), evaluation.RunStatusCreated, limit-len(pending))
 		if queryErr != nil {
 			continue
 		}
@@ -862,7 +862,7 @@ func (r *EvalRunsRepo) AgentVersion(
 		return evaluation.AgentVersion{}, err
 	}
 
-	version := evaluation.AgentVersion{ID: int(versionID.Int64())}
+	version := evaluation.AgentVersion{ID: versionID}
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT COALESCE(instructions, ''),
 		       COALESCE(llm_settings ->> 'model_name', '')

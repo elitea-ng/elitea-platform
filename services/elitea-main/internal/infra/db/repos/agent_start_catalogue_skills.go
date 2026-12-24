@@ -87,7 +87,7 @@ type cataloguePublisher struct {
 }
 
 func (publisher cataloguePublisher) known() bool {
-	return publisher.projectID > 0 && publisher.versionID > 0 && publisher.applicationID > 0
+	return publisher.projectID.Valid() && publisher.versionID.Valid() && publisher.applicationID.Valid()
 }
 
 // cataloguePublisherOf names the publisher's project, clone and application of a twin.

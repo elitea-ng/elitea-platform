@@ -109,7 +109,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, agent.ProjectID, agent.Ap
 // A narrowing that changes nothing in a version (the toolkit is not
 // attached, the capability is absent) records no release for it.
 func (s *AgentWorkforce) demote(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, narrowing agentworkforce.Narrowing, actorID, proposalID int64) (map[string]any, error) {
-	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
+	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return nil, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}
@@ -140,10 +140,10 @@ ORDER BY id DESC LIMIT 1 FOR UPDATE`, schema), agent.ApplicationID).Scan(&draftI
 			if err != nil {
 				return nil, err
 			}
-			applied["draft_version_id"] = draftID.Int64()
+			applied["draft_version_id"] = draftID
 			// detached_toolkit_ids are the draft's, as before issue 1873;
 			// each published version lists its own in published_versions.
-			applied["detached_toolkit_ids"] = rawIDs(detached)
+			applied["detached_toolkit_ids"] = detached
 		}
 		applied["published_versions"] = releases.Versions
 		for _, version := range releases.Versions {
@@ -154,7 +154,7 @@ ORDER BY id DESC LIMIT 1 FOR UPDATE`, schema), agent.ApplicationID).Scan(&draftI
 		// head stayed where it was).
 		if releases.ReleaseID > 0 {
 			applied["release_id"] = releases.ReleaseID
-			applied["published_version_id"] = releases.VersionID.Int64()
+			applied["published_version_id"] = releases.VersionID
 		}
 	}
 	if narrowing.ProactivityOff {
@@ -287,7 +287,7 @@ FOR UPDATE OF h`, agent.ProjectID, agent.ApplicationID).Scan(&headVersionID)
 		}
 		return out, nil
 	}
-	releases := &AgentReleases{publicProjectID: func() objectids.ProjectID { return objectids.ProjectIDFromInt64(int64(publicproject.ID())) }}
+	releases := &AgentReleases{publicProjectID: func() objectids.ProjectID { return publicproject.ID() }}
 	recorded := []int64{}
 	for i, row := range rows {
 		if !changed[i] {
@@ -317,7 +317,7 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND release_id = $4`,
 // appendDemotionPublished records, in the decision's transaction, that a
 // demotion narrowed the published versions and the releases it recorded.
 func (s *AgentWorkforce) appendDemotionPublished(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID, proposalID int64, recorded []int64) error {
-	reasons := []string{"agent:" + strconv.FormatInt(agent.ApplicationID.Int64(), 10)}
+	reasons := []string{"agent:" + agent.ApplicationID.String()}
 	for _, id := range recorded {
 		reasons = append(reasons, "release:"+strconv.FormatInt(id, 10))
 	}
@@ -360,15 +360,15 @@ func narrowVersion(ctx context.Context, tx pgx.Tx, schema string, versionID obje
 // toolkit attachments; see eliteacore's catalog_mirror.go). The public
 // project's own versions have no twin.
 func narrowPublicTwins(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, narrowing agentworkforce.Narrowing) error {
-	public := objectids.ProjectIDFromInt64(int64(publicproject.ID()))
+	public := publicproject.ID()
 	if projectID == public {
 		return nil
 	}
-	schema, err := tenantschema.QuoteInt(public.Int64())
+	schema, err := tenantschema.Quote(public.String())
 	if err != nil {
 		return nil
 	}
-	schemaName, err := tenantschema.NameInt(public.Int64())
+	schemaName, err := tenantschema.Name(public.String())
 	if err != nil {
 		return nil
 	}
@@ -525,7 +525,7 @@ func resumeDismissalSuspension(ctx context.Context, tx pgx.Tx, agent WorkforceAg
 UPDATE elitea_runtime.execution_suspensions
 SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = $3, resume_reason = $4
 WHERE scope = 'agent' AND project_id = $1 AND scope_key = $2 AND resumed_at IS NULL AND source = 'dismissal'
-RETURNING id`, agent.ProjectID, strconv.FormatInt(agent.ApplicationID.Int64(), 10), actorID, reason)
+RETURNING id`, agent.ProjectID, agent.ApplicationID.String(), actorID, reason)
 	if err != nil {
 		return nil, fmt.Errorf("agent workforce: resume the dismissal suspension: %w", err)
 	}
@@ -554,7 +554,7 @@ func resumeSuspensionByID(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, 
 UPDATE elitea_runtime.execution_suspensions
 SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = $4, resume_reason = $5
 WHERE id = $3 AND scope = 'agent' AND project_id = $1 AND scope_key = $2 AND resumed_at IS NULL AND source = 'dismissal'`,
-		agent.ProjectID, strconv.FormatInt(agent.ApplicationID.Int64(), 10), id, actorID, reason)
+		agent.ProjectID, agent.ApplicationID.String(), id, actorID, reason)
 	if err != nil {
 		return nil, fmt.Errorf("agent workforce: resume the dismissal suspension: %w", err)
 	}
@@ -621,12 +621,12 @@ type snapshotTeam struct {
 // and schedules, records all of it in the retire snapshot, and moves the
 // registry to retired.
 func (s *AgentWorkforce) retire(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID int64) (map[string]any, error) {
-	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
+	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return nil, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}
-	app := strconv.FormatInt(agent.ApplicationID.Int64(), 10)
-	project := strconv.FormatInt(agent.ProjectID.Int64(), 10)
+	app := agent.ApplicationID.String()
+	project := agent.ProjectID.String()
 	var snap retireSnapshot
 
 	// Published versions: back to draft, their catalogue twins gone, their
@@ -647,7 +647,7 @@ RETURNING old.id, old.status`, schema, schema), []any{agent.ApplicationID}, func
 	}
 	versionIDs := make([]objectids.ApplicationVersionID, 0, len(snap.PublishedVersions))
 	for _, version := range snap.PublishedVersions {
-		versionIDs = append(versionIDs, objectids.ApplicationVersionIDFromInt64(version.ID))
+		versionIDs = append(versionIDs, version.ID)
 	}
 	if err := tx.QueryRow(ctx, `
 SELECT COALESCE((SELECT release_id FROM elitea_lifecycle.application_release_heads
@@ -818,15 +818,15 @@ func collect(ctx context.Context, tx pgx.Tx, statement string, args []any, scan 
 // rows it deleted, so a reinstatement puts the catalogue entry back.
 func removePublicTwins(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID) (snapshotTwins, error) {
 	none := snapshotTwins{}
-	public := objectids.ProjectIDFromInt64(int64(publicproject.ID()))
+	public := publicproject.ID()
 	if projectID == public {
 		return none, nil
 	}
-	schema, err := tenantschema.QuoteInt(public.Int64())
+	schema, err := tenantschema.Quote(public.String())
 	if err != nil {
 		return none, nil
 	}
-	schemaName, err := tenantschema.NameInt(public.Int64())
+	schemaName, err := tenantschema.Name(public.String())
 	if err != nil {
 		return none, nil
 	}
@@ -882,7 +882,7 @@ func restorePublicTwins(ctx context.Context, tx pgx.Tx, twins snapshotTwins) err
 	if len(twins.Applications) == 0 && len(twins.Versions) == 0 {
 		return nil
 	}
-	schema, err := tenantschema.QuoteInt(int64(publicproject.ID()))
+	schema, err := tenantschema.Quote(publicproject.ID().String())
 	if err != nil {
 		return nil
 	}
@@ -984,7 +984,7 @@ func (s *AgentWorkforce) reinstate(ctx context.Context, tx pgx.Tx, agent Workfor
 	if agent.ReinstateUntil == nil || s.now().After(*agent.ReinstateUntil) {
 		return nil, agentworkforce.Refuse(agentworkforce.ReinstateClosedCode, "The 30-day reinstate window has closed.")
 	}
-	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
+	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return nil, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}
@@ -1127,7 +1127,7 @@ WHERE project_id = $1 AND application_id = $2 AND kind = 'auto_hire' AND status 
 		}
 	}
 	if err := s.append(ctx, tx, agent.ProjectID, "agent.workforce.reinstated", personRef(actorID),
-		strconv.FormatInt(agent.ApplicationID.Int64(), 10), "", "via:"+via,
+		agent.ApplicationID.String(), "", "via:"+via,
 		fmt.Sprintf("restored_versions:%d", len(snap.PublishedVersions)), fmt.Sprintf("restored_rosters:%d", len(snap.Rosters)),
 		fmt.Sprintf("restored_schedules:%d", len(snap.Schedules))); err != nil {
 		return nil, err
@@ -1149,7 +1149,7 @@ func (s *AgentWorkforce) purge(ctx context.Context, tx pgx.Tx, agent WorkforceAg
 			Message: "The agent can be deleted once its reinstate window has passed.",
 			Detail:  map[string]any{"purge_after": agent.PurgeAfter}}
 	}
-	schema, err := tenantschema.QuoteInt(agent.ProjectID.Int64())
+	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return nil, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}
@@ -1195,7 +1195,7 @@ func (s *AgentWorkforce) purge(ctx context.Context, tx pgx.Tx, agent WorkforceAg
 		return nil, fmt.Errorf("agent workforce: purge the versions: %w", err)
 	}
 	versions := tag.RowsAffected()
-	if err := PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, schema, strconv.FormatInt(agent.ProjectID.Int64(), 10)); err != nil {
+	if err := PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, schema, agent.ProjectID.String()); err != nil {
 		return nil, fmt.Errorf("agent workforce: purge the frozen skill versions: %w", err)
 	}
 	// The applications row stays (its name labels the evidence) with no
@@ -1213,16 +1213,16 @@ WHERE tenant_project_id = $1 AND application_id = $2`, agent.ProjectID, agent.Ap
 
 // WorkforceImpact is what a stage would touch, shown before it is applied.
 type WorkforceImpact struct {
-	Conversations     int              `json:"conversations"`
-	ConversationsLed  int              `json:"conversations_led"`
-	Teams             []ImpactTeam     `json:"teams"`
-	NestedBy          []ImpactNesting  `json:"nested_by"`
-	Schedules         int              `json:"schedules"`
-	Triggers          int              `json:"triggers"`
-	PublishedVersions int              `json:"published_versions"`
-	Suspension        *ImpactSuspended `json:"suspension"`
-	LegalHold         bool             `json:"legal_hold"`
-	LifecycleState    string           `json:"lifecycle_state"`
+	Conversations     int                            `json:"conversations"`
+	ConversationsLed  int                            `json:"conversations_led"`
+	Teams             []ImpactTeam                   `json:"teams"`
+	NestedBy          []ImpactNesting                `json:"nested_by"`
+	Schedules         int                            `json:"schedules"`
+	Triggers          int                            `json:"triggers"`
+	PublishedVersions objectids.ApplicationVersionID `json:"published_versions"`
+	Suspension        *ImpactSuspended               `json:"suspension"`
+	LegalHold         bool                           `json:"legal_hold"`
+	LifecycleState    string                         `json:"lifecycle_state"`
 }
 
 // ImpactTeam is one saved team the agent sits in.
@@ -1262,7 +1262,7 @@ func (s *AgentWorkforce) Impact(ctx context.Context, projectID objectids.Project
 }
 
 func impactOf(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (WorkforceImpact, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return WorkforceImpact{}, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
 	}

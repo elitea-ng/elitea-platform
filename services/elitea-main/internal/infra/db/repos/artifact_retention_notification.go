@@ -46,7 +46,7 @@ func newArtifactRetentionNotificationRepository(queries artifactRetentionNotific
 // see the wrapped sqlc query's own comment for why this, not a new
 // bucket-owner column, is what the sweeper notifies.
 func (r *ArtifactRetentionNotificationRepository) ProjectOwnerUserID(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
-	ownerID, err := r.queries.GetArtifactBucketOwningProjectUserID(ctx, int32(projectID))
+	ownerID, err := r.queries.GetArtifactBucketOwningProjectUserID(ctx, projectID)
 	if err != nil {
 		return 0, fmt.Errorf("get project owner: %w", err)
 	}
@@ -74,7 +74,7 @@ func (r *ArtifactRetentionNotificationRepository) NotifyBucketExpiring(ctx conte
 	}
 	if _, err := r.queries.InsertArtifactBucketExpiryNotification(ctx, sqlcgen.InsertArtifactBucketExpiryNotificationParams{
 		NotificationUuid: artifactBucketExpiryNotificationUUID(bucketID, expiresAt),
-		ProjectID:        int32(projectID),
+		ProjectID:        projectID,
 		UserID:           int32(userID),
 		Meta:             meta,
 	}); err != nil {

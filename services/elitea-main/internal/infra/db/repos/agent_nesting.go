@@ -108,7 +108,7 @@ func resolveCurrentApplicationNesting(
 	startDepth int,
 	enforceTiers bool,
 ) (currentApplicationNestingResolution, error) {
-	if ctx == nil || queries == nil || versionID <= 0 || startDepth <= 0 {
+	if ctx == nil || queries == nil || !versionID.Valid() || startDepth <= 0 {
 		return currentApplicationNestingResolution{}, errInvalidCurrentApplicationNesting
 	}
 	cache := make(map[objectids.ApplicationVersionID]currentApplicationNestingNode)
@@ -116,17 +116,17 @@ func resolveCurrentApplicationNesting(
 		if node, ok := cache[versionID]; ok {
 			return node, nil
 		}
-		row, err := queries.ResolveCurrentApplicationNestingNode(ctx, int32(versionID))
+		row, err := queries.ResolveCurrentApplicationNestingNode(ctx, versionID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return currentApplicationNestingNode{}, fmt.Errorf(
-				"%w: application version %d does not exist",
+				"%w: application version %s does not exist",
 				errInvalidCurrentApplicationNesting,
 				versionID,
 			)
 		}
 		if err != nil {
 			return currentApplicationNestingNode{}, fmt.Errorf(
-				"resolve application nesting node %d: %w",
+				"resolve application nesting node %s: %w",
 				versionID,
 				err,
 			)
@@ -181,10 +181,10 @@ func walkCurrentApplicationNesting(
 	}
 	rawApplicationID, validApplicationID := positiveCurrentApplicationNestingInteger(reference.ApplicationID)
 	rawVersionID, validVersionID := positiveCurrentApplicationNestingInteger(reference.ApplicationVersionID)
-	applicationID, versionID := objectids.ApplicationIDFromInt64(rawApplicationID), objectids.ApplicationVersionIDFromInt64(rawVersionID)
-	if reference.ToolID <= 0 || !validApplicationID || !validVersionID {
+	applicationID, versionID := rawApplicationID, rawVersionID
+	if !reference.ToolID.Valid() || !validApplicationID || !validVersionID {
 		return fmt.Errorf(
-			"%w: application tool %d has an incomplete child reference",
+			"%w: application tool %s has an incomplete child reference",
 			errInvalidCurrentApplicationNesting,
 			reference.ToolID,
 		)
@@ -212,7 +212,7 @@ func walkCurrentApplicationNesting(
 	}
 	if node.applicationID != applicationID {
 		return fmt.Errorf(
-			"%w: application version %d belongs to application %d, not %d",
+			"%w: application version %d belongs to application %s, not %d",
 			errInvalidCurrentApplicationNesting,
 			versionID,
 			node.applicationID,
@@ -275,7 +275,7 @@ func walkCurrentApplicationNesting(
 func decodeCurrentApplicationNestingNode(
 	row sqlcgen.ResolveCurrentApplicationNestingNodeRow,
 ) (currentApplicationNestingNode, error) {
-	if row.ApplicationVersionID <= 0 || row.ApplicationID <= 0 ||
+	if !row.ApplicationVersionID.Valid() || !row.ApplicationID.Valid() ||
 		!json.Valid([]byte(row.SkillsJson)) || !json.Valid([]byte(row.ChildApplicationsJson)) {
 		return currentApplicationNestingNode{}, errInvalidCurrentApplicationNesting
 	}
@@ -288,7 +288,7 @@ func decodeCurrentApplicationNestingNode(
 		skill := &skills[index]
 		skill.Name = strings.TrimSpace(skill.Name)
 		icon := bytes.TrimSpace(skill.IconMeta)
-		if skill.SkillID <= 0 || skill.Name == "" || !utf8.ValidString(skill.Name) ||
+		if !skill.SkillID.Valid() || skill.Name == "" || !utf8.ValidString(skill.Name) ||
 			utf8.RuneCountInString(skill.Name) > currentMaxNestedSkillNameRunes ||
 			strings.ContainsRune(skill.Name, '\x00') || len(icon) == 0 || !json.Valid(icon) ||
 			(!bytes.Equal(icon, []byte("null")) && icon[0] != '{') {
@@ -305,8 +305,8 @@ func decodeCurrentApplicationNestingNode(
 		return currentApplicationNestingNode{}, errInvalidCurrentApplicationNesting
 	}
 	return currentApplicationNestingNode{
-		versionID:     objectids.ApplicationVersionIDFromInt64(int64(row.ApplicationVersionID)),
-		applicationID: objectids.ApplicationIDFromInt64(int64(row.ApplicationID)),
+		versionID:     row.ApplicationVersionID,
+		applicationID: row.ApplicationID,
 		agentType:     row.AgentType,
 		skills:        skills,
 		children:      children,
@@ -391,7 +391,7 @@ func filterCurrentAdhocApplicationNesting(
 		if validApplication && validVersion {
 			candidateOf[index] = len(candidates)
 			candidates = append(candidates, applicationcomposition.Identity{
-				ApplicationID: objectids.ApplicationIDFromInt64(applicationID), VersionID: objectids.ApplicationVersionIDFromInt64(versionID),
+				ApplicationID: applicationID, VersionID: versionID,
 			})
 		}
 	}
@@ -497,7 +497,7 @@ func materializeCurrentApplicationToolNestedSkills(
 	rawVersionID, validVersionID := positiveCurrentApplicationNestingValue(
 		settings["application_version_id"],
 	)
-	applicationID, versionID := objectids.ApplicationIDFromInt64(rawApplicationID), objectids.ApplicationVersionIDFromInt64(rawVersionID)
+	applicationID, versionID := rawApplicationID, rawVersionID
 	name, validName := tool["name"].(string)
 	name = strings.TrimSpace(name)
 	if !validApplicationID || !validVersionID || !validName || name == "" ||
@@ -517,7 +517,7 @@ func materializeCurrentApplicationToolNestedSkills(
 	}
 	if resolution.root.applicationID != applicationID {
 		return nil, fmt.Errorf(
-			"%w: application version %d belongs to application %d, not %d",
+			"%w: application version %d belongs to application %s, not %d",
 			errInvalidCurrentApplicationNesting,
 			versionID,
 			resolution.root.applicationID,

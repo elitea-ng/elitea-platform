@@ -39,7 +39,7 @@ func NewDelegationCallees(pool *pgxpool.Pool, classes interface {
 // ApplicationName is the name of an agent or pipeline of the project, or
 // dg.ErrCalleeNotFound.
 func (r *DelegationCallees) ApplicationName(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return "", err
 	}
@@ -56,7 +56,7 @@ func (r *DelegationCallees) ApplicationName(ctx context.Context, projectID objec
 
 // Snapshot reads the grant set the version holds now.
 func (r *DelegationCallees) Snapshot(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (dg.Callee, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return dg.Callee{}, err
 	}
@@ -119,7 +119,7 @@ ORDER BY tool.id`, schema, schema), versionID)
 // empty when the caller attaches the callee through no tool row (an edge
 // proposed through the API for a pipeline node).
 func (r *DelegationCallees) AttachedVersions(ctx context.Context, projectID objectids.ProjectID, callerID, calleeID int64) ([]int64, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -137,9 +137,9 @@ ORDER BY callee_version`, ApplicationToolSettingsVersionSQL, schema),
 		return nil, fmt.Errorf("delegation callee: read the attached versions: %w", err)
 	}
 	defer rows.Close()
-	var versions []int64
+	var versions []objectids.ApplicationVersionID
 	for rows.Next() {
-		var version int64
+		var version objectids.ApplicationVersionID
 		if err := rows.Scan(&version); err != nil {
 			return nil, err
 		}

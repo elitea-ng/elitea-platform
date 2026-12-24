@@ -76,11 +76,11 @@ func projectExecutionInterrupt(ctx context.Context, tx sqlExecutor, projectID ob
 	if err != nil {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	projectDatabaseID, valid := currentAgentDatabaseID(projectID.Int64())
+	projectDatabaseID, valid := currentAgentDatabaseID(projectID)
 	if !valid {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
 	if err != nil {
 		return err
 	}
@@ -286,7 +286,7 @@ type resolvedNotice struct {
 }
 
 func (n resolvedNotice) valid() bool {
-	return n.projectID > 0 && n.executionID != "" && n.cursor > 0
+	return n.projectID.Valid() && n.executionID != "" && n.cursor > 0
 }
 
 // InterruptReplayNotifier wakes live replay streams of one execution (the
@@ -326,9 +326,9 @@ func (s *ExecutionInterruptSignals) resolved(ctx context.Context, notices ...res
 	}
 	for _, notice := range notices {
 		if s.Replay != nil && notice.valid() {
-			s.Replay.Notify(strconv.FormatInt(notice.projectID.Int64(), 10), notice.executionID, uint64(notice.cursor))
+			s.Replay.Notify(notice.projectID.String(), notice.executionID, uint64(notice.cursor))
 		}
-		if s.Live == nil || len(notice.live) == 0 || notice.projectID <= 0 {
+		if s.Live == nil || len(notice.live) == 0 || !notice.projectID.Valid() {
 			continue
 		}
 		if len(notice.audience) == 0 || len(notice.audience) > maxLiveAudience {
@@ -417,7 +417,7 @@ func (r *ExecutionInterruptRepository) SettleParkedResponse(ctx context.Context,
 }
 
 func settleParkedResponse(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID, executionID string, generation, decisionRevisionSeen int64) (ParkSettlement, error) {
-	if tx == nil || projectID <= 0 || !domain.ValidResponseMessageID(rootResponseID) || !domain.ValidExecutionID(executionID) ||
+	if tx == nil || !projectID.Valid() || !domain.ValidResponseMessageID(rootResponseID) || !domain.ValidExecutionID(executionID) ||
 		generation <= 0 || decisionRevisionSeen < 0 {
 		return ParkSettlement{}, domain.ErrInvalidRaise
 	}

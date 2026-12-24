@@ -118,7 +118,7 @@ func ownedResponse(ctx context.Context, tx sqlExecutor, query string, selector d
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, domain.ErrNotAllowed
 	}
-	return conversationID.Int64(), err
+	return conversationID, err
 }
 
 const ownedResponseSQL = `
@@ -160,7 +160,7 @@ func (r *ExecutionInterruptRepository) Raise(ctx context.Context, input domain.R
 // raiseExecutionInterrupt runs on the caller's project transaction (Wave 2:
 // the transaction that accepts the agent_interrupt_pending frame).
 func raiseExecutionInterrupt(ctx context.Context, tx sqlExecutor, input domain.RaiseInput) (domain.RaiseResult, error) {
-	if input.ProjectID <= 0 || !domain.ValidResponseMessageID(input.RootResponseID) || !domain.ValidExecutionID(input.ExecutionID) ||
+	if !input.ProjectID.Valid() || !domain.ValidResponseMessageID(input.RootResponseID) || !domain.ValidExecutionID(input.ExecutionID) ||
 		input.Generation <= 0 || input.SourceEventID == "" || len(input.SourceEventID) > domain.MaxSourceEventIDBytes ||
 		input.SourceClaimID == "" || len(input.SourceClaimID) > domain.MaxClaimIDBytes {
 		return domain.RaiseResult{}, domain.ErrInvalidRaise
@@ -213,7 +213,7 @@ RETURNING project_id, conversation_id`, input.RootResponseID, input.ProjectID, c
 	if err != nil {
 		return domain.RaiseResult{}, err
 	}
-	if objectids.ProjectIDFromInt64(storedProject) != input.ProjectID || objectids.ConversationIDFromInt64(storedConversation) != conversationID {
+	if storedProject != input.ProjectID || storedConversation != conversationID {
 		return domain.RaiseResult{}, domain.ErrLedgerFault
 	}
 	var open int
@@ -835,7 +835,7 @@ WHERE root_response_id = $1::uuid AND state = 'QUEUED'`, rootResponseID, wakeClo
 // by the marker (execution_interrupt_wakes.go, the resume UPDATE), and the
 // chain settle reads the wake's ownership while it runs.
 func dropResponsePark(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID string) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return fmt.Errorf("execution interrupt close: %w", err)
 	}
@@ -903,7 +903,7 @@ func (r *ExecutionInterruptRepository) checkDelegatedCredential(
 		return domain.ErrAuthorizeUnavailable
 	}
 	if r.tokens == nil || credentialRef == nil || selector.ActorUserID <= 0 || selector.ActorUserID > math.MaxInt32 ||
-		selector.ProjectID <= 0 || selector.ProjectID > math.MaxInt32 {
+		!selector.ProjectID.Valid() {
 		return domain.ErrCredentialRefused
 	}
 	var actor string
@@ -919,7 +919,7 @@ func (r *ExecutionInterruptRepository) checkDelegatedCredential(
 		return domain.ErrCredentialRefused
 	}
 	binding := mcpoauth.TokenBinding{
-		ProjectID: int32(selector.ProjectID), ActorID: int32(selector.ActorUserID), ToolkitID: toolkitID, Resource: resource,
+		ProjectID: selector.ProjectID, ActorID: int32(selector.ActorUserID), ToolkitID: toolkitID, Resource: resource,
 	}
 	if _, err := r.tokens.Validate(ctx, *credentialRef, binding); err != nil {
 		if errors.Is(err, mcpoauth.ErrTokenUnavailable) {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -62,7 +61,7 @@ func (r *CloudExecutorSettingsRepository) CloudExecutorSettings(ctx context.Cont
 // path, so a project with no tenant table is told by the SELECT's own
 // undefined_table error, with no lookup before it.
 func (r *CloudExecutorSettingsRepository) CloudExecutorSetting(ctx context.Context, projectID objectids.ProjectID) (workspacehandoff.ProjectSetting, bool, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return workspacehandoff.ProjectSetting{}, false, err
 	}
@@ -117,17 +116,17 @@ const cloudExecutorTitleAttempts = 3
 // is UNIQUE across the table and any row of another type may already hold a
 // plain `cloud_executor`; a collision retries with a new title.
 func (r *CloudExecutorSettingsRepository) SetCloudExecutorProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled *bool) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
-	if err != nil || projectID > math.MaxInt32 {
+	schema, err := tenantSchema(projectID.String())
+	if err != nil {
 		return workspacehandoff.ErrProjectNotFound
 	}
 	if actorID <= 0 || actorID > math.MaxInt32 {
 		return errors.New("cloud executor: the write needs the acting user")
 	}
 	for attempt := 1; ; attempt++ {
-		err = r.mutations.WithinSecretFreeConfigurationMutation(ctx, objectids.ProjectIDFromInt64(int64(int32(projectID))),
+		err = r.mutations.WithinSecretFreeConfigurationMutation(ctx, projectID,
 			func(store configurationapp.CurrentConfigurationMutationStore) error {
-				return writeCloudExecutorEnabled(ctx, store, schema, objectids.ProjectIDFromInt64(int64(int32(projectID))), int32(actorID), enabled)
+				return writeCloudExecutorEnabled(ctx, store, schema, projectID, int32(actorID), enabled)
 			})
 		switch {
 		case err == nil, errors.Is(err, errCloudExecutorSwitchUnchanged):
@@ -188,7 +187,7 @@ func writeCloudExecutorEnabled(
 		label := "Cloud executor"
 		author := actorID
 		created, err := store.InsertConfiguration(ctx, configurationapp.CurrentConfigurationCreate{
-			UUID: rowUUID.String(), ProjectID: int32(projectID.Int64()), Label: &label,
+			UUID: rowUUID.String(), ProjectID: projectID, Label: &label,
 			EliteaTitle: configurationapp.CloudExecutorConfigurationType + "_" +
 				strings.ReplaceAll(rowUUID.String(), "-", "")[:12],
 			Type: configurationapp.CloudExecutorConfigurationType, Section: configurationapp.CloudExecutorSection,
@@ -215,7 +214,7 @@ func writeCloudExecutorEnabled(
 			data["enabled"] = *enabled
 		}
 		updated, err := store.ReplaceConfiguration(ctx, configurationapp.CurrentConfigurationReplace{
-			ProjectID: int32(projectID.Int64()), ConfigurationID: id, Label: existing.Label, EliteaTitle: existing.EliteaTitle,
+			ProjectID: projectID, ConfigurationID: id, Label: existing.Label, EliteaTitle: existing.EliteaTitle,
 			Data: data, Meta: existing.Meta, Shared: existing.Shared, StatusOK: existing.StatusOK,
 			StatusLogs: existing.StatusLogs,
 		})

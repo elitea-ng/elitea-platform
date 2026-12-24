@@ -23,7 +23,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -168,5 +167,5 @@ func (r *AgentMediaReferencesRepository) sources(ctx context.Context) ([]agentMe
 
 // AgentMediaReferenceKey is the key Referenced answers for one file.
 func AgentMediaReferenceKey(projectID objectids.ProjectID, file string) string {
-	return strconv.FormatInt(projectID.Int64(), 10) + "/" + strings.TrimSpace(file)
+	return projectID.String() + "/" + strings.TrimSpace(file)
 }

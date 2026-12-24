@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
@@ -54,7 +53,7 @@ func (v *WorkspaceEnvVault) PutEnv(ctx context.Context, projectID objectids.Proj
 	err = v.writer.MutateProject(ctx, projectID, mutation)
 	if errors.Is(err, errCurrentVaultAbsent) {
 		// Create the vault (idempotent: create-if-absent), then write.
-		if createErr := v.creator.EnsureProjectVault(ctx, strconv.FormatInt(projectID.Int64(), 10)); createErr != nil {
+		if createErr := v.creator.EnsureProjectVault(ctx, projectID.String()); createErr != nil {
 			return fmt.Errorf("workspace env vault: create the project vault: %w", createErr)
 		}
 		err = v.writer.MutateProject(ctx, projectID, mutation)

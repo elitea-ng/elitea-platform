@@ -250,7 +250,7 @@ func (r *AdminBackgroundJobsRepository) ListBackgroundJobs(
 	}
 	for _, projectID := range evalProjects {
 		legs = append(legs, "("+fmt.Sprintf(
-			evalRunsLeg, projectID, tenantschema.QuoteIntOrInvalid(projectID), backgroundJobScanCap,
+			evalRunsLeg, projectID, tenantschema.QuoteOrInvalid(projectID.String()), backgroundJobScanCap,
 		)+")")
 	}
 

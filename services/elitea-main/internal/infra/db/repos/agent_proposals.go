@@ -168,7 +168,7 @@ func frozenVersionMeta(encoded []byte) (map[string]any, error) {
 // the other writers add.
 func lockProposer(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`,
-		fmt.Sprintf("elitea_agent_proposals:%d:%d", projectID.Int64(), applicationID.Int64()))
+		fmt.Sprintf("elitea_agent_proposals:%s:%s", projectID, applicationID))
 	return err
 }
 
@@ -252,10 +252,10 @@ RETURNING id`,
 
 func (s *AgentProposals) append(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, action, principal, resource, executionID string) error {
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeAgentProposalChanged, TenantProjectID: projectID, Action: action,
+		Type: securityaudit.TypeAgentProposalChanged, Action: action,
 		Reasons: []string{}, PrincipalRef: principal, ResourceType: "agent_proposal", ResourceID: resource,
 		ExecutionID: executionID, Time: time.Now().UTC(),
-	}
+	}.InProject(uuid.UUID(projectID))
 	if err := s.audit.Append(ctx, tx, event); err != nil {
 		return fmt.Errorf("agent proposals: append the audit event %s: %w", action, err)
 	}
@@ -386,7 +386,7 @@ func draftToolCategories(draft map[string]any) []agentproposal.ToolCategory {
 // ListProposals lists a project's proposals, newest first, with the
 // proposing agent's name, and the total.
 func (s *AgentProposals) ListProposals(ctx context.Context, projectID objectids.ProjectID, filter AgentProposalFilter) ([]AgentProposal, int, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, 0, err
 	}
@@ -456,7 +456,7 @@ func scanProposalWithName(row pgx.Row) (AgentProposal, error) {
 
 // GetProposal reads one proposal of the project.
 func (s *AgentProposals) GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64) (AgentProposal, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return AgentProposal{}, err
 	}
@@ -490,7 +490,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, projectID, proposalI
 // proposal (ErrNotYourNewAgent otherwise). The new agent's registry row is
 // the create route's own (tier low); nothing here sets a tier.
 func (s *AgentProposals) MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, applicationID objectids.ApplicationID) error {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return err
 	}
@@ -566,7 +566,7 @@ func (s *AgentProposals) SeedAgentMemory(ctx context.Context, projectID objectid
 	if len(entries) == 0 {
 		return 0, nil
 	}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
 	}
@@ -625,7 +625,7 @@ RETURNING id`, schema), applicationID, string(kind), content, entry.Pinned, user
 // fork provenance (meta parent_entity_id, parent_project_id) naming the
 // source. Copy to project only writes memory into such an agent.
 func (s *AgentProposals) IsForkOfBy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -638,7 +638,7 @@ SELECT COALESCE((
     FROM %s.application_versions AS version
     WHERE version.application_id = $1
     ORDER BY version.id LIMIT 1), false)`, schema),
-		applicationID, userID, strconv.FormatInt(sourceApplicationID.Int64(), 10), strconv.FormatInt(sourceProjectID.Int64(), 10)).Scan(&fork)
+		applicationID, userID, sourceApplicationID.String(), sourceProjectID.String()).Scan(&fork)
 	if err != nil {
 		return false, fmt.Errorf("agent proposals: read the copy's provenance: %w", err)
 	}
@@ -652,7 +652,7 @@ func (s *AgentProposals) MemoryEntriesForCopy(ctx context.Context, projectID obj
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}

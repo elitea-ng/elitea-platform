@@ -139,7 +139,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 	limit int,
 ) ([]indexscheduleapp.ToolkitSchedules, error) {
 	if catalog == nil || catalog.projects == nil || ctx == nil ||
-		projectID <= 0 || projectID > math.MaxInt32 ||
+		!projectID.Valid() ||
 		afterToolkitID < 0 || afterToolkitID > math.MaxInt32 ||
 		limit <= 0 || limit > maxCurrentIndexSchedulePageRows {
 		return nil, indexscheduleapp.ErrInvalidRequest
@@ -172,7 +172,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 			previous := afterToolkitID
 			for _, row := range rows {
 				toolkitID := objectids.ToolkitID(row.ID)
-				if toolkitID <= objectids.ToolkitIDFromInt64(previous) || toolkitID > math.MaxInt32 ||
+				if toolkitID <= previous ||
 					row.Type == "" ||
 					len(row.Type) > indexscheduleapp.MaxCredentialTitleBytes ||
 					len(row.IndexesMeta) == 0 ||
@@ -194,7 +194,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 					ToolkitID:  toolkitID,
 					Candidates: candidates,
 				})
-				previous = toolkitID.Int64()
+				previous = toolkitID
 			}
 			return nil
 		},
@@ -211,8 +211,8 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 	at time.Time,
 ) (bool, error) {
 	if catalog == nil || catalog.projects == nil || ctx == nil ||
-		candidate.ProjectID <= 0 || candidate.ProjectID > math.MaxInt32 ||
-		candidate.ToolkitID <= 0 || candidate.ToolkitID > math.MaxInt32 ||
+		!candidate.ProjectID.Valid() ||
+		!candidate.ToolkitID.Valid() ||
 		candidate.IndexMetaID == "" ||
 		(candidate.ScheduleUserID != -1 && candidate.ScheduleUserID <= 0) ||
 		at.IsZero() {
@@ -234,7 +234,7 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 			}
 			metaRaw, err := queries.LockCurrentIndexScheduleToolkitMeta(
 				ctx,
-				int32(candidate.ToolkitID),
+				candidate.ToolkitID,
 			)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
@@ -291,7 +291,7 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 				ctx,
 				sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams{
 					Meta:      encoded,
-					ToolkitID: int32(candidate.ToolkitID),
+					ToolkitID: candidate.ToolkitID,
 				},
 			)
 			if err != nil {

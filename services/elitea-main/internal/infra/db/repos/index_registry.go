@@ -368,7 +368,7 @@ func (r *IndexRegistryRepository) withinTx(ctx context.Context, fn func(sqlExecu
 func lockIndexName(ctx context.Context, q sqlExecutor, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, name string) error {
 	_, err := q.Exec(ctx,
 		`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-		fmt.Sprintf("index_registry:%d:%d:%s", projectID, toolkitID, name),
+		fmt.Sprintf("index_registry:%s:%s:%s", projectID, toolkitID, name),
 	)
 	return err
 }
@@ -382,10 +382,10 @@ func (r *IndexRegistryRepository) InitializeRegistryRun(ctx context.Context, run
 		return err
 	}
 	return r.withinTx(ctx, func(q sqlExecutor) error {
-		if err := lockIndexName(ctx, q, objectids.ProjectIDFromInt64(int64(run.ProjectID)), objectids.ToolkitIDFromInt64(int64(run.ToolkitID)), run.IndexName); err != nil {
+		if err := lockIndexName(ctx, q, int64(run.ProjectID), int64(run.ToolkitID), run.IndexName); err != nil {
 			return fmt.Errorf("lock index registry name: %w", err)
 		}
-		existing, found, err := lockLiveRegistryRowByName(ctx, q, objectids.ProjectIDFromInt64(int64(run.ProjectID)), objectids.ToolkitIDFromInt64(int64(run.ToolkitID)), run.IndexName)
+		existing, found, err := lockLiveRegistryRowByName(ctx, q, int64(run.ProjectID), int64(run.ToolkitID), run.IndexName)
 		if err != nil {
 			return fmt.Errorf("load index registry row: %w", err)
 		}
@@ -418,13 +418,13 @@ func (r *IndexRegistryRepository) ApplyRegistryTerminal(ctx context.Context, ter
 		return err
 	}
 	return r.withinTx(ctx, func(q sqlExecutor) error {
-		row, found, err := lockLiveRegistryRowByName(ctx, q, objectids.ProjectIDFromInt64(int64(terminal.ProjectID)), objectids.ToolkitIDFromInt64(int64(terminal.ToolkitID)), terminal.IndexName)
+		row, found, err := lockLiveRegistryRowByName(ctx, q, int64(terminal.ProjectID), int64(terminal.ToolkitID), terminal.IndexName)
 		if err != nil {
 			return fmt.Errorf("load index registry row: %w", err)
 		}
 		if !found {
 			tombstoned, err := registryRunTombstoned(
-				ctx, q, objectids.ProjectIDFromInt64(int64(terminal.ProjectID)), terminal.ExecutionID, int64(terminal.Generation),
+				ctx, q, int64(terminal.ProjectID), terminal.ExecutionID, int64(terminal.Generation),
 			)
 			if err != nil {
 				return fmt.Errorf("look up deleted index registry row: %w", err)
@@ -474,7 +474,7 @@ func (r *IndexRegistryRepository) StopRegistryRun(
 	}
 	changed := false
 	err := r.withinTx(ctx, func(q sqlExecutor) error {
-		row, found, err := lockLiveRegistryRowByName(ctx, q, objectids.ProjectIDFromInt64(int64(projectID)), objectids.ToolkitIDFromInt64(int64(toolkitID)), request.IndexName)
+		row, found, err := lockLiveRegistryRowByName(ctx, q, int64(projectID), int64(toolkitID), request.IndexName)
 		if err != nil {
 			return fmt.Errorf("load index registry row: %w", err)
 		}
@@ -508,12 +508,12 @@ func (r *IndexRegistryRepository) VerifyRegistryManualStop(
 	}
 	var indexID string
 	err := r.withinTx(ctx, func(q sqlExecutor) error {
-		row, found, err := lockLiveRegistryRowByName(ctx, q, objectids.ProjectIDFromInt64(int64(stop.ProjectID)), objectids.ToolkitIDFromInt64(int64(stop.ToolkitID)), stop.IndexName)
+		row, found, err := lockLiveRegistryRowByName(ctx, q, int64(stop.ProjectID), int64(stop.ToolkitID), stop.IndexName)
 		if err != nil {
 			return fmt.Errorf("load index registry row: %w", err)
 		}
 		if !found {
-			tombstoned, err := registryRunTombstoned(ctx, q, objectids.ProjectIDFromInt64(int64(stop.ProjectID)), stop.ExecutionID, int64(stop.Generation))
+			tombstoned, err := registryRunTombstoned(ctx, q, int64(stop.ProjectID), stop.ExecutionID, int64(stop.Generation))
 			if err != nil {
 				return fmt.Errorf("look up deleted index registry row: %w", err)
 			}
@@ -645,7 +645,7 @@ func (r *IndexRegistryRepository) RecordScheduledFailure(
 // index_registry_list_idx. This is a deliberate rule of this registry, not a
 // copy of the Python index_meta order; the Indexes tab no longer depends on the
 // order (it keeps the selection on the index the user acted on).
-func (r *IndexRegistryRepository) List(ctx context.Context, projectID int32, toolkitID int32) ([]indexregistryapp.Row, error) {
+func (r *IndexRegistryRepository) List(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) ([]indexregistryapp.Row, error) {
 	rows, err := r.pool.Query(ctx, indexRegistrySelect+`
 WHERE index_registry.project_id = $1 AND index_registry.toolkit_id = $2
   AND index_registry.deleted_at IS NULL
@@ -679,7 +679,7 @@ LIMIT 10001`, projectID, toolkitID)
 func (r *IndexRegistryRepository) CatalogEntries(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	toolkitIDs []int32,
+	toolkitIDs []objectids.ToolkitID,
 ) ([]indexregistryapp.CatalogRow, error) {
 	if len(toolkitIDs) == 0 {
 		return []indexregistryapp.CatalogRow{}, nil
@@ -721,8 +721,8 @@ ORDER BY toolkit_id, position`, projectID, toolkitIDs, indexcatalog.MaxEntries+1
 // FindByName implements indexregistry.Store.
 func (r *IndexRegistryRepository) FindByName(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 	name string,
 ) (indexregistryapp.Row, bool, error) {
 	row, err := scanIndexRegistryRow(r.pool.QueryRow(ctx, indexRegistrySelect+`
@@ -743,8 +743,8 @@ WHERE index_registry.project_id = $1 AND index_registry.toolkit_id = $2
 // belong to the run path.
 func (r *IndexRegistryRepository) SaveConfiguration(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 	name string,
 	configuration []byte,
 ) error {
@@ -765,8 +765,8 @@ WHERE project_id = $1 AND toolkit_id = $2 AND name = $3 AND deleted_at IS NULL`,
 // MarkDeleted implements indexregistry.Store.
 func (r *IndexRegistryRepository) MarkDeleted(
 	ctx context.Context,
-	projectID int32,
-	toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 	indexID string,
 ) (indexregistryapp.Row, error) {
 	var deleted indexregistryapp.Row

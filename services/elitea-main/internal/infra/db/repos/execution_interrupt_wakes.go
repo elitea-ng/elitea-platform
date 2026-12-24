@@ -207,7 +207,7 @@ func fanoutWakeActorRefused(ctx context.Context, tx sqlExecutor, permissions int
 // error (graph.fanout.wake_failed.<code>, support reference: the parked
 // execution) instead of a park nothing will ever wake.
 func (r *ExecutionInterruptRepository) FailFanoutWake(ctx context.Context, turn agentexecutionapp.CurrentFanoutWakeTurn, failureCode string) error {
-	if r == nil || r.shared == nil || r.projects == nil || turn.ProjectID <= 0 ||
+	if r == nil || r.shared == nil || r.projects == nil || !turn.ProjectID.Valid() ||
 		!domain.ValidResponseMessageID(turn.ResponseMessageID) || turn.DecisionRevision < 1 ||
 		!domain.ValidExecutionID(turn.ParkedExecutionID) || turn.ParkedGeneration < 1 || failureCode == "" {
 		return errors.New("fanout wake failure is invalid")
@@ -543,12 +543,12 @@ func delegatedCardBinding(cardJSON []byte) (int64, string, bool) {
 		} `json:"display"`
 	}
 	if json.Unmarshal(cardJSON, &card) != nil || card.Kind != "delegated_auth" ||
-		card.Display.ToolkitID <= 0 || card.Display.ToolkitID > math.MaxInt32 || card.Display.ServerURL == "" {
+		!card.Display.ToolkitID.Valid() || card.Display.ServerURL == "" {
 		return 0, "", false
 	}
 	resource, err := mcpoauth.CanonicalResource(card.Display.ToolkitType, card.Display.ServerURL)
 	if err != nil {
 		return 0, "", false
 	}
-	return card.Display.ToolkitID.Int64(), resource, true
+	return card.Display.ToolkitID, resource, true
 }

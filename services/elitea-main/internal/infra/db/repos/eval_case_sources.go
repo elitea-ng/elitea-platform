@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
@@ -144,7 +145,7 @@ func evalConversationKind(kind string, runs, none int) string {
 // evalAgentIs matches an agent participant to an agent of THIS project. A
 // published agent of another project can have the same numeric id. A
 // participant stored without a project is this project's.
-func evalAgentIs(project int) string {
+func evalAgentIs(project objectids.ProjectID) string {
 	return fmt.Sprintf(`COALESCE(NULLIF(agent.entity_meta ->> 'project_id', ''), $%[1]d::text) = $%[1]d::text`, project)
 }
 
@@ -163,11 +164,11 @@ func (r *EvalDatasetsRepo) ListCaseTurns(
 	if err != nil {
 		return evaluation.CaseTurnPage{}, err
 	}
-	args := []any{projectID, strconv.Itoa(int(filter.ApplicationID.Int64())), evalRunSources, evalNoCaseSources, filter.Limit + 1, filter.Offset}
+	args := []any{projectID, filter.ApplicationID.String(), evalRunSources, evalNoCaseSources, filter.Limit + 1, filter.Offset}
 	visible, visibleArgs := access.Predicate(schema, "c", len(args)+1, chatauthority.Detail)
 	args = append(args, visibleArgs...)
 	where := []string{
-		evalAgentIs(1), `agent.entity_meta ->> 'id' = $2`, evalConversationKind(filter.Kind, 3, 4), visible, evalTurnUsable,
+		evalAgentIs(objectids.ProjectIDFromTestNumber(1)), `agent.entity_meta ->> 'id' = $2`, evalConversationKind(filter.Kind, 3, 4), visible, evalTurnUsable,
 		evalTurnHasText(schema, "question", evalNotBlank), evalTurnHasText(schema, "answer", evalNotBlank),
 	}
 	if filter.Query != "" {
@@ -260,7 +261,7 @@ func (r *EvalDatasetsRepo) AddCaseFromTurn(
 		visible, visibleArgs := access.Predicate(schema, "c", len(args)+1, chatauthority.Detail)
 		args = append(args, visibleArgs...)
 		where := []string{
-			evalAgentIs(1), `answer.uuid = $2::uuid`, visible, evalTurnUsable,
+			evalAgentIs(objectids.ProjectIDFromTestNumber(1)), `answer.uuid = $2::uuid`, visible, evalTurnUsable,
 			"(" + evalConversationKind(evaluation.CaseTurnKindChats, 3, 4) + " OR " +
 				evalConversationKind(evaluation.CaseTurnKindRuns, 3, 4) + ")",
 		}

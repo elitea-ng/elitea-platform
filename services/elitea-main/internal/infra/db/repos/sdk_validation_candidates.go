@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/jackc/pgx/v5"
@@ -48,7 +47,7 @@ func (r *CurrentSDKValidationCandidatesRepository) StageCurrentSDKValidationCand
 	}
 	return r.projects.WithinProjectTx(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(candidate.ProjectID)),
+		int64(candidate.ProjectID),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
 			var revisionID, inputBundleID string
@@ -105,7 +104,7 @@ func (r *CurrentSDKValidationCandidatesRepository) ObserveCurrentSDKValidationCa
 	)
 	err := r.projects.WithinProjectTx(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(candidate.ProjectID)),
+		int64(candidate.ProjectID),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
 			err := tx.QueryRow(ctx, `
@@ -271,7 +270,7 @@ func (r *CurrentSDKValidationCandidatesRepository) CleanupCurrentSDKValidationCa
 	}
 	return r.projects.WithinProjectTx(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(candidate.ProjectID)),
+		int64(candidate.ProjectID),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
 			_, err := tx.Exec(ctx, `
@@ -372,7 +371,7 @@ func (r *CurrentSDKValidationCandidatesRepository) CleanupStaleCurrentSDKValidat
 	var result configurationapp.CurrentSDKValidationCleanupResult
 	err := r.projects.WithinProjectTx(
 		ctx,
-		objectids.ProjectIDFromInt64(int64(request.ProjectID)),
+		int64(request.ProjectID),
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
 			var terminalDeleted int64

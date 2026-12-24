@@ -85,7 +85,7 @@ type approverAccess struct {
 	// hiddenToolkits are toolkit ids the person may not see (their folder is
 	// closed to them); usableReferences is nil when no per-reference check
 	// applies.
-	hiddenToolkits map[int64]bool
+	hiddenToolkits map[objectids.ToolkitID]bool
 	// usableByToolkit is nil when no per-reference check applies; else the
 	// covered references (lower case) of each toolkit id. usableAnywhere is
 	// every covered reference whatever the toolkit, for a toolkit key that
@@ -155,7 +155,7 @@ func (r *DelegationAccess) AccessFor(ctx context.Context, projectID objectids.Pr
 		}
 		access.hiddenToolkits = make(map[int64]bool, len(hidden))
 		for _, id := range hidden {
-			access.hiddenToolkits[id.Int64()] = true
+			access.hiddenToolkits[id] = true
 		}
 	}
 	if credentials && r.governed != nil && r.governed(ctx) {
@@ -167,10 +167,10 @@ func (r *DelegationAccess) AccessFor(ctx context.Context, projectID objectids.Pr
 		access.usableAnywhere = make(map[string]bool, len(uses))
 		for _, use := range uses {
 			reference := strings.ToLower(use.Reference)
-			if access.usableByToolkit[use.ToolkitID.Int64()] == nil {
-				access.usableByToolkit[use.ToolkitID.Int64()] = map[string]bool{}
+			if access.usableByToolkit[use.ToolkitID] == nil {
+				access.usableByToolkit[use.ToolkitID] = map[string]bool{}
 			}
-			access.usableByToolkit[use.ToolkitID.Int64()][reference] = true
+			access.usableByToolkit[use.ToolkitID][reference] = true
 			access.usableAnywhere[reference] = true
 		}
 	}

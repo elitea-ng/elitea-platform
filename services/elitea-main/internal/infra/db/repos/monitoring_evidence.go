@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -59,7 +60,7 @@ WHERE rationale IS NOT NULL AND %s`, s, where), ids); err != nil {
 // eraseMonitoringTextOfAnswer erases the text kept from one answer that a
 // regenerate replaces, by the answer's message group uuid. The score stays.
 func eraseMonitoringTextOfAnswer(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, responseUUID string) error {
-	s := schema(strconv.FormatInt(projectID.Int64(), 10))
+	s := schema(projectID.String())
 	var present bool
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT to_regclass('%s.monitoring_turn_results') IS NOT NULL`, s)).Scan(&present); err != nil {
 		return fmt.Errorf("monitoring evidence: table lookup: %w", err)
@@ -144,7 +145,7 @@ func (m *MonitoringEvidence) heldClause(ctx context.Context, s string) (string, 
 // the number of rows erased. Held rows are erased by a later pass, once the
 // hold is released.
 func (m *MonitoringEvidence) EraseText(ctx context.Context, projectID objectids.ProjectID, keepConsentID int64) (int, error) {
-	s, err := tenantschema.QuoteInt(projectID.Int64())
+	s, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
 	}
@@ -165,7 +166,7 @@ WHERE r.rationale IS NOT NULL AND NOT (%[2]s)
 // DeleteOlderThan deletes the result rows created before the cutoff that no
 // legal hold covers. The aggregate figures stay with the run.
 func (m *MonitoringEvidence) DeleteOlderThan(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time) (int, error) {
-	s, err := tenantschema.QuoteInt(projectID.Int64())
+	s, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
 	}
@@ -186,12 +187,11 @@ WHERE r.created_at < $2 AND NOT (%[2]s)`, s, held), projectID, cutoff)
 func (m *MonitoringEvidence) RunRead(ctx context.Context, e agentmonitoring.RunReadEvent) error {
 	return m.append(ctx, securityaudit.SecurityEvent{
 		Type: securityaudit.TypeEvidenceRead, Action: ActionHistoryRead, Effect: securityaudit.EffectAllow,
-		Reasons:         []string{"mode:" + e.Mode, "consent:" + strconv.FormatInt(e.ConsentID, 10)},
-		TenantProjectID: e.ProjectID,
-		PrincipalRef:    "user:" + strconv.FormatInt(e.Actor, 10),
-		ResourceType:    "monitoring_run",
-		ResourceID:      "monitoring_run:" + strconv.FormatInt(e.RunID, 10),
-	})
+		Reasons:      []string{"mode:" + e.Mode, "consent:" + strconv.FormatInt(e.ConsentID, 10)},
+		PrincipalRef: "user:" + strconv.FormatInt(e.Actor, 10),
+		ResourceType: "monitoring_run",
+		ResourceID:   "monitoring_run:" + strconv.FormatInt(e.RunID, 10),
+	}.InProject(uuid.UUID(e.ProjectID)))
 }
 
 // TurnViewed writes the event of a person opening a cited turn: the viewer as
@@ -199,12 +199,11 @@ func (m *MonitoringEvidence) RunRead(ctx context.Context, e agentmonitoring.RunR
 func (m *MonitoringEvidence) TurnViewed(ctx context.Context, e agentmonitoring.TurnViewEvent) error {
 	return m.append(ctx, securityaudit.SecurityEvent{
 		Type: securityaudit.TypeEvidenceRead, Action: ActionTurnViewed, Effect: securityaudit.EffectAllow,
-		Reasons:         []string{"run:" + strconv.FormatInt(e.RunID, 10), "conversation:" + e.ConversationUUID},
-		TenantProjectID: e.ProjectID,
-		PrincipalRef:    "user:" + strconv.FormatInt(e.Viewer, 10),
-		ResourceType:    "monitoring_turn",
-		ResourceID:      "monitoring_run:" + strconv.FormatInt(e.RunID, 10),
-	})
+		Reasons:      []string{"run:" + strconv.FormatInt(e.RunID, 10), "conversation:" + e.ConversationUUID},
+		PrincipalRef: "user:" + strconv.FormatInt(e.Viewer, 10),
+		ResourceType: "monitoring_turn",
+		ResourceID:   "monitoring_run:" + strconv.FormatInt(e.RunID, 10),
+	}.InProject(uuid.UUID(e.ProjectID)))
 }
 
 func (m *MonitoringEvidence) append(ctx context.Context, event securityaudit.SecurityEvent) error {

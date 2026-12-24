@@ -39,7 +39,7 @@ func (r *SkillTrustRepo) read(ctx context.Context, projectID string, skillID obj
 	if err != nil {
 		return skilltrust.Status{}, "", err
 	}
-	skills, err := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, objectids.ProjectIDFromInt64(project), []objectids.SkillID{skillID})
+	skills, err := NewProjectSkillsRepo(r.pool).ResolveCurrentProjectSkills(ctx, project, []objectids.SkillID{skillID})
 	if err != nil {
 		if errors.Is(err, agentexecutionapp.ErrProjectSkillUnknown) {
 			return skilltrust.Status{}, "", apierr.NotFound("skill not found")
@@ -56,10 +56,10 @@ func (r *SkillTrustRepo) read(ctx context.Context, projectID string, skillID obj
 SELECT COALESCE(meta ->> 'parent_project_id', '') FROM %s.skill_versions WHERE skill_id = $1 AND name = 'base'`, schema), skillID).Scan(&parent); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return skilltrust.Status{}, "", fmt.Errorf("skill trust: read lineage: %w", err)
 	}
-	publisher, foreign := domain.Foreign(parent, objectids.ProjectIDFromInt64(project))
+	publisher, foreign := domain.Foreign(parent, project)
 	status.Foreign = foreign
-	if publisher > 0 {
-		status.PublisherProjectID = typedRef[objectids.ProjectID](publisher.Int64())
+	if publisher.Valid() {
+		status.PublisherProjectID = typedRef[objectids.ProjectID](publisher)
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 SELECT revision, publisher_project_id, trusted_by, trusted_at, revoked_by, revoked_at, source

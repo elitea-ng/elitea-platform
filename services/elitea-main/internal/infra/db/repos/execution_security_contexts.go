@@ -61,17 +61,17 @@ var ErrGovernedBindingChanged = errors.New("the agent binding changed while gove
 
 // bindingVersion is the version whose agent binding the run binds.
 func (facts securityContextFacts) bindingVersion() int64 {
-	if facts.bindingVersionID > 0 {
-		return facts.bindingVersionID.Int64()
+	if facts.bindingVersionID.Valid() {
+		return facts.bindingVersionID
 	}
-	return facts.applicationVersionID.Int64()
+	return facts.applicationVersionID
 }
 
 // recordFacts reads the facts every admission record carries.
 func recordFacts(record executiondomain.Admission, admittedAt time.Time, applicationVersionID objectids.ApplicationVersionID) securityContextFacts {
 	tenant, _ := strconv.ParseInt(record.Job.ResourceProjectID, 10, 64)
 	return securityContextFacts{
-		tenantProjectID:      objectids.ProjectIDFromInt64(tenant),
+		tenantProjectID:      tenant,
 		actorID:              record.Job.ActorID,
 		applicationVersionID: applicationVersionID,
 		admittedAt:           admittedAt,
@@ -138,11 +138,11 @@ WHERE execution_id = $1 AND profile = 'elitea.credential-profile.governed.v1'`, 
 	} else if err := bindInferredAuthority(ctx, rows, &built, facts); err != nil {
 		return securitycontext.Reference{}, err
 	}
-	if facts.applicationID > 0 && facts.applicationVersionID > 0 {
+	if facts.applicationID.Valid() && facts.applicationVersionID.Valid() {
 		built.ApplicationID, built.ApplicationVersionID = facts.applicationID, facts.applicationVersionID
 	}
 	if governed := facts.governed; governed != nil {
-		if governed.AgentBindingID != built.AgentBindingID || governed.ApplicationVersionID != objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()) {
+		if governed.AgentBindingID != built.AgentBindingID || governed.ApplicationVersionID != facts.bindingVersion() {
 			return securitycontext.Reference{}, ErrGovernedBindingChanged
 		}
 		for _, ref := range governed.References {
@@ -175,7 +175,7 @@ func bindInferredAuthority(ctx context.Context, rows rowFunc, built *securitycon
 	if facts.actorID != "" {
 		built.ActorChain = []securitycontext.ActorLink{{Kind: "user", Ref: facts.actorID}}
 	}
-	if facts.applicationVersionID > 0 {
+	if facts.applicationVersionID.Valid() {
 		if err := bindActiveAgentIdentity(ctx, rows, built, facts); err != nil {
 			return err
 		}
@@ -251,12 +251,12 @@ WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
 		len(digest) != len(runtimedomain.Digest{}),
 		delegationID != "" && delegationEpoch == nil:
 		return ErrRunAuthorityNotUsable
-	case facts.applicationVersionID > 0 && objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()) != facts.applicationVersionID &&
+	case facts.applicationVersionID.Valid() && facts.bindingVersion() != facts.applicationVersionID &&
 		versionID == facts.applicationVersionID:
 		// The mandate binds the trigger's version, and a rollback made the
 		// run execute an earlier release's version row.
 		return ErrRunAuthorityReleaseRolledBack
-	case facts.applicationVersionID > 0 && versionID != objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()),
+	case facts.applicationVersionID.Valid() && versionID != facts.bindingVersion(),
 		// The mandate's binding pins another definition than the one the
 		// run executes (#1462).
 		definitionMismatch(facts, runtimedomain.Digest(digestArray(digest))):
@@ -273,7 +273,7 @@ WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
 	built.AgentBindingID, built.AgentBindingEpoch = bindingID, bindingEpoch
 	built.DefinitionDigest = runtimedomain.Digest(digestArray(digest))
 	built.MandateID, built.MandateEpoch = authority.MandateID, mandateEpoch
-	if facts.applicationVersionID == 0 {
+	if facts.applicationVersionID.IsZero() {
 		// A run that executes no agent version (a scheduled index run,
 		// #1473) names the agent its mandate binds, so the broker's agent
 		// binding gate compares the binding with that agent.
@@ -299,7 +299,7 @@ WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
 // audit; the comparison is repeated here because the binding is read again
 // in this transaction.
 func bindActiveAgentIdentity(ctx context.Context, rows rowFunc, built *securitycontext.Context, facts securityContextFacts) error {
-	id, epoch, digest, found, err := usableBindingForVersion(ctx, rows, facts.tenantProjectID, objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()))
+	id, epoch, digest, found, err := usableBindingForVersion(ctx, rows, facts.tenantProjectID, facts.bindingVersion())
 	if err != nil || !found {
 		return err
 	}

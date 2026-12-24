@@ -3,12 +3,6 @@ package repos
 import (
 	"context"
 	"errors"
-	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"net/netip"
 	"net/url"
 	"os"
@@ -16,6 +10,13 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const compiledPGDSNEnv = "ELITEA_COMPILED_SNAPSHOT_PG_FIXTURE_DSN"

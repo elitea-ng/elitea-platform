@@ -120,7 +120,7 @@ func (p *HTTPActionRecoveryProofProvider) readCommitted(ctx context.Context, tx 
 			return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
 		}
 		ref := scope.Reference{ScopeID: *record.savedScopeID, Revision: uint64(*record.savedScopeRevision), DigestSHA256: *record.savedScopeDigest}
-		original := storage.HTTPActionInput{Payload: record.input, ProjectID: objectids.ProjectIDFromInt64(record.project), ActorID: record.actorID, TenantID: record.tenant, ProjectionProjectID: objectids.ProjectIDFromInt64(record.projection)}
+		original := storage.HTTPActionInput{Payload: record.input, ProjectID: record.project, ActorID: record.actorID, TenantID: record.tenant, ProjectionProjectID: record.projection}
 		owner, ownerErr := p.scopes.readRegisteredSavedChildUnderOriginalAccess(ctx, tx, executionID, generation, original, ref, scope.NestedHTTP, journal.GraphThread)
 		if ownerErr != nil || owner.Reference != ref || owner.ThreadID != journal.GraphThread || !owner.AllowsNode(journal.NodeID) {
 			return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
@@ -193,15 +193,15 @@ func committedHTTPRecoveryProof(executionID string, generation uint64, journal r
 	}
 	var template app.NodeTemplate
 	if savedOwner == nil {
-		template, err = application.Version.Snapshot.Verify(objectids.ApplicationIDFromInt64(application.ID), application.VersionID, application.Version.Instructions, invocation)
+		template, err = application.Version.Snapshot.Verify(application.ID, application.VersionID, application.Version.Instructions, invocation)
 	} else {
-		template, err = storage.VerifySavedChildHTTPSnapshot(*savedOwner, objectids.ApplicationIDFromInt64(application.ID), application.VersionID, application.Version.Instructions, application.Version.Snapshot, invocation)
+		template, err = storage.VerifySavedChildHTTPSnapshot(*savedOwner, application.ID, application.VersionID, application.Version.Instructions, application.Version.Snapshot, invocation)
 	}
 	if err != nil {
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}
 	rule, err := app.DecodePolicyWire(record.ruleWire)
-	if err != nil || rule.ProjectID != objectids.ProjectIDFromInt64(record.project) || app.Digest(record.ruleWire) != record.policyDigest || rule.OutputBucket != record.outputBucket {
+	if err != nil || rule.ProjectID != record.project || app.Digest(record.ruleWire) != record.policyDigest || rule.OutputBucket != record.outputBucket {
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}
 	rendered, err := app.Render(rule, template, invocation.Inputs)

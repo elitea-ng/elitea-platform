@@ -242,7 +242,7 @@ func fenceSuspendedAdmission(ctx context.Context, tx sqlExecutor) error {
 		toolkitKey = guardrails.CanonicalKey(subject.ToolkitType)
 	}
 	rows, err := tx.Query(ctx, coveringSuspensionsSQL,
-		subject.ProjectID, strconv.FormatInt(subject.ApplicationID.Int64(), 10), toolkitKey)
+		subject.ProjectID, subject.ApplicationID.String(), toolkitKey)
 	if err != nil {
 		return fmt.Errorf("%w: read the covering suspensions: %v", safety.ErrStateUnavailable, err)
 	}
@@ -383,7 +383,7 @@ func (r *ExecutionSuspensionRepository) activeFor(
 ) (safety.Suspension, error) {
 	projectID := int64(-1)
 	if target.Scope == safety.ScopeProject || target.Scope == safety.ScopeAgent {
-		projectID = target.ProjectID.Int64()
+		projectID = target.ProjectID
 	}
 	found, err := scanSuspension(q.QueryRow(ctx, `
 SELECT `+suspensionColumns+` FROM elitea_runtime.execution_suspensions
@@ -532,7 +532,7 @@ func (r *ExecutionSuspensionRepository) ListSuspensions(
 		limit = 200
 	}
 	var projectID *objectids.ProjectID
-	if filter.ProjectID > 0 {
+	if filter.ProjectID.Valid() {
 		id := filter.ProjectID
 		projectID = &id
 	}
@@ -608,7 +608,7 @@ func scanSuspension(row pgx.Row) (safety.Suspension, error) {
 		switch s.Target.Scope {
 		case safety.ScopeAgent:
 			application, _ := strconv.ParseInt(*key, 10, 64)
-			s.Target.ApplicationID = objectids.ApplicationIDFromInt64(application)
+			s.Target.ApplicationID = application
 		case safety.ScopeToolkitType:
 			s.Target.ToolkitType = *key
 		}

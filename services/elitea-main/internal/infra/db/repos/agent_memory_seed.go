@@ -42,7 +42,7 @@ type AgentMemorySeed struct {
 // no caller of this function can store a credential-shaped seed: the check is
 // agentmemory.CheckContent, the one rule of every memory write.
 func InsertAgentMemorySeed(ctx context.Context, q AgentMemorySeedWriter, projectID objectids.ProjectID, applicationID objectids.ApplicationID, writerUserID int64, seed AgentMemorySeed) (int64, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
 	}

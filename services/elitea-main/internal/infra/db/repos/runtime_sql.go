@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -231,14 +230,14 @@ func (e pgxExecutor) CountConversationAgentParticipants(
 	ctx context.Context,
 	conversationUUID pgtype.UUID,
 ) (int32, error) {
-	return sqlcgen.New(e.queryer).CountConversationAgentParticipants(ctx, conversationUUID)
+	return sqlcgen.New(e.queryer).CountConversationAgentParticipants(ctx, pgID[objectids.ConversationID](conversationUUID))
 }
 
 func (e pgxExecutor) CurrentConversationResponseSettling(
 	ctx context.Context,
 	conversationUUID pgtype.UUID,
 ) (bool, error) {
-	return sqlcgen.New(e.queryer).CurrentConversationResponseSettling(ctx, conversationUUID)
+	return sqlcgen.New(e.queryer).CurrentConversationResponseSettling(ctx, pgID[objectids.ConversationID](conversationUUID))
 }
 
 // LocalWorkThreadFence answers whether the conversation (in the project
@@ -458,15 +457,17 @@ func (s *postgresProjectStore) WithinProjectTx(ctx context.Context, projectID ob
 	if fn == nil {
 		return errors.New("project transaction callback is required")
 	}
-	return s.executor.WithinTx(ctx, tenant.Project{ID: projectID.Int64()}, opts, func(ctx context.Context, tx pgx.Tx) error {
+	return s.executor.WithinTx(ctx, tenant.Project{ID: projectID}, opts, func(ctx context.Context, tx pgx.Tx) error {
 		return fn(pgxExecutor{queryer: tx})
 	})
 }
 
-func parseProjectID(value string) (int64, error) {
-	projectID, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || projectID <= 0 || strconv.FormatInt(projectID, 10) != value {
-		return 0, errors.New("project ID must be a canonical positive integer")
+// parseProjectID reads the canonical GUID text of a project. Anything else (a
+// number, upper case, the nil GUID) names no project.
+func parseProjectID(value string) (objectids.ProjectID, error) {
+	projectID, err := objectids.ParseProjectID(value)
+	if err != nil || !projectID.Valid() {
+		return objectids.ProjectID{}, errors.New("project ID must be a canonical GUID")
 	}
 	return projectID, nil
 }
@@ -474,7 +475,7 @@ func parseProjectID(value string) (int64, error) {
 // parseProjectIdentity is parseProjectID for a caller that holds the typed id.
 func parseProjectIdentity(value string) (objectids.ProjectID, error) {
 	projectID, err := parseProjectID(value)
-	return objectids.ProjectIDFromInt64(projectID), err
+	return projectID, err
 }
 
 func (e pgxExecutor) FinalizeCurrentAgentMixedPause(ctx context.Context, arg sqlcgen.FinalizeCurrentAgentMixedPauseParams) (int64, error) {

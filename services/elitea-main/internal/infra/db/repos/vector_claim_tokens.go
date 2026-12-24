@@ -141,7 +141,7 @@ func (s *VectorClaimTokens) Mint(ctx context.Context, request VectorClaimTokenMi
 	// neither memory toolkits nor the memory source.
 	var (
 		live      bool
-		project   *int32
+		project   *objectids.ProjectID
 		actor     *string
 		sources   []string
 		expiresAt *time.Time
@@ -232,7 +232,7 @@ LEFT JOIN minted ON true`,
 	}
 	return VectorClaimTokenMinted{
 		Minted:    true,
-		ProjectID: objectids.ProjectIDFromInt64(int64(*project)),
+		ProjectID: *project,
 		ActorID:   actorID,
 		Sources:   sources,
 		ExpiresAt: expiresAt.UTC(),
@@ -274,7 +274,7 @@ func (s *VectorClaimTokens) personalMemoryTurn(ctx context.Context, turn convers
 	if turn.conversation == "" || turn.origin != "manual" {
 		return conversationTurn{}, false
 	}
-	schema, err := tenantschema.QuoteInt(turn.project)
+	schema, err := tenantschema.Quote(turn.project.String())
 	if err != nil {
 		return conversationTurn{}, false
 	}
@@ -316,7 +316,7 @@ func (s *VectorClaimTokens) Facts(ctx context.Context, tokenSHA256 [32]byte, int
 		return VectorClaimTokenFacts{}, fmt.Errorf("%w: no database", ErrVectorClaimTokenFactsNotFound)
 	}
 	var (
-		project        int32
+		project        objectids.ProjectID
 		actor          string
 		sources        []string
 		expiresAt      time.Time
@@ -361,11 +361,11 @@ WHERE t.token_sha256 = $1
 		return VectorClaimTokenFacts{}, fmt.Errorf("read vector claim token facts: %w", err)
 	}
 	actorID, err := strconv.ParseInt(actor, 10, 64)
-	if err != nil || actorID <= 0 || project <= 0 {
+	if err != nil || actorID <= 0 || !project.Valid() {
 		return VectorClaimTokenFacts{}, ErrVectorClaimTokenFactsNotFound
 	}
 	facts := VectorClaimTokenFacts{
-		ProjectID: objectids.ProjectIDFromInt64(int64(project)),
+		ProjectID: project,
 		ActorID:   actorID,
 		Sources:   sources,
 		ExpiresAt: expiresAt.UTC(),
@@ -403,18 +403,18 @@ WHERE t.token_sha256 = $1
 			slog.WarnContext(ctx, "vector claim token: could not build visibility reader; memory toolkits withheld", "err", srcErr)
 			memoryToolkits = nil
 		} else {
-			hidden, hideErr := sourcesRepo.HiddenToolkits(ctx, objectids.ProjectIDFromInt64(int64(project)), actorID, memoryToolkits)
+			hidden, hideErr := sourcesRepo.HiddenToolkits(ctx, project, actorID, memoryToolkits)
 			if hideErr != nil {
 				slog.WarnContext(ctx, "vector claim token: could not read live hidden memory toolkits; memory toolkits withheld", "err", hideErr)
 				memoryToolkits = nil
 			} else if len(hidden) > 0 {
 				drop := make(map[int64]bool, len(hidden))
 				for _, id := range hidden {
-					drop[id.Int64()] = true
+					drop[id] = true
 				}
 				visible := make([]objectids.ToolkitID, 0, len(memoryToolkits))
 				for _, id := range memoryToolkits {
-					if !drop[id.Int64()] {
+					if !drop[id] {
 						visible = append(visible, id)
 					}
 				}
@@ -454,7 +454,7 @@ type conversationTurn struct {
 	// root is the agent execution the conversation is bound through: the
 	// execution itself, or the run a Code toolkit_call child was spawned from.
 	root         string
-	project      int64
+	project      objectids.ProjectID
 	conversation string
 	// origin is the execution's trigger_origin (shared 0140).
 	origin string
@@ -469,7 +469,7 @@ const conversationLock = `SELECT pg_advisory_xact_lock(hashtextextended('elitea_
 // taintConversation records that personal memory was read in turn's
 // conversation. Never cleared; the row goes with the conversation.
 func (s *VectorClaimTokens) taintConversation(ctx context.Context, turn conversationTurn) error {
-	if turn.project <= 0 || turn.conversation == "" {
+	if !turn.project.Valid() || turn.conversation == "" {
 		return errors.New("no conversation to taint")
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -539,7 +539,7 @@ SELECT EXISTS (
 // conversationExists reports whether turn's conversation row is still in its
 // tenant schema. A tenant without the table has no such conversation.
 func conversationExists(ctx context.Context, tx pgx.Tx, turn conversationTurn) (bool, error) {
-	schema, err := tenantschema.QuoteInt(turn.project)
+	schema, err := tenantschema.Quote(turn.project.String())
 	if err != nil {
 		return false, err
 	}

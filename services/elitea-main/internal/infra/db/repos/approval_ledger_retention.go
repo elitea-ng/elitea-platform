@@ -214,7 +214,7 @@ SELECT p.project_id
 		if deleted >= limit {
 			break
 		}
-		n, err := s.purgeDeletedProjectApprovals(ctx, objectids.ProjectIDFromInt64(projectID), limit-deleted)
+		n, err := s.purgeDeletedProjectApprovals(ctx, projectID, limit-deleted)
 		if err != nil {
 			return deleted, err
 		}

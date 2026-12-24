@@ -75,7 +75,7 @@ func (r *ExternalWaitRepository) checkWaitPermission(ctx context.Context, tx sql
 }
 
 func validWaitSelector(selector conditionwait.Selector) bool {
-	return selector.ProjectID > 0 && selector.ActorUserID > 0 && domain.ValidResponseMessageID(selector.ResponseMessageID)
+	return selector.ProjectID.Valid() && selector.ActorUserID > 0 && domain.ValidResponseMessageID(selector.ResponseMessageID)
 }
 
 const waitDetailSelect = `
@@ -306,7 +306,7 @@ type pgxQuerier interface {
 
 func requestRecheck(ctx context.Context, pool pgxQuerier, projectID objectids.ProjectID, repository, sha string,
 	interval time.Duration) (int, error) {
-	if projectID <= 0 || !externalwait.ValidRepository(repository) || !externalwait.ValidSHA(sha) {
+	if !projectID.Valid() || !externalwait.ValidRepository(repository) || !externalwait.ValidSHA(sha) {
 		return 0, nil
 	}
 	var moved int

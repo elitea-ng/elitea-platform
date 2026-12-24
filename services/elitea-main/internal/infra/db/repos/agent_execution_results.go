@@ -182,9 +182,9 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 	cancellationWon := false
 	responseMissing := ""
 	var parked *currentAgentFanoutParked
-	err = r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(projectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		parked, responseMissing = nil, ""
-		terminal, err := loadCurrentAgentTerminal(ctx, tx, objectids.ProjectIDFromInt64(int64(projectDatabaseID)), projection)
+		terminal, err := loadCurrentAgentTerminal(ctx, tx, int64(projectDatabaseID), projection)
 		if err != nil {
 			return err
 		}
@@ -259,7 +259,7 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 		err = persistCurrentAgentTerminal(ctx, tx, projection.Expected, terminal)
 		if errors.Is(err, errAgentResponseUnavailable) {
 			var lookupErr error
-			if responseMissing, lookupErr = responseGone(ctx, tx, objectids.ProjectIDFromInt64(projectID), record.ExecutionID, record.Generation); lookupErr != nil {
+			if responseMissing, lookupErr = responseGone(ctx, tx, projectID, record.ExecutionID, record.Generation); lookupErr != nil {
 				return lookupErr
 			}
 			if responseMissing == "" {
@@ -305,7 +305,7 @@ func agentExecutionOutputRecord(frame outputapp.AgentExecutionFrame) (outputReco
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
-		objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), frame.Sequence,
+		resourceProjectID, projectionProjectID, frame.Sequence,
 		frame.ClaimHandoffWatermark, frame.OccurredAt, frame.Fence,
 		payloadTypeAgentExecutionResult, frame.PayloadDigest, frame.EncodedResult,
 		frame.Settlement, frame.EncodedSettlement,
@@ -324,7 +324,7 @@ func loadCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, projectID obj
 		sqlcgen.GetAgentExecutionTerminalNodeEventParams{
 			ExecutionID:         frame.Fence.ExecutionID,
 			Generation:          int64(frame.Fence.Generation),
-			ProjectionProjectID: int32(projectID.Int64()),
+			ProjectionProjectID: projectID,
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {

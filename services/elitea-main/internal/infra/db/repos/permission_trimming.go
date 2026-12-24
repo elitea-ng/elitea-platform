@@ -47,6 +47,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
@@ -185,7 +186,7 @@ func (t *PermissionTrimming) Report(ctx context.Context, filter TrimmingFilter) 
 		}
 		report.Items = append(report.Items, items...)
 	}
-	if filter.IncludePlatform && filter.ProjectID == 0 && filter.ApplicationID == 0 {
+	if filter.IncludePlatform && filter.ProjectID.IsZero() && filter.ApplicationID.IsZero() {
 		items, err := t.platformEgressItems(ctx, since)
 		if err != nil {
 			return TrimmingReport{}, err
@@ -291,7 +292,7 @@ ORDER BY p.id`, projectID)
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		ids = append(ids, objectids.ProjectIDFromInt64(int64(id)))
+		ids = append(ids, int64(id))
 	}
 	return ids, rows.Err()
 }
@@ -457,7 +458,7 @@ WHERE v.status NOT IN ('published', 'embedded')
   AND ($1::bigint = 0 OR a.id = $1::bigint)
 ORDER BY a.id, v.id, m.tool_id`, schema), applicationID)
 	if err != nil {
-		return nil, fmt.Errorf("permission trimming: read the toolkits of project %d: %w", projectID, err)
+		return nil, fmt.Errorf("permission trimming: read the toolkits of project %s: %w", projectID, err)
 	}
 	var granted []grantedToolkit
 	for rows.Next() {
@@ -498,7 +499,7 @@ ORDER BY a.id, v.id, m.tool_id`, schema), applicationID)
 		}
 		toolkitItem := base
 		toolkitItem.Kind = TrimToolkit
-		toolkitItem.Key = fmt.Sprintf("%d/%d", g.versionID, g.toolkitID)
+		toolkitItem.Key = fmt.Sprintf("%s/%s", g.versionID, g.toolkitID)
 		// The mapping row is created by the attach and deleted by the
 		// detach: its created_at is when the toolkit was granted.
 		toolkitItem.grantedSince = g.attachedAt
@@ -509,7 +510,7 @@ ORDER BY a.id, v.id, m.tool_id`, schema), applicationID)
 		for _, tool := range tools {
 			item := base
 			item.Kind = TrimTool
-			item.Key = fmt.Sprintf("%d/%d/%s", g.versionID, g.toolkitID, tool)
+			item.Key = fmt.Sprintf("%s/%s/%s", g.versionID, g.toolkitID, tool)
 			item.Tool = tool
 			// A selection never edited since the attach was granted with
 			// it. An edited one may have added this tool at the edit: the
@@ -534,7 +535,7 @@ ORDER BY a.id, v.id, m.tool_id`, schema), applicationID)
 		return nil, err
 	}
 	items = append(items, grants...)
-	if applicationID == 0 {
+	if applicationID.IsZero() {
 		egress, err := t.projectEgressItems(ctx, projectID, schema, since)
 		if err != nil {
 			return nil, err
@@ -578,7 +579,7 @@ WHERE g.tenant_project_id = $1 AND g.state IN ('proposed', 'active', 'suspended'
   AND ($2::bigint = 0 OR b.application_id = $2::bigint)
 ORDER BY b.application_id, g.id`, projectID, applicationID, since)
 	if err != nil {
-		return nil, fmt.Errorf("permission trimming: read the use grants of project %d: %w", projectID, err)
+		return nil, fmt.Errorf("permission trimming: read the use grants of project %s: %w", projectID, err)
 	}
 	defer rows.Close()
 	var items []TrimmingItem
@@ -706,11 +707,11 @@ func (t *PermissionTrimming) platformEgressItems(ctx context.Context, since time
 	if err != nil || len(settings.Allowlist) == 0 {
 		return nil, err
 	}
-	reached, err := t.reachedHosts(ctx, 0, since)
+	reached, err := t.reachedHosts(ctx, objectids.ProjectID{}, since)
 	if err != nil {
 		return nil, err
 	}
-	return egressItems(settings.Allowlist, reached, 0, "platform"), nil
+	return egressItems(settings.Allowlist, reached, objectids.ProjectID{}, "platform"), nil
 }
 
 func egressItems(entries, reached []string, projectID objectids.ProjectID, level string) []TrimmingItem {
@@ -817,8 +818,8 @@ func (t *PermissionTrimming) recordObservations(ctx context.Context, items []Tri
 	var projects, apps []int64
 	var kinds, keys []string
 	for _, item := range items {
-		projects = append(projects, item.ProjectID.Int64())
-		apps = append(apps, item.ApplicationID.Int64())
+		projects = append(projects, item.ProjectID)
+		apps = append(apps, item.ApplicationID)
 		kinds = append(kinds, item.Kind)
 		keys = append(keys, item.Key)
 	}
@@ -956,7 +957,7 @@ FOR UPDATE OF m`, schema), versionID, toolkitID).Scan(&applicationID, &entityTyp
 		if err != nil {
 			return err
 		}
-		if request.ApplicationID > 0 && applicationID != request.ApplicationID {
+		if request.ApplicationID.Valid() && applicationID != request.ApplicationID {
 			return ErrTrimItemNotFound
 		}
 		if err := toolrelation.CheckVersionEditable(ctx, tx, schema, versionID); err != nil {
@@ -1032,7 +1033,7 @@ WHERE g.tenant_project_id = $1 AND g.agent_binding_id::text = $2 AND g.toolkit_i
 	if err != nil {
 		return RemoveResult{}, err
 	}
-	if request.ApplicationID > 0 && applicationID != request.ApplicationID {
+	if request.ApplicationID.Valid() && applicationID != request.ApplicationID {
 		return RemoveResult{}, ErrTrimItemNotFound
 	}
 	// The grant service revokes in its own transaction (with its audit and
@@ -1062,11 +1063,11 @@ func (t *PermissionTrimming) removeEgress(ctx context.Context, request RemoveReq
 	if !ok || entry == "" {
 		return RemoveResult{}, ErrTrimItemNotFound
 	}
-	request.ApplicationID = 0
+	request.ApplicationID = objectids.ApplicationID{}
 	var result RemoveResult
 	err := pgx.BeginTxFunc(ctx, t.review.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		switch {
-		case level == "project" && request.ProjectID > 0:
+		case level == "project" && request.ProjectID.Valid():
 			if err := lockProjectEgress(ctx, tx, request.ProjectID); err != nil {
 				return err
 			}
@@ -1077,7 +1078,7 @@ func (t *PermissionTrimming) removeEgress(ctx context.Context, request RemoveReq
 				return err
 			}
 		case level == "platform" && request.Platform:
-			request.ProjectID = 0
+			request.ProjectID = objectids.ProjectID{}
 			if _, err := tx.Exec(ctx, `
 SELECT 1 FROM centry.platform_config WHERE section = $1 AND key = $2 FOR UPDATE`,
 				platformconfig.SectionWorkerEgress, platformconfig.KeyWorkerEgressAllowlist); err != nil {
@@ -1241,11 +1242,11 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND item_kind = $3 AND item
 		return at, err
 	}
 	err := t.review.audit.Append(ctx, tx, securityaudit.SecurityEvent{
-		Type: securityaudit.TypeCredentialReview, TenantProjectID: request.ProjectID,
+		Type:   securityaudit.TypeCredentialReview,
 		Action: "permission.trimmed", Reasons: []string{"kind:" + request.Kind},
 		PrincipalRef: principalRef(request.ActorID, "permission_trimming"),
 		ResourceType: "agent." + request.Kind, ResourceID: trimResourceID(request),
-	})
+	}.InProject(uuid.UUID(request.ProjectID)))
 	return at, err
 }
 
@@ -1303,8 +1304,8 @@ func (t *PermissionTrimming) TrimmingPass(ctx context.Context) (TrimmingSummary,
 			continue
 		}
 		summary.Candidates++
-		projects = append(projects, item.ProjectID.Int64())
-		apps = append(apps, item.ApplicationID.Int64())
+		projects = append(projects, item.ProjectID)
+		apps = append(apps, item.ApplicationID)
 		kinds = append(kinds, item.Kind)
 		keys = append(keys, item.Key)
 	}
@@ -1379,7 +1380,7 @@ ORDER BY tenant_project_id, application_id, item_kind, item_key`)
 		name := names[g.project.String()+"/"+g.app.String()]
 		message := fmt.Sprintf("Agent %q has permissions not used in %d days (%d). Review them under Governance › Permission trimming.",
 			name, report.WindowDays, len(pending[g]))
-		if g.app == 0 {
+		if g.app.IsZero() {
 			message = fmt.Sprintf("Worker egress allowlist entries not reached in %d days can be removed (%d).",
 				report.WindowDays, len(pending[g]))
 		}
@@ -1391,7 +1392,7 @@ ORDER BY tenant_project_id, application_id, item_kind, item_key`)
 			}
 			// The key names the candidates themselves: a retried pass does
 			// not repeat a notice, a pass with other new candidates does.
-			key := fmt.Sprintf("trim-%d-%d-%d-%s", g.project, g.app, recipient, strings.Join(pending[g], "|"))
+			key := fmt.Sprintf("trim-%s-%s-%d-%s", g.project, g.app, recipient, strings.Join(pending[g], "|"))
 			if insertReviewNotification(ctx, pool, key, g.project, recipient, PermissionTrimmingNotificationEventType, meta) == nil {
 				summary.Notified++
 				sent = true
@@ -1416,7 +1417,7 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND resolved_at IS NULL AND
 // project's owner for a project-level item; nobody for the platform.
 func (t *PermissionTrimming) owners(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]int64, error) {
 	pool := t.review.pool
-	if projectID == 0 {
+	if projectID.IsZero() {
 		return nil, nil
 	}
 	seen := map[int64]bool{}
@@ -1427,7 +1428,7 @@ func (t *PermissionTrimming) owners(ctx context.Context, projectID objectids.Pro
 			out = append(out, *id)
 		}
 	}
-	if applicationID > 0 {
+	if applicationID.Valid() {
 		if exists, err := relationExists(ctx, pool, "elitea_lifecycle.agent_registry"); err != nil {
 			return nil, err
 		} else if exists {

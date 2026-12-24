@@ -41,7 +41,7 @@ func newCurrentExpansionScopeRepository(
 	queries currentExpansionScopeQueries,
 	publicProjectID objectids.ProjectID,
 ) (*CurrentExpansionScopeRepository, error) {
-	if queries == nil || publicProjectID <= 0 {
+	if queries == nil || !publicProjectID.Valid() {
 		return nil, errors.New("current expansion scope dependencies are required")
 	}
 	return &CurrentExpansionScopeRepository{
@@ -52,12 +52,12 @@ func newCurrentExpansionScopeRepository(
 
 func (r *CurrentExpansionScopeRepository) PublicProjectID(ctx context.Context) (objectids.ProjectID, error) {
 	if ctx == nil {
-		return 0, configurationapp.ErrInvalidCurrentExpansion
+		return objectids.ProjectID{}, configurationapp.ErrInvalidCurrentExpansion
 	}
 	if err := ctx.Err(); err != nil {
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
-	return objectids.ProjectIDFromInt64(int64(int32(r.publicProjectID.Int64()))), nil
+	return r.publicProjectID, nil
 }
 
 func (r *CurrentExpansionScopeRepository) PersonalProjectID(ctx context.Context, userID int32) (int32, error) {

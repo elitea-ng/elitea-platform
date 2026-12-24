@@ -23,7 +23,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
@@ -67,11 +66,11 @@ func projectDelegationNotice(ctx context.Context, tx sqlExecutor, projectID obje
 	if !ok || (event.Type == delegationnotice.EventRefused) != (notice.Kind == "refused") {
 		return nil
 	}
-	projectDatabaseID, valid := currentAgentDatabaseID(projectID.Int64())
+	projectDatabaseID, valid := currentAgentDatabaseID(projectID)
 	if !valid {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
 	if err != nil {
 		return err
 	}
@@ -86,7 +85,7 @@ func projectDelegationNotice(ctx context.Context, tx sqlExecutor, projectID obje
 	// The worker names the root caller by its runtime label ("elitea-agent"),
 	// not by the agent: the stored notice carries the saved agent's own name
 	// when its id is known, so the chat says which agent could not delegate.
-	if name := savedAgentName(ctx, tx, schema, objectids.ApplicationIDFromInt64(notice.Edge.CallerID)); name != "" {
+	if name := savedAgentName(ctx, tx, schema, notice.Edge.CallerID); name != "" {
 		notice.Edge.CallerName = name
 	}
 	groupID, err := lockCurrentAgentMessageGroup(ctx, tx, schema, frame.Fence.ExecutionID, binding)
@@ -153,10 +152,10 @@ func NewDelegationEditors(pool *pgxpool.Pool) (*DelegationEditors, error) {
 // tenant without the registry (a fresh install that never ran the lifecycle
 // migrations) falls back to the agent's owner.
 func (e *DelegationEditors) EditorNames(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, limit int) ([]string, error) {
-	if projectID <= 0 || applicationID <= 0 || limit <= 0 {
+	if !projectID.Valid() || !applicationID.Valid() || limit <= 0 {
 		return nil, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -216,10 +215,10 @@ ORDER BY array_position($1::bigint[], id)`, owners)
 // AgentName is the saved agent's display name, "" when it is gone. It implements delegationnotice.NameLister: a live
 // stream frame names the calling agent by it instead of the worker's runtime label (#2276).
 func (e *DelegationEditors) AgentName(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
-	if projectID <= 0 || applicationID <= 0 {
+	if !projectID.Valid() || !applicationID.Valid() {
 		return "", nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return "", err
 	}
@@ -240,7 +239,7 @@ func (e *DelegationEditors) AgentName(ctx context.Context, projectID objectids.P
 // savepoint because a failed statement would otherwise abort the frame's
 // transaction.
 func savedAgentName(ctx context.Context, tx sqlExecutor, schema string, applicationID objectids.ApplicationID) string {
-	if applicationID <= 0 {
+	if !applicationID.Valid() {
 		return ""
 	}
 	if _, err := tx.Exec(ctx, "SAVEPOINT delegation_notice_name"); err != nil {

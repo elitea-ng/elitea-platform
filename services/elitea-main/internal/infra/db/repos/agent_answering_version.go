@@ -22,7 +22,7 @@ import (
 // The release id is zero when the run executes no release.
 func answeringVersion(admission agentexecutionapp.Admission, turnVersionID objectids.ApplicationVersionID) (versionID objectids.ApplicationVersionID, releaseID int64) {
 	versionID = turnVersionID
-	if admission.BindingVersionID > 0 {
+	if admission.BindingVersionID.Valid() {
 		versionID = admission.BindingVersionID
 	}
 	if admission.ReleaseID > 0 {
@@ -38,10 +38,10 @@ func answeringVersion(admission agentexecutionapp.Admission, turnVersionID objec
 func recordAnsweringVersion(ctx context.Context, tx pgx.Tx, responseMessageID string, versionID objectids.ApplicationVersionID, releaseID int64) error {
 	var version *objectids.ApplicationVersionID
 	var release *int64
-	if versionID > 0 {
+	if versionID.Valid() {
 		version = &versionID
 	}
-	if versionID > 0 && releaseID > 0 {
+	if versionID.Valid() && releaseID > 0 {
 		release = &releaseID
 	}
 	tag, err := tx.Exec(ctx, `

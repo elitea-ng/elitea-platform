@@ -26,14 +26,14 @@ func lockCodeToolkitParent(ctx context.Context, tx pgx.Tx, admission toolkit.Adm
 	if p == nil {
 		return nil
 	}
-	if p.Validate() != nil || admission.Record.IdempotencyKey != "code-platform-"+p.EffectID || admission.Record.Job.ResourceProjectID != strconv.FormatInt(p.Admission.Job.ProjectID.Int64(), 10) || admission.Record.Job.ActorID != strconv.FormatInt(p.Admission.Job.ActorID, 10) || admission.Binding.ToolkitVersion == "" {
+	if p.Validate() != nil || admission.Record.IdempotencyKey != "code-platform-"+p.EffectID || admission.Record.Job.ResourceProjectID != p.Admission.Job.ProjectID.String() || admission.Record.Job.ActorID != strconv.FormatInt(p.Admission.Job.ActorID, 10) || admission.Binding.ToolkitVersion == "" {
 		return domain.ErrUnauthorized
 	}
 	version := admission.Binding.ToolkitVersion
 	if len(version) != 72 || version[:8] != "code-v1:" {
 		return domain.ErrConflict
 	}
-	resource, err := json.Marshal(map[string]string{"kind": "toolkit", "id": strconv.FormatInt(admission.Binding.ToolkitID.Int64(), 10), "revision": version[8:], "tool": admission.Binding.ToolName})
+	resource, err := json.Marshal(map[string]string{"kind": "toolkit", "id": admission.Binding.ToolkitID.String(), "revision": version[8:], "tool": admission.Binding.ToolName})
 	if err != nil || sha256.Sum256(resource) != p.Intent.Resource {
 		return domain.ErrConflict
 	}
@@ -111,7 +111,7 @@ AND child.resource_project_id=$2 AND child.actor_id=$3`, record.EffectID, a.Job.
 	if err != nil {
 		return child, false, domain.ErrUnavailable
 	}
-	if len(arguments) != 32 || child.ToolkitID < 1 || len(child.ExecutionID) < 1 || len(child.ExecutionID) > 128 || len(child.Revision) != 64 || !bytes.Equal(arguments, record.Intent.Arguments[:]) {
+	if len(arguments) != 32 || !child.ToolkitID.Valid() || len(child.ExecutionID) < 1 || len(child.ExecutionID) > 128 || len(child.Revision) != 64 || !bytes.Equal(arguments, record.Intent.Arguments[:]) {
 		return child, false, domain.ErrConflict
 	}
 	copy(child.ArgumentsSHA256[:], arguments)

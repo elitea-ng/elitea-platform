@@ -66,7 +66,7 @@ func listFilesForVersionIDs(ctx context.Context, pool *pgxpool.Pool, s string, v
 		if err := rows.Scan(&e.ID, &versionID, &e.Path, &e.PathLower, &e.Size, &e.SHA256, &e.ContentType, &e.IsText, &e.CreatedAt); err != nil {
 			return nil, fmt.Errorf("skills: scan version file: %w", err)
 		}
-		result[int(versionID.Int64())] = append(result[int(versionID.Int64())], e)
+		result[versionID] = append(result[versionID], e)
 	}
 	return result, rows.Err()
 }
@@ -228,7 +228,7 @@ func copyVersionFilesInTx(ctx context.Context, tx pgx.Tx, s, projectID, skillID 
 		}
 		refCounts[fc.sha]++
 	}
-	return incrementSortedContentRefsInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), refCounts)
+	return incrementSortedContentRefsInTx(ctx, tx, s, pid, refCounts)
 }
 
 func releaseVersionFilesInTx(ctx context.Context, tx pgx.Tx, s, projectID, versionID string) error {
@@ -264,7 +264,7 @@ func releaseVersionFilesInTx(ctx context.Context, tx pgx.Tx, s, projectID, versi
 	}
 	rows.Close()
 	for _, d := range deltas {
-		if err := decrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), d.sha, d.count); err != nil {
+		if err := decrementContentRefInTx(ctx, tx, s, pid, d.sha, d.count); err != nil {
 			return err
 		}
 	}
@@ -305,7 +305,7 @@ func releaseSkillFilesInTx(ctx context.Context, tx pgx.Tx, s, projectID, skillID
 	}
 	rows.Close()
 	for _, d := range deltas {
-		if err := decrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), d.sha, d.count); err != nil {
+		if err := decrementContentRefInTx(ctx, tx, s, pid, d.sha, d.count); err != nil {
 			return err
 		}
 	}
@@ -766,22 +766,22 @@ func (r *SkillsRepo) putVersionFileWithLimits(
 	}
 
 	if replacedSHA == "" {
-		if err := incrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), saved.SHA256, 1); err != nil {
+		if err := incrementContentRefInTx(ctx, tx, s, pid, saved.SHA256, 1); err != nil {
 			return skills.SkillFileEntry{}, "", err
 		}
 	} else if replacedSHA != saved.SHA256 {
 		if saved.SHA256 < replacedSHA {
-			if err := incrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), saved.SHA256, 1); err != nil {
+			if err := incrementContentRefInTx(ctx, tx, s, pid, saved.SHA256, 1); err != nil {
 				return skills.SkillFileEntry{}, "", err
 			}
-			if err := decrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), replacedSHA, 1); err != nil {
+			if err := decrementContentRefInTx(ctx, tx, s, pid, replacedSHA, 1); err != nil {
 				return skills.SkillFileEntry{}, "", err
 			}
 		} else {
-			if err := decrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), replacedSHA, 1); err != nil {
+			if err := decrementContentRefInTx(ctx, tx, s, pid, replacedSHA, 1); err != nil {
 				return skills.SkillFileEntry{}, "", err
 			}
-			if err := incrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), saved.SHA256, 1); err != nil {
+			if err := incrementContentRefInTx(ctx, tx, s, pid, saved.SHA256, 1); err != nil {
 				return skills.SkillFileEntry{}, "", err
 			}
 		}
@@ -895,7 +895,7 @@ func (r *SkillsRepo) DeleteVersionFile(ctx context.Context, projectID, skillID, 
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.skill_version_files WHERE id = $1`, s), current.ID); err != nil {
 		return fmt.Errorf("skills: delete file row: %w", err)
 	}
-	if err := decrementContentRefInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), current.SHA256, 1); err != nil {
+	if err := decrementContentRefInTx(ctx, tx, s, pid, current.SHA256, 1); err != nil {
 		return err
 	}
 	if _, err := recomputeManifestInTx(ctx, tx, s, versionID); err != nil {
@@ -958,7 +958,7 @@ func (r *SkillsRepo) ImportPluginPackages(ctx context.Context, projectID string,
 
 	createdIDs := make([]string, 0, len(pkgs))
 	for _, pkg := range pkgs {
-		skID, err := insertImportedSkillInTx(ctx, tx, s, ownerID.Int64(), authorID, pid, pkg)
+		skID, err := insertImportedSkillInTx(ctx, tx, s, ownerID.ID(), authorID, pid, pkg)
 		if err != nil {
 			return nil, err
 		}
@@ -1028,7 +1028,7 @@ func insertVersionFilesInTx(ctx context.Context, tx pgx.Tx, s string, pid int64,
 		}
 		refCounts[f.Entry.SHA256]++
 	}
-	return incrementSortedContentRefsInTx(ctx, tx, s, objectids.ProjectIDFromInt64(pid), refCounts)
+	return incrementSortedContentRefsInTx(ctx, tx, s, pid, refCounts)
 }
 
 func (r *SkillsRepo) ExportVersionPackage(ctx context.Context, projectID, skillID, versionID string) (skills.SkillExportPackage, error) {
