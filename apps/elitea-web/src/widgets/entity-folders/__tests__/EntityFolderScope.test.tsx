@@ -168,7 +168,7 @@ describe('EntityFolderScope "Create folder" in the Move to menu', () => {
       'Folder "Fresh" has been created and "Summariser" has been moved to it.',
     );
     // Create first, move second, into the id the server gave.
-    expect(calls).toEqual(['create {"name":"Fresh"}', 'move 12']);
+    expect(calls).toEqual(['create {"name":"Fresh"}', 'move 00000012-0000-4000-8001-000000000000']);
     expect(moved).toEqual({ folder_id: '9' });
     expect(screen.queryByTestId('entity-folder-name-dialog')).not.toBeInTheDocument();
   });

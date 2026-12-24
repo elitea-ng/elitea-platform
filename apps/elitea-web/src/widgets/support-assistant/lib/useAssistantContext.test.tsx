@@ -34,11 +34,11 @@ describe('deriveAssistantPageContext', () => {
     expect(deriveAssistantPageContext('/agents/configuration/00000042-0000-4000-8001-000000000000').current_entity_id).toBe('00000042-0000-4000-8001-000000000000');
   });
 
-  it('reports the entity from the LAST numeric segment, not the one after the kind', () => {
+  it('reports the entity from the LAST id segment, not the one after the kind', () => {
     expect(deriveAssistantPageContext('/agents/configuration/00000042-0000-4000-8001-000000000000')).toEqual({
       current_page: '/agents/configuration/00000042-0000-4000-8001-000000000000',
       current_entity_type: 'agent',
-      current_entity_id: 42,
+      current_entity_id: '00000042-0000-4000-8001-000000000000',
     });
   });
 

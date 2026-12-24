@@ -111,7 +111,7 @@ function show(
   const tab = (view: InventorySourcesView) => (
     <InventorySourcesTab
       target={target(settings)}
-      toolkit={{ id: 42, name: 'Inventory', type: 'inventory' }}
+      toolkit={{ id: '00000042-0000-4000-8001-000000000000', name: 'Inventory', type: 'inventory' }}
       sources={view}
       ingestion={ingestion}
       candidates={candidates}
@@ -140,14 +140,14 @@ afterEach(() => {
 
 describe('InventorySourcesTab', () => {
   it('adds the candidate a reader picks to the source list', async () => {
-    const { onSaveSourceIds } = show(undefined, [{ id: '9111', name: 'docs', type: 'github' }]);
+    const { onSaveSourceIds } = show(undefined, [{ id: '00009111-0000-4000-8001-000000000000', name: 'docs', type: 'github' }]);
     await userEvent.click(screen.getByTestId('inventory-add-source'));
     await userEvent.click(await screen.findByTestId('inventory-source-candidate'));
-    expect(onSaveSourceIds).toHaveBeenCalledWith(['00009110-0000-4000-8001-000000000000', '9111']);
+    expect(onSaveSourceIds).toHaveBeenCalledWith(['00009110-0000-4000-8001-000000000000', '00009111-0000-4000-8001-000000000000']);
   });
 
   it('saves nothing when the add dialog is cancelled', async () => {
-    const { onSaveSourceIds } = show(undefined, [{ id: '9111', name: 'docs', type: 'github' }]);
+    const { onSaveSourceIds } = show(undefined, [{ id: '00009111-0000-4000-8001-000000000000', name: 'docs', type: 'github' }]);
     await userEvent.click(screen.getByTestId('inventory-add-source'));
     const dialog = await screen.findByTestId('inventory-add-source-dialog');
     expect(dialog).toBeVisible();
@@ -188,9 +188,9 @@ describe('InventorySourcesTab', () => {
     );
     show({
       llm_model: 'gpt-5',
-      sources: ['00009110-0000-4000-8001-000000000000', '9111'],
+      sources: ['00009110-0000-4000-8001-000000000000', '00009111-0000-4000-8001-000000000000'],
       source_configs: '',
-      toolkit_configuration_source_configs: { '9111': { file_patterns: 'b/*' } },
+      toolkit_configuration_source_configs: { '00009111-0000-4000-8001-000000000000': { file_patterns: 'b/*' } },
     });
     await userEvent.click(screen.getByTestId('inventory-edit-scope'));
     await userEvent.type(await screen.findByTestId('inventory-scope-include'), 'a/*');
@@ -199,8 +199,8 @@ describe('InventorySourcesTab', () => {
       expect(saved).toEqual([
         {
           llm_model: 'gpt-5',
-          sources: ['00009110-0000-4000-8001-000000000000', '9111'],
-          source_configs: { '9111': { file_patterns: 'b/*' }, '00009110-0000-4000-8001-000000000000': { file_patterns: 'a/*' } },
+          sources: ['00009110-0000-4000-8001-000000000000', '00009111-0000-4000-8001-000000000000'],
+          source_configs: { '00009111-0000-4000-8001-000000000000': { file_patterns: 'b/*' }, '00009110-0000-4000-8001-000000000000': { file_patterns: 'a/*' } },
         },
       ]);
     });
@@ -285,7 +285,7 @@ describe('InventorySourcesTab', () => {
     expect(dialog).toHaveTextContent('e2e-github');
     refresh({ ...VIEW, sources: [] });
     await waitFor(() => {
-      expect(screen.getByTestId('inventory-estimate-dialog')).toHaveTextContent('Run ingestion of 9110');
+      expect(screen.getByTestId('inventory-estimate-dialog')).toHaveTextContent('Run ingestion of 00009110-0000-4000-8001-000000000000');
     });
   });
 

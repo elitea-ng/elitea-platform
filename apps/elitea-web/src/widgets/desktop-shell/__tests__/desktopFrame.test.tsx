@@ -140,7 +140,7 @@ describe('DesktopFrame sidebar', () => {
     recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 2 });
     recordThread('w1', { id: '00000079-0000-4000-8001-000000000000', title: 'no uuid yet', updatedAt: 3 });
     rememberThreadUuid('w1', '00000077-0000-4000-8001-000000000000', 'u-77');
-    rememberThreadUuid('w1', '78', 'u-78');
+    rememberThreadUuid('w1', '00000078-0000-4000-8001-000000000000', 'u-78');
     const handoffIpc = createFakeHandoffIpc();
     handoffIpc.setStatusOf('u-77', { state: 'CLOUD_IDLE', epoch: 2, executor: 'cloud', read_only: true, sent_from_here: true });
     handoffIpc.setStatusOf('u-78', { state: 'RECLAIMING', epoch: 3, executor: 'returning', read_only: true, sent_from_here: true });
@@ -380,12 +380,12 @@ describe('DesktopFrame sidebar layout', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/workspaces'));
     await user.click(screen.getByTestId('shell-chats-caption'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat'));
-    expect(router.state.location.search).toEqual({ create: '00000001-0000-4000-8001-000000000000' });
+    expect(router.state.location.search).toEqual({ create: '1' });
   });
 
   it('searches the projects as the person types and draws a long list a page at a time', async () => {
     const user = userEvent.setup();
-    const many = Array.from({ length: 120 }, (_, index) => ({ id: '00001000-0000-4000-8001-000000000000' + index, name: `Team ${index}`, suspended: false }));
+    const many = Array.from({ length: 120 }, (_, index) => ({ id: `${String(1000 + index).padStart(8, '0')}-0000-4000-8001-000000000000`, name: `Team ${index}`, suspended: false }));
     const onSelectProject = vi.fn();
     mount({ projects: [...PROJECTS, ...many], onSelectProject });
     await user.click(await screen.findByTestId('shell-project-switcher'));
@@ -396,7 +396,7 @@ describe('DesktopFrame sidebar layout', () => {
     await user.type(search, 'team 11');
     expect(within(list).getAllByRole('option').map((option) => option.textContent)).toEqual(['Team 11', ...Array.from({ length: 10 }, (_, index) => `Team ${110 + index}`)]);
     await user.keyboard('{ArrowDown}{Enter}');
-    expect(onSelectProject).toHaveBeenCalledWith('1110', 'Team 110');
+    expect(onSelectProject).toHaveBeenCalledWith('00001110-0000-4000-8001-000000000000', 'Team 110');
     await user.click(screen.getByTestId('shell-project-switcher'));
     await user.type(await screen.findByTestId('project-picker-search'), 'nothing like it');
     expect(screen.getByText('No projects match')).toBeInTheDocument();
@@ -491,14 +491,14 @@ describe('DesktopFrame commands', () => {
 
     // Mounted with the frame: the route's listener is registered first.
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
-    expect(opened()).toBe('00000001-0000-4000-8001-000000000000');
+    expect(opened()).toBe('1');
     expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull();
 
     // Navigated to: the route's listener is registered after the shell's. Same outcome.
     await act(() => router.navigate({ to: '/apps' }));
     await act(() => router.navigate({ to: '/deepwiki' }));
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-    expect(opened()).toBe('00000001-0000-4000-8001-000000000000');
+    expect(opened()).toBe('1');
     expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull();
 
     // Off the route the claim is released: ⌘K is the shell's.
@@ -514,7 +514,7 @@ describe('DesktopFrame commands', () => {
     await waitFor(() => expect(appIpc.subscriberCount()).toBe(1));
 
     act(() => appIpc.emit({ id: 'command_palette' }));
-    expect(screen.getByTestId('wiki-search-opened')).toHaveTextContent('00000001-0000-4000-8001-000000000000');
+    expect(screen.getByTestId('wiki-search-opened')).toHaveTextContent('1');
     expect(screen.queryByRole('combobox', { name: 'Command palette' })).toBeNull();
 
     await act(() => router.navigate({ to: '/apps' }));

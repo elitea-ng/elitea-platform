@@ -93,7 +93,7 @@ describe('Local work thread activity', () => {
     recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     recordThread('w1', { id: '00000078-0000-4000-8001-000000000000', title: 'quick overview', updatedAt: 2 });
     const user = userEvent.setup();
-    const { ipc, router } = mount('/workspaces/w1?conversation=78');
+    const { ipc, router } = mount('/workspaces/w1?conversation=00000078-0000-4000-8001-000000000000');
     await threadRow('fix the build');
     await waitFor(() => expect(ipc.subscriberCount()).toBeGreaterThan(0));
 

@@ -89,7 +89,7 @@ describe('InventoryWorkspace', () => {
         ],
       },
     });
-    renderWorkspace({ id: 42, name: 'E2E Inventory', type: 'inventory', description: 'Checkout services' });
+    renderWorkspace({ id: '00000042-0000-4000-8001-000000000000', name: 'E2E Inventory', type: 'inventory', description: 'Checkout services' });
 
     expect(screen.getByTestId('inventory-header-name')).toHaveTextContent('E2E Inventory');
     expect(screen.getByTestId('inventory-header-description')).toHaveTextContent('Checkout services');
@@ -305,9 +305,9 @@ describe('InventoryWorkspace', () => {
       http.get(TOOLKITS_ROUTE, () =>
         HttpResponse.json({
           rows: [
-            { id: 9110, name: 'e2e-github', type: 'github' },
-            { id: 9111, name: 'docs-repo', type: 'GitHub' },
-            { id: 9200, name: 'team-chat', type: 'slack' },
+            { id: '00009110-0000-4000-8001-000000000000', name: 'e2e-github', type: 'github' },
+            { id: '00009111-0000-4000-8001-000000000000', name: 'docs-repo', type: 'GitHub' },
+            { id: '00009200-0000-4000-8001-000000000000', name: 'team-chat', type: 'slack' },
           ],
           total: 3,
         }),
@@ -319,7 +319,7 @@ describe('InventoryWorkspace', () => {
     await userEvent.click(screen.getByTestId('inventory-add-source'));
     // 9110 is already a source and 9200 is not a repository: only 9111 is offered.
     const candidates = await screen.findAllByTestId('inventory-source-candidate');
-    expect(candidates.map((row) => row.getAttribute('data-toolkit-id'))).toEqual(['9111']);
+    expect(candidates.map((row) => row.getAttribute('data-toolkit-id'))).toEqual(['00009111-0000-4000-8001-000000000000']);
   });
 
   it('shows the estimate first, then starts the ingestion the reader confirmed', async () => {

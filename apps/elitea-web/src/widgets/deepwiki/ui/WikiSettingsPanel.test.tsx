@@ -228,7 +228,7 @@ describe('WikiSettingsPanel', () => {
           return HttpResponse.json({ ...body, id: 42 });
         }),
       );
-      show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ github_repository: 'acme/svc', code_toolkit: 9 }} />);
+      show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ github_repository: 'acme/svc', code_toolkit: '00000009-0000-4000-8001-000000000000' }} />);
       await chooseBucket(user, 'docs');
       await user.type(screen.getByTestId('wiki-source-prefix'), 'handbook');
       await waitFor(() => {

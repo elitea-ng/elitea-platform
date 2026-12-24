@@ -5,7 +5,7 @@ import type { EntityFolder } from '@/entities/entity-folder';
 import { ROOT_DROP_ID, entityAnnouncementLabels, entityDndPolicy, entityDragId, entityIdOfDragId, folderDropId } from '../lib/entityDnd';
 
 const FOLDERS = [
-  { id: '3', name: 'Support', item_ids: [11, 12] },
+  { id: '3', name: 'Support', item_ids: ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000'] },
   { id: '1', name: 'Release', item_ids: [] },
 ] as unknown as EntityFolder[];
 
@@ -27,15 +27,15 @@ describe('entityDndPolicy', () => {
   const policy = (selectedIds: readonly string[] = []) => entityDndPolicy({ folders: FOLDERS, selectedIds, nameOf, move });
 
   it('carries the dragged entity with its current folder', () => {
-    expect(policy().resolveDrag(entityDragId('00000011-0000-4000-8001-000000000000'))).toEqual({ items: [{ id: '00000011-0000-4000-8001-000000000000', name: 'Agent 11' }], source: FOLDERS[0] });
-    expect(policy().resolveDrag(entityDragId('00000099-0000-4000-8001-000000000000'))).toEqual({ items: [{ id: 99, name: 'Agent 99' }], source: null });
+    expect(policy().resolveDrag(entityDragId('00000011-0000-4000-8001-000000000000'))).toEqual({ items: [{ id: '00000011-0000-4000-8001-000000000000', name: 'Agent 00000011-0000-4000-8001-000000000000' }], source: FOLDERS[0] });
+    expect(policy().resolveDrag(entityDragId('00000099-0000-4000-8001-000000000000'))).toEqual({ items: [{ id: '00000099-0000-4000-8001-000000000000', name: 'Agent 00000099-0000-4000-8001-000000000000' }], source: null });
     expect(policy().resolveDrag('not-an-entity')).toBeUndefined();
   });
 
   it('carries the whole selection when the drag starts on a selected row, and only that row otherwise', () => {
-    expect(policy(['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000', '13']).resolveDrag(entityDragId('00000012-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual(['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000', 13]);
-    expect(policy(['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000']).resolveDrag(entityDragId('00000050-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual([50]);
-    expect(policy(['00000011-0000-4000-8001-000000000000']).resolveDrag(entityDragId('00000011-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual([11]);
+    expect(policy(['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000']).resolveDrag(entityDragId('00000012-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual(['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000']);
+    expect(policy(['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000']).resolveDrag(entityDragId('00000050-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual(['00000050-0000-4000-8001-000000000000']);
+    expect(policy(['00000011-0000-4000-8001-000000000000']).resolveDrag(entityDragId('00000011-0000-4000-8001-000000000000'))?.items.map((item) => item.id)).toEqual(['00000011-0000-4000-8001-000000000000']);
   });
 
   it('resolves a folder zone and the "no folder" zone, and nothing else', () => {
@@ -69,7 +69,7 @@ describe('entityAnnouncementLabels', () => {
   const labels = entityAnnouncementLabels(FOLDERS, nameOf);
 
   it('names the entity and the zone a screen reader is over', () => {
-    expect(labels.itemName(entityDragId('00000011-0000-4000-8001-000000000000'))).toBe('Agent 11');
+    expect(labels.itemName(entityDragId('00000011-0000-4000-8001-000000000000'))).toBe('Agent 00000011-0000-4000-8001-000000000000');
     expect(labels.itemName('other')).toBeUndefined();
     expect(labels.targetName(folderDropId('3'))).toBe('Support');
     expect(labels.targetName(ROOT_DROP_ID)).toBe('No folder');
@@ -77,10 +77,10 @@ describe('entityAnnouncementLabels', () => {
   });
 
   it('speaks the keyboard instructions and every step', () => {
-    expect(labels.pickedUp('Agent 11')).toContain('Space to drop');
-    expect(labels.over('Agent 11', 'Support')).toBe('Agent 11 is over Support.');
-    expect(labels.dropped('Agent 11', 'Support')).toBe('Agent 11 dropped on Support.');
-    expect(labels.cancelled('Agent 11')).toBe('Moving Agent 11 cancelled.');
-    expect(labels.overNothing('Agent 11')).toBe('Agent 11 is not over a folder.');
+    expect(labels.pickedUp('Agent 00000011-0000-4000-8001-000000000000')).toContain('Space to drop');
+    expect(labels.over('Agent 00000011-0000-4000-8001-000000000000', 'Support')).toBe('Agent 00000011-0000-4000-8001-000000000000 is over Support.');
+    expect(labels.dropped('Agent 00000011-0000-4000-8001-000000000000', 'Support')).toBe('Agent 00000011-0000-4000-8001-000000000000 dropped on Support.');
+    expect(labels.cancelled('Agent 00000011-0000-4000-8001-000000000000')).toBe('Moving Agent 00000011-0000-4000-8001-000000000000 cancelled.');
+    expect(labels.overNothing('Agent 00000011-0000-4000-8001-000000000000')).toBe('Agent 00000011-0000-4000-8001-000000000000 is not over a folder.');
   });
 });

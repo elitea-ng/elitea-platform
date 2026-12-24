@@ -106,7 +106,7 @@ afterEach(() => {
 describe('a folder thread', () => {
   it('archives in one click: the conversation is archived, the row leaves Local work, the open thread goes to the folder', async () => {
     recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
-    const { router } = mount('/workspaces/w1?conversation=77');
+    const { router } = mount('/workspaces/w1?conversation=00000077-0000-4000-8001-000000000000');
     await choose('shell-thread-more', 'shell-thread', 'Archive');
     await waitFor(() => expect(archived).toEqual(['00000077-0000-4000-8001-000000000000']));
     await waitFor(() => expect(screen.queryByTestId('shell-thread')).toBeNull());
@@ -160,7 +160,7 @@ describe("a task worktree's thread", () => {
 
   it('archives and removes the worktree by default (the parent folder and the thread uuid), and leaves it', async () => {
     recordThread('wt-1', { id: '00000090-0000-4000-8001-000000000000', title: 'parallel fix', updatedAt: 1 });
-    const { worktrees, router } = mount('/workspaces/wt-1?conversation=90', worktreeWith(0));
+    const { worktrees, router } = mount('/workspaces/wt-1?conversation=00000090-0000-4000-8001-000000000000', worktreeWith(0));
     await choose('worktree-task-more', 'worktree-task', 'Archive');
     const dialog = await screen.findByTestId('thread-lifecycle-dialog');
     expect(within(dialog).getByRole('checkbox', { name: 'Also remove its worktree' })).toBeChecked();

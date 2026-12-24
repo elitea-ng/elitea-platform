@@ -25,8 +25,8 @@ export const TOOLKITS_ROUTE = `${BASE}/elitea_core/tools/prompt_lib/:projectId`;
 export const SETTINGS = {
   bucket: 'graphs',
   llm_model: 'gpt-4o-mini',
-  sources: ['9110'],
-  source_configs: { '9110': { branch: 'main' } },
+  sources: ['00009110-0000-4000-8001-000000000000'],
+  source_configs: { '00009110-0000-4000-8001-000000000000': { branch: 'main' } },
 };
 
 export const ENTITY = {
@@ -45,7 +45,7 @@ function envelope(data: string): string {
 
 /** What each tool answers, as a JSON document under `output_format: 'json'`. */
 export const DOCUMENTS: Readonly<Record<string, unknown>> = {
-  get_sources_status: { sources: [{ source: 'github:9110', status: 'completed', entity_count: 6 }] },
+  get_sources_status: { sources: [{ source: 'github:00009110-0000-4000-8001-000000000000', status: 'completed', entity_count: 6 }] },
   get_ingestion_status: { running: false, last_status: 'completed' },
   get_stats: {
     node_count: 6,
@@ -110,7 +110,7 @@ export function serveInventory(
     }),
     http.get(TOOLKITS_ROUTE, () =>
       HttpResponse.json({
-        rows: [{ id: 9110, name: 'e2e-github', type: 'github' }],
+        rows: [{ id: '00009110-0000-4000-8001-000000000000', name: 'e2e-github', type: 'github' }],
         total: 1,
       }),
     ),
@@ -118,7 +118,7 @@ export function serveInventory(
   return invoked;
 }
 
-export const TOOLKIT = { id: 42, name: 'E2E Inventory', type: 'inventory' };
+export const TOOLKIT = { id: '00000042-0000-4000-8001-000000000000', name: 'E2E Inventory', type: 'inventory' };
 
 /** The URL as the route would hold it; `latest` is read by the URL tests. */
 export const url: { latest: InventorySearch } = { latest: {} };
