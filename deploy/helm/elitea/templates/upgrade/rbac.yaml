@@ -1,0 +1,92 @@
+{{- if include "elitea.upgrade.enabled" . }}
+{{- $_ := include "elitea.upgrade.validate" . }}
+{{- /*
+  The rights of the upgrade (ADR-0068, Amendment 2). It stops the servers of its
+  own release from outside, proves they are stopped, and starts them again, so
+  it needs to scale Deployments, suspend CronJobs, pause KEDA, end running Jobs
+  and read pods. Nothing else, and only in the release namespace (a Role, not a
+  ClusterRole). Secrets, ConfigMaps and the Helm release Secret are not in it.
+
+  Hooks, one weight before the Jobs (-10 against 0; the Argo CD waves say the
+  same). The three objects are hooks and not release objects for two reasons:
+  the pre-install and pre-upgrade Job runs before the release's own objects
+  exist, so on a first install, and on the first upgrade from a chart without
+  this one, a ServiceAccount made by the release would not be there; and the
+  open, return, watchdog and cleanup workloads use the same account.
+
+  They are not deleted after the hook runs: RBAC objects have no state of
+  "complete", and the watchdog and cleanup CronJobs need them between upgrades.
+  The next run replaces them (before-hook-creation). `helm uninstall` leaves
+  them, as it does every hook object that is kept: delete
+  <elitea-main>-upgrade (ServiceAccount, Role and RoleBinding) by hand then.
+*/ -}}
+{{- $name := include "elitea.upgrade.serviceAccountName" . }}
+{{- $hook := include "elitea.upgrade.hookAnnotations" (dict "helm" "pre-install,pre-upgrade" "weight" "-10" "policy" "before-hook-creation" "argo" "PreSync" "argoPolicy" "BeforeHookCreation") }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade") | nindent 4 }}
+  annotations:
+    {{- $hook | nindent 4 }}
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade") | nindent 4 }}
+  annotations:
+    {{- $hook | nindent 4 }}
+rules:
+  # The Deployments of the release: read them, and set the number of replicas
+  # through the scale subresource (an HPA does not act on a target at zero).
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "update", "patch"]
+  # The CronJobs: suspend and resume (spec.suspend).
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list", "watch", "patch"]
+  # Running one-off Jobs are ended; the Jobs of the upgrade itself are not.
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "delete"]
+  # The proof that no server is left: terminating pods count as servers.
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  # KEDA would scale a stopped worker up again: the annotation
+  # autoscaling.keda.sh/paused-replicas holds it at zero.
+  - apiGroups: ["keda.sh"]
+    resources: ["scaledobjects"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" . "component" "upgrade") | nindent 4 }}
+  annotations:
+    {{- $hook | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+  {{- with .Values.main.migrations.serviceAccountName }}
+  {{- /* The cloud identity of main.migrations.serviceAccountName: the pods run as it, so it holds the Role as well. */}}
+  - kind: ServiceAccount
+    name: {{ . }}
+    namespace: {{ $.Release.Namespace }}
+  {{- end }}
+{{- end }}
