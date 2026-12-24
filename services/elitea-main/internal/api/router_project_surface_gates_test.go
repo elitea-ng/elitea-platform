@@ -69,48 +69,48 @@ const (
 // They must resolve exactly like the mode-less twin.
 var projectSurfaceRoutes = []projectSurfaceRoute{
 	// ── /configurations ────────────────────────────────────────────────────
-	{http.MethodGet, "/api/v2/configurations/configurations/7", "/api/v2/configurations/configurations/8", configurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/configurations/administration/7", "/api/v2/configurations/configurations/administration/8", configurationListPermission},
-	{http.MethodPost, "/api/v2/configurations/configurations/7", "/api/v2/configurations/configurations/8", configurationCreatePermission},
-	{http.MethodPost, "/api/v2/configurations/configurations/administration/7", "/api/v2/configurations/configurations/administration/8", configurationCreatePermission},
-	{http.MethodGet, "/api/v2/configurations/configuration/7/11", "/api/v2/configurations/configuration/8/11", configurationGetPermission},
-	{http.MethodGet, "/api/v2/configurations/configuration/administration/7/11", "/api/v2/configurations/configuration/administration/8/11", configurationGetPermission},
-	{http.MethodPut, "/api/v2/configurations/configuration/7/11", "/api/v2/configurations/configuration/8/11", configurationUpdatePermission},
-	{http.MethodPut, "/api/v2/configurations/configuration/administration/7/11", "/api/v2/configurations/configuration/administration/8/11", configurationUpdatePermission},
-	{http.MethodDelete, "/api/v2/configurations/configuration/7/11", "/api/v2/configurations/configuration/8/11", configurationDeletePermission},
-	{http.MethodDelete, "/api/v2/configurations/configuration/administration/7/11", "/api/v2/configurations/configuration/administration/8/11", configurationDeletePermission},
+	{http.MethodGet, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000008", configurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000008", configurationListPermission},
+	{http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
+	{http.MethodGet, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000008/11", configurationGetPermission},
+	{http.MethodGet, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000008/11", configurationGetPermission},
+	{http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
+	{http.MethodPut, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
+	{http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000008/11", configurationDeletePermission},
+	{http.MethodDelete, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000008/11", configurationDeletePermission},
 	{http.MethodPost, "/api/v2/configurations/check_connection/7/open_ai", "/api/v2/configurations/check_connection/8/open_ai", configurationCreatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_connection/administration/7/open_ai", "/api/v2/configurations/check_connection/administration/8/open_ai", configurationCreatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_connections/7", "/api/v2/configurations/check_connections/8", configurationCreatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_connections/administration/7", "/api/v2/configurations/check_connections/administration/8", configurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_connection/administration/00000000-0000-0000-0000-000000000007/open_ai", "/api/v2/configurations/check_connection/administration/00000000-0000-0000-0000-000000000008/open_ai", configurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_connections/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_connections/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_connections/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_connections/administration/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
 	// The STORED checks and the revalidation address an existing row, so they
 	// gate on the UPDATE string — see the comment beside their registration in
 	// the configurations handler's Routes().
 	{http.MethodPost, "/api/v2/configurations/check_stored_connection/7/11", "/api/v2/configurations/check_stored_connection/8/11", configurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_stored_connection/administration/7/11", "/api/v2/configurations/check_stored_connection/administration/8/11", configurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connection/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/check_stored_connection/administration/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_stored_connections/7", "/api/v2/configurations/check_stored_connections/8", configurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_stored_connections/administration/7", "/api/v2/configurations/check_stored_connections/administration/8", configurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/revalidate/7/11", "/api/v2/configurations/revalidate/8/11", configurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/revalidate/administration/7/11", "/api/v2/configurations/revalidate/administration/8/11", configurationUpdatePermission},
-	{http.MethodGet, "/api/v2/configurations/models/7", "/api/v2/configurations/models/8", configurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/models/administration/7", "/api/v2/configurations/models/administration/8", configurationListPermission},
-	{http.MethodPost, "/api/v2/configurations/models/7", "/api/v2/configurations/models/8", configurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/models/administration/7", "/api/v2/configurations/models/administration/8", configurationUpdatePermission},
-	{http.MethodGet, "/api/v2/configurations/types/7", "/api/v2/configurations/types/8", configurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/types/administration/7", "/api/v2/configurations/types/administration/8", configurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/tts_voices/7", "/api/v2/configurations/tts_voices/8", configurationListPermission},
-	{http.MethodGet, "/api/v2/configurations/tts_voices/administration/7", "/api/v2/configurations/tts_voices/administration/8", configurationListPermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connections/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_stored_connections/administration/00000000-0000-0000-0000-000000000008", configurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/revalidate/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/revalidate/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/revalidate/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/revalidate/administration/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
+	{http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/models/00000000-0000-0000-0000-000000000008", configurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/models/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/models/administration/00000000-0000-0000-0000-000000000008", configurationListPermission},
+	{http.MethodPost, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/models/00000000-0000-0000-0000-000000000008", configurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/models/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/models/administration/00000000-0000-0000-0000-000000000008", configurationUpdatePermission},
+	{http.MethodGet, "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/types/00000000-0000-0000-0000-000000000008", configurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/types/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/types/administration/00000000-0000-0000-0000-000000000008", configurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/tts_voices/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/tts_voices/00000000-0000-0000-0000-000000000008", configurationListPermission},
+	{http.MethodGet, "/api/v2/configurations/tts_voices/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/tts_voices/administration/00000000-0000-0000-0000-000000000008", configurationListPermission},
 	// ── /webhooks ──────────────────────────────────────────────────────────
-	{http.MethodGet, "/api/v2/webhooks/prompt_lib/7/", "/api/v2/webhooks/prompt_lib/8/", configurationListPermission},
-	{http.MethodPost, "/api/v2/webhooks/prompt_lib/7/", "/api/v2/webhooks/prompt_lib/8/", configurationCreatePermission},
-	{http.MethodGet, "/api/v2/webhooks/prompt_lib/7/wh-1", "/api/v2/webhooks/prompt_lib/8/wh-1", configurationGetPermission},
-	{http.MethodPut, "/api/v2/webhooks/prompt_lib/7/wh-1", "/api/v2/webhooks/prompt_lib/8/wh-1", configurationUpdatePermission},
-	{http.MethodDelete, "/api/v2/webhooks/prompt_lib/7/wh-1", "/api/v2/webhooks/prompt_lib/8/wh-1", configurationDeletePermission},
-	{http.MethodPost, "/api/v2/webhooks/prompt_lib/7/wh-1/rotate_secret", "/api/v2/webhooks/prompt_lib/8/wh-1/rotate_secret", configurationUpdatePermission},
-	{http.MethodGet, "/api/v2/webhooks/prompt_lib/7/wh-1/deliveries", "/api/v2/webhooks/prompt_lib/8/wh-1/deliveries", configurationGetPermission},
-	{http.MethodPost, "/api/v2/webhooks/prompt_lib/7/wh-1/deliveries/del-1/redeliver", "/api/v2/webhooks/prompt_lib/8/wh-1/deliveries/del-1/redeliver", configurationUpdatePermission},
+	{http.MethodGet, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000007/", "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000008/", configurationListPermission},
+	{http.MethodPost, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000007/", "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000008/", configurationCreatePermission},
+	{http.MethodGet, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000007/wh-1", "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000008/wh-1", configurationGetPermission},
+	{http.MethodPut, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000007/wh-1", "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000008/wh-1", configurationUpdatePermission},
+	{http.MethodDelete, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000007/wh-1", "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000008/wh-1", configurationDeletePermission},
+	{http.MethodPost, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000007/wh-1/rotate_secret", "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000008/wh-1/rotate_secret", configurationUpdatePermission},
+	{http.MethodGet, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000007/wh-1/deliveries", "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000008/wh-1/deliveries", configurationGetPermission},
+	{http.MethodPost, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000007/wh-1/deliveries/del-1/redeliver", "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000008/wh-1/deliveries/del-1/redeliver", configurationUpdatePermission},
 	// ── /events ────────────────────────────────────────────────────────────
-	{http.MethodGet, "/api/v2/events/prompt_lib/7/", "/api/v2/events/prompt_lib/8/", projectStreamPermission},
+	{http.MethodGet, "/api/v2/events/prompt_lib/00000000-0000-0000-0000-000000000007/", "/api/v2/events/prompt_lib/00000000-0000-0000-0000-000000000008/", projectStreamPermission},
 }
 
 // allProjectSurfacePermissions is the distinct set the routes draw from.
@@ -210,7 +210,7 @@ func newEventSource() closedEventSource {
 // name, in project 7 alone — a fully-privileged member of one project and a
 // stranger to every other.
 func entitledForProjectSevenOnTheseSurfaces() fakePermissionResolver {
-	return fakePermissionResolver{granted: allProjectSurfacePermissions, forProject: "7"}
+	return fakePermissionResolver{granted: allProjectSurfacePermissions, forProject: "00000000-0000-0000-0000-000000000007"}
 }
 
 /* ── the routes exist, and there are as many as the table says ─────────── */
@@ -295,7 +295,7 @@ func TestTheThreeProjectSurfacesRefuseAnUnderPrivilegedMember(t *testing.T) {
 			source := newEventSource()
 			router := newProjectSurfaceRouter(fakePermissionResolver{
 				granted:    projectSurfacePermissionsExcept(route.permission),
-				forProject: "7",
+				forProject: "00000000-0000-0000-0000-000000000007",
 			}, source)
 
 			if status := serveStatus(t, router, route.method, route.path); status != http.StatusForbidden {
@@ -346,7 +346,7 @@ func TestTheEntitledStreamSubscribesToItsOwnProject(t *testing.T) {
 	source := newEventSource()
 	router := newProjectSurfaceRouter(entitledForProjectSevenOnTheseSurfaces(), source)
 
-	if status := serveStatus(t, router, http.MethodGet, "/api/v2/events/prompt_lib/7/"); status != http.StatusOK {
+	if status := serveStatus(t, router, http.MethodGet, "/api/v2/events/prompt_lib/00000000-0000-0000-0000-000000000007/"); status != http.StatusOK {
 		t.Fatalf("status = %d for an entitled member, want 200", status)
 	}
 	assertSubscribedToOwnProject(t, source, 7, false)
@@ -419,7 +419,7 @@ func TestConfigurationWritesFallThroughToTheGatedMountWhenOnlyTheReadIsComposed(
 	})
 
 	// The reviewed route owns the GET.
-	if status := serveStatus(t, router, http.MethodGet, "/api/v2/configurations/configurations/7"); status != http.StatusTeapot {
+	if status := serveStatus(t, router, http.MethodGet, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007"); status != http.StatusTeapot {
 		t.Fatalf("GET status = %d, want the reviewed route (%d)", status, http.StatusTeapot)
 	}
 
@@ -429,9 +429,9 @@ func TestConfigurationWritesFallThroughToTheGatedMountWhenOnlyTheReadIsComposed(
 		method string
 		path   string
 	}{
-		{http.MethodPost, "/api/v2/configurations/configurations/7"},
-		{http.MethodPut, "/api/v2/configurations/configuration/7/11"},
-		{http.MethodDelete, "/api/v2/configurations/configuration/7/11"},
+		{http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007"},
+		{http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11"},
+		{http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11"},
 	} {
 		status := serveStatus(t, router, target.method, target.path)
 		if status != http.StatusForbidden {

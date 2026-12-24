@@ -44,7 +44,7 @@ VALUES ('refs', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id`)).Scan(&conv
 	if _, err := pool.Exec(ctx, tq(`
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'application', 'jsonb_build_object('id', $3::text, 'project_id', $4::text))
+    VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $3::text, 'project_id', $4::text))
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

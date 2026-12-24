@@ -45,8 +45,8 @@ func newUnknownPathRouter(t *testing.T) chi.Router {
 // production; the others cover a plausible typo and an unclaimed plugin
 // prefix, so the assertion is about the GROUP and not about one string.
 var unknownAPIPaths = []string{
-	"/api/v2/chat_config/prompt_lib/1",
-	"/api/v2/elitea_core/no_such_resource/prompt_lib/1",
+	"/api/v2/chat_config/prompt_lib/00000000-0000-0000-0000-000000000001",
+	"/api/v2/elitea_core/no_such_resource/prompt_lib/00000000-0000-0000-0000-000000000001",
 	"/api/v2/no_such_plugin/anything",
 }
 

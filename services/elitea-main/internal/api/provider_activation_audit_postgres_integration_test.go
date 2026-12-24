@@ -19,8 +19,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -30,28 +28,12 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhub"
 )
 
-// admissionAuditPool is the emitter harness's database with the admission plane
-// and its overlay issuer applied. 0109 also carries the grant that lets user 1
-// — the administration `admin` 001_initial.sql seeds — reach the route at all,
-// so applying the real file rather than an ad-hoc GRANT is what makes this test
-// measure the migration.
+// admissionAuditPool is the emitter harness's database. The catalog already
+// holds the admission plane, its overlay issuer and the grant that lets user 1
+// reach the route, so this test measures the migrations as they are.
 func admissionAuditPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newAuditEmitterPool(t)
-	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
-	defer cancel()
-	for _, name := range []string{
-		"0107_provider_admitted_revisions.sql",
-		"0109_provider_policy_overlay.sql",
-	} {
-		sql, err := os.ReadFile(filepath.Join("..", "..", "migrations", "shared", name))
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-		if _, err := pool.Exec(ctx, string(sql)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
 	return pool
 }
 
@@ -101,7 +83,7 @@ func TestActivatingAProviderWritesAnAuditRow(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	request := testAuthHeader(httptest.NewRequest(http.MethodPost,
-		"/api/v2/elitea_core/register_descriptor/17/activate?provider_name=deepwiki",
+		"/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017/activate?provider_name=deepwiki",
 		strings.NewReader(`{"expected_digest":"`+admitted.ManifestDigest+
 			`","reason":"reviewed the wikis toolkit","overlay":{"egress_profile":"provider-only"}}`)))
 	request.Header.Set("Content-Type", "application/json")
@@ -181,7 +163,7 @@ DELETE FROM auth_core__role_permission
 	// statement about the permission rather than about a broken principal.
 	registered := httptest.NewRecorder()
 	registerRequest := testAuthHeader(httptest.NewRequest(http.MethodPost,
-		"/api/v2/elitea_core/register_descriptor/17",
+		"/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017",
 		strings.NewReader(`{"provider_name":"deepwiki","service_location_url":"https://elitea-deepwiki:8443",`+
 			`"descriptor":{"name":"deepwiki"}}`)))
 	registerRequest.Header.Set("Content-Type", "application/json")
@@ -194,7 +176,7 @@ DELETE FROM auth_core__role_permission
 	for _, verb := range []string{"activate", "deactivate"} {
 		response := httptest.NewRecorder()
 		request := testAuthHeader(httptest.NewRequest(http.MethodPost,
-			"/api/v2/elitea_core/register_descriptor/17/"+verb+"?provider_name=deepwiki",
+			"/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017/"+verb+"?provider_name=deepwiki",
 			strings.NewReader(`{"expected_digest":"`+strings.Repeat("a", 64)+`","reason":"x"}`)))
 		request.Header.Set("Content-Type", "application/json")
 		router.ServeHTTP(response, request)

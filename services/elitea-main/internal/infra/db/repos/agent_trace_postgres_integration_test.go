@@ -389,23 +389,23 @@ func TestPostgresCurrentAgentTraceRecordsToolCallsForAnalytics(t *testing.T) {
 
 	var (
 		rows        int64
-		projectID   int64
+		projectID   string
 		source      string
 		toolName    string
 		toolkitName string
 		toolkitType string
-		toolkitID   *int64
+		toolkitID   *string
 		durationMS  float64
 		executionID string
 	)
 	if err := pool.QueryRow(t.Context(), `
 SELECT count(*),
-       max(project_id),
+       max(project_id::text),
        max(source),
        max(tool_name),
        max(toolkit_name),
        max(toolkit_type),
-       max(toolkit_id),
+       max(toolkit_id::text),
        max(EXTRACT(EPOCH FROM (finished_at - started_at)) * 1000),
        max(execution_id)
 FROM elitea_runtime.tool_call_records
@@ -418,8 +418,8 @@ WHERE source = 'agent_turn' AND tool_name = 'list_issues'`).Scan(
 	if rows != 1 {
 		t.Fatalf("a re-projected tool call must be ONE record, got %d", rows)
 	}
-	if projectID != 1 || source != "agent_turn" || toolName != "list_issues" {
-		t.Fatalf("record identity: project=%d source=%q tool=%q", projectID, source, toolName)
+	if projectID != "00000000-0000-0000-0000-000000000001" || source != "agent_turn" || toolName != "list_issues" {
+		t.Fatalf("record identity: project=%s source=%q tool=%q", projectID, source, toolName)
 	}
 	if toolkitName != "GitHub" || toolkitType != "github" {
 		t.Fatalf("the toolkit the producer KNEW was not recorded: name=%q type=%q", toolkitName, toolkitType)
@@ -427,7 +427,7 @@ WHERE source = 'agent_turn' AND tool_name = 'list_issues'`).Scan(
 	if toolkitID != nil {
 		// The worker's tool metadata carries a toolkit name and type and no id.
 		// Storing a resolved id here would be a guess presented as a fact.
-		t.Fatalf("toolkit_id must stay NULL for an agent turn, got %d", *toolkitID)
+		t.Fatalf("toolkit_id must stay NULL for an agent turn, got %s", *toolkitID)
 	}
 	if durationMS < 700 || durationMS > 800 {
 		t.Fatalf("the second projection must settle the duration, got %.1fms", durationMS)
@@ -471,10 +471,10 @@ func TestPostgresCurrentAgentTraceRecordsTheWorkersToolkitID(t *testing.T) {
 	var (
 		toolkitName string
 		toolkitType string
-		toolkitID   *int64
+		toolkitID   *string
 	)
 	if err := pool.QueryRow(t.Context(), `
-SELECT toolkit_name, toolkit_type, toolkit_id
+SELECT toolkit_name, toolkit_type, toolkit_id::text
 FROM elitea_runtime.tool_call_records
 WHERE source = 'agent_turn' AND tool_name = 'get_commits'`).Scan(
 		&toolkitName, &toolkitType, &toolkitID,
@@ -484,7 +484,7 @@ WHERE source = 'agent_turn' AND tool_name = 'get_commits'`).Scan(
 	if toolkitName != "my_github" || toolkitType != "github" {
 		t.Fatalf("toolkit = %q/%q, want my_github/github", toolkitName, toolkitType)
 	}
-	if toolkitID == nil || *toolkitID != 17 {
+	if toolkitID == nil || *toolkitID != "00000000-0000-0000-0000-000000000017" {
 		t.Fatalf("toolkit_id = %v, want the worker's 17", toolkitID)
 	}
 }

@@ -67,13 +67,13 @@ INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES ($1, $2, $1
 		if principal.project != 0 {
 			if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, $2) ON CONFLICT (project_id, name) DO NOTHING;`,
-				principal.project, principal.role); err != nil {
+				projectOf(principal.project), principal.role); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND name = $3`,
-				principal.project, principal.userID, principal.role); err != nil {
+				projectOf(principal.project), principal.userID, principal.role); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -82,7 +82,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 		tokens["session-"+id] = auth.User{ID: id, UserID: id, AuthType: "session"}
 	}
 	var overrides int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.auth_core__project_role_permission WHERE project_id IN (1, 2)`).Scan(&overrides); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.auth_core__project_role_permission WHERE project_id IN ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002')`).Scan(&overrides); err != nil {
 		t.Fatal(err)
 	}
 	if overrides != 0 {
@@ -132,7 +132,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 	}
 
 	// The rule every read and update below names: created by the admin.
-	status, response := serve("token-17101", http.MethodPost, "/api/v2/httpactions/prompt_lib/1/rules", body(0))
+	status, response := serve("token-17101", http.MethodPost, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", body(0))
 	if status != http.StatusCreated {
 		t.Fatalf("the admin's create answered %d: %s", status, response)
 	}
@@ -165,11 +165,11 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 		names  bool // the rule-names route (list permission)
 	}
 	routes := []route{
-		{"list", http.MethodGet, "/api/v2/httpactions/prompt_lib/1/rules", false},
-		{"create", http.MethodPost, "/api/v2/httpactions/prompt_lib/1/rules", false},
-		{"get", http.MethodGet, fmt.Sprintf("/api/v2/httpactions/prompt_lib/1/rules/%d", rule.ID), false},
-		{"update", http.MethodPut, fmt.Sprintf("/api/v2/httpactions/prompt_lib/1/rules/%d", rule.ID), false},
-		{"rule names", http.MethodGet, "/api/v2/httpactions/prompt_lib/1/rule-names", true},
+		{"list", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", false},
+		{"create", http.MethodPost, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", false},
+		{"get", http.MethodGet, fmt.Sprintf("/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules/%d", rule.ID), false},
+		{"update", http.MethodPut, fmt.Sprintf("/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules/%d", rule.ID), false},
+		{"rule names", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rule-names", true},
 	}
 	checked := 0
 	for _, r := range routes {
@@ -220,13 +220,13 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 
 	// The foreign admin's own project: its rule names are reachable, and
 	// project 1's rule id answers exactly what a missing id answers.
-	if status, response := serve("token-17104", http.MethodGet, "/api/v2/httpactions/prompt_lib/2/rule-names", ""); status != http.StatusOK ||
+	if status, response := serve("token-17104", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rule-names", ""); status != http.StatusOK ||
 		strings.Contains(response, "matrix_") {
 		t.Fatalf("the foreign admin's own rule names answered %d: %s", status, response)
 	}
-	crossProject := fmt.Sprintf("/api/v2/httpactions/prompt_lib/2/rules/%d", rule.ID)
+	crossProject := fmt.Sprintf("/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/%d", rule.ID)
 	statusCross, responseCross := serve("token-17104", http.MethodGet, crossProject, "")
-	statusMissing, responseMissing := serve("token-17104", http.MethodGet, "/api/v2/httpactions/prompt_lib/2/rules/999999", "")
+	statusMissing, responseMissing := serve("token-17104", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", "")
 	if statusCross != http.StatusNotFound || statusCross != statusMissing || responseCross != responseMissing {
 		t.Fatalf("another project's rule id answered %d %s; a missing one %d %s", statusCross, responseCross, statusMissing, responseMissing)
 	}

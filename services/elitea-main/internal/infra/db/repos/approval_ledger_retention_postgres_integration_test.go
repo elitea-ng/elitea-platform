@@ -145,7 +145,7 @@ func TestApprovalLedgerFollowsTheRunRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000032', 'litigation', 1)`); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000032', 'litigation', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	for class, days := range map[string]int{"step_content": 1, "step_record": 7} {
@@ -329,7 +329,7 @@ INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}'::jso
 	seedLedgerRow(t, pool, heldProject, "exec-st-1", "i-1", "approved", 9101)
 	seedLedgerRow(t, pool, releasedProject, "exec-st-2", "i-1", "approved", 9102)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', $1, 'case', 1)`, heldProject); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'case', 1)`, heldProject); err != nil {
 		t.Fatal(err)
 	}
 	if purged, err := store.PurgeDeletedProjectApprovals(ctx, 1); err != nil || purged != 1 {

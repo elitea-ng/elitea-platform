@@ -87,13 +87,13 @@ func TestPipelineTriggerSettingsRoutesRequireASession(t *testing.T) {
 		method string
 		path   string
 	}{
-		{http.MethodGet, "/api/v2/pipeline_triggers/prompt_lib/7/1"},
-		{http.MethodGet, "/api/v2/pipeline_triggers/secret/prompt_lib/7/1"},
-		{http.MethodPost, "/api/v2/pipeline_triggers/prompt_lib/7/1"},
-		{http.MethodDelete, "/api/v2/pipeline_triggers/prompt_lib/7/1"},
-		{http.MethodGet, "/api/v2/pipeline_schedules/prompt_lib/7/1"},
-		{http.MethodPut, "/api/v2/pipeline_schedules/prompt_lib/7/1"},
-		{http.MethodDelete, "/api/v2/pipeline_schedules/prompt_lib/7/1"},
+		{http.MethodGet, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
+		{http.MethodGet, "/api/v2/pipeline_triggers/secret/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
+		{http.MethodPost, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
+		{http.MethodDelete, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
+		{http.MethodGet, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
+		{http.MethodPut, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
+		{http.MethodDelete, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
 	} {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()

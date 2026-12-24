@@ -83,8 +83,8 @@ func TestServiceDescriptorRoutesAreGatedOnTheRouter(t *testing.T) {
 		path   string
 	}{
 		{http.MethodGet, "/api/v2/elitea_core/admin/administration"},
-		{http.MethodPost, "/api/v2/elitea_core/register_descriptor/1"},
-		{http.MethodDelete, "/api/v2/elitea_core/register_descriptor/1"},
+		{http.MethodPost, "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000001"},
+		{http.MethodDelete, "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000001"},
 	} {
 		status := serveStatus(t, router, probe.method, probe.path)
 		switch status {

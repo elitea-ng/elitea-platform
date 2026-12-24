@@ -6,13 +6,14 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -68,10 +69,10 @@ func TestProductionRouterMountsAllCurrentAgentExecutionPaths(t *testing.T) {
 		path   string
 		want   int
 	}{
-		{http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/2/conversation", http.StatusNoContent},
-		{http.MethodPost, "/api/v2/elitea_core/regenerate/prompt_lib/2/message", http.StatusNoContent},
-		{http.MethodPost, "/api/v2/elitea_core/continue_predict/prompt_lib/2/conversation", http.StatusNoContent},
-		{http.MethodGet, "/api/v2/elitea_core/continue_predict/prompt_lib/2/conversation", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", http.StatusNoContent},
+		{http.MethodPost, "/api/v2/elitea_core/regenerate/prompt_lib/00000000-0000-0000-0000-000000000002/message", http.StatusNoContent},
+		{http.MethodPost, "/api/v2/elitea_core/continue_predict/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", http.StatusNoContent},
+		{http.MethodGet, "/api/v2/elitea_core/continue_predict/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", http.StatusMethodNotAllowed},
 	} {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
 			response := httptest.NewRecorder()
@@ -104,7 +105,7 @@ func TestProductionRouterMountsCurrentAgentCancelOnlyWhenComposed(t *testing.T) 
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusNoContent)
 	})
-	path := "/api/v2/elitea_core/task/prompt_lib/2/10000000-0000-4000-8000-000000000051"
+	path := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000002/10000000-0000-4000-8000-000000000051"
 	for _, test := range []struct {
 		name   string
 		router http.Handler
@@ -129,7 +130,7 @@ func TestProductionRouterMountsCurrentAgentSteeringOnlyWhenComposed(t *testing.T
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusTeapot)
 	})
-	queue := "/api/v2/elitea_core/task/prompt_lib/2/10000000-0000-4000-8000-000000000051/steering"
+	queue := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000002/10000000-0000-4000-8000-000000000051/steering"
 	item := queue + "/10000000-0000-4000-8000-000000000052"
 	composed := reviewedRoutesRouter(RouterConfig{CurrentAgentSteering: handler})
 	// A composed cancel route must not make the steering paths reachable.
@@ -163,7 +164,7 @@ func TestProductionRouterMountsExecutionInterruptsOnlyWhenComposed(t *testing.T)
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusTeapot)
 	})
-	list := "/api/v2/elitea_core/task/prompt_lib/2/10000000-0000-4000-8000-000000000051/interrupts"
+	list := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000002/10000000-0000-4000-8000-000000000051/interrupts"
 	decide := list + "/node-1/decision"
 	composed := reviewedRoutesRouter(RouterConfig{CurrentExecutionInterrupts: handler})
 	// A composed cancel route must not make the interrupt paths reachable.
@@ -202,7 +203,7 @@ func TestProductionRouterMountsCurrentApplicationTaskOnlyWhenComposed(t *testing
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.WriteHeader(http.StatusTeapot)
 	})
-	path := "/api/v2/elitea_core/application_task/prompt_lib/2/10000000-0000-4000-8000-000000000051"
+	path := "/api/v2/elitea_core/application_task/prompt_lib/00000000-0000-0000-0000-000000000002/10000000-0000-4000-8000-000000000051"
 	for _, test := range []struct {
 		name   string
 		router http.Handler
@@ -314,7 +315,7 @@ func TestProductionRouterMountsOnlyCurrentPromptContextGETs(t *testing.T) {
 		path   string
 		want   int
 	}{
-		{http.MethodGet, "/api/v2/elitea_core/chat_config/prompt_lib/7", http.StatusOK},
+		{http.MethodGet, "/api/v2/elitea_core/chat_config/prompt_lib/00000000-0000-0000-0000-000000000007", http.StatusOK},
 		{http.MethodGet, "/api/v2/elitea_core/chat_config/default/7", http.StatusNotFound},
 	} {
 		request := httptest.NewRequest(test.method, test.path, nil)
@@ -329,7 +330,7 @@ func TestProductionRouterMountsOnlyCurrentPromptContextGETs(t *testing.T) {
 
 	uncomposed := reviewedRoutesRouter(RouterConfig{})
 	for _, path := range []string{
-		"/api/v2/elitea_core/chat_config/prompt_lib/7",
+		"/api/v2/elitea_core/chat_config/prompt_lib/00000000-0000-0000-0000-000000000007",
 	} {
 		response := httptest.NewRecorder()
 		uncomposed.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
@@ -417,9 +418,9 @@ func TestCompatibilityRouterRetainsReviewedProductionAuthEdges(t *testing.T) {
 		{http.MethodGet, "/auth/login", http.StatusNoContent},
 		{http.MethodGet, "/internal/auth/main", http.StatusNotFound},
 		{http.MethodPost, "/internal/auth/main", http.StatusNotFound},
-		{http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/2/conversation", http.StatusAccepted},
-		{http.MethodPost, "/api/v2/elitea_core/regenerate/prompt_lib/2/message", http.StatusAccepted},
-		{http.MethodPost, "/api/v2/elitea_core/continue_predict/prompt_lib/2/conversation", http.StatusAccepted},
+		{http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", http.StatusAccepted},
+		{http.MethodPost, "/api/v2/elitea_core/regenerate/prompt_lib/00000000-0000-0000-0000-000000000002/message", http.StatusAccepted},
+		{http.MethodPost, "/api/v2/elitea_core/continue_predict/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", http.StatusAccepted},
 	} {
 		t.Run(route.method+" "+route.path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
@@ -489,10 +490,10 @@ func TestProductionRouterMountsOnlyExactCurrentProjectListPath(t *testing.T) {
 	}{
 		{method: http.MethodGet, path: v2projects.CurrentProjectListPath, want: http.StatusUnauthorized},
 		{method: http.MethodPost, path: v2projects.CurrentProjectListPath, want: http.StatusMethodNotAllowed},
-		{method: http.MethodGet, path: "/projects/project/default/2", want: http.StatusNotFound},
-		{method: http.MethodGet, path: "/projects/project/prompt_lib/1", want: http.StatusNotFound},
-		{method: http.MethodGet, path: "/projects/project/default/1", want: http.StatusNotFound},
-		{method: http.MethodGet, path: "/api/v2/projects/project/default/2", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/projects/project/default/00000000-0000-0000-0000-000000000002", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/projects/project/prompt_lib/00000000-0000-0000-0000-000000000001", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/projects/project/default/00000000-0000-0000-0000-000000000001", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000002", want: http.StatusNotFound},
 	} {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
@@ -543,7 +544,7 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 	router := reviewedRoutesRouter(RouterConfig{CurrentSocialAuthors: authors})
 
 	for _, target := range []string{
-		"/api/v2/social/authors/7",
+		"/api/v2/social/authors/00000000-0000-0000-0000-000000000007",
 		"/api/v2/social/authors/default/7?limit=5&sort_by=name",
 	} {
 		request := httptest.NewRequest(http.MethodGet, target, nil)
@@ -564,9 +565,9 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 		path   string
 		want   int
 	}{
-		{method: http.MethodPost, path: "/api/v2/social/authors/7", want: http.StatusMethodNotAllowed},
+		{method: http.MethodPost, path: "/api/v2/social/authors/00000000-0000-0000-0000-000000000007", want: http.StatusMethodNotAllowed},
 		{method: http.MethodGet, path: "/api/v2/social/authors/administration/7", want: http.StatusNotFound},
-		{method: http.MethodGet, path: "/api/v2/social/authors/7/extra", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/api/v2/social/authors/00000000-0000-0000-0000-000000000007/extra", want: http.StatusNotFound},
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(test.method, test.path, nil))
@@ -579,7 +580,7 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 	recorder := httptest.NewRecorder()
 	unmounted.ServeHTTP(
 		recorder,
-		httptest.NewRequest(http.MethodGet, "/api/v2/social/authors/7", nil),
+		httptest.NewRequest(http.MethodGet, "/api/v2/social/authors/00000000-0000-0000-0000-000000000007", nil),
 	)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("uncomposed status=%d", recorder.Code)
@@ -609,7 +610,7 @@ func (productionProjectInfoPermissionResolver) ResolvePermissions(
 	projectID string,
 ) (auth.PermissionResolution, error) {
 	if user.UserID != "11" || mode != projectinfoapi.CurrentProjectInfoMode ||
-		projectID != "7" {
+		projectID != "00000000-0000-0000-0000-000000000007" {
 		return auth.PermissionResolution{}, errors.New("unexpected project-info authorization input")
 	}
 	return auth.PermissionResolution{
@@ -641,18 +642,18 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 	}{
 		{
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/project_info/prompt_lib/007/project-info",
+			path:          "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			authenticated: true,
 			want:          http.StatusOK,
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			path:   "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			want:   http.StatusUnauthorized,
 		},
 		{
 			method: http.MethodPut,
-			path:   "/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			path:   "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			want:   http.StatusMethodNotAllowed,
 		},
 		{
@@ -662,7 +663,7 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/project_info/prompt_lib/7/project-info/extra",
+			path:   "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info/extra",
 			want:   http.StatusNotFound,
 		},
 	} {
@@ -698,7 +699,7 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 		recorder,
 		httptest.NewRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/project_info/prompt_lib/7/project-info",
+			"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 			nil,
 		),
 	)
@@ -731,7 +732,7 @@ func (productionIndexTypesPermissionResolver) ResolvePermissions(
 	projectID string,
 ) (auth.PermissionResolution, error) {
 	if user.UserID != "11" || mode != indextypesapi.CurrentIndexTypesMode ||
-		projectID != "7" {
+		projectID != "00000000-0000-0000-0000-000000000007" {
 		return auth.PermissionResolution{}, errors.New("unexpected index-types authorization input")
 	}
 	return auth.PermissionResolution{
@@ -763,18 +764,18 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 	}{
 		{
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/index_types/prompt_lib/007",
+			path:          "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			authenticated: true,
 			want:          http.StatusOK,
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/index_types/prompt_lib/7",
+			path:   "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			want:   http.StatusUnauthorized,
 		},
 		{
 			method: http.MethodPost,
-			path:   "/api/v2/elitea_core/index_types/prompt_lib/7",
+			path:   "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			want:   http.StatusMethodNotAllowed,
 		},
 		{
@@ -784,7 +785,7 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/index_types/prompt_lib/7/extra",
+			path:   "/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007/extra",
 			want:   http.StatusNotFound,
 		},
 	} {
@@ -838,7 +839,7 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 		recorder,
 		httptest.NewRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/index_types/prompt_lib/7",
+			"/api/v2/elitea_core/index_types/prompt_lib/00000000-0000-0000-0000-000000000007",
 			nil,
 		),
 	)
@@ -879,7 +880,7 @@ func (productionApplicationSkillsPermissionResolver) ResolvePermissions(
 ) (auth.PermissionResolution, error) {
 	if user.UserID != "11" ||
 		mode != applicationskillsapi.CurrentApplicationSkillsMode ||
-		projectID != "7" {
+		projectID != "00000000-0000-0000-0000-000000000007" {
 		return auth.PermissionResolution{}, errors.New(
 			"unexpected application-skills authorization input",
 		)
@@ -918,7 +919,7 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 	}{
 		{
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/application_skills/prompt_lib/007/0031",
+			path:          "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/0031",
 			authenticated: true,
 			want:          http.StatusOK,
 			// One body, both clients (#395): `items` is the published
@@ -937,31 +938,31 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+			path:   "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/31",
 			want:   http.StatusUnauthorized,
 		},
 		{
 			method: http.MethodPost,
-			path:   "/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+			path:   "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/31",
 			want:   http.StatusMethodNotAllowed,
 		},
 		{
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/application_skills/prompt_lib/7/not-an-id",
+			path:          "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/not-an-id",
 			authenticated: true,
 			want:          http.StatusNotFound,
 			wantBody:      "{\"message\":\"The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.\"}\n",
 		},
 		{
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/application_skills/prompt_lib/7/0",
+			path:          "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/0",
 			authenticated: true,
 			want:          http.StatusOK,
 			wantBody:      "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
 		},
 		{
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/application_skills/prompt_lib/7/9999999999999999999999999999999999999999",
+			path:          "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/9999999999999999999999999999999999999999",
 			authenticated: true,
 			want:          http.StatusOK,
 			wantBody:      "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
@@ -973,7 +974,7 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 		},
 		{
 			method: http.MethodGet,
-			path:   "/api/v2/elitea_core/application_skills/prompt_lib/7/31/extra",
+			path:   "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/31/extra",
 			want:   http.StatusNotFound,
 		},
 	} {
@@ -1016,7 +1017,7 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 		recorder,
 		httptest.NewRequest(
 			http.MethodGet,
-			"/api/v2/elitea_core/application_skills/prompt_lib/7/31",
+			"/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/31",
 			nil,
 		),
 	)
@@ -1029,7 +1030,7 @@ func TestProductionRouterMountsOnlyExactCurrentIndexStartPathWhenComposed(t *tes
 	calls := 0
 	indexStart := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls++
-		if projectID := chi.URLParam(request, "projectID"); projectID != "7" {
+		if projectID := chi.URLParam(request, "projectID"); projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("projectID = %q, want 7", projectID)
 		}
 		writer.WriteHeader(http.StatusNoContent)
@@ -1041,9 +1042,9 @@ func TestProductionRouterMountsOnlyExactCurrentIndexStartPathWhenComposed(t *tes
 		path   string
 		want   int
 	}{
-		{method: http.MethodPost, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/7?await_response=false", want: http.StatusNoContent},
-		{method: http.MethodGet, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/7", want: http.StatusMethodNotAllowed},
-		{method: http.MethodPost, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/7/extra", want: http.StatusNotFound},
+		{method: http.MethodPost, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007?await_response=false", want: http.StatusNoContent},
+		{method: http.MethodGet, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007", want: http.StatusMethodNotAllowed},
+		{method: http.MethodPost, path: "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007/extra", want: http.StatusNotFound},
 	} {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
@@ -1066,7 +1067,7 @@ func TestProductionRouterMountsOnlyExactCurrentIndexCancelPathWhenComposed(t *te
 	indexCancel := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls++
 		for parameter, want := range map[string]string{
-			"projectID": "7",
+			"projectID": "00000000-0000-0000-0000-000000000007",
 			"toolkitID": "9",
 			"indexName": "docs",
 			"taskID":    "0123456789abcdef0123456789abcdef",
@@ -1086,17 +1087,17 @@ func TestProductionRouterMountsOnlyExactCurrentIndexCancelPathWhenComposed(t *te
 	}{
 		{
 			method: http.MethodDelete,
-			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/7/9/docs/0123456789abcdef0123456789abcdef",
+			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/9/docs/0123456789abcdef0123456789abcdef",
 			want:   http.StatusNoContent,
 		},
 		{
 			method: http.MethodPost,
-			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/7/9/docs/0123456789abcdef0123456789abcdef",
+			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/9/docs/0123456789abcdef0123456789abcdef",
 			want:   http.StatusMethodNotAllowed,
 		},
 		{
 			method: http.MethodDelete,
-			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/7/9/docs/0123456789abcdef0123456789abcdef/extra",
+			path:   "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/9/docs/0123456789abcdef0123456789abcdef/extra",
 			want:   http.StatusNotFound,
 		},
 	} {
@@ -1123,21 +1124,21 @@ func TestProductionRouterMountsCurrentModelAndExternalIndexMetaPaths(t *testing.
 	router := reviewedRoutesRouter(RouterConfig{
 		CurrentModelCatalog: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			modelCalls++
-			if chi.URLParam(request, "projectID") != "7" {
+			if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" {
 				t.Fatalf("model project id = %q", chi.URLParam(request, "projectID"))
 			}
 			writer.WriteHeader(http.StatusNoContent)
 		}),
 		CurrentModelDefault: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			modelDefaultCalls++
-			if chi.URLParam(request, "projectID") != "7" {
+			if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" {
 				t.Fatalf("model-default project id = %q", chi.URLParam(request, "projectID"))
 			}
 			writer.WriteHeader(http.StatusNoContent)
 		}),
 		CurrentIndexMeta: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			indexMetaCalls++
-			if chi.URLParam(request, "projectID") != "7" || chi.URLParam(request, "toolkitID") != "9" {
+			if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" || chi.URLParam(request, "toolkitID") != "9" {
 				t.Fatalf("index meta params project=%q toolkit=%q", chi.URLParam(request, "projectID"), chi.URLParam(request, "toolkitID"))
 			}
 			writer.WriteHeader(http.StatusNoContent)
@@ -1145,8 +1146,8 @@ func TestProductionRouterMountsCurrentModelAndExternalIndexMetaPaths(t *testing.
 	})
 
 	for _, target := range []string{
-		"/api/v2/configurations/models/7?section=embedding&include_shared=true",
-		"/api/v2/elitea_core/index_meta/prompt_lib/7/9",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007?section=embedding&include_shared=true",
+		"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9",
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(http.MethodGet, target, nil)))
@@ -1155,7 +1156,7 @@ func TestProductionRouterMountsCurrentModelAndExternalIndexMetaPaths(t *testing.
 		}
 	}
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v2/configurations/models/7", strings.NewReader(`{"name":"gpt","target_project_id":7}`)))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", strings.NewReader(`{"name":"gpt","target_project_id":7}`)))
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("POST model default status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
@@ -1165,8 +1166,8 @@ func TestProductionRouterMountsCurrentModelAndExternalIndexMetaPaths(t *testing.
 
 	unmounted := reviewedRoutesRouter(RouterConfig{})
 	for _, target := range []string{
-		"/api/v2/configurations/models/7",
-		"/api/v2/elitea_core/index_meta/prompt_lib/7/9",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000007",
+		"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9",
 	} {
 		recorder := httptest.NewRecorder()
 		unmounted.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
@@ -1175,7 +1176,7 @@ func TestProductionRouterMountsCurrentModelAndExternalIndexMetaPaths(t *testing.
 		}
 	}
 	recorder = httptest.NewRecorder()
-	unmounted.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v2/configurations/models/7", nil))
+	unmounted.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", nil))
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("uncomposed POST model-default status=%d", recorder.Code)
 	}
@@ -1200,22 +1201,22 @@ func TestProductionRouterKeepsUncomposedIndexDeleteScheduleAndSearchSourceOnly(t
 		{
 			name:   "delete",
 			method: indexingapi.SourceOnlyIndexDeleteMethod,
-			path:   "/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 		{
 			name:   "schedule",
 			method: indexingapi.SourceOnlyIndexScheduleMethod,
-			path:   "/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 		{
 			name:   "schedule delete",
 			method: indexingapi.SourceOnlyIndexScheduleDeleteMethod,
-			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 		{
 			name:   "search",
 			method: indexingapi.SourceOnlyIndexSearchMethod,
-			path:   "/api/v2/elitea_core/search_options/prompt_lib/7?entities%5B%5D=toolkit",
+			path:   "/api/v2/elitea_core/search_options/prompt_lib/00000000-0000-0000-0000-000000000007?entities%5B%5D=toolkit",
 		},
 	} {
 		test := test
@@ -1250,7 +1251,7 @@ func TestProductionRouterMountsCurrentIndexScheduleCRUDOnlyWhenComposed(
 		return http.HandlerFunc(
 			func(writer http.ResponseWriter, request *http.Request) {
 				calls[name]++
-				if chi.URLParam(request, "projectID") != "7" ||
+				if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" ||
 					chi.URLParam(request, "toolkitID") != "9" ||
 					chi.URLParam(request, "indexMetaID") != "meta-1" {
 					t.Fatalf(
@@ -1277,12 +1278,12 @@ func TestProductionRouterMountsCurrentIndexScheduleCRUDOnlyWhenComposed(
 		{
 			name:   "update",
 			method: http.MethodPatch,
-			path:   "/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 		{
 			name:   "delete",
 			method: http.MethodDelete,
-			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 	} {
 		response := httptest.NewRecorder()
@@ -1308,11 +1309,11 @@ func TestProductionRouterMountsCurrentIndexScheduleCRUDOnlyWhenComposed(
 	}{
 		{
 			method: http.MethodPatch,
-			path:   "/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 		{
 			method: http.MethodDelete,
-			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/7/9/meta-1",
+			path:   "/api/v2/elitea_core/index_schedule/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1",
 		},
 	} {
 		response := httptest.NewRecorder()
@@ -1343,7 +1344,7 @@ func TestProductionRouterMountsOnlyCurrentNotificationEventsGETWhenComposed(
 	calls := 0
 	events := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls++
-		if chi.URLParam(request, "projectID") != "7" {
+		if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("projectID = %q, want 7", chi.URLParam(request, "projectID"))
 		}
 		writer.WriteHeader(http.StatusNoContent)
@@ -1391,7 +1392,7 @@ func TestProductionRouterMountsOnlyCurrentNotificationAPIMethodsWhenComposed(t *
 	calls := 0
 	notifications := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls++
-		if chi.URLParam(request, "projectID") != "7" {
+		if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("projectID = %q, want 7", chi.URLParam(request, "projectID"))
 		}
 		writer.WriteHeader(http.StatusNoContent)
@@ -1403,13 +1404,13 @@ func TestProductionRouterMountsOnlyCurrentNotificationAPIMethodsWhenComposed(t *
 		path   string
 		want   int
 	}{
-		{http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/7", http.StatusNoContent},
-		{http.MethodPut, "/api/v2/notifications/notifications/prompt_lib/7", http.StatusNoContent},
-		{http.MethodDelete, "/api/v2/notifications/notifications/prompt_lib/7", http.StatusNoContent},
-		{http.MethodGet, "/api/v2/notifications/notification/prompt_lib/7/15", http.StatusNoContent},
-		{http.MethodPut, "/api/v2/notifications/notification/prompt_lib/7/15", http.StatusNoContent},
-		{http.MethodDelete, "/api/v2/notifications/notification/prompt_lib/7/15", http.StatusNoContent},
-		{http.MethodPost, "/api/v2/notifications/notifications/prompt_lib/7", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", http.StatusNoContent},
+		{http.MethodPut, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", http.StatusNoContent},
+		{http.MethodDelete, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", http.StatusNoContent},
+		{http.MethodGet, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", http.StatusNoContent},
+		{http.MethodPut, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", http.StatusNoContent},
+		{http.MethodDelete, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", http.StatusNoContent},
+		{http.MethodPost, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/v2/notifications/notification/default/7/15", http.StatusNotFound},
 	}
 	for _, test := range tests {
@@ -1426,7 +1427,7 @@ func TestProductionRouterMountsOnlyCurrentNotificationAPIMethodsWhenComposed(t *
 	uncomposed := reviewedRoutesRouter(RouterConfig{})
 	response := httptest.NewRecorder()
 	uncomposed.ServeHTTP(response, httptest.NewRequest(
-		http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/7", nil,
+		http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", nil,
 	))
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("uncomposed status=%d want=%d", response.Code, http.StatusNotFound)
@@ -1434,14 +1435,14 @@ func TestProductionRouterMountsOnlyCurrentNotificationAPIMethodsWhenComposed(t *
 }
 
 func TestProductionRouterMountsCurrentIndexMetaDeleteOnlyWhenComposed(t *testing.T) {
-	const target = "/api/v2/elitea_core/index_meta/prompt_lib/7/9/meta-1"
+	const target = "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/9/meta-1"
 	calls := 0
 	router := reviewedRoutesRouter(RouterConfig{
 		CurrentIndexMetaDelete: http.HandlerFunc(
 			func(writer http.ResponseWriter, request *http.Request) {
 				calls++
 				if request.Method != http.MethodDelete ||
-					chi.URLParam(request, "projectID") != "7" ||
+					chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" ||
 					chi.URLParam(request, "toolkitID") != "9" ||
 					chi.URLParam(request, "indexMetaID") != "meta-1" {
 					t.Fatalf(
@@ -1483,8 +1484,8 @@ func TestProductionRouterMountsOnlyCurrentConfigurationReadMethods(t *testing.T)
 	})
 	router := reviewedRoutesRouter(RouterConfig{CurrentConfigurationRead: reader})
 	for _, target := range []string{
-		"/api/v2/configurations/configurations/7?include_shared=true",
-		"/api/v2/configurations/configuration/7/11",
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?include_shared=true",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11",
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(http.MethodGet, target, nil)))
@@ -1493,8 +1494,8 @@ func TestProductionRouterMountsOnlyCurrentConfigurationReadMethods(t *testing.T)
 		}
 	}
 	for _, target := range []string{
-		"/api/v2/configurations/configurations/7",
-		"/api/v2/configurations/configuration/7/11",
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11",
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, target, nil))
@@ -1511,7 +1512,7 @@ func TestProductionRouterMountsOnlyCurrentConfigurationTypesMethod(t *testing.T)
 	calls := 0
 	types := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls++
-		if chi.URLParam(request, "projectID") != "7" {
+		if chi.URLParam(request, "projectID") != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("projectID=%q", chi.URLParam(request, "projectID"))
 		}
 		writer.WriteHeader(http.StatusNoContent)
@@ -1521,7 +1522,7 @@ func TestProductionRouterMountsOnlyCurrentConfigurationTypesMethod(t *testing.T)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(
 		http.MethodGet,
-		"/api/v2/configurations/types/7?section=credentials",
+		"/api/v2/configurations/types/00000000-0000-0000-0000-000000000007?section=credentials",
 		nil,
 	))
 	if response.Code != http.StatusNoContent || calls != 1 {
@@ -1533,8 +1534,8 @@ func TestProductionRouterMountsOnlyCurrentConfigurationTypesMethod(t *testing.T)
 		path   string
 		want   int
 	}{
-		{method: http.MethodPost, path: "/api/v2/configurations/types/7", want: http.StatusMethodNotAllowed},
-		{method: http.MethodGet, path: "/api/v2/configurations/types/7/extra", want: http.StatusNotFound},
+		{method: http.MethodPost, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", want: http.StatusMethodNotAllowed},
+		{method: http.MethodGet, path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007/extra", want: http.StatusNotFound},
 	} {
 		response = httptest.NewRecorder()
 		router.ServeHTTP(response, httptest.NewRequest(test.method, test.path, nil))
@@ -1545,7 +1546,7 @@ func TestProductionRouterMountsOnlyCurrentConfigurationTypesMethod(t *testing.T)
 
 	unmounted := reviewedRoutesRouter(RouterConfig{})
 	response = httptest.NewRecorder()
-	unmounted.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v2/configurations/types/7", nil))
+	unmounted.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", nil))
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("uncomposed status=%d", response.Code)
 	}
@@ -1562,9 +1563,9 @@ func TestProductionRouterMountsOnlyCurrentConfigurationMutationMethods(t *testin
 		method string
 		path   string
 	}{
-		{method: http.MethodPost, path: "/api/v2/configurations/configurations/7"},
-		{method: http.MethodPut, path: "/api/v2/configurations/configuration/7/11"},
-		{method: http.MethodDelete, path: "/api/v2/configurations/configuration/7/11"},
+		{method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007"},
+		{method: http.MethodPut, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11"},
+		{method: http.MethodDelete, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11"},
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(target.method, target.path, nil))
@@ -1581,10 +1582,10 @@ func TestProductionRouterMountsOnlyCurrentConfigurationMutationMethods(t *testin
 		path   string
 		want   int
 	}{
-		{method: http.MethodGet, path: "/api/v2/configurations/configurations/7", want: http.StatusMethodNotAllowed},
-		{method: http.MethodPatch, path: "/api/v2/configurations/configuration/7/11", want: http.StatusMethodNotAllowed},
-		{method: http.MethodPost, path: "/api/v2/configurations/configuration/7/11", want: http.StatusMethodNotAllowed},
-		{method: http.MethodPost, path: "/api/v2/configurations/configurations/7/extra", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", want: http.StatusMethodNotAllowed},
+		{method: http.MethodPatch, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", want: http.StatusMethodNotAllowed},
+		{method: http.MethodPost, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", want: http.StatusMethodNotAllowed},
+		{method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007/extra", want: http.StatusNotFound},
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(target.method, target.path, nil))
@@ -1610,11 +1611,11 @@ func TestProductionRouterComposesConfigurationReadAndMutationOnSameCurrentPaths(
 		path   string
 		want   int
 	}{
-		{method: http.MethodGet, path: "/api/v2/configurations/configurations/7", want: http.StatusOK},
-		{method: http.MethodGet, path: "/api/v2/configurations/configuration/7/11", want: http.StatusOK},
-		{method: http.MethodPost, path: "/api/v2/configurations/configurations/7", want: http.StatusNoContent},
-		{method: http.MethodPut, path: "/api/v2/configurations/configuration/7/11", want: http.StatusNoContent},
-		{method: http.MethodDelete, path: "/api/v2/configurations/configuration/7/11", want: http.StatusNoContent},
+		{method: http.MethodGet, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", want: http.StatusOK},
+		{method: http.MethodGet, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", want: http.StatusOK},
+		{method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", want: http.StatusNoContent},
+		{method: http.MethodPut, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", want: http.StatusNoContent},
+		{method: http.MethodDelete, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", want: http.StatusNoContent},
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(target.method, target.path, nil))
@@ -2679,7 +2680,7 @@ func TestProductionAuthCandidatesRejectEveryForgedCredentialShape(t *testing.T) 
 		method string
 		path   string
 	}{
-		{method: http.MethodGet, path: "/api/v2/auth/permissions/prompt_lib/7"},
+		{method: http.MethodGet, path: "/api/v2/auth/permissions/prompt_lib/00000000-0000-0000-0000-000000000007"},
 		{method: http.MethodGet, path: "/api/v2/auth/permissions/administration"},
 		{method: http.MethodGet, path: "/api/v2/auth/token/"},
 		{method: http.MethodGet, path: "/api/v2/auth/token/00000000-0000-0000-0000-000000000001"},
@@ -2864,8 +2865,8 @@ func perMessageReadRouter(repo v2convs.Repository, granted ...string) http.Handl
 		AuthValidator:             testTokenValidator{user: authenticatedTestUser()},
 		PrincipalValidator:        testPrincipalValidator{},
 		ConvsRepo:                 repo,
-		ProjectAccessQuerier:      &memberOfProject{project: "7"},
-		ProjectPermissionResolver: fakePermissionResolver{granted: granted, forProject: "7"},
+		ProjectAccessQuerier:      &memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+		ProjectPermissionResolver: fakePermissionResolver{granted: granted, forProject: "00000000-0000-0000-0000-000000000007"},
 	})
 }
 
@@ -2898,12 +2899,12 @@ func TestProductionRouterServesThePerMessageRead(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(
-		http.MethodGet, "/api/v2/elitea_core/message/prompt_lib/7/"+perMessageReadUID, nil)))
+		http.MethodGet, "/api/v2/elitea_core/message/prompt_lib/00000000-0000-0000-0000-000000000007/"+perMessageReadUID, nil)))
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", recorder.Code, recorder.Body.String())
 	}
-	if repo.gotProjectID != "7" {
+	if repo.gotProjectID != "00000000-0000-0000-0000-000000000007" {
 		t.Errorf("repository asked for project %q, want \"7\"", repo.gotProjectID)
 	}
 	if repo.gotMessageUID != perMessageReadUID {
@@ -2936,7 +2937,7 @@ func TestPerMessageReadDoesNotAcceptTheDeleteSiblingsPermission(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(
-		http.MethodGet, "/api/v2/elitea_core/message/prompt_lib/7/"+perMessageReadUID, nil)))
+		http.MethodGet, "/api/v2/elitea_core/message/prompt_lib/00000000-0000-0000-0000-000000000007/"+perMessageReadUID, nil)))
 
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", recorder.Code, recorder.Body.String())
@@ -2992,7 +2993,7 @@ func TestRegenerateHasOneHandlerTheReviewedOne(t *testing.T) {
 	}
 	recorder := httptest.NewRecorder()
 	composed.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost,
-		"/api/v2/elitea_core/regenerate/prompt_lib/2/30000000-0000-4000-8000-000000000141", nil))
+		"/api/v2/elitea_core/regenerate/prompt_lib/00000000-0000-0000-0000-000000000002/30000000-0000-4000-8000-000000000141", nil))
 	if recorder.Code != http.StatusAccepted || recorder.Header().Get("X-Reviewed-Agent-Route") != "true" {
 		t.Fatalf("regenerate reached status %d (reviewed=%q), want the reviewed route",
 			recorder.Code, recorder.Header().Get("X-Reviewed-Agent-Route"))
@@ -3042,8 +3043,8 @@ func TestSecuritySignalReadRoutesAnswerTheirGates(t *testing.T) {
 	const (
 		central       = "/api/v2/admin/security_signals"
 		centralDetail = "/api/v2/admin/security_signals/7b0f6a52-6c1e-4f0e-9d0b-3a1c2e4f5a6b"
-		project       = "/api/v2/elitea_core/security_signals/prompt_lib/7"
-		projectDetail = "/api/v2/elitea_core/security_signals/prompt_lib/7/7b0f6a52-6c1e-4f0e-9d0b-3a1c2e4f5a6b"
+		project       = "/api/v2/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007"
+		projectDetail = "/api/v2/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/7b0f6a52-6c1e-4f0e-9d0b-3a1c2e4f5a6b"
 	)
 
 	admin := routerFor(adminRole.Set()...)
@@ -3109,7 +3110,7 @@ func TestEvidenceReferenceRoutesAnswerTheirGates(t *testing.T) {
 	}
 	const (
 		central = "/api/v2/admin/evidence_references/administration/resolve"
-		project = "/api/v2/elitea_core/evidence_references/prompt_lib/7/resolve"
+		project = "/api/v2/elitea_core/evidence_references/prompt_lib/00000000-0000-0000-0000-000000000007/resolve"
 	)
 	administration, defaultMode := auth.PermissionModeAdministration, auth.PermissionModeDefault
 	auditor := routerFor(map[string][]string{administration: {adminaccess.RunsEvidenceRead, adminaccess.SecuritySignalsView}})

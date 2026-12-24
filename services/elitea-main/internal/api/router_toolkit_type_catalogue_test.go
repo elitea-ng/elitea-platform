@@ -56,12 +56,12 @@ func TestToolkitsRouteServesTheTypeCatalogueNotTheInstanceList(t *testing.T) {
 	})
 
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/toolkits/prompt_lib/1", nil)))
+	router.ServeHTTP(response, testAuthHeader(httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001", nil)))
 	// ListTypeSchemas serves a package-level map and never touches the pool, so
 	// 200 is reachable with no database. A 500 here means the route reached a
 	// handler that did query — i.e. it is still pointing at List.
 	if response.Code != http.StatusOK {
-		t.Fatalf("GET /elitea_core/toolkits/prompt_lib/1 = %d, want 200 (a DB-independent handler): %s",
+		t.Fatalf("GET /elitea_core/toolkits/prompt_lib/00000000-0000-0000-0000-000000000001 = %d, want 200 (a DB-independent handler): %s",
 			response.Code, strings.TrimSpace(response.Body.String()))
 	}
 

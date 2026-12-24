@@ -119,7 +119,7 @@ func TestSealedSurfaceIsFoundAtRequestTime(t *testing.T) {
 	}
 	// Routes every browser reaches that are not administration.
 	for _, probe := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v2/elitea_core/applications/prompt_lib/1"},
+		{http.MethodGet, "/api/v2/elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000001"},
 		{http.MethodPost, "/api/v2/auth/token"},
 		{http.MethodGet, "/api/v2/elitea_core/platform_settings/prompt_lib"},
 		{http.MethodGet, "/healthz"},

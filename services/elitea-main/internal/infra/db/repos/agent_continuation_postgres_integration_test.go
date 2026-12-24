@@ -326,7 +326,7 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`); err != nil {
     INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
     VALUES (
         25, '70000000-0000-4000-8000-000000000039', 'toolkit',
-        '{"id":51,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb
+        '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb
     )
     RETURNING id
 )
@@ -393,7 +393,7 @@ WHERE id = '00000000-0000-0000-0000-000000000041'`,
     INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
     VALUES (
         25, '70000000-0000-4000-8000-000000000039', 'toolkit',
-        '{"id":999,"project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb
+        '{"id":"00000000-0000-0000-0000-000000000999","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb
     )
     RETURNING id
 )
@@ -831,7 +831,7 @@ INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, autho
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta)
 VALUES (
     25, 'd0000000-0000-4000-8000-000000000032', 'toolkit',
-    '{"id":52,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"documentation-mcp","mcp":true}'::json
+    '{"id":"00000000-0000-0000-0000-000000000052","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"documentation-mcp","mcp":true}'::json
 );
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 VALUES (2, 25, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {

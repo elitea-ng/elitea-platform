@@ -119,7 +119,7 @@ func serveNative(router http.Handler, method, path string) *httptest.ResponseRec
 }
 
 const (
-	nativeTaskPath = "/api/v2/elitea_core/task/prompt_lib/1/00000000-0000-4000-8000-000000000001"
+	nativeTaskPath = "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-4000-8000-000000000001"
 	nativeKey      = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 )
 
@@ -128,13 +128,13 @@ const (
 var nativeRouteGroupRows = []struct {
 	group, method, path, permission string
 }{
-	{"artifacts", http.MethodGet, "/api/v2/artifacts/buckets/1", artifactPermissionView},
-	{"artifacts", http.MethodPost, "/api/v2/artifacts/buckets/1", artifactPermissionCreate},
-	{"artifacts", http.MethodDelete, "/api/v2/artifacts/buckets/1/logs", artifactPermissionDelete},
-	{"notifications", http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/1", notificationsapi.CurrentNotificationsListPermission},
-	{"notifications", http.MethodPut, "/api/v2/notifications/notification/prompt_lib/1/7", notificationsapi.CurrentNotificationUpdatePermission},
-	{"skills", http.MethodGet, "/api/v2/elitea_core/skills/prompt_lib/1", "models.applications.skills.list"},
-	{"skills", http.MethodPost, "/api/v2/elitea_core/skills/prompt_lib/1", "models.applications.skills.create"},
+	{"artifacts", http.MethodGet, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", artifactPermissionView},
+	{"artifacts", http.MethodPost, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001", artifactPermissionCreate},
+	{"artifacts", http.MethodDelete, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001/logs", artifactPermissionDelete},
+	{"notifications", http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000001", notificationsapi.CurrentNotificationsListPermission},
+	{"notifications", http.MethodPut, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000001/7", notificationsapi.CurrentNotificationUpdatePermission},
+	{"skills", http.MethodGet, "/api/v2/elitea_core/skills/prompt_lib/00000000-0000-0000-0000-000000000001", "models.applications.skills.list"},
+	{"skills", http.MethodPost, "/api/v2/elitea_core/skills/prompt_lib/00000000-0000-0000-0000-000000000001", "models.applications.skills.create"},
 	{"interrupts", http.MethodGet, nativeTaskPath + "/interrupts", "models.applications.task.get"},
 	{"interrupts", http.MethodPost, nativeTaskPath + "/interrupts/" + nativeKey + "/decision", "models.chat.messages.create"},
 }

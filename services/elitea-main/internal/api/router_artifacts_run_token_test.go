@@ -131,7 +131,7 @@ func TestRunTokenArtifactRoutesStayInTheRunsProject(t *testing.T) {
 			if strings.Contains(sc.path, "?") {
 				sep = "&"
 			}
-			if response := serveRunTokenCase(router, t, token, sc, sc.path+sep+"project_id=2"); response.Code != http.StatusForbidden {
+			if response := serveRunTokenCase(router, t, token, sc, sc.path+sep+"project_id=00000000-0000-0000-0000-000000000002"); response.Code != http.StatusForbidden {
 				t.Fatalf("project_id query: status = %d, want 403", response.Code)
 			}
 
@@ -177,7 +177,7 @@ func TestArtifactRoutesKeepUserAuthenticationAfterTheSplit(t *testing.T) {
 	}
 	// A method the path does not serve: authenticated first, then chi's 405
 	// with the Allow header.
-	const listPath = "/api/v2/artifacts/objects/1/bucket"
+	const listPath = "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000001/bucket"
 	anonymous := httptest.NewRecorder()
 	router.ServeHTTP(anonymous, httptest.NewRequest(http.MethodDelete, listPath, nil))
 	if anonymous.Code != http.StatusUnauthorized {

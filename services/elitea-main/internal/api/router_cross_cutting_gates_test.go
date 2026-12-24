@@ -7,7 +7,7 @@ package api
 // ROOT router, beside — not inside — the r.Group that applies NoStore,
 // Maintenance, the ADR-0025 minimum client version and Audit. The routes carry their
 // own Auth, so nothing looked wrong: they authenticated, they authorized, they
-// answered. They also answered GET /api/v2/projects/project/default/1 and the
+// answered. They also answered GET /api/v2/projects/project/default/00000000-0000-0000-0000-000000000001 and the
 // notification list without `Cache-Control: no-store`, served a native client
 // below min_client_version instead of answering 426, and stayed open to every
 // caller during a maintenance window; the configuration writes among them
@@ -418,7 +418,7 @@ func TestEveryAPIRouteIsSubjectToTheClientVersionGate(t *testing.T) {
 // same version is not judged, as on every other route.
 func TestTheMCPServerIsSubjectToTheClientVersionGate(t *testing.T) {
 	router := NewRouter(gatesRouterConfig(t))
-	for _, path := range []string{"/app/1/mcp", "/app/1/mcp/chat"} {
+	for _, path := range []string{"/app/00000000-0000-0000-0000-000000000001/mcp", "/app/00000000-0000-0000-0000-000000000001/mcp/chat"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
 			call := func(bearer, version string) int {
 				request := httptest.NewRequest(method, path, strings.NewReader("{}"))

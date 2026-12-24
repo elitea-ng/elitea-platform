@@ -31,7 +31,7 @@ import (
 // # WHAT MAKES IT DISCRIMINATE
 //
 // Before the fix, the first request below answered 201 and left a row in
-// p_1.elitea_tools naming a credential that only exists in p_2 — verified by
+// p_00000000000000000000000000000001.elitea_tools naming a credential that only exists in p_00000000000000000000000000000002 — verified by
 // running this file against the unfixed handler. Each refusal therefore asserts
 // four things, because three of them can be satisfied for the wrong reason:
 //
@@ -68,7 +68,7 @@ import (
 // this file t.Skip()s wholesale without ELITEA_TEST_DATABASE_URL.
 
 // The credential seeded into the OTHER project. It exists, it is a real github
-// credential, and the caller cannot see it: p_1 has no row with this title.
+// credential, and the caller cannot see it: p_00000000000000000000000000000001 has no row with this title.
 const foreignCredentialTitle = "admission-foreign-credential"
 
 // The credential seeded into the caller's own project, for the control.
@@ -83,7 +83,7 @@ func TestSavingAToolkitWhoseCredentialLivesInAnotherProjectIsRefused(t *testing.
 
 	// ── the refusal, on create ─────────────────────────────────────────────
 	status, body := serveJourney(t, router, http.MethodPost,
-		"/api/v2/elitea_core/tools/prompt_lib/1", githubToolkitBody("foreign-toolkit", foreignCredentialTitle))
+		"/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000001", githubToolkitBody("foreign-toolkit", foreignCredentialTitle))
 	if status != http.StatusBadRequest {
 		t.Fatalf("creating a toolkit that names project 2's credential answered %d, want 400.\n"+
 			"  201 means the save-time credential gate did not run at all.\n"+
@@ -98,7 +98,7 @@ func TestSavingAToolkitWhoseCredentialLivesInAnotherProjectIsRefused(t *testing.
 	// everything.
 	accepted := githubToolkitBody("local-toolkit", localCredentialTitle)
 	status, body = serveJourney(t, router, http.MethodPost,
-		"/api/v2/elitea_core/tools/prompt_lib/1", accepted)
+		"/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000001", accepted)
 	if status != http.StatusCreated {
 		t.Fatalf("creating a toolkit that names project 1's own credential answered %d, want 201.\n"+
 			"  The gate is refusing a credential the caller can see. Body: %s", status, body)
@@ -131,7 +131,7 @@ func TestSavingAToolkitWhoseCredentialLivesInAnotherProjectIsRefused(t *testing.
 	// good reference becomes a foreign one after the fact.
 	before := storedToolkitSettings(t, pool, toolkitID)
 	status, body = serveJourney(t, router, http.MethodPut,
-		"/api/v2/elitea_core/tool/prompt_lib/1/"+toolkitID, githubToolkitBody("local-toolkit", foreignCredentialTitle))
+		"/api/v2/elitea_core/tool/prompt_lib/00000000-0000-0000-0000-000000000001/"+toolkitID, githubToolkitBody("local-toolkit", foreignCredentialTitle))
 	if status != http.StatusBadRequest {
 		t.Fatalf("repointing a saved toolkit at project 2's credential answered %d, want 400. Body: %s", status, body)
 	}
@@ -145,7 +145,7 @@ func TestSavingAToolkitWhoseCredentialLivesInAnotherProjectIsRefused(t *testing.
 	// with no settings at all must not be validated as an empty one, or an
 	// already-broken toolkit could never be renamed.
 	if status, body := serveJourney(t, router, http.MethodPatch,
-		"/api/v2/elitea_core/tool/prompt_lib/1/"+toolkitID,
+		"/api/v2/elitea_core/tool/prompt_lib/00000000-0000-0000-0000-000000000001/"+toolkitID,
 		map[string]any{"description": "renamed"}); status != http.StatusOK {
 		t.Fatalf("a settings-free PATCH answered %d, want 200. Body: %s", status, body)
 	}
@@ -163,7 +163,7 @@ func TestToolkitSavesTheCredentialGateCannotJudgeStillSucceed(t *testing.T) {
 	// pinned SDK snapshot, so the resolver answers "no schema". Refusing on that
 	// would make most of the create form unusable.
 	if status, body := serveJourney(t, router, http.MethodPost,
-		"/api/v2/elitea_core/tools/prompt_lib/1", map[string]any{
+		"/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
 			"name":     "custom-toolkit",
 			"type":     "custom",
 			"settings": map[string]any{"anything": map[string]any{"elitea_title": foreignCredentialTitle, "private": false}},
@@ -174,7 +174,7 @@ func TestToolkitSavesTheCredentialGateCannotJudgeStillSucceed(t *testing.T) {
 	// An openapi toolkit with NO credential is an anonymous API, which the
 	// resolver deliberately rewrites to `{}` rather than refusing.
 	if status, body := serveJourney(t, router, http.MethodPost,
-		"/api/v2/elitea_core/tools/prompt_lib/1", map[string]any{
+		"/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{
 			"name":     "anonymous-openapi",
 			"type":     "openapi",
 			"settings": map[string]any{"spec": "{}"},
@@ -212,7 +212,7 @@ func TestTheCredentialGateCannotBeSwitchedOffByTheRequestBody(t *testing.T) {
 	marked := githubToolkitBody("marker-bypass", foreignCredentialTitle)
 	marked["settings"].(map[string]any)[configurationapp.CurrentFrozenConfigurationMarker] = true
 	status, body := serveJourney(t, router, http.MethodPost,
-		"/api/v2/elitea_core/tools/prompt_lib/1", marked)
+		"/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000001", marked)
 	if status != http.StatusBadRequest {
 		t.Fatalf("a foreign-credential save carrying %s answered %d, want 400.\n"+
 			"  201 means one extra key in the body switched the whole credential gate off,\n"+
@@ -229,7 +229,7 @@ func TestTheCredentialGateCannotBeSwitchedOffByTheRequestBody(t *testing.T) {
 	deep := githubToolkitBody("depth-bypass", foreignCredentialTitle)
 	deep["settings"].(map[string]any)["padding"] = nestedPadding(40)
 	status, body = serveJourney(t, router, http.MethodPost,
-		"/api/v2/elitea_core/tools/prompt_lib/1", deep)
+		"/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000001", deep)
 	if status != http.StatusBadRequest {
 		t.Fatalf("a foreign-credential save padded past the depth budget answered %d, want 400.\n"+
 			"  201 means a blob the resolver refuses to walk switched the credential gate off. Body: %s",
@@ -241,7 +241,7 @@ func TestTheCredentialGateCannotBeSwitchedOffByTheRequestBody(t *testing.T) {
 	shallow := githubToolkitBody("padded-but-legal", localCredentialTitle)
 	shallow["settings"].(map[string]any)["padding"] = nestedPadding(8)
 	if status, body := serveJourney(t, router, http.MethodPost,
-		"/api/v2/elitea_core/tools/prompt_lib/1", shallow); status != http.StatusCreated {
+		"/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000001", shallow); status != http.StatusCreated {
 		t.Fatalf("a padded body that stays inside the depth budget answered %d, want 201.\n"+
 			"  The two refusals above must be about the marker and the budget, not about padding. Body: %s",
 			status, body)
@@ -319,13 +319,13 @@ func seedAdmissionCredentials(t *testing.T, pool *pgxpool.Pool) {
 		projectID int
 		title     string
 	}{
-		{"p_2", 2, foreignCredentialTitle},
-		{"p_1", 1, localCredentialTitle},
+		{"p_00000000000000000000000000000002", 2, foreignCredentialTitle},
+		{"p_00000000000000000000000000000001", 1, localCredentialTitle},
 	} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.configuration (project_id, label, elitea_title, type, section, data, shared, created_at)
 VALUES ($1, $2, $2, 'github', 'credentials', '{"base_url": "https://api.github.com"}'::jsonb, false, now() AT TIME ZONE 'UTC')`,
-			seed.schema), seed.projectID, seed.title); err != nil {
+			seed.schema), projectOf(seed.projectID), seed.title); err != nil {
 			t.Fatalf("seed the %s credential: %v", seed.schema, err)
 		}
 	}
@@ -334,12 +334,12 @@ VALUES ($1, $2, $2, 'github', 'credentials', '{"base_url": "https://api.github.c
 	// would be measuring nothing.
 	var visible int
 	if err := pool.QueryRow(ctx,
-		`SELECT count(*) FROM p_1.configuration WHERE elitea_title = $1`, foreignCredentialTitle).
+		`SELECT count(*) FROM p_00000000000000000000000000000001.configuration WHERE elitea_title = $1`, foreignCredentialTitle).
 		Scan(&visible); err != nil {
-		t.Fatalf("count the foreign credential in p_1: %v", err)
+		t.Fatalf("count the foreign credential in p_00000000000000000000000000000001: %v", err)
 	}
 	if visible != 0 {
-		t.Fatalf("p_1 already holds %q; the cross-project fixture is not what it claims", foreignCredentialTitle)
+		t.Fatalf("p_00000000000000000000000000000001 already holds %q; the cross-project fixture is not what it claims", foreignCredentialTitle)
 	}
 }
 
@@ -379,11 +379,11 @@ func assertNoToolkitRows(t *testing.T, pool *pgxpool.Pool, what string) {
 	ctx, cancel := context.WithTimeout(context.Background(), credentialJourneyDeadline)
 	defer cancel()
 	var rows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.elitea_tools`).Scan(&rows); err != nil {
-		t.Fatalf("count p_1.elitea_tools: %v", err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools`).Scan(&rows); err != nil {
+		t.Fatalf("count p_00000000000000000000000000000001.elitea_tools: %v", err)
 	}
 	if rows != 0 {
-		t.Fatalf("%s still wrote %d row(s) into p_1.elitea_tools. The status is not the assertion that matters here.", what, rows)
+		t.Fatalf("%s still wrote %d row(s) into p_00000000000000000000000000000001.elitea_tools. The status is not the assertion that matters here.", what, rows)
 	}
 }
 
@@ -393,7 +393,7 @@ func storedToolkitSettings(t *testing.T, pool *pgxpool.Pool, toolkitID string) s
 	defer cancel()
 	var settings string
 	if err := pool.QueryRow(ctx,
-		`SELECT settings::text FROM p_1.elitea_tools WHERE id = $1::int`, toolkitID).Scan(&settings); err != nil {
+		`SELECT settings::text FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1::int`, toolkitID).Scan(&settings); err != nil {
 		t.Fatalf("read the stored settings of toolkit %s: %v", toolkitID, err)
 	}
 	// Normalized so a jsonb key reordering cannot fail the comparison.

@@ -153,7 +153,7 @@ VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'x', 7, 'manual')`,
 	const late int64 = 991885
 	seedWorkforceAgent(t, pool, late, "medium", `{}`)
 	card(late, "current_date", 9)
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', '00000000-0000-4000-8000-000000000001', 'audit', 1)`)
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', '00000000-0000-4000-8000-000000000001', 'audit', 1)`)
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Applied != 0 {
 		t.Fatalf("under a project hold: %+v %v", summary, err)
 	}

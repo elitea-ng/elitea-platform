@@ -212,8 +212,7 @@ func (r *ConversationsRepo) ListParticipants(ctx context.Context, projectID, con
 		authorIdentityJoin = `
 		LEFT JOIN auth_core__user au
 			ON p.entity_name = 'user'
-			AND p.entity_meta->>'id' ~ '^[0-9]+$'
-			AND au.id = (p.entity_meta->>'id')::integer`
+			AND au.id = CASE WHEN p.entity_meta->>'id' ~ '^[0-9]+$' THEN (p.entity_meta->>'id')::integer END`
 	}
 	q := fmt.Sprintf(`
 		SELECT p.id, p.entity_name, p.entity_meta, p.meta, pm.entity_settings,
@@ -2004,7 +2003,7 @@ func (r *ConversationsRepo) CreateCanvas(ctx context.Context, projectID string, 
 	// Insert canvas version
 	insertVersionQ := fmt.Sprintf(`INSERT INTO %s.chat_canvas_versions (canvas_content, code_language, canvas_item_id, created_at)
 		VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id, created_at`, s)
-	var versionID objectids.ApplicationVersionID
+	var versionID int
 	var versionCreatedAt time.Time
 	err = r.pool.QueryRow(ctx, insertVersionQ, canvasContent, nilIfEmpty(codeLang), canvasItemID).Scan(&versionID, &versionCreatedAt)
 	if err != nil {

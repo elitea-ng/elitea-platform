@@ -51,11 +51,11 @@ var v2RootSecretsRequests = []struct {
 	method string
 	path   string
 }{
-	{http.MethodGet, "/api/v2/secrets/default/1"},
-	{http.MethodPost, "/api/v2/secrets/default/1"},
-	{http.MethodGet, "/api/v2/secret/default/1/token"},
-	{http.MethodPut, "/api/v2/secret/default/1/token"},
-	{http.MethodDelete, "/api/v2/secret/default/1/token"},
+	{http.MethodGet, "/api/v2/secrets/default/00000000-0000-0000-0000-000000000001"},
+	{http.MethodPost, "/api/v2/secrets/default/00000000-0000-0000-0000-000000000001"},
+	{http.MethodGet, "/api/v2/secret/default/00000000-0000-0000-0000-000000000001/token"},
+	{http.MethodPut, "/api/v2/secret/default/00000000-0000-0000-0000-000000000001/token"},
+	{http.MethodDelete, "/api/v2/secret/default/00000000-0000-0000-0000-000000000001/token"},
 	{http.MethodPost, "/api/v2/hide/default/1/token"},
 }
 
@@ -140,7 +140,7 @@ func TestRouterDoesNotServeSecretsAtTheV2Root(t *testing.T) {
 
 	// Control: the prefixed shape IS served, so a 404 below means "this path
 	// is not routed" rather than "the router serves no secrets at all".
-	if code := serveStatus(t, router, http.MethodGet, "/api/v2/secrets/secrets/default/1"); code == http.StatusNotFound {
+	if code := serveStatus(t, router, http.MethodGet, "/api/v2/secrets/secrets/default/00000000-0000-0000-0000-000000000001"); code == http.StatusNotFound {
 		t.Fatalf("the prefixed list route 404s, so the assertions below prove nothing")
 	}
 
@@ -162,11 +162,11 @@ func TestSecretsRoutesAnswerRequests(t *testing.T) {
 		method string
 		path   string
 	}{
-		{http.MethodGet, "/api/v2/secrets/secrets/default/1"},
-		{http.MethodPost, "/api/v2/secrets/secrets/default/1"},
-		{http.MethodGet, "/api/v2/secrets/secret/default/1/token"},
-		{http.MethodPut, "/api/v2/secrets/secret/default/1/token"},
-		{http.MethodDelete, "/api/v2/secrets/secret/default/1/token"},
+		{http.MethodGet, "/api/v2/secrets/secrets/default/00000000-0000-0000-0000-000000000001"},
+		{http.MethodPost, "/api/v2/secrets/secrets/default/00000000-0000-0000-0000-000000000001"},
+		{http.MethodGet, "/api/v2/secrets/secret/default/00000000-0000-0000-0000-000000000001/token"},
+		{http.MethodPut, "/api/v2/secrets/secret/default/00000000-0000-0000-0000-000000000001/token"},
+		{http.MethodDelete, "/api/v2/secrets/secret/default/00000000-0000-0000-0000-000000000001/token"},
 		{http.MethodPost, "/api/v2/secrets/hide/default/1/token"},
 		// elitea-sdk's mode-less show route.
 		{http.MethodGet, "/api/v2/secrets/secret/1/token"},
@@ -210,7 +210,7 @@ func TestSecretsModeDispatch(t *testing.T) {
 	}{
 		{
 			name: "invented mode is rejected", method: http.MethodGet,
-			path: "/api/v2/secrets/secrets/prompt_lib/1",
+			path: "/api/v2/secrets/secrets/prompt_lib/00000000-0000-0000-0000-000000000001",
 			want: http.StatusNotFound, body: "unknown mode",
 		},
 		{
@@ -237,7 +237,7 @@ func TestSecretsModeDispatch(t *testing.T) {
 		{
 			// Project mode has no POST on the single-secret path.
 			name: "project mode rejects the create verb", method: http.MethodPost,
-			path: "/api/v2/secrets/secret/default/1/probe",
+			path: "/api/v2/secrets/secret/default/00000000-0000-0000-0000-000000000001/probe",
 			want: http.StatusMethodNotAllowed, body: "method not allowed",
 		},
 	}

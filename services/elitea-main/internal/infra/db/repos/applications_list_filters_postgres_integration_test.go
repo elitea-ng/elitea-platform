@@ -33,17 +33,17 @@ func TestApplicationsRepoPostgres_ListOriginInstalledAndUpdateAvailable(t *testi
 	var listingID int64
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name)
-VALUES ('agent', 2, 5, 5, 'Listing') RETURNING id`).Scan(&listingID); err != nil {
+VALUES ('agent', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000005', 'Listing') RETURNING id`).Scan(&listingID); err != nil {
 		t.Fatalf("seed the listing: %v", err)
 	}
 	for _, v := range []struct {
-		id   int
+		id   string
 		name string
 		at   string
-	}{{101, "v1", "2026-10-01"}, {102, "v2", "2026-10-02"}} {
+	}{{"00000000-0000-0000-0000-000000000101", "v1", "2026-10-01"}, {"00000000-0000-0000-0000-000000000102", "v2", "2026-10-02"}} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition, published_at)
-VALUES ($1, $2, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::timestamptz)`, listingID, v.id, v.name, v.at); err != nil {
+VALUES ($1, $2::uuid, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::timestamptz)`, listingID, v.id, v.name, v.at); err != nil {
 			t.Fatalf("seed the listing version: %v", err)
 		}
 	}
@@ -53,9 +53,9 @@ VALUES ($1, $2, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::timestampt
 			t.Fatal(err)
 		}
 	}
-	pinned := `"origin_listing_id": "` + strconv.FormatInt(listingID, 10) + `", "origin_version_id": "101"`
+	pinned := `"origin_listing_id": "` + strconv.FormatInt(listingID, 10) + `", "origin_version_id": "00000000-0000-0000-0000-000000000101"`
 	setMeta(installed.ID, `{"origin_kind": "installed", `+pinned+`, "origin_version_name": "v1", "origin_listing_name": "Listing"}`)
-	setMeta(forked.ID, `{"origin_kind": "forked", "parent_entity_id": "5", "parent_project_id": "1", `+pinned+`}`)
+	setMeta(forked.ID, `{"origin_kind": "forked", "parent_entity_id": "00000000-0000-0000-0000-000000000005", "parent_project_id": "00000000-0000-0000-0000-000000000001", `+pinned+`}`)
 
 	names := func(rows []applications.Application) []string {
 		out := []string{}
@@ -66,7 +66,7 @@ VALUES ($1, $2, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::timestampt
 	}
 	list := func(req applications.ListRequest) applications.ListResponse {
 		t.Helper()
-		req.ProjectID, req.SortBy, req.SortOrder = "1", "name", "asc"
+		req.ProjectID, req.SortBy, req.SortOrder = testProjectID, "name", "asc"
 		result, err := repo.List(ctx, req)
 		if err != nil {
 			t.Fatal(err)
@@ -203,7 +203,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 		t.Fatal("likes sort did not place two likes first")
 	}
 	if _, err = pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.entity_folders(id integer PRIMARY KEY);
- CREATE TABLE p_00000000000000000000000000000001.social_folder_items(folder_id integer,entity text,entity_id integer);
+ CREATE TABLE p_00000000000000000000000000000001.social_folder_items(folder_id integer,entity text,entity_id uuid);
  CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides(folder_id integer,user_id integer,access_level text);
  INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES(1);
  INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES(1,1,'no_access');`); err != nil {

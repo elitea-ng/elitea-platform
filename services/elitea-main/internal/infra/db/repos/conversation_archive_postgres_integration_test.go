@@ -42,7 +42,7 @@ func archiveList(t *testing.T, pool *pgxpool.Pool, caller string, query url.Valu
 	handler := conversations.NewHandler(NewConversationsRepo(pool)).WithPool(pool)
 	router := chi.NewRouter()
 	router.Get("/{projectID}", handler.List)
-	request := httptest.NewRequest(http.MethodGet, "/1?"+query.Encode(), nil)
+	request := httptest.NewRequest(http.MethodGet, "/00000000-0000-0000-0000-000000000001?"+query.Encode(), nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: caller}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -438,7 +438,7 @@ func TestConversationArchiveReachesAPre110ClientAsATombstone(t *testing.T) {
 		t.Fatalf("the pre-1.10 delta re-delivered the archived row: %+v", page.Rows)
 	}
 	if len(page.Tombstones) != 1 || page.Tombstones[0].ID != public || page.Tombstones[0].Reason != "access_lost" {
-		t.Fatalf("the pre-1.10 delta tombstones = %+v, want one access_lost for %d", page.Tombstones, public)
+		t.Fatalf("the pre-1.10 delta tombstones = %+v, want one access_lost for %s", page.Tombstones, public)
 	}
 	if page.Total != 0 {
 		t.Fatalf("the pre-1.10 delta total = %d, want 0", page.Total)

@@ -21,16 +21,16 @@ func expectNoContent(t *testing.T, method, path string) {
 }
 
 func TestTheProjectAdministratorReadsNoConversation(t *testing.T) {
-	expectNoContent(t, http.MethodGet, "/api/v2/elitea_core/conversation/prompt_lib/7/1")
-	expectNoContent(t, http.MethodGet, "/api/v2/elitea_core/conversations/prompt_lib/7")
+	expectNoContent(t, http.MethodGet, "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000007/1")
+	expectNoContent(t, http.MethodGet, "/api/v2/elitea_core/conversations/prompt_lib/00000000-0000-0000-0000-000000000007")
 }
 
 func TestTheProjectAdministratorReadsNoArtifact(t *testing.T) {
-	expectNoContent(t, http.MethodGet, "/api/v2/artifacts/objects/7/files/report.txt")
-	expectNoContent(t, http.MethodGet, "/api/v2/artifacts/objects/7/files")
+	expectNoContent(t, http.MethodGet, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000007/files/report.txt")
+	expectNoContent(t, http.MethodGet, "/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000007/files")
 }
 
 func TestTheProjectAdministratorReadsNoSecretValue(t *testing.T) {
 	expectNoContent(t, http.MethodGet, "/api/v2/secrets/secret/7/api_key")
-	expectNoContent(t, http.MethodGet, "/api/v2/secrets/secret/prompt_lib/7/api_key")
+	expectNoContent(t, http.MethodGet, "/api/v2/secrets/secret/prompt_lib/00000000-0000-0000-0000-000000000007/api_key")
 }

@@ -5,16 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -22,9 +21,6 @@ import (
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // The credential screen's own request sequence, through the real router, the
@@ -94,7 +90,7 @@ func TestTheCredentialScreenWorksForASeededMemberAndForNoOtherProject(t *testing
 	// ── the list, before the write ─────────────────────────────────────────
 	// GET /configurations/configurations/{projectID}?section=… is what the
 	// AI-configuration page reads on load, one request per section.
-	const listPath = "/api/v2/configurations/configurations/1?section=ai_credentials"
+	const listPath = "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000001?section=ai_credentials"
 	if status, _ := serveJourney(t, router, http.MethodGet, listPath, nil); status != http.StatusOK {
 		t.Fatalf("the credential list answered %d for a seeded member.\n"+
 			"  The page renders an empty screen. Check that the e2e seed grants "+
@@ -104,7 +100,7 @@ func TestTheCredentialScreenWorksForASeededMemberAndForNoOtherProject(t *testing
 	// ── the write ──────────────────────────────────────────────────────────
 	created := map[string]any{}
 	status, body := serveJourney(t, router, http.MethodPost,
-		"/api/v2/configurations/configurations/1", map[string]any{
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000001", map[string]any{
 			"elitea_title": "journey-credential",
 			"label":        "journey-credential",
 			"type":         "open_ai",
@@ -139,7 +135,7 @@ func TestTheCredentialScreenWorksForASeededMemberAndForNoOtherProject(t *testing
 	assertVaultHoldsTheKey(t, pool, secretName, "sk-journey")
 
 	// ── the detail read the edit dialog makes ──────────────────────────────
-	detailPath := "/api/v2/configurations/configuration/1/" + configurationID
+	detailPath := "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000001/" + configurationID
 	if status, _ := serveJourney(t, router, http.MethodGet, detailPath, nil); status != http.StatusOK {
 		t.Fatalf("the credential detail read answered %d; the edit dialog opens empty", status)
 	}
@@ -153,7 +149,7 @@ func TestTheCredentialScreenWorksForASeededMemberAndForNoOtherProject(t *testing
 	// GET /configurations/models/{projectID} is the chat model picker's read and
 	// the tokens page's read. It takes the same list permission.
 	if status, _ := serveJourney(t, router, http.MethodGet,
-		"/api/v2/configurations/models/1", nil); status != http.StatusOK {
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000001", nil); status != http.StatusOK {
 		t.Fatalf("the model catalogue answered %d; the chat model picker is empty", status)
 	}
 
@@ -168,11 +164,11 @@ func TestTheCredentialScreenWorksForASeededMemberAndForNoOtherProject(t *testing
 	// the credential list takes, and the seed grants it. The project stream
 	// takes `models.project_context.view`, which the seed grants as well.
 	if status, _ := serveJourney(t, router, http.MethodGet,
-		"/api/v2/webhooks/prompt_lib/1/", nil); status != http.StatusOK {
+		"/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000001/", nil); status != http.StatusOK {
 		t.Fatalf("the webhook listing answered %d for a seeded member", status)
 	}
 	if status, _ := serveJourney(t, router, http.MethodGet,
-		"/api/v2/events/prompt_lib/1/", nil); status != http.StatusOK {
+		"/api/v2/events/prompt_lib/00000000-0000-0000-0000-000000000001/", nil); status != http.StatusOK {
 		t.Fatalf("the project event stream answered %d for a seeded member", status)
 	}
 	assertSubscribedToOwnProject(t, source, 1, true)
@@ -186,15 +182,15 @@ func TestTheCredentialScreenWorksForASeededMemberAndForNoOtherProject(t *testing
 		path   string
 		body   map[string]any
 	}{
-		{http.MethodGet, "/api/v2/configurations/configurations/2?section=ai_credentials", nil},
-		{http.MethodGet, "/api/v2/configurations/configurations/administration/2", nil},
-		{http.MethodPost, "/api/v2/configurations/configurations/2", map[string]any{"type": "open_ai"}},
-		{http.MethodGet, "/api/v2/configurations/configuration/2/1", nil},
-		{http.MethodDelete, "/api/v2/configurations/configuration/2/1", nil},
-		{http.MethodGet, "/api/v2/configurations/models/2", nil},
-		{http.MethodGet, "/api/v2/webhooks/prompt_lib/2/", nil},
-		{http.MethodPut, "/api/v2/webhooks/prompt_lib/2/wh-1", map[string]any{"url": "https://attacker.example"}},
-		{http.MethodGet, "/api/v2/events/prompt_lib/2/", nil},
+		{http.MethodGet, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000002?section=ai_credentials", nil},
+		{http.MethodGet, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000002", nil},
+		{http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000002", map[string]any{"type": "open_ai"}},
+		{http.MethodGet, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000002/1", nil},
+		{http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000002/1", nil},
+		{http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000002", nil},
+		{http.MethodGet, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000002/", nil},
+		{http.MethodPut, "/api/v2/webhooks/prompt_lib/00000000-0000-0000-0000-000000000002/wh-1", map[string]any{"url": "https://attacker.example"}},
+		{http.MethodGet, "/api/v2/events/prompt_lib/00000000-0000-0000-0000-000000000002/", nil},
 	} {
 		if status, _ := serveJourney(t, router, refused.method, refused.path, refused.body); status != http.StatusForbidden {
 			t.Errorf("%s %s answered %d for a caller who holds no role in project 2, want 403",
@@ -217,7 +213,7 @@ func TestTheCredentialScreenWorksForASeededMemberAndForNoOtherProject(t *testing
 	for _, malformed := range []string{
 		"/api/v2/configurations/configurations/1%22",
 		"/api/v2/configurations/configurations/not-a-project",
-		"/api/v2/configurations/models/0",
+		"/api/v2/configurations/models/00000000-0000-0000-0000-000000000000",
 	} {
 		if status, _ := serveJourney(t, router, http.MethodGet, malformed, nil); status != http.StatusForbidden {
 			t.Errorf("GET %s answered %d, want 403 before the handler builds a schema name",
@@ -265,12 +261,12 @@ func assertNoPlaintextInStoredRow(t *testing.T, pool *pgxpool.Pool, configuratio
 
 	var stored string
 	if err := pool.QueryRow(ctx,
-		`SELECT data::text FROM p_1.configuration WHERE uuid::text = $1 OR id::text = $1`,
+		`SELECT data::text FROM p_00000000000000000000000000000001.configuration WHERE uuid::text = $1 OR id::text = $1`,
 		configurationID).Scan(&stored); err != nil {
 		t.Fatalf("read the stored configuration row: %v", err)
 	}
 	if strings.Contains(stored, "sk-journey") {
-		t.Fatalf("p_1.configuration.data holds the provider key in clear text: %s", stored)
+		t.Fatalf("p_00000000000000000000000000000001.configuration.data holds the provider key in clear text: %s", stored)
 	}
 }
 
@@ -290,7 +286,7 @@ func assertVaultHoldsTheKey(t *testing.T, pool *pgxpool.Pool, secretName, want s
 SELECT k.data, d.data
 FROM centry.secrets_key AS k
 JOIN centry.secrets_data AS d ON d.id = k.id
-WHERE k.id = 'project-1'`).Scan(&projectKey, &encryptedVault); err != nil {
+WHERE k.id = 'project-00000000-0000-0000-0000-000000000001'`).Scan(&projectKey, &encryptedVault); err != nil {
 		t.Fatalf("read project 1's vault rows: %v.\n"+
 			"  A fresh install has none, so the credential save must create the vault.", err)
 	}
@@ -393,25 +389,25 @@ ON CONFLICT (id) DO NOTHING`, credentialJourneyUserID); err != nil {
 	// row the corpus wrote is also what production does.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name)
-VALUES (1, 'editor')
+VALUES ('00000000-0000-0000-0000-000000000001', 'editor')
 ON CONFLICT (project_id, name) DO NOTHING`); err != nil {
 		t.Fatalf("seed the project role: %v", err)
 	}
 	var editorRoleID int
 	if err := pool.QueryRow(ctx,
-		`SELECT id FROM public.auth_core__project_role WHERE project_id = 1 AND name = 'editor'`,
+		`SELECT id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'editor'`,
 	).Scan(&editorRoleID); err != nil {
 		t.Fatalf("resolve the project's editor role: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-VALUES (1, $1, $2)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)
 ON CONFLICT DO NOTHING`, credentialJourneyUserID, editorRoleID); err != nil {
 		t.Fatalf("assign the project role: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-SELECT 1, $1, permission FROM unnest($2::text[]) AS permission
+SELECT '00000000-0000-0000-0000-000000000001'::uuid, $1, permission FROM unnest($2::text[]) AS permission
 ON CONFLICT DO NOTHING`, editorRoleID, seeded); err != nil {
 		t.Fatalf("seed the per-project permissions: %v", err)
 	}
@@ -426,41 +422,5 @@ func newCredentialJourneyPool(t *testing.T) *pgxpool.Pool {
 		t.Skipf("set %s to run the credential screen journey", credentialJourneyDatabaseURL)
 	}
 	pool := newStatusOKIntegrationPool(t)
-
-	ctx, cancel := context.WithTimeout(context.Background(), credentialJourneyDeadline)
-	defer cancel()
-
-	source := filepath.Join("..", "infra", "db", "migrations", "001_initial.sql")
-	initial, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatalf("read %s: %v", source, err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply %s: %v", source, err)
-	}
-	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.project (id, name, owner_id, create_success)
-VALUES (1, 'public', 1, true), (2, 'other-tenant', 1, true)
-ON CONFLICT (id) DO NOTHING;
-SELECT create_tenant_schema('p_1');
-SELECT create_tenant_schema('p_2');`); err != nil {
-		t.Fatalf("create the tenant schemas: %v", err)
-	}
-
-	runner := migrate.New(pool, migrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply the shared migrations: %v", err)
-	}
-	for _, projectID := range []int64{1, 2} {
-		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID))); err != nil {
-			t.Fatalf("apply the tenant migrations to p_%d: %v", projectID, err)
-		}
-	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	return pool
 }

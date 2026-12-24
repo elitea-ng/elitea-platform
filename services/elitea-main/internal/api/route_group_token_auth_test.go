@@ -87,11 +87,11 @@ func TestEveryRouteGroupAcceptsABearerToken(t *testing.T) {
 		{"/api/v2 group: administration role drop", http.MethodPost, "/api/v2/admin/auth_users/administration"},
 		// The call the same PAT passed, as the control C2 was measured against.
 		{"/api/v2 group: social author", http.MethodGet, "/api/v2/social/author/"},
-		{"artifact group", http.MethodGet, "/api/v2/artifacts/buckets/1"},
+		{"artifact group", http.MethodGet, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000001"},
 		{"/llm group", http.MethodGet, "/llm/v1/models"},
 		// F2: the runtime routes compose their own AuthConfig from the group's.
-		{"runtime routes: execution events", http.MethodGet, "/api/v2/executions/6/c878ec191be8ebb35feb4315a65f695f/events"},
-		{"runtime routes: configuration validation", http.MethodPost, "/api/v2/configurations/validation/6/revision-1"},
+		{"runtime routes: execution events", http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000006/c878ec191be8ebb35feb4315a65f695f/events"},
+		{"runtime routes: configuration validation", http.MethodPost, "/api/v2/configurations/validation/00000000-0000-0000-0000-000000000006/revision-1"},
 	} {
 		t.Run(route.group, func(t *testing.T) {
 			for _, credential := range []struct {

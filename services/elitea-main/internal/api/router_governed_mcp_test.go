@@ -53,7 +53,7 @@ func governedMCPRouter(t *testing.T, governed bool) http.Handler {
 	return NewRouter(cfg)
 }
 
-const metadataPath = v2mcp.ProtectedResourceMetadataPrefix + "/app/1/mcp"
+const metadataPath = v2mcp.ProtectedResourceMetadataPrefix + "/app/00000000-0000-0000-0000-000000000001/mcp"
 
 // Flag off: no metadata route, and the MCP endpoint's 401 is unchanged.
 func TestGovernedMCPRoutesAreAbsentWhenNil(t *testing.T) {
@@ -64,7 +64,7 @@ func TestGovernedMCPRoutesAreAbsentWhenNil(t *testing.T) {
 		}
 	}
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/app/1/mcp", strings.NewReader(`{}`)))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp", strings.NewReader(`{}`)))
 	if recorder.Code != http.StatusUnauthorized || strings.Contains(recorder.Header().Get("WWW-Authenticate"), "resource_metadata") {
 		t.Fatalf("flag off MCP 401: %d %q", recorder.Code, recorder.Header().Get("WWW-Authenticate"))
 	}
@@ -76,7 +76,7 @@ func TestGovernedMCPRoutesServeAnonymously(t *testing.T) {
 	router := governedMCPRouter(t, true)
 	meta := anonymousStatus(router, metadataPath)
 	var doc map[string]any
-	if meta.Code != http.StatusOK || json.Unmarshal(meta.Body.Bytes(), &doc) != nil || doc["resource"] != "https://elitea.example.com/app/1/mcp" {
+	if meta.Code != http.StatusOK || json.Unmarshal(meta.Body.Bytes(), &doc) != nil || doc["resource"] != "https://elitea.example.com/app/00000000-0000-0000-0000-000000000001/mcp" {
 		t.Fatalf("metadata = %d %s", meta.Code, meta.Body.String())
 	}
 	if cimd := anonymousStatus(router, governedmcp.ClientMetadataPath); cimd.Code != http.StatusOK {
@@ -91,7 +91,7 @@ func TestGovernedMCPRoutesServeAnonymously(t *testing.T) {
 		}
 	}
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/app/1/mcp", strings.NewReader(`{}`)))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp", strings.NewReader(`{}`)))
 	if recorder.Code != http.StatusUnauthorized ||
 		recorder.Header().Get("WWW-Authenticate") != `Bearer resource_metadata="https://elitea.example.com`+metadataPath+`"` {
 		t.Fatalf("governed MCP 401: %d %q", recorder.Code, recorder.Header().Get("WWW-Authenticate"))
