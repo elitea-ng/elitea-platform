@@ -77,12 +77,43 @@ impl Family {
         }
     }
 
+    /// The read-only tool that lists the targets of the family a call may
+    /// name (#4594). It acts on no target of its own: a toolkit with a list
+    /// gets the answer cut to the list (`TargetScope::filter_listing`).
+    const fn list_tool(self) -> &'static str {
+        match self {
+            Self::GitHub | Self::Bitbucket | Self::AdoRepos => "list_repositories",
+            Self::AdoProject | Self::Qtest => "list_projects",
+        }
+    }
+
     /// What the target is called in a refusal.
     const fn noun(self) -> &'static str {
         match self {
             Self::GitHub | Self::Bitbucket | Self::AdoRepos => "repository",
             Self::AdoProject | Self::Qtest => "project",
         }
+    }
+}
+
+/// The name of the tool that lists the repositories or projects of a toolkit
+/// type, for the types that have targets.
+pub(crate) fn list_tool_name(tool_type: &str) -> Option<&'static str> {
+    Family::of(tool_type).map(Family::list_tool)
+}
+
+/// The refusal of a call that names no target, for a toolkit that has no
+/// default and no list: the one refusal of the resolver, raised by a family
+/// whose toolkit carries no resolver of its own (a toolkit with no list).
+pub(crate) fn required_error(tool_type: &str) -> AdkError {
+    match TargetScope::from_settings(tool_type, &Map::new()) {
+        Ok(Some(scope)) => scope.required().into_error(),
+        _ => family_visible_error_coded(
+            ErrorCategory::InvalidInput,
+            TARGET_REQUIRED,
+            "No target specified: name one in the call, or configure one on the toolkit.",
+            &McpErrorRedaction::default(),
+        ),
     }
 }
 
@@ -332,6 +363,10 @@ enum Extracted {
     /// The call sent a value that is not a target. It runs only when the
     /// toolkit has no list; the tool then refuses the value itself.
     Unreadable,
+    /// The call names a project other than the toolkit's, and no repository:
+    /// the toolkit's repository belongs to its own project, so there is no
+    /// default to fall back on.
+    Incomplete,
 }
 
 /// The one resolver of a toolkit.
@@ -391,9 +426,14 @@ impl TargetScope {
                 .filter(|value| !value.is_empty())
                 .map(str::to_owned)
         };
+        let repository_key = if family == Family::AdoRepos {
+            "repository_id"
+        } else {
+            "repository"
+        };
         let parts = (
             text("project").unwrap_or_default(),
-            text("repository").unwrap_or_default(),
+            text(repository_key).unwrap_or_default(),
         );
         Ok(Some(Self {
             family,
@@ -424,6 +464,7 @@ impl TargetScope {
             }
             Extracted::Unreadable if !self.is_restricted() => return Ok(None),
             Extracted::Unreadable => return Err(self.not_allowed("the value this call names")),
+            Extracted::Incomplete => return Err(self.required()),
             Extracted::Target(target) => target,
             Extracted::Unnamed => self.default.clone().ok_or_else(|| self.required())?,
         };
@@ -479,6 +520,9 @@ impl TargetScope {
     }
 
     fn extract(&self, tool: &str, arguments: &Map<String, Value>) -> Extracted {
+        if tool == self.family.list_tool() {
+            return Extracted::Skip;
+        }
         match self.family {
             Family::GitHub => {
                 let key = match tool {
@@ -502,8 +546,14 @@ impl TargetScope {
                     Some(_) => Extracted::Unreadable,
                 }
             }
-            Family::Bitbucket => self.extract_bitbucket(arguments),
-            Family::AdoRepos | Family::AdoProject => Extracted::Unnamed,
+            Family::Bitbucket => self.extract_pair(arguments, ["project", "repository"]),
+            Family::AdoRepos => self.extract_pair(arguments, ["project", "repository_id"]),
+            Family::AdoProject => match arguments.get("project") {
+                None | Some(Value::Null) => Extracted::Unnamed,
+                Some(Value::String(text)) => normalize_target(Some(text.as_str()))
+                    .map_or(Extracted::Unnamed, Extracted::Target),
+                Some(_) => Extracted::Unreadable,
+            },
             Family::Qtest => match requested_project(arguments) {
                 Ok(Some(project)) => Extracted::Target(project.to_string()),
                 Ok(None) => Extracted::Unnamed,
@@ -512,11 +562,14 @@ impl TargetScope {
         }
     }
 
-    /// A Bitbucket call names a project and a repository, either may be left
-    /// out and then comes from the toolkit (`BitbucketClient::target_key`).
-    fn extract_bitbucket(&self, arguments: &Map<String, Value>) -> Extracted {
+    /// A Bitbucket or Azure DevOps Repos call names a project and a repository
+    /// (`keys`), either may be left out and then comes from the toolkit
+    /// (`BitbucketClient::target_key`, `Retargeting`). The repository of an
+    /// Azure DevOps toolkit belongs to its own project: a call in another
+    /// project names a repository of its own.
+    fn extract_pair(&self, arguments: &Map<String, Value>, keys: [&str; 2]) -> Extracted {
         let mut named = [None, None];
-        for (slot, key) in named.iter_mut().zip(["project", "repository"]) {
+        for (slot, key) in named.iter_mut().zip(keys) {
             match arguments.get(key) {
                 None | Some(Value::Null) => {}
                 Some(Value::String(text)) => *slot = normalize_target(Some(text.as_str())),
@@ -528,13 +581,55 @@ impl TargetScope {
             return Extracted::Unnamed;
         }
         let (default_project, default_repository) = self.parts.clone();
+        let own_project = project
+            .as_deref()
+            .is_none_or(|named| named.eq_ignore_ascii_case(&default_project));
         let project = project.unwrap_or(default_project);
-        let repository = repository.unwrap_or(default_repository);
+        let repository = match repository {
+            Some(repository) => repository,
+            None if self.family == Family::AdoRepos && !own_project => {
+                return Extracted::Incomplete;
+            }
+            None => default_repository,
+        };
         if project.is_empty() || repository.is_empty() {
             // The toolkit cannot complete the target: the default is none too.
             return Extracted::Unnamed;
         }
         Extracted::Target(format!("{project}/{repository}"))
+    }
+
+    /// The answer of the family's list tool, cut to the targets the list
+    /// allows. Every entry carries its `target` in the form the list is
+    /// written in; an answer that does not (a list tool that changed shape)
+    /// is not returned, because it could not be checked.
+    pub(crate) fn filter_listing(&self, listing: Value) -> Result<Value, Refusal> {
+        let unreadable = || Refusal {
+            code: TARGET_NOT_ALLOWED,
+            category: ErrorCategory::Forbidden,
+            message: format!(
+                "The targets the toolkit reaches could not be checked against its allowed list, so none were returned. Allowed targets: {}.",
+                self.list_text()
+            ),
+        };
+        let Value::Array(entries) = listing else {
+            return Err(unreadable());
+        };
+        let mut kept = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let target = entry
+                .get("target")
+                .and_then(Value::as_str)
+                .ok_or_else(unreadable)?;
+            if allows(&self.list, target) {
+                kept.push(entry);
+            }
+        }
+        Ok(Value::Array(kept))
+    }
+
+    fn is_list_tool(&self, tool: &str) -> bool {
+        tool == self.family.list_tool()
     }
 
     fn list_text(&self) -> String {
@@ -569,8 +664,12 @@ impl TargetScope {
                 "No project specified: pass project_id, or configure a project on the toolkit."
                     .to_owned()
             }
-            Family::AdoRepos | Family::AdoProject => {
-                format!("No {noun} specified: configure a project on the toolkit.")
+            Family::AdoRepos => {
+                "No repository specified: pass project and repository_id, or configure a project and a repository on the toolkit.".to_owned()
+            }
+            Family::AdoProject => {
+                "No project specified: pass project, or configure a project on the toolkit."
+                    .to_owned()
             }
         };
         Refusal {
@@ -722,6 +821,13 @@ impl Tool for GuardedTool {
         let named = arguments.as_object().unwrap_or(&none);
         if let Err(refusal) = self.scope.resolve(self.inner.name(), named) {
             return Err(refusal.into_error());
+        }
+        if self.scope.is_list_tool(self.inner.name()) {
+            let listing = self.inner.execute(context, arguments).await?;
+            return self
+                .scope
+                .filter_listing(listing)
+                .map_err(Refusal::into_error);
         }
         self.inner.execute(context, arguments).await
     }

@@ -317,6 +317,51 @@ fn rust_only_types() -> serde_json::Value {
             office_common::catalogue_schema(name, schema),
         );
     }
+    // The list of repositories or projects (#4594) of each family with
+    // targets is this family's own tool too, but for `ado_repos`, whose
+    // `list_repositories` is the SDK's post-pin tool.
+    for (sdk_type, name, schema) in [
+        (
+            "github",
+            github::tools::REPOSITORY_LIST_TOOL,
+            github::tools::list_repositories_schema(),
+        ),
+        (
+            "bitbucket",
+            "list_repositories",
+            bitbucket::tools::list_repositories_schema(),
+        ),
+        (
+            "qtest",
+            "list_projects",
+            qtest::tools::list_projects_schema(),
+        ),
+        (
+            "ado_boards",
+            "list_projects",
+            ado_boards::tools::list_projects_schema(),
+        ),
+        (
+            "ado_wiki",
+            "list_projects",
+            ado_wiki::tools::list_projects_schema(),
+        ),
+        (
+            "ado_plans",
+            "list_projects",
+            ado_plans::tools::list_projects_schema(),
+        ),
+    ] {
+        types
+            .entry(sdk_type.to_owned())
+            .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
+            .as_object_mut()
+            .expect("the tools of a type are an object")
+            .insert(
+                name.to_owned(),
+                office_common::catalogue_schema(name, schema),
+            );
+    }
     serde_json::Value::Object(types)
 }
 
@@ -393,12 +438,25 @@ fn rust_only_overrides() -> serde_json::Value {
     serde_json::Value::Object(overrides)
 }
 
+#[cfg(all(test, feature = "toolkit-office"))]
+fn optional_project(label: &str) -> serde_json::Value {
+    serde_json::json!({
+        "anyOf": [{"type": "string"}, {"type": "null"}],
+        "default": null,
+        "description": format!("{label}. Optional: leave it empty and every call names its own project."),
+        "title": "Project"
+    })
+}
+
 /// The settings forms the pinned catalogue changes for the rust-only
 /// catalogue:
 ///
 /// - Bitbucket's `project` and `repository`, which upstream made optional
 ///   (S10-f, #2283). A call then names its own repository; the toolkit's own
 ///   `BitbucketToolkitConfig` accepts both left out.
+/// - The default project (and repository) of the Azure DevOps families and the
+///   default project of qTest, which are optional too (#2282, #4584): a call
+///   then names its own.
 /// - The optional `allowed_targets` list of every family that has targets
 ///   (ADR-0044 amendment 2, #4582): the repositories or projects a toolkit may
 ///   reach. An empty list is no restriction; `toolkits::target_scope` reads it.
@@ -421,6 +479,44 @@ fn rust_only_settings_overrides() -> serde_json::Value {
                 }
             },
             "required": ["bitbucket_configuration"]
+        },
+        // A toolkit may have no default project or repository (#2282,
+        // #4584): the settings form stops asking for them, and every call
+        // then names its own.
+        "ado_boards": {
+            "properties": {"project": optional_project("ADO project name")},
+            "required": ["ado_configuration"]
+        },
+        "ado_plans": {
+            "properties": {"project": optional_project("ADO project name")},
+            "required": ["ado_configuration"]
+        },
+        "ado_repos": {
+            "properties": {
+                "project": optional_project("ADO project name"),
+                "repository_id": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "default": null,
+                    "description": "ADO repository ID or name. Optional: leave it empty and every call names its own project and repository.",
+                    "title": "Repository Id"
+                }
+            },
+            "required": []
+        },
+        "ado_wiki": {
+            "properties": {"project": optional_project("ADO project name")},
+            "required": ["ado_configuration"]
+        },
+        "qtest": {
+            "properties": {
+                "qtest_project_id": {
+                    "anyOf": [{"type": "integer"}, {"type": "null"}],
+                    "default": null,
+                    "description": "QTest project id. Optional: leave it empty and every call names its own project_id.",
+                    "title": "Qtest Project Id"
+                }
+            },
+            "required": ["qtest_configuration"]
         }
     });
     let object = overrides
