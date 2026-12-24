@@ -359,6 +359,7 @@ mod tests {
     use crate::agents::pipeline::composition::PipelineCheckpointRevision;
     use adk_rust::Content;
     use adk_rust::graph::interrupt::{GraphInterruptPayload, INTERRUPT_METADATA_KEY};
+    use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 
     struct View {
         root: Checkpoint,
@@ -441,8 +442,8 @@ mod tests {
         };
         let catalog = PipelineCheckpointCatalog {
             root: Some(PipelineCheckpointRevision {
-                application_id: 31,
-                version_id: 41,
+                application_id: ApplicationId::from_test_number(31),
+                version_id: ApplicationVersionId::from_test_number(41),
                 definition_digest: definition.definition_digest(),
             }),
             descendants: BTreeMap::new(),

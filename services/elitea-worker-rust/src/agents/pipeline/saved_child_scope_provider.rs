@@ -1115,8 +1115,8 @@ mod tests {
     async fn registered_provider_caches_nested_http_and_refuses_wrong_purpose_thread_or_node() {
         let registrar = Arc::new(RecordingRegistrar::new(0xaa));
         let root = SavedChildRootIdentity {
-            application_id: 10,
-            version_id: 20,
+            application_id: ApplicationId::from_test_number(10),
+            version_id: ApplicationVersionId::from_test_number(20),
             frozen_definition_sha256: "11".repeat(32),
         };
         let provider = RegisteredSavedChildScopeProvider::for_direct_fanout_child(
@@ -1181,8 +1181,8 @@ mod tests {
         let parent_reg = Arc::new(RecordingRegistrar::new(0x10));
         let child_reg = Arc::new(RecordingRegistrar::new(0x20));
         let root = SavedChildRootIdentity {
-            application_id: 10,
-            version_id: 20,
+            application_id: ApplicationId::from_test_number(10),
+            version_id: ApplicationVersionId::from_test_number(20),
             frozen_definition_sha256: "11".repeat(32),
         };
         let mut agent_owner = SavedChildHttpOwner::new(30, 40, &[0x33; 32], BTreeSet::new());
@@ -1264,8 +1264,8 @@ mod tests {
         let reg1 = Arc::new(RecordingRegistrar::new(0x01));
         let reg2 = Arc::new(RecordingRegistrar::new(0x02));
         let root = SavedChildRootIdentity {
-            application_id: 10,
-            version_id: 20,
+            application_id: ApplicationId::from_test_number(10),
+            version_id: ApplicationVersionId::from_test_number(20),
             frozen_definition_sha256: "11".repeat(32),
         };
         let visit1 = RegisteredSavedChildScopeProvider::for_direct_fanout_child(
@@ -1325,8 +1325,8 @@ mod tests {
     async fn nested_db_purpose_registers_caches_isolates_and_routes_composite() {
         let reg = Arc::new(RecordingRegistrar::new(0x5e));
         let root = SavedChildRootIdentity {
-            application_id: 31,
-            version_id: 41,
+            application_id: ApplicationId::from_test_number(31),
+            version_id: ApplicationVersionId::from_test_number(41),
             frozen_definition_sha256: "ab".repeat(32),
         };
         let db_provider = Arc::new(RegisteredSavedChildScopeProvider::for_direct_fanout_child(

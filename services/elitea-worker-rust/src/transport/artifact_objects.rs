@@ -122,10 +122,10 @@ mod tests {
     #[tokio::test]
     async fn pages_and_objects_come_from_the_service_under_the_runs_credential() {
         let store = FakeArtifactStore::new()
-            .grant("pat", ProjectId::from_i64(7))
+            .grant("pat", ProjectId::from_test_number(7))
             .page_size(1)
-            .with_object(ProjectId::from_i64(7), "docs", "a.md", b"alpha")
-            .with_object(ProjectId::from_i64(7), "docs", "b.md", b"beta");
+            .with_object(ProjectId::from_test_number(7), "docs", "a.md", b"alpha")
+            .with_object(ProjectId::from_test_number(7), "docs", "b.md", b"beta");
         let objects = ProjectObjects::new(
             ArtifactClient::new(serve(Some(store.clone()), None)),
             "pat",
@@ -154,13 +154,13 @@ mod tests {
                 .calls()
                 .iter()
                 .all(|call| call.bearer.as_deref() == Some("pat")
-                    && call.project_id == ProjectId::from_i64(7))
+                    && call.project_id == ProjectId::from_test_number(7))
         );
     }
 
     #[tokio::test]
     async fn refusals_keep_their_status_and_the_hop_is_a_transport_failure() {
-        let store = FakeArtifactStore::new().grant("pat", ProjectId::from_i64(7));
+        let store = FakeArtifactStore::new().grant("pat", ProjectId::from_test_number(7));
         let client = ArtifactClient::new(serve(Some(store), None));
         let objects = ProjectObjects::new(client.clone(), "pat", "7").expect("caller");
         assert!(matches!(

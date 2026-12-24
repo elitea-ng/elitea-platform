@@ -162,7 +162,7 @@ async fn artifact_list_node_runs_under_the_claim_and_projects_its_listing() {
     let request = artifact_pipeline_request(ARTIFACT_LIST_PIPELINE);
     let (assembler, paths) = artifact_assembler(&[json!({
         "schema_version": "elitea.runtime.artifact-list.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "test",
         "files": [{
             "name": "verify-1ab920d-edge.txt",
@@ -304,7 +304,7 @@ async fn an_artifact_create_new_bucket_node_assembles_with_the_office_host() {
     use crate::transport::office_host_tests::ObjectApi;
     let api = ObjectApi::for_project(
         &["ephemeral-pipeline-token"],
-        elitea_object_ids::ProjectId::from_i64(17),
+        elitea_object_ids::ProjectId::from_test_number(17),
     );
     let (assembler, paths) = artifact_assembler(&[redeem_response()]);
     let assembler = assembler.with_office_runtime(Some(Arc::new(api.runtime())));
@@ -346,11 +346,11 @@ async fn an_artifact_only_pipeline_without_bucket_creation_redeems_nothing() {
     use crate::transport::office_host_tests::ObjectApi;
     let api = ObjectApi::for_project(
         &["ephemeral-pipeline-token"],
-        elitea_object_ids::ProjectId::from_i64(17),
+        elitea_object_ids::ProjectId::from_test_number(17),
     );
     let (assembler, paths) = artifact_assembler(&[json!({
         "schema_version": "elitea.runtime.artifact-list.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "test",
         "files": [],
         "truncated": false
@@ -409,7 +409,7 @@ fn pptx_pipeline_request() -> super::super::request::AgentExecutionRequest {
 fn redeem_response() -> Value {
     json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": "ephemeral-pipeline-token"
     })
 }
@@ -444,7 +444,7 @@ async fn a_pptx_direct_node_reads_a_deck_through_the_office_host() {
     use crate::transport::office_host_tests::ObjectApi;
     let api = ObjectApi::for_project(
         &["ephemeral-pipeline-token"],
-        elitea_object_ids::ProjectId::from_i64(17),
+        elitea_object_ids::ProjectId::from_test_number(17),
     );
     api.put(
         "hello.pptx",
@@ -473,7 +473,7 @@ async fn a_pipeline_toolkit_that_asks_a_model_uses_the_versions_model() {
     use crate::transport::office_host_tests::ObjectApi;
     let api = ObjectApi::for_project(
         &["ephemeral-pipeline-token"],
-        elitea_object_ids::ProjectId::from_i64(17),
+        elitea_object_ids::ProjectId::from_test_number(17),
     );
     api.put("hello.pptx", deck_with_text("{{customer}}").await);
     let arguments = json!({
@@ -603,7 +603,7 @@ async fn a_docx_direct_node_reads_a_document_through_the_office_host() {
     use crate::transport::office_host_tests::ObjectApi;
     let api = ObjectApi::for_project(
         &["ephemeral-pipeline-token"],
-        elitea_object_ids::ProjectId::from_i64(17),
+        elitea_object_ids::ProjectId::from_test_number(17),
     );
     let mut doc = elitea_office_core::Document::new(&roomy_limits());
     doc.add_paragraph("Quarterly pipeline document")
@@ -625,7 +625,7 @@ async fn an_xlsx_direct_node_reads_a_workbook_through_the_office_host() {
     use crate::transport::office_host_tests::ObjectApi;
     let api = ObjectApi::for_project(
         &["ephemeral-pipeline-token"],
-        elitea_object_ids::ProjectId::from_i64(17),
+        elitea_object_ids::ProjectId::from_test_number(17),
     );
     let mut book = elitea_office_core::Workbook::new(&roomy_limits());
     book.write_cell(

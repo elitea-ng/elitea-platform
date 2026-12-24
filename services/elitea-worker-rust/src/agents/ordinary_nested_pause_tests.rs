@@ -37,7 +37,7 @@ fn pipeline_version(yaml: &str, tools: &[serde_json::Value]) -> serde_json::Valu
         "tools": tools,
         "llm_settings": {
             "model_name": "child-model",
-            "model_project_id": 23,
+            "model_project_id": "00000000-0000-0000-0000-000000000023",
             "max_tokens": 2048,
             "reasoning_effort": null,
             "temperature": 0.2,
@@ -60,7 +60,7 @@ fn nested_pipeline_runtime_context(
             let mut cycle = vec![
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 application_version_response(
@@ -437,7 +437,7 @@ fn third_tier_pipeline_runtime_context(cycles: usize, wrapped: bool) -> RuntimeC
             let mut cycle = vec![
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 application_version_response(
@@ -587,7 +587,7 @@ fn over_owner_path_bound_runtime_context(
     let responses = VecDeque::from([
         runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": TOKEN,
         })),
         application_version_response(

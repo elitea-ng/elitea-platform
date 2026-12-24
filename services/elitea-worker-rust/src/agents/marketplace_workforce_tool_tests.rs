@@ -165,7 +165,7 @@ async fn a_malformed_call_is_answered_locally() {
         ),
         (
             PROPOSE_HIRE,
-            json!({"listing_id": 4, "mode": "install", "rationale": "fits", "bindings_hint": [{"requirement_key": "k", "toolkit_id": 0}]}),
+            json!({"listing_id": 4, "mode": "install", "rationale": "fits", "bindings_hint": [{"requirement_key": "k", "toolkit_id": "00000000-0000-0000-0000-000000000000"}]}),
         ),
         (
             PROPOSE_HIRE,
@@ -293,7 +293,7 @@ async fn a_hire_proposal_sends_the_exact_arguments() {
                 "listing_id": "4",
                 "mode": "install",
                 "rationale": " It triages flaky tests and rates 4.6 over 12 reviews. ",
-                "bindings_hint": [{"requirement_key": "toolkit:github", "toolkit_id": 8}]
+                "bindings_hint": [{"requirement_key": "toolkit:github", "toolkit_id": "00000000-0000-0000-0000-000000000008"}]
             }),
         )
         .await
@@ -308,7 +308,7 @@ async fn a_hire_proposal_sends_the_exact_arguments() {
             "arguments": {
                 "listing_id": "4",
                 "mode": "install",
-                "bindings_hint": [{"requirement_key": "toolkit:github", "toolkit_id": 8}],
+                "bindings_hint": [{"requirement_key": "toolkit:github", "toolkit_id": "00000000-0000-0000-0000-000000000008"}],
                 "rationale": "It triages flaky tests and rates 4.6 over 12 reviews."
             }
         })

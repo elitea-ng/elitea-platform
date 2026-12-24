@@ -58,7 +58,7 @@ fn read_request(key: &Ed25519KeyPair) -> (String, Vec<u8>) {
     let claims = serde_json::to_vec(&serde_json::json!({
         "schema": "elitea.sandbox.node-code-recovery-grant.v1",
         "tenant_id": "code-owner-fixture",
-        "project_id": 1,
+        "project_id": "00000000-0000-0000-0000-000000000001",
         "execution_id": execution,
         "original_generation": 1,
         "claim_id": "7".repeat(32),

@@ -114,7 +114,7 @@ fn runtime_context_client_for_redemptions(
         .map(|_| {
             runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.elitea-client-token.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "token": TOKEN,
             }))
         })
@@ -164,7 +164,7 @@ fn runtime_context_with_child() -> (
     let paths = Arc::new(Mutex::new(Vec::new()));
     let token = runtime_context_response(&serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
     }));
     let child = application_version_response(
@@ -178,7 +178,7 @@ fn runtime_context_with_child() -> (
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -202,7 +202,7 @@ fn runtime_context_with_sensitive_child() -> (RuntimeContextClient, Arc<AtomicUs
             [
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 application_version_response(
@@ -244,7 +244,7 @@ fn runtime_context_with_ask_user_child(
             [
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 application_version_response(31, 41, child),
@@ -266,7 +266,7 @@ fn runtime_context_with_recursive_sensitive_child(
             [
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 application_version_response(
@@ -303,7 +303,7 @@ fn application_version_response(
 ) -> RuntimeContextReply {
     let mut response = serde_json::json!({
         "schema_version": "elitea.runtime.application-version.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "application_id": application_id,
         "version_id": version_id,
         "version_details": null
@@ -3265,7 +3265,7 @@ fn runtime_context_with_mixed_guard_child() -> RuntimeContextClient {
     child["meta"] = serde_json::json!({"internal_tools": ["ask_user"]});
     let responses = (0..4).flat_map(|_| [
         runtime_context_response(&serde_json::json!({
-            "schema_version": "elitea.runtime.elitea-client-token.v1", "project_id": 17, "token": TOKEN,
+            "schema_version": "elitea.runtime.elitea-client-token.v1", "project_id": "00000000-0000-0000-0000-000000000017", "token": TOKEN,
         })),
         application_version_response(31, 41, child.clone()),
     ]).collect();
@@ -4260,7 +4260,7 @@ async fn nested_agent_cycle_fails_after_one_exact_resolution_and_before_model_di
     let responses = VecDeque::from([
         runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": TOKEN,
         })),
         application_version_response(
@@ -4324,7 +4324,7 @@ async fn nested_agent_tier_limit_fails_before_fetching_the_seventh_tier() {
     let responses = VecDeque::from([
         runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": TOKEN,
         })),
         application_version_response(
@@ -4532,7 +4532,7 @@ async fn direct_resume_requires_restorable_sessions_before_pat_redemption() {
 }
 
 fn instruction_skill(content: &str) -> serde_json::Value {
-    serde_json::json!({"skill_id":1,"id":"skill:1:version:2","revision":super::instruction_authority::content_digest(content),"scope":"project:17","name":"review","instructions":content})
+    serde_json::json!({"skill_id": "00000000-0000-0000-0000-000000000001","id":"skill:1:version:2","revision":super::instruction_authority::content_digest(content),"scope":"project:17","name":"review","instructions":content})
 }
 
 fn instruction_load_response() -> Response<Body> {
@@ -4615,7 +4615,7 @@ async fn nested_instruction_loading_keeps_parent_and_child_scopes_separate() {
     let runtime_context = runtime_context_client_from(
         VecDeque::from([
             runtime_context_response(
-                &serde_json::json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":TOKEN}),
+                &serde_json::json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":TOKEN}),
             ),
             application_version_response(31, 41, child),
         ]),
@@ -4891,7 +4891,7 @@ fn runtime_context_with_pipeline_child() -> (RuntimeContextClient, Arc<AtomicUsi
     let paths = Arc::new(Mutex::new(Vec::new()));
     let token = runtime_context_response(&serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
     }));
     let child = application_version_response(
@@ -4905,7 +4905,7 @@ fn runtime_context_with_pipeline_child() -> (RuntimeContextClient, Arc<AtomicUsi
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -4930,7 +4930,7 @@ fn runtime_context_with_unbuildable_pipeline_child() -> (RuntimeContextClient, A
     let paths = Arc::new(Mutex::new(Vec::new()));
     let token = runtime_context_response(&serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
     }));
     let child = application_version_response(
@@ -4944,7 +4944,7 @@ fn runtime_context_with_unbuildable_pipeline_child() -> (RuntimeContextClient, A
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -5047,7 +5047,7 @@ async fn an_attachment_past_the_byte_budget_is_left_out_and_the_agent_still_answ
     attach_application_tools(&mut request, references);
     let mut responses = VecDeque::from([runtime_context_response(&serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
     }))]);
     for index in 0..5u64 {
@@ -5196,7 +5196,7 @@ fn runtime_context_with_pipeline_and_agent_children() -> (RuntimeContextClient, 
     let paths = Arc::new(Mutex::new(Vec::new()));
     let token = runtime_context_response(&serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
     }));
     // The pipeline child is materialized before the agent children, so its
@@ -5212,7 +5212,7 @@ fn runtime_context_with_pipeline_and_agent_children() -> (RuntimeContextClient, 
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -5231,7 +5231,7 @@ fn runtime_context_with_pipeline_and_agent_children() -> (RuntimeContextClient, 
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -5338,7 +5338,7 @@ async fn nested_agent_variable_overrides_reach_provider_without_leaking_to_next_
     let runtime_context = runtime_context_client_from(
         VecDeque::from([
             runtime_context_response(
-                &serde_json::json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":TOKEN}),
+                &serde_json::json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":TOKEN}),
             ),
             application_version_response(31, 41, child),
         ]),
@@ -6061,7 +6061,7 @@ mod internal_tools_graph {
         let id = attachment_id_of(&key);
         let document = runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.attachment-object.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "bucket": "chat-attachments",
             "name": key,
             "media_type": "text/plain",
@@ -6072,12 +6072,12 @@ mod internal_tools_graph {
             VecDeque::from([
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": TOKEN,
                 })),
                 runtime_context_response(&serde_json::json!({
                     "schema_version": "elitea.runtime.artifact-list.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "bucket": "chat-attachments",
                     "files": [{"name": key, "byte_length": 31, "media_type": "text/plain",
                                "modified_at": "2026-10-01T00:00:00Z"}],
@@ -6231,12 +6231,12 @@ mod internal_tools_graph {
             let calls = Arc::new(AtomicUsize::new(0));
             let redeem = runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.elitea-client-token.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "token": TOKEN,
             }));
             let listing = runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.artifact-list.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "bucket": "chat-attachments",
                 "files": [{"name": key, "byte_length": 31, "media_type": "text/plain",
                            "modified_at": "2026-10-01T00:00:00Z"}],
@@ -6244,7 +6244,7 @@ mod internal_tools_graph {
             }));
             let document = runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.attachment-object.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "bucket": "chat-attachments",
                 "name": key,
                 "media_type": "text/plain",
@@ -6460,12 +6460,12 @@ mod internal_tools_graph {
         let id = attachment_id_in("team-files", &key);
         let redeem = runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": TOKEN,
         }));
         let listing = runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.artifact-list.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "bucket": "team-files",
             "files": [{"name": key, "byte_length": 31, "media_type": "text/plain",
                        "modified_at": "2026-10-01T00:00:00Z"}],
@@ -6473,7 +6473,7 @@ mod internal_tools_graph {
         }));
         let document = runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.attachment-object.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "bucket": "team-files",
             "name": key,
             "media_type": "text/plain",
@@ -6927,7 +6927,7 @@ mod internal_tools_graph {
         let redeem = || {
             runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.elitea-client-token.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "token": TOKEN,
             }))
         };
@@ -7143,7 +7143,7 @@ mod internal_tools_graph {
         let redeem = || {
             runtime_context_response(&serde_json::json!({
                 "schema_version": "elitea.runtime.elitea-client-token.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "token": TOKEN,
             }))
         };

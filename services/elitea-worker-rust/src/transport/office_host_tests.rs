@@ -42,7 +42,7 @@ pub(crate) struct ObjectApi {
 
 impl ObjectApi {
     pub(crate) fn new() -> Arc<Self> {
-        Self::for_project(&["pat-token", "pat"], ProjectId::from_i64(42))
+        Self::for_project(&["pat-token", "pat"], ProjectId::from_test_number(42))
     }
 
     /// A store whose objects live in `project_id`, where `tokens` may act.
@@ -208,7 +208,7 @@ async fn objects_are_read_and_written_as_bytes_under_the_claims_credential() {
         .expect("an upload");
     assert_eq!(
         (put.project_id, put.bucket.as_str()),
-        (ProjectId::from_i64(42), "decks")
+        (ProjectId::from_test_number(42), "decks")
     );
     assert!(put.overwrite, "replacing is the tool's contract");
     for call in &calls {
@@ -711,7 +711,7 @@ async fn a_bucket_is_created_through_the_platform_api_under_the_claims_credentia
     assert_eq!(calls[0].op, "CreateBucket");
     assert_eq!(
         (calls[0].project_id, calls[0].bucket.as_str()),
-        (ProjectId::from_i64(42), "reports")
+        (ProjectId::from_test_number(42), "reports")
     );
     assert_eq!(
         calls[0].bearer.as_deref(),

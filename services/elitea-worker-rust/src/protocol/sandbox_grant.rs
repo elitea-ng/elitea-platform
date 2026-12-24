@@ -575,7 +575,7 @@ mod tests {
             revision: 1,
             cancel_only: false,
             tenant_id: "tenant".into(),
-            project_id: 2,
+            project_id: ProjectId::from_test_number(2),
             execution_id: "execution-1".into(),
             activation_id: "node/activation-1".into(),
             request_digest: job.fingerprint().unwrap().to_vec(),

@@ -18,6 +18,7 @@
 //! - Owner-proof recovery (`HTTP_RECEIPT_AUDIENCE`) projection & tamper refusal
 //! - Parallel and Map fan-out child refusal naming the node (until 5d-3)
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1864,8 +1865,8 @@ nodes:
         None,
     );
     let root_identity = SavedChildRootIdentity {
-        application_id: 31,
-        version_id: 41,
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         frozen_definition_sha256: "11".repeat(32),
     };
     let runtimes = PipelineNodeRuntimes::default()
@@ -2015,8 +2016,8 @@ nodes:
         None,
     );
     let root_identity = SavedChildRootIdentity {
-        application_id: 31,
-        version_id: 41,
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         frozen_definition_sha256: "22".repeat(32),
     };
     let runtimes = PipelineNodeRuntimes::default()
@@ -2257,8 +2258,8 @@ nodes:
     let p1_def = PipelineDefinition::from_yaml(P1_YAML).expect("parse P1");
     let registrar = Arc::new(RecordingScopeRegistrar::default());
     let root_id = SavedChildRootIdentity {
-        application_id: 10,
-        version_id: 20,
+        application_id: ApplicationId::from_test_number(10),
+        version_id: ApplicationVersionId::from_test_number(20),
         frozen_definition_sha256: "11".repeat(32),
     };
     let child_owner =
@@ -2429,8 +2430,8 @@ async fn scope_registration_retries_transient_unavailable_within_attempt_zero() 
         calls: std::sync::atomic::AtomicUsize::new(0),
     });
     let root = SavedChildRootIdentity {
-        application_id: 10,
-        version_id: 20,
+        application_id: ApplicationId::from_test_number(10),
+        version_id: ApplicationVersionId::from_test_number(20),
         frozen_definition_sha256: "11".repeat(32),
     };
     let provider: Arc<

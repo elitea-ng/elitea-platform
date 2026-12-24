@@ -20,8 +20,8 @@ use tokio::time::timeout;
 use tonic::body::Body;
 use zeroize::Zeroizing;
 
-use elitea_object_ids::ProjectId;
 use super::openai_compatible_facade::ModelGatewayTransport;
+use elitea_object_ids::ProjectId;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync + 'static>;
 

@@ -278,7 +278,10 @@ impl ApplicationMaterializationPath {
             .is_ok_and(|seen| seen.contains(key))
     }
 
-    pub(in crate::agents) fn mark_agent_subgraph_bound(&self, key: ((ApplicationId, ApplicationVersionId), String, bool)) {
+    pub(in crate::agents) fn mark_agent_subgraph_bound(
+        &self,
+        key: ((ApplicationId, ApplicationVersionId), String, bool),
+    ) {
         if let Ok(mut seen) = self.bound_agent_subgraphs.lock() {
             seen.insert(key);
         }
@@ -293,7 +296,10 @@ impl ApplicationMaterializationPath {
             .is_ok_and(|seen| seen.contains(key))
     }
 
-    pub(in crate::agents) fn mark_pipeline_subgraph_bound(&self, key: ((ApplicationId, ApplicationVersionId), String, bool)) {
+    pub(in crate::agents) fn mark_pipeline_subgraph_bound(
+        &self,
+        key: ((ApplicationId, ApplicationVersionId), String, bool),
+    ) {
         if let Ok(mut seen) = self.bound_pipeline_subgraphs.lock() {
             seen.insert(key);
         }

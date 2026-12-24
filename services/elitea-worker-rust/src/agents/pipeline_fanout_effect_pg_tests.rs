@@ -109,7 +109,7 @@ fn effectful_agent() -> Value {
                 "client_id": null, "client_secret": null, "scopes": null, "timeout": 30,
                 "selected_tools": ["lookup_release"], "enable_caching": true, "cache_ttl": 300,
                 "ssl_verify": true}}],
-        "llm_settings": {"model_name": "child-model", "model_project_id": 23,
+        "llm_settings": {"model_name": "child-model", "model_project_id": "00000000-0000-0000-0000-000000000023",
             "max_tokens": 2048, "reasoning_effort": null, "temperature": 0.2,
             "openai_compatible": true}
     })
@@ -249,7 +249,7 @@ impl crate::transport::input_content::content_fake::ContextRoutes for SavedAgent
         call: crate::transport::input_content::content_fake::ContextCall,
     ) -> Result<crate::transport::input_content::content_fake::ContextAnswer, tonic::Status> {
         let value = if call.route == "elitea-client-token" {
-            json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,
+            json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017",
                 "token":"ephemeral-fanout-token"})
         } else if let Some((app_id, version_id, version_details)) =
             self.extra.iter().find(|(app_id, version_id, _)| {
@@ -257,7 +257,7 @@ impl crate::transport::input_content::content_fake::ContextRoutes for SavedAgent
                     .ends_with(&format!("/{app_id}/versions/{version_id}"))
             })
         {
-            json!({"schema_version":"elitea.runtime.application-version.v1","project_id":17,
+            json!({"schema_version":"elitea.runtime.application-version.v1","project_id": "00000000-0000-0000-0000-000000000017",
                 "application_id":app_id,"version_id":version_id,"version_details":version_details,
                 "frozen_definition_sha256":sha256_hex_json(version_details)})
         } else if let Some(second) = self
@@ -267,20 +267,20 @@ impl crate::transport::input_content::content_fake::ContextRoutes for SavedAgent
         {
             // FU-338: Main's digest covers the version's whole content, so an
             // edit of any field (nodes, tools, `llm_settings`) changes it.
-            json!({"schema_version":"elitea.runtime.application-version.v1","project_id":17,
-            "application_id":5,"version_id":6,"version_details":second,
+            json!({"schema_version":"elitea.runtime.application-version.v1","project_id": "00000000-0000-0000-0000-000000000017",
+            "application_id": "00000000-0000-0000-0000-000000000005","version_id": "00000000-0000-0000-0000-000000000006","version_details":second,
             "frozen_definition_sha256":sha256_hex_json(second)})
         } else if let Some(third) = self
             .third
             .as_ref()
             .filter(|_| call.route.ends_with("/7/versions/8"))
         {
-            json!({"schema_version":"elitea.runtime.application-version.v1","project_id":17,
-                "application_id":7,"version_id":8,"version_details":third,
+            json!({"schema_version":"elitea.runtime.application-version.v1","project_id": "00000000-0000-0000-0000-000000000017",
+                "application_id": "00000000-0000-0000-0000-000000000007","version_id": "00000000-0000-0000-0000-000000000008","version_details":third,
                 "frozen_definition_sha256":"ef".repeat(32)})
         } else if call.route.ends_with("/3/versions/4") {
-            json!({"schema_version":"elitea.runtime.application-version.v1","project_id":17,
-                "application_id":3,"version_id":4,"version_details":self.details,
+            json!({"schema_version":"elitea.runtime.application-version.v1","project_id": "00000000-0000-0000-0000-000000000017",
+                "application_id": "00000000-0000-0000-0000-000000000003","version_id": "00000000-0000-0000-0000-000000000004","version_details":self.details,
                 // Main's authenticated digest of the frozen version: the saved
                 // participant fingerprint a Parallel branch is bound to.
                 "frozen_definition_sha256":self.primary_digest.clone().unwrap_or_else(|| "ab".repeat(32))})
@@ -525,7 +525,7 @@ fn middle_pipeline() -> Value {
         "tools": [{
             "id": 45, "type": "application", "name": "inner-flow",
             "description": "Holds the Parallel.", "author_id": 11,
-            "settings": {"application_id": 5, "application_version_id": 6},
+            "settings": {"application_id": "00000000-0000-0000-0000-000000000005", "application_version_id": 6},
             "meta": {}, "created_at": "2026-08-21T10:00:00Z", "toolkit_name": "inner-flow",
             "author": null, "agent_type": "pipeline", "online": null, "icon_meta": null,
             "variables": [], "is_pinned": false, "indexes_count": null
@@ -1762,7 +1762,7 @@ fn mixed_request(on_error: &str) -> super::super::request::AgentExecutionRequest
     second["id"] = json!(45);
     second["name"] = json!("direct-flow");
     second["toolkit_name"] = json!("direct-flow");
-    second["settings"] = json!({"application_id": 5, "application_version_id": 6});
+    second["settings"] = json!({"application_id": "00000000-0000-0000-0000-000000000005", "application_version_id": 6});
     version["tools"].as_array_mut().expect("tools").push(second);
     request
 }
@@ -1810,7 +1810,7 @@ fn deep_flow(mut middle: Value) -> Value {
     let tool = &mut middle["tools"][0];
     tool["name"] = json!("deep-flow");
     tool["toolkit_name"] = json!("deep-flow");
-    tool["settings"] = json!({"application_id": 7, "application_version_id": 8});
+    tool["settings"] = json!({"application_id": "00000000-0000-0000-0000-000000000007", "application_version_id": 8});
     middle
 }
 
@@ -6207,7 +6207,7 @@ fn delegating_agent() -> Value {
     agent["tools"] = json!([{
         "id": 46, "type": "application", "name": "helper-agent",
         "description": "Answers one topic.", "author_id": 11,
-        "settings": {"application_id": 5, "application_version_id": 6},
+        "settings": {"application_id": "00000000-0000-0000-0000-000000000005", "application_version_id": 6},
         "meta": {}, "created_at": "2026-08-21T10:00:00Z", "toolkit_name": "helper-agent",
         "author": null, "agent_type": "agent", "online": null, "icon_meta": null,
         "variables": [], "is_pinned": false, "indexes_count": null
@@ -8245,7 +8245,7 @@ async fn assert_saved_pipeline_member_with_an_agent_pipeline_tool_is_refused(yam
     let mut worker = middle_pipeline();
     worker["tools"][0]["agent_type"] = json!("agent");
     let mut agent = pipeline_delegating_agent();
-    agent["tools"][0]["settings"] = json!({"application_id": 7, "application_version_id": 8});
+    agent["tools"][0]["settings"] = json!({"application_id": "00000000-0000-0000-0000-000000000007", "application_version_id": 8});
     let runtime = saved_runtime_on(
         Vec::new(),
         worker,

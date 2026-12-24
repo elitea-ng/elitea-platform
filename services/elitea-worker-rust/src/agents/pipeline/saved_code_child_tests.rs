@@ -35,8 +35,8 @@ async fn a_root_use_names_its_saved_pipeline_and_its_own_thread() {
         value,
         serde_json::json!({
             "schema": SAVED_CODE_CHILD_SCOPE_SCHEMA,
-            "application_id": 23,
-            "version_id": 29,
+            "application_id": "00000000-0000-0000-0000-000000000023",
+            "version_id": "00000000-0000-0000-0000-000000000029",
             "definition_sha256": "ab".repeat(32),
             "agent_node_id": "run_saved",
             "fanout": null,

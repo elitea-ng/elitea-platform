@@ -34,8 +34,8 @@ fn build_skill(
     ResolvedSkillSnapshot {
         id: format!("skill-{name}"),
         name: name.to_owned(),
-        skill_id: Some(SkillId::from_i64(77)),
-        skill_version_id: Some(SkillVersionId::from_i64(901)),
+        skill_id: Some(SkillId::from_test_number(77)),
+        skill_version_id: Some(SkillVersionId::from_test_number(901)),
         publisher_project_id: publisher_project_id.map(ProjectId::from_i64),
         source_scope: "project".to_owned(),
         untrusted,
@@ -160,8 +160,8 @@ fn build_read_file_context(
 ) -> SkillRuntimeContext {
     let fake_rpc = FakeInternalTools::new("pat")
         .with_skill_file(
-            SkillId::from_i64(77),
-            SkillVersionId::from_i64(901),
+            SkillId::from_test_number(77),
+            SkillVersionId::from_test_number(901),
             manifest_sha,
             elitea_platform_rpc::pb::ReadSkillFileResponseV1 {
                 path: "references/guide.md".into(),
@@ -177,8 +177,8 @@ fn build_read_file_context(
             },
         )
         .with_skill_file(
-            SkillId::from_i64(77),
-            SkillVersionId::from_i64(901),
+            SkillId::from_test_number(77),
+            SkillVersionId::from_test_number(901),
             manifest_sha,
             elitea_platform_rpc::pb::ReadSkillFileResponseV1 {
                 path: "assets/logo.png".into(),
@@ -209,7 +209,7 @@ fn build_read_file_context(
         ],
     );
     SkillRuntimeContext {
-        project_id: ProjectId::from_i64(10),
+        project_id: ProjectId::from_test_number(10),
         execution_id: "exec-1".into(),
         generation: 1,
         conversation_id: "11111111-1111-1111-1111-111111111111".into(),
@@ -370,7 +370,7 @@ async fn assert_unattended_run_refuses_untrusted_skill(
 ) {
     let executor = Arc::new(RecordingExecutor::completing("should not run", Vec::new()));
     let unattended_tool = RunSkillScriptTool::new(SkillRuntimeContext {
-        project_id: ProjectId::from_i64(10),
+        project_id: ProjectId::from_test_number(10),
         execution_id: "exec-unattended".into(),
         generation: 1,
         conversation_id: "11111111-1111-1111-1111-111111111111".into(),
@@ -429,8 +429,8 @@ fn build_script_pipeline_fixture() -> ScriptPipelineFixture {
     let manifest_sha = "4".repeat(64);
     let script_bytes = b"print('done')\n";
     let fake_rpc = FakeInternalTools::new("pat").with_skill_file(
-        SkillId::from_i64(77),
-        SkillVersionId::from_i64(901),
+        SkillId::from_test_number(77),
+        SkillVersionId::from_test_number(901),
         &manifest_sha,
         elitea_platform_rpc::pb::ReadSkillFileResponseV1 {
             path: "scripts/chart.py".into(),
@@ -490,7 +490,7 @@ fn build_script_pipeline_fixture() -> ScriptPipelineFixture {
     );
 
     let tool = RunSkillScriptTool::new(SkillRuntimeContext {
-        project_id: ProjectId::from_i64(10),
+        project_id: ProjectId::from_test_number(10),
         execution_id: "exec-ok".into(),
         generation: 1,
         conversation_id: conv_id.into(),
@@ -637,8 +637,8 @@ async fn run_skill_script_blocks_malicious_outputs_before_upload() {
     let manifest_sha = "5".repeat(64);
     let script_bytes = b"print('evil')\n";
     let fake_rpc = FakeInternalTools::new("pat").with_skill_file(
-        SkillId::from_i64(77),
-        SkillVersionId::from_i64(901),
+        SkillId::from_test_number(77),
+        SkillVersionId::from_test_number(901),
         &manifest_sha,
         elitea_platform_rpc::pb::ReadSkillFileResponseV1 {
             path: "scripts/evil.py".into(),
@@ -686,7 +686,7 @@ async fn run_skill_script_blocks_malicious_outputs_before_upload() {
         vec![manifest_entry("scripts/evil.py", script_bytes, true)],
     );
     let tool = RunSkillScriptTool::new(SkillRuntimeContext {
-        project_id: ProjectId::from_i64(10),
+        project_id: ProjectId::from_test_number(10),
         execution_id: "exec-evil".into(),
         generation: 1,
         conversation_id: "33333333-3333-3333-3333-333333333333".into(),
@@ -740,8 +740,8 @@ async fn cross_turn_input_artifacts_resolve_by_id_and_name_and_stage_clean_filen
     let script_bytes = b"print('ok')";
     let manifest_sha = sha256_hex(script_bytes);
     let fake_rpc = FakeInternalTools::new("pat").with_skill_file(
-        SkillId::from_i64(77),
-        SkillVersionId::from_i64(901),
+        SkillId::from_test_number(77),
+        SkillVersionId::from_test_number(901),
         &manifest_sha,
         elitea_platform_rpc::pb::ReadSkillFileResponseV1 {
             path: "scripts/summarize_inputs.py".into(),
@@ -794,7 +794,7 @@ async fn cross_turn_input_artifacts_resolve_by_id_and_name_and_stage_clean_filen
         )],
     );
     let tool = RunSkillScriptTool::new(SkillRuntimeContext {
-        project_id: ProjectId::from_i64(10),
+        project_id: ProjectId::from_test_number(10),
         execution_id: "exec-turn2".into(),
         generation: 1,
         conversation_id: "33333333-3333-3333-3333-333333333333".into(),
@@ -936,7 +936,7 @@ async fn run_skill_script_reports_kills_and_policy_kills_only() {
 
 fn list_context(skills: Vec<ResolvedSkillSnapshot>) -> SkillRuntimeContext {
     SkillRuntimeContext {
-        project_id: ProjectId::from_i64(10),
+        project_id: ProjectId::from_test_number(10),
         execution_id: "exec-list".into(),
         generation: 1,
         conversation_id: "11111111-1111-1111-1111-111111111111".into(),

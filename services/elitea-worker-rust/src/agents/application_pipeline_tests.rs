@@ -7,6 +7,7 @@
 //! the child graph is re-entered. The assembly-level half — that the child is
 //! resolved and bound at all — is asserted in `ordinary_tests.rs`.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -1264,15 +1265,15 @@ fn saved_child_harness(root_yaml: &str, child_yaml: &str) -> Harness {
     let root = PipelineDefinition::from_yaml(root_yaml).unwrap();
     let catalog = PipelineCheckpointCatalog {
         root: Some(PipelineCheckpointRevision {
-            application_id: 31,
-            version_id: 41,
+            application_id: ApplicationId::from_test_number(31),
+            version_id: ApplicationVersionId::from_test_number(41),
             definition_digest: root.definition_digest(),
         }),
         descendants: std::collections::BTreeMap::from([(
             "delegate".to_owned(),
             PipelineCheckpointRevision {
-                application_id: 51,
-                version_id: 61,
+                application_id: ApplicationId::from_test_number(51),
+                version_id: ApplicationVersionId::from_test_number(61),
                 definition_digest: child.definition_digest(),
             },
         )]),
@@ -1455,8 +1456,8 @@ async fn static_saved_pipeline_produces_authorized_inventory_and_resumes_after_o
     let runtimes =
         PipelineNodeRuntimes::default().with_checkpoint_catalog(PipelineCheckpointCatalog {
             root: Some(PipelineCheckpointRevision {
-                application_id: 31,
-                version_id: 41,
+                application_id: ApplicationId::from_test_number(31),
+                version_id: ApplicationVersionId::from_test_number(41),
                 definition_digest: definition.definition_digest(),
             }),
             descendants: std::collections::BTreeMap::new(),
@@ -1718,8 +1719,8 @@ fn printer_harness() -> Harness {
     let runtimes =
         PipelineNodeRuntimes::default().with_checkpoint_catalog(PipelineCheckpointCatalog {
             root: Some(PipelineCheckpointRevision {
-                application_id: 31,
-                version_id: 41,
+                application_id: ApplicationId::from_test_number(31),
+                version_id: ApplicationVersionId::from_test_number(41),
                 definition_digest: definition.definition_digest(),
             }),
             descendants: std::collections::BTreeMap::new(),

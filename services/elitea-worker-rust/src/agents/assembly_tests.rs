@@ -98,7 +98,7 @@ fn summary_model_admission_keeps_limits_separate_and_rejects_authored_controls()
         });
         let snapshot = SummaryModelSnapshot {
             llm_settings: object(
-                json!({"model_name":"summary-model","model_project_id":17,"max_tokens":1024,"openai_compatible":true}),
+                json!({"model_name":"summary-model","model_project_id": "00000000-0000-0000-0000-000000000017","max_tokens":1024,"openai_compatible":true}),
             ),
             model_context_limits: ModelContextLimits {
                 context_window_tokens: 32_000,
@@ -143,7 +143,7 @@ fn an_unadmittable_subagent_model_is_dropped_not_the_turn() {
     use super::request::{ModelContextLimits, SubAgentPolicy, SummaryModelSnapshot};
     let model = |name: &str, max_tokens: u32| SummaryModelSnapshot {
         llm_settings: object(json!({
-            "model_name": name, "model_project_id": 3, "max_tokens": max_tokens,
+            "model_name": name, "model_project_id": "00000000-0000-0000-0000-000000000003", "max_tokens": max_tokens,
             "openai_compatible": true,
         })),
         model_context_limits: ModelContextLimits {
@@ -179,7 +179,7 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
             object(json!({"kwargs": {"openai_compatible": true}})),
             object(json!({
                 "id": 11,
-                "version_id": 22,
+                "version_id": "00000000-0000-0000-0000-000000000022",
                 "variables": [],
                 "version_details": {
                     "agent_type": "agent",
@@ -188,7 +188,7 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
                     "tools": [],
                     "llm_settings": {
                         "model_name": "fixture-model",
-                        "model_project_id": 17,
+                        "model_project_id": "00000000-0000-0000-0000-000000000017",
                         "max_tokens": 4096,
                         "reasoning_effort": "medium",
                         "temperature": null,
@@ -201,7 +201,7 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
             object(json!({
                 "kwargs": {
                     "model": "fixture-model",
-                    "model_project_id": 17,
+                    "model_project_id": "00000000-0000-0000-0000-000000000017",
                     "max_tokens": 2048,
                     "reasoning_effort": null,
                     "temperature": 0.7,
@@ -1597,7 +1597,7 @@ fn nested_profiles_inherit_policy_and_recompute_their_own_model_capacity() {
         for agent_type in ["agent", "pipeline"] {
             let child = object(json!({
                 "agent_type":agent_type,"instructions":"Child task instructions.","tools":[],"meta":{},
-                "llm_settings":{"model_name":"smaller-child","model_project_id":17,"max_tokens":2048,"openai_compatible":true},
+                "llm_settings":{"model_name":"smaller-child","model_project_id": "00000000-0000-0000-0000-000000000017","max_tokens":2048,"openai_compatible":true},
                 "model_context_limits":{"context_window_tokens":100_000,"max_output_tokens":16_000,"context_window_fallback":false,"max_output_fallback":false,"max_input_tokens":null}
             }));
             let child = if agent_type == "agent" {
@@ -2366,7 +2366,7 @@ fn trusted_skill_model_override_reconciles_model_provider() {
         models: vec![super::request::SummaryModelSnapshot {
             llm_settings: object(json!({
                 "model_name": "claude-3-7-sonnet",
-                "model_project_id": 99,
+                "model_project_id": "00000000-0000-0000-0000-000000000099",
                 "max_tokens": 2048,
                 "openai_compatible": false
             })),

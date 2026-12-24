@@ -14,10 +14,10 @@
 //! unavailable broker fails the run closed, before any provider I/O.
 
 use elitea_agent_runtime::toolkits::governed::index::IndexCredentialSpec;
-use elitea_object_ids::ToolkitId;
 use elitea_agent_runtime::toolkits::governed::{
     GovernedError, GovernedOperationClient, is_credential_free,
 };
+use elitea_object_ids::ToolkitId;
 use serde_json::Value;
 use zeroize::Zeroizing;
 

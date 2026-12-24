@@ -1,6 +1,6 @@
 //! Immutable repository runtime provenance in the original job receipt.
-use elitea_object_ids::ProjectId;
 use super::{JobLease, JobLedger, JobScope, LedgerError, Phase, Row, changed, hex};
+use elitea_object_ids::ProjectId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Eq, PartialEq, Deserialize, Serialize)]
@@ -158,7 +158,7 @@ mod tests {
         let base = WorkspaceRuntimeReceipt {
             revision: 1,
             backend: WorkspaceBackend::Docker,
-            project_id: 7,
+            project_id: ProjectId::from_test_number(7),
             job_key: job.job_key().into(),
             request_digest: job.request_digest().into(),
             activation_id: "a".repeat(64),

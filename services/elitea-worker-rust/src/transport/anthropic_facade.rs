@@ -39,7 +39,6 @@ use tonic::body::Body;
 use tracing::Instrument as _;
 use zeroize::Zeroizing;
 
-use elitea_object_ids::ProjectId;
 use super::openai_compatible_facade::{
     ModelFacadeError, ModelFacadeInvocation, ModelGatewayClient, budget_refusal,
     context_note_texts, current_loop_start, gateway_sse_splitter, is_context_note_only,
@@ -57,6 +56,7 @@ use elitea_llm_wire::sse::SseEvent;
 use elitea_llm_wire::thinking::{
     AnthropicThinking, Level, StepThinking, anthropic_adaptive, anthropic_form,
 };
+use elitea_object_ids::ProjectId;
 
 const ANTHROPIC_ROUTE: &str = elitea_llm_wire::route::MESSAGES_ROUTE;
 const MAX_COMPLETION_BYTES: usize = 4 * 1024 * 1024;

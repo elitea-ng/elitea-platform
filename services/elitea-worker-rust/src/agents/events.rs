@@ -5246,9 +5246,7 @@ impl PipelineMcpAuthData {
             || self.www_authenticate.as_deref().is_some_and(|value| {
                 value.is_empty() || value.len() > 16 * 1024 || value.chars().any(char::is_control)
             })
-            || self
-                .toolkit_id
-                .is_some_and(|id| !id.is_valid())
+            || self.toolkit_id.is_some_and(|id| !id.is_valid())
         {
             return Err(AgentEventProjectionError::invalid_state());
         }

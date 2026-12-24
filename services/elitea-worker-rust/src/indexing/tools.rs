@@ -41,11 +41,11 @@ use adk_rust::{
     Part,
 };
 use async_trait::async_trait;
-use elitea_object_ids::ToolkitId;
 use elitea_agent_runtime::toolkits::{
     IndexCatalog as FrozenCatalog, IndexToolCall, IndexToolFailure, IndexToolHost, IndexToolName,
     MemoryScope, MemoryToolCall, MemoryToolName, SharedIndexCatalog,
 };
+use elitea_object_ids::ToolkitId;
 use elitea_vector_index::format::{Doctype, index_not_found_message};
 use elitea_vector_index::memory::{
     self, GetMemoryArgs, ManageArgs, MemoryEmbedder, MemoryTools, SearchMemoryArgs, SpaceCache,

@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
-use prost::Message;
 use elitea_object_ids::ApplicationId;
+use prost::Message;
 use serde_json::{Map, Value};
 
 use super::request::{
@@ -93,6 +93,7 @@ pub(crate) fn request_with_attachments_from(
 
 #[cfg(test)]
 mod credential_reference_tests {
+    use elitea_object_ids::ToolkitId;
 
     use super::*;
     use crate::protocol::elitea::runtime::v1::McpTokenReferenceV1;
@@ -111,7 +112,7 @@ mod credential_reference_tests {
             resource: "https://mcp.example.invalid/".to_owned(),
             reference: "a".repeat(43),
             revision: 1,
-            toolkit_id: 7,
+            toolkit_id: ToolkitId::from_test_number(7),
         });
         let error = parse_agent_execution_input(&message.encode_to_vec())
             .expect_err("an unresolved reference is refused");
@@ -354,7 +355,7 @@ mod subagent_policy_tests {
 
     fn model(name: &str) -> SubAgentModelV1 {
         SubAgentModelV1 {
-            llm_settings: format!(r#"{{"model_name":"{name}","model_project_id":3}}"#).into_bytes(),
+            llm_settings: format!(r#"{{"model_name":"{name}","model_project_id": "00000000-0000-0000-0000-000000000003"}}"#).into_bytes(),
             model_context_limits: Some(ModelContextLimitsV1 {
                 context_window_tokens: 32_000,
                 max_output_tokens: 4_000,
@@ -388,7 +389,8 @@ mod subagent_policy_tests {
         let mut no_limits = model("small");
         no_limits.model_context_limits = None;
         let mut no_name = model("small");
-        no_name.llm_settings = br#"{"model_project_id":3}"#.to_vec();
+        no_name.llm_settings =
+            br#"{"model_project_id": "00000000-0000-0000-0000-000000000003"}"#.to_vec();
         for refused in [
             SubAgentPolicyV1 {
                 max_depth: elitea_agent_runtime::subagents::MAX_DEPTH + 1,
@@ -1277,10 +1279,7 @@ fn validate_application_identity(
     application: &Map<String, Value>,
 ) -> Result<(), AgentProtocolError> {
     let ids_present = application.get("id").and_then(guid_value).is_some()
-        && application
-            .get("version_id")
-            .and_then(guid_value)
-            .is_some();
+        && application.get("version_id").and_then(guid_value).is_some();
     if !ids_present
         && !application
             .get("version_details")
@@ -1295,7 +1294,8 @@ fn validate_application_identity(
 
 /// Whether `text` is a canonical GUID: lower case, with dashes, not all zero.
 fn guid_text(text: &str) -> bool {
-    text.parse::<ApplicationId>().is_ok_and(ApplicationId::is_valid)
+    text.parse::<ApplicationId>()
+        .is_ok_and(ApplicationId::is_valid)
 }
 
 /// The text of an id that the JSON holds as a canonical GUID: lower case, with

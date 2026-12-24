@@ -20,7 +20,7 @@ fn selection(native: bool) -> SummaryModelProfile {
         &SummaryModelSnapshot {
             llm_settings:
                 json!({"model_name": if native { "claude-sonnet-4-5" } else { "summary-model" },
-            "model_project_id":23,"max_tokens":512,"temperature":null,"openai_compatible":!native})
+            "model_project_id": "00000000-0000-0000-0000-000000000023","max_tokens":512,"temperature":null,"openai_compatible":!native})
                 .as_object()
                 .unwrap()
                 .clone(),

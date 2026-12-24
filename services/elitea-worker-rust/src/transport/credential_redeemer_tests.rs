@@ -1,6 +1,7 @@
 //! The governed redemption transport (#1120): `RedeemCredential` under the
 //! live claim, and the governed client the worker installs per turn.
 
+use elitea_object_ids::ToolkitId;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -103,7 +104,7 @@ fn invocation() -> BoundToolInvocation {
     BoundToolInvocation {
         invocation_id: "0190a0b0-0000-7000-8000-000000000001".to_owned(),
         tool_call_id: "call-1".to_owned(),
-        toolkit_id: 31,
+        toolkit_id: ToolkitId::from_test_number(31),
         operation_id: "jira.issue.read".to_owned(),
         resource_ref: "jira:issue/ENG-7".to_owned(),
         arguments_digest: [3; 32],

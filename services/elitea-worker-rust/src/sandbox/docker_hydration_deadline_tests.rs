@@ -20,6 +20,7 @@ use adk_sandbox::{
     SandboxError,
     workspace::{Manifest, docker::CodeJobIdentity},
 };
+use elitea_object_ids::ProjectId;
 use prost::Message as _;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use sqlx::PgPool;
@@ -350,7 +351,7 @@ impl DeliveryFixture {
             revision: 1,
             cancel_only: false,
             tenant_id: "hydration-tenant".into(),
-            project_id: 2,
+            project_id: ProjectId::from_test_number(2),
             execution_id: "execution".into(),
             activation_id: "hydration-1".into(),
             request_digest: request.fingerprint().unwrap().to_vec(),

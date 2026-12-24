@@ -14,7 +14,7 @@ async fn a_contract_node_answering_in_prose_is_retried_once_then_ends_the_run() 
     request.payload.application["version_details"]["instructions"] = json!(CONTRACT_PIPELINE);
     let ((platform, facade, _, _), captured) = pipeline_runtime_from_responses_with_capture(
         VecDeque::from([runtime_response(
-            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":"ephemeral-pipeline-token"}),
+            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":"ephemeral-pipeline-token"}),
         )]),
         vec![
             TestModelGatewayOutcome::Response(pipeline_text_response("The total is 42.")),
@@ -83,7 +83,7 @@ async fn a_contract_node_corrected_on_the_retry_feeds_the_next_node() {
     request.payload.application["version_details"]["instructions"] = json!(CONTRACT_PIPELINE);
     let ((platform, facade, _, _), captured) = pipeline_runtime_from_responses_with_capture(
         VecDeque::from([runtime_response(
-            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":"ephemeral-pipeline-token"}),
+            &json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":"ephemeral-pipeline-token"}),
         )]),
         vec![
             TestModelGatewayOutcome::Response(pipeline_text_response("The total is 42.")),

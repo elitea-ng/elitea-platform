@@ -2966,7 +2966,7 @@ mod family_tests {
     fn revision(application_id: ApplicationId) -> PipelineCheckpointRevision {
         PipelineCheckpointRevision {
             application_id,
-            version_id: 7,
+            version_id: ApplicationVersionId::from_test_number(7),
             definition_digest: [0x21; 32],
         }
     }

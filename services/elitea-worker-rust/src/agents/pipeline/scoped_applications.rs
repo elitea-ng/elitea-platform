@@ -1844,6 +1844,7 @@ mod tests {
     use super::*;
     use adk_rust::graph::{Checkpoint, MemoryCheckpointer, State};
     use adk_rust::{Content, Part};
+    use elitea_object_ids::ApplicationVersionId;
     use serde_json::json;
 
     fn definition(node: &str) -> PipelineDefinition {
@@ -1853,7 +1854,7 @@ mod tests {
     fn revision(id: u64, definition: &PipelineDefinition) -> PipelineCheckpointRevision {
         PipelineCheckpointRevision {
             application_id: id,
-            version_id: 9,
+            version_id: ApplicationVersionId::from_test_number(9),
             definition_digest: definition.definition_digest(),
         }
     }

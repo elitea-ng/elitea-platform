@@ -1340,7 +1340,7 @@ mod tests {
 
     fn valid_spec() -> SkillScriptSpec {
         SkillScriptSpec {
-            skill_version_id: SkillVersionId::from_i64(42),
+            skill_version_id: SkillVersionId::from_test_number(42),
             manifest_sha256: "a".repeat(64),
             script_path: "scripts/build_report.py".to_owned(),
             args: vec!["--mode".to_owned(), "fast".to_owned()],

@@ -383,7 +383,7 @@ fn agent_pipeline_request(
             "name": "release-agent",
             "description": "Summarizes one release.",
             "author_id": 11,
-            "settings": {"application_id": 3, "application_version_id": 4},
+            "settings": {"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": 4},
             "meta": {},
             "created_at": "2026-08-21T10:00:00Z",
             "toolkit_name": "release-agent",
@@ -528,7 +528,7 @@ fn direct_agent_pipeline_runtime() -> PipelineChildRuntime {
             "tools": [],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -578,7 +578,7 @@ fn sensitive_direct_agent_pipeline_runtime_with(
             }],
             "llm_settings": {
                 "model_name": "child-model",
-                "model_project_id": 23,
+                "model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens": 2048,
                 "reasoning_effort": null,
                 "temperature": 0.2,
@@ -617,14 +617,14 @@ fn pipeline_runtime_cycles_with_capture(
             let mut cycle = [
                 runtime_response(&json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": "ephemeral-pipeline-token"
                 })),
                 runtime_response(&json!({
                     "schema_version": "elitea.runtime.application-version.v1",
-                    "project_id": 17,
-                    "application_id": 3,
-                    "version_id": 4,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
+                    "application_id": "00000000-0000-0000-0000-000000000003",
+                    "version_id": "00000000-0000-0000-0000-000000000004",
                     "version_details": version_details
                 })),
             ];
@@ -693,7 +693,7 @@ fn recursive_pipeline_runtime_with_capture(
             [
                 runtime_response(&json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": "ephemeral-pipeline-token"
                 })),
                 application_runtime_response(
@@ -707,7 +707,7 @@ fn recursive_pipeline_runtime_with_capture(
                         "tools": [saved_application_tool(32, 42, "name-resolver")],
                         "llm_settings": {
                             "model_name": "orchestrator-model",
-                            "model_project_id": 23,
+                            "model_project_id": "00000000-0000-0000-0000-000000000023",
                             "max_tokens": 2048,
                             "reasoning_effort": null,
                             "temperature": 0.2,
@@ -742,7 +742,7 @@ fn recursive_pipeline_runtime_with_capture(
                         }],
                         "llm_settings": {
                             "model_name": "resolver-model",
-                            "model_project_id": 24,
+                            "model_project_id": "00000000-0000-0000-0000-000000000024",
                             "max_tokens": 2048,
                             "reasoning_effort": null,
                             "temperature": 0.2,
@@ -827,7 +827,7 @@ fn mixed_guardrail_pipeline_runtime_with_capture() -> (PipelineChildRuntime, Cap
             [
                 runtime_response(&json!({
                     "schema_version": "elitea.runtime.elitea-client-token.v1",
-                    "project_id": 17,
+                    "project_id": "00000000-0000-0000-0000-000000000017",
                     "token": "ephemeral-pipeline-token"
                 })),
                 application_runtime_response(
@@ -844,7 +844,7 @@ fn mixed_guardrail_pipeline_runtime_with_capture() -> (PipelineChildRuntime, Cap
                         ],
                         "llm_settings": {
                             "model_name": "mixed-orchestrator-model",
-                            "model_project_id": 23,
+                            "model_project_id": "00000000-0000-0000-0000-000000000023",
                             "max_tokens": 2048,
                             "reasoning_effort": null,
                             "temperature": 0.2,
@@ -946,7 +946,7 @@ fn mixed_guardrail_child_version(
         }],
         "llm_settings": {
             "model_name": model_name,
-            "model_project_id": 24,
+            "model_project_id": "00000000-0000-0000-0000-000000000024",
             "max_tokens": 2048,
             "reasoning_effort": null,
             "temperature": 0.2,
@@ -962,7 +962,7 @@ fn application_runtime_response(
 ) -> RuntimeReply {
     runtime_response(&json!({
         "schema_version": "elitea.runtime.application-version.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "application_id": application_id,
         "version_id": version_id,
         "version_details": version_details
@@ -1967,7 +1967,7 @@ async fn pipeline_agent_variable_call_resumes_clarification() {
             "agent_type":"agent", "instructions":"Audience={{audience}}",
             "variables":[{"name":"audience","value":"users"}],
             "meta":{"internal_tools":["ask_user"]}, "tools":[],
-            "llm_settings":{"model_name":"child-model","model_project_id":23,
+            "llm_settings":{"model_name":"child-model","model_project_id": "00000000-0000-0000-0000-000000000023",
                 "max_tokens":2048,"openai_compatible":true}
         }),
         vec![
@@ -2731,7 +2731,7 @@ async fn saved_pipeline_sensitive_llm_keeps_call_identity_and_wrapper_hierarchy(
     .with_tool_policy(sensitive_pipeline_mcp_policy());
     let mut request = agent_pipeline_request("release-agent", "pipeline");
     request.payload.invoked_skills = vec![
-        json!({"skill_id":10,"id":"skill:10:version:2","revision":super::instruction_authority::content_digest("Parent pipeline only."),"scope":"project:17","name":"parent-skill","instructions":"Parent pipeline only."}),
+        json!({"skill_id": "00000000-0000-0000-0000-000000000010","id":"skill:10:version:2","revision":super::instruction_authority::content_digest("Parent pipeline only."),"scope":"project:17","name":"parent-skill","instructions":"Parent pipeline only."}),
     ];
     let private_thread = private_pipeline_session_id(&request);
     let invocation = assembler
@@ -2874,7 +2874,7 @@ async fn pipeline_llm_node_binds_same_named_tools_to_exact_toolkit_implementatio
     let paths = Arc::new(Mutex::new(Vec::new()));
     let token = runtime_response(&json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": "ephemeral-pipeline-token"
     }));
     let ((platform, model_facade, _, _), captured) = pipeline_runtime_from_responses_with_capture(
@@ -3484,7 +3484,7 @@ async fn pipeline_instruction_pause_proof(instructions: bool) {
     let token_response = || {
         runtime_response(&json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": "ephemeral-pipeline-token"
         }))
     };
@@ -3523,7 +3523,7 @@ async fn pipeline_instruction_pause_proof(instructions: bool) {
         Arc::new(ModelFacade::from_gateway(gateway)),
     );
     let mut request = ask_user_llm_pipeline_request();
-    let snapshot = |content: &str| json!({"skill_id":1,"id":"skill:1:version:2","revision":super::instruction_authority::content_digest(content),"scope":"project:17","name":"review","instructions":content});
+    let snapshot = |content: &str| json!({"skill_id": "00000000-0000-0000-0000-000000000001","id":"skill:1:version:2","revision":super::instruction_authority::content_digest(content),"scope":"project:17","name":"review","instructions":content});
     if instructions {
         request.payload.invoked_skills = vec![snapshot("Original pipeline instruction.")];
     }
@@ -3825,7 +3825,7 @@ fn delegated_authorization_llm_assembler(
     let token_response = || {
         runtime_response(&json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": "ephemeral-pipeline-token"
         }))
     };
@@ -4083,7 +4083,7 @@ fn sensitive_llm_node_assembler() -> (
     let token_response = || {
         runtime_response(&json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "token": "ephemeral-pipeline-token"
         }))
     };

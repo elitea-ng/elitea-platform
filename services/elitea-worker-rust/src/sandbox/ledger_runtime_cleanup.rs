@@ -1,6 +1,6 @@
 //! Durable confirmation and recovery discovery for stopped sandbox runtime cleanup.
-use elitea_object_ids::ProjectId;
 use super::{JobLedger, JobScope, LedgerError, SchemaMigrationRequired};
+use elitea_object_ids::ProjectId;
 use sqlx::Row as _;
 
 const MAX_RUNTIME_CLEANUP_BATCH: i64 = 32;
@@ -174,7 +174,9 @@ mod tests {
 
     #[test]
     fn pending_query_sql_uses_five_parameters_and_scoped_unnest_exclusion() {
-        assert!(PENDING_RUNTIME_CLEANUP_SQL.contains("UNNEST($2::text[], $3::uuid[], $4::bytea[])"));
+        assert!(
+            PENDING_RUNTIME_CLEANUP_SQL.contains("UNNEST($2::text[], $3::uuid[], $4::bytea[])")
+        );
         assert!(PENDING_RUNTIME_CLEANUP_SQL.contains("ex.tenant_id = sandbox_jobs.tenant_id"));
         assert!(PENDING_RUNTIME_CLEANUP_SQL.contains("ex.project_id = sandbox_jobs.project_id"));
         assert!(PENDING_RUNTIME_CLEANUP_SQL.contains("ex.job_key = sandbox_jobs.job_key"));
@@ -192,12 +194,12 @@ mod tests {
         let scopes = vec![
             ExcludedRuntimeCleanupScope {
                 tenant_id: "tenant-a".into(),
-                project_id: 1,
+                project_id: ProjectId::from_test_number(1),
                 job_key: same_key.clone(),
             },
             ExcludedRuntimeCleanupScope {
                 tenant_id: "tenant-b".into(),
-                project_id: 2,
+                project_id: ProjectId::from_test_number(2),
                 job_key: same_key.clone(),
             },
         ];

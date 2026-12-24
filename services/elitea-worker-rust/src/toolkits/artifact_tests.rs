@@ -210,7 +210,7 @@ async fn the_argument_names_are_the_sdks() {
 async fn a_read_within_the_cap_returns_the_files_text() {
     let body = json!({
         "schema_version": "elitea.runtime.artifact-read.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "agent-artifacts",
         "name": "notes.txt",
         "media_type": "text/plain",
@@ -244,7 +244,7 @@ async fn a_read_within_the_cap_returns_the_files_text() {
 async fn a_read_over_the_cap_is_refused_with_the_limit_it_enforced() {
     let body = json!({
         "schema_version": "elitea.runtime.artifact-read.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "agent-artifacts",
         "name": "big.txt",
         "media_type": "text/plain",
@@ -278,7 +278,7 @@ async fn a_read_over_the_cap_is_refused_with_the_limit_it_enforced() {
 async fn a_write_answers_with_the_stored_path() {
     let body = json!({
         "schema_version": "elitea.runtime.artifact-write.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "agent-artifacts",
         "name": "notes.txt",
         "media_type": "text/plain",
@@ -382,7 +382,7 @@ fn the_configuration_is_bounded_and_the_bucket_addressable() {
 fn read_body(bucket: &str, name: &str) -> String {
     json!({
         "schema_version": "elitea.runtime.artifact-read.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": bucket,
         "name": name,
         "media_type": "application/pdf",
@@ -533,7 +533,7 @@ async fn every_tool_keeps_the_sdk_contract() {
 fn text_body(content: &str, lines: u64) -> String {
     json!({
         "schema_version": "elitea.runtime.artifact-read.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "agent-artifacts",
         "name": "notes.txt",
         "media_type": "text/plain",
@@ -599,7 +599,7 @@ async fn a_line_range_of_a_file_over_the_cap_returns_the_lines() {
     let lines = "First: qa5\nline 00002 of the file padding padding\nline 00003 of the file padding padding\n";
     let body = json!({
         "schema_version": "elitea.runtime.artifact-read.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "agent-artifacts",
         "name": "qa5-xlarge.txt",
         "media_type": "text/plain",
@@ -653,7 +653,7 @@ async fn a_line_range_of_a_file_over_the_cap_returns_the_lines() {
 async fn a_ranged_read_of_a_file_main_will_not_read_says_no_range_helps() {
     let body = json!({
         "schema_version": "elitea.runtime.artifact-read.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "agent-artifacts",
         "name": "huge.log",
         "media_type": "text/plain",
@@ -704,7 +704,7 @@ async fn a_ranged_read_of_a_file_main_will_not_read_says_no_range_helps() {
 async fn create_file_answers_with_the_filepath_the_chat_reads() {
     let body = json!({
         "schema_version": "elitea.runtime.artifact-write.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "agent-artifacts",
         "name": "qa5-note.md",
         "media_type": "text/markdown",
@@ -737,7 +737,7 @@ async fn delete_file_reads_mains_deleted_flag() {
     let answer_for = |deleted: bool| {
         json!({
             "schema_version": "elitea.runtime.artifact-delete.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "bucket": "agent-artifacts",
             "name": "qa5-ghost.txt",
             "deleted": deleted,
@@ -797,7 +797,7 @@ async fn document_options_are_accepted_and_named_when_not_applied() {
 async fn copying_a_file_over_the_read_limit_is_refused_not_written_empty() {
     let over = json!({
         "schema_version": "elitea.runtime.artifact-read.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "reports",
         "name": "big.csv",
         "media_type": "text/csv",

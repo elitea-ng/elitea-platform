@@ -802,7 +802,7 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
     let host = crate::toolkits::ProviderToolHost::new(
         InternalToolClient::new(serve(None, Some(fake.clone()))),
         Bearer::new("actor-of-the-claim").expect("bearer"),
-        ProjectId::from_i64(7),
+        ProjectId::from_test_number(7),
     );
     let version = json!({"tools": [{
         "id": 60, "type": "wikis_query", "toolkit_name": "team_wiki", "settings": {}
@@ -864,7 +864,7 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
     let invoke = fake.calls().pop().expect("invoke");
     assert_eq!(
         (invoke.bearer.as_str(), invoke.project_id),
-        ("actor-of-the-claim", ProjectId::from_i64(7))
+        ("actor-of-the-claim", ProjectId::from_test_number(7))
     );
 
     // Without a bridge (a worker with no platform channel) the toolkit is

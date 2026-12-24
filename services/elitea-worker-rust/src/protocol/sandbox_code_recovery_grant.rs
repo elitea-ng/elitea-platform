@@ -1,6 +1,5 @@
 //! Separate signatures for Execute intent and owner observation. Neither permits Submit.
 use super::{GrantRejected, GrantVerifier};
-use elitea_object_ids::ProjectId;
 #[cfg(test)]
 use crate::sandbox::code_recovery::hex;
 use crate::{
@@ -12,6 +11,7 @@ use crate::{
     },
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use elitea_object_ids::ProjectId;
 use ring::signature;
 use serde::{Deserialize, Serialize};
 

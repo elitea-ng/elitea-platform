@@ -371,6 +371,7 @@ mod tests {
     use crate::sandbox::ledger::JobLedger;
     use crate::sandbox::runtime::CodeJobRuntime;
     use adk_sandbox::{SandboxError, workspace::Manifest};
+    use elitea_object_ids::ProjectId;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -633,17 +634,17 @@ mod tests {
             vec![
                 ExcludedRuntimeCleanupScope {
                     tenant_id: "tenant-a".into(),
-                    project_id: 1,
+                    project_id: ProjectId::from_test_number(1),
                     job_key: shared_key.to_vec(),
                 },
                 ExcludedRuntimeCleanupScope {
                     tenant_id: "tenant-b".into(),
-                    project_id: 2,
+                    project_id: ProjectId::from_test_number(2),
                     job_key: shared_key.to_vec(),
                 },
                 ExcludedRuntimeCleanupScope {
                     tenant_id: "tenant-c".into(),
-                    project_id: 3,
+                    project_id: ProjectId::from_test_number(3),
                     job_key: vec![9_u8; 32],
                 },
             ]

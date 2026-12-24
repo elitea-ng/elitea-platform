@@ -106,12 +106,12 @@ impl ContextRoutes for SavedVersions {
             .map_err(|_| unavailable())?
             .push(call.route.clone());
         let value = if call.route == "elitea-client-token" {
-            json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,
+            json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017",
                 "token":"stub"})
         } else if call.route == "artifacts/list" {
             json!({
                 "schema_version": "elitea.runtime.artifact-list.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "bucket": "docs",
                 "files": [{
                     "name": "ok.txt",
@@ -124,7 +124,7 @@ impl ContextRoutes for SavedVersions {
         } else if call.route == "attachments/docs/ok.txt" {
             json!({
                 "schema_version": "elitea.runtime.attachment-object.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "bucket": "docs",
                 "name": "ok.txt",
                 "media_type": "text/plain",
@@ -139,7 +139,7 @@ impl ContextRoutes for SavedVersions {
                 .push((call.route.clone(), body));
             json!({
                 "schema_version": "elitea.runtime.agent-memory-remember.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "entry_id": "55",
                 "status": "pending"
             })
@@ -151,7 +151,7 @@ impl ContextRoutes for SavedVersions {
                 .push((call.route.clone(), body));
             json!({
                 "schema_version": "elitea.runtime.agent-memory-recall.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "entries": []
             })
         } else {
@@ -165,7 +165,7 @@ impl ContextRoutes for SavedVersions {
                 })
                 .ok_or_else(unavailable)?;
             let details = self.versions.get(&identity).ok_or_else(unavailable)?;
-            json!({"schema_version":"elitea.runtime.application-version.v1","project_id":17,
+            json!({"schema_version":"elitea.runtime.application-version.v1","project_id": "00000000-0000-0000-0000-000000000017",
                 "application_id":identity.0,"version_id":identity.1,"version_details":details,
                 "frozen_definition_sha256":format!("{:02x}", identity.0).repeat(32)})
         };
@@ -666,9 +666,9 @@ async fn a_foreign_project_agent_is_refused_although_the_root_holds_its_toolkit(
     // The ad hoc reference shape, the only one that names a project.
     let foreign = json!({"id":null,"type":"application","name":"worker","toolkit_name":"worker",
         "description":"A saved application.","author_id":11,"created_at":"2026-08-21T10:00:00Z",
-        "settings":{"application_id":3,"application_version_id":4,
+        "settings":{"application_id": "00000000-0000-0000-0000-000000000003","application_version_id":4,
             "variables":[],"selected_tools":[]},
-        "project_id":99,"participant_id":7,"agent_type":"agent"});
+        "project_id": "00000000-0000-0000-0000-000000000099","participant_id":7,"agent_type":"agent"});
     let request = root_request(&root_yaml("worker"), vec![mcp_toolkit(), foreign]);
     let Err(error) = fixture.assembler.assemble(enforcing(&request)).await else {
         panic!("a foreign-project saved Agent must not run");

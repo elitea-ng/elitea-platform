@@ -6905,7 +6905,7 @@ mod public_application_metadata_tests {
                 "id": 90,
                 "agent_type": "pipeline",
                 "instructions": instructions,
-                "skills": [{"id": 7, "version_id": 8, "instructions": "skill body"}],
+                "skills": [{"id": 7, "version_id": "00000000-0000-0000-0000-000000000008", "instructions": "skill body"}],
                 "project_context": {"instructions": "project body"}
             }
         });
@@ -6968,7 +6968,7 @@ mod public_application_metadata_tests {
                 "id": 90,
                 "db_action_snapshot": {
                     "schema_version": "elitea.runtime.db-action-snapshot.v1",
-                    "project_id": 7,
+                    "project_id": "00000000-0000-0000-0000-000000000007",
                     "application_id": "83",
                     "version_id": "90",
                     "rules": [{

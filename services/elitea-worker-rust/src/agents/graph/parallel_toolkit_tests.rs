@@ -637,8 +637,8 @@ async fn parallel_toolkit_alongside_http_and_etl_publish_fixture_execute_cleanly
         .with_saved_child_registrar(Arc::new(RecordingScopeRegistrar::default()))
         .with_root_source_identity(
             SavedChildRootIdentity::from_source_definition(Some(&json!({
-                "application_id": 31,
-                "version_id": 41,
+                "application_id": "00000000-0000-0000-0000-000000000031",
+                "version_id": "00000000-0000-0000-0000-000000000041",
                 "source_definition_sha256": sha256_hex(pipeline_yaml.as_bytes()),
             })))
             .expect("root source identity"),

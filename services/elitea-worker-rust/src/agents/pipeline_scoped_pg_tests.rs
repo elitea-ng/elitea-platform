@@ -64,7 +64,7 @@ fn sensitive_agent() -> Value {
                 "client_id": null, "client_secret": null, "scopes": null, "timeout": 30,
                 "selected_tools": ["lookup_release"], "enable_caching": true, "cache_ttl": 300,
                 "ssl_verify": true}}],
-        "llm_settings": {"model_name": "child-model", "model_project_id": 23,
+        "llm_settings": {"model_name": "child-model", "model_project_id": "00000000-0000-0000-0000-000000000023",
             "max_tokens": 2048, "reasoning_effort": null, "temperature": 0.2,
             "openai_compatible": true}
     })

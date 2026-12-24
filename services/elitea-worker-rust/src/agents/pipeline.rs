@@ -262,7 +262,9 @@ fn parse_http_action_snapshot(
 
 /// The canonical GUID text of an id in the frozen JSON, or nothing.
 fn guid_identity(value: Option<&Value>) -> Option<String> {
-    value.and_then(super::protocol::guid_value).map(str::to_owned)
+    value
+        .and_then(super::protocol::guid_value)
+        .map(str::to_owned)
 }
 
 fn db_action_snapshot_invalid_error() -> NativeAgentAssemblyError {
@@ -4315,11 +4317,20 @@ mod db_snapshot_scope_tests {
         DB_ACTION_SNAPSHOT_SCHEMA, DbActionDialect, DbActionFrozenSnapshotV1, DbActionMode,
     };
 
-    fn signed_snapshot_json(project_id: i64, application_id: &str, version_id: &str) -> Value {
+    fn guid<T: std::str::FromStr>(n: u128) -> T
+    where
+        T::Err: std::fmt::Debug,
+    {
+        format!("00000000-0000-0000-0000-{n:012}")
+            .parse()
+            .expect("a canonical test GUID")
+    }
+
+    fn signed_snapshot_json(project_id: u128, application_id: u128, version_id: u128) -> Value {
         let snap = DbActionFrozenSnapshotV1::from_test_rule(
-            ProjectId::from_i64(project_id),
-            application_id,
-            version_id,
+            guid(project_id),
+            guid(application_id),
+            guid(version_id),
             "wh.read",
             DbActionDialect::Postgres,
             "warehouse",
@@ -4333,9 +4344,9 @@ mod db_snapshot_scope_tests {
         let rule = snap.rule("wh.read").expect("rule");
         serde_json::json!({
             "schema_version": DB_ACTION_SNAPSHOT_SCHEMA,
-            "project_id": project_id,
-            "application_id": application_id,
-            "version_id": version_id,
+            "project_id": guid::<ProjectId>(project_id).to_string(),
+            "application_id": guid::<ApplicationId>(application_id).to_string(),
+            "version_id": guid::<ApplicationVersionId>(version_id).to_string(),
             "rules": [{
                 "name": rule.name(),
                 "rule_id": rule.rule_id(),
@@ -4376,28 +4387,29 @@ nodes:
     transition: END
 "#;
         let def = PipelineDefinition::from_yaml(yaml).expect("valid pipeline");
-        let snapshot_val = signed_snapshot_json(7, "31", "41");
+        let snapshot_val = signed_snapshot_json(7, 31, 41);
 
         let mut matching_app = Map::new();
-        matching_app.insert("id".to_owned(), serde_json::json!(31));
-        matching_app.insert("version_id".to_owned(), serde_json::json!(41));
-        matching_app.insert("project_id".to_owned(), serde_json::json!(7));
+        let text = |n: u128| format!("00000000-0000-0000-0000-{n:012}");
+        matching_app.insert("id".to_owned(), serde_json::json!(text(31)));
+        matching_app.insert("version_id".to_owned(), serde_json::json!(text(41)));
+        matching_app.insert("project_id".to_owned(), serde_json::json!(text(7)));
         matching_app.insert(
             "version_details".to_owned(),
-            serde_json::json!({ "id": 41, "db_action_snapshot": snapshot_val }),
+            serde_json::json!({ "id": text(41), "db_action_snapshot": snapshot_val }),
         );
         let parsed = parse_db_action_snapshot(&def, &matching_app)
             .expect("matching scope snapshot must be admitted")
             .expect("snapshot present");
-        assert_eq!(parsed.project_id(), ProjectId::from_i64(7));
-        assert_eq!(parsed.application_id(), "31");
-        assert_eq!(parsed.version_id(), "41");
+        assert_eq!(parsed.project_id(), ProjectId::from_test_number(7));
+        assert_eq!(parsed.application_id(), guid::<ApplicationId>(31));
+        assert_eq!(parsed.version_id(), guid::<ApplicationVersionId>(41));
 
         // Mismatched application_id, version_id, or project_id fails closed.
         for (field, bad_val) in [
-            ("id", serde_json::json!(999)),
-            ("version_id", serde_json::json!(888)),
-            ("project_id", serde_json::json!(777)),
+            ("id", serde_json::json!(text(999))),
+            ("version_id", serde_json::json!(text(888))),
+            ("project_id", serde_json::json!(text(777))),
         ] {
             let mut bad_app = matching_app.clone();
             bad_app.insert(field.to_owned(), bad_val);

@@ -38,7 +38,7 @@ impl ContextRoutes for FrozenVersions {
     async fn answer(&self, call: ContextCall) -> Result<ContextAnswer, tonic::Status> {
         let path = call.route;
         let value = if path == "elitea-client-token" {
-            json!({"schema_version":"elitea.runtime.elitea-client-token.v1", "project_id":17, "token":"fixture-materialization-token"})
+            json!({"schema_version":"elitea.runtime.elitea-client-token.v1", "project_id": "00000000-0000-0000-0000-000000000017", "token":"fixture-materialization-token"})
         } else {
             let parts = path.split('/').collect::<Vec<_>>();
             let identity = parts
@@ -51,7 +51,7 @@ impl ContextRoutes for FrozenVersions {
                 .versions
                 .get(&identity)
                 .ok_or_else(|| tonic::Status::unavailable("fixture version"))?;
-            let mut value = json!({"schema_version":"elitea.runtime.application-version.v1", "project_id":17,
+            let mut value = json!({"schema_version":"elitea.runtime.application-version.v1", "project_id": "00000000-0000-0000-0000-000000000017",
                 "application_id":identity.0,"version_id":identity.1,"version_details":version});
             if let Some(fingerprint) = self.fingerprints.get(&identity) {
                 value["frozen_definition_sha256"] = json!(fingerprint);
@@ -71,7 +71,7 @@ fn reference(identity: Identity, kind: &str, alias: &str) -> Value {
 }
 fn version(kind: &str, instructions: &str, tools: Vec<Value>) -> Value {
     json!({"agent_type":kind,"instructions":instructions,"meta":{},"variables":[],"tools":Value::Array(tools),
-        "llm_settings":{"model_name":"child-model","model_project_id":23,"max_tokens":2048,
+        "llm_settings":{"model_name":"child-model","model_project_id": "00000000-0000-0000-0000-000000000023","max_tokens":2048,
             "reasoning_effort":null,"temperature":0.2,"openai_compatible":true}})
 }
 fn tool_call_response() -> Response<Body> {

@@ -1464,7 +1464,9 @@ pub(crate) fn build_synthetic_capability_version_details(
         other => return Err(format!("unsupported launch capability kind '{other}'")),
     };
     if !application_id.is_valid() {
-        return Err(format!("invalid capability application_id {application_id}"));
+        return Err(format!(
+            "invalid capability application_id {application_id}"
+        ));
     }
     if !version_id.is_valid() {
         return Err(format!("invalid capability version_id {version_id}"));

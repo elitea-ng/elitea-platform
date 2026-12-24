@@ -2,6 +2,7 @@
 //! over real gRPC to the supervisor's workspace-run service, real Main-style
 //! signed grants, and a fake container backend (a directory per run).
 
+use elitea_object_ids::ProjectId;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -81,7 +82,7 @@ impl WorkspaceRunGrants for TestGrants {
         let claims = SandboxJobGrantClaimsV1 {
             revision: 1,
             tenant_id: "tenant".into(),
-            project_id: 2,
+            project_id: ProjectId::from_test_number(2),
             execution_id: self.execution_id.clone(),
             activation_id: activation_id.to_owned(),
             request_digest: digest.to_vec(),

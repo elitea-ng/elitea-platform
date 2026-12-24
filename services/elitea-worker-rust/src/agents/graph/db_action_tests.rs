@@ -24,6 +24,7 @@
 //! - Parallel and Map fan-out child refusal naming the node & `5e-4`
 //! - Sentinel log/event redaction (password, param value, row value, SQL text never emitted)
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -288,7 +289,7 @@ fn test_snapshot(
         DbActionDialect::MySql => 3306,
     };
     Arc::new(DbActionFrozenSnapshotV1::from_test_rule(
-        elitea_object_ids::ProjectId::from_i64(7),
+        elitea_object_ids::ProjectId::from_test_number(7),
         "31",
         "41",
         name,
@@ -2132,8 +2133,8 @@ nodes:
         None,
     );
     let root_identity = SavedChildRootIdentity {
-        application_id: 31,
-        version_id: 41,
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         frozen_definition_sha256: "33".repeat(32),
     };
     let runtimes = PipelineNodeRuntimes::default()
@@ -2274,8 +2275,8 @@ nodes:
         None,
     );
     let root_identity = SavedChildRootIdentity {
-        application_id: 31,
-        version_id: 41,
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         frozen_definition_sha256: "44".repeat(32),
     };
     let runtimes = PipelineNodeRuntimes::default()
@@ -2360,8 +2361,8 @@ nodes:
         "pw",
     );
     let root_identity = SavedChildRootIdentity {
-        application_id: 31,
-        version_id: 41,
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         frozen_definition_sha256: "55".repeat(32),
     };
 
@@ -2537,8 +2538,8 @@ output: [out]
         revoked: std::sync::atomic::AtomicBool::new(false),
     });
     let root = SavedChildRootIdentity {
-        application_id: 31,
-        version_id: 41,
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         frozen_definition_sha256: "66".repeat(32),
     };
     let provider: Arc<
@@ -2670,8 +2671,8 @@ output: [load_res]
         ("load_res".to_owned(), "dict".to_owned()),
     ]);
     let root = SavedChildRootIdentity {
-        application_id: 31,
-        version_id: 41,
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         frozen_definition_sha256: "77".repeat(32),
     };
 

@@ -5178,7 +5178,7 @@ fn assert_wait_card(frames: &[Value]) -> String {
             "node_name": "external_condition_wait",
             "tool_name": "wait_for_ci",
             "toolkit_name": "team-github",
-            "toolkit_id": 31,
+            "toolkit_id": "00000000-0000-0000-0000-000000000031",
             "available_actions": ["continue"],
             "wait_id": WAIT_ID,
             "resume_strategy": "root",

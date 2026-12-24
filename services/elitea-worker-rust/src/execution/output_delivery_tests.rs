@@ -1519,7 +1519,9 @@ impl NativeAgentAssembler for TestNativeAssembler {
             Content::new("user").with_text("hello"),
         );
         let application_details = match request.kind {
-            AgentExecutionKind::Application => json!({"id": 11, "version_id": 22}),
+            AgentExecutionKind::Application => {
+                json!({"id": 11, "version_id": "00000000-0000-0000-0000-000000000022"})
+            }
             AgentExecutionKind::Adhoc => json!({}),
         };
         let projection = AgentEventProjectionContext::fixture(application_details);
@@ -8549,7 +8551,7 @@ impl NativeAgentAssembler for PipelineSequenceAssembler {
         );
         let projection = AgentEventProjectionContext::pipeline_fixture(json!({
             "id": 11,
-            "version_id": 22,
+            "version_id": "00000000-0000-0000-0000-000000000022",
             "version_details": {"agent_type": "pipeline"}
         }));
         let projector = AgentEventProjector::new(projection).map_err(|_| {

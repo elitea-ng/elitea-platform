@@ -1,5 +1,6 @@
 use super::super::tests::{Keys, claims, sign};
 use super::*;
+use elitea_object_ids::ProjectId;
 
 fn fixture() -> (
     signature::Ed25519KeyPair,
@@ -42,7 +43,7 @@ fn fixture() -> (
         schema: "elitea.sandbox.code-platform-owner-grant.v1".into(),
         purpose: "platform_broker_runtime".into(),
         tenant_id: "code-owner-fixture".into(),
-        project_id: 1,
+        project_id: ProjectId::from_test_number(1),
         execution_id: whole.execution_id.clone(),
         original_generation: 1,
         claim_id: "7".repeat(32),
@@ -113,7 +114,7 @@ fn compiled_platform_owner_uses_exact_original_execute_selector_and_final_prepar
     .unwrap();
     let h = "b".repeat(64);
     let template: Binding = serde_json::from_value(serde_json::json!({
-        "revision":1,"reuse_policy":"snapshot_v1","tenant_id":"code-owner-fixture","project_id":1,
+        "revision":1,"reuse_policy":"snapshot_v1","tenant_id":"code-owner-fixture","project_id": "00000000-0000-0000-0000-000000000001",
         "base_prepared_request_sha256":h,"source_sha256":h,
         "compilation_image_digest":format!("sha256:{}", "a".repeat(64)),"execution_image_digest":format!("sha256:{}", "a".repeat(64)),
         "platform":"linux/arm64/gnu","target":"aarch64-unknown-linux-gnu","policy_revision":"cargo-broker-execute-v1",

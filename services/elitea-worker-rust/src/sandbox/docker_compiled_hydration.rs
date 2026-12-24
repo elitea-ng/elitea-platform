@@ -283,6 +283,7 @@ mod tests {
         },
         sandbox_grant::GrantVerifier,
     };
+    use elitea_object_ids::ProjectId;
     use prost::Message as _;
     use ring::signature::{self, KeyPair as _};
 
@@ -400,7 +401,7 @@ mod tests {
         let execute = RustCompiledSnapshotGrantClaimsV1 {
             revision: 4,
             tenant_id: "tenant".into(),
-            project_id: 2,
+            project_id: ProjectId::from_test_number(2),
             execution_id: "execution".into(),
             activation_id: "original-native-execute".into(),
             request_digest: control.intent_digest(Purpose::Execute).unwrap().to_vec(),

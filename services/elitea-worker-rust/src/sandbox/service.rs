@@ -896,6 +896,7 @@ fn service_error(error: &SupervisorError) -> Status {
 mod tests {
     use super::*;
     use crate::sandbox::ledger::JobRecord;
+    use elitea_object_ids::ProjectId;
 
     mod indexed_hydration {
         use super::*;
@@ -972,7 +973,7 @@ mod tests {
                     revision: 1,
                     cancel_only: false,
                     tenant_id: "hydration-fixture".into(),
-                    project_id: 1,
+                    project_id: ProjectId::from_test_number(1),
                     execution_id: "1".repeat(32),
                     activation_id: "2".repeat(64),
                     request_digest: job.fingerprint().unwrap().to_vec(),
@@ -1258,7 +1259,7 @@ mod tests {
                     ..f.execute.clone()
                 },
                 SandboxJobGrantClaimsV1 {
-                    project_id: 2,
+                    project_id: ProjectId::from_test_number(2),
                     ..f.execute.clone()
                 },
                 SandboxJobGrantClaimsV1 {

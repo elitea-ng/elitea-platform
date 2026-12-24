@@ -1,6 +1,5 @@
 //! Revision 4 purpose authority. Auxiliary JSON never substitutes for a signed role.
 use super::{DOMAIN, GrantRejected, GrantVerifier, grant_project, identity};
-use elitea_object_ids::ProjectId;
 use crate::{
     protocol::{
         command::Ed25519PublicKeyResolver,
@@ -16,6 +15,7 @@ use crate::{
         request::PreparedJob,
     },
 };
+use elitea_object_ids::ProjectId;
 use prost::Message as _;
 use ring::{digest, signature};
 struct Authority {
@@ -358,13 +358,8 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         }
         let mut activation = [0; 32];
         activation.copy_from_slice(hash.finish().as_ref());
-        let scope = JobScope::new(
-            claims.tenant_id.clone(),
-            project,
-            activation,
-            request,
-        )
-        .map_err(|_| GrantRejected)?;
+        let scope = JobScope::new(claims.tenant_id.clone(), project, activation, request)
+            .map_err(|_| GrantRejected)?;
         Ok((
             Authority {
                 scope,
@@ -453,7 +448,7 @@ mod tests {
         let claims = RustCompiledSnapshotGrantClaimsV1 {
             revision: 4,
             tenant_id: "tenant".into(),
-            project_id: 2,
+            project_id: ProjectId::from_test_number(2),
             execution_id: "execution-1".into(),
             activation_id: "activation-1".into(),
             request_digest: control

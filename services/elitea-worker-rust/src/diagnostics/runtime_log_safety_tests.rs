@@ -186,7 +186,7 @@ async fn drive_artifact_tool() {
     let (tools, _rpc) = tools_of(
         &json!({
             "schema_version": "elitea.runtime.artifact-read.v1",
-            "project_id": 17,
+            "project_id": "00000000-0000-0000-0000-000000000017",
             "bucket": "agent-artifacts",
             "name": "notes.txt",
             "media_type": "text/plain",

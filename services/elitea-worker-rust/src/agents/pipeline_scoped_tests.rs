@@ -115,7 +115,7 @@ pub(crate) fn saved_version(
 ) -> Value {
     json!({"agent_type":kind,"instructions":instructions,"meta":meta,"variables":[],
         "tools":Value::Array(tools),
-        "llm_settings":{"model_name":"child-model","model_project_id":23,"max_tokens":2048,
+        "llm_settings":{"model_name":"child-model","model_project_id": "00000000-0000-0000-0000-000000000023","max_tokens":2048,
             "reasoning_effort":null,"temperature":0.2,"openai_compatible":true}})
 }
 
@@ -1147,7 +1147,7 @@ fn foreign_reference(identity: Saved, kind: &str, alias: &str) -> Value {
         "description":"A saved application.","author_id":11,"created_at":"2026-08-21T10:00:00Z",
         "settings":{"application_id":identity.0,"application_version_id":identity.1,
             "variables":[],"selected_tools":[]},
-        "project_id":99,"participant_id":7,"agent_type":kind})
+        "project_id": "00000000-0000-0000-0000-000000000099","participant_id":7,"agent_type":kind})
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1417,7 +1417,7 @@ pub(super) fn batch_agent() -> Value {
                 "client_id": null, "client_secret": null, "scopes": null, "timeout": 30,
                 "selected_tools": ["get_issues", "echo", "reverse"], "enable_caching": true,
                 "cache_ttl": 300, "ssl_verify": true}}],
-        "llm_settings": {"model_name": "child-model", "model_project_id": 23,
+        "llm_settings": {"model_name": "child-model", "model_project_id": "00000000-0000-0000-0000-000000000023",
             "max_tokens": 2048, "reasoning_effort": null, "temperature": 0.2,
             "openai_compatible": true}
     })

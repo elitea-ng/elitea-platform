@@ -1284,8 +1284,8 @@ mod tests {
         };
         let filter = PathFilter::for_run("artifact", &parameters).expect("a valid filter");
         let store = FakeArtifactStore::new()
-            .grant("pat", ProjectId::from_i64(7))
-            .with_object(ProjectId::from_i64(7), "docs", "a.md", b"alpha");
+            .grant("pat", ProjectId::from_test_number(7))
+            .with_object(ProjectId::from_test_number(7), "docs", "a.md", b"alpha");
         let artifacts = ArtifactClient::new(serve(Some(store.clone()), None));
         let connectors_transport = Arc::new(Recording(Mutex::new(Vec::new())));
         let platform = PlatformAccess {
@@ -1309,7 +1309,7 @@ mod tests {
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].op, "ListObjects");
         assert_eq!(calls[0].bucket, "docs");
-        assert_eq!(calls[0].project_id, ProjectId::from_i64(7));
+        assert_eq!(calls[0].project_id, ProjectId::from_test_number(7));
         assert_eq!(calls[0].bearer.as_deref(), Some("pat"));
         assert!(
             connectors_transport.0.lock().expect("lock").is_empty(),

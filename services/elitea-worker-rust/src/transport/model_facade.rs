@@ -11,13 +11,13 @@ use std::sync::Arc;
 
 use tonic::transport::{Certificate, Identity};
 
-use elitea_object_ids::ProjectId;
 use super::anthropic_facade::BoundAnthropicFacade;
 use super::openai_compatible_facade::{BoundOpenAiCompatibleFacade, ModelGatewayClient};
 use super::runtime_context::ClaimScopedEliteaContext;
 use crate::agents::assembly::{OrdinaryModelProvider, SummaryModelProfile};
 use crate::agents::runtime::NativeAgentAssemblyError;
 use crate::agents::session::{BoundOrdinaryAgentModel, DurableModelCompletion};
+use elitea_object_ids::ProjectId;
 
 pub(crate) use super::openai_compatible_facade::{
     ModelFacadeError, ModelFacadeInvocation as ModelInvocation,

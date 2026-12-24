@@ -414,7 +414,7 @@ fn deeply_nested_pipeline_hitl_event(
 #[allow(clippy::too_many_lines)] // One ordered browser lifecycle is clearer as one trace.
 fn ordinary_stream_matches_current_text_lifecycle_without_a_heap_event_queue() {
     let mut projector = AgentEventProjector::new(AgentEventProjectionContext::fixture(
-        json!({"id": 11, "version_id": 22}),
+        json!({"id": 11, "version_id": "00000000-0000-0000-0000-000000000022"}),
     ))
     .expect("projector");
 
@@ -527,7 +527,7 @@ fn ordinary_stream_matches_current_text_lifecycle_without_a_heap_event_queue() {
     assert_eq!(terminal[0]["response_metadata"]["should_continue"], false);
     assert_eq!(
         terminal[2]["response_metadata"]["application_details"],
-        json!({"id": 11, "version_id": 22})
+        json!({"id": 11, "version_id": "00000000-0000-0000-0000-000000000022"})
     );
 }
 

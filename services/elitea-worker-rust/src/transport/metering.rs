@@ -30,10 +30,10 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 use zeroize::Zeroizing;
 
-use elitea_object_ids::ProjectId;
 use super::gateway_call::build_request;
 use super::openai_compatible_facade::{ModelGatewayClient, ModelGatewayTransport};
 use super::runtime_context::ClaimScopedEliteaContext;
+use elitea_object_ids::ProjectId;
 
 /// What the worker lends the web families (#1238) beside a claim's meter:
 /// the egress allowlist provider calls are held to, and the origin the

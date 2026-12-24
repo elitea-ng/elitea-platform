@@ -49,7 +49,7 @@ fn fake(body: &serde_json::Value) -> (RuntimeContextClient, Arc<Mutex<Vec<String
 fn token(workspace: Option<serde_json::Value>) -> serde_json::Value {
     let mut body = serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": "fixture-token",
     });
     if let Some(workspace) = workspace {

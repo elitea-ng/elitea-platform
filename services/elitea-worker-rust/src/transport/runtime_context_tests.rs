@@ -180,7 +180,7 @@ async fn exact_child_identity_uses_the_claim_bound_platform_call_once() {
 async fn runtime_context_parses_valid_internal_run_token_and_rejects_malformed() {
     let valid_raw = serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
         "internal_run_token": "eio1.payload.sig"
     })
@@ -200,7 +200,7 @@ async fn runtime_context_parses_valid_internal_run_token_and_rejects_malformed()
 
     let invalid_raw = serde_json::json!({
         "schema_version": "elitea.runtime.elitea-client-token.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "token": TOKEN,
         "internal_run_token": "not-an-eio1-token"
     })
@@ -412,7 +412,7 @@ async fn child_identity_and_materialized_response_are_exact_and_bounded() {
         application_body(18, 31, 41),
         application_body(17, 32, 41),
         application_body(17, 31, 42),
-        r#"{"schema_version":"elitea.runtime.application-version.v1","project_id":17,"application_id":31,"version_id":41,"version_details":{},"extra":true}"#.to_owned(),
+        r#"{"schema_version":"elitea.runtime.application-version.v1","project_id": "00000000-0000-0000-0000-000000000017","application_id": "00000000-0000-0000-0000-000000000031","version_id": "00000000-0000-0000-0000-000000000041","version_details":{},"extra":true}"#.to_owned(),
     ] {
         let (client, _) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
         assert!(
@@ -523,11 +523,11 @@ async fn response_documents_are_bounded() {
 #[tokio::test(flavor = "current_thread")]
 async fn unique_schema_project_and_secret_shape_are_authoritative() {
     for raw in [
-        r#"{"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"project_id":17,"token":"fixture"}"#.to_owned(),
-        r#"{"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,"token":"fixture","extra":true}"#.to_owned(),
+        r#"{"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","project_id": "00000000-0000-0000-0000-000000000017","token":"fixture"}"#.to_owned(),
+        r#"{"schema_version":"elitea.runtime.elitea-client-token.v1","project_id": "00000000-0000-0000-0000-000000000017","token":"fixture","extra":true}"#.to_owned(),
         body(18, TOKEN),
         body(17, "bad\ncredential"),
-        r#"{"schema_version":"wrong","project_id":17,"token":"fixture"}"#.to_owned(),
+        r#"{"schema_version":"wrong","project_id": "00000000-0000-0000-0000-000000000017","token":"fixture"}"#.to_owned(),
     ] {
         let (client, _) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
         assert!(
@@ -671,7 +671,7 @@ fn artifact_read_body(project_id: u64, content: &str, over_limit: bool) -> Strin
 async fn artifact_operations_use_one_claim_bound_call_each() {
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.artifact-list.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "bucket": "agent-artifacts",
         "files": [{
             "name": "reports/one.txt",
@@ -778,7 +778,7 @@ async fn an_artifact_read_that_contradicts_its_own_verdict_is_refused() {
 async fn an_artifact_write_for_another_project_is_refused() {
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.artifact-write.v1",
-        "project_id": 18,
+        "project_id": "00000000-0000-0000-0000-000000000018",
         "bucket": "agent-artifacts",
         "name": "reports/one.txt",
         "media_type": "text/plain",
@@ -887,7 +887,7 @@ async fn propose_agent_is_bounded_by_its_own_ceiling() {
 async fn agent_memory_calls_carry_the_entry_under_the_claim() {
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.agent-memory-remember.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "entry_id": "42",
         "status": "pending",
     })
@@ -924,7 +924,7 @@ async fn agent_memory_calls_carry_the_entry_under_the_claim() {
 
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.agent-memory-recall.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "entries": [{"entry_id": "42", "kind": "fact", "content": "The repo uses pnpm.", "pinned": false}],
     })
     .to_string();
@@ -951,7 +951,7 @@ async fn agent_memory_calls_carry_the_entry_under_the_claim() {
 
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.agent-memory-forget.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "forgotten": true,
     })
     .to_string();
@@ -983,7 +983,7 @@ async fn agent_memory_calls_carry_the_entry_under_the_claim() {
 async fn nested_agent_memory_requests_carry_target_and_handle_old_main_skew() {
     let raw = serde_json::json!({
         "schema_version": "elitea.runtime.agent-memory-remember.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "entry_id": "99",
         "status": "pending",
     })
@@ -1048,8 +1048,8 @@ async fn agent_memory_answers_are_checked_and_refusals_are_terminal() {
         target_version_id: None,
     };
     for raw in [
-        serde_json::json!({"schema_version": "elitea.runtime.agent-memory-forget.v1", "project_id": 18, "forgotten": true}),
-        serde_json::json!({"schema_version": "elitea.runtime.agent-memory-recall.v1", "project_id": 17, "forgotten": true}),
+        serde_json::json!({"schema_version": "elitea.runtime.agent-memory-forget.v1", "project_id": "00000000-0000-0000-0000-000000000018", "forgotten": true}),
+        serde_json::json!({"schema_version": "elitea.runtime.agent-memory-recall.v1", "project_id": "00000000-0000-0000-0000-000000000017", "forgotten": true}),
     ] {
         let (client, _captured) =
             fake_client(ok(&raw.to_string()), Duration::from_secs(1), 32 * 1_024);

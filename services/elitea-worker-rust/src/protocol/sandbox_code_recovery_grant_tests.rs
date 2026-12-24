@@ -1,4 +1,5 @@
 use super::*;
+use elitea_object_ids::ProjectId;
 use ring::signature::KeyPair as _;
 use std::collections::BTreeMap;
 pub(crate) struct Keys([u8; 32]);
@@ -75,7 +76,7 @@ pub(super) fn claims(
         schema: "elitea.sandbox.original-code-intent.v1".into(),
         purpose: "whole_code_execute".into(),
         tenant_id: "code-owner-fixture".into(),
-        project_id: 1,
+        project_id: ProjectId::from_test_number(1),
         execution_id: execution,
         original_generation: 1,
         claim_id: "3".repeat(32),
@@ -132,7 +133,7 @@ pub(crate) fn code_owner_fixture(execution: String) -> Fixture {
     let mut read = CodeRecoveryGrantClaims {
         schema: "elitea.sandbox.node-code-recovery-grant.v1".into(),
         tenant_id: "code-owner-fixture".into(),
-        project_id: 1,
+        project_id: ProjectId::from_test_number(1),
         execution_id: claims.execution_id.clone(),
         original_generation: 1,
         claim_id: "7".repeat(32),
@@ -308,7 +309,7 @@ fn owner_read_grant_binds_configured_main_peer_and_original_visit_without_execut
     let claims = CodeRecoveryGrantClaims {
         schema: "elitea.sandbox.node-code-recovery-grant.v1".into(),
         tenant_id: "code-owner-fixture".into(),
-        project_id: 1,
+        project_id: ProjectId::from_test_number(1),
         execution_id: original.execution_id.clone(),
         original_generation: 1,
         claim_id: "7".repeat(32),

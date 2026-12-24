@@ -1,5 +1,4 @@
 //! Claim-bound debug export. User data never enters trace metadata.
-use elitea_object_ids::ProjectId;
 use super::{
     code::CodeLanguage, code_runtime::CodeInvocation, node_recovery_runtime::NodeAttemptAuthority,
 };
@@ -7,6 +6,7 @@ use crate::{
     protocol::control::ClaimBoundSandboxAuthority, sandbox::code_recovery::OriginalCodeVisitRef,
 };
 use async_trait::async_trait;
+use elitea_object_ids::ProjectId;
 use ring::digest;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
@@ -231,10 +231,9 @@ pub(super) async fn export(
             {
                 Ok(Ok(reference)) => {
                     let request = authority.request(&invocation.activation);
-                    let project = request
-                        .identity
-                        .as_ref()
-                        .and_then(|identity| identity.resource_project_id.parse::<ProjectId>().ok());
+                    let project = request.identity.as_ref().and_then(|identity| {
+                        identity.resource_project_id.parse::<ProjectId>().ok()
+                    });
                     if project.is_some_and(|p| reference.matches(&intent, p)) {
                         Ok(reference)
                     } else {

@@ -91,8 +91,7 @@ pub fn policy_from_command(command: &WorkerCommandV1) -> Result<DelegationPolicy
     delegation.with_grants(root, edges).map_err(policy_error)
 }
 
-const NOT_A_GUID: &str =
-    "the worker delegation policy holds an id that is not a canonical GUID";
+const NOT_A_GUID: &str = "the worker delegation policy holds an id that is not a canonical GUID";
 
 /// An application id of the command: canonical GUID text, never the all-zero GUID.
 fn application_guid(text: &str) -> Result<ApplicationId, ProtocolError> {
@@ -364,7 +363,10 @@ mod tests {
         })))
         .expect("policy");
         assert!(on.grants_enforced());
-        assert_eq!(on.root_application_id(), Some(ApplicationId::from_test_number(5)));
+        assert_eq!(
+            on.root_application_id(),
+            Some(ApplicationId::from_test_number(5))
+        );
         let edge = EdgeKey {
             caller: ApplicationId::from_test_number(5),
             callee: ApplicationId::from_test_number(6),
@@ -382,7 +384,10 @@ mod tests {
         })))
         .expect("policy");
         assert!(on.grants_enforced());
-        assert_eq!(on.root_application_id(), Some(ApplicationId::from_test_number(174)));
+        assert_eq!(
+            on.root_application_id(),
+            Some(ApplicationId::from_test_number(174))
+        );
 
         let off = policy_from_command(&command(Some(WorkerDelegationPolicyV1 {
             root_application_id: application_text(174),

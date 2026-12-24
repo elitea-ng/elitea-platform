@@ -1,3 +1,4 @@
+use elitea_object_ids::ProjectId;
 use std::collections::HashMap;
 use std::env;
 use std::sync::Arc;
@@ -1917,7 +1918,7 @@ async fn sandbox_submission(over_tls: bool) {
         revision: 1,
         cancel_only: false,
         tenant_id: "fixture-tenant".into(),
-        project_id: 2,
+        project_id: ProjectId::from_test_number(2),
         execution_id: format!("fixture-execution-{now}"),
         activation_id: "node-1".into(),
         request_digest: request.fingerprint().unwrap().to_vec(),

@@ -2,6 +2,7 @@
 use super::super::{code::CodeNodeDefinition, code_runtime::CodeNode};
 use super::*;
 use adk_rust::graph::{ExecutionConfig, Node, NodeContext, State};
+use elitea_object_ids::ProjectId;
 use serde_json::json;
 use std::{collections::BTreeMap, sync::Mutex};
 
@@ -269,7 +270,7 @@ mod signed_grants {
         SandboxJobGrantClaimsV1 {
             revision: 1,
             tenant_id: "tenant-test".into(),
-            project_id: 2,
+            project_id: ProjectId::from_test_number(2),
             execution_id: "execution-test".into(),
             activation_id: crate::sandbox::dependency_bundle::hex(activation),
             request_digest: fingerprint.to_vec(),
@@ -494,7 +495,7 @@ async fn build_skill_script_job_clamps_timeout_to_profile_ceiling() {
     configured.timeout_seconds = 60;
     let build_with_timeout = |requested_timeout: u32| -> PreparedJob {
         let spec = crate::sandbox::skill_script::SkillScriptSpec {
-            skill_version_id: elitea_object_ids::SkillVersionId::from_i64(1),
+            skill_version_id: elitea_object_ids::SkillVersionId::from_test_number(1),
             manifest_sha256: "a".repeat(64),
             script_path: "scripts/generate_artifacts.py".into(),
             args: Vec::new(),

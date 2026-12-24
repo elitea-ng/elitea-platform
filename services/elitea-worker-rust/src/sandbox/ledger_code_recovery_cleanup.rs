@@ -1,9 +1,9 @@
 //! Terminal cleanup authority is distinct from every executable job lease.
-use elitea_object_ids::ProjectId;
 use super::{JobLedger, JobScope, LedgerError};
 use crate::sandbox::code_recovery::{
     NO_EFFECT_FAILURE_CODE, WholeCodeBinding, WholeCodeRecoveryReceipt,
 };
+use elitea_object_ids::ProjectId;
 use sqlx::Row as _;
 
 pub(crate) struct CodeNoEffectCleanupLease {

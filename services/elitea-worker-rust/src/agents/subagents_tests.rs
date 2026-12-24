@@ -182,7 +182,7 @@ fn a_child_binds_the_named_model_or_none() {
 
     let snapshot = SummaryModelSnapshot {
         llm_settings: serde_json::json!({
-            "model_name": "claude-small", "model_project_id": 9,
+            "model_name": "claude-small", "model_project_id": "00000000-0000-0000-0000-000000000009",
             "max_tokens": 1024, "openai_compatible": false, "temperature": 0.2,
         })
         .as_object()

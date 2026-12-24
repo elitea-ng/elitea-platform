@@ -47,7 +47,7 @@ impl ContextRoutes for FactoryRoutes {
         if call.route == "elitea-client-token" {
             return Ok(ContextAnswer::from(&serde_json::json!({
                 "schema_version": "elitea.runtime.elitea-client-token.v1",
-                "project_id": 17,
+                "project_id": "00000000-0000-0000-0000-000000000017",
                 "token": TOKEN,
             })));
         }
@@ -65,7 +65,7 @@ fn version_reply(
 ) -> serde_json::Value {
     let mut reply = serde_json::json!({
         "schema_version": "elitea.runtime.application-version.v1",
-        "project_id": 17,
+        "project_id": "00000000-0000-0000-0000-000000000017",
         "application_id": application_id,
         "version_id": version_id,
     });

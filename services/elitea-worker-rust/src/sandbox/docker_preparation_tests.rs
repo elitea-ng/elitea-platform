@@ -16,6 +16,7 @@ use adk_sandbox::{
     SandboxError,
     workspace::{Manifest, ManifestEntry, docker::CodeJobIdentity},
 };
+use elitea_object_ids::ProjectId;
 use prost::Message as _;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use serde_json::{Value, json};
@@ -81,7 +82,7 @@ fn signed_digest(
         revision: if cancel { 2 } else { 1 },
         cancel_only: cancel,
         tenant_id: "tenant".into(),
-        project_id: 2,
+        project_id: ProjectId::from_test_number(2),
         execution_id: "execution".into(),
         activation_id: "preparation-1".into(),
         request_digest: fingerprint.to_vec(),

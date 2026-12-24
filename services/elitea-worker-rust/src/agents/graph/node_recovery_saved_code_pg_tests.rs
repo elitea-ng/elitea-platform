@@ -18,6 +18,7 @@ use crate::agents::graph::application::{
 use crate::agents::pipeline::saved_code_child::{
     SAVED_CODE_CHILD_SCOPE_SCHEMA, SavedCodeFanoutMember, SavedCodeOwner,
 };
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 
 /// The saved pipeline (23, 29): `validate (Code) → route_quality (Router) →
 /// normalize (Code)`, the ETL `silver_partition` shape.
@@ -862,8 +863,8 @@ async fn compile_depth2_direct_attempt(
             .with_direct_tool_recovery(pg.1.clone())
             .with_saved_child_registrar(registrar)
             .with_root_source_identity(SavedChildRootIdentity {
-                application_id: 13,
-                version_id: 19,
+                application_id: ApplicationId::from_test_number(13),
+                version_id: ApplicationVersionId::from_test_number(19),
                 frozen_definition_sha256: "cd".repeat(32),
             })
             .with_saved_http_owner(p1_owner)
@@ -1021,8 +1022,8 @@ async fn compile_etl_map_attempt(
             .with_direct_tool_recovery(pg.1.clone())
             .with_saved_child_registrar(registrar)
             .with_root_source_identity(SavedChildRootIdentity {
-                application_id: 13,
-                version_id: 19,
+                application_id: ApplicationId::from_test_number(13),
+                version_id: ApplicationVersionId::from_test_number(19),
                 frozen_definition_sha256: "cd".repeat(32),
             })
             .with_saved_http_owner(clean_owner)
@@ -1212,8 +1213,8 @@ async fn compile_etl_parallel_attempt(
             .with_direct_tool_recovery(pg.1.clone())
             .with_saved_child_registrar(registrar)
             .with_root_source_identity(SavedChildRootIdentity {
-                application_id: 13,
-                version_id: 19,
+                application_id: ApplicationId::from_test_number(13),
+                version_id: ApplicationVersionId::from_test_number(19),
                 frozen_definition_sha256: "ef".repeat(32),
             })
             .with_saved_http_owner(gold_owner)

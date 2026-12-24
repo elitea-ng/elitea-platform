@@ -645,7 +645,7 @@ mod tests {
                 .get(&identity)
                 .ok_or_else(|| tonic::Status::unavailable("fixture"))?;
             let raw =
-                json!({"schema_version":"elitea.runtime.application-version.v1", "project_id":17,
+                json!({"schema_version":"elitea.runtime.application-version.v1", "project_id": "00000000-0000-0000-0000-000000000017",
                 "application_id":identity.0, "version_id":identity.1, "version_details":details})
                 .to_string();
             Ok(ContextAnswer::Json(raw.into_bytes()))
@@ -747,8 +747,8 @@ mod tests {
                 data_classes: BTreeSet::new(),
                 frozen_definition_sha256: None,
                 revision: PipelineCheckpointRevision {
-                    application_id: 5,
-                    version_id: 6,
+                    application_id: ApplicationId::from_test_number(5),
+                    version_id: ApplicationVersionId::from_test_number(6),
                     definition_digest: [7; 32],
                 },
             };
@@ -1013,8 +1013,8 @@ mod tests {
                     data_classes: BTreeSet::new(),
                     frozen_definition_sha256: Some([7; 32]),
                     revision: PipelineCheckpointRevision {
-                        application_id: 9,
-                        version_id: 10,
+                        application_id: ApplicationId::from_test_number(9),
+                        version_id: ApplicationVersionId::from_test_number(10),
                         definition_digest: [7; 32],
                     },
                 })
