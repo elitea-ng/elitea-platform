@@ -33,10 +33,13 @@ package guidswitch
 // (PurgeSettledRuns) and repos/compiled_snapshots.go (Scope.ProjectID and
 // Scope.TenantID). They belong to #4468 and #4477, with the Rust readers.
 //
-// What the migrations of a fresh install must say is the same end state; that
-// migration belongs to the stories that change the Rust code which reads these
-// columns (#4468 and #4477), because it cannot be applied before that code
-// binds a GUID.
+// A fresh install ends in the same state. The upgrade runs the agent-state
+// history and then this conversion in place on the empty database, so the
+// columns are GUIDs after the first start. The history itself keeps the number
+// types until the stories that change the Rust code which reads these columns
+// (#4468 and #4477) land, because a migration cannot say "uuid" before that
+// code binds a GUID. The comparison with a fresh install (Compare) accepts both
+// forms of these columns for that reason.
 
 import (
 	"context"

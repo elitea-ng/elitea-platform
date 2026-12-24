@@ -99,8 +99,12 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 	moving := map[string]Entry{}
 	ownTables := map[string]bool{}
 	for _, e := range entries {
-		// A column left to a plug-in step keeps its type until that step runs.
-		if !e.Moves() || e.Scope == ScopeAgentState || e.OnDeleted == OnKeepNumber {
+		// A column left to a plug-in step keeps its type until that step runs. The
+		// agent-state columns are not left to one: the upgrade converts them in the
+		// same run, on an empty database too, so a fresh install that has them as
+		// numbers (the history of the agent-state database has not changed yet) is
+		// as good as one that has them as GUIDs.
+		if !e.Moves() || e.OnDeleted == OnKeepNumber {
 			continue
 		}
 		table := e.Table
