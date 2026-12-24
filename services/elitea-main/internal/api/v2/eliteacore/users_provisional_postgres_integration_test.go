@@ -138,7 +138,7 @@ func TestAnElevatedMemberWriteIsProvisional(t *testing.T) {
 
 	// The listing shows the provisional newcomer apart from the members.
 	recorder = usersWriteDo(t, super, http.MethodGet,
-		fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID), nil)
+		fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("list: status = %d body %s", recorder.Code, recorder.Body.String())
 	}
