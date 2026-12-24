@@ -28,6 +28,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // DB is what the store needs. *pgxpool.Pool and pgx.Tx satisfy it.
@@ -230,7 +232,7 @@ var (
 
 // Version is one listing version as the API reads it.
 type Version struct {
-	ID           int64
+	ID           objectids.ObjectID
 	Name         string
 	State        string
 	StateReason  string

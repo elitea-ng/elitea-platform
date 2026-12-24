@@ -111,7 +111,7 @@ type SearchParams struct {
 	Tags         []string
 	Requires     []string
 	PublisherID  int64
-	EntityID     int64
+	EntityID     objectids.ObjectID
 	MaxTier      string
 	MinRating    float64
 	HiredHere    bool
@@ -204,7 +204,7 @@ func (p SearchParams) where(args *argList, exclude string) string {
 	if p.Kind != "" && exclude != facetKind {
 		conds = append(conds, "l.kind = "+args.add(p.Kind))
 	}
-	if p.EntityID > 0 {
+	if p.EntityID.Valid() {
 		conds = append(conds, "l.entity_id = "+args.add(p.EntityID))
 	}
 	for _, word := range strings.Fields(strings.ToLower(p.Query)) {
@@ -236,7 +236,7 @@ func (p SearchParams) where(args *argList, exclude string) string {
 		conds = append(conds, "l.rating_avg >= "+args.add(p.MinRating))
 	}
 	if p.HiredHere {
-		conds = append(conds, "EXISTS (SELECT 1 FROM elitea_marketplace.installs hi WHERE hi.listing_id = l.id AND hi.dismissed_at IS NULL AND hi.project_id = "+args.add(p.ProjectID.Int64())+")")
+		conds = append(conds, "EXISTS (SELECT 1 FROM elitea_marketplace.installs hi WHERE hi.listing_id = l.id AND hi.dismissed_at IS NULL AND hi.project_id = "+args.add(p.ProjectID)+")")
 	}
 	if p.FeaturedOnly {
 		conds = append(conds, "l.featured")
@@ -319,7 +319,7 @@ func Search(ctx context.Context, db DB, p SearchParams) (Page, error) {
 	where := p.where(args, facetNone)
 	order := orderBy(p, args)
 	sql := fmt.Sprintf(`
-SELECT l.id, l.kind, COALESCE(l.entity_id, 0), l.name, l.description, l.icon, l.category, l.tags,
+SELECT l.id, l.kind, l.entity_id, l.name, l.description, l.icon, l.category, l.tags,
        l.publisher_id, COALESCE(au.name, ''), l.risk_tier, %s,
        (SELECT count(DISTINCT i.project_id) FROM elitea_marketplace.installs i WHERE i.listing_id = l.id AND i.dismissed_at IS NULL) AS hires,
        l.rating_avg::float8, l.rating_count, (%s)::int AS likes, %s, l.featured, l.required_types,
@@ -334,11 +334,12 @@ LEFT JOIN auth_core__user au ON au.id = l.publisher_id%s%s LIMIT %s OFFSET %s`,
 	var ids []int64
 	for rows.Next() {
 		var (
-			row        ListingSummary
-			id, entity int64
-			publisher  *int64
-			pubName    string
-			current    *string
+			row       ListingSummary
+			id        int64
+			entity    *objectids.ObjectID
+			publisher *int64
+			pubName   string
+			current   *string
 		)
 		if err := rows.Scan(&id, &row.Kind, &entity, &row.Name, &row.Description, &row.IconURL, &row.Category, &row.Tags,
 			&publisher, &pubName, &row.Tier, &current, &row.Hires, &row.RatingAvg, &row.RatingCount, &row.Likes,
@@ -347,7 +348,7 @@ LEFT JOIN auth_core__user au ON au.id = l.publisher_id%s%s LIMIT %s OFFSET %s`,
 			return Page{}, fmt.Errorf("marketplace: scan: %w", err)
 		}
 		row.ID = strconv.FormatInt(id, 10)
-		row.EntityID = strconv.FormatInt(entity, 10)
+		row.EntityID = optionalText(entity)
 		row.CurrentVer = parseVersionRef(current)
 		if publisher != nil {
 			name := pubName
@@ -370,7 +371,7 @@ LEFT JOIN auth_core__user au ON au.id = l.publisher_id%s%s LIMIT %s OFFSET %s`,
 	if err := rows.Err(); err != nil {
 		return Page{}, err
 	}
-	if p.ProjectID > 0 && len(ids) > 0 {
+	if p.ProjectID.Valid() && len(ids) > 0 {
 		hired, err := hiredIn(ctx, db, p.ProjectID, ids)
 		if err != nil {
 			return Page{}, err
@@ -419,13 +420,14 @@ ORDER BY i.created_at, i.entity_id`, projectID, listingIDs)
 	defer rows.Close()
 	out := map[int64][]Hired{}
 	for rows.Next() {
-		var listing, entity, version int64
+		var listing int64
+		var entity, version objectids.ObjectID
 		var hired Hired
 		if err := rows.Scan(&listing, &entity, &hired.Mode, &version, &hired.VersionName); err != nil {
 			return nil, err
 		}
-		hired.ApplicationID = strconv.FormatInt(entity, 10)
-		hired.VersionID = strconv.FormatInt(version, 10)
+		hired.ApplicationID = entity.String()
+		hired.VersionID = version.String()
 		out[listing] = append(out[listing], hired)
 	}
 	return out, rows.Err()
@@ -477,13 +479,13 @@ AND %s <> '' GROUP BY 1, 2 ORDER BY 3 DESC, 2 LIMIT %d`, valueExpr, labelExpr, j
 		"LEFT JOIN auth_core__user au ON au.id = l.publisher_id", 50); err != nil {
 		return Facets{}, err
 	}
-	if p.ProjectID > 0 {
+	if p.ProjectID.Valid() {
 		args := &argList{}
 		hiredFilter := p
 		hiredFilter.HiredHere = false
 		where := hiredFilter.where(args, facetNone)
 		if err := db.QueryRow(ctx, `SELECT count(*) FROM elitea_marketplace.listings l`+where+
-			` AND EXISTS (SELECT 1 FROM elitea_marketplace.installs hi WHERE hi.listing_id = l.id AND hi.dismissed_at IS NULL AND hi.project_id = `+args.add(p.ProjectID.Int64())+`)`,
+			` AND EXISTS (SELECT 1 FROM elitea_marketplace.installs hi WHERE hi.listing_id = l.id AND hi.dismissed_at IS NULL AND hi.project_id = `+args.add(p.ProjectID)+`)`,
 			args.values...).Scan(&facets.HiredHere); err != nil {
 			return Facets{}, fmt.Errorf("marketplace: facet hired here: %w", err)
 		}
@@ -556,14 +558,15 @@ func Get(ctx context.Context, db DB, p GetParams) (Detail, error) {
 		likes, liked = likeExpressions(p.PublicSchema, p.UserID, args)
 	}
 	var (
-		row        ListingSummary
-		id, entity int64
-		pub        *int64
-		pubName    string
-		current    *string
+		row     ListingSummary
+		id      int64
+		entity  *objectids.ObjectID
+		pub     *int64
+		pubName string
+		current *string
 	)
 	err = db.QueryRow(ctx, fmt.Sprintf(`
-SELECT l.id, l.kind, COALESCE(l.entity_id, 0), l.name, l.description, l.icon, l.category, l.tags,
+SELECT l.id, l.kind, l.entity_id, l.name, l.description, l.icon, l.category, l.tags,
        l.publisher_id, COALESCE(au.name, ''), l.risk_tier, %s,
        (SELECT count(DISTINCT i.project_id) FROM elitea_marketplace.installs i WHERE i.listing_id = l.id AND i.dismissed_at IS NULL),
        l.rating_avg::float8, l.rating_count, (%s)::int, %s, l.featured, l.required_types,
@@ -580,7 +583,7 @@ WHERE l.id = %s`, currentVersionSQL, likes, liked, args.add(p.ListingID)), args.
 		return Detail{}, fmt.Errorf("marketplace: read the listing card: %w", err)
 	}
 	row.ID = strconv.FormatInt(id, 10)
-	row.EntityID = strconv.FormatInt(entity, 10)
+	row.EntityID = optionalText(entity)
 	row.CurrentVer = parseVersionRef(current)
 	if pub != nil {
 		name := pubName
@@ -669,14 +672,14 @@ ORDER BY published_at DESC, version_id DESC`, listingID, includeWithdrawn)
 	for rows.Next() {
 		var (
 			v       VersionJSON
-			id      int64
+			id      objectids.ObjectID
 			digest  []byte
 			reqsRaw []byte
 		)
 		if err := rows.Scan(&id, &v.Name, &v.State, &v.StateReason, &v.ReleaseNotes, &digest, &v.PublishedAt, &v.Withdrawn, &reqsRaw); err != nil {
 			return nil, err
 		}
-		v.ID = strconv.FormatInt(id, 10)
+		v.ID = id.String()
 		v.Digest = hex.EncodeToString(digest)
 		_ = json.Unmarshal(reqsRaw, &v.Requirements) // a malformed column reads as no requirements
 		if v.Requirements.Items == nil {
@@ -692,4 +695,12 @@ ORDER BY published_at DESC, version_id DESC`, listingID, includeWithdrawn)
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// optionalText is the text of an id that may be missing: "" for none.
+func optionalText(id *objectids.ObjectID) string {
+	if id == nil || id.IsZero() {
+		return ""
+	}
+	return id.String()
 }

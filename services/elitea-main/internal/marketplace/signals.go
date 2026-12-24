@@ -54,7 +54,8 @@ func rate(part, whole int) *float64 {
 }
 
 type signalRow struct {
-	ListingID, VersionID                       int64
+	ListingID                                  int64
+	VersionID                                  objectids.ObjectID
 	Day                                        time.Time
 	Active, Total, Dismissed, Cohort, Retained int
 	UpgradeEligible, UpgradeAdopted            int
@@ -81,7 +82,7 @@ WITH cur AS (
     WHERE v.withdrawn_at IS NULL AND v.state <> 'yanked'
     ORDER BY v.listing_id, v.published_at DESC, v.version_id DESC)
 SELECT i.listing_id,
-       COALESCE(i.version_id, 0)::bigint,
+       COALESCE(i.version_id, '00000000-0000-0000-0000-000000000000'::uuid),
        (count(DISTINCT i.project_id) FILTER (WHERE i.dismissed_at IS NULL))::int,
        count(*)::int,
        (count(*) FILTER (WHERE i.dismissed_at IS NOT NULL))::int,
@@ -193,10 +194,10 @@ ORDER BY version_id, day DESC`, listingID)
 			return SignalsSet{}, err
 		}
 		found = true
-		if r.VersionID == 0 {
+		if r.VersionID.IsZero() {
 			set.Listing = r.signals(false)
 		} else {
-			set.Versions[fmt.Sprint(r.VersionID)] = r.signals(false)
+			set.Versions[r.VersionID.String()] = r.signals(false)
 		}
 	}
 	rows.Close()
@@ -228,10 +229,10 @@ func liveSignals(ctx context.Context, db DB, listingID int64) (SignalsSet, error
 			return SignalsSet{}, err
 		}
 		r.Day = now
-		if r.VersionID == 0 {
+		if r.VersionID.IsZero() {
 			set.Listing = r.signals(true)
 		} else {
-			set.Versions[fmt.Sprint(r.VersionID)] = r.signals(true)
+			set.Versions[r.VersionID.String()] = r.signals(true)
 		}
 	}
 	return set, rows.Err()
@@ -246,27 +247,27 @@ func ActiveProjectCounts(ctx context.Context, db DB, applicationIDs []objectids.
 	if len(applicationIDs) == 0 {
 		return out, nil
 	}
-	entityIDs := make([]int64, len(applicationIDs))
+	entityIDs := make([]objectids.ObjectID, len(applicationIDs))
 	for i, id := range applicationIDs {
-		entityIDs[i] = id.Int64()
+		entityIDs[i] = objectids.ObjectID(id)
 	}
 	rows, err := db.Query(ctx, `
 SELECT l.entity_id,
        (SELECT count(DISTINCT i.project_id) FROM elitea_marketplace.installs i
         WHERE i.listing_id = l.id AND i.dismissed_at IS NULL)::int
 FROM elitea_marketplace.listings l
-WHERE l.kind = 'agent' AND l.entity_id = ANY($1::bigint[])`, entityIDs)
+WHERE l.kind = 'agent' AND l.entity_id = ANY($1::uuid[])`, entityIDs)
 	if err != nil {
 		return nil, fmt.Errorf("marketplace: read the project counts: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var entity int64
+		var entity objectids.ApplicationID
 		var count int
 		if err := rows.Scan(&entity, &count); err != nil {
 			return nil, err
 		}
-		out[objectids.ApplicationIDFromInt64(entity)] = count
+		out[entity] = count
 	}
 	return out, rows.Err()
 }

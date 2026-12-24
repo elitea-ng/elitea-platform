@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -230,7 +229,7 @@ func soulSummary(soul json.RawMessage) string {
 
 func buildNode(ctx context.Context, db DB, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, collect *collector, depth int, visiting map[objectids.ApplicationVersionID]bool) (DefinitionNode, VersionDefinition, error) {
 	if visiting[versionID] {
-		return DefinitionNode{}, VersionDefinition{}, fmt.Errorf("marketplace: version %d uses itself as a tool", versionID)
+		return DefinitionNode{}, VersionDefinition{}, fmt.Errorf("marketplace: version %s uses itself as a tool", versionID)
 	}
 	visiting[versionID] = true
 	defer delete(visiting, versionID)
@@ -239,7 +238,7 @@ func buildNode(ctx context.Context, db DB, schema string, applicationID objectid
 	if err := db.QueryRow(ctx, fmt.Sprintf(
 		`SELECT name, COALESCE(description, ''), icon FROM %s.applications WHERE id = $1`, schema), applicationID).
 		Scan(&node.Name, &node.Description, &node.Icon); err != nil {
-		return DefinitionNode{}, VersionDefinition{}, fmt.Errorf("marketplace: read application %d: %w", applicationID, err)
+		return DefinitionNode{}, VersionDefinition{}, fmt.Errorf("marketplace: read application %s: %w", applicationID, err)
 	}
 	var starters, llm, meta, pipeline, soul, avatar *string
 	var version VersionDefinition
@@ -248,7 +247,7 @@ SELECT COALESCE(agent_type, ''), COALESCE(instructions, ''), COALESCE(welcome_me
        conversation_starters::text, llm_settings::text, meta::text, pipeline_settings::text, soul::text, avatar_pack::text
 FROM %s.application_versions WHERE id = $1`, schema), versionID).
 		Scan(&version.AgentType, &version.Instructions, &version.WelcomeMessage, &starters, &llm, &meta, &pipeline, &soul, &avatar); err != nil {
-		return DefinitionNode{}, VersionDefinition{}, fmt.Errorf("marketplace: read version %d: %w", versionID, err)
+		return DefinitionNode{}, VersionDefinition{}, fmt.Errorf("marketplace: read version %s: %w", versionID, err)
 	}
 	version.ConversationStarters = rawOrNull(starters)
 	version.LLMSettings = rawOrNull(llm)
@@ -317,9 +316,9 @@ WHERE m.entity_version_id = $1 ORDER BY m.id`, schema, schema), versionID)
 		if row.typ != "application" {
 			continue
 		}
-		childApp, appErr := strconv.ParseInt(row.childApp, 10, 64)
-		childVersion, versionErr := strconv.ParseInt(row.childVersion, 10, 64)
-		if appErr != nil || versionErr != nil || depth >= maxNesting {
+		childApp, appErr := objectids.ParseApplicationID(row.childApp)
+		childVersion, versionErr := objectids.ParseApplicationVersionID(row.childVersion)
+		if appErr != nil || versionErr != nil || !childApp.Valid() || !childVersion.Valid() || depth >= maxNesting {
 			continue
 		}
 		var status string
@@ -327,7 +326,7 @@ WHERE m.entity_version_id = $1 ORDER BY m.id`, schema, schema), versionID)
 			`SELECT COALESCE(status, '') FROM %s.application_versions WHERE id = $1`, schema), childVersion).Scan(&status); err != nil {
 			continue
 		}
-		pick := nestedPick{name: row.name, childApp: objectids.ApplicationIDFromInt64(childApp), childVers: objectids.ApplicationVersionIDFromInt64(childVersion), embedded: status == "embedded"}
+		pick := nestedPick{name: row.name, childApp: childApp, childVers: childVersion, embedded: status == "embedded"}
 		if at, seen := pickAt[row.name]; seen {
 			if pick.embedded && !picks[at].embedded {
 				picks[at] = pick
@@ -425,13 +424,13 @@ func BuildSkillSnapshot(ctx context.Context, db DB, src SkillSource) (Snapshot, 
 	if err := db.QueryRow(ctx, fmt.Sprintf(
 		`SELECT name, COALESCE(description, '') FROM %s.skills WHERE id = $1`, src.Schema), src.SkillID).
 		Scan(&name, &description); err != nil {
-		return Snapshot{}, fmt.Errorf("marketplace: read skill %d: %w", src.SkillID, err)
+		return Snapshot{}, fmt.Errorf("marketplace: read skill %s: %w", src.SkillID, err)
 	}
 	var meta *string
 	if err := db.QueryRow(ctx, fmt.Sprintf(
 		`SELECT COALESCE(instructions, ''), meta::text FROM %s.skill_versions WHERE id = $1`, src.Schema), src.VersionID).
 		Scan(&instructions, &meta); err != nil {
-		return Snapshot{}, fmt.Errorf("marketplace: read skill version %d: %w", src.VersionID, err)
+		return Snapshot{}, fmt.Errorf("marketplace: read skill version %s: %w", src.VersionID, err)
 	}
 	tags := []string{}
 	tagRows, err := db.Query(ctx, fmt.Sprintf(`

@@ -55,11 +55,36 @@ type TeamSource struct {
 
 // TeamMemberRef is one member as a team version stores it.
 type TeamMemberRef struct {
-	Position  int    `json:"position"`
-	ListingID int64  `json:"listing_id"`
-	VersionID int64  `json:"version_id"`
-	Name      string `json:"name"`
-	Digest    string `json:"digest"`
+	Position  int                `json:"position"`
+	ListingID int64              `json:"listing_id"`
+	VersionID objectids.ObjectID `json:"version_id,omitzero"`
+	Name      string             `json:"name"`
+	Digest    string             `json:"digest"`
+}
+
+// UnmarshalJSON reads a stored member. A team published before the switch to
+// GUIDs pinned its member by the number of the member's version; that number
+// names no version now, so the pin reads as none and the member shows by its
+// stored name, like a purged snapshot.
+func (r *TeamMemberRef) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Position  int             `json:"position"`
+		ListingID int64           `json:"listing_id"`
+		VersionID json.RawMessage `json:"version_id"`
+		Name      string          `json:"name"`
+		Digest    string          `json:"digest"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*r = TeamMemberRef{Position: raw.Position, ListingID: raw.ListingID, Name: raw.Name, Digest: raw.Digest}
+	var text string
+	if len(raw.VersionID) > 0 && json.Unmarshal(raw.VersionID, &text) == nil {
+		if id, err := objectids.ParseObjectID(text); err == nil {
+			r.VersionID = id
+		}
+	}
+	return nil
 }
 
 // TeamDefinition is the definition a team listing version stores.
@@ -107,7 +132,8 @@ func ParseTeamDefinition(raw json.RawMessage) (TeamDefinition, error) {
 // memberListing finds the listed agent listing of a member and its current
 // version: the newest that is neither yanked nor withdrawn.
 func memberListing(ctx context.Context, db DB, member TeamMemberSource, publicProjectID objectids.ProjectID) (StoredVersion, bool, error) {
-	var listingID, versionID int64
+	var listingID int64
+	var versionID objectids.ObjectID
 	err := db.QueryRow(ctx, `
 SELECT l.id, cv.version_id
 FROM elitea_marketplace.listings l
@@ -201,12 +227,14 @@ func mergeRequirements(collect *collector, into *Requirements, member Requiremen
 	}
 }
 
-// NextTeamVersionID is the number the next version of a team's listing takes:
-// one above its highest, or 1. The caller holds the team's publish lock.
+// NextTeamVersionID is the counter the next version of a team's listing takes:
+// one above its highest, or 1. The counter is what people see as the version
+// number; the version itself has a GUID of its own (PublishRecord.VersionID).
+// The caller holds the team's publish lock.
 func NextTeamVersionID(ctx context.Context, db DB, sourceProjectID objectids.ProjectID, teamID objectids.AgentTeamID) (int64, error) {
 	var next int64
 	if err := db.QueryRow(ctx, `
-SELECT COALESCE(max(v.version_id), 0) + 1
+SELECT COALESCE(max(v.version_number), 0) + 1
 FROM elitea_marketplace.listings l JOIN elitea_marketplace.listing_versions v ON v.listing_id = l.id
 WHERE l.kind = 'team' AND l.source_project_id = $1 AND l.source_entity_id = $2`, sourceProjectID, teamID).Scan(&next); err != nil {
 		return 0, fmt.Errorf("marketplace: number the team version: %w", err)
@@ -244,7 +272,7 @@ type TeamDetailJSON struct {
 
 // ReusableInstall is the project's live installed agent of a listing version:
 // what a team install reuses. found is false when the project has none.
-func ReusableInstall(ctx context.Context, db DB, projectID objectids.ProjectID, listingID, versionID int64) (objectids.ApplicationID, bool, error) {
+func ReusableInstall(ctx context.Context, db DB, projectID objectids.ProjectID, listingID int64, versionID objectids.ObjectID) (objectids.ApplicationID, bool, error) {
 	var entityID objectids.ApplicationID
 	err := db.QueryRow(ctx, `
 SELECT entity_id FROM elitea_marketplace.installs
@@ -252,17 +280,17 @@ WHERE project_id = $1 AND entity_kind = 'agent' AND listing_id = $2 AND version_
   AND mode = 'install' AND dismissed_at IS NULL
 ORDER BY created_at, entity_id LIMIT 1`, projectID, listingID, versionID).Scan(&entityID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, false, nil
+		return objectids.ApplicationID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("marketplace: find a reusable hire: %w", err)
+		return objectids.ApplicationID{}, false, fmt.Errorf("marketplace: find a reusable hire: %w", err)
 	}
 	return entityID, true, nil
 }
 
 func fillTeamDetail(ctx context.Context, db DB, listingID int64, projectID objectids.ProjectID, detail *Detail) error {
 	var definition []byte
-	var versionID int64
+	var versionID objectids.ObjectID
 	err := db.QueryRow(ctx, `
 SELECT version_id, definition FROM elitea_marketplace.listing_versions
 WHERE listing_id = $1 AND withdrawn_at IS NULL AND state <> 'yanked'
@@ -278,7 +306,7 @@ ORDER BY published_at DESC, version_id DESC LIMIT 1`, listingID).Scan(&versionID
 		return err
 	}
 	team := &TeamDetailJSON{
-		VersionID: strconv.FormatInt(versionID, 10), FloorPolicy: def.FloorPolicy,
+		VersionID: versionID.String(), FloorPolicy: def.FloorPolicy,
 		LeadPosition: def.LeadPosition, Members: make([]TeamMemberJSON, 0, len(def.Members)),
 	}
 	members := append([]TeamMemberRef(nil), def.Members...)
@@ -297,8 +325,12 @@ ORDER BY published_at DESC, version_id DESC LIMIT 1`, listingID).Scan(&versionID
 func teamMemberJSON(ctx context.Context, db DB, ref TeamMemberRef, projectID objectids.ProjectID) (TeamMemberJSON, error) {
 	member := TeamMemberJSON{
 		Position: ref.Position, ListingID: strconv.FormatInt(ref.ListingID, 10),
-		VersionID: strconv.FormatInt(ref.VersionID, 10), Name: ref.Name,
+		VersionID: versionText(ref.VersionID), Name: ref.Name,
 		Requirements: Requirements{Items: []Requirement{}},
+	}
+	if !ref.VersionID.Valid() {
+		// A pin from before the switch to GUIDs names no version.
+		return member, nil
 	}
 	version, err := LoadVersion(ctx, db, ref.ListingID, ref.VersionID)
 	if errors.Is(err, ErrNotFound) {
@@ -320,7 +352,7 @@ func teamMemberJSON(ctx context.Context, db DB, ref TeamMemberRef, projectID obj
 		Scan(&member.Description, &member.IconURL); err != nil {
 		return TeamMemberJSON{}, fmt.Errorf("marketplace: read a team member's listing: %w", err)
 	}
-	if projectID > 0 {
+	if projectID.Valid() {
 		hired, found, err := ReusableInstall(ctx, db, projectID, ref.ListingID, ref.VersionID)
 		if err != nil {
 			return TeamMemberJSON{}, err
@@ -331,4 +363,12 @@ func teamMemberJSON(ctx context.Context, db DB, ref TeamMemberRef, projectID obj
 		}
 	}
 	return member, nil
+}
+
+// versionText is the text of a version id on the wire; no version is "".
+func versionText(id objectids.ObjectID) string {
+	if id.IsZero() {
+		return ""
+	}
+	return id.String()
 }

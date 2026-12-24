@@ -50,20 +50,20 @@ type PublishReportInput struct {
 // project hired the listing and did not publish it, and there is one report
 // per hired agent and stage. It answers the id of the feedback item.
 func PublishReportProposal(ctx context.Context, db TxDB, in PublishReportInput) (int64, error) {
-	if in.ProjectID <= 0 || in.ProposalID <= 0 || in.ApprovedBy <= 0 {
+	if !in.ProjectID.Valid() || in.ProposalID <= 0 || in.ApprovedBy <= 0 {
 		return 0, ErrInvalidRequest
 	}
 	var feedbackID int64
 	err := inTx(ctx, db, func(tx pgx.Tx) error {
 		var (
-			listingID, hired int64
-			proposer         *int64
-			stage, text      string
-			status           string
-			payload          []byte
+			listingID       int64
+			hired, proposer *objectids.ApplicationID
+			stage, text     string
+			status          string
+			payload         []byte
 		)
 		err := tx.QueryRow(ctx, `
-SELECT listing_id, COALESCE(application_id, 0), proposer_application_id, COALESCE(stage, ''), rationale, status, payload
+SELECT listing_id, application_id, proposer_application_id, COALESCE(stage, ''), rationale, status, payload
 FROM elitea_lifecycle.agent_workforce_proposals
 WHERE project_id = $1 AND id = $2 AND kind = 'feedback_report' FOR UPDATE`, in.ProjectID, in.ProposalID).
 			Scan(&listingID, &hired, &proposer, &stage, &text, &status, &payload)
@@ -76,7 +76,7 @@ WHERE project_id = $1 AND id = $2 AND kind = 'feedback_report' FOR UPDATE`, in.P
 		if status != "proposed" && status != "asked_owner" {
 			return ErrProposalNotOpen
 		}
-		if proposer == nil || *proposer <= 0 || (in.ListingID > 0 && in.ListingID != listingID) {
+		if proposer == nil || !proposer.Valid() || hired == nil || !hired.Valid() || (in.ListingID > 0 && in.ListingID != listingID) {
 			return ErrInvalidRequest
 		}
 		var draft struct {
@@ -92,7 +92,7 @@ WHERE project_id = $1 AND id = $2 AND kind = 'feedback_report' FOR UPDATE`, in.P
 			text, edited = strings.TrimSpace(*in.Text), true
 		}
 		feedbackID, err = SaveWorkforceReport(ctx, tx, ReportInput{
-			ListingID: listingID, ProjectID: in.ProjectID, HiredEntityID: objectids.ApplicationIDFromInt64(hired), AgentID: objectids.ApplicationIDFromInt64(*proposer),
+			ListingID: listingID, ProjectID: in.ProjectID, HiredEntityID: *hired, AgentID: *proposer,
 			ApprovedBy: in.ApprovedBy, Policy: in.Policy, Outcome: draft.Outcome, Stage: stage,
 			ReasonCode: draft.ReasonCode, Body: text, Scorecard: draft.Scorecard,
 		})
@@ -116,16 +116,17 @@ WHERE project_id = $1 AND id = $2`, in.ProjectID, in.ProposalID, in.ApprovedBy, 
 // person who made the hire, in the hire's own transaction. The proposal must
 // be of the same project and name the same listing: a hire cannot settle
 // another listing's proposal. A person's hire may pick another version than
-// the one the agent named (versionID 0); the policy's hire passes the
+// the one the agent named (no versionID); the policy's hire passes the
 // proposal's own version, because the conditions it checked were that version's.
 // applied records the agent that was hired.
-func SettleHireProposalTx(ctx context.Context, tx DB, projectID objectids.ProjectID, proposalID, listingID, versionID, decidedBy int64, applied map[string]any) error {
-	if projectID <= 0 || proposalID <= 0 || decidedBy <= 0 {
+func SettleHireProposalTx(ctx context.Context, tx DB, projectID objectids.ProjectID, proposalID, listingID int64, versionID objectids.ObjectID, decidedBy int64, applied map[string]any) error {
+	if !projectID.Valid() || proposalID <= 0 || decidedBy <= 0 {
 		return ErrInvalidRequest
 	}
 	var (
-		listing, version int64
-		status           string
+		listing int64
+		version *objectids.ObjectID
+		status  string
 	)
 	err := tx.QueryRow(ctx, `
 SELECT listing_id, listing_version_id, status
@@ -140,7 +141,7 @@ WHERE project_id = $1 AND id = $2 AND kind = 'hire_listing' FOR UPDATE`, project
 	if status != "proposed" && status != "asked_owner" {
 		return ErrProposalNotOpen
 	}
-	if listing != listingID || (versionID > 0 && version != versionID) {
+	if listing != listingID || (versionID.Valid() && (version == nil || *version != versionID)) {
 		return ErrInvalidRequest
 	}
 	// The wizard may hire another version of the same listing than the one the
@@ -158,7 +159,7 @@ WHERE project_id = $1 AND id = $2`, projectID, proposalID, decidedBy, string(enc
 
 // VersionReviewStats answers the number and the average rating of the visible
 // reviews of one listing version: what the auto_hire rule reads.
-func VersionReviewStats(ctx context.Context, db DB, listingID, versionID int64) (int, float64, error) {
+func VersionReviewStats(ctx context.Context, db DB, listingID int64, versionID objectids.ObjectID) (int, float64, error) {
 	var (
 		count int
 		avg   *float64

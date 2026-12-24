@@ -182,7 +182,7 @@ type Held struct {
 	ProjectID    objectids.ProjectID
 	EntityID     objectids.ApplicationID
 	ListingID    int64
-	VersionID    int64
+	VersionID    objectids.ObjectID
 	Digest       [32]byte
 	Mode         string
 	Bindings     []Binding
@@ -230,8 +230,8 @@ WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2 AND mode = 'i
 
 // NewerVersion answers the newest hireable version of the listing that is
 // newer than versionID, or ErrNotFound when the install is up to date.
-func NewerVersion(ctx context.Context, db DB, listingID, versionID int64) (StoredVersion, error) {
-	var newest int64
+func NewerVersion(ctx context.Context, db DB, listingID int64, versionID objectids.ObjectID) (StoredVersion, error) {
+	var newest objectids.ObjectID
 	err := db.QueryRow(ctx, `
 SELECT cv.version_id FROM elitea_marketplace.listing_versions cv
 JOIN elitea_marketplace.listings l ON l.id = cv.listing_id
@@ -269,7 +269,7 @@ type Holder struct {
 }
 
 // HoldersOf lists the installs and forks that hold a version.
-func HoldersOf(ctx context.Context, db DB, listingID, versionID int64) ([]Holder, error) {
+func HoldersOf(ctx context.Context, db DB, listingID int64, versionID objectids.ObjectID) ([]Holder, error) {
 	rows, err := db.Query(ctx, `
 SELECT project_id, entity_id, installed_by, mode FROM elitea_marketplace.installs
 WHERE listing_id = $1 AND version_id = $2 AND entity_kind = 'agent' ORDER BY project_id, entity_id`, listingID, versionID)

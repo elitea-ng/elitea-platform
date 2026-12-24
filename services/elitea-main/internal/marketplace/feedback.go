@@ -169,17 +169,19 @@ WHERE l.id = r.id AND (l.rating_avg IS DISTINCT FROM r.avg OR l.rating_count <> 
 // hiredVersions lists the versions of the listing the project hired, newest
 // first. A hire that was later dismissed still counts: the person may review
 // what they used.
-func hiredVersions(ctx context.Context, db DB, projectID objectids.ProjectID, listingID int64) ([]int64, error) {
+func hiredVersions(ctx context.Context, db DB, projectID objectids.ProjectID, listingID int64) ([]objectids.ObjectID, error) {
 	rows, err := db.Query(ctx, `
-SELECT DISTINCT version_id FROM elitea_marketplace.installs
-WHERE project_id = $1 AND listing_id = $2 ORDER BY version_id DESC`, projectID, listingID)
+SELECT i.version_id FROM elitea_marketplace.installs i
+JOIN elitea_marketplace.listing_versions v ON v.listing_id = i.listing_id AND v.version_id = i.version_id
+WHERE i.project_id = $1 AND i.listing_id = $2
+GROUP BY i.version_id, v.published_at ORDER BY v.published_at DESC, i.version_id DESC`, projectID, listingID)
 	if err != nil {
 		return nil, fmt.Errorf("marketplace: read the hired versions: %w", err)
 	}
 	defer rows.Close()
-	out := []int64{}
+	out := []objectids.ObjectID{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -188,7 +190,7 @@ WHERE project_id = $1 AND listing_id = $2 ORDER BY version_id DESC`, projectID, 
 	return out, rows.Err()
 }
 
-func containsID(ids []int64, id int64) bool {
+func containsID(ids []objectids.ObjectID, id objectids.ObjectID) bool {
 	for _, candidate := range ids {
 		if candidate == id {
 			return true
@@ -198,16 +200,16 @@ func containsID(ids []int64, id int64) bool {
 }
 
 // listingOrigin reads who published the listing and from which project.
-func listingOrigin(ctx context.Context, db DB, listingID int64) (*int64, int64, error) {
+func listingOrigin(ctx context.Context, db DB, listingID int64) (*int64, objectids.ProjectID, error) {
 	var publisher *int64
-	var source int64
+	var source objectids.ProjectID
 	err := db.QueryRow(ctx, `SELECT publisher_id, source_project_id FROM elitea_marketplace.listings WHERE id = $1`, listingID).
 		Scan(&publisher, &source)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, 0, ErrNotFound
+		return nil, objectids.ProjectID{}, ErrNotFound
 	}
 	if err != nil {
-		return nil, 0, fmt.Errorf("marketplace: read the listing: %w", err)
+		return nil, objectids.ProjectID{}, fmt.Errorf("marketplace: read the listing: %w", err)
 	}
 	return publisher, source, nil
 }
@@ -217,7 +219,7 @@ type ReviewInput struct {
 	ListingID int64
 	// VersionID is the hired version being reviewed. Zero means the version the
 	// project hired most recently.
-	VersionID int64
+	VersionID objectids.ObjectID
 	// ProjectID is the project the person reviews from. It must have hired the
 	// listing.
 	ProjectID objectids.ProjectID
@@ -237,7 +239,7 @@ func SaveReview(ctx context.Context, db TxDB, in ReviewInput) (int64, bool, erro
 	if len([]rune(body)) > MaxReviewBody {
 		return 0, false, &ParamError{Param: "body", Message: fmt.Sprintf("must be at most %d characters", MaxReviewBody)}
 	}
-	if in.UserID <= 0 || in.ProjectID <= 0 || in.ListingID <= 0 {
+	if in.UserID <= 0 || !in.ProjectID.Valid() || in.ListingID <= 0 {
 		return 0, false, ErrInvalidRequest
 	}
 	var id int64
@@ -248,7 +250,7 @@ func SaveReview(ctx context.Context, db TxDB, in ReviewInput) (int64, bool, erro
 			return err
 		}
 		// Neither the publisher nor anyone reviewing from the publishing project.
-		if (publisher != nil && *publisher == in.UserID) || source == in.ProjectID.Int64() {
+		if (publisher != nil && *publisher == in.UserID) || source == in.ProjectID {
 			return ErrOwnListing
 		}
 		versions, err := hiredVersions(ctx, tx, in.ProjectID, in.ListingID)
@@ -259,7 +261,7 @@ func SaveReview(ctx context.Context, db TxDB, in ReviewInput) (int64, bool, erro
 			return ErrNotVerifiedHire
 		}
 		version := in.VersionID
-		if version == 0 {
+		if version.IsZero() {
 			version = versions[0]
 		} else if !containsID(versions, version) {
 			return ErrNotVerifiedHire
@@ -356,7 +358,7 @@ func SaveWorkforceReport(ctx context.Context, db TxDB, in ReportInput) (int64, e
 	if len(reason) > 64 {
 		return 0, &ParamError{Param: "reason_code", Message: "must be at most 64 characters"}
 	}
-	if in.ListingID <= 0 || in.ProjectID <= 0 || in.HiredEntityID <= 0 || in.AgentID <= 0 || in.ApprovedBy <= 0 {
+	if in.ListingID <= 0 || !in.ProjectID.Valid() || !in.HiredEntityID.Valid() || !in.AgentID.Valid() || in.ApprovedBy <= 0 {
 		return 0, ErrInvalidRequest
 	}
 	authorKind, label := AuthorAgent, ""
@@ -369,10 +371,10 @@ func SaveWorkforceReport(ctx context.Context, db TxDB, in ReportInput) (int64, e
 		if err != nil {
 			return err
 		}
-		if source == in.ProjectID.Int64() {
+		if source == in.ProjectID {
 			return ErrOwnListing
 		}
-		var version int64
+		var version objectids.ObjectID
 		if err := tx.QueryRow(ctx, `
 SELECT version_id FROM elitea_marketplace.installs
 WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2 AND listing_id = $3`,
@@ -409,7 +411,7 @@ RETURNING id`, in.ListingID, version, body, in.Outcome, stage, reason, string(sc
 // isWorkforceManager reports whether a published version of the agent sets
 // capabilities.can_review_agents in the project.
 func isWorkforceManager(ctx context.Context, db DB, projectID objectids.ProjectID, agentID objectids.ApplicationID) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return false, ErrInvalidRequest
 	}
@@ -426,7 +428,7 @@ SELECT EXISTS (SELECT 1 FROM %s.application_versions
 // MarkDismissed records that a hired agent or skill was removed from its
 // project. It changes nothing for an entity that was not hired from the
 // Marketplace. by is the person acting, or zero.
-func MarkDismissed(ctx context.Context, db DB, projectID objectids.ProjectID, entityKind string, entityID, by int64) error {
+func MarkDismissed(ctx context.Context, db DB, projectID objectids.ProjectID, entityKind string, entityID objectids.ObjectID, by int64) error {
 	var who any
 	if by > 0 {
 		who = by
@@ -618,7 +620,7 @@ type RatingBucket struct {
 type FeedbackQuery struct {
 	ListingID int64
 	// VersionID filters to one version; zero is every version.
-	VersionID int64
+	VersionID objectids.ObjectID
 	// Kind filters to review, workforce_report or signal; empty is all.
 	Kind   string
 	Limit  int
@@ -646,7 +648,7 @@ type FeedbackPage struct {
 }
 
 const feedbackFilterSQL = `
-WHERE f.listing_id = $1 AND ($2::bigint = 0 OR f.version_id = $2) AND ($3::text = '' OR f.kind = $3)
+WHERE f.listing_id = $1 AND ($2::uuid IS NULL OR f.version_id = $2) AND ($3::text = '' OR f.kind = $3)
   AND (f.state = 'visible' OR $4::boolean
        OR (f.kind = 'review' AND f.author_user_id = $5) OR (f.kind <> 'review' AND f.project_id = $6))
   AND ($7::bigint = 0 OR f.author_user_id = $7)`
@@ -671,7 +673,7 @@ func ListFeedback(ctx context.Context, db DB, q FeedbackQuery) (FeedbackPage, er
 	}
 	page := FeedbackPage{Items: []FeedbackItem{}, Versions: []RatingBucket{}}
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM elitea_marketplace.listing_feedback f`+feedbackFilterSQL,
-		q.ListingID, q.VersionID, q.Kind, q.Moderator, q.UserID, q.ProjectID, q.AuthorUserID).Scan(&page.Total); err != nil {
+		q.ListingID, nullableID(q.VersionID), q.Kind, q.Moderator, q.UserID, q.ProjectID, q.AuthorUserID).Scan(&page.Total); err != nil {
 		return FeedbackPage{}, fmt.Errorf("marketplace: count the feedback: %w", err)
 	}
 	rows, err := db.Query(ctx, `
@@ -684,7 +686,7 @@ FROM elitea_marketplace.listing_feedback f
 JOIN elitea_marketplace.listing_versions v ON v.listing_id = f.listing_id AND v.version_id = f.version_id
 LEFT JOIN auth_core__user u ON u.id = f.author_user_id AND f.kind = 'review'`+feedbackFilterSQL+`
 ORDER BY f.created_at DESC, f.id DESC LIMIT $8 OFFSET $9`,
-		q.ListingID, q.VersionID, q.Kind, q.Moderator, q.UserID, q.ProjectID, q.AuthorUserID, q.Limit, q.Offset)
+		q.ListingID, nullableID(q.VersionID), q.Kind, q.Moderator, q.UserID, q.ProjectID, q.AuthorUserID, q.Limit, q.Offset)
 	if err != nil {
 		return FeedbackPage{}, fmt.Errorf("marketplace: read the feedback: %w", err)
 	}
@@ -706,7 +708,8 @@ ORDER BY f.created_at DESC, f.id DESC LIMIT $8 OFFSET $9`,
 func scanFeedbackItem(rows pgx.Rows, q FeedbackQuery) (FeedbackItem, error) {
 	var (
 		item       FeedbackItem
-		id, ver    int64
+		id         int64
+		ver        objectids.ObjectID
 		rating     *int16
 		scorecard  []byte
 		authorKind string
@@ -723,7 +726,7 @@ func scanFeedbackItem(rows pgx.Rows, q FeedbackQuery) (FeedbackItem, error) {
 		return FeedbackItem{}, err
 	}
 	item.ID = fmt.Sprint(id)
-	item.VersionID = fmt.Sprint(ver)
+	item.VersionID = ver.String()
 	if rating != nil {
 		value := int(*rating)
 		item.Rating = &value
@@ -771,12 +774,12 @@ ORDER BY v.published_at DESC, v.version_id DESC`, listingID)
 	overall := RatingBucket{VersionID: "0"}
 	for rows.Next() {
 		var bucket RatingBucket
-		var id int64
+		var id objectids.ObjectID
 		if err := rows.Scan(&id, &bucket.VersionName, &bucket.Distribution[0], &bucket.Distribution[1], &bucket.Distribution[2],
 			&bucket.Distribution[3], &bucket.Distribution[4], &bucket.ReportCount); err != nil {
 			return nil, RatingBucket{}, err
 		}
-		bucket.VersionID = fmt.Sprint(id)
+		bucket.VersionID = id.String()
 		bucket.finish()
 		for i, n := range bucket.Distribution {
 			overall.Distribution[i] += n
@@ -839,13 +842,13 @@ ORDER BY v.published_at DESC, v.version_id DESC`, projectID, listingID)
 	defer rows.Close()
 	out := []ReviewVersion{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		var name string
 		var published time.Time
 		if err := rows.Scan(&id, &name, &published); err != nil {
 			return nil, err
 		}
-		out = append(out, ReviewVersion{ID: fmt.Sprint(id), Name: name})
+		out = append(out, ReviewVersion{ID: id.String(), Name: name})
 	}
 	return out, rows.Err()
 }
