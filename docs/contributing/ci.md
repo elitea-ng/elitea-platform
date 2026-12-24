@@ -273,9 +273,9 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   - in the web app, the mobile app, the CLI, Pi and `libs/ts`: `Number()`, `parseInt()`, `parseFloat()`,
     `Number.isInteger()` and the like, arithmetic (`+ 1`, `++`) or an order check against a number (`> 0`) on an id
     of these objects. A GUID is text, so these turn it into `NaN` or give a wrong answer. Read an id from a link, a
-    route, a saved file or a payload with `parseObjectId` (digit text becomes the number, a GUID stays) or
-    `idOrNone`, test that it is set with `hasId`, compare two ids with `sameId`, and hand an id to a generated API
-    function with `wireId`. All of them are in `libs/ts/client-core/src/ids`. The check sees the name of the
+    route, a saved file or a payload with `parseObjectId` (a GUID in lower case, or nothing: digit text is dropped) or
+    `idOrNone`, test that it is set with `hasId`, compare two ids with `sameId`, and pass an id to a generated API
+    function as it is. All of them are in `libs/ts/client-core/src/ids`. The check sees the name of the
     variable, so an id in a variable called `id` is not seen; the review has to catch it.
 
   It warns when the pull request adds an integer-typed id of these objects in Go, Rust, a `.proto` file or

@@ -8,6 +8,7 @@
  */
 import { useState } from 'react';
 
+import { isObjectId } from '@elitea/client-core/ids';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -88,6 +89,10 @@ afterEach(() => {
 describe('the Signals tab', () => {
   it('serves the visual spec the contract examples', () => {
     // The generated mock draws its project ids at random; the rest is the contract example.
+    // The project id of each example is checked on its own: null (the platform) or a GUID.
+    for (const signal of [...SECURITY_SIGNAL_LIST_EXAMPLE.signals, SECURITY_SIGNAL_DETAIL_EXAMPLE]) {
+      expect(signal.project_id === null || isObjectId(signal.project_id)).toBe(true);
+    }
     const noProject = (signal: SecuritySignalSummary): SecuritySignalSummary => ({ ...signal, project_id: null });
     expect(SECURITY_SIGNAL_LIST_EXAMPLE.signals.map((signal) => noProject(signal as SecuritySignalSummary))).toEqual(getListSecuritySignalsResponseMock().signals.map(noProject));
     expect({ ...SECURITY_SIGNAL_DETAIL_EXAMPLE, project_id: null }).toEqual({ ...getGetSecuritySignalResponseMock(), project_id: null });

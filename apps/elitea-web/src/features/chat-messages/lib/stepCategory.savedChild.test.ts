@@ -48,6 +48,13 @@ describe('resolveSemanticStepPresentation — a call to a saved child', () => {
     expect(pipeline.target).toBe('Saved Pipeline');
   });
 
+  it('knows the server tool name (internal numbers) and not a name made of GUIDs', () => {
+    const guid = '00000079-0000-4000-8001-000000000000';
+    const named = resolveSemanticStepPresentation({ name: `elitea_agent_${guid}_v_${guid}`, status: 'complete' });
+    expect(named.labelDefault).toBe('Toolkit call:');
+    expect(resolveSemanticStepPresentation({ name: 'elitea_agent_79_v_144', status: 'complete' }).labelDefault).toBe('Called saved:');
+  });
+
   it('leaves an ordinary toolkit call as it was', () => {
     const step = resolveSemanticStepPresentation({
       name: 'read_file',

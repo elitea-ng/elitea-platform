@@ -460,10 +460,10 @@ export function advice(kind, added) {
       return [
         `An id of a project, chat, agent, version, toolkit, skill or team is text after the switch (ADR-0068).`,
         `Number(), parseInt() and arithmetic turn a GUID into NaN, and "> 0" is false for it.`,
-        `  - Read an id from a link, a route, a saved file or a payload with parseObjectId (digit text becomes`,
-        `    the number, a GUID stays) or idOrNone (a number above zero or text that is not empty).`,
+        `  - Read an id from a link, a route, a saved file or a payload with parseObjectId (a GUID or nothing:`,
+        `    digit text is dropped) or idOrNone.`,
         `  - Test that an id is set with hasId and compare two ids with sameId.`,
-        `  - Pass an id to a generated API function with wireId. All of them are in libs/ts/client-core/src/ids.`,
+        `  - Pass an id to a generated API function as it is. All of them are in libs/ts/client-core/src/ids.`,
         `  - If the number belongs to another product, say so in the name (jiraProjectId).`,
       ];
     default:

@@ -20,7 +20,10 @@ function asText(value: unknown): string {
 /**
  * The tool name a parent agent calls a saved child agent or pipeline by:
  * `elitea_agent_<application>_v_<version>` (the worker's selector). It is an
- * internal id, never a label (#4019).
+ * internal id, never a label (#4019). The server builds it from the internal numbers of the
+ * application and its version (`SavedApplicationCallName` in elitea-main), not from the GUIDs
+ * of the contract, so the digits here are not a client id. If that name ever carries GUIDs,
+ * change this pattern with it; the test next to `stepCategory` ties the two.
  */
 const SAVED_CHILD_TOOL_NAME = /^elitea_agent_\d+_v_\d+$/;
 

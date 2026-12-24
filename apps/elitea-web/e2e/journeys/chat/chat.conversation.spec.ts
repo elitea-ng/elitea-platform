@@ -95,9 +95,9 @@ async function sendFirstMessage(
   expect(response.status(), 'POST conversations must create the conversation').toBe(201);
 
   const body = (await response.json()) as { id?: string; uuid?: string; name?: string; message_count?: number };
-  // Backend-derived values a stub page cannot fabricate: a serial id, a real
+  // Backend-derived values a stub page cannot fabricate: a GUID id, a real
   // uuid, and the name the SERVER stored for the question we typed.
-  expect(body.id).toMatch(/^\d+$/);
+  expect(body.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   expect(body.uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   expect(body.name, 'the conversation is named after the question that opened it').toBe(text);
   expect(body.message_count).toBe(0);
