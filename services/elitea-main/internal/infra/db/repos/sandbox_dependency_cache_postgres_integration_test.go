@@ -185,7 +185,7 @@ func TestSandboxDependencyCachePostgresSharedRootAndFencedGC(t *testing.T) {
 	require.True(t, ok)
 
 	// Expire both rows and push gc_after into the past.
-	w.exec(`UPDATE elitea_runtime.sandbox_dependency_cache SET expires_at = clock_timestamp() - interval '10 seconds' WHERE project_id = $1`, proj)
+	w.exec(`UPDATE elitea_runtime.sandbox_dependency_cache SET created_at = clock_timestamp() - interval '20 seconds', expires_at = clock_timestamp() - interval '10 seconds' WHERE project_id = $1`, proj)
 	expired, err := repo.ExpireDue(ctx, 16)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, expired)
