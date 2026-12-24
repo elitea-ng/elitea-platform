@@ -285,8 +285,8 @@ func threadParticipant(
 	}
 	rows, err := db.Query(ctx, fmt.Sprintf(`
 SELECT participant.id, participant.entity_name = 'application',
-       CASE WHEN mapping.entity_settings ->> 'version_id' ~ '^[0-9]{1,18}$'
-            THEN (mapping.entity_settings ->> 'version_id')::bigint END,
+       CASE WHEN mapping.entity_settings ->> 'version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            THEN (mapping.entity_settings ->> 'version_id')::uuid END,
        participant.id IS NOT DISTINCT FROM last_turn.target_participant_id
 FROM %[1]s.chat_conversations AS conversation
 JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
@@ -294,10 +294,10 @@ JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name IN ('application', 'dummy')
 LEFT JOIN LATERAL (
     SELECT turn.target_participant_id FROM elitea_runtime.local_turn_executions AS turn
-    WHERE turn.project_id = $2 AND turn.conversation_uuid = conversation.uuid
+    WHERE turn.project_id = $2 AND turn.conversation_uuid = conversation.id
     ORDER BY turn.started_at DESC LIMIT 1
 ) AS last_turn ON TRUE
-WHERE conversation.uuid = $1::uuid
+WHERE conversation.id = $1::uuid
 ORDER BY participant.id`, schema), conversationUUID, projectID)
 	if err != nil {
 		return handoffcontinue.ThreadTarget{}, fmt.Errorf("workspace handoff: read the thread's participants: %w", err)
@@ -361,12 +361,12 @@ func (r *WorkspaceHandoffsRepository) ThreadTarget(
 		conversation    *string
 	)
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT c.uuid::text, COALESCE(c.source = 'local_work', FALSE),
+SELECT c.id::text, COALESCE(c.source = 'local_work', FALSE),
        h.state = 'CLOUD_IDLE' AND NOT h.reclaim_pending
        AND NOT EXISTS (SELECT 1 FROM %[1]s.chat_message_group AS g
                        WHERE g.conversation_id = c.id AND g.is_streaming)
 FROM elitea_runtime.workspace_handoffs AS h
-LEFT JOIN %[1]s.chat_conversations AS c ON c.uuid = h.conversation_uuid
+LEFT JOIN %[1]s.chat_conversations AS c ON c.id = h.conversation_uuid
 WHERE h.project_id = $1 AND h.conversation_uuid = $2::uuid AND h.deleted_at IS NULL`, schema),
 		projectID, conversationUUID).Scan(&conversation, &localWork, &idle)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (conversation == nil || !localWork)) {
@@ -441,7 +441,7 @@ WITH answers AS MATERIALIZED (
     SELECT g.uuid::text AS message_id, g.meta
     FROM %[1]s.chat_message_group AS g
     JOIN %[1]s.chat_conversations AS c ON c.id = g.conversation_id
-    WHERE c.uuid = $1::uuid
+    WHERE c.id = $1::uuid
       AND g.meta ->> 'executed_by' = 'cloud_executor'
       AND g.meta ->> 'workspace_epoch' = $2::text
 ), runs AS MATERIALIZED (

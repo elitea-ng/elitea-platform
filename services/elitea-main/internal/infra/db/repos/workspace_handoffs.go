@@ -248,7 +248,7 @@ SELECT EXISTS (SELECT 1 FROM pg_attribute
 	if !present {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_conversations SET sync_at = clock_timestamp() WHERE uuid = $1::uuid`, schema),
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_conversations SET sync_at = clock_timestamp() WHERE id = $1::uuid`, schema),
 		thread.ConversationUUID); err != nil {
 		return fmt.Errorf("workspace handoff: stamp conversation: %w", err)
 	}
@@ -304,7 +304,7 @@ func (r *WorkspaceHandoffsRepository) Begin(ctx context.Context, record workspac
 			author int64
 		)
 		err := tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT source, author_id FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema), thread.ConversationUUID).
+SELECT source, author_id FROM %s.chat_conversations WHERE id = $1::uuid`, schema), thread.ConversationUUID).
 			Scan(&source, &author)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return workspacehandoff.ErrNotFound
@@ -1046,7 +1046,7 @@ func (r *WorkspaceHandoffsRepository) DueIdle(
 		afterUUID = "00000000-0000-0000-0000-000000000000"
 	}
 	return r.due(ctx, `state = 'CLOUD_IDLE'
-  AND (state_changed_at, project_id, conversation_uuid) > ($1::timestamptz, $2::integer, $3::uuid)
+  AND (state_changed_at, project_id, conversation_uuid) > ($1::timestamptz, $2::uuid, $3::uuid)
 ORDER BY state_changed_at, project_id, conversation_uuid LIMIT $4`, after.StateChangedAt, after.ProjectID, afterUUID, limit)
 }
 
@@ -1144,7 +1144,7 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1 AND suspended 
 		}
 		if exists {
 			if err := r.pool.QueryRow(ctx, fmt.Sprintf(
-				`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations WHERE uuid = $1::uuid)`, schema),
+				`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations WHERE id = $1::uuid)`, schema),
 				row.ConversationUUID).Scan(&exists); err != nil {
 				return nil, workspacehandoff.Thread{}, fmt.Errorf("workspace handoff: conversation: %w", err)
 			}
@@ -1242,7 +1242,7 @@ func appendHandoffEventAt(
 		return nil
 	}
 	var conversationID objectids.ConversationID
-	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema),
+	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE id = $1::uuid`, schema),
 		thread.ConversationUUID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil

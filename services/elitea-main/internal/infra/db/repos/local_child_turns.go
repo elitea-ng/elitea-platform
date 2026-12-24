@@ -72,7 +72,7 @@ func (r *LocalChildTurnsRepo) PrepareChildConversation(
 
 	var existing localturn.ChildConversation
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT conversation.uuid::text,
+SELECT conversation.id::text,
        COALESCE(conversation.meta ->> 'input_sha256', ''),
        COALESCE(conversation.meta ->> 'child_execution_id', ''),
        COALESCE(conversation.meta ->> 'child_response_message_id', ''),
@@ -131,9 +131,9 @@ func (r *LocalChildTurnsRepo) createChildConversation(
 	var conversationID objectids.ConversationID
 	created := localturn.ChildConversation{Created: true, InputSHA256: request.InputSHA256}
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, schema),
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+RETURNING id, id::text`, schema),
 		childConversationName(request.Name), request.ActorUserID, string(meta), localturn.ChildConversationSource,
 	).Scan(&conversationID, &created.ConversationUUID); err != nil {
 		return localturn.ChildConversation{}, fmt.Errorf("local child turn: create conversation: %w", err)
@@ -228,7 +228,7 @@ func (r *LocalChildTurnsRepo) RecordChildStart(ctx context.Context, projectID ob
 	if _, err := r.pool.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.chat_conversations
    SET meta = meta || jsonb_build_object('child_execution_id', $2::text, 'child_response_message_id', $3::uuid::text)
- WHERE uuid = $1::uuid AND source = $4`, schema),
+ WHERE id = $1::uuid AND source = $4`, schema),
 		conversationUUID, executionID, responseMessageID, localturn.ChildConversationSource); err != nil {
 		return fmt.Errorf("local child turn: record start: %w", err)
 	}
@@ -272,7 +272,7 @@ func (r *LocalChildTurnsRepo) ReadChildTurn(
 	var responseID, executionID, failure, text *string
 	var interrupt []byte
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT conversation.uuid::text,
+SELECT conversation.id::text,
        conversation.meta ->> 'child_response_message_id',
        response.id,
        response.task_id,
