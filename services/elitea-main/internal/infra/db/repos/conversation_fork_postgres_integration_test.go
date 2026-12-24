@@ -144,7 +144,7 @@ func newForkFixture(t *testing.T) *forkFixture {
 	exec(`UPDATE p_00000000000000000000000000000001.chat_conversations SET instructions = 'be brief',
 		meta = '{"steps_limit": 9, "attachments": [{"name": "old"}], "forked_from": {"conversation_id": 999}}'::jsonb WHERE id = $1::int`, f.sourceID)
 	exec(`WITH agent AS (
-		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'application', '{"id": 41, "project_id": 1}'::jsonb) RETURNING id)
+		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000041", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id)
 		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 		SELECT $1::int, agent.id, '{"version_id": 5, "llm_settings": {"temperature": 0.2}}'::jsonb, now() AT TIME ZONE 'UTC' FROM agent`, f.sourceID)
 	exec(`WITH other AS (

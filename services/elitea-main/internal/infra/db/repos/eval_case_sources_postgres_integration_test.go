@@ -59,7 +59,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 		}
 	}
 	if turn.agentMeta == "" {
-		turn.agentMeta = `{"id": 9, "project_id": 1}`
+		turn.agentMeta = `{"id": "00000000-0000-0000-0000-000000000009", "project_id": "00000000-0000-0000-0000-000000000001"}`
 	}
 	ctx := context.Background()
 	one := func(query string, args ...any) (id int) {
@@ -300,8 +300,8 @@ func TestCaseTurnsListOnlyFinishedAnswersOfThisAgent(t *testing.T) {
 		"hidden":             usable(seededTurn{conversationMeta: `{"is_hidden": true}`}),
 		"evaluation":         usable(seededTurn{source: EvalConversationSource}),
 		"local work":         usable(seededTurn{source: "local_work"}),
-		"other agent":        usable(seededTurn{agentMeta: `{"id": 10, "project_id": 1}`}),
-		"same id, project 2": usable(seededTurn{agentMeta: `{"id": 9, "project_id": 2}`}),
+		"other agent":        usable(seededTurn{agentMeta: `{"id": "00000000-0000-0000-0000-000000000010", "project_id": "00000000-0000-0000-0000-000000000001"}`}),
+		"same id, project 2": usable(seededTurn{agentMeta: `{"id": "00000000-0000-0000-0000-000000000009", "project_id": "00000000-0000-0000-0000-000000000002"}`}),
 	}
 	for name, turn := range refused {
 		id := seedTurn(t, pool, name, turn)

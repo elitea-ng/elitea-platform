@@ -27,8 +27,8 @@ func TestContextViewFramesReadBackEveryAnswer(t *testing.T) {
 	conversationID := seedConversation(t, repo)
 	for _, body := range []map[string]any{
 		{"entity_name": "user", "entity_meta": map[string]any{"id": 7, "user_name": "Ann"}},
-		{"entity_name": "application", "entity_meta": map[string]any{"id": 42, "project_id": 1, "name": "Reader"}},
-		{"entity_name": "application", "entity_meta": map[string]any{"id": 43, "project_id": 1, "name": "Second"}},
+		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Reader"}},
+		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000043", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Second"}},
 	} {
 		if err := repo.AddParticipant(ctx, "1", conversationID, body); err != nil {
 			t.Fatalf("add participant: %v", err)

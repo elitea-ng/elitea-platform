@@ -78,7 +78,7 @@ func TestAddParticipantIsIdempotentForTheSameEntity(t *testing.T) {
 	body := func() map[string]any {
 		return map[string]any{
 			"entity_name": "application",
-			"entity_meta": map[string]any{"id": 42, "project_id": 1, "name": "Foo"},
+			"entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Foo"},
 		}
 	}
 
@@ -106,13 +106,13 @@ func TestAddParticipantIgnoresARenameWhenItMatchesTheEntity(t *testing.T) {
 	ctx := context.Background()
 	if err := repo.AddParticipant(ctx, "1", conversationID, map[string]any{
 		"entity_name": "application",
-		"entity_meta": map[string]any{"id": 42, "project_id": 1, "name": "Foo"},
+		"entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Foo"},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.AddParticipant(ctx, "1", conversationID, map[string]any{
 		"entity_name": "application",
-		"entity_meta": map[string]any{"id": 42, "project_id": 1, "name": "Foo renamed"},
+		"entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Foo renamed"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -134,9 +134,9 @@ func TestAddParticipantKeepsDistinctEntitiesApart(t *testing.T) {
 
 	ctx := context.Background()
 	for _, entity := range []map[string]any{
-		{"id": 42, "project_id": 1, "name": "Foo"},
-		{"id": 43, "project_id": 1, "name": "Bar"},
-		{"id": 42, "project_id": 2, "name": "Foo elsewhere"},
+		{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Foo"},
+		{"id": "00000000-0000-0000-0000-000000000043", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Bar"},
+		{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000002", "name": "Foo elsewhere"},
 	} {
 		if err := repo.AddParticipant(ctx, "1", conversationID, map[string]any{
 			"entity_name": "application",
@@ -176,7 +176,7 @@ func TestAddParticipantRecordsTheDisplayName(t *testing.T) {
 
 	if err := repo.AddParticipant(context.Background(), "1", conversationID, map[string]any{
 		"entity_name": "application",
-		"entity_meta": map[string]any{"id": 42, "project_id": 1, "name": "Foo"},
+		"entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Foo"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -211,8 +211,8 @@ VALUES (3363, 'ado_boards', 'ado-board-tools', '', 7, 7),
 		t.Fatalf("seed toolkits: %v", err)
 	}
 	for _, meta := range []map[string]any{
-		{"id": 3363, "project_id": 1},
-		{"id": 3364, "project_id": 1, "name": "sent-name"},
+		{"id": "00000000-0000-0000-0000-000000003363", "project_id": "00000000-0000-0000-0000-000000000001"},
+		{"id": "00000000-0000-0000-0000-000000003364", "project_id": "00000000-0000-0000-0000-000000000001", "name": "sent-name"},
 	} {
 		if err := repo.AddParticipant(ctx, "1", conversationID, map[string]any{"entity_name": "toolkit", "entity_meta": meta}); err != nil {
 			t.Fatalf("add toolkit participant: %v", err)
@@ -250,11 +250,11 @@ func TestAddParticipantBackfillsANamelessToolkitParticipant(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, owner_id, author_id) VALUES (3365, 'github', 'late-name', '', 7, 7)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta) VALUES (gen_random_uuid(), 'toolkit', '{"id":3365,"project_id":1}'::jsonb, '{}'::json)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta) VALUES (gen_random_uuid(), 'toolkit', '{"id":"00000000-0000-0000-0000-000000003365","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{}'::json)`); err != nil {
 		t.Fatal(err)
 	}
 	conversationID := seedConversation(t, repo)
-	if err := repo.AddParticipant(ctx, "1", conversationID, map[string]any{"entity_name": "toolkit", "entity_meta": map[string]any{"id": 3365, "project_id": 1}}); err != nil {
+	if err := repo.AddParticipant(ctx, "1", conversationID, map[string]any{"entity_name": "toolkit", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000003365", "project_id": "00000000-0000-0000-0000-000000000001"}}); err != nil {
 		t.Fatal(err)
 	}
 	var name string

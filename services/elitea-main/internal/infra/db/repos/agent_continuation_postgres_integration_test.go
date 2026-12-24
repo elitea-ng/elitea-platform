@@ -224,7 +224,7 @@ LEFT JOIN chat_messages_text AS text
 
 // conversationToolkitRestore removes the toolkit participant 25 a case added.
 const conversationToolkitRestore = `WITH removed AS (
-    DELETE FROM chat_participant_mapping WHERE conversation_id = 1 AND participant_id = 25
+    DELETE FROM chat_participant_mapping WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_id = 25
 )
 DELETE FROM chat_participants WHERE id = 25`
 
@@ -263,7 +263,7 @@ func TestPostgresCurrentApplicationTurnAdmitsSupportedFeaturesAndRejectsUnsuppor
 	}
 	if _, err := tx.Exec(t.Context(), `UPDATE chat_conversations
 SET meta = jsonb_set(meta, '{internal_tools}', '["internal_mcp"]'::jsonb)
-WHERE id = 1`); err != nil {
+WHERE id = '10000000-0000-4000-8000-000000000031'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := queries.ResolveCurrentApplicationTurn(t.Context(), resolve); err != nil {
@@ -409,8 +409,8 @@ SET meta = jsonb_set(
     '{context_analytics}',
     '{"last_summarization":{"summary_content":"Earlier context"}}'::jsonb
 )
-WHERE id = 1`,
-			restore: `UPDATE chat_conversations SET meta = meta - 'context_analytics' WHERE id = 1`,
+WHERE id = '10000000-0000-4000-8000-000000000031'`,
+			restore: `UPDATE chat_conversations SET meta = meta - 'context_analytics' WHERE id = '10000000-0000-4000-8000-000000000031'`,
 		},
 		{
 			name: "context message history",
@@ -577,38 +577,40 @@ func TestPostgresCurrentNestedApplicationTurnPreservesThreeTierContract(t *testi
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `
+INSERT INTO applications (id, name, owner_id) VALUES
+    ('00000000-0000-0000-0000-000000000032', 'nested-orchestrator', '00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000033', 'nested-leaf', '00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000034', 'attached-orchestrator', '00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000035', 'attached-leaf', '00000000-0000-0000-0000-000000000001');
 INSERT INTO application_versions (
-    id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+    id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings
 , created_at) VALUES
-    (42, 32, 'nested-orchestrator', 'draft', 11, '80000000-0000-4000-8000-000000000032',
+    ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'nested-orchestrator', 'draft', 11,
      '{"model_name":"test"}'::jsonb, 'Delegate once', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (43, 33, 'nested-leaf', 'draft', 11, '80000000-0000-4000-8000-000000000033',
+    ('00000000-0000-0000-0000-000000000043', '00000000-0000-0000-0000-000000000033', 'nested-leaf', 'draft', 11,
      '{"model_name":"test"}'::jsonb, 'Return the result', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (44, 34, 'attached-orchestrator', 'draft', 11, '80000000-0000-4000-8000-000000000034',
+    ('00000000-0000-0000-0000-000000000044', '00000000-0000-0000-0000-000000000034', 'attached-orchestrator', 'draft', 11,
      '{"model_name":"test"}'::jsonb, 'Delegate once', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (45, 35, 'attached-leaf', 'draft', 11, '80000000-0000-4000-8000-000000000035',
+    ('00000000-0000-0000-0000-000000000045', '00000000-0000-0000-0000-000000000035', 'attached-leaf', 'draft', 11,
      '{"model_name":"test"}'::jsonb, 'Return the result', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
-    (52, 'application', 'nested-orchestrator', NULL,
-     '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (53, 'application', 'nested-leaf', NULL,
-     '{"application_id":"00000000-0000-0000-0000-000000000033","application_version_id":"00000000-0000-0000-0000-000000000043"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (54, 'application', 'attached-leaf', NULL,
-     '{"application_id":"00000000-0000-0000-0000-000000000035","application_version_id":"00000000-0000-0000-0000-000000000045"}'::jsonb, 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000052', 'application', 'nested-orchestrator', NULL,
+     '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000053', 'application', 'nested-leaf', NULL,
+     '{"application_id":"00000000-0000-0000-0000-000000000033","application_version_id":"00000000-0000-0000-0000-000000000043"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000054', 'application', 'attached-leaf', NULL,
+     '{"application_id":"00000000-0000-0000-0000-000000000035","application_version_id":"00000000-0000-0000-0000-000000000045"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
     tool_id, entity_id, entity_version_id, entity_type, selected_tools
 ) VALUES
-    (52, 31, 41, 'agent', NULL),
-    (53, 32, 42, 'agent', NULL),
-    (54, 34, 44, 'agent', NULL);
+    ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', NULL),
+    ('00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-000000000042', 'agent', NULL),
+    ('00000000-0000-0000-0000-000000000054', '00000000-0000-0000-0000-000000000034', '00000000-0000-0000-0000-000000000044', 'agent', NULL);
 UPDATE chat_participants
-SET entity_meta = '{"id":34,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
+SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000034","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
     meta = '{"name":"attached-orchestrator","description":"Nested child","agent_type":"agent"}'::json
 WHERE id = 30;
 UPDATE chat_participant_mapping
 SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000044","variables":[],"agent_type":"agent"}'::jsonb
-WHERE conversation_id = 2 AND participant_id = 30;`); err != nil {
+WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_id = 30;`); err != nil {
 		t.Fatal(err)
 	}
 

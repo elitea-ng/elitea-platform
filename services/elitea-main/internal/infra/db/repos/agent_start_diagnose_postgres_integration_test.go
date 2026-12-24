@@ -51,7 +51,7 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		},
 		{
 			name:         "conversation internal tool unknown",
-			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{"internal_tools":["bogus"]}'::jsonb WHERE id = 1`),
+			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{"internal_tools":["bogus"]}'::jsonb WHERE id = '10000000-0000-4000-8000-000000000031'`),
 			conversation: healthyConversation, actor: 11, target: 21, want: "this conversation enables an internal tool",
 		},
 		{
@@ -61,7 +61,7 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		},
 		{
 			name:         "conversation summarized",
-			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{"context_analytics":{"last_summarization":{"summary_content":"earlier"}}}'::jsonb WHERE id = 1`),
+			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{"context_analytics":{"last_summarization":{"summary_content":"earlier"}}}'::jsonb WHERE id = '10000000-0000-4000-8000-000000000031'`),
 			conversation: healthyConversation, actor: 11, target: 21, want: "was summarized",
 		},
 		// #3535: a toolkit participant no longer refuses an agent turn; one
@@ -189,7 +189,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{}'::jsonb WHERE id = 2`)); err != nil {
+		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{}'::jsonb WHERE id = '10000000-0000-4000-8000-000000000032'`)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), tq(`
@@ -244,7 +244,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{}'::jsonb WHERE id = 2`)); err != nil {
+		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{}'::jsonb WHERE id = '10000000-0000-4000-8000-000000000032'`)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), tq(`

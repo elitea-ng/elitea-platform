@@ -40,26 +40,26 @@ func TestPostgresNestedApplicationVersionProjectsTheSameDocumentAsTheTurn(t *tes
 	// their tool clauses had drifted.
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO applications (id, name, description, owner_id) VALUES
-    (32, 'Full Name Resolver', 'Resolve a full name', '00000000-0000-0000-0000-000000000001');
+    ('00000000-0000-0000-0000-000000000032', 'Full Name Resolver', 'Resolve a full name', '00000000-0000-0000-0000-000000000001');
 INSERT INTO application_versions (
-    id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+    id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings
 , created_at) VALUES (
-    42, 32, 'without_nesting', 'draft', 11,
-    '80000000-0000-4000-8000-000000000032', '{}'::jsonb, 'Resolve names',
+    '00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'without_nesting', 'draft', 11,
+    '{}'::jsonb, 'Resolve names',
     '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO elitea_tools (
-    id, type, name, description, settings, author_id, meta
+    id, type, name, description, settings, owner_id, author_id, meta
 , created_at) VALUES (
-    52, 'application', 'without_nesting', NULL,
-    '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, 11, '{}'::jsonb
+    '00000000-0000-0000-0000-000000000052', 'application', 'without_nesting', NULL,
+    '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
     id, tool_id, entity_id, entity_version_id, entity_type, selected_tools
 ) VALUES
-    (91, 51, 31, 41, 'agent', '["list_products"]'::jsonb),
-    (92, 52, 31, 41, 'agent', NULL);`); err != nil {
+    ('00000000-0000-0000-0000-000000000091', '00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', '["list_products"]'::jsonb),
+    ('00000000-0000-0000-0000-000000000092', '00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', NULL);`); err != nil {
 		t.Fatal(err)
 	}
 

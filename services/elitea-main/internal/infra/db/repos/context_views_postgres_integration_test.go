@@ -70,8 +70,8 @@ func TestContextViewReadsBackTheAnswersOwnView(t *testing.T) {
 	conversationID := seedConversation(t, repo)
 	for _, body := range []map[string]any{
 		{"entity_name": "user", "entity_meta": map[string]any{"id": 7, "user_name": "Ann <b>"}},
-		{"entity_name": "application", "entity_meta": map[string]any{"id": 42, "project_id": 1, "name": "Reader"}},
-		{"entity_name": "application", "entity_meta": map[string]any{"id": 43, "project_id": 1, "name": "Other"}},
+		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Reader"}},
+		{"entity_name": "application", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000043", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Other"}},
 	} {
 		if err := repo.AddParticipant(ctx, "1", conversationID, body); err != nil {
 			t.Fatalf("add participant: %v", err)
@@ -167,7 +167,7 @@ func TestReAddWithShareFromNowMovesTheJoinTime(t *testing.T) {
 	agent := func(settings map[string]any) map[string]any {
 		return map[string]any{
 			"entity_name":     "application",
-			"entity_meta":     map[string]any{"id": 42, "project_id": 1, "name": "Foo"},
+			"entity_meta":     map[string]any{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Foo"},
 			"entity_settings": settings,
 		}
 	}

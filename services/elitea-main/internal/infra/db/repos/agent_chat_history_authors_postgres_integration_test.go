@@ -30,7 +30,7 @@ func TestPostgresChatHistoryLabelsPeersAndKeepsOnlyTheReadersAnswersAsAssistant(
 
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (26, 'a0000000-0000-4000-8000-000000001603', 'application', '{"id":32,"project_id":1}'::jsonb, '{"name":"CI Doctor"}'::json),
+    (26, 'a0000000-0000-4000-8000-000000001603', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"CI Doctor"}'::json),
     (27, '90000000-0000-4000-8000-000000001603', 'user', '{"id":12}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
     (1, 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
@@ -195,7 +195,7 @@ func TestPostgresChatHistoryRefsNameEveryEntryAndMarkTheReadersOwn(t *testing.T)
 	queries := sqlcgen.New(tx)
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (26, 'a0000000-0000-4000-8000-000000001604', 'application', '{"id":32,"project_id":1}'::jsonb, '{"name":"CI Doctor"}'::json),
+    (26, 'a0000000-0000-4000-8000-000000001604', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"CI Doctor"}'::json),
     (27, '90000000-0000-4000-8000-000000001604', 'user', '{"id":12}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
     (1, 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
@@ -261,8 +261,8 @@ func TestPostgresChatHistoryRefsCarryTheReadersViewFacts(t *testing.T) {
 	queries := sqlcgen.New(tx)
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (26, 'a0000000-0000-4000-8000-000000001609', 'application', '{"id":32,"project_id":1}'::jsonb, '{"name":"Planner"}'::json),
-    (28, 'a1000000-0000-4000-8000-000000001609', 'application', '{"id":33,"project_id":1}'::jsonb, '{"name":"Coder"}'::json);
+    (26, 'a0000000-0000-4000-8000-000000001609', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"Planner"}'::json),
+    (28, 'a1000000-0000-4000-8000-000000001609', 'application', '{"id":"00000000-0000-0000-0000-000000000033","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"Coder"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
     (1, 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     (1, 28, '{}'::jsonb, now() AT TIME ZONE 'UTC');

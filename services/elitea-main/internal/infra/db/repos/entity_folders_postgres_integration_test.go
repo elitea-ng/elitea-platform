@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -14,7 +13,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // newEntityFoldersFixture is the full legacy-shaped project schema (001_initial
@@ -23,27 +21,6 @@ import (
 func newEntityFoldersFixture(t *testing.T) (*ApplicationsRepo, *EntityFoldersRepo, *pgxpool.Pool) {
 	t.Helper()
 	apps, pool := newApplicationsTestRepo(t)
-	ctx := context.Background()
-	tx, err := pool.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err = tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001`); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"tenant/0247_project_entity_folders.sql", "tenant/0249_project_folder_item_order_and_pins.sql"} {
-		raw, readErr := platformmigrations.Files.ReadFile(name)
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-		if _, err = tx.Exec(ctx, string(raw)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
-	if err = tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
 	return apps, NewEntityFoldersRepo(pool), pool
 }
 
@@ -165,10 +142,10 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 		}
 	}
 	exec(`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, owner_id, meta, created_at) VALUES
-		('00000000-0000-0000-0000-000000000501', 'github', 'plain', '', '{}'::jsonb, 1, 1, '{}'::jsonb, now()),
-		('00000000-0000-0000-0000-000000000502', 'mcp', 'remote', '', '{}'::jsonb, 1, 1, '{}'::jsonb, now()),
-		('00000000-0000-0000-0000-000000000503', 'custom', 'flagged', '', '{}'::jsonb, 1, 1, '{"mcp": true}'::jsonb, now())`)
-	exec(`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id) VALUES ('00000000-0000-0000-0000-000000000601', 'skill-a', '', 1, 1)`)
+		('00000000-0000-0000-0000-000000000501', 'github', 'plain', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		('00000000-0000-0000-0000-000000000502', 'mcp', 'remote', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		('00000000-0000-0000-0000-000000000503', 'custom', 'flagged', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{"mcp": true}'::jsonb, now() AT TIME ZONE 'UTC')`)
+	exec(`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id) VALUES ('00000000-0000-0000-0000-000000000601', 'skill-a', '', '00000000-0000-0000-0000-000000000001', 1)`)
 
 	mk := func(kind entityfolders.Kind, name string) entityfolders.Folder {
 		f, err := repo.Create(ctx, entityTestProject, kind, name, nil)

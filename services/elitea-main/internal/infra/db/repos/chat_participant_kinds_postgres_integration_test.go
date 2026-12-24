@@ -31,7 +31,7 @@ RETURNING id, uuid::text`).Scan(&conversationID, &conversationUUID); err != nil 
 		if err := pool.QueryRow(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), $1, '{"id": 42, "project_id": 1}'::jsonb)
+    VALUES (gen_random_uuid(), $1, '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), mapping AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

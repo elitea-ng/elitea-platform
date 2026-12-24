@@ -167,7 +167,7 @@ func TestAPinnedForkedSkillShowsItsTrust(t *testing.T) {
 	if pin.Trust.State != "untrusted" || pin.Trust.PublisherProjectID == nil || *pin.Trust.PublisherProjectID != objectids.ProjectIDFromTestNumber(2) {
 		t.Fatalf("a fresh fork pins untrusted: %+v", pin.Trust)
 	}
-	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, trusted_by) VALUES (920, $1, 7)`, skilltrust.Revision(text)); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, trusted_by) VALUES ('00000000-0000-0000-0000-000000000920', $1, 7)`, skilltrust.Revision(text)); err != nil {
 		t.Fatal(err)
 	}
 	pins, err := f.repo.List(f.ctx, pinProject, f.conversation)

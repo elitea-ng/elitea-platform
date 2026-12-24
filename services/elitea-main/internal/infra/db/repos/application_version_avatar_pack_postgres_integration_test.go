@@ -24,32 +24,26 @@ func TestAvatarPackRoundTripsAndReachesTheParticipantPersona(t *testing.T) {
 	still := "/api/v2/agent_media/" + objectids.ProjectIDFromTestNumber(1).String() + "/" + strings.Repeat("ab", 32) + ".png"
 	pack := `{"schema":"elitea.avatar_pack/v1","slots":{"still":{"url":"` + still + `","media_type":"image/png"}}}`
 
-	// The shared seed writes fixed ids; move the sequences past them.
-	for _, table := range []string{"chat_conversations", "chat_participants", "chat_participant_mapping"} {
-		if _, err := pool.Exec(ctx, `SELECT setval(pg_get_serial_sequence('p_1.`+table+`', 'id'), (SELECT max(id) FROM p_1.`+table+`))`); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES (61, 'Avatar Agent', 'fixture', '00000000-0000-0000-0000-000000000001');
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ('00000000-0000-0000-0000-000000000061', 'Avatar Agent', 'fixture', '00000000-0000-0000-0000-000000000001');
 INSERT INTO p_00000000000000000000000000000001.application_versions (
-    id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+    id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
 ) VALUES (
-    71, 61, 'base', 'draft', 11, '80000000-0000-4000-8000-000000000061',
+    '00000000-0000-0000-0000-000000000071', '00000000-0000-0000-0000-000000000061', 'base', 'draft', 11,
     '{}'::jsonb, '', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'
 )`); err != nil {
 		t.Fatal(err)
 	}
 
 	apps := NewApplicationsRepo(pool)
-	if _, err := apps.UpdateVersion(ctx, "1", "61", "71", applications.Version{
+	if _, err := apps.UpdateVersion(ctx, objectids.ProjectIDFromTestNumber(1).String(), objectids.ApplicationIDFromTestNumber(61).String(), objectids.ApplicationVersionIDFromTestNumber(71).String(), applications.Version{
 		AvatarPack: json.RawMessage(pack),
 		Present:    applications.VersionFieldSet{AvatarPack: true},
 	}); err != nil {
 		t.Fatalf("update version: %v", err)
 	}
-	version, err := apps.GetVersion(ctx, "1", "61", "71")
+	version, err := apps.GetVersion(ctx, objectids.ProjectIDFromTestNumber(1).String(), objectids.ApplicationIDFromTestNumber(61).String(), objectids.ApplicationVersionIDFromTestNumber(71).String())
 	if err != nil {
 		t.Fatalf("get version: %v", err)
 	}
@@ -58,7 +52,7 @@ INSERT INTO p_00000000000000000000000000000001.application_versions (
 		t.Fatalf("stored pack = %s (%v)", version.AvatarPack, err)
 	}
 
-	var conversationID int
+	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'avatar', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
@@ -67,7 +61,7 @@ VALUES (gen_random_uuid(), 'avatar', 7, 'agent', now() AT TIME ZONE 'UTC') RETUR
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'application', '{"id": 61, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    VALUES (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000061", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
@@ -79,7 +73,7 @@ SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'application', '{"id": 61, "project_id": "00000000-0000-0000-0000-000000000002"}'::jsonb)
+    VALUES (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000061", "project_id": "00000000-0000-0000-0000-000000000002"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
@@ -90,13 +84,13 @@ SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071
 	// A participant of THIS project whose agent is another application, bound
 	// (wrongly) to version 71: the version is not its agent's, so no pack
 	// (#1856 keeps the same-application guard through the fold).
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES (62, 'Other Agent', 'fixture', '00000000-0000-0000-0000-000000000001')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ('00000000-0000-0000-0000-000000000062', 'Other Agent', 'fixture', '00000000-0000-0000-0000-000000000001')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'application', '{"id": 62, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    VALUES (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000062", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
@@ -104,7 +98,7 @@ SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071
 		t.Fatal(err)
 	}
 
-	participants, err := NewConversationsRepo(pool).ListParticipants(ctx, "1", itoa(int64(conversationID)))
+	participants, err := NewConversationsRepo(pool).ListParticipants(ctx, objectids.ProjectIDFromTestNumber(1).String(), conversationID.String())
 	if err != nil {
 		t.Fatalf("list participants: %v", err)
 	}
@@ -146,10 +140,10 @@ SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071
 	}
 
 	// Cleared: the next read carries no pack.
-	if _, err := apps.UpdateVersion(ctx, "1", "61", "71", applications.Version{Present: applications.VersionFieldSet{AvatarPack: true}}); err != nil {
+	if _, err := apps.UpdateVersion(ctx, objectids.ProjectIDFromTestNumber(1).String(), objectids.ApplicationIDFromTestNumber(61).String(), objectids.ApplicationVersionIDFromTestNumber(71).String(), applications.Version{Present: applications.VersionFieldSet{AvatarPack: true}}); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
-	participants, err = NewConversationsRepo(pool).ListParticipants(ctx, "1", itoa(int64(conversationID)))
+	participants, err = NewConversationsRepo(pool).ListParticipants(ctx, objectids.ProjectIDFromTestNumber(1).String(), conversationID.String())
 	if err != nil {
 		t.Fatal(err)
 	}

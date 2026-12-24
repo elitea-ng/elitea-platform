@@ -93,7 +93,7 @@ func seedAgentParticipantAt(t *testing.T, repo *ConversationsRepo, versionID int
 	conversationID := seedConversation(t, repo)
 	if err := repo.AddParticipant(context.Background(), "1", conversationID, map[string]any{
 		"entity_name":     "application",
-		"entity_meta":     map[string]any{"id": 4242, "project_id": 1, "name": "Withdrawn fixture"},
+		"entity_meta":     map[string]any{"id": "00000000-0000-0000-0000-000000004242", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Withdrawn fixture"},
 		"entity_settings": map[string]any{"version_id": versionID},
 	}); err != nil {
 		t.Fatalf("attach agent participant: %v", err)

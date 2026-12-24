@@ -10,21 +10,20 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 // These tests run against the real PostgreSQL service the Test job in
 // .github/workflows/ci-go.yml provisions (postgres:18, exported as
-// ELITEA_TEST_DATABASE_URL), on the baseline tenant schema p_1 the 001_initial
-// migration creates. Every statement in internal/infra/db/repos/applications.go
+// ELITEA_TEST_DATABASE_URL), on the converted tenant schema of project 1. Every statement in internal/infra/db/repos/applications.go
 // was previously unexecuted in any environment; these exercise all twelve
 // Repository methods against the actual DDL.
 
@@ -32,47 +31,50 @@ var testProjectID = pn(1).String()
 
 func newApplicationsTestRepo(t *testing.T) (*ApplicationsRepo, *pgxpool.Pool) {
 	t.Helper()
-	pool := newPostgresIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
-	applyTenantPinsTables(ctx, t, pool)
+	// The converted database already holds the tenant schema of project 1 with
+	// the folder and pin tables every real tenant has (tenant migrations 0247
+	// and 0249).
+	pool := newMigratedPostgresIntegrationPool(t)
 	return NewApplicationsRepo(pool), pool
 }
 
 // applyTenantPinsTables gives the fixture's tenant schema the folder and pin
 // tables every real tenant has (migrations 0247 and 0249); the list orders by
-// the caller's pins.
+// the caller's pins. A converted database holds them already.
 func applyTenantPinsTables(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	applyTenantMigrationFiles(ctx, t, pool, "tenant/0247_project_entity_folders.sql", "tenant/0249_project_folder_item_order_and_pins.sql")
 }
 
-// applyTenantMigrationFiles applies tenant migration files to the fixture's
-// tenant schema p_1, in order.
+// applyTenantMigrationFiles applies tenant migration files to the tenant
+// schema of project 1, in order. A file whose objects exist already (the
+// converted template carries every tenant migration) is skipped, not an error.
 func applyTenantMigrationFiles(ctx context.Context, t *testing.T, pool *pgxpool.Pool, names ...string) {
 	t.Helper()
-	tx, err := pool.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err = tx.Exec(ctx, `SET LOCAL search_path TO p_1`); err != nil {
-		t.Fatal(err)
-	}
 	for _, name := range names {
 		raw, readErr := platformmigrations.Files.ReadFile(name)
 		if readErr != nil {
 			t.Fatal(readErr)
 		}
+		tx, err := pool.BeginTx(ctx, pgx.TxOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001`); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatal(err)
+		}
 		if _, err = tx.Exec(ctx, string(raw)); err != nil {
+			_ = tx.Rollback(ctx)
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && (pgErr.Code == "42P07" || pgErr.Code == "42701" || pgErr.Code == "42710" || pgErr.Code == "42P06") {
+				continue
+			}
 			t.Fatalf("apply %s: %v", name, err)
 		}
-	}
-	if err = tx.Commit(ctx); err != nil {
-		t.Fatal(err)
+		if err = tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
