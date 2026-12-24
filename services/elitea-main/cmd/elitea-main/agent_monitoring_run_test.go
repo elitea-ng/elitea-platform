@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	predictapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
@@ -27,7 +28,7 @@ func (c *captureCompleter) Complete(_ context.Context, req predictapi.Completion
 func TestTheJudgeChargesTheWatchedProjectAndNeverCallsWithoutOne(t *testing.T) {
 	completer := &captureCompleter{}
 	judge := monitoringJudge{completer: completer}
-	ctx := agentmonitoring.ContextWithBilling(t.Context(), agentmonitoring.Billing{ProjectID: 12, Actor: 7})
+	ctx := agentmonitoring.ContextWithBilling(t.Context(), agentmonitoring.Billing{ProjectID: objectids.ProjectIDFromTestNumber(12), Actor: 7})
 	if _, err := judge.Complete(ctx, "score this"); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +44,7 @@ func TestTheJudgeChargesTheWatchedProjectAndNeverCallsWithoutOne(t *testing.T) {
 	if _, err := judge.Complete(t.Context(), "score this"); err == nil || len(completer.requests) != 1 {
 		t.Fatalf("a call without a billing target was made: err = %v calls = %d", err, len(completer.requests))
 	}
-	partial := agentmonitoring.ContextWithBilling(t.Context(), agentmonitoring.Billing{ProjectID: 12})
+	partial := agentmonitoring.ContextWithBilling(t.Context(), agentmonitoring.Billing{ProjectID: objectids.ProjectIDFromTestNumber(12)})
 	if _, err := judge.Complete(partial, "x"); err == nil || len(completer.requests) != 1 {
 		t.Fatalf("a call without an actor was made: err = %v", err)
 	}
@@ -52,7 +53,7 @@ func TestTheJudgeChargesTheWatchedProjectAndNeverCallsWithoutOne(t *testing.T) {
 // A budget refusal ends the run's judging and a guardrail block skips the turn;
 // both are told apart from any other failure.
 func TestTheJudgeMapsABudgetRefusalAndAGuardrailBlock(t *testing.T) {
-	ctx := agentmonitoring.ContextWithBilling(t.Context(), agentmonitoring.Billing{ProjectID: 12, Actor: 7})
+	ctx := agentmonitoring.ContextWithBilling(t.Context(), agentmonitoring.Billing{ProjectID: objectids.ProjectIDFromTestNumber(12), Actor: 7})
 	cases := []struct {
 		name string
 		err  error

@@ -22,7 +22,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacypgvector"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
@@ -64,15 +63,15 @@ func TestLegacyPgvectorOrphansListsThenDropsOnlyOrphans(t *testing.T) {
 		}
 		defer func() { _ = conn.Close(context.Background()) }()
 		for _, id := range ids {
-			_, _ = conn.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{legacypgvector.DatabaseName(objectids.ProjectIDFromInt64(id))}.Sanitize()+" WITH (FORCE)")
-			_, _ = conn.Exec(cleanupCtx, "DROP ROLE IF EXISTS "+pgx.Identifier{legacypgvector.RoleName(objectids.ProjectIDFromInt64(id))}.Sanitize())
+			_, _ = conn.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{legacypgvector.DatabaseName(id)}.Sanitize()+" WITH (FORCE)")
+			_, _ = conn.Exec(cleanupCtx, "DROP ROLE IF EXISTS "+pgx.Identifier{legacypgvector.RoleName(id)}.Sanitize())
 		}
 		_, _ = conn.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{platformName}.Sanitize()+" WITH (FORCE)")
 	})
 	for _, id := range ids {
-		role := pgx.Identifier{legacypgvector.RoleName(objectids.ProjectIDFromInt64(id))}.Sanitize()
+		role := pgx.Identifier{legacypgvector.RoleName(id)}.Sanitize()
 		mustExec(admin, "CREATE ROLE "+role)
-		mustExec(admin, "CREATE DATABASE "+pgx.Identifier{legacypgvector.DatabaseName(objectids.ProjectIDFromInt64(id))}.Sanitize()+" OWNER "+role)
+		mustExec(admin, "CREATE DATABASE "+pgx.Identifier{legacypgvector.DatabaseName(id)}.Sanitize()+" OWNER "+role)
 	}
 
 	parsed, err := url.Parse(root)
@@ -103,7 +102,7 @@ func TestLegacyPgvectorOrphansListsThenDropsOnlyOrphans(t *testing.T) {
 	present := func(id int64) bool {
 		var exists bool
 		if err := admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`,
-			legacypgvector.DatabaseName(objectids.ProjectIDFromInt64(id))).Scan(&exists); err != nil {
+			legacypgvector.DatabaseName(id)).Scan(&exists); err != nil {
 			t.Fatal(err)
 		}
 		return exists
@@ -155,7 +154,7 @@ func TestLegacyPgvectorOrphansListsThenDropsOnlyOrphans(t *testing.T) {
 	}
 	var roles int
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM pg_roles WHERE rolname = ANY($1)`,
-		[]string{legacypgvector.RoleName(objectids.ProjectIDFromInt64(orphan)), legacypgvector.RoleName(objectids.ProjectIDFromInt64(finished))}).Scan(&roles); err != nil || roles != 0 {
+		[]string{legacypgvector.RoleName(orphan), legacypgvector.RoleName(finished)}).Scan(&roles); err != nil || roles != 0 {
 		t.Fatalf("orphan roles left: %d (%v)", roles, err)
 	}
 

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialadapters"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -41,7 +42,7 @@ func TestPlanToolkitStagesBasicAuthAsAKeyMap(t *testing.T) {
 		t.Fatal(err)
 	}
 	const uuid = "55555555-5555-4555-8555-555555555555"
-	toolkit := migrateToolkit{id: 1, toolkitType: "jira", settings: map[string]any{
+	toolkit := migrateToolkit{id: objectids.ToolkitIDFromTestNumber(1), toolkitType: "jira", settings: map[string]any{
 		"jira_configuration": map[string]any{"elitea_title": "cfg", "private": false},
 	}}
 	for _, test := range []struct {
@@ -70,7 +71,7 @@ func TestPlanToolkitStagesBasicAuthAsAKeyMap(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			m := &referenceMigration{registry: registry, opts: migrateOptions{copyToVault: test.copyToVault}}
 			configurations := map[string]migrateConfiguration{"cfg": {uuid: uuid, configurationType: "jira", data: test.data}}
-			item, include, err := m.planToolkit(7, configurations, toolkit)
+			item, include, err := m.planToolkit(objectids.ProjectIDFromTestNumber(7), configurations, toolkit)
 			if err != nil || !include {
 				t.Fatalf("include=%v err=%v", include, err)
 			}

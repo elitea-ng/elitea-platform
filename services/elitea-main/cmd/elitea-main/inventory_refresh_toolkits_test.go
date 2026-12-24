@@ -53,7 +53,7 @@ func TestRefreshToolkitsChecksTheFingerprintAndTheAllowlistBeforeTheVault(t *tes
 		"github_configuration": map[string]any{"elitea_title": "gh"}}
 	row := dbrepos.CurrentToolkit{Type: "github", Settings: settings}
 	print := refreshapp.Fingerprint("github", settings)
-	key := refreshapp.Key{ProjectID: 1, ToolkitID: 2, SourceID: 3}
+	key := refreshapp.Key{ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(2), SourceID: objectids.ToolkitIDFromTestNumber(3)}
 	for name, tc := range map[string]struct {
 		allowlist, fingerprint string
 		want                   error

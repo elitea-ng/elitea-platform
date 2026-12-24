@@ -39,6 +39,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	deepwikiapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
@@ -321,7 +322,7 @@ func newPiNativeFixture(t *testing.T) *piNativeFixture {
 	f.exec(t, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (1, 'pi', 901, true)
 ON CONFLICT (id) DO UPDATE SET create_success = true, suspended = false`)
 	f.exec(t, `SELECT create_tenant_schema('p_1')`)
-	if err := migrate.New(pool, platformmigrations.Files).ApplyTenant(t.Context(), 1); err != nil {
+	if err := migrate.New(pool, platformmigrations.Files).ApplyTenant(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("apply the tenant migrations: %v", err)
 	}
 	f.exec(t, `INSERT INTO public.auth_core__user (id, email, name) VALUES

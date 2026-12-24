@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -41,7 +42,7 @@ func (r *recordedAudit) Record(_ context.Context, event audit.Event) {
 }
 
 func refreshSource() refreshapp.Source {
-	return refreshapp.Source{Key: refreshapp.Key{ProjectID: 7, ToolkitID: 40, SourceID: 41}, Enabled: true, ActorUserID: 9,
+	return refreshapp.Source{Key: refreshapp.Key{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(40), SourceID: objectids.ToolkitIDFromTestNumber(41)}, Enabled: true, ActorUserID: 9,
 		ScopeHash: "scope-1", Fingerprint: "print-1", Settings: map[string]any{"llm_model": "m"}}
 }
 
@@ -53,7 +54,7 @@ func TestRefreshInventoryCallsTheFacadeAsTheConfirmingPersonAndNeverConfirms(t *
 	root.Set(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		person, _ := auth.InProcessPrincipal(r.Context())
 		persons = append(persons, person.UserID)
-		if held, ok := refreshapp.ConfirmationFrom(r.Context()); !ok || held.SourceID != 41 || held.ScopeHash != "scope-1" || held.Fingerprint != "print-1" {
+		if held, ok := refreshapp.ConfirmationFrom(r.Context()); !ok || held.SourceID != objectids.ToolkitIDFromTestNumber(41) || held.ScopeHash != "scope-1" || held.Fingerprint != "print-1" {
 			t.Errorf("the request does not carry what the person confirmed: %+v %v", held, ok)
 		}
 		seen = append(seen, r.Method+" "+r.URL.Path)
@@ -163,17 +164,17 @@ func TestIndexStatusReadsTheCommitOfTheSourceAndNotOfAnother(t *testing.T) {
 	document := `{"sources":[
 	  {"toolkit_id":"41","running":false,"commit_sha":"0123456789abcdef0123456789abcdef01234567"},
 	  {"toolkit_id":"42","running":true,"commit_sha":null}]}`
-	got, err := indexStatusOf(document, 41)
+	got, err := indexStatusOf(document, objectids.ToolkitIDFromTestNumber(41))
 	if err != nil || got.Commit != "0123456789abcdef0123456789abcdef01234567" || got.Running {
 		t.Fatalf("source 41 = %+v %v", got, err)
 	}
-	if got, _ := indexStatusOf(document, 42); !got.Running || got.Commit != "" {
+	if got, _ := indexStatusOf(document, objectids.ToolkitIDFromTestNumber(42)); !got.Running || got.Commit != "" {
 		t.Fatalf("source 42 = %+v", got)
 	}
-	if got, err := indexStatusOf(document, 43); err != nil || got.Commit != "" || got.Running {
+	if got, err := indexStatusOf(document, objectids.ToolkitIDFromTestNumber(43)); err != nil || got.Commit != "" || got.Running {
 		t.Fatalf("a source never ingested = %+v %v", got, err)
 	}
-	if _, err := indexStatusOf("not json", 41); !errors.Is(err, refreshapp.ErrUnavailable) {
+	if _, err := indexStatusOf("not json", objectids.ToolkitIDFromTestNumber(41)); !errors.Is(err, refreshapp.ErrUnavailable) {
 		t.Fatalf("garbage = %v", err)
 	}
 }

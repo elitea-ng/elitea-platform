@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
@@ -195,7 +196,7 @@ func TestStartupSealMovesDeclaredSecretsOnceAndLeavesTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(counts) != 1 || counts[0].ProjectID != 1 || counts[0].Rows != 1 {
+	if len(counts) != 1 || counts[0].ProjectID != objectids.ProjectIDFromTestNumber(1) || counts[0].Rows != 1 {
 		t.Fatalf("posture counts = %+v, want project 1 with the one row that has an undeclared field", counts)
 	}
 
@@ -262,7 +263,7 @@ func TestStartupSealSkipsARowItCannotSealAndContinues(t *testing.T) {
 		t.Fatalf("the project after the failing one was not sealed: %s (%v)", raw, err)
 	}
 	counts, err := plaintextPostureSource(pool)(ctx)
-	if err != nil || len(counts) != 1 || counts[0].ProjectID != 1 || counts[0].Rows != 1 {
+	if err != nil || len(counts) != 1 || counts[0].ProjectID != objectids.ProjectIDFromTestNumber(1) || counts[0].Rows != 1 {
 		t.Fatalf("posture counts = %+v, %v; want only the unsealed row of project 1", counts, err)
 	}
 }
