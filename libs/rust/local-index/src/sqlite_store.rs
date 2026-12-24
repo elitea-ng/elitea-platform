@@ -399,7 +399,7 @@ fn migrate(conn: &Connection) -> Result<()> {
                 GraphKey::LOCAL.project_id.to_string(),
                 GraphKey::LOCAL.application_id.to_string(),
             );
-            let keys: String = [
+            let keys = [
                 "graphs",
                 "entities",
                 "relations",
@@ -413,7 +413,8 @@ fn migrate(conn: &Connection) -> Result<()> {
                     "UPDATE {table} SET project_id = '{project}', application_id = '{toolkit}';"
                 )
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .join(" ");
             conn.execute_batch(&format!(
                 "BEGIN; {embedding_hash} {chunks} {vectors} {keys}
                  UPDATE meta SET value = '{SCHEMA_VERSION}' WHERE key = 'schema_version';
