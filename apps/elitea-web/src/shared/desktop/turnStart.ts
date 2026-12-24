@@ -6,7 +6,7 @@
  */
 import type { TurnModelChoice } from './turnModel';
 import type { UnattendedGrant } from './unattendedIpc';
-import type { AgentId, ProjectId, VersionId } from '@elitea/client-core/ids';
+import { parseObjectId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * How a turn's tool calls are approved: as the rules say (Act), read-only until the plan is accepted (Plan), or
@@ -128,4 +128,23 @@ export interface CustomCommand {
   path: string;
   /** What the file asks for that the host ignores (`allowed-tools`, `model`, `! shell lines`, `@ file includes`). */
   ignored: string[];
+}
+
+/**
+ * The request as the host reads it: a model choice or a project skill pick that holds an id from before contract 2.0 (a
+ * number, or text that is not a GUID) is dropped, not sent. The host refuses a start that carries one, so a value kept
+ * by an older version must never reach it. By-name skills and the other fields stay as they are.
+ */
+export function withReadableIds(request: TurnStartRequest): TurnStartRequest {
+  const { agent_models: models, ...rest } = request;
+  const skills = request.skills.flatMap((pick): (string | ProjectSkillPick)[] => {
+    if (typeof pick === 'string') return [pick];
+    const id = parseObjectId(pick.id);
+    return id === null ? [] : [{ ...pick, id }];
+  });
+  const readable = (models ?? []).flatMap((entry) => {
+    const id = parseObjectId(entry.application_id);
+    return id === null ? [] : [{ ...entry, application_id: id }];
+  });
+  return { ...rest, skills, ...(readable.length === 0 ? {} : { agent_models: readable }) };
 }

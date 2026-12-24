@@ -8,7 +8,7 @@
  * place for the two halves to drift apart.
  */
 import type { ContextMeter } from './contextMeter';
-import type { AttachedImage, CustomCommand, StoredImage, TurnStartRequest } from './turnStart';
+import { withReadableIds, type AttachedImage, type CustomCommand, type StoredImage, type TurnStartRequest } from './turnStart';
 import type { HostInvoke } from './hostBridge';
 import type { PlanProposalPayload, PlanView } from './planIpc';
 import type { ProcessTurnEvent } from './processTypes';
@@ -330,7 +330,7 @@ export function createWorkspaceIpc(hostInvoke: HostInvoke, listen: ListenFn): Wo
     files: (workspaceId, query, limit) =>
       invoke<WorkspaceFile[]>('workspace_files', limit === undefined ? { workspace_id: workspaceId, query } : { workspace_id: workspaceId, query, limit }),
     commands: (workspaceId) => invoke<CustomCommand[]>('commands_list', { workspace_id: workspaceId }),
-    startTurn: (request) => invoke<TurnStarted>('agent_turn_start', { ...request }),
+    startTurn: (request) => invoke<TurnStarted>('agent_turn_start', { ...withReadableIds(request) }),
     resumeTurn: (turnId) => invoke<TurnStarted>('agent_turn_resume', { turn_id: turnId }),
     attachFile: (workspaceId, path) => invoke<AttachedImage>('attachment_add', { workspace_id: workspaceId, path }),
     attachBytes: (workspaceId, mime, data, name) =>
