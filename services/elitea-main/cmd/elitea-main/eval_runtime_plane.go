@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
@@ -75,7 +76,7 @@ type guardrailCounts struct{ steps *dbrepos.RunSteps }
 
 const maxGuardrailVerdictsPerCase = 1000
 
-func (g guardrailCounts) ReadGuardrails(ctx context.Context, projectID int64, runID string) (v2evaluation.GuardrailReading, error) {
+func (g guardrailCounts) ReadGuardrails(ctx context.Context, projectID objectids.ProjectID, runID string) (v2evaluation.GuardrailReading, error) {
 	verdicts, err := g.steps.GuardrailVerdicts(ctx, projectID, runID, maxGuardrailVerdictsPerCase+1)
 	if err != nil {
 		return v2evaluation.GuardrailReading{}, err
@@ -101,10 +102,10 @@ func (g guardrailCounts) ReadGuardrails(ctx context.Context, projectID int64, ru
 // it. A failed resolution is an error, which the runner reads as no.
 type evidencePermission struct{ permissions auth.PermissionResolver }
 
-func (p evidencePermission) MayReadRunEvidence(ctx context.Context, userID, projectID int64) (bool, error) {
+func (p evidencePermission) MayReadRunEvidence(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
 	id := strconv.FormatInt(userID, 10)
 	resolution, err := p.permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
-		auth.PermissionModeDefault, strconv.FormatInt(projectID, 10))
+		auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return false, err
 	}

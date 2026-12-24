@@ -113,8 +113,8 @@ func startAgentHeartbeatRunner(ctx context.Context, deps agentHeartbeatDeps) err
 // ownerCanRun re-reads the owner's run permission at every act, through the
 // same check a pipeline schedule uses for its run identity (#1868).
 func ownerCanRun(permissions auth.PermissionResolver) heartbeat.RunPermission {
-	return func(ctx context.Context, projectID, userID int64) (bool, error) {
-		allowed, err := v2pipelinetriggers.HoldsRunPermission(ctx, permissions, objectids.ProjectIDFromInt64(projectID), userID)
+	return func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+		allowed, err := v2pipelinetriggers.HoldsRunPermission(ctx, permissions, projectID, userID)
 		if err != nil {
 			// No decision is not "allowed", and it is not "refused" either:
 			// the act fails and the owner is not told they lost a

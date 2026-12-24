@@ -39,14 +39,14 @@ type monitoringEvaluations struct {
 // monitoringSuites is what the adapter reads of the release-gate suites and the
 // default versions (*repos.ScheduledEvaluations).
 type monitoringSuites interface {
-	ListSuites(ctx context.Context, tenantProjectID, applicationID int64) ([]releasegate.SuiteConfig, error)
-	DefaultVersions(ctx context.Context, tenantProjectID int64, applicationIDs []int64) (map[int64]scheduledeval.Version, error)
+	ListSuites(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]releasegate.SuiteConfig, error)
+	DefaultVersions(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID) (map[objectids.ApplicationID]scheduledeval.Version, error)
 }
 
 // monitoringStarters reads the conversation starters of a version
 // (*repos.MonitoringRunStore).
 type monitoringStarters interface {
-	ConversationStarters(ctx context.Context, projectID, versionID int64) ([]string, error)
+	ConversationStarters(ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID) ([]string, error)
 }
 
 var _ monitoringSuites = (*repos.ScheduledEvaluations)(nil)
@@ -62,7 +62,7 @@ func rowID(what string, id int64) (int, error) {
 	return int(id), nil
 }
 
-func (e monitoringEvaluations) Source(ctx context.Context, projectID, applicationID, versionID int64, probes []string) (string, error) {
+func (e monitoringEvaluations) Source(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, probes []string) (string, error) {
 	suites, err := e.suites.ListSuites(ctx, projectID, applicationID)
 	if err != nil {
 		return "", err
@@ -80,8 +80,8 @@ func (e monitoringEvaluations) Source(ctx context.Context, projectID, applicatio
 	if len(wanted) == 0 {
 		return "", agentmonitoring.ErrNoLiveSource
 	}
-	project := strconv.FormatInt(projectID, 10)
-	appRow, err := rowID("agent", applicationID)
+	project := strconv.FormatInt(projectID.Int64(), 10)
+	appRow, err := rowID("agent", applicationID.Int64())
 	if err != nil {
 		return "", err
 	}
@@ -152,16 +152,16 @@ func (e monitoringEvaluations) syncCases(ctx context.Context, project, datasetID
 }
 
 func (e monitoringEvaluations) Start(ctx context.Context, start agentmonitoring.LiveStart) (string, error) {
-	versions, err := e.suites.DefaultVersions(ctx, start.ProjectID, []int64{start.ApplicationID})
+	versions, err := e.suites.DefaultVersions(ctx, start.ProjectID, []objectids.ApplicationID{start.ApplicationID})
 	if err != nil {
 		return "", err
 	}
 	version, ok := versions[start.ApplicationID]
-	if !ok || version.ID != start.VersionID {
+	if !ok || version.ID != start.VersionID.Int64() {
 		return "", errors.New("agent monitoring: the default version changed before the run started")
 	}
-	appRow, appErr := rowID("agent", start.ApplicationID)
-	verRow, verErr := rowID("version", start.VersionID)
+	appRow, appErr := rowID("agent", start.ApplicationID.Int64())
+	verRow, verErr := rowID("version", start.VersionID.Int64())
 	actor, actorErr := rowID("user", start.Actor)
 	if err := errors.Join(appErr, verErr, actorErr); err != nil {
 		return "", err
@@ -181,7 +181,7 @@ func (e monitoringEvaluations) Start(ctx context.Context, start agentmonitoring.
 	if err := input.Validate(); err != nil {
 		return "", err
 	}
-	run, err := e.starter.Start(ctx, strconv.FormatInt(start.ProjectID, 10), input, &actor,
+	run, err := e.starter.Start(ctx, strconv.FormatInt(start.ProjectID.Int64(), 10), input, &actor,
 		&v2evaluation.SnapshotAgent{Instructions: version.Instructions, ModelName: version.ModelName})
 	var api *apierr.APIError
 	if errors.As(err, &api) && api.Status == http.StatusPaymentRequired {
@@ -193,8 +193,8 @@ func (e monitoringEvaluations) Start(ctx context.Context, start agentmonitoring.
 	return run.ID, nil
 }
 
-func (e monitoringEvaluations) Outcome(ctx context.Context, projectID int64, evalRunID string) (agentmonitoring.EvalOutcome, error) {
-	project := strconv.FormatInt(projectID, 10)
+func (e monitoringEvaluations) Outcome(ctx context.Context, projectID objectids.ProjectID, evalRunID string) (agentmonitoring.EvalOutcome, error) {
+	project := strconv.FormatInt(projectID.Int64(), 10)
 	run, err := e.runs.GetRun(ctx, project, evalRunID)
 	if err != nil {
 		return agentmonitoring.EvalOutcome{}, err

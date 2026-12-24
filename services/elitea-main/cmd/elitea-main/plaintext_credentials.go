@@ -59,6 +59,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -93,13 +94,13 @@ const (
 
 // plaintextFinding is one field of one row. It carries no value.
 type plaintextFinding struct {
-	ProjectID int64  `json:"project_id"`
-	Table     string `json:"table"`
-	RowID     int64  `json:"row_id"`
-	Type      string `json:"type"`
-	Field     string `json:"field"`
-	Reason    string `json:"reason"`
-	Action    string `json:"action"`
+	ProjectID objectids.ProjectID `json:"project_id"`
+	Table     string              `json:"table"`
+	RowID     int64               `json:"row_id"`
+	Type      string              `json:"type"`
+	Field     string              `json:"field"`
+	Reason    string              `json:"reason"`
+	Action    string              `json:"action"`
 }
 
 // plaintextSchemas answers which fields of a type are declared and which of
@@ -193,7 +194,7 @@ func sealingProperties(table, rowType string, properties, data map[string]any) m
 // the report and the seal both use it, and the tests drive it directly.
 func classifyPlaintextRow(project int64, table string, rowID int64, rowType string, data map[string]any, schemas plaintextSchemas) []plaintextFinding {
 	finding := func(field, reason, action string) plaintextFinding {
-		return plaintextFinding{ProjectID: project, Table: table, RowID: rowID, Type: rowType,
+		return plaintextFinding{ProjectID: objectids.ProjectIDFromInt64(project), Table: table, RowID: rowID, Type: rowType,
 			Field: field, Reason: reason, Action: action}
 	}
 	var properties map[string]any
@@ -261,7 +262,7 @@ func dryPlaintextSecretIDs() configurationapp.CurrentSecretIDGenerator {
 // plaintextSealer writes one row's sealed form and its vault entries in the
 // caller's transaction.
 type plaintextSealer interface {
-	SealProjectHiddenSecrets(context.Context, pgx.Tx, int64, []configurationapp.HiddenSecretMutation) error
+	SealProjectHiddenSecrets(context.Context, pgx.Tx, objectids.ProjectID, []configurationapp.HiddenSecretMutation) error
 }
 
 type plaintextRun struct {
@@ -569,7 +570,7 @@ func (r *plaintextRun) sealRow(ctx context.Context, project int64, schema, table
 		string(encoded), rowID); err != nil {
 		return false, err
 	}
-	if err := r.sealer.SealProjectHiddenSecrets(ctx, tx, project, mutations); err != nil {
+	if err := r.sealer.SealProjectHiddenSecrets(ctx, tx, objectids.ProjectIDFromInt64(project), mutations); err != nil {
 		return false, fmt.Errorf("write the project vault: %w", err)
 	}
 	return true, tx.Commit(ctx)

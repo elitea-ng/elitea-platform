@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conversationactivity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/events"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -20,8 +21,8 @@ type conversationActivityBus struct {
 	publisher *events.Publisher
 }
 
-func (b conversationActivityBus) Publish(ctx context.Context, projectID int64, audience conversationactivity.Audience, frame conversationactivity.Frame) error {
-	b.publisher.Emit(ctx, strconv.FormatInt(projectID, 10), conversationactivity.EventType, struct {
+func (b conversationActivityBus) Publish(ctx context.Context, projectID objectids.ProjectID, audience conversationactivity.Audience, frame conversationactivity.Frame) error {
+	b.publisher.Emit(ctx, strconv.FormatInt(projectID.Int64(), 10), conversationactivity.EventType, struct {
 		conversationactivity.Frame
 		Audience        []int64 `json:"audience,omitempty"`
 		AudienceProject bool    `json:"audience_project,omitempty"`

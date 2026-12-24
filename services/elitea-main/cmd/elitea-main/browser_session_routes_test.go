@@ -128,10 +128,7 @@ func TestCurrentProjectInfoFormAuthAcceptsABrowserSession(t *testing.T) {
 
 type socialAuthorsReaderStub struct{ calls int }
 
-func (r *socialAuthorsReaderStub) ListCurrentProjectAuthors(
-	context.Context,
-	int32,
-) ([]socialapp.CurrentAuthor, error) {
+func (r *socialAuthorsReaderStub) ListCurrentProjectAuthors(context.Context, objectids.ProjectID) ([]socialapp.CurrentAuthor, error) {
 	r.calls++
 	return nil, nil
 }

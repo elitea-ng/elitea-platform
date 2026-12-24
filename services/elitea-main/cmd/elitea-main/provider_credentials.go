@@ -55,7 +55,7 @@ func withProviderCredentials(
 	raw string,
 	pool *pgxpool.Pool,
 	ring *vaultkey.Ring,
-	publicProjectID int,
+	publicProjectID objectids.ProjectID,
 	logger *slog.Logger,
 ) ([]runtimegrpc.PlatformService, func(), error) {
 	noop := func() {}
