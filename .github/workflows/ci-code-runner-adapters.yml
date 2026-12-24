@@ -47,6 +47,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
+          package-manager-cache: false
       - name: The runner script's own scenarios
         run: node --test scripts/ci/code-runner-adapter-tests.test.mjs
       - id: deno
