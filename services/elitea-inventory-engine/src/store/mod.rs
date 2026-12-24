@@ -97,6 +97,10 @@ const EMBEDDED: &[(&str, &str)] = &[
         "0013_source_indexed_commit.sql",
         include_str!("../../migrations/0013_source_indexed_commit.sql"),
     ),
+    (
+        "0014_guid_ids.sql",
+        include_str!("../../migrations/0014_guid_ids.sql"),
+    ),
 ];
 
 /// The released migrations that were rewritten, with the checksum of every
@@ -125,7 +129,7 @@ pub enum StoreError {
     /// The DSN does not parse. Its text is never part of the message.
     #[error("{DSN_ENV} is not a valid postgresql:// URL")]
     InvalidDsn,
-    /// A graph address that is not a pair of positive integers.
+    /// A graph address that is not a pair of GUIDs.
     #[error("{0}")]
     InvalidKey(String),
     /// A migration file problem or an edited applied migration.
@@ -485,8 +489,8 @@ pub async fn write_graph(
              updated_at = clock_timestamp()
          RETURNING revision",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(Json(Value::Object(graph.attributes.clone())))
     .bind(Json(Value::Object(metadata)))
     .bind(graph.schema.clone().map(Json))
@@ -497,8 +501,8 @@ pub async fn write_graph(
     sqlx::query(
         "DELETE FROM inventory_graph.entities WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .execute(&mut **transaction)
     .await?;
     insert_entities(transaction, key, entities).await?;
@@ -519,8 +523,8 @@ async fn insert_entities(
                   embedding_text_hash) ",
         );
         insert.push_values(batch, |mut row, entity| {
-            row.push_bind(key.project_id.as_i64())
-                .push_bind(key.application_id.as_i64())
+            row.push_bind(key.project_id.as_uuid())
+                .push_bind(key.application_id.as_uuid())
                 .push_bind(&entity.0)
                 .push_bind(entity.1)
                 .push_bind(&entity.2)
@@ -548,8 +552,8 @@ async fn insert_relations(
                  (project_id, application_id, source_id, target_id, ordinal, attributes) ",
         );
         insert.push_values(batch, |mut row, relation| {
-            row.push_bind(key.project_id.as_i64())
-                .push_bind(key.application_id.as_i64())
+            row.push_bind(key.project_id.as_uuid())
+                .push_bind(key.application_id.as_uuid())
                 .push_bind(&relation.0)
                 .push_bind(&relation.1)
                 .push_bind(relation.2)
@@ -569,8 +573,8 @@ async fn lock(transaction: &mut sqlx::PgTransaction<'_>, key: GraphKey) -> Resul
     sqlx::query(
         "SELECT pg_advisory_xact_lock(hashtext('elitea_inventory.graph'), hashtext($1 || '/' || $2))",
     )
-    .bind(key.project_id.as_i64().to_string())
-    .bind(key.application_id.as_i64().to_string())
+    .bind(key.project_id.to_string())
+    .bind(key.application_id.to_string())
     .execute(&mut **transaction)
     .await?;
     Ok(())
@@ -627,8 +631,8 @@ async fn load_graph(pool: &PgPool, key: GraphKey, vectors: bool) -> Result<Optio
            FROM inventory_graph.graphs
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_optional(&mut *transaction)
     .await?
     else {
@@ -657,8 +661,8 @@ async fn load_graph(pool: &PgPool, key: GraphKey, vectors: bool) -> Result<Optio
           WHERE project_id = $1 AND application_id = $2
           ORDER BY ordinal"
     })
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_all(&mut *transaction)
     .await?;
     let mut embedded = Vec::new();
@@ -690,8 +694,8 @@ async fn load_graph(pool: &PgPool, key: GraphKey, vectors: bool) -> Result<Optio
           WHERE r.project_id = $1 AND r.application_id = $2
           ORDER BY s.ordinal, r.ordinal",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_all(&mut *transaction)
     .await?;
     for row in relations {
@@ -737,8 +741,8 @@ pub async fn stamp(pool: &PgPool, key: GraphKey) -> Result<Option<GraphStamp>> {
         "SELECT graph_id::text, revision FROM inventory_graph.graphs
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .fetch_optional(pool)
     .await?;
     Ok(row.map(|(incarnation, revision)| GraphStamp {
@@ -859,16 +863,16 @@ async fn import_prepared(
         *count = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE project_id = $1 AND application_id = $2"
         )))
-        .bind(key.project_id.as_i64())
-        .bind(key.application_id.as_i64())
+        .bind(key.project_id.as_uuid())
+        .bind(key.application_id.as_uuid())
         .fetch_one(&mut *transaction)
         .await?;
         if replace_state {
             sqlx::query(sqlx::AssertSqlSafe(format!(
                 "DELETE FROM {table} WHERE project_id = $1 AND application_id = $2"
             )))
-            .bind(key.project_id.as_i64())
-            .bind(key.application_id.as_i64())
+            .bind(key.project_id.as_uuid())
+            .bind(key.application_id.as_uuid())
             .execute(&mut *transaction)
             .await?;
         }
@@ -917,20 +921,29 @@ mod tests {
     }
 
     #[test]
-    fn keys_are_positive_integers_from_numbers_or_digit_strings() {
+    fn keys_are_canonical_guids_and_nothing_else() {
+        use elitea_object_ids::{ProjectId, ToolkitId};
+        let project = ProjectId::from_test_number(3);
+        let toolkit = ToolkitId::from_test_number(17);
         let key = |arguments: Value| {
             GraphKey::from_arguments(arguments.as_object().unwrap_or(&Map::new()))
                 .map_err(StoreError::from)
         };
         assert_eq!(
-            key(json!({"project_id": 3, "application_id": "17"})).ok(),
-            GraphKey::new(3, 17).ok()
+            key(json!({"project_id": project.to_string(), "application_id": toolkit.to_string()}))
+                .ok(),
+            GraphKey::new(project, toolkit).ok()
         );
+        let (p, t) = (project.to_string(), toolkit.to_string());
         for refused in [
-            json!({"project_id": 3}),
-            json!({"project_id": "x", "application_id": 1}),
-            json!({"project_id": 0, "application_id": 1}),
-            json!({"project_id": 1.5, "application_id": 1}),
+            json!({"project_id": p}),
+            json!({"project_id": "x", "application_id": t}),
+            // A number names no graph, whatever its value.
+            json!({"project_id": 3, "application_id": 17}),
+            json!({"project_id": "3", "application_id": "17"}),
+            json!({"project_id": p.to_uppercase(), "application_id": t}),
+            json!({"project_id": "00000000-0000-0000-0000-000000000000", "application_id": t}),
+            json!({"project_id": p, "application_id": "00000000-0000-0000-0000-000000000000"}),
         ] {
             assert!(
                 matches!(key(refused.clone()), Err(StoreError::InvalidKey(_))),

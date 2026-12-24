@@ -17,12 +17,17 @@ use elitea_inventory_engine::graph::Graph;
 use elitea_inventory_engine::native::NativeRunner;
 use elitea_inventory_engine::store::delete::{self, GraphDeletion, Removed};
 use elitea_inventory_engine::store::{self, GraphKey, PgGraphStore};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-fn key(project: i64, toolkit: i64) -> GraphKey {
-    GraphKey::new(project, toolkit).expect("key")
+fn key(project: u128, toolkit: u128) -> GraphKey {
+    GraphKey::new(
+        ProjectId::from_test_number(project),
+        ToolkitId::from_test_number(toolkit),
+    )
+    .expect("key")
 }
 
 fn graph(prefix: &str) -> Graph {
@@ -112,8 +117,8 @@ async fn rows(pool: &PgPool, key: GraphKey) -> [i64; 5] {
             "SELECT count(*) FROM inventory_graph.{table}
               WHERE project_id = $1 AND application_id = $2"
         )))
-        .bind(key.project_id.as_i64())
-        .bind(key.application_id.as_i64())
+        .bind(key.project_id.as_uuid())
+        .bind(key.application_id.as_uuid())
         .fetch_one(pool)
         .await
         .expect("count");
@@ -279,17 +284,21 @@ async fn a_project_delete_covers_every_toolkit_of_the_project_and_no_other() {
 
     // Toolkit 2 is being ingested: it is skipped and named, the rest go.
     let run = graphs.lease(key(5, 2)).await.expect("lease").expect("free");
-    let done = delete::delete_project(&pool, 5).await.expect("delete");
-    assert_eq!(done.deleted, vec![1, 3, 4]);
-    assert_eq!(done.busy, vec![2]);
+    let done = delete::delete_project(&pool, project(5))
+        .await
+        .expect("delete");
+    assert_eq!(done.deleted, toolkits(&[1, 3, 4]));
+    assert_eq!(done.busy, toolkits(&[2]));
     assert_eq!(rows(&pool, key(5, 2)).await, [1, 3, 2, 1, 2], "untouched");
     assert_eq!(rows(&pool, key(6, 1)).await, [1, 3, 2, 1, 2]);
     run.release().await.expect("release");
 
     // Repeated once the run ended, it finishes the job.
-    let done = delete::delete_project(&pool, 5).await.expect("delete");
-    assert_eq!(done.deleted, vec![2]);
-    assert_eq!(done.busy, [] as [i64; 0]);
+    let done = delete::delete_project(&pool, project(5))
+        .await
+        .expect("delete");
+    assert_eq!(done.deleted, toolkits(&[2]));
+    assert_eq!(done.busy, toolkits(&[]));
     assert_eq!(
         done.removed,
         Removed {
@@ -325,7 +334,9 @@ async fn a_project_delete_covers_every_toolkit_of_the_project_and_no_other() {
         "another project"
     );
     // Nothing left to delete is a success.
-    let done = delete::delete_project(&pool, 5).await.expect("delete");
+    let done = delete::delete_project(&pool, project(5))
+        .await
+        .expect("delete");
     assert!(done.deleted.is_empty() && done.busy.is_empty());
 }
 
@@ -346,7 +357,7 @@ async fn a_toolkit_that_appears_mid_delete_is_deleted_or_reported_busy() {
     // One toolkit appears after the first pass: the second listing finds
     // it, the third finds nothing new.
     let late = graphs.clone();
-    let done = delete::delete_project_observed(&pool, 5, |round| {
+    let done = delete::delete_project_observed(&pool, project(5), |round| {
         let late = late.clone();
         async move {
             if round == 1 {
@@ -356,14 +367,14 @@ async fn a_toolkit_that_appears_mid_delete_is_deleted_or_reported_busy() {
     })
     .await
     .expect("delete");
-    assert_eq!(done.deleted, vec![1, 2, 3]);
+    assert_eq!(done.deleted, toolkits(&[1, 2, 3]));
     assert!(done.complete(), "{done:?}");
     assert_eq!(
         done.by_toolkit
             .iter()
             .map(|(toolkit, removed)| (*toolkit, removed.entities))
             .collect::<Vec<_>>(),
-        vec![(1, 3), (2, 3), (3, 3)]
+        vec![(tk(1), 3), (tk(2), 3), (tk(3), 3)]
     );
     for toolkit in 1..=3 {
         assert_eq!(rows(&pool, key(5, toolkit)).await, [0; 5], "{toolkit}");
@@ -373,23 +384,30 @@ async fn a_toolkit_that_appears_mid_delete_is_deleted_or_reported_busy() {
     // still there is reported busy, not deleted and not forgotten.
     commit(&graphs, key(6, 1), &graph("p1")).await;
     let late = graphs.clone();
-    let done = delete::delete_project_observed(&pool, 6, |round| {
+    let done = delete::delete_project_observed(&pool, project(6), |round| {
         let late = late.clone();
         async move {
-            let toolkit = i64::try_from(round).expect("small") + 1;
+            let toolkit = u128::try_from(round).expect("small") + 1;
             commit(&late, key(6, toolkit), &graph("late")).await;
         }
     })
     .await
     .expect("delete");
-    let rounds = i64::try_from(delete::MAX_PROJECT_ROUNDS).expect("small");
-    assert_eq!(done.deleted, (1..=rounds).collect::<Vec<_>>());
-    assert_eq!(done.busy, vec![rounds + 1]);
+    let rounds = u128::try_from(delete::MAX_PROJECT_ROUNDS).expect("small");
+    assert_eq!(
+        done.deleted,
+        (1..=rounds)
+            .map(ToolkitId::from_test_number)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(done.busy, toolkits(&[rounds + 1]));
     assert!(!done.complete());
     assert_eq!(rows(&pool, key(6, rounds + 1)).await, [1, 3, 2, 1, 2]);
     // Called again once things settle, it finishes.
-    let done = delete::delete_project(&pool, 6).await.expect("delete");
-    assert_eq!(done.deleted, vec![rounds + 1]);
+    let done = delete::delete_project(&pool, project(6))
+        .await
+        .expect("delete");
+    assert_eq!(done.deleted, toolkits(&[rounds + 1]));
     assert!(done.complete());
 }
 
@@ -407,7 +425,7 @@ async fn orphans_are_the_graphs_the_platform_no_longer_has() {
         )
         .await;
     }
-    let projects: HashSet<i64> = [1, 2].into();
+    let projects: HashSet<ProjectId> = [project(1), project(2)].into();
     // Without a toolkit list only graphs of deleted projects are orphans.
     let found = delete::orphans(&pool, &projects, None)
         .await
@@ -420,8 +438,9 @@ async fn orphans_are_the_graphs_the_platform_no_longer_has() {
         vec![(key(3, 30), "project", 3)]
     );
     // With one, a graph of a live project whose toolkit is gone is too.
-    let toolkits: HashSet<(i64, i64)> = [(1, 10), (2, 20)].into();
-    let found = delete::orphans(&pool, &projects, Some(&toolkits))
+    let known: HashSet<(ProjectId, ToolkitId)> =
+        [(project(1), tk(10)), (project(2), tk(20))].into();
+    let found = delete::orphans(&pool, &projects, Some(&known))
         .await
         .expect("orphans");
     assert_eq!(
@@ -506,7 +525,7 @@ async fn deleting_sources_without_a_graph_is_a_deletion_not_nothing() {
     let answer = call(
         &runner,
         "delete_graph",
-        json!({"family": "platform", "project_id": 9, "application_id": 90,
+        json!({"family": "platform", "project_id": guid(9), "application_id": guid(90),
                "params": {"output_format": "json"}}),
     )
     .await
@@ -522,18 +541,22 @@ async fn deleting_sources_without_a_graph_is_a_deletion_not_nothing() {
     let answer = call(
         &runner,
         "delete_graph",
-        json!({"family": "platform", "project_id": 9, "application_id": 90}),
+        json!({"family": "platform", "project_id": guid(9), "application_id": guid(90)}),
     )
     .await
     .expect("idempotent");
     assert_eq!(
         answer["result"],
-        json!("Toolkit 90 in project 9 has no Inventory graph; nothing to delete.")
+        json!(format!(
+            "Toolkit {} in project {} has no Inventory graph; nothing to delete.",
+            guid(90),
+            guid(9)
+        ))
     );
     let answer = call(
         &runner,
         "delete_graph",
-        json!({"family": "platform", "project_id": 9, "application_id": 90,
+        json!({"family": "platform", "project_id": guid(9), "application_id": guid(90),
                "params": {"output_format": "json"}}),
     )
     .await
@@ -573,7 +596,7 @@ async fn an_ingest_after_the_delete_is_refused_by_the_tombstone_and_writes_nothi
     let answer = call(
         &runner,
         "delete_graph",
-        json!({"family": "platform", "project_id": 11, "application_id": 110}),
+        json!({"family": "platform", "project_id": guid(11), "application_id": guid(110)}),
     )
     .await
     .expect("deletes");
@@ -654,7 +677,7 @@ async fn an_ingest_after_the_delete_is_refused_by_the_tombstone_and_writes_nothi
         let refused = call_error(
             &runner,
             tool,
-            json!({"project_id": 11, "application_id": 110, "params": params}),
+            json!({"project_id": guid(11), "application_id": guid(110), "params": params}),
         )
         .await
         .expect_err(tool);
@@ -672,7 +695,7 @@ async fn an_ingest_after_the_delete_is_refused_by_the_tombstone_and_writes_nothi
     // this is only the table staying small).
     sqlx::query(
         "UPDATE inventory_graph.deleted_toolkits SET deleted_at = clock_timestamp() - interval '31 days'
-          WHERE project_id = 11 AND application_id = 110",
+          WHERE project_id = '00000000-0000-0000-0000-000000000011' AND application_id = '00000000-0000-0000-0000-000000000110'",
     )
     .execute(&pool)
     .await
@@ -703,16 +726,18 @@ async fn the_platform_tools_delete_a_graph_and_a_projects_graphs() {
     let answer = call(
         &runner,
         "delete_graph",
-        json!({"family": "platform", "project_id": 7, "application_id": "70", "params": {}}),
+        json!({"family": "platform", "project_id": guid(7), "application_id": guid(70), "params": {}}),
     )
     .await
     .expect("deletes");
     assert_eq!(answer["success"], json!(true));
     assert_eq!(
         answer["result"],
-        json!(
-            "Deleted the Inventory graph of toolkit 70 in project 7: 3 entities, 2 relations, 1 sources, 2 documents."
-        )
+        json!(format!(
+            "Deleted the Inventory graph of toolkit {} in project {}: 3 entities, 2 relations, 1 sources, 2 documents.",
+            guid(70),
+            guid(7)
+        ))
     );
     assert_eq!(rows(&pool, key(7, 70)).await, [0; 5]);
     assert_eq!(rows(&pool, key(7, 71)).await, [1, 3, 2, 1, 2]);
@@ -721,7 +746,7 @@ async fn the_platform_tools_delete_a_graph_and_a_projects_graphs() {
     let answer = call(
         &runner,
         "delete_graph",
-        json!({"family": "platform", "project_id": 7, "application_id": 70,
+        json!({"family": "platform", "project_id": guid(7), "application_id": guid(70),
                "params": {"output_format": "json"}}),
     )
     .await
@@ -740,7 +765,7 @@ async fn the_platform_tools_delete_a_graph_and_a_projects_graphs() {
     let refused = call_error(
         &runner,
         "delete_graph",
-        json!({"family": "platform", "project_id": 7, "application_id": 71}),
+        json!({"family": "platform", "project_id": guid(7), "application_id": guid(71)}),
     )
     .await
     .expect_err("refused");
@@ -756,42 +781,46 @@ async fn the_platform_tools_delete_a_graph_and_a_projects_graphs() {
     let partial = call(
         &runner,
         "delete_project_graphs",
-        json!({"family": "platform", "project_id": "7", "params": {"output_format": "json"}}),
+        json!({"family": "platform", "project_id": guid(7), "params": {"output_format": "json"}}),
     )
     .await
     .expect("deletes what it can");
     let report: Value =
         serde_json::from_str(partial["result"].as_str().expect("text")).expect("json");
     assert_eq!(report["complete"], json!(false));
-    assert_eq!(report["busy_toolkits"], json!([71]));
+    assert_eq!(report["busy_toolkits"], json!([guid(71)]));
     assert_eq!(report["toolkits"], json!([]));
     assert_eq!(report["by_toolkit"], json!([]));
     assert_eq!(rows(&pool, key(7, 71)).await, [1, 3, 2, 1, 2], "untouched");
     let partial = call(
         &runner,
         "delete_project_graphs",
-        json!({"family": "platform", "project_id": "7"}),
+        json!({"family": "platform", "project_id": guid(7)}),
     )
     .await
     .expect("deletes what it can");
     let text = partial["result"].as_str().expect("text");
     assert!(
-        text.contains("An ingestion is running on toolkit(s) 71"),
+        text.contains(&format!(
+            "An ingestion is running on toolkit(s) {}",
+            guid(71)
+        )),
         "{text}"
     );
     run.release().await.expect("release");
     let answer = call(
         &runner,
         "delete_project_graphs",
-        json!({"family": "platform", "project_id": 7}),
+        json!({"family": "platform", "project_id": guid(7)}),
     )
     .await
     .expect("deletes");
     assert_eq!(
         answer["result"],
-        json!(
-            "Deleted the Inventory graphs of 1 toolkit(s) of project 7: 3 entities, 2 relations, 1 sources, 2 documents."
-        )
+        json!(format!(
+            "Deleted the Inventory graphs of 1 toolkit(s) of project {}: 3 entities, 2 relations, 1 sources, 2 documents.",
+            guid(7)
+        ))
     );
     assert_eq!(rows(&pool, key(7, 71)).await, [0; 5]);
     assert_eq!(
@@ -804,20 +833,20 @@ async fn the_platform_tools_delete_a_graph_and_a_projects_graphs() {
     let answer = call(
         &runner,
         "delete_project_graphs",
-        json!({"family": "platform", "project_id": 8, "params": {"output_format": "json"}}),
+        json!({"family": "platform", "project_id": guid(8), "params": {"output_format": "json"}}),
     )
     .await
     .expect("deletes");
     let report: Value =
         serde_json::from_str(answer["result"].as_str().expect("text")).expect("json");
     assert_eq!(report["complete"], json!(true));
-    assert_eq!(report["toolkits"], json!([80, 81]));
+    assert_eq!(report["toolkits"], json!([guid(80), guid(81)]));
     assert_eq!(report["busy_toolkits"], json!([]));
     assert_eq!(
         report["by_toolkit"],
         json!([
-            {"toolkit_id": 80, "entities": 3, "relations": 2, "sources": 1, "documents": 2},
-            {"toolkit_id": 81, "entities": 3, "relations": 2, "sources": 1, "documents": 2},
+            {"toolkit_id": guid(80), "entities": 3, "relations": 2, "sources": 1, "documents": 2},
+            {"toolkit_id": guid(81), "entities": 3, "relations": 2, "sources": 1, "documents": 2},
         ])
     );
     assert_eq!(report["entities"], json!(6));
@@ -826,12 +855,25 @@ async fn the_platform_tools_delete_a_graph_and_a_projects_graphs() {
     for (tool, arguments) in [
         (
             "delete_graph",
-            json!({"family": "platform", "project_id": 7}),
+            json!({"family": "platform", "project_id": guid(7)}),
         ),
         ("delete_project_graphs", json!({"family": "platform"})),
         (
             "delete_project_graphs",
-            json!({"family": "platform", "project_id": 0}),
+            json!({"family": "platform", "project_id": guid(0)}),
+        ),
+        // A number, or the text of one, names no project.
+        (
+            "delete_project_graphs",
+            json!({"family": "platform", "project_id": 8}),
+        ),
+        (
+            "delete_project_graphs",
+            json!({"family": "platform", "project_id": "8"}),
+        ),
+        (
+            "delete_graph",
+            json!({"family": "platform", "project_id": 8, "application_id": 80}),
         ),
     ] {
         let refused = call(&runner, tool, arguments.clone()).await;
@@ -885,11 +927,20 @@ async fn the_orphans_command_is_a_dry_run_unless_asked() {
         )
     };
 
-    let (ok, out, err) = orphans("1\n", &[]);
+    let (ok, out, err) = orphans(&one(), &[]);
     assert!(ok, "{err}");
-    assert!(out.contains("3\t30\tproject\t3\t"), "{out}");
-    assert!(out.contains("3\t31\tproject\t3\t"), "{out}");
-    assert!(!out.contains("1\t10\t"), "{out}");
+    assert!(
+        out.contains(&format!("{}\t{}\tproject\t3\t", guid(3), guid(30))),
+        "{out}"
+    );
+    assert!(
+        out.contains(&format!("{}\t{}\tproject\t3\t", guid(3), guid(31))),
+        "{out}"
+    );
+    assert!(
+        !out.contains(&format!("{}\t{}\t", guid(1), guid(10))),
+        "{out}"
+    );
     assert!(out.contains("dry run: 2 orphaned graph(s)"), "{out}");
     assert!(
         out.contains("3 stored graph(s); 1 existing project(s) in the list(s); 2 orphaned"),
@@ -914,7 +965,7 @@ async fn the_orphans_command_is_a_dry_run_unless_asked() {
     let empty = scratch.join("empty.txt");
     std::fs::write(&empty, "# nothing\n").expect("write");
     let (ok, _, err) = orphans(
-        "1\n",
+        &one(),
         &["--existing-toolkits", empty.to_str().expect("utf-8")],
     );
     assert!(
@@ -922,28 +973,31 @@ async fn the_orphans_command_is_a_dry_run_unless_asked() {
         "{err}"
     );
     let broken = scratch.join("broken.txt");
-    std::fs::write(&broken, "1 10\nnot a pair\n").expect("write");
+    std::fs::write(&broken, format!("{} {}\nnot a pair\n", guid(1), guid(10))).expect("write");
     let (ok, _, err) = orphans(
-        "1\n",
+        &one(),
         &["--existing-toolkits", broken.to_str().expect("utf-8")],
     );
     assert!(
         !ok && err.contains("line 2") && err.contains("not a project id and a toolkit id"),
         "{err}"
     );
-    let (ok, _, err) = orphans("1\n", &["--existing-toolkits", "/nonexistent/toolkits.txt"]);
+    let (ok, _, err) = orphans(
+        &one(),
+        &["--existing-toolkits", "/nonexistent/toolkits.txt"],
+    );
     assert!(!ok && err.contains("cannot read"), "{err}");
     assert_eq!(rows(&pool, key(3, 30)).await, [1, 3, 2, 1, 2]);
 
     // A deletion needs the time the list was taken.
-    let (ok, _, err) = orphans("1\n", &["--delete"]);
+    let (ok, _, err) = orphans(&one(), &["--delete"]);
     assert!(!ok && err.contains("--delete needs --listed-at"), "{err}");
     assert_eq!(rows(&pool, key(3, 30)).await, [1, 3, 2, 1, 2]);
 
     // Two of three stored graphs would be orphans: more than the default
     // fifth, so the deletion is refused as a wrong list until forced.
     let listed_at = now(&pool).await;
-    let (ok, out, err) = orphans("1\n", &["--delete", "--listed-at", &listed_at]);
+    let (ok, out, err) = orphans(&one(), &["--delete", "--listed-at", &listed_at]);
     assert!(!ok, "{out}");
     assert!(
         err.contains("2 of 3 stored graph(s) (67%)") && err.contains("--force-fraction"),
@@ -951,7 +1005,7 @@ async fn the_orphans_command_is_a_dry_run_unless_asked() {
     );
     assert_eq!(rows(&pool, key(3, 30)).await, [1, 3, 2, 1, 2], "refused");
     let (ok, _, err) = orphans(
-        "1\n",
+        &one(),
         &[
             "--delete",
             "--listed-at",
@@ -966,7 +1020,7 @@ async fn the_orphans_command_is_a_dry_run_unless_asked() {
     );
     for bad in ["2", "-0.1", "lots"] {
         let (ok, _, err) = orphans(
-            "1\n",
+            &one(),
             &[
                 "--delete",
                 "--listed-at",
@@ -977,11 +1031,11 @@ async fn the_orphans_command_is_a_dry_run_unless_asked() {
         );
         assert!(!ok && err.contains("between 0 and 1"), "{bad}: {err}");
     }
-    let (ok, _, err) = orphans("1\n", &["--force-fraction"]);
+    let (ok, _, err) = orphans(&one(), &["--force-fraction"]);
     assert!(!ok && err.contains("only apply with --delete"), "{err}");
     assert_eq!(rows(&pool, key(3, 30)).await, [1, 3, 2, 1, 2], "refused");
     let (ok, out, err) = orphans(
-        "1\n",
+        &one(),
         &["--delete", "--listed-at", &listed_at, "--force-fraction"],
     );
     assert!(ok, "{err}");
@@ -996,7 +1050,7 @@ async fn the_orphans_command_is_a_dry_run_unless_asked() {
         [1, 3, 2, 1, 2],
         "a live project stays"
     );
-    let (ok, out, _) = orphans("1\n", &[]);
+    let (ok, out, _) = orphans(&one(), &[]);
     assert!(ok && out.contains("no orphaned Inventory graph"), "{out}");
 }
 
@@ -1100,7 +1154,7 @@ async fn a_source_ingested_after_the_list_guards_its_graph() {
     commit(&graphs, key(4, 40), &graph("g")).await;
     sqlx::query(
         "UPDATE inventory_graph.graphs SET updated_at = now() - interval '1 hour'
-          WHERE project_id = 4 AND application_id = 40",
+          WHERE project_id = '00000000-0000-0000-0000-000000000004' AND application_id = '00000000-0000-0000-0000-000000000040'",
     )
     .execute(&pool)
     .await
@@ -1165,7 +1219,7 @@ async fn an_orphan_holding_vectors_is_left_to_the_platform() {
     // Without vectors a live project's orphan goes too.
     sqlx::query(
         "UPDATE inventory_graph.graphs SET vector_generation = NULL
-          WHERE project_id = 5",
+          WHERE project_id = '00000000-0000-0000-0000-000000000005'",
     )
     .execute(&pool)
     .await
@@ -1193,7 +1247,7 @@ async fn the_orphans_command_refuses_a_stale_or_future_list_and_skips_newer_grap
 
     // Stale: an hour old, refused unless allowed; nothing deleted.
     let hour_old = clock(&pool, -3600).await;
-    let (code, _, err) = orphans_command(database, "1\n", &["--delete", "--listed-at", &hour_old]);
+    let (code, _, err) = orphans_command(database, &one(), &["--delete", "--listed-at", &hour_old]);
     assert_eq!(code, Some(1), "{err}");
     assert!(err.contains("--allow-stale-list"), "{err}");
     assert_eq!(rows(&pool, key(3, 30)).await, [1, 3, 2, 1, 2]);
@@ -1201,24 +1255,27 @@ async fn the_orphans_command_refuses_a_stale_or_future_list_and_skips_newer_grap
     let future = clock(&pool, 3600).await;
     let (code, _, err) = orphans_command(
         database,
-        "1\n",
+        &one(),
         &["--delete", "--listed-at", &future, "--allow-stale-list"],
     );
     assert_eq!(code, Some(1), "{err}");
     assert!(err.contains("in the future"), "{err}");
     // The override only applies to a deletion, and --listed-at must be a time.
-    let (code, _, err) = orphans_command(database, "1\n", &["--allow-stale-list"]);
+    let (code, _, err) = orphans_command(database, &one(), &["--allow-stale-list"]);
     assert_eq!(code, Some(2), "{err}");
     let (code, _, err) =
-        orphans_command(database, "1\n", &["--delete", "--listed-at", "yesterday"]);
+        orphans_command(database, &one(), &["--delete", "--listed-at", "yesterday"]);
     assert_eq!(code, Some(2), "{err}");
 
     // A dry run with the time lists the older graph and skips the newer.
-    let (code, out, err) = orphans_command(database, "1\n", &["--listed-at", &listed_at]);
+    let (code, out, err) = orphans_command(database, &one(), &["--listed-at", &listed_at]);
     assert_eq!(code, Some(0), "{err}");
-    assert!(out.contains("3\t30\tproject\t3\t"), "{out}");
     assert!(
-        out.contains("3\t31\tproject") && out.contains("SKIPPED"),
+        out.contains(&format!("{}\t{}\tproject\t3\t", guid(3), guid(30))),
+        "{out}"
+    );
+    assert!(
+        out.contains(&format!("{}\t{}\tproject", guid(3), guid(31))) && out.contains("SKIPPED"),
         "{out}"
     );
     assert!(
@@ -1231,7 +1288,7 @@ async fn the_orphans_command_refuses_a_stale_or_future_list_and_skips_newer_grap
     // the deletion through; the skipped graph does not count.)
     let (code, out, err) = orphans_command(
         database,
-        "1\n",
+        &one(),
         &[
             "--delete",
             "--listed-at",
@@ -1258,7 +1315,7 @@ async fn the_orphans_command_refuses_a_stale_or_future_list_and_skips_newer_grap
     // than the list's time only if it really was: here it is not, so skipped.
     let (code, out, err) = orphans_command(
         database,
-        "1\n",
+        &one(),
         &[
             "--delete",
             "--listed-at",
@@ -1285,10 +1342,11 @@ async fn the_orphans_command_exits_non_zero_when_a_deletion_fails() {
     let graphs = PgGraphStore::new(pool.clone());
     commit(&graphs, key(3, 30), &graph("a")).await;
     commit(&graphs, key(3, 31), &graph("b")).await;
-    sqlx::query(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "CREATE FUNCTION inventory_graph.refuse_31() RETURNS trigger LANGUAGE plpgsql AS
-         $$ BEGIN IF OLD.application_id = 31 THEN RAISE EXCEPTION 'refused by the test'; END IF; RETURN OLD; END $$",
-    )
+         $$ BEGIN IF OLD.application_id = '{}'::uuid THEN RAISE EXCEPTION 'refused by the test'; END IF; RETURN OLD; END $$",
+        guid(31)
+    )))
     .execute(&pool)
     .await
     .expect("function");
@@ -1302,7 +1360,7 @@ async fn the_orphans_command_exits_non_zero_when_a_deletion_fails() {
     let listed_at = clock(&pool, 1).await;
     let (code, out, err) = orphans_command(
         "delete_cli_failure",
-        "1\n",
+        &one(),
         &["--delete", "--listed-at", &listed_at, "--force-fraction"],
     );
     assert_eq!(code, Some(1), "{out} {err}");
@@ -1320,4 +1378,26 @@ async fn the_orphans_command_exits_non_zero_when_a_deletion_fails() {
         [1, 3, 2, 1, 2],
         "the failed delete rolled back"
     );
+}
+
+/// The canonical GUID text of test number `n`.
+fn guid(n: u128) -> String {
+    ProjectId::from_test_number(n).to_string()
+}
+
+fn project(n: u128) -> ProjectId {
+    ProjectId::from_test_number(n)
+}
+
+fn tk(n: u128) -> ToolkitId {
+    ToolkitId::from_test_number(n)
+}
+
+fn toolkits(numbers: &[u128]) -> Vec<ToolkitId> {
+    numbers.iter().copied().map(tk).collect()
+}
+
+/// The list of existing projects that holds project 1 alone.
+fn one() -> String {
+    format!("{}\n", guid(1))
 }

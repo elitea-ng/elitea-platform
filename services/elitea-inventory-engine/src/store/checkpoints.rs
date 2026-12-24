@@ -90,8 +90,8 @@ pub async fn begin(pool: &PgPool, scope: &Scope) -> Result<()> {
           WHERE project_id = $1 AND application_id = $2 AND source_name = $3"
     };
     sqlx::query(rebuild)
-        .bind(scope.key.project_id.as_i64())
-        .bind(scope.key.application_id.as_i64())
+        .bind(scope.key.project_id.as_uuid())
+        .bind(scope.key.application_id.as_uuid())
         .bind(&scope.source_name)
         .execute(pool)
         .await?;
@@ -131,8 +131,8 @@ pub async fn lookup(
           WHERE c.project_id = $1 AND c.application_id = $2 AND c.source_name = $3
             AND c.model_key = $6 AND c.prompt_version = $7",
     )
-    .bind(scope.key.project_id.as_i64())
-    .bind(scope.key.application_id.as_i64())
+    .bind(scope.key.project_id.as_uuid())
+    .bind(scope.key.application_id.as_uuid())
     .bind(&scope.source_name)
     .bind(&keys)
     .bind(&versions)
@@ -185,8 +185,8 @@ pub async fn put_extraction(
              extraction_at = EXCLUDED.extraction_at,
              written_at = EXCLUDED.written_at",
     )
-    .bind(scope.key.project_id.as_i64())
-    .bind(scope.key.application_id.as_i64())
+    .bind(scope.key.project_id.as_uuid())
+    .bind(scope.key.application_id.as_uuid())
     .bind(&scope.source_name)
     .bind(document_key)
     .bind(version)
@@ -226,8 +226,8 @@ pub async fn put_relations(
              relations_at = EXCLUDED.relations_at,
              written_at = EXCLUDED.written_at",
     )
-    .bind(scope.key.project_id.as_i64())
-    .bind(scope.key.application_id.as_i64())
+    .bind(scope.key.project_id.as_uuid())
+    .bind(scope.key.application_id.as_uuid())
     .bind(&scope.source_name)
     .bind(document_key)
     .bind(version)
@@ -262,8 +262,8 @@ pub async fn clear_source(
           WHERE project_id = $1 AND application_id = $2 AND source_name = $3
             AND document_key <> ALL($4::text[])",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(source_name)
     .bind(keep)
     .execute(&mut *connection)
@@ -272,8 +272,8 @@ pub async fn clear_source(
         "DELETE FROM inventory_graph.extraction_rebuilds
           WHERE project_id = $1 AND application_id = $2 AND source_name = $3",
     )
-    .bind(key.project_id.as_i64())
-    .bind(key.application_id.as_i64())
+    .bind(key.project_id.as_uuid())
+    .bind(key.application_id.as_uuid())
     .bind(source_name)
     .execute(&mut *connection)
     .await?;
@@ -295,8 +295,8 @@ pub async fn clear_graph(connection: &mut PgConnection, key: GraphKey) -> Result
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "DELETE FROM {table} WHERE project_id = $1 AND application_id = $2"
         )))
-        .bind(key.project_id.as_i64())
-        .bind(key.application_id.as_i64())
+        .bind(key.project_id.as_uuid())
+        .bind(key.application_id.as_uuid())
         .execute(&mut *connection)
         .await?;
     }

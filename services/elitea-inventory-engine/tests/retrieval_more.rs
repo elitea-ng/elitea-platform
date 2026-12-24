@@ -15,6 +15,7 @@ use elitea_inventory_engine::graph::Graph;
 use elitea_inventory_engine::retrieval::semantic;
 use elitea_inventory_engine::retrieval::view::GraphView;
 use elitea_inventory_engine::store::{self, GraphKey, vectors};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::Value;
 
 // The fixtures and the store-free goldens over them (pattern, community,
@@ -40,7 +41,11 @@ const BEARER: &str = "inventory-callback";
 
 async fn stored(name: &str) -> Option<(sqlx::PgPool, GraphKey, store::vectors::EntityVectors)> {
     let pool = common::database(name).await?;
-    let key = GraphKey::new(1, 1).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(1),
+        ToolkitId::from_test_number(1),
+    )
+    .expect("key");
     let document: Value = serde_json::from_str(GRAPH).expect("graph json");
     store::save(
         &pool,

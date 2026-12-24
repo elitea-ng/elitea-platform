@@ -411,9 +411,8 @@ struct RequiredIndex {
     kind: FieldType,
 }
 
-/// Every payload index of ADR-0031 decision 2: the tenant keys first. The
-/// GUID keys (ADR-0068) are indexed before any point holds them, so the index
-/// is made in no time and every later write keeps it current.
+/// Every payload index of ADR-0031 decision 2: the tenant key first, which is
+/// the project's GUID (ADR-0068).
 fn required_indexes() -> Vec<RequiredIndex> {
     let mut indexes: Vec<RequiredIndex> = TENANT_KEYS
         .iter()
@@ -618,8 +617,8 @@ mod tests {
         let indexes = required_indexes();
         let names: HashSet<_> = indexes.iter().map(|index| index.name).collect();
         assert_eq!(names.len(), indexes.len());
-        assert_eq!(indexes[0].name, key::PROJECT_ID);
-        for name in [key::PROJECT_GUID, key::TOOLKIT_GUID, key::AGENT_GUID] {
+        assert_eq!(indexes[0].name, key::PROJECT_GUID);
+        for name in [key::PROJECT_GUID, key::TOOLKIT_GUID] {
             assert!(names.contains(name), "{name} is indexed");
         }
         assert!(names.contains(key::TEXT));

@@ -6,6 +6,7 @@
 mod common;
 
 use elitea_inventory_engine::store::{self, GraphKey};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::Value;
 use std::io::Write as _;
 use std::process::{Command, Output, Stdio};
@@ -121,7 +122,11 @@ async fn a_python_graph_json_imports_and_exports_unchanged() {
         );
 
         // To a file, and idempotent: a re-import replaces it, revision + 1.
-        let key = GraphKey::new(3, i64::try_from(index + 1).expect("id")).expect("key");
+        let key = GraphKey::new(
+            ProjectId::from_test_number(3),
+            ToolkitId::from_test_number(u128::try_from(index + 1).expect("id")),
+        )
+        .expect("key");
         let before = store::revision(&pool, key).await.expect("revision");
         let again = engine(
             "transfer",
@@ -169,7 +174,11 @@ async fn what_cannot_be_imported_is_refused_and_nothing_is_written() {
     let Some(pool) = common::database("transfer_refused").await else {
         return;
     };
-    let key = GraphKey::new(4, 40).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(4),
+        ToolkitId::from_test_number(40),
+    )
+    .expect("key");
     let import = |stdin: &str, extra: &[&str]| {
         let mut arguments = vec![
             "import-graph",
@@ -248,7 +257,7 @@ async fn what_cannot_be_imported_is_refused_and_nothing_is_written() {
     let replaced = import(document, &["--replace-ingestion-state"]);
     assert!(replaced.status.success(), "{}", stderr(&replaced));
     let left: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM inventory_graph.documents WHERE project_id = 4 AND application_id = 40",
+        "SELECT count(*) FROM inventory_graph.documents WHERE project_id = '00000000-0000-0000-0000-000000000004' AND application_id = '00000000-0000-0000-0000-000000000040'",
     )
     .fetch_one(&pool)
     .await

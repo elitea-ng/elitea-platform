@@ -10,6 +10,7 @@ use elitea_inventory_engine::store::GraphKey;
 use elitea_inventory_engine::store::sources::{
     self, Completion, DocumentState, RunCounts, SourceStatus,
 };
+use elitea_object_ids::{ProjectId, ToolkitId};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
@@ -35,7 +36,11 @@ async fn a_restricted_document_is_read_only_by_its_principals() {
     let Some(pool) = common::database("acl").await else {
         return;
     };
-    let key = GraphKey::new(3, 30).expect("key");
+    let key = GraphKey::new(
+        ProjectId::from_test_number(3),
+        ToolkitId::from_test_number(30),
+    )
+    .expect("key");
     let mut graph = Graph::new();
     graph.add_entity(
         "a",
