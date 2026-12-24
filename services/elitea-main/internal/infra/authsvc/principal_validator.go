@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -23,11 +23,11 @@ var ErrPrincipalUnavailable = auth.ErrPrincipalUnavailable
 type principalQueries interface {
 	GetActivePATPrincipalByID(
 		context.Context,
-		int32,
+		objectids.TokenID,
 	) (sqlcgen.GetActivePATPrincipalByIDRow, error)
 	GetActiveUserPrincipalByID(
 		context.Context,
-		int32,
+		objectids.UserID,
 	) (sqlcgen.GetActiveUserPrincipalByIDRow, error)
 }
 
@@ -59,11 +59,11 @@ func (v *PrincipalValidator) ValidatePrincipal(ctx context.Context, principal au
 		if principal.TokenID == "" || principal.UserID == "" {
 			return auth.User{}, ErrPrincipalInactive
 		}
-		id, ok := principalDatabaseID(principal.TokenID)
+		id, ok := objectids.Param[objectids.TokenID](principal.TokenID)
 		if !ok {
 			return auth.User{}, ErrPrincipalInactive
 		}
-		claimedUserID, ok := principalDatabaseID(principal.UserID)
+		claimedUserID, ok := objectids.Param[objectids.UserID](principal.UserID)
 		if !ok {
 			return auth.User{}, ErrPrincipalInactive
 		}
@@ -71,11 +71,11 @@ func (v *PrincipalValidator) ValidatePrincipal(ctx context.Context, principal au
 		if err != nil {
 			return auth.User{}, principalValidationError("token", err)
 		}
-		if row.TokenID <= 0 || row.UserID <= 0 || claimedUserID != row.UserID {
+		if !row.TokenID.Valid() || !row.UserID.Valid() || claimedUserID != row.UserID {
 			return auth.User{}, ErrPrincipalInactive
 		}
-		principal.TokenID = strconv.FormatInt(int64(row.TokenID), 10)
-		principal.UserID = strconv.FormatInt(int64(row.UserID), 10)
+		principal.TokenID = row.TokenID.String()
+		principal.UserID = row.UserID.String()
 		// Compatibility handlers still use User.ID as an owning-user foreign
 		// key. Never allow the forwarded token row ID to reach those paths.
 		principal.ID = principal.UserID
@@ -96,7 +96,7 @@ func (v *PrincipalValidator) ValidatePrincipal(ctx context.Context, principal au
 	if userIDValue == "" {
 		userIDValue = principal.ID
 	}
-	userID, ok := principalDatabaseID(userIDValue)
+	userID, ok := objectids.Param[objectids.UserID](userIDValue)
 	if !ok {
 		return auth.User{}, ErrPrincipalInactive
 	}
@@ -104,21 +104,13 @@ func (v *PrincipalValidator) ValidatePrincipal(ctx context.Context, principal au
 	if err != nil {
 		return auth.User{}, principalValidationError("user", err)
 	}
-	if row.UserID <= 0 || row.UserID != userID {
+	if !row.UserID.Valid() || row.UserID != userID {
 		return auth.User{}, ErrPrincipalInactive
 	}
-	principal.UserID = strconv.FormatInt(int64(row.UserID), 10)
+	principal.UserID = row.UserID.String()
 	principal.ID = principal.UserID
 	principal.Email = row.Email
 	return principal, nil
-}
-
-func principalDatabaseID(value string) (int32, bool) {
-	id, err := strconv.ParseInt(value, 10, 32)
-	if err != nil || id <= 0 {
-		return 0, false
-	}
-	return int32(id), true
 }
 
 // principalValidationError separates the two answers PostgreSQL gives.

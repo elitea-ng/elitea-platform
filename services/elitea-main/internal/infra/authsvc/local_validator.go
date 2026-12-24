@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
@@ -35,7 +34,7 @@ type activePATQueries interface {
 
 // activePATv2Queries is the v2 reader's one query (pat_v2.go).
 type activePATv2Queries interface {
-	GetActivePATPrincipalByIDForSecret(context.Context, int32) (sqlcgen.GetActivePATPrincipalByIDForSecretRow, error)
+	GetActivePATPrincipalByIDForSecret(context.Context, int64) (sqlcgen.GetActivePATPrincipalByIDForSecretRow, error)
 }
 
 type LocalValidator struct {
@@ -109,7 +108,7 @@ func (v *LocalValidator) ValidateToken(ctx context.Context, tokenStr string) (au
 	return user, nil
 }
 
-// validateV2 resolves elitea_pat_<id>_<secret>: one row by id, then a
+// validateV2 resolves elitea_pat_<lookup number>_<secret>: one row by number, then a
 // constant-time comparison of the stored hash. Unknown id, wrong secret,
 // expired token, suspended owner and legacy row all answer the same
 // rejection, so a caller learns nothing about which one it was.
@@ -117,11 +116,11 @@ func (v *LocalValidator) validateV2(ctx context.Context, tokenStr string) (auth.
 	if v == nil || v.v2queries == nil {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token repository is not configured", ErrTokenValidationUnavailable)
 	}
-	tokenID, presented, err := parsePATv2(tokenStr)
+	lookupNo, presented, err := parsePATv2(tokenStr)
 	if err != nil {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: %v", ErrTokenRejected, err)
 	}
-	row, err := v.v2queries.GetActivePATPrincipalByIDForSecret(ctx, tokenID)
+	row, err := v.v2queries.GetActivePATPrincipalByIDForSecret(ctx, lookupNo)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return auth.User{}, patIssuerUnknown, contextErr
@@ -134,7 +133,7 @@ func (v *LocalValidator) validateV2(ctx context.Context, tokenStr string) (auth.
 	if !patV2HashMatches(row.SecretHash, presented) {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token not found", ErrTokenRejected)
 	}
-	if row.TokenID != tokenID || row.UserID <= 0 {
+	if !row.TokenID.Valid() || !row.UserID.Valid() {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token principal contains invalid identity data", ErrTokenValidationUnavailable)
 	}
 	return patPrincipal(sqlcgen.GetActivePATPrincipalByUUIDRow{
@@ -193,7 +192,7 @@ func (v *LocalValidator) validateLegacy(ctx context.Context, tokenStr string) (a
 		}
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: db lookup failed: %w", ErrTokenValidationUnavailable, err)
 	}
-	if principal.TokenID <= 0 || principal.UserID <= 0 {
+	if !principal.TokenID.Valid() || !principal.UserID.Valid() {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token principal contains invalid identity data", ErrTokenValidationUnavailable)
 	}
 	// A legacy row never has a purpose (shared 0375 requires a hash).
@@ -209,12 +208,12 @@ func patPrincipal(principal sqlcgen.GetActivePATPrincipalByUUIDRow, format strin
 	if bound := objectids.FromPGOpt[objectids.ProjectID](principal.ProjectID); bound != nil {
 		boundProject = *bound
 	}
-	credentialuse.Default().TouchID(credentialuse.KindPAT, int64(principal.TokenID), boundProject)
+	credentialuse.Default().Touch(credentialuse.KindPAT, principal.TokenID.String(), boundProject)
 
 	return auth.User{
-		ID:             strconv.FormatInt(int64(principal.UserID), 10),
-		UserID:         strconv.FormatInt(int64(principal.UserID), 10),
-		TokenID:        strconv.FormatInt(int64(principal.TokenID), 10),
+		ID:             principal.UserID.String(),
+		UserID:         principal.UserID.String(),
+		TokenID:        principal.TokenID.String(),
 		Email:          principal.Email,
 		AuthType:       "token",
 		CredentialKind: patCredentialKind(principal.Email),

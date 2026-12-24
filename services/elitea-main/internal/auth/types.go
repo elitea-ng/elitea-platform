@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -160,20 +159,20 @@ func (u User) BoundProjectRefused() bool {
 // OwningUserID returns the database user that owns the authenticated identity.
 // Token IDs are never accepted as author IDs. A fully validated token
 // principal carries the token row in TokenID and its owner in both UserID and
-// the compatibility ID used by legacy handlers.
-func (u User) OwningUserID() (int64, bool) {
+// the compatibility ID used by legacy handlers. The ids are canonical GUID text
+// (ADR-0068); a number, upper case, the nil GUID and any other text name no user.
+func (u User) OwningUserID() (objectids.UserID, bool) {
 	if u.UserID != "" {
-		return positiveID(u.UserID)
+		return validUserID(u.UserID)
 	}
 	if u.TokenID != "" || strings.EqualFold(u.AuthType, "token") {
-		return 0, false
+		return objectids.UserID{}, false
 	}
-	return positiveID(u.ID)
+	return validUserID(u.ID)
 }
 
-func positiveID(value string) (int64, bool) {
-	id, err := strconv.ParseInt(value, 10, 64)
-	return id, err == nil && id > 0
+func validUserID(value string) (objectids.UserID, bool) {
+	return objectids.Param[objectids.UserID](value)
 }
 
 func UserFromContext(ctx context.Context) (User, bool) {
