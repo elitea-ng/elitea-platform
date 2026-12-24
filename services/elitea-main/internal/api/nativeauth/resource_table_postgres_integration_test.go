@@ -24,10 +24,10 @@ const (
 	projectOne = 1001
 	projectTwo = 1002
 
-	projectOneResource = testOrigin + "/app/1001/mcp"
-	projectTwoResource = testOrigin + "/app/1002/mcp"
+	projectOneResource = testOrigin + "/app/00000000-0000-0000-0000-000000001001/mcp"
+	projectTwoResource = testOrigin + "/app/00000000-0000-0000-0000-000000001002/mcp"
 	// missingProjectResource names a project that does not exist.
-	missingProjectResource = testOrigin + "/app/1999/mcp"
+	missingProjectResource = testOrigin + "/app/00000000-0000-0000-0000-000000001999/mcp"
 	modelResource          = testOrigin + "/llm"
 )
 
@@ -213,7 +213,7 @@ func TestATokenIsAcceptedOnlyAtTheResourceItNames(t *testing.T) {
 		}
 		// A resource of the table that nobody signed in for, and one that is no
 		// resource, never accept it either.
-		if _, err := s.validatorOf(testOrigin+"/app/1003/mcp").Authenticate(t.Context(), token); !errors.Is(err, domain.ErrWrongAudience) {
+		if _, err := s.validatorOf(testOrigin+"/app/00000000-0000-0000-0000-000000001003/mcp").Authenticate(t.Context(), token); !errors.Is(err, domain.ErrWrongAudience) {
 			t.Errorf("the token of %s at another project: %v", owner, err)
 		}
 		if _, err := domain.NewResourceValidator(s.pool, s.registry, domain.Resource{}).Authenticate(t.Context(), token); err == nil {
@@ -317,7 +317,7 @@ func TestARefreshKeepsTheResourceTheProjectAndTheCapAndNeverWidensThem(t *testin
 	// The session cannot be moved to another resource or another project, by
 	// leaving the resource out or by naming another one: even a project the
 	// person belongs to. A refusal spends nothing.
-	for _, resource := range []string{"-", "", projectTwoResource, modelResource, agentResource, testOrigin + "/app/1003/mcp"} {
+	for _, resource := range []string{"-", "", projectTwoResource, modelResource, agentResource, testOrigin + "/app/00000000-0000-0000-0000-000000001003/mcp"} {
 		status, body := s.agentToken(map[string]string{"grant_type": "refresh_token", "refresh_token": grant.RefreshToken, "resource": resource})
 		if status != http.StatusBadRequest || body.Error != "invalid_target" || body.AccessToken != "" {
 			t.Errorf("a refresh naming %q = %d %+v", resource, status, body)
@@ -329,7 +329,7 @@ func TestARefreshKeepsTheResourceTheProjectAndTheCapAndNeverWidensThem(t *testin
 
 	// Another spelling of the same resource is the same resource.
 	status, second := s.agentToken(map[string]string{"grant_type": "refresh_token", "refresh_token": grant.RefreshToken,
-		"resource": "HTTPS://ELITEA.example.test:443/app/1001/mcp/"})
+		"resource": "HTTPS://ELITEA.example.test:443/app/00000000-0000-0000-0000-000000001001/mcp/"})
 	if status != http.StatusOK || second.Scope != agentScope {
 		t.Fatalf("a refresh with another spelling = %d %+v", status, second)
 	}
@@ -427,7 +427,7 @@ func TestTheEndpointsAcceptAnySpellingOfOneResourceAndNothingElse(t *testing.T) 
 	s.role(projectOne, userID, "editor")
 
 	approved := projectOneResource
-	for _, spelling := range []string{approved, approved + "/", "HTTPS://Elitea.Example.Test/app/1001/mcp", testOrigin + ":443/app/%31001/mcp"} {
+	for _, spelling := range []string{approved, approved + "/", "HTTPS://Elitea.Example.Test/app/00000000-0000-0000-0000-000000001001/mcp", testOrigin + ":443/app/%300000000-0000-0000-0000-000000001001/mcp"} {
 		code := s.approve(userID, agentClientID, agentRedirect, approved, agentScope)
 		status, body := s.agentToken(map[string]string{"grant_type": "authorization_code", "code": code, "resource": spelling})
 		if status != http.StatusOK || body.Scope != agentScope {
@@ -439,9 +439,9 @@ func TestTheEndpointsAcceptAnySpellingOfOneResourceAndNothingElse(t *testing.T) 
 	}
 	code := s.approve(userID, agentClientID, agentRedirect, approved, agentScope)
 	for _, other := range []string{
-		testOrigin + "/app/1001/./mcp", testOrigin + "/app/1002/../1001/mcp", testOrigin + "/app/1001%2Fmcp",
-		testOrigin + "/app/01001/mcp", testOrigin + "/APP/1001/mcp", testOrigin + "/app/1001/mcp?x=1", testOrigin + "/app/1001/mcp#x",
-		"http://elitea.example.test/app/1001/mcp", "https://elitea.example.test.evil.test/app/1001/mcp",
+		testOrigin + "/app/00000000-0000-0000-0000-000000001001/./mcp", testOrigin + "/app/00000000-0000-0000-0000-000000001002/../00000000-0000-0000-0000-000000001001/mcp", testOrigin + "/app/00000000-0000-0000-0000-000000001001%2Fmcp",
+		testOrigin + "/app/000000000-0000-0000-0000-000000001001/mcp", testOrigin + "/APP/00000000-0000-0000-0000-000000001001/mcp", testOrigin + "/app/00000000-0000-0000-0000-000000001001/mcp?x=1", testOrigin + "/app/00000000-0000-0000-0000-000000001001/mcp#x",
+		"http://elitea.example.test/app/00000000-0000-0000-0000-000000001001/mcp", "https://elitea.example.test.evil.test/app/00000000-0000-0000-0000-000000001001/mcp",
 	} {
 		status, body := s.agentToken(map[string]string{"grant_type": "authorization_code", "code": code, "resource": other})
 		if status != http.StatusBadRequest || body.Error != "invalid_target" {
