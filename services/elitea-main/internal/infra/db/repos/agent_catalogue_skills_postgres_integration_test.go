@@ -52,8 +52,10 @@ INSERT INTO %[2]s.entity_skill_mapping (entity_version_id, entity_type, skill_id
   (%[9]s, 'agent', %[14]s, %[19]s, now() AT TIME ZONE 'UTC'), (%[12]s, 'agent', %[15]s, %[20]s, now() AT TIME ZONE 'UTC'), (%[13]s, 'agent', %[16]s, %[21]s, now() AT TIME ZONE 'UTC'), (%[9]s, 'pipeline', %[17]s, %[22]s, now() AT TIME ZONE 'UTC');
 -- What the publisher's project holds that the version does not: a toolkit with a secret and a package file.
 INSERT INTO %[2]s.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (%[23]s, 'github', 'repo', 'repo', '{"token":"SECRET-VALUE"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-CREATE TABLE %[2]s.skill_version_files (id SERIAL PRIMARY KEY, skill_version_id UUID NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL);
-INSERT INTO %[2]s.skill_version_files (skill_version_id, path, content) VALUES (%[19]s, 'scripts/run.sh', 'PACKAGE-FILE-BODY');
+-- The package file rows are metadata (the bodies live in the object store); the marker rides in a column
+-- a leak would copy, so the check below still sees a copied row.
+INSERT INTO %[2]s.skill_version_files (skill_version_id, path, path_lower, size_bytes, sha256, content_type, is_text, created_at)
+VALUES (%[19]s, 'scripts/run.sh', 'scripts/run.sh', 17, repeat('a', 64), 'text/plain; marker=PACKAGE-FILE-BODY', true, now());
 
 -- The catalogue twins: the origin is what the publish wrote in shared_owner_id / shared_id.
 INSERT INTO %[1]s.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
