@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -175,7 +176,7 @@ func (s *PostgresStore) Revoke(ctx context.Context, id string, revokedAt time.Ti
 }
 
 func (s *PostgresStore) RevokeAllForUser(
-	ctx context.Context, userID int64, revokedAt time.Time,
+	ctx context.Context, userID objectids.UserID, revokedAt time.Time,
 ) (int64, error) {
 	// Each session's elevation ends with it, with the end reason
 	// `session_revoked` (ADR-0059 R2.11).
@@ -329,7 +330,7 @@ func stepUpEvent(step StepUp) securityaudit.SecurityEvent {
 	return securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
 		ActorUserID:       step.UserID,
 		SubjectType:       "user",
-		SubjectID:         strconv.FormatInt(step.UserID, 10),
+		SubjectID:         step.UserID.String(),
 		AuthenticationRef: "browser_session:" + ref,
 		Change: securityaudit.AccessChange{
 			Kind:   securityaudit.AccessSessionReauthenticated,

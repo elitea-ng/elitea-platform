@@ -41,6 +41,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // CookieName is the one name every plane writes and apimw.Auth reads.
@@ -91,7 +93,7 @@ var (
 // Session is one row of elitea_auth.browser_sessions.
 type Session struct {
 	ID                   string
-	UserID               int64
+	UserID               objectids.UserID
 	Email                string
 	Provider             string
 	ProviderSessionIndex string

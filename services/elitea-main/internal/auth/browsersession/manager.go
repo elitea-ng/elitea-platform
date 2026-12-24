@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -21,7 +22,7 @@ type Store interface {
 	Get(ctx context.Context, id string) (Session, error)
 	Touch(ctx context.Context, id string, seenAt time.Time) error
 	Revoke(ctx context.Context, id string, revokedAt time.Time) error
-	RevokeAllForUser(ctx context.Context, userID int64, revokedAt time.Time) (int64, error)
+	RevokeAllForUser(ctx context.Context, userID objectids.UserID, revokedAt time.Time) (int64, error)
 }
 
 // EndMarker is the optional store write that stamps a session ended
@@ -137,7 +138,7 @@ func (m *Manager) Policy() Policy {
 
 // NewSession is what a login plane knows at the moment it signs somebody in.
 type NewSession struct {
-	UserID               int64
+	UserID               objectids.UserID
 	Email                string
 	Provider             string
 	ProviderSessionIndex string
@@ -195,8 +196,8 @@ func (m *Manager) CreateCookie(ctx context.Context, request NewSession) (string,
 	if m == nil {
 		return "", 0, errors.New("browsersession: no manager is configured")
 	}
-	if request.UserID <= 0 {
-		return "", 0, fmt.Errorf("browsersession: user id %d is invalid", request.UserID)
+	if !request.UserID.Valid() {
+		return "", 0, errors.New("browsersession: the user id is invalid")
 	}
 	switch request.Provider {
 	case ProviderOIDC, ProviderSAML, ProviderForm:
@@ -335,7 +336,7 @@ func (m *Manager) markEnded(ctx context.Context, session Session, bounds Bounds)
 // still active — the session row says the session is alive, not that the user
 // is.
 func (s Session) User() auth.User {
-	id := fmt.Sprintf("%d", s.UserID)
+	id := s.UserID.String()
 	kind := auth.CredentialKindSession
 	if s.Provider == ProviderSealed {
 		// The credentials table of ADR-0059 decision 7: a sealed session's
@@ -369,7 +370,7 @@ func (m *Manager) Revoke(ctx context.Context, cookieValue string) error {
 // RevokeUser ends every session of one account and reports how many it ended.
 // It is what an operator's "sign this person out everywhere" needs, and what a
 // suspension should call.
-func (m *Manager) RevokeUser(ctx context.Context, userID int64) (int64, error) {
+func (m *Manager) RevokeUser(ctx context.Context, userID objectids.UserID) (int64, error) {
 	if m == nil {
 		return 0, nil
 	}

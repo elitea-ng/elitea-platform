@@ -33,12 +33,15 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // StepUp is one renewal of a session's authentication time.
 type StepUp struct {
 	OldID, NewID         string
-	Ref, UserID          int64
+	Ref                  int64
+	UserID               objectids.UserID
 	Provider             string
 	ProviderSessionIndex string
 	AuthenticatedAt      time.Time
