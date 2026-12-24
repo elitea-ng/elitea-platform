@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
@@ -50,7 +51,7 @@ func (s *stack) project(id int64) {
 	s.t.Helper()
 	if _, err := s.pool.Exec(context.Background(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($1::int, 'project_' || $1::text, 1, '{}', true)`, id); err != nil {
+		VALUES ($1::uuid, 'project_' || $2::text, 1, '{}', true)`, gid(id), id); err != nil {
 		s.t.Fatalf("seed project %d: %v", id, err)
 	}
 }
@@ -60,7 +61,7 @@ func (s *stack) role(projectID, userID int64, name string) {
 	s.t.Helper()
 	ctx := context.Background()
 	if _, err := s.pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = $2`,
-		projectID, userID); err != nil {
+		gid(projectID), userID); err != nil {
 		s.t.Fatalf("clear roles: %v", err)
 	}
 	if name == "" {
@@ -68,14 +69,14 @@ func (s *stack) role(projectID, userID int64, name string) {
 	}
 	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO public.auth_core__project_role (project_id, name)
-		SELECT $1::int, $2::text WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__project_role WHERE project_id = $1::int AND name = $2::text)`,
-		projectID, name); err != nil {
+		SELECT $1::uuid, $2::text WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__project_role WHERE project_id = $1::uuid AND name = $2::text)`,
+		gid(projectID), name); err != nil {
 		s.t.Fatalf("seed role: %v", err)
 	}
 	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-		SELECT $1::int, $2::bigint, id FROM public.auth_core__project_role WHERE project_id = $1::int AND name = $3::text`,
-		projectID, userID, name); err != nil {
+		SELECT $1::uuid, $2::bigint, id FROM public.auth_core__project_role WHERE project_id = $1::uuid AND name = $3::text`,
+		gid(projectID), userID, name); err != nil {
 		s.t.Fatalf("seed membership: %v", err)
 	}
 }
@@ -528,3 +529,6 @@ func TestANewCodingSessionCarriesTheLifetimesOfTheSection(t *testing.T) {
 		t.Errorf("a later session: %+v", after)
 	}
 }
+
+// gid is the GUID text of the project with test number n.
+func gid(n int64) string { return objectids.ProjectIDFromTestNumber(uint64(n)).String() }
