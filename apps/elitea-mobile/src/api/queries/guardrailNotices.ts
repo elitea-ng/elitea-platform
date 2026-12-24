@@ -63,7 +63,7 @@ export async function fetchGuardrailNotices(
   if (signal?.aborted) return NO_RUN_NOTICES;
   try {
     const { data, response } = await client.GET('/elitea_core/guardrail_notices/prompt_lib/{project_id}/{run_id}', {
-      params: { path: { project_id: String(projectId), run_id: runId } },
+      params: { path: { project_id: projectId, run_id: runId } },
       signal,
     });
     if (!response.ok) return NO_RUN_NOTICES;

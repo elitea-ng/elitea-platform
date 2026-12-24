@@ -6,6 +6,7 @@ import { DelegationNoticeCards } from '@/features/chat/DelegationNoticeCards';
 import { delegationNoticeText, delegationReviewHref, storedDelegationNotices } from '@/features/chat/delegationNotices';
 import { toChatMessages } from '@/features/chat/messageModel';
 import { INITIAL_TURN, reduceTurn } from '@/features/chat/turnReducer';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 
@@ -13,7 +14,7 @@ const notice = (extra: Record<string, unknown> = {}) => ({
   id: 'call-1',
   kind: 'refused',
   reason: 'no_grant',
-  edge: { callee_name: 'Reviewer', caller_name: 'Planner', caller_id: 7, callee_id: 9, kind: 'agent_tool' },
+  edge: { callee_name: 'Reviewer', caller_name: 'Planner', caller_id: gid(7), callee_id: gid(9), kind: 'agent_tool' },
   missing: [{ kind: 'toolkit', name: 'Git' }],
   missing_total: 1,
   can_review: true,
@@ -72,9 +73,11 @@ describe('delegation notices (client contract 1.60)', () => {
     const { rerender } = await render(<DelegationNoticeCards notices={[parsed(notice())]} />);
     await fireEvent.press(screen.getByText('Review delegation'));
     // The notice names the called agent (9) and the caller (Planner), so the screen lands on that edge.
-    expect(router.push).toHaveBeenCalledWith('/agent-delegations/7?callee=9&name=Planner');
-    expect(delegationReviewHref(7)).toBe('/agent-delegations/7');
-    expect(delegationReviewHref(7, Number.NaN)).toBe('/agent-delegations/7');
+    expect(router.push).toHaveBeenCalledWith(`/agent-delegations/${gid(7)}?callee=${gid(9)}&name=Planner`);
+    expect(delegationReviewHref(gid(7))).toBe(`/agent-delegations/${gid(7)}`);
+    // A callee named by an old number, or by nothing, is not sent on.
+    expect(delegationReviewHref(gid(7), 9)).toBe(`/agent-delegations/${gid(7)}`);
+    expect(delegationReviewHref(gid(7), Number.NaN)).toBe(`/agent-delegations/${gid(7)}`);
 
     await rerender(<DelegationNoticeCards notices={[parsed(notice({ reason: 'principal' }))]} />);
     expect(screen.queryByText('Review delegation')).toBeNull();

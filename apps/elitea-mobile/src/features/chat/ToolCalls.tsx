@@ -15,7 +15,7 @@ import { Icon, pressedOverlay, ripple, Text, uiPlatform, type IconName, type Tex
  */
 
 /** The tool name a parent calls a saved child agent or pipeline by. */
-const SAVED_CHILD_TOOL_NAME = /^elitea_agent_\d+_v_\d+$/;
+const SAVED_CHILD_TOOL_NAME = /^elitea_agent_[0-9a-f-]+_v_[0-9a-f-]+$/;
 
 /**
  * "<toolkit> · <tool>". The frames' `metadata.display_name` is the TOOLKIT's

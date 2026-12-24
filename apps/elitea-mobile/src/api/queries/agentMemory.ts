@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, wireId } from '@/api/ids';
+import { type ObjectId, requireId } from '@/api/ids';
 
 /**
  * What an agent remembers in a project (ADR-0050 decision 1b, client contract 1.44:
@@ -192,7 +192,7 @@ export async function fetchAgentMemoryPage(
   try {
     const { data, error, response } = await client.GET(LIST, {
       params: {
-        path: { project_id: String(projectId), application_id: wireId(applicationId) },
+        path: { project_id: projectId, application_id: applicationId },
         query: { limit: AGENT_MEMORY_PAGE_SIZE, ...(offset > 0 ? { offset } : {}) },
       },
       signal,
@@ -220,7 +220,7 @@ export async function deleteAgentMemoryEntry(
 ): Promise<void> {
   try {
     const { error, response } = await client.DELETE(`${LIST}/{entry_id}`, {
-      params: { path: { project_id: String(projectId), application_id: wireId(applicationId), entry_id: entryId } },
+      params: { path: { project_id: projectId, application_id: applicationId, entry_id: entryId } },
     });
     if (!response.ok) throw httpFailure(response, error, AGENT_MEMORY_COPY.delete);
   } catch (error) {
@@ -240,7 +240,7 @@ export async function setAgentMemoryOptOut(
 ): Promise<boolean> {
   try {
     const { data, error, response } = await client.PUT('/elitea_core/agent_memory_opt_out/prompt_lib/{project_id}/{application_id}', {
-      params: { path: { project_id: String(projectId), application_id: wireId(applicationId) } },
+      params: { path: { project_id: projectId, application_id: applicationId } },
       body: { opted_out: optedOut },
     });
     if (!response.ok) throw httpFailure(response, error, AGENT_MEMORY_COPY.optOut);
@@ -274,13 +274,13 @@ export function withoutEntry(pages: readonly AgentMemoryPage[], entryId: number)
 
 export function useAgentMemory(projectId: ObjectId | null, applicationId: ObjectId | null, enabled: boolean) {
   return useInfiniteQuery({
-    queryKey: queryKeys.agentMemory(projectId ?? 0, applicationId ?? 0),
+    queryKey: queryKeys.agentMemory(projectId, applicationId),
     enabled: enabled && projectId !== null && applicationId !== null,
     retry: false,
     // Not kept around once the screen is gone.
     gcTime: 0,
     initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => fetchAgentMemoryPage(projectId as number, applicationId as number, pageParam, sessionApiClient(), signal),
+    queryFn: ({ pageParam, signal }) => fetchAgentMemoryPage(requireId(projectId), requireId(applicationId), pageParam, sessionApiClient(), signal),
     getNextPageParam: nextAgentMemoryOffset,
   });
 }
@@ -292,7 +292,7 @@ export function useAgentMemory(projectId: ObjectId | null, applicationId: Object
  */
 export function useAgentMemoryCache(projectId: ObjectId | null, applicationId: ObjectId | null) {
   const queryClient = useQueryClient();
-  const key = queryKeys.agentMemory(projectId ?? 0, applicationId ?? 0);
+  const key = queryKeys.agentMemory(projectId, applicationId);
   const edit = async (change: (pages: AgentMemoryPage[]) => AgentMemoryPage[]) => {
     if (projectId === null || applicationId === null) return;
     await queryClient.cancelQueries({ queryKey: key });

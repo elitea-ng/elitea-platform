@@ -5,7 +5,7 @@ import { unwrap } from '@/api/errors';
 import type { ConversationMessage, ConversationSummary, ListKind, Notification } from '@/db/repo';
 import { LOCAL_WORK_SOURCE } from '@/features/localWork/model';
 import { log } from '@/lib/log';
-import { objectIdSchema, type ObjectId } from '@/api/ids';
+import { objectIdSchema, parseObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * The three `changes_since` reads (ADR-0025 WP6; overlay at server 7665eb30f).
@@ -17,14 +17,38 @@ import { objectIdSchema, type ObjectId } from '@/api/ids';
 /** Rows and tombstones each; the server's default and maximum. */
 export const DELTA_LIMIT = 100;
 
-export const TombstoneSchema = z.object({
-  id: objectIdSchema,
-  uuid: z.string().max(64).nullish(),
+/**
+ * One removal. A message or a notification is named by its integer id (the contract's `id`); a
+ * conversation by its GUID, which is read from `uuid` first and from `id` when that is a GUID
+ * (ADR-0068: nothing counts a conversation by a number). A tombstone that names nothing the app can
+ * use is skipped and counted, like a malformed row.
+ */
+export interface Tombstone<TId = number> {
+  id: TId;
   /** `deleted` | `access_lost`; any other reason is a removal too. */
+  reason: string;
+  deleted_at: string;
+}
+
+const TombstoneBase = z.object({
+  id: z.unknown(),
+  uuid: z.string().max(64).nullish(),
   reason: z.string().max(64),
   deleted_at: z.string().max(64),
 });
-export type Tombstone = z.infer<typeof TombstoneSchema>;
+
+const numberTombstone = (raw: unknown): Tombstone | null => {
+  const parsed = TombstoneBase.safeParse(raw);
+  if (!parsed.success || typeof parsed.data.id !== 'number' || !Number.isSafeInteger(parsed.data.id) || parsed.data.id <= 0) return null;
+  return { id: parsed.data.id, reason: parsed.data.reason, deleted_at: parsed.data.deleted_at };
+};
+
+const guidTombstone = (raw: unknown): Tombstone<ObjectId> | null => {
+  const parsed = TombstoneBase.safeParse(raw);
+  if (!parsed.success) return null;
+  const id = parseObjectId(parsed.data.uuid) ?? parseObjectId(parsed.data.id);
+  return id === null ? null : { id, reason: parsed.data.reason, deleted_at: parsed.data.deleted_at };
+};
 
 const Envelope = z.looseObject({
   tombstones: z.array(z.unknown()).nullish(),
@@ -36,9 +60,9 @@ const ConversationRow = z.looseObject({ id: objectIdSchema });
 const MessageRow = z.looseObject({ id: z.union([z.string().regex(/^\d{1,16}$/), z.number().int().positive()]) });
 const NotificationRow = z.looseObject({ id: z.number().int().positive(), is_seen: z.boolean().optional() });
 
-export interface DeltaPage<Row> {
+export interface DeltaPage<Row, TId = number> {
   rows: Row[];
-  tombstones: Tombstone[];
+  tombstones: Tombstone<TId>[];
   nextCursor: string;
   hasMore: boolean;
 }
@@ -50,7 +74,13 @@ export class DeltaShapeError extends Error {
   }
 }
 
-function parsePage<Row>(list: string, body: unknown, rowsKey: 'rows' | 'items', rowSchema: z.ZodType): DeltaPage<Row> {
+function parsePage<Row, TId = number>(
+  list: string,
+  body: unknown,
+  rowsKey: 'rows' | 'items',
+  rowSchema: z.ZodType,
+  readTombstone: (raw: unknown) => Tombstone<TId> | null = numberTombstone as unknown as (raw: unknown) => Tombstone<TId> | null,
+): DeltaPage<Row, TId> {
   const envelope = Envelope.safeParse(body);
   // A Go nil slice is marshalled as null: an empty page.
   const rawRows = (body as Record<string, unknown> | null)?.[rowsKey] ?? [];
@@ -62,10 +92,10 @@ function parsePage<Row>(list: string, body: unknown, rowsKey: 'rows' | 'items', 
     if (rowSchema.safeParse(raw).success) rows.push(raw as Row);
     else skipped++;
   }
-  const tombstones: Tombstone[] = [];
+  const tombstones: Tombstone<TId>[] = [];
   for (const raw of envelope.data.tombstones ?? []) {
-    const parsed = TombstoneSchema.safeParse(raw);
-    if (parsed.success) tombstones.push(parsed.data);
+    const parsed = readTombstone(raw);
+    if (parsed !== null) tombstones.push(parsed);
     else skipped++;
   }
   if (skipped > 0) log.warn('skipped malformed delta entries', { list, skipped });
@@ -89,11 +119,11 @@ export async function fetchConversationChanges(
   signal?: AbortSignal,
   kind: ListKind = 'chat',
   options: { archived?: ConversationDeltaArchived } = {},
-): Promise<DeltaPage<ConversationSummary>> {
+): Promise<DeltaPage<ConversationSummary, ObjectId>> {
   const body = await unwrap(
     client.GET('/elitea_core/conversations/prompt_lib/{project_id}', {
       params: {
-        path: { project_id: String(projectId) },
+        path: { project_id: projectId },
         // The cursor is bound to the filter: always the same list, `mine=true` (and, for the
         // Local work list, `source=local_work`, which the Chats list never carries), and the
         // `archived` mode (a cursor of another mode is refused, and the list resyncs).
@@ -108,7 +138,7 @@ export async function fetchConversationChanges(
       signal,
     }),
   );
-  return parsePage('conversations', body, 'rows', ConversationRow);
+  return parsePage<ConversationSummary, ObjectId>('conversations', body, 'rows', ConversationRow, guidTombstone);
 }
 
 export async function fetchMessageChanges(
@@ -122,7 +152,7 @@ export async function fetchMessageChanges(
     client.GET('/elitea_core/messages/prompt_lib/{project_id}/{conversation_id}', {
       params: {
         // The transcript list takes the numeric id; its cursor is bound to it.
-        path: { project_id: String(projectId), conversation_id: String(conversationId) },
+        path: { project_id: projectId, conversation_id: conversationId },
         query: { limit: DELTA_LIMIT, changes_since: cursor },
       },
       signal,
@@ -140,7 +170,7 @@ export async function fetchNotificationChanges(
   const body = await unwrap(
     client.GET('/notifications/notifications/prompt_lib/{project_id}', {
       params: {
-        path: { project_id: String(projectId) },
+        path: { project_id: projectId },
         // Any paging, filter or sort parameter next to changes_since is a 400.
         query: { limit: DELTA_LIMIT, changes_since: cursor },
       },

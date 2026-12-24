@@ -12,6 +12,7 @@ import { ProjectResolver } from "../src/core/projects.ts";
 import { registerTools } from "../src/tools.ts";
 import { refreshToken } from "../src/core/auth.ts";
 import { json, startStub } from "./support/stub.ts";
+import { PROJECT, THIRD_PROJECT, PROJECT_LIST } from "./support/ids.ts";
 
 type Cmd = { handler: (args: string, ctx: unknown) => Promise<void> };
 function makePi() {
@@ -281,9 +282,9 @@ function resolverClient(counts: Record<string, number>, authorStatus = 200) {
       counts[path] = (counts[path] ?? 0) + 1;
       if (path === "/social/author") {
         if (authorStatus !== 200) throw new ApiError("unauthenticated", "401", 401);
-        return { id: "42", personal_project_id: "7" } as T;
+        return { id: "42", personal_project_id: PROJECT } as T;
       }
-      return [{ id: 7, name: "Personal", suspended: false }] as T;
+      return [{ id: PROJECT, name: "Personal", suspended: false }] as T;
     },
   } as never;
 }
@@ -296,13 +297,13 @@ test("projects: one /social/author call per resolution, and a fresh answer costs
     const resolver = new ProjectResolver(() => resolverClient(counts), dir, "https://e.example.com", { now: () => now, ttlMs: 30_000 });
     await resolver.current();
     assert.equal(counts["/social/author"], 1);
-    assert.equal(counts["/projects/project/default/1"], 1);
+    assert.equal(counts[PROJECT_LIST], 1);
     await resolver.current();
     await resolver.current();
     assert.equal(counts["/social/author"], 1, "cached within the TTL");
     now += 31_000;
     await resolver.current();
-    assert.equal(counts["/projects/project/default/1"], 2, "re-read after the TTL");
+    assert.equal(counts[PROJECT_LIST], 2, "re-read after the TTL");
     assert.equal(counts["/social/author"], 2);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -324,14 +325,14 @@ test("projects: switching clears the cache so the new project applies at once", 
   try {
     const client = {
       async get<T>(path: string): Promise<T> {
-        if (path === "/social/author") return { id: "42", personal_project_id: "7" } as T;
-        return [{ id: 7, name: "Personal", suspended: false }, { id: 9, name: "Work", suspended: false }] as T;
+        if (path === "/social/author") return { id: "42", personal_project_id: PROJECT } as T;
+        return [{ id: PROJECT, name: "Personal", suspended: false }, { id: THIRD_PROJECT, name: "Work", suspended: false }] as T;
       },
     } as never;
     const resolver = new ProjectResolver(() => client, dir, "https://e.example.com", { ttlMs: 60_000 });
-    assert.equal((await resolver.current()).project?.id, 7);
-    await resolver.switch(9);
-    assert.equal((await resolver.current()).project?.id, 9);
+    assert.equal((await resolver.current()).project?.id, PROJECT);
+    await resolver.switch(THIRD_PROJECT);
+    assert.equal((await resolver.current()).project?.id, THIRD_PROJECT);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -341,8 +342,8 @@ test("footer: the session shows the resolved project in the status line", async 
   clean();
   const stub = await startStub((req, res) => {
     const url = req.url.split("?")[0];
-    if (url.endsWith("/social/author")) return json(res, 200, { id: "42", personal_project_id: "7" });
-    if (url.endsWith("/projects/project/default/1")) return json(res, 200, [{ id: 7, name: "Personal", suspended: false }]);
+    if (url.endsWith("/social/author")) return json(res, 200, { id: "42", personal_project_id: PROJECT });
+    if (url.endsWith(PROJECT_LIST)) return json(res, 200, [{ id: PROJECT, name: "Personal", suspended: false }]);
     res.writeHead(404).end();
   });
   const dir = await agentDir({ providers: { elitea: { baseUrl: `${stub.origin}/llm/v1` } } });
@@ -364,14 +365,14 @@ test("projects: an answer with no project is not cached, so a just-provisioned p
     let provisioned = false;
     const client = {
       async get<T>(path: string): Promise<T> {
-        if (path === "/social/author") return { id: "42", personal_project_id: provisioned ? "7" : "" } as T;
-        return (provisioned ? [{ id: 7, name: "Personal", suspended: false }] : []) as T;
+        if (path === "/social/author") return { id: "42", personal_project_id: provisioned ? PROJECT : "" } as T;
+        return (provisioned ? [{ id: PROJECT, name: "Personal", suspended: false }] : []) as T;
       },
     } as never;
     const resolver = new ProjectResolver(() => client, dir, "https://e.example.com", { ttlMs: 60_000, retryDelayMs: 1 });
     assert.equal((await resolver.current()).project, null);
     provisioned = true;
-    assert.equal((await resolver.current()).project?.id, 7);
+    assert.equal((await resolver.current()).project?.id, PROJECT);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -387,17 +388,17 @@ test("projects: a resolution that began before a switch does not put the old pro
       async get<T>(path: string): Promise<T> {
         if (path === "/social/author") {
           if (first) { first = false; await gate; }
-          return { id: "42", personal_project_id: "7" } as T;
+          return { id: "42", personal_project_id: PROJECT } as T;
         }
-        return [{ id: 7, name: "Personal", suspended: false }, { id: 9, name: "Work", suspended: false }] as T;
+        return [{ id: PROJECT, name: "Personal", suspended: false }, { id: THIRD_PROJECT, name: "Work", suspended: false }] as T;
       },
     } as never;
     const resolver = new ProjectResolver(() => client, dir, "https://e.example.com", { ttlMs: 60_000 });
     const inFlight = resolver.current(); // blocked on the profile read
-    await resolver.switch(9);
+    await resolver.switch(THIRD_PROJECT);
     release();
     await inFlight;
-    assert.equal((await resolver.current()).project?.id, 9);
+    assert.equal((await resolver.current()).project?.id, THIRD_PROJECT);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -413,9 +414,9 @@ test("projects: a failed profile read is not cached", async () => {
         if (path === "/social/author") {
           counts.author++;
           if (!authorUp) throw new ApiError("server", "503", 503);
-          return { id: "42", personal_project_id: "7" } as T;
+          return { id: "42", personal_project_id: PROJECT } as T;
         }
-        return [{ id: 7, name: "Personal", suspended: false }] as T;
+        return [{ id: PROJECT, name: "Personal", suspended: false }] as T;
       },
     } as never;
     const resolver = new ProjectResolver(() => client, dir, "https://e.example.com", { ttlMs: 60_000 });
@@ -425,7 +426,7 @@ test("projects: a failed profile read is not cached", async () => {
     authorUp = true;
     const again = await resolver.current();
     assert.ok(counts.author > before, "re-read after the failed profile read");
-    assert.equal(again.personalProjectId, 7);
+    assert.equal(again.personalProjectId, PROJECT);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -436,10 +437,10 @@ test("state files: an existing file is tightened to 0600 and the directory is 07
   try {
     const stateDir = join(dir, "state");
     const resolver = new ProjectResolver(() => resolverClient({}), stateDir, "https://e.example.com");
-    await resolver.switch(7);
+    await resolver.switch(PROJECT);
     await chmod(join(stateDir, "projects.json"), 0o644);
     resolver.resetCache();
-    await resolver.switch(7);
+    await resolver.switch(PROJECT);
     assert.equal((await stat(join(stateDir, "projects.json"))).mode & 0o777, 0o600);
     assert.equal((await stat(stateDir)).mode & 0o777, 0o700);
   } finally {
@@ -492,8 +493,8 @@ test("footer: a transient failure leaves the footer alone; a 401 says signed out
     const url = req.url.split("?")[0];
     if (mode === "503") return res.writeHead(503).end();
     if (mode === "401") return json(res, 401, { error: "x" });
-    if (url.endsWith("/social/author")) return json(res, 200, { id: "42", personal_project_id: "7" });
-    if (url.endsWith("/projects/project/default/1")) return json(res, 200, [{ id: 7, name: "Personal", suspended: false }]);
+    if (url.endsWith("/social/author")) return json(res, 200, { id: "42", personal_project_id: PROJECT });
+    if (url.endsWith(PROJECT_LIST)) return json(res, 200, [{ id: PROJECT, name: "Personal", suspended: false }]);
     res.writeHead(404).end();
   });
   const dir = await agentDir({ providers: { elitea: { baseUrl: `${stub.origin}/llm/v1` } } });

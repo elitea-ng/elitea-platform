@@ -9,6 +9,7 @@ import { LiveReply } from '@/features/chat/ThreadRows';
 import { FAILURE_TEXT, type LiveTurn } from '@/features/chat/turnController';
 import { sampleLive } from '@/features/designGallery/chatFixtures';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -25,7 +26,7 @@ const ORIGIN = 'https://ai.example.com';
 async function failedCall(fetch: BaseFetch): Promise<ApiError> {
   const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
   try {
-    await unwrap(client.GET('/projects/project/default/{public_project_id}', { params: { path: { public_project_id: 1 } } }));
+    await unwrap(client.GET('/projects/project/default/{public_project_id}', { params: { path: { public_project_id: gid(1) } } }));
   } catch (error) {
     if (error instanceof ApiError) return error;
     throw error;
@@ -54,7 +55,7 @@ function renderFailure(live: LiveTurn) {
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: 1 });
+  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: gid(1) });
   setCredential({ kind: 'pat', token: 'pat-secret' });
   jest.mocked(Clipboard.setStringAsync).mockClear();
   jest.spyOn(console, 'warn').mockImplementation(() => {});

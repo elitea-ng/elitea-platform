@@ -1,4 +1,5 @@
 import { redirectSystemPath } from '@/app/+native-intent';
+import { gid } from '@/test/ids';
 
 const ID = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
 
@@ -8,8 +9,8 @@ describe('redirectSystemPath (+native-intent): security signal links (ADR-0058 E
   });
 
   it('keeps the project scope, and takes the bare path the router hands over', () => {
-    expect(redirectSystemPath({ path: `/security/signals/${ID}?scope=project&project=7`, initial: true })).toBe(
-      `/security-signals/${ID}?scope=project&project=7`,
+    expect(redirectSystemPath({ path: `/security/signals/${ID}?scope=project&project=${gid(7)}`, initial: true })).toBe(
+      `/security-signals/${ID}?scope=project&project=${gid(7)}`,
     );
   });
 
@@ -17,6 +18,8 @@ describe('redirectSystemPath (+native-intent): security signal links (ADR-0058 E
     expect(redirectSystemPath({ path: 'elitea://security/signals?scope=central', initial: false })).toBe('/notifications');
     expect(redirectSystemPath({ path: `elitea://security/signals/${ID}?scope=none`, initial: false })).toBe('/notifications');
     expect(redirectSystemPath({ path: `elitea://security/signals/${ID}?scope=project&project=x`, initial: false })).toBe('/notifications');
+    // A link saved with an old project number is an unknown project: the inbox, never another project.
+    expect(redirectSystemPath({ path: `elitea://security/signals/${ID}?scope=project&project=7`, initial: false })).toBe('/notifications');
     expect(redirectSystemPath({ path: 'elitea://security/signals/../../c/1?scope=central', initial: false })).toBe('/notifications');
   });
 
@@ -42,8 +45,8 @@ describe('redirectSystemPath (+native-intent): security signal links (ADR-0058 E
     expect(redirectSystemPath({ path: 'elitea://marketplace%2F..%2Fc%2F1', initial: false })).toBe('/discover');
     expect(redirectSystemPath({ path: 'elitea://marketplace/agents/%2e%2e', initial: false })).toBe('/discover');
     // A trailing segment after a valid id still opens the agent, as before.
-    expect(redirectSystemPath({ path: 'elitea://marketplace/agents/42/extra', initial: false })).toBe('/discover/42');
-    expect(redirectSystemPath({ path: 'elitea://marketplace/agents/42/', initial: false })).toBe('/discover/42');
+    expect(redirectSystemPath({ path: `elitea://marketplace/agents/${gid(42)}/extra`, initial: false })).toBe(`/discover/${gid(42)}`);
+    expect(redirectSystemPath({ path: `elitea://marketplace/agents/${gid(42)}/`, initial: false })).toBe(`/discover/${gid(42)}`);
     expect(redirectSystemPath({ path: 'elitea://agents-hub/..?agentId=7', initial: false })).toBe('/discover');
   });
 

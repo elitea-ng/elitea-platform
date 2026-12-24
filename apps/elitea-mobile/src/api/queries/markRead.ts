@@ -24,7 +24,7 @@ import type { ObjectId } from '@/api/ids';
 export async function markConversationRead(projectId: ObjectId, conversationId: ObjectId, client: ApiClient = sessionApiClient()): Promise<{ unread: boolean }> {
   const state = await unwrap(
     client.PUT('/elitea_core/conversation_read/prompt_lib/{project_id}/{conversation_id}', {
-      params: { path: { project_id: String(projectId), conversation_id: String(conversationId) } },
+      params: { path: { project_id: projectId, conversation_id: conversationId } },
     }),
   );
   return { unread: state?.unread === true };

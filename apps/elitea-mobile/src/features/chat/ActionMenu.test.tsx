@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { ActionMenu } from '@/features/chat/ActionMenu';
 import { TargetChip } from '@/features/chat/TargetChip';
+import { gid } from '@/test/ids';
 
 const items = [{ key: 'copy', label: 'Copy', icon: 'copy' as const, onPress: jest.fn() }];
 
@@ -30,8 +31,8 @@ describe('ActionMenu closes from inside the VoiceOver-modal sheet', () => {
   it('the Send-to sheet can be left without picking an agent again', async () => {
     const onChoose = jest.fn();
     const choices = [
-      { participantId: 2, name: 'Research', agentId: 20, agentProjectId: 7, versionId: 1 },
-      { participantId: 5, name: 'Approver', agentId: 50, agentProjectId: 7, versionId: 1 },
+      { participantId: 2, name: 'Research', agentId: gid(20), agentProjectId: gid(7), versionId: gid(1) },
+      { participantId: 5, name: 'Approver', agentId: gid(50), agentProjectId: gid(7), versionId: gid(1) },
     ];
     await render(<TargetChip current={choices[0]} choices={choices} onChoose={onChoose} />);
     await fireEvent.press(screen.getByLabelText('To: Research'));

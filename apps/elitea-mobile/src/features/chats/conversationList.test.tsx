@@ -2,12 +2,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { ConversationList } from '@/features/chats/ConversationList';
+import { gid } from '@/test/ids';
 
 jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
 jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }));
 
 const NOW = Date.parse('2026-10-07T12:00:00Z');
-const ROW = { id: 5, name: 'Launch plan', updated_at: '2026-10-07T11:00:00Z', age: '1h' };
+const ROW = { id: gid(5), name: 'Launch plan', updated_at: '2026-10-07T11:00:00Z', age: '1h' };
 
 describe('Chats rows (F5)', () => {
   it('reads as busy to screen readers while a Delete started from the row action is pending', async () => {
@@ -31,12 +32,12 @@ describe('Chats rows (F5)', () => {
 describe('Chats rows: activity status (client contract 1.12)', () => {
   const at = '2026-10-07T11:00:00Z';
   const rows = [
-    { id: 1, name: 'Running one', updated_at: at, age: '1h', activity: 'running' as const },
-    { id: 2, name: 'Waiting one', updated_at: at, age: '1h', activity: 'needs_you' as const, needsYou: true },
-    { id: 3, name: 'Unread one', updated_at: at, age: '1h', activity: 'unread' as const, unread: true },
-    { id: 4, name: 'Read one', updated_at: at, age: '1h', activity: 'done' as const },
-    { id: 5, name: 'Old unread', updated_at: at, age: '1h', unread: true },
-    { id: 6, name: 'Pinned waiting', updated_at: at, age: '1h', pinned: true, activity: 'needs_you' as const, needsYou: true },
+    { id: gid(1), name: 'Running one', updated_at: at, age: '1h', activity: 'running' as const },
+    { id: gid(2), name: 'Waiting one', updated_at: at, age: '1h', activity: 'needs_you' as const, needsYou: true },
+    { id: gid(3), name: 'Unread one', updated_at: at, age: '1h', activity: 'unread' as const, unread: true },
+    { id: gid(4), name: 'Read one', updated_at: at, age: '1h', activity: 'done' as const },
+    { id: gid(5), name: 'Old unread', updated_at: at, age: '1h', unread: true },
+    { id: gid(6), name: 'Pinned waiting', updated_at: at, age: '1h', pinned: true, activity: 'needs_you' as const, needsYou: true },
   ];
   const weight = (name: string) => {
     const flat = [screen.getByText(name).props.style].flat(Infinity).filter(Boolean) as { fontWeight?: string }[];
@@ -71,11 +72,11 @@ describe('Chats rows: activity status (client contract 1.12)', () => {
     await act(async () => {
       fireEvent.press(today!);
     });
-    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: gid(2) }));
   });
 
   it('shows only the chats that need the user when there are several, and all again on a second tap (issue 3915)', async () => {
-    const more = [...rows.filter((row) => !row.pinned), { id: 7, name: 'Second waiting', updated_at: at, age: '1h', activity: 'needs_you' as const, needsYou: true }];
+    const more = [...rows.filter((row) => !row.pinned), { id: gid(7), name: 'Second waiting', updated_at: at, age: '1h', activity: 'needs_you' as const, needsYou: true }];
     const onOpen = jest.fn();
     await render(<ConversationList rows={more} now={NOW} onOpen={onOpen} empty={<Text>none</Text>} />);
     const button = () => screen.getByTestId('section-needs-you-button');
@@ -94,7 +95,7 @@ describe('Chats rows: activity status (client contract 1.12)', () => {
   });
 
   it('lets a busy row (a fork) keep its spinner over the glyph', async () => {
-    await render(<ConversationList rows={[rows[1]]} now={NOW} onOpen={jest.fn()} busyId={2} busyText="Forking…" empty={<Text>none</Text>} />);
+    await render(<ConversationList rows={[rows[1]]} now={NOW} onOpen={jest.fn()} busyId={gid(2)} busyText="Forking…" empty={<Text>none</Text>} />);
     expect(screen.getByTestId('chat-row-busy')).toBeTruthy();
     expect(screen.queryByTestId('activity-needs_you', { includeHiddenElements: true })).toBeNull();
   });

@@ -6,6 +6,7 @@ import { attachmentOf, groupText, toChatMessages } from '@/features/chat/message
 import { toMessageGroup } from '@/sync/offlineReads';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-file-system', () => ({ File: jest.fn(), Directory: jest.fn(), Paths: { cache: 'file:///cache' } }));
@@ -62,10 +63,10 @@ describe('attachment items in the transcript', () => {
 describe('downloadAttachment', () => {
   beforeEach(() => {
     __resetSessionForTests();
-    setSession({ serverOrigin: FAKE_ORIGIN, projectId: 7 });
+    setSession({ serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
     setCredential({ kind: 'pat', token: 't' });
   });
-  const route = `/elitea_core/attachments/prompt_lib/7/${CONV}/report-c3d4.pdf`;
+  const route = `/elitea_core/attachments/prompt_lib/${gid(7)}/${CONV}/report-c3d4.pdf`;
 
   it('fetches the bytes from the conversation-scoped route', async () => {
     const server = fakeServer();
@@ -81,7 +82,7 @@ describe('downloadAttachment', () => {
         'Cache-Control': 'private, no-store',
       },
     });
-    const file = await downloadAttachment(7, CONV, 'report-c3d4.pdf', server.client);
+    const file = await downloadAttachment(gid(7), CONV, 'report-c3d4.pdf', server.client);
     expect(new TextDecoder().decode(file.bytes)).toBe('%PDF-1.7 tiny');
     expect(file.contentType).toBe('application/pdf');
     expect(server.requests[0].url.pathname).toBe(`/api/v2${route}`);
@@ -94,14 +95,14 @@ describe('downloadAttachment', () => {
   ])('maps %s to its message', async (status, text) => {
     const server = fakeServer();
     server.on('GET', route, { status, body: { error: 'x' } });
-    const error = await downloadAttachment(7, CONV, 'report-c3d4.pdf', server.client).catch((e: unknown) => e);
+    const error = await downloadAttachment(gid(7), CONV, 'report-c3d4.pdf', server.client).catch((e: unknown) => e);
     expect(downloadErrorText(error)).toBe(text);
   });
 
   it('refuses a file larger than the device limit before reading it', async () => {
     const server = fakeServer();
     server.on('GET', route, { status: 200, raw: new Uint8Array(4), headers: { 'Content-Length': String(60 * 1024 * 1024) } });
-    await expect(downloadAttachment(7, CONV, 'report-c3d4.pdf', server.client)).rejects.toMatchObject({ reason: 'too_large' });
+    await expect(downloadAttachment(gid(7), CONV, 'report-c3d4.pdf', server.client)).rejects.toMatchObject({ reason: 'too_large' });
   });
 
   it('stops reading a body with no Content-Length once it passes the limit (never buffers it whole)', async () => {
@@ -129,7 +130,7 @@ describe('downloadAttachment', () => {
           { status: 200, headers: { 'Content-Type': 'application/octet-stream' } },
         ),
     });
-    await expect(downloadAttachment(7, CONV, 'report-c3d4.pdf', client)).rejects.toMatchObject({ reason: 'too_large' });
+    await expect(downloadAttachment(gid(7), CONV, 'report-c3d4.pdf', client)).rejects.toMatchObject({ reason: 'too_large' });
     expect(pulled).toBeLessThanOrEqual(MAX_DOWNLOAD_BYTES / MIB + 2);
     expect(cancelled).toBe(true);
   });
@@ -150,15 +151,15 @@ describe('downloadAttachment', () => {
           { status: 200, headers: { 'Content-Type': 'application/pdf' } },
         ),
     });
-    const file = await downloadAttachment(7, CONV, 'report-c3d4.pdf', client);
+    const file = await downloadAttachment(gid(7), CONV, 'report-c3d4.pdf', client);
     expect(new TextDecoder().decode(file.bytes)).toBe('%PDF-1.7 in pieces');
   });
 
   it('never asks for an unsafe name or a numeric conversation', async () => {
     const server = fakeServer();
     for (const name of ['../secret', 'a/b', 'a\\b', '..', '', 'x\u0000y']) expect(isSafeStoredName(name)).toBe(false);
-    await expect(downloadAttachment(7, CONV, '../secret', server.client)).rejects.toMatchObject({ reason: 'not_found' });
-    await expect(downloadAttachment(7, '42', 'a.pdf', server.client)).rejects.toMatchObject({ reason: 'not_found' });
+    await expect(downloadAttachment(gid(7), CONV, '../secret', server.client)).rejects.toMatchObject({ reason: 'not_found' });
+    await expect(downloadAttachment(gid(7), '42', 'a.pdf', server.client)).rejects.toMatchObject({ reason: 'not_found' });
     expect(server.requests).toEqual([]);
   });
 });

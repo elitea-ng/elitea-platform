@@ -12,10 +12,11 @@ import { __resetSessionForTests, setCredential, setSession } from '@/state/sessi
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
 import { fakeStreamTransport } from '@/test/fakeStreamTransport';
+import { gid } from '@/test/ids';
 
 const mockDismissTo = jest.fn();
 jest.mock('expo-router', () => ({ useIsFocused: () => true,
-  useLocalSearchParams: () => ({ id: '3' }),
+  useLocalSearchParams: () => ({ id: require('@/test/ids').gid(3) }),
   Stack: { Screen: () => null },
   router: { push: jest.fn(), replace: jest.fn(), dismissTo: (...args: unknown[]) => mockDismissTo(...args) },
 }));
@@ -31,17 +32,17 @@ jest.mock('@/api/sse/transport', () => ({
 // contract 1.3. Servers from v3.1.0 already refuse turns with the budget codes,
 // so on a 1.1/1.2 server the link would open a Settings screen without usage.
 
-const P = 90107;
+const P = gid(90107);
 const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 
 function installServer() {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, {
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, {
     status: 200,
     body: {
-      id: '3',
+      id: gid(3),
       uuid: UUID,
       project_id: String(P),
       name: 'budget',
@@ -51,7 +52,7 @@ function installServer() {
       message_groups: [],
     },
   });
-  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/3`, { status: 200, body: { total: 0, rows: [] } });
+  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/${gid(3)}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('GET', `/elitea_core/message_traces/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('GET', `/configurations/models/${P}`, {
     status: 200,

@@ -9,12 +9,13 @@ import {
   type ConversationPage,
 } from '@/api/queries/conversations';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 const ORIGIN = 'https://ai.example.com';
 const row = (id: number) => ({
-  id,
+  id: gid(id),
   name: `c${id}`,
   created_at: '2026-10-04T12:00:00Z',
   updated_at: '2026-10-04T12:00:00Z',
@@ -39,7 +40,7 @@ describe('conversation paging', () => {
       { offset: 0, total: 3, rows: [row(3), row(2)] },
       { offset: 2, total: 3, rows: [row(2), row(1)] },
     ]);
-    expect(flat.map((r) => r.id)).toEqual([3, 2, 1]);
+    expect(flat.map((r) => r.id)).toEqual([gid(3), gid(2), gid(1)]);
     expect(flattenConversationPages(undefined)).toEqual([]);
   });
 
@@ -74,7 +75,7 @@ describe('conversation paging', () => {
 describe('fetchConversationPage', () => {
   beforeEach(() => {
     __resetSessionForTests();
-    setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: 7 });
+    setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: gid(7) });
     setCredential({ kind: 'pat', token: 't' });
   });
 
@@ -88,10 +89,10 @@ describe('fetchConversationPage', () => {
       });
     };
     const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
-    const page = await fetchConversationPage(7, 30, client);
+    const page = await fetchConversationPage(gid(7), 30, client);
     expect(page).toEqual({ offset: 30, total: 1, rows: [row(9)] });
     const url = urls[0];
-    expect(url.startsWith(`${ORIGIN}/api/v2/elitea_core/conversations/prompt_lib/7?`)).toBe(true);
+    expect(url.startsWith(`${ORIGIN}/api/v2/elitea_core/conversations/prompt_lib/${gid(7)}?`)).toBe(true);
     expect(url).toContain('mine=true');
     expect(url).toContain(`limit=${CONVERSATIONS_PAGE_SIZE}`);
     expect(url).toContain('offset=30');
@@ -107,11 +108,11 @@ describe('fetchConversationPage', () => {
       });
     };
     const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
-    const page = await fetchConversationPage(7, 0, client, undefined, 'local_work');
+    const page = await fetchConversationPage(gid(7), 0, client, undefined, 'local_work');
     expect(page.rows[0].workspace_executor).toBe('cloud');
     expect(urls[0]).toContain('mine=true');
     expect(urls[0]).toContain('source=local_work');
-    await fetchConversationPage(7, 0, client);
+    await fetchConversationPage(gid(7), 0, client);
     expect(urls[1]).not.toContain('source=');
   });
 });

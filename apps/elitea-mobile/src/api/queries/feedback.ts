@@ -82,7 +82,7 @@ function params(projectId: ObjectId, messageUuid: string) {
   if (!isObjectId(projectId) || !MESSAGE_ID.test(messageUuid)) {
     throw new FeedbackError('invalid');
   }
-  return { path: { project_id: String(projectId), message_id: messageUuid } };
+  return { path: { project_id: projectId, message_id: messageUuid } };
 }
 
 export async function fetchFeedback(projectId: ObjectId, messageUuid: string, client: ApiClient = sessionApiClient()): Promise<FeedbackSummary> {
@@ -122,7 +122,7 @@ export async function clearFeedback(projectId: ObjectId, messageUuid: string, cl
  */
 export function useFeedback(projectId: ObjectId | null, messageUuid: string | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.feedback(projectId ?? 0), messageUuid ?? ''],
+    queryKey: [...queryKeys.feedback(projectId), messageUuid ?? ''],
     queryFn: () => fetchFeedback(projectId!, messageUuid!),
     enabled: enabled && projectId !== null && messageUuid !== null,
     staleTime: 30_000,

@@ -20,12 +20,13 @@ import {
 import type { Suggestion, SuggestionState } from '@/features/chat/SuggestionStrip';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 const toolkits: ToolkitOption[] = [
-  { toolkitId: 90, name: 'github' },
-  { toolkitId: 91, name: 'Jira Cloud' },
+  { toolkitId: gid(90), name: 'github' },
+  { toolkitId: gid(91), name: 'Jira Cloud' },
 ];
 
 describe('slashPhase (the two-phase state machine)', () => {
@@ -46,9 +47,9 @@ describe('slashPhase (the two-phase state machine)', () => {
 
 describe('the skill phase (ADR-0050 amendment 1, A1.5)', () => {
   const options = [
-    { id: 1, name: 'summarize', description: 'Short summaries' },
-    { id: 2, name: 'review', description: '' },
-    { id: 3, name: 'translate', description: 'Any language' },
+    { id: gid(1), name: 'summarize', description: 'Short summaries' },
+    { id: gid(2), name: 'review', description: '' },
+    { id: gid(3), name: 'translate', description: 'Any language' },
   ];
 
   it('reads "skill <filter>" as the skill phase, before the toolkit lookup', () => {
@@ -67,7 +68,7 @@ describe('the skill phase (ADR-0050 amendment 1, A1.5)', () => {
   });
 
   it('lists pinned skills first, then the rest by name, and says which are pinned and untrusted', () => {
-    const rows = skillRows(options, [{ skillId: 3, untrusted: false }, { skillId: 2, untrusted: true }], '');
+    const rows = skillRows(options, [{ skillId: gid(3), untrusted: false }, { skillId: gid(2), untrusted: true }], '');
     expect(rows.map((row) => [row.title, row.badge])).toEqual([
       ['review', 'Pinned, untrusted'],
       ['translate', 'Pinned'],
@@ -81,11 +82,11 @@ describe('the skill phase (ADR-0050 amendment 1, A1.5)', () => {
     expect(skillSubtitle({ description: 'Short summaries', argumentHint: '[file]' })).toBe('[file] · Short summaries');
     expect(skillSubtitle({ description: '', argumentHint: '[file]' })).toBe('[file]');
     expect(skillSubtitle({ description: '' })).toBe('Skill');
-    expect(skillRows([{ id: 1, name: 'review', description: 'Reviews', argumentHint: '[pr]' }], [], '')[0].subtitle).toBe('[pr] · Reviews');
+    expect(skillRows([{ id: gid(1), name: 'review', description: 'Reviews', argumentHint: '[pr]' }], [], '')[0].subtitle).toBe('[pr] · Reviews');
   });
 
   it('badges an unpinned foreign skill the project has not trusted, from the listing row alone', () => {
-    const rows = skillRows([{ id: 8, name: 'imported', description: '', untrusted: true }, { id: 9, name: 'own', description: '', untrusted: false }], [], '');
+    const rows = skillRows([{ id: gid(8), name: 'imported', description: '', untrusted: true }, { id: gid(9), name: 'own', description: '', untrusted: false }], [], '');
     expect(rows.map((row) => [row.title, row.badge])).toEqual([
       ['imported', 'Untrusted'],
       ['own', null],
@@ -101,7 +102,7 @@ describe('the composer with /skill', () => {
       phase?.phase === 'toolkit'
         ? { items: [{ key: SKILLS_ENTRY_KEY, title: 'Skills' }] }
         : phase?.phase === 'skill'
-          ? { items: skillRows([{ id: 5, name: 'summarize', description: '' }], [{ skillId: 5, untrusted: false }], phase.filter).map((row) => ({ key: row.key, title: row.title })) }
+          ? { items: skillRows([{ id: gid(5), name: 'summarize', description: '' }], [{ skillId: gid(5), untrusted: false }], phase.filter).map((row) => ({ key: row.key, title: row.title })) }
           : null;
     const pick = (picked: ActiveTrigger, item: Suggestion): PickResult => {
       const current = slashPhase(picked.query, []);
@@ -184,25 +185,25 @@ describe('the composer with "/" (phase 1 → phase 2)', () => {
 describe('skills and toolkit tools (1.1 reads)', () => {
   beforeEach(() => {
     __resetSessionForTests();
-    setSession({ serverOrigin: FAKE_ORIGIN, projectId: 7 });
+    setSession({ serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
     setCredential({ kind: 'pat', token: 't' });
   });
 
   it('reads the union of `skills` and `items`, once per name', async () => {
     const server = fakeServer();
-    server.on('GET', '/elitea_core/application_skills/prompt_lib/7/310', {
+    server.on('GET', `/elitea_core/application_skills/prompt_lib/${gid(7)}/${gid(310)}`, {
       status: 200,
       body: {
-        items: [{ id: '4', name: 'summarize', description: 'Short summaries', project_id: '7', is_default: false, type: 'skill', created_at: '2026-10-05T09:00:00Z', updated_at: '0001-01-01T00:00:00Z' }],
+        items: [{ id: gid(4), name: 'summarize', description: 'Short summaries', project_id: '7', is_default: false, type: 'skill', created_at: '2026-10-05T09:00:00Z', updated_at: '0001-01-01T00:00:00Z' }],
         total: 1,
         page: 1,
         page_size: 50,
         total_pages: 1,
         max_skills: 5,
-        skills: [{ skill_id: 4, name: 'summarize', description: 'Short summaries', version_name: 'base', version_missing: false }],
+        skills: [{ skill_id: gid(4), name: 'summarize', description: 'Short summaries', version_name: 'base', version_missing: false }],
       },
     });
-    await expect(fetchAgentSkills(7, 310, server.client)).resolves.toEqual([{ name: 'summarize', description: 'Short summaries' }]);
+    await expect(fetchAgentSkills(gid(7), gid(310), server.client)).resolves.toEqual([{ name: 'summarize', description: 'Short summaries' }]);
   });
 
   // Issue 3895 (client contract 1.134): a skill whose frontmatter says `user-invocable: false` is not offered,
@@ -210,7 +211,7 @@ describe('skills and toolkit tools (1.1 reads)', () => {
   it('leaves out an agent skill that says user_invocable false and carries the hint', async () => {
     const server = fakeServer();
     const row = { project_id: '7', is_default: false, type: 'skill', created_at: '2026-10-05T09:00:00Z', updated_at: '0001-01-01T00:00:00Z' };
-    server.on('GET', '/elitea_core/application_skills/prompt_lib/7/310', {
+    server.on('GET', `/elitea_core/application_skills/prompt_lib/${gid(7)}/${gid(310)}`, {
       status: 200,
       body: {
         items: [
@@ -223,23 +224,23 @@ describe('skills and toolkit tools (1.1 reads)', () => {
         total_pages: 1,
         max_skills: 5,
         skills: [
-          { skill_id: 4, name: 'summarize', description: 'Short summaries', version_name: 'base', version_missing: false },
-          { skill_id: 5, name: 'internal', description: 'Model only', version_name: 'base', version_missing: false },
+          { skill_id: gid(4), name: 'summarize', description: 'Short summaries', version_name: 'base', version_missing: false },
+          { skill_id: gid(5), name: 'internal', description: 'Model only', version_name: 'base', version_missing: false },
         ],
       },
     });
-    await expect(fetchAgentSkills(7, 310, server.client)).resolves.toEqual([{ name: 'summarize', description: 'Short summaries', argumentHint: '[file]' }]);
+    await expect(fetchAgentSkills(gid(7), gid(310), server.client)).resolves.toEqual([{ name: 'summarize', description: 'Short summaries', argumentHint: '[file]' }]);
   });
 
   it('leaves out a project skill that says user_invocable false, carries the hint, and offers every skill of a server before 1.134', async () => {
     const server = fakeServer();
-    server.on('GET', '/elitea_core/skills/prompt_lib/7', {
+    server.on('GET', `/elitea_core/skills/prompt_lib/${gid(7)}`, {
       status: 200,
       body: {
         items: [
-          { id: '4', name: 'summarize', description: 'Short', argument_hint: ' [file] ' },
-          { id: '5', name: 'internal', description: '', user_invocable: false },
-          { id: '6', name: 'translate', description: '' },
+          { id: gid(4), name: 'summarize', description: 'Short', argument_hint: ' [file] ' },
+          { id: gid(5), name: 'internal', description: '', user_invocable: false },
+          { id: gid(6), name: 'translate', description: '' },
         ],
         total: 3,
         page: 1,
@@ -247,15 +248,15 @@ describe('skills and toolkit tools (1.1 reads)', () => {
         total_pages: 1,
       },
     });
-    const options = await fetchProjectSkills(7, server.client);
+    const options = await fetchProjectSkills(gid(7), server.client);
     expect(options).toEqual([
-      { id: 5, name: 'internal', description: '', untrusted: false, userInvocable: false },
-      { id: 4, name: 'summarize', description: 'Short', untrusted: false, argumentHint: '[file]' },
-      { id: 6, name: 'translate', description: '', untrusted: false },
+      { id: gid(5), name: 'internal', description: '', untrusted: false, userInvocable: false },
+      { id: gid(4), name: 'summarize', description: 'Short', untrusted: false, argumentHint: '[file]' },
+      { id: gid(6), name: 'translate', description: '', untrusted: false },
     ]);
     // The /skill picker leaves the hidden one out, unless it is pinned (so it can be unpinned).
     expect(skillRows(options, [], '').map((row) => row.title)).toEqual(['summarize', 'translate']);
-    expect(skillRows(options, [{ skillId: 5, untrusted: false }], '').map((row) => [row.title, row.badge])).toEqual([
+    expect(skillRows(options, [{ skillId: gid(5), untrusted: false }], '').map((row) => [row.title, row.badge])).toEqual([
       ['internal', 'Pinned'],
       ['summarize', null],
       ['translate', null],
@@ -264,12 +265,12 @@ describe('skills and toolkit tools (1.1 reads)', () => {
 
   it("lists a toolkit's tools, and reads discovery switched off as not available", async () => {
     const server = fakeServer();
-    server.on('GET', '/elitea_core/toolkit_available_tools/prompt_lib/7/90', {
+    server.on('GET', `/elitea_core/toolkit_available_tools/prompt_lib/${gid(7)}/${gid(90)}`, {
       status: 200,
       body: { tools: [{ name: 'list_issues', description: 'List issues' }, { name: '', description: 'x' }], args_schemas: {} },
     });
-    await expect(fetchToolkitTools(7, 90, server.client)).resolves.toEqual([{ name: 'list_issues', description: 'List issues' }]);
-    server.on('GET', '/elitea_core/toolkit_available_tools/prompt_lib/7/90', { status: 503, body: { error: 'discovery is not enabled' } });
-    await expect(fetchToolkitTools(7, 90, server.client)).resolves.toBeNull();
+    await expect(fetchToolkitTools(gid(7), gid(90), server.client)).resolves.toEqual([{ name: 'list_issues', description: 'List issues' }]);
+    server.on('GET', `/elitea_core/toolkit_available_tools/prompt_lib/${gid(7)}/${gid(90)}`, { status: 503, body: { error: 'discovery is not enabled' } });
+    await expect(fetchToolkitTools(gid(7), gid(90), server.client)).resolves.toBeNull();
   });
 });

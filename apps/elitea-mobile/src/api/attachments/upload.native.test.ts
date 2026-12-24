@@ -9,6 +9,7 @@ import { __resetSessionForTests, setSession } from '@/state/session';
 
 import { bindWorkspace } from '@/security/secureStorage';
 import { TEST_WORKSPACE } from '@/test/fakeSecureStore';
+import { gid } from '@/test/ids';
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-file-system', () => ({ File: jest.fn(), Directory: jest.fn(), Paths: { cache: 'file:///cache' } }));
 
@@ -32,7 +33,7 @@ beforeEach(async () => {
     revoke: jest.fn(async () => true),
     clientVersion: () => '0.1.0',
   });
-  setSession({ hydrated: true, serverOrigin: FIXTURE_ORIGIN, projectId: 7 });
+  setSession({ hydrated: true, serverOrigin: FIXTURE_ORIGIN, projectId: gid(7) });
   await startNativeSession(TokenResponseSchema.parse(tokenResponse(1)), clock, {
     origin: FIXTURE_ORIGIN,
     clientId: 'ai.elitea.app',
@@ -62,7 +63,7 @@ it('a 401 mid-upload refreshes the token and resends the same chunk, then goes o
   };
   const disk = memoryDisk({ 'file:///big.pdf': new TextEncoder().encode('AAAAABBBBBCCC') });
   const client = createApiClient({ origin: FIXTURE_ORIGIN, auth: { kind: 'session' }, fetch });
-  const uploaded = await uploadAttachment(7, UUID, { uri: 'file:///big.pdf', uploadName: 'big-0000.pdf', size: 13, mimeType: 'application/pdf' }, 5, {
+  const uploaded = await uploadAttachment(gid(7), UUID, { uri: 'file:///big.pdf', uploadName: 'big-0000.pdf', size: 13, mimeType: 'application/pdf' }, 5, {
     client,
     ...disk.deps,
     newFileId: () => 'f1',

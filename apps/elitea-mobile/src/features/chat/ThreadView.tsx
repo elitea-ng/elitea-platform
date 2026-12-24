@@ -961,7 +961,7 @@ export function ThreadView({
             delegationAvailable
               ? (agentId, name) => {
                   setPeopleOpen(false);
-                  router.push({ pathname: '/agent-delegations/[id]', params: { id: String(agentId), name } });
+                  router.push({ pathname: '/agent-delegations/[id]', params: { id: agentId, name } });
                 }
               : undefined
           }
@@ -969,7 +969,7 @@ export function ThreadView({
             agentMemoryAvailable
               ? (agentId, name) => {
                   setPeopleOpen(false);
-                  router.push({ pathname: '/agent-memory/[id]', params: { id: String(agentId), name } });
+                  router.push({ pathname: '/agent-memory/[id]', params: { id: agentId, name } });
                 }
               : undefined
           }

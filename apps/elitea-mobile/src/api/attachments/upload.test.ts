@@ -2,18 +2,19 @@ import { UploadError, uploadAttachment, uploadErrorText } from '@/api/attachment
 import { memoryDisk, readMultipart } from '@/api/attachments/uploadHarness';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-file-system', () => ({ File: jest.fn(), Directory: jest.fn(), Paths: { cache: 'file:///cache' } }));
 
 const UUID = '6f1c2b9e-0a7d-4c3e-9b1a-2d4e6f8a0b1c';
-const ROUTE = `/elitea_core/attachments/prompt_lib/7/${UUID}`;
+const ROUTE = `/elitea_core/attachments/prompt_lib/${gid(7)}/${UUID}`;
 const text = (s: string) => new TextEncoder().encode(s);
 const source = (uri: string, size: number) => ({ uri, uploadName: 'report-8000.pdf', size, mimeType: 'application/pdf' });
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ serverOrigin: FAKE_ORIGIN, projectId: 7 });
+  setSession({ serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'pat', token: 't' });
 });
 
@@ -23,7 +24,7 @@ describe('single-shot upload', () => {
     const disk = memoryDisk({ 'file:///a.pdf': text('%PDF-1.7 small') });
     server.on('POST', ROUTE, { status: 201, body: [{ filepath: `/chat-attachments/${UUID}/report-8000.pdf`, file_size: 14 }] });
     const progress: (number | null)[] = [];
-    const uploaded = await uploadAttachment(7, UUID, source('file:///a.pdf', 14), 100, {
+    const uploaded = await uploadAttachment(gid(7), UUID, source('file:///a.pdf', 14), 100, {
       client: server.client,
       ...disk.deps,
       onProgress: (p) => progress.push(p),
@@ -40,7 +41,7 @@ describe('single-shot upload', () => {
     const server = fakeServer();
     const disk = memoryDisk({ 'file:///a.pdf': text('x') });
     server.on('POST', ROUTE, { status: 400, body: { error: 'File size exceeds limit of 1 MB' } });
-    const error = await uploadAttachment(7, UUID, source('file:///a.pdf', 1), 10, { client: server.client, ...disk.deps }).catch((e: unknown) => e);
+    const error = await uploadAttachment(gid(7), UUID, source('file:///a.pdf', 1), 10, { client: server.client, ...disk.deps }).catch((e: unknown) => e);
     expect(error).toMatchObject({ reason: 'too_large' });
     expect(uploadErrorText(error, 'report.pdf')).toBe('report.pdf: File size exceeds limit of 1 MB');
   });
@@ -49,14 +50,14 @@ describe('single-shot upload', () => {
     const server = fakeServer();
     const disk = memoryDisk({ 'file:///a.pdf': text('x') });
     server.on('POST', ROUTE, { status: 403, body: { error: 'forbidden' }, headers: { 'X-Elitea-Support-Ref': 'sr-up-1' } });
-    const error = await uploadAttachment(7, UUID, source('file:///a.pdf', 1), 10, { client: server.client, ...disk.deps }).catch((e: unknown) => e);
+    const error = await uploadAttachment(gid(7), UUID, source('file:///a.pdf', 1), 10, { client: server.client, ...disk.deps }).catch((e: unknown) => e);
     expect(error).toMatchObject({ reason: 'not_allowed', supportRef: 'sr-up-1' });
     expect(uploadErrorText(error, 'report.pdf')).toBe("You can't attach files in this conversation. Support ref: sr-up-1");
   });
 
   it('refuses a numeric conversation id before sending anything', async () => {
     const server = fakeServer();
-    await expect(uploadAttachment(7, '42', source('file:///a.pdf', 1), 10, { client: server.client })).rejects.toBeInstanceOf(UploadError);
+    await expect(uploadAttachment(gid(7), '42', source('file:///a.pdf', 1), 10, { client: server.client })).rejects.toBeInstanceOf(UploadError);
     expect(server.requests).toEqual([]);
   });
 
@@ -64,7 +65,7 @@ describe('single-shot upload', () => {
     const server = fakeServer();
     const disk = memoryDisk({ 'file:///a.pdf': text('x') });
     server.on('POST', ROUTE, { status: 426, body: { error: 'client_upgrade_required', min_client_version: '9.0.0' } });
-    const error = await uploadAttachment(7, UUID, source('file:///a.pdf', 1), 10, { client: server.client, ...disk.deps }).catch((e: unknown) => e);
+    const error = await uploadAttachment(gid(7), UUID, source('file:///a.pdf', 1), 10, { client: server.client, ...disk.deps }).catch((e: unknown) => e);
     expect(uploadErrorText(error, 'x')).toBe('Update Elitea AI to attach files.');
   });
 });
@@ -83,7 +84,7 @@ describe('chunked upload', () => {
       { status: 201, body: [{ filepath: `/chat-attachments/${UUID}/report-8000.pdf`, file_size: 13 }] },
     );
     const progress: (number | null)[] = [];
-    const uploaded = await uploadAttachment(7, UUID, source('file:///big.pdf', 13), 5, {
+    const uploaded = await uploadAttachment(gid(7), UUID, source('file:///big.pdf', 13), 5, {
       client: server.client,
       ...disk.deps,
       newFileId: () => 'f1',
@@ -115,7 +116,7 @@ describe('chunked upload', () => {
       { status: 201, body: [{ filepath: `/b/${UUID}/report-8000.pdf`, file_size: 13 }] },
     );
     const sleeps: number[] = [];
-    await uploadAttachment(7, UUID, source('file:///big.pdf', 13), 5, {
+    await uploadAttachment(gid(7), UUID, source('file:///big.pdf', 13), 5, {
       client: server.client,
       ...disk.deps,
       newFileId: () => 'f1',
@@ -129,7 +130,7 @@ describe('chunked upload', () => {
     const server = fakeServer();
     const disk = memoryDisk({ 'file:///big.pdf': big });
     server.on('POST', ROUTE, { status: 202, body: { status: 'chunk_received' } }, { status: 502, body: {} });
-    const error = await uploadAttachment(7, UUID, source('file:///big.pdf', 13), 5, {
+    const error = await uploadAttachment(gid(7), UUID, source('file:///big.pdf', 13), 5, {
       client: server.client,
       ...disk.deps,
       newFileId: () => 'f1',
@@ -145,7 +146,7 @@ describe('chunked upload', () => {
     const disk = memoryDisk({ 'file:///big.pdf': big });
     server.on('POST', ROUTE, { status: 202, body: { status: 'chunk_received' } }, { status: 202, body: { status: 'chunk_received' } });
     const controller = new AbortController();
-    const error = await uploadAttachment(7, UUID, source('file:///big.pdf', 13), 5, {
+    const error = await uploadAttachment(gid(7), UUID, source('file:///big.pdf', 13), 5, {
       client: server.client,
       ...disk.deps,
       newFileId: () => 'f1',
@@ -165,7 +166,7 @@ describe('chunked upload', () => {
     const disk = memoryDisk({ 'file:///big.pdf': big });
     server.on('POST', ROUTE, { status: 201, body: [{ filepath: `/b/${UUID}/x`, file_size: 1 }] });
     await expect(
-      uploadAttachment(7, UUID, source('file:///big.pdf', 13), 5, { client: server.client, ...disk.deps, newFileId: () => 'f1' }),
+      uploadAttachment(gid(7), UUID, source('file:///big.pdf', 13), 5, { client: server.client, ...disk.deps, newFileId: () => 'f1' }),
     ).rejects.toMatchObject({ reason: 'bad_response' });
   });
 });

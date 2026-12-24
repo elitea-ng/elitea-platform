@@ -5,6 +5,7 @@ import { fetchCredentialIssues, mergeToolkitIssues, toolkitRefs } from '@/api/qu
 import { ParticipantsSheet } from '@/features/chat/ParticipantsSheet';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('@/api/queries/agents', () => ({ useAgents: () => ({ data: [], isPending: false }), fetchAgentVersion: jest.fn() }));
@@ -19,25 +20,25 @@ jest.mock('@/api/queries/conversationSkills', () => ({
   useProjectSkills: () => ({ data: null }),
 }));
 
-const JIRA = { id: 5, entity_name: 'toolkit', entity_meta: { id: 31, project_id: 7 }, meta: { name: 'Jira' } };
-const GITHUB = { id: 6, entity_name: 'toolkit', entity_meta: { id: 32 }, meta: { name: 'GitHub' } };
+const JIRA = { id: 5, entity_name: 'toolkit', entity_meta: { id: gid(31), project_id: gid(7) }, meta: { name: 'Jira' } };
+const GITHUB = { id: 6, entity_name: 'toolkit', entity_meta: { id: gid(32) }, meta: { name: 'GitHub' } };
 const LEFT_OUT = {
   items: [{ kind: 'toolkit', name: 'Jira', type: 'jira', reason_code: 'toolkit.credential_unavailable', reason: 'The credential of this toolkit was deleted.' }],
 };
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ serverOrigin: FAKE_ORIGIN, projectId: 7 });
+  setSession({ serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'pat', token: 't' });
 });
 
 describe('why an attached toolkit cannot run (#4010)', () => {
   it('names a toolkit whose credential is gone, and not one whose credential exists', async () => {
     const server = fakeServer();
-    server.on('GET', '/elitea_core/tool/prompt_lib/7/31', { status: 200, body: { id: '31', name: 'Jira', type: 'jira', settings: { jira_configuration: { elitea_title: 'old-jira', private: false } } } });
-    server.on('GET', '/elitea_core/tool/prompt_lib/7/32', { status: 200, body: { id: '32', name: 'GitHub', type: 'github', settings: { github_configuration: { elitea_title: 'gh', private: false } } } });
-    server.on('GET', '/configurations/configurations/7', { status: 200, body: { items: [{ elitea_title: 'gh' }], total: 1, shared: { items: [], total: 0 } } });
-    const refs = toolkitRefs([JIRA, GITHUB] as never, 7);
+    server.on('GET', `/elitea_core/tool/prompt_lib/${gid(7)}/${gid(31)}`, { status: 200, body: { id: gid(31), name: 'Jira', type: 'jira', settings: { jira_configuration: { elitea_title: 'old-jira', private: false } } } });
+    server.on('GET', `/elitea_core/tool/prompt_lib/${gid(7)}/${gid(32)}`, { status: 200, body: { id: gid(32), name: 'GitHub', type: 'github', settings: { github_configuration: { elitea_title: 'gh', private: false } } } });
+    server.on('GET', `/configurations/configurations/${gid(7)}`, { status: 200, body: { items: [{ elitea_title: 'gh' }], total: 1, shared: { items: [], total: 0 } } });
+    const refs = toolkitRefs([JIRA, GITHUB] as never, gid(7));
     const issues = await fetchCredentialIssues(refs, null, server.client);
     expect([...issues]).toEqual([[5, 'Credential old-jira is not found.']]);
     // One title read for the project, both toolkits checked against it.
@@ -46,9 +47,9 @@ describe('why an attached toolkit cannot run (#4010)', () => {
 
   it('marks nothing when the credential read fails (no evidence)', async () => {
     const server = fakeServer();
-    server.on('GET', '/elitea_core/tool/prompt_lib/7/31', { status: 200, body: { settings: { jira_configuration: { elitea_title: 'old-jira' } } } });
-    server.on('GET', '/configurations/configurations/7', { status: 500, body: {} });
-    expect((await fetchCredentialIssues(toolkitRefs([JIRA] as never, 7), null, server.client)).size).toBe(0);
+    server.on('GET', `/elitea_core/tool/prompt_lib/${gid(7)}/${gid(31)}`, { status: 200, body: { settings: { jira_configuration: { elitea_title: 'old-jira' } } } });
+    server.on('GET', `/configurations/configurations/${gid(7)}`, { status: 500, body: {} });
+    expect((await fetchCredentialIssues(toolkitRefs([JIRA] as never, gid(7)), null, server.client)).size).toBe(0);
   });
 
   it('prefers the reason the newest answer gave', async () => {
@@ -65,8 +66,8 @@ describe('why an attached toolkit cannot run (#4010)', () => {
       <ParticipantsSheet
         visible
         onClose={() => {}}
-        projectId={7}
-        conversationId="3"
+        projectId={gid(7)}
+        conversationId={gid(3)}
         participants={[JIRA, GITHUB] as never}
         toolkitIssues={new Map([[5, 'The credential of this toolkit was deleted.']])}
         selfUserId={9}

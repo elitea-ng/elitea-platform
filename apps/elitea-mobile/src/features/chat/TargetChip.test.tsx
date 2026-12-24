@@ -2,8 +2,9 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { isRemovable } from '@/features/chat/ParticipantsSheet';
 import { TargetChip } from '@/features/chat/TargetChip';
+import { gid } from '@/test/ids';
 
-const option = (participantId: number, name: string) => ({ participantId, name, agentId: participantId * 10, agentProjectId: 7, versionId: 1 });
+const option = (participantId: number, name: string) => ({ participantId, name, agentId: gid(participantId * 10), agentProjectId: gid(7), versionId: gid(1) });
 
 describe('TargetChip', () => {
   it('names the addressed agent and switches to another one', async () => {

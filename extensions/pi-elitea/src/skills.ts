@@ -37,7 +37,6 @@ const PACKAGE_DIRECTORIES = new Set(["references", "scripts", "assets"]);
 const RESERVED = ".elitea-skill.json";
 
 const sha256 = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
-const ID = /^\d{1,18}$/;
 
 export interface SkillRow {
   id: string;
@@ -78,11 +77,13 @@ export async function listSkills(client: ApiClient, projectId: ObjectId, signal?
       const skill = asRecord(item);
       const version = asRecord(skill.version_details ?? (Array.isArray(skill.versions) ? skill.versions[0] : undefined));
       const trust = asRecord(skill.trust);
-      if (typeof skill.id !== "string" || !ID.test(skill.id) || typeof version.id !== "string" || !ID.test(version.id)) continue;
+      const skillId = parseObjectId(skill.id);
+      const baseVersionId = parseObjectId(version.id);
+      if (skillId === null || baseVersionId === null) continue;
       rows.push({
-        id: skill.id,
-        name: typeof skill.name === "string" ? skill.name : `skill ${skill.id}`,
-        versionId: version.id,
+        id: skillId,
+        name: typeof skill.name === "string" ? skill.name : `skill ${skillId}`,
+        versionId: baseVersionId,
         foreign: trust.foreign === true,
         // A row without trust information is treated as untrusted, never as fine.
         state: typeof trust.state === "string" ? trust.state : "untrusted",
@@ -372,9 +373,10 @@ export async function importSkill(client: ApiClient, projectId: ObjectId, text: 
   const response = await client.raw(`/elitea_core/skill_import/prompt_lib/${projectId}`, { method: "POST", body: form, signal, timeoutMs: 60_000 });
   const skill = asRecord(await response.json());
   const version = asRecord(skill.version_details ?? (Array.isArray(skill.versions) ? skill.versions[0] : undefined));
-  const versionId = typeof version.id === "string" ? version.id : typeof skill.default_version_id === "string" ? skill.default_version_id : "";
-  if (typeof skill.id !== "string" || !ID.test(skill.id) || !ID.test(versionId)) throw new ApiError("server", "The import answer has no skill and version id");
-  return { id: skill.id, versionId, existing: typeof skill.notice === "string" && skill.notice !== "", unusedKeys: Array.isArray(skill.unused_frontmatter_keys) ? skill.unused_frontmatter_keys.filter((k): k is string => typeof k === "string").slice(0, 20) : [] };
+  const versionId = parseObjectId(version.id) ?? parseObjectId(skill.default_version_id);
+  const skillId = parseObjectId(skill.id);
+  if (skillId === null || versionId === null) throw new ApiError("server", "The import answer has no skill and version id");
+  return { id: skillId, versionId, existing: typeof skill.notice === "string" && skill.notice !== "", unusedKeys: Array.isArray(skill.unused_frontmatter_keys) ? skill.unused_frontmatter_keys.filter((k): k is string => typeof k === "string").slice(0, 20) : [] };
 }
 
 export interface Validation {

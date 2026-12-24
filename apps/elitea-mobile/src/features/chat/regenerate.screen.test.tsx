@@ -14,7 +14,7 @@ import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspac
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
 import { fakeStreamTransport } from '@/test/fakeStreamTransport';
 
-jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: '3' }), Stack: { Screen: () => null }, router: { replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useLocalSearchParams: () => ({ id: require('@/api/__fixtures__/chat13').CAPTURE.conversationId }), Stack: { Screen: () => null }, router: { replace: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 // The regeneration id the captured stream and answer carry.
@@ -34,7 +34,7 @@ const after = {
 function installServer(detailAfter: unknown, statusAfter = 200, regenerateAnswer: { status: number; body: unknown } = { status: 200, body: regenerateStarted }): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, { status: 200, body: before }, { status: statusAfter, body: detailAfter });
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${CAPTURE.conversationId}`, { status: 200, body: before }, { status: statusAfter, body: detailAfter });
   server.on('GET', `/elitea_core/message_traces/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('POST', `/elitea_core/regenerate/prompt_lib/${P}/${CAPTURE.answerUuid}`, regenerateAnswer);
   return server;
@@ -79,7 +79,7 @@ describe('Regenerate the newest answer', () => {
   it('streams the new answer and proves the persisted one was replaced (generation = regeneration id)', async () => {
     const server = installServer(after);
     await regenerate(server);
-    await waitFor(() => expect(server.requests.filter((r) => r.url.pathname.endsWith(`/conversation/prompt_lib/${P}/3`)).length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(server.requests.filter((r) => r.url.pathname.endsWith(`/conversation/prompt_lib/${P}/${CAPTURE.conversationId}`)).length).toBeGreaterThanOrEqual(2));
     await waitFor(() => expect(screen.queryByText(/Thinking|Sending/)).toBeNull());
     expect(screen.queryByText(/didn't replace this answer/)).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Answer actions' })).toHaveLength(1);
@@ -88,7 +88,7 @@ describe('Regenerate the newest answer', () => {
   it("says nothing when the transcript could not be read again (the old copy proves nothing)", async () => {
     const server = installServer({}, 503);
     await regenerate(server);
-    await waitFor(() => expect(server.requests.filter((r) => r.url.pathname.endsWith(`/conversation/prompt_lib/${P}/3`)).length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(server.requests.filter((r) => r.url.pathname.endsWith(`/conversation/prompt_lib/${P}/${CAPTURE.conversationId}`)).length).toBeGreaterThanOrEqual(2));
     await waitFor(() => expect(screen.queryByText(/Thinking|Sending/)).toBeNull());
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));

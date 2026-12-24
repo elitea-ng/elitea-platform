@@ -11,10 +11,11 @@ import { createHash } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
 import type { ServerResponse } from "node:http";
 import { TOKEN, type FakeElitea } from "./elitea.ts";
+import { baseVersionOf, publicSkillOf, skillGuid, OTHER_VERSION } from "./ids.ts";
 import { json, type StubRequest } from "./stub.ts";
 
 export interface FakeSkill {
-  id: number;
+  id: string;
   name: string;
   description: string;
   body: string;
@@ -69,23 +70,23 @@ export function makeZip(entries: Record<string, string | Buffer>, deflate = fals
   return Buffer.concat([...locals, directory, end]);
 }
 
-export function mountSkills(elitea: FakeElitea, project: number, skills: FakeSkill[]): FakeSkills {
+export function mountSkills(elitea: FakeElitea, project: string, skills: FakeSkill[]): FakeSkills {
   const fake: FakeSkills = { skills, trustDown: false, imported: [], published: [], validation: "PASS", noPackageStorage: false };
   const row = (s: FakeSkill) => ({
-    id: String(s.id), project_id: String(project), name: s.name, description: s.description, type: "skill", is_default: false, created_at: "2026-12-22T00:00:00Z", updated_at: "2026-12-22T00:00:00Z",
-    instructions: s.body, tags: [], versions: [{ id: String(s.id * 10), name: "base", instructions: s.body, tags: [] }], version_details: { id: String(s.id * 10), name: "base", instructions: s.body, tags: [] },
+    id: s.id, project_id: project, name: s.name, description: s.description, type: "skill", is_default: false, created_at: "2026-12-22T00:00:00Z", updated_at: "2026-12-22T00:00:00Z",
+    instructions: s.body, tags: [], versions: [{ id: baseVersionOf(s.id), name: "base", instructions: s.body, tags: [] }], version_details: { id: baseVersionOf(s.id), name: "base", instructions: s.body, tags: [] },
     trust: { foreign: s.foreign, state: !s.foreign ? "not_required" : s.trusted ? "trusted" : "untrusted" },
   });
   const done = (res: ServerResponse, status: number, body: unknown) => (json(res, status, body), true);
 
   elitea.intercept = async (req: StubRequest, res: ServerResponse) => {
     const url = new URL(req.url, "http://x");
-    const m = /^\/api\/v2\/elitea_core\/(skills|skill_trust|skill_files|skill_file|skill_export|skill_import|publish_skill_validate|publish_skill)\/prompt_lib\/(\d+)(?:\/(.*))?$/.exec(url.pathname);
+    const m = /^\/api\/v2\/elitea_core\/(skills|skill_trust|skill_files|skill_file|skill_export|skill_import|publish_skill_validate|publish_skill)\/prompt_lib\/([0-9a-f-]{36})(?:\/(.*))?$/.exec(url.pathname);
     if (!m) return false;
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return done(res, 401, { error: "unauthorized" });
-    if (Number(m[2]) !== project) return done(res, 403, { error: "forbidden" });
+    if (m[2] !== project) return done(res, 403, { error: "forbidden" });
     const [sid, vid, ...pathParts] = (m[3] ?? "").split("/");
-    const skill = fake.skills.find((s) => String(s.id) === sid);
+    const skill = fake.skills.find((s) => s.id === sid);
     const needSkill = () => (skill ? null : done(res, 404, { error: "not_found" }));
 
     switch (m[1]) {
@@ -134,7 +135,7 @@ export function mountSkills(elitea: FakeElitea, project: number, skills: FakeSki
         const name = /^name:\s*(.+)$/m.exec(head[2] as string)?.[1]?.trim() ?? "";
         const existing = fake.skills.find((s) => s.name === name);
         if (existing) return done(res, 200, { ...row(existing), notice: `A skill named "${name}" already exists; reusing it.` });
-        const created: FakeSkill = { id: 100 + fake.skills.length, name, description: "d", body: "b", foreign: false, trusted: false, files: {} };
+        const created: FakeSkill = { id: skillGuid(100 + fake.skills.length), name, description: "d", body: "b", foreign: false, trusted: false, files: {} };
         fake.skills.push(created);
         return done(res, 201, row(created));
       }
@@ -149,7 +150,7 @@ export function mountSkills(elitea: FakeElitea, project: number, skills: FakeSki
         if (!/^[a-zA-Z0-9._-]{1,50}$/.test(String(body.version_name))) return done(res, 400, { error: [{ loc: ["body", "version_name"], msg: "invalid", type: "value_error" }] });
         if (body.validation_token !== `token-${skill.id}`) return done(res, 400, { error: "validation_token_invalid" });
         fake.published.push(body);
-        return done(res, 200, { msg: "ok", public_skill_id: 900 + skill.id, public_version_id: 1, version_name: body.version_name, source_version_id: Number(vid) });
+        return done(res, 200, { msg: "ok", public_skill_id: publicSkillOf(skill.id), public_version_id: OTHER_VERSION, version_name: body.version_name, source_version_id: vid });
       }
       default:
         return false;

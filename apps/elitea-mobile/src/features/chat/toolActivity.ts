@@ -3,6 +3,7 @@ import { INVENTORY_SEARCH_TOOLKIT_TYPE, WIKI_QUERY_TOOLKIT_TYPE, inventoryCitati
 
 import type { NodeEvent } from '@/features/chat/frames';
 
+import { parseObjectId } from '@/api/ids';
 /**
  * Tool activity and pauses read from the agent progress frames (client
  * contract 1.1, the `x-elitea-client-frames` catalogue). Parsed loosely: a
@@ -144,10 +145,9 @@ function emptyStep(id: string, name: string): ToolStep {
   };
 }
 
-/** A toolkit id as text (the worker writes a number; a provider wrapper a string). */
+/** A toolkit id as text: its GUID. A number (an old id) is not one and reads as no toolkit. */
 export function toolkitIdText(value: unknown): string | null {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value);
-  return typeof value === 'string' && /^\d{1,15}$/.test(value) ? value : null;
+  return parseObjectId(value);
 }
 
 /** The toolkit a call's metadata names (`toolkit_type`, `toolkit_id`), as spreadable step fields. */

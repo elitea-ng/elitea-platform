@@ -9,6 +9,7 @@ import { registerTools } from "../src/tools.ts";
 import { startElitea, TOKEN, type FakeElitea } from "./support/elitea.ts";
 import { mountArtifacts, type FakeArtifacts } from "./support/artifacts.ts";
 import { makePi, withAgentDir, type FakePi } from "./support/pi.ts";
+import { PROJECT } from "./support/ids.ts";
 
 interface Scene {
   h: FakePi;
@@ -21,7 +22,7 @@ interface Scene {
 
 async function scene(options: { mode?: "presign" | "facade"; multipartAbove?: number; trusted?: boolean; hasUI?: boolean; flags?: Record<string, string> }, body: (s: Scene) => Promise<void>) {
   const elitea = await startElitea();
-  const store = mountArtifacts(elitea, 7, options);
+  const store = mountArtifacts(elitea, PROJECT, options);
   const base = await mkdtemp(join(tmpdir(), "pi-elitea-art-"));
   const cwd = join(base, "repo");
   const outside = join(base, "elsewhere");
@@ -65,7 +66,7 @@ test("put (presigned): the object is committed under the grant id, with the dige
     assert.equal(store.objects.get(`reports/${grant?.id}`)?.contentType, "text/markdown");
     assert.equal(grant?.digest, sha(bytes));
     assert.deepEqual(store.storeRequests.map((r) => [r.method, r.hadAuthorization]), [["PUT", false]]);
-    const body = JSON.parse(elitea.requests.find((r) => r.url.includes("/grants/7/reports"))?.body ?? "{}") as Record<string, unknown>;
+    const body = JSON.parse(elitea.requests.find((r) => r.url.includes(`/grants/${PROJECT}/reports`))?.body ?? "{}") as Record<string, unknown>;
     assert.deepEqual(body, { method: "PUT", display_name: "report.md", content_type: "text/markdown", max_bytes: bytes.length, digest_alg: "sha256", digest: sha(bytes) });
     // Nothing the person sees holds the signed address or the token.
     assert.ok(!text(result!).includes("secret-signature-value") && !text(result!).includes(TOKEN));
@@ -183,7 +184,7 @@ test("gate: a project that Pi does not trust asks even for a file inside it, and
 test("gate: a project that comes from the repository's binding file is confirmed once per session", async () => {
   await scene({}, async ({ h, store, cwd }) => {
     await mkdir(join(cwd, ".elitea"));
-    await writeFile(join(cwd, ".elitea", "project.json"), JSON.stringify({ version: 1, project_id: 7 }));
+    await writeFile(join(cwd, ".elitea", "project.json"), JSON.stringify({ version: 1, project_id: PROJECT }));
     await writeFile(join(cwd, "a.txt"), "a");
     h.answers.push("yes");
     const first = await call(h, "elitea_artifact_put", { path: "a.txt", bucket: "reports" });

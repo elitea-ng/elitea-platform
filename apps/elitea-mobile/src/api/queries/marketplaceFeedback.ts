@@ -1,3 +1,4 @@
+import { requireId } from '@/api/ids';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
@@ -153,7 +154,7 @@ export async function fetchAgentFeedback(
 ): Promise<ListingFeedbackView | null> {
   const listings = await unwrap(
     client.GET('/elitea_core/marketplace_listings/prompt_lib/{project_id}', {
-      params: { path: { project_id: String(projectId) }, query: { entity_id: String(agentId), kind: 'agent', limit: 1 } },
+      params: { path: { project_id: projectId }, query: { entity_id: agentId, kind: 'agent', limit: 1 } },
       signal,
     }),
   );
@@ -161,7 +162,7 @@ export async function fetchAgentFeedback(
   if (listingId === null) return null;
   const feedback = await unwrap(
     client.GET('/elitea_core/marketplace_feedback/prompt_lib/{project_id}/{listing_id}', {
-      params: { path: { project_id: String(projectId), listing_id: listingId }, query: { limit: FEEDBACK_ITEMS } },
+      params: { path: { project_id: projectId, listing_id: listingId }, query: { limit: FEEDBACK_ITEMS } },
       signal,
     }),
   );
@@ -170,10 +171,10 @@ export async function fetchAgentFeedback(
 
 export function useAgentFeedback(projectId: ObjectId | null, agentId: ObjectId | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.discover(projectId ?? 0), 'feedback', agentId ?? 0],
+    queryKey: [...queryKeys.discover(projectId), 'feedback', agentId],
     enabled: enabled && projectId !== null && agentId !== null,
     staleTime: 2 * 60_000,
     retry: false,
-    queryFn: ({ signal }) => fetchAgentFeedback(projectId as number, agentId as number, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchAgentFeedback(requireId(projectId), requireId(agentId), sessionApiClient(), signal),
   });
 }

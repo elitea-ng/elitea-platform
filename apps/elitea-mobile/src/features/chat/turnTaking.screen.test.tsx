@@ -10,11 +10,12 @@ import { clearLiveTurns } from '@/features/chat/turnController';
 import { TURN_TAKING_COPY } from '@/features/chat/turnTakingCopy';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
   router: { push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
-  useLocalSearchParams: () => ({ id: '3' }),
+  useLocalSearchParams: () => ({ id: require('@/test/ids').gid(3) }),
   Stack: { Screen: () => null },
 }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
@@ -23,7 +24,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => '3f1c2a9e-7b4d-4c8e-9a10-5d6
 
 // ADR-0050 decisions 7c-7f on mobile (#1612) and the multi-agent first send (#1624).
 
-const P = 90107;
+const P = gid(90107);
 const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
 const Q = '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f';
 
@@ -48,10 +49,10 @@ const group = (id: number, author: number, text: string, extra: Record<string, u
 function installServer(detail: { participants: unknown[]; message_groups?: unknown[]; meta?: Record<string, unknown> }): FakeServer {
   const server = fakeServer();
   globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
-  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/3`, {
+  server.on('GET', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, {
     status: 200,
     body: {
-      id: '3',
+      id: gid(3),
       uuid: UUID,
       project_id: String(P),
       name: 'team',
@@ -62,7 +63,7 @@ function installServer(detail: { participants: unknown[]; message_groups?: unkno
       message_groups: detail.message_groups ?? [],
     },
   });
-  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/3`, { status: 200, body: { total: 0, rows: [] } });
+  server.on('GET', `/elitea_core/messages/prompt_lib/${P}/${gid(3)}`, { status: 200, body: { total: 0, rows: [] } });
   // Refused, so no stream opens: the request body is what these tests check.
   server.on('POST', `/elitea_core/messages/prompt_lib/${P}/${UUID}`, { status: 422, body: { error: 'rejected_for_test' } });
   return server;
@@ -94,7 +95,7 @@ afterEach(() => {
 
 describe('send body: addressed_to', () => {
   it('prepareTurn adds addressed_to (deduped) only when non-empty, and refuses a bad id', () => {
-    const base = { projectId: 7, conversationUuid: UUID, participantId: 3, questionId: Q, userInput: 'hi' };
+    const base = { projectId: gid(7), conversationUuid: UUID, participantId: 3, questionId: Q, userInput: 'hi' };
     expect(JSON.parse(prepareTurn({ ...base, addressedTo: [5, 3, 5] }).bodyJson).addressed_to).toEqual([5, 3]);
     expect(prepareTurn({ ...base, addressedTo: [] }).bodyJson).not.toContain('addressed_to');
     expect(() => prepareTurn({ ...base, addressedTo: [0] })).toThrow(TurnInputError);
@@ -116,8 +117,8 @@ describe('send body: addressed_to', () => {
 
   it('a 422 addressee_not_in_conversation reads as a sentence, not a code', async () => {
     const server = fakeServer();
-    server.on('POST', `/elitea_core/messages/prompt_lib/7/${UUID}`, { status: 422, body: { error: 'addressee_not_in_conversation' } });
-    const prepared = prepareTurn({ projectId: 7, conversationUuid: UUID, participantId: 3, questionId: Q, userInput: 'hi', addressedTo: [99] });
+    server.on('POST', `/elitea_core/messages/prompt_lib/${gid(7)}/${UUID}`, { status: 422, body: { error: 'addressee_not_in_conversation' } });
+    const prepared = prepareTurn({ projectId: gid(7), conversationUuid: UUID, participantId: 3, questionId: Q, userInput: 'hi', addressedTo: [99] });
     await expect(startTurn(prepared, { client: server.client })).rejects.toMatchObject({ failure: { kind: 'addressee_not_in_conversation' } });
     await expect(startTurn(prepared, { client: server.client })).rejects.toBeInstanceOf(TurnStartError);
   });
@@ -187,7 +188,7 @@ describe('side talk and system lines', () => {
 describe('lead toggle in the participants sheet', () => {
   it('badges the lead, and Make lead / Clear lead update the conversation meta keeping its other keys', async () => {
     const server = installServer({ participants: [] });
-    server.on('PUT', `/elitea_core/conversation/prompt_lib/${P}/3`, { status: 200, body: {} });
+    server.on('PUT', `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`, { status: 200, body: {} });
     const onChanged = jest.fn();
     const participants = [me, agent(2, 'Research'), agent(5, 'Writer')] as never[];
     const sheet = (meta: unknown) => (
@@ -195,7 +196,7 @@ describe('lead toggle in the participants sheet', () => {
         visible
         onClose={() => {}}
         projectId={P}
-        conversationId="3"
+        conversationId={gid(3)}
         participants={participants}
         selfUserId={7}
         offline={false}

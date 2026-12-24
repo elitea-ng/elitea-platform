@@ -24,17 +24,18 @@ import { SAMPLE_AGENT, SAMPLE_MESSAGES, SAMPLE_PAUSE, SAMPLE_STARTERS, SAMPLE_TO
 import { SAMPLE_HOST } from '@/features/designGallery/fixtures';
 import { log } from '@/lib/log';
 import { headerActionOptions } from '@/ui';
+import { sampleId } from '@/features/designGallery/sampleIds';
 
 type PreviewState = 'conversation' | 'empty' | 'thinking' | 'streaming' | 'approval' | 'dictation' | 'compose' | 'scan';
 const STATES: readonly PreviewState[] = ['conversation', 'empty', 'thinking', 'streaming', 'approval', 'dictation', 'compose', 'scan'];
 
 type Row = { kind: 'message'; message: ChatMessage } | { kind: 'live'; live: ReturnType<typeof sampleLive> };
 
-const SAMPLE_PAUSE_TARGET = { projectId: 42, conversationUuid: '00000000-0000-4000-8000-0000000000aa', messageId: 'm-pause', threadId: null };
+const SAMPLE_PAUSE_TARGET = { projectId: sampleId(42), conversationUuid: '00000000-0000-4000-8000-0000000000aa', messageId: 'm-pause', threadId: null };
 
 const AGENTS = [
-  { participantId: 1, name: SAMPLE_AGENT, agentId: 10, agentProjectId: 42, versionId: 1 },
-  { participantId: 2, name: 'Approver', agentId: 20, agentProjectId: 42, versionId: 1 },
+  { participantId: 1, name: SAMPLE_AGENT, agentId: sampleId(10), agentProjectId: sampleId(42), versionId: sampleId(1) },
+  { participantId: 2, name: 'Approver', agentId: sampleId(20), agentProjectId: sampleId(42), versionId: sampleId(1) },
 ];
 
 /**

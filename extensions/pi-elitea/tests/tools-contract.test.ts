@@ -7,6 +7,7 @@ import { registerTools } from "../src/tools.ts";
 import { registerAsk } from "../src/ask-tools.ts";
 import { ANSWER, CONVERSATION, PARTICIPANT, captured, chunk, finished, startElitea } from "./support/elitea.ts";
 import { json, startStub } from "./support/stub.ts";
+import { AGENT, OTHER_AGENT, PROJECT, PROJECT_LIST, TOOLKIT } from "./support/ids.ts";
 
 type ToolDef = {
   name: string;
@@ -46,12 +47,12 @@ async function setup() {
   stub.intercept = (req, res) => {
     const url = req.url.split("?")[0];
     if (req.headers.authorization !== "Bearer tok-contract") return false;
-    if (url.endsWith("/tools/prompt_lib/7")) return json(res, 200, { rows: [{ id: 1, name: "toolkit-a" }], total: 1 }), true;
-    if (url.endsWith("/applications/prompt_lib/7")) return json(res, 200, { rows: [{ id: 2, name: "agent-a" }], total: 1 }), true;
-    if (url.endsWith("/application/prompt_lib/7/2")) return json(res, 200, { id: 2, name: "agent-a" }), true;
-    if (url.endsWith("/application/prompt_lib/7/3")) return json(res, 200, { id: 3, name: "pipe-a" }), true;
-    if (url.endsWith("/usage/prompt_lib/7/usage")) return json(res, 200, { total: 12 }), true;
-    if (url.endsWith("/project_budget/prompt_lib/7/budget")) return json(res, 200, { limit: 100 }), true;
+    if (url.endsWith(`/tools/prompt_lib/${PROJECT}`)) return json(res, 200, { rows: [{ id: TOOLKIT, name: "toolkit-a" }], total: 1 }), true;
+    if (url.endsWith(`/applications/prompt_lib/${PROJECT}`)) return json(res, 200, { rows: [{ id: AGENT, name: "agent-a" }], total: 1 }), true;
+    if (url.endsWith(`/application/prompt_lib/${PROJECT}/${AGENT}`)) return json(res, 200, { id: AGENT, name: "agent-a" }), true;
+    if (url.endsWith(`/application/prompt_lib/${PROJECT}/${OTHER_AGENT}`)) return json(res, 200, { id: OTHER_AGENT, name: "pipe-a" }), true;
+    if (url.endsWith(`/usage/prompt_lib/${PROJECT}/usage`)) return json(res, 200, { total: 12 }), true;
+    if (url.endsWith(`/project_budget/prompt_lib/${PROJECT}/budget`)) return json(res, 200, { limit: 100 }), true;
     return false;
   };
   const dir = await mkdtemp(join(tmpdir(), "pi-tools-test-"));
@@ -78,13 +79,13 @@ async function call(h: Awaited<ReturnType<typeof setup>>, name: string, params: 
 
 const CONTRACT: Array<[string, Record<string, unknown>, string, RegExp]> = [
   ["elitea_discovery", {}, "/.well-known/elitea-client", /1\.2/],
-  ["elitea_list_toolkits", {}, "/api/v2/elitea_core/tools/prompt_lib/7", /toolkit-a/],
-  ["elitea_list_agents", {}, "/api/v2/elitea_core/applications/prompt_lib/7", /agent-a/],
-  ["elitea_list_pipelines", {}, "/api/v2/elitea_core/applications/prompt_lib/7", /agent-a/],
-  ["elitea_get_agent", { id: 2 }, "/api/v2/elitea_core/application/prompt_lib/7/2", /agent-a/],
-  ["elitea_get_pipeline", { id: 3 }, "/api/v2/elitea_core/application/prompt_lib/7/3", /pipe-a/],
-  ["elitea_get_usage", {}, "/api/v2/elitea_core/usage/prompt_lib/7/usage", /12/],
-  ["elitea_get_budget", {}, "/api/v2/elitea_core/project_budget/prompt_lib/7/budget", /100/],
+  ["elitea_list_toolkits", {}, `/api/v2/elitea_core/tools/prompt_lib/${PROJECT}`, /toolkit-a/],
+  ["elitea_list_agents", {}, `/api/v2/elitea_core/applications/prompt_lib/${PROJECT}`, /agent-a/],
+  ["elitea_list_pipelines", {}, `/api/v2/elitea_core/applications/prompt_lib/${PROJECT}`, /agent-a/],
+  ["elitea_get_agent", { id: AGENT }, `/api/v2/elitea_core/application/prompt_lib/${PROJECT}/${AGENT}`, /agent-a/],
+  ["elitea_get_pipeline", { id: OTHER_AGENT }, `/api/v2/elitea_core/application/prompt_lib/${PROJECT}/${OTHER_AGENT}`, /pipe-a/],
+  ["elitea_get_usage", {}, `/api/v2/elitea_core/usage/prompt_lib/${PROJECT}/usage`, /12/],
+  ["elitea_get_budget", {}, `/api/v2/elitea_core/project_budget/prompt_lib/${PROJECT}/budget`, /100/],
 ];
 
 for (const [name, params, path, expected] of CONTRACT) {
@@ -109,8 +110,8 @@ test("contract: a tool reports a 403 as a permission error, not a stack", async 
   delete process.env.ELITEA_ORIGIN;
   const stub = await startStub((req, res) => {
     const url = req.url.split("?")[0];
-    if (url.endsWith("/social/author")) return json(res, 200, { id: "42", personal_project_id: "7" });
-    if (url.endsWith("/projects/project/default/1")) return json(res, 200, [{ id: 7, name: "Personal", suspended: false }]);
+    if (url.endsWith("/social/author")) return json(res, 200, { id: "42", personal_project_id: PROJECT });
+    if (url.endsWith(PROJECT_LIST)) return json(res, 200, [{ id: PROJECT, name: "Personal", suspended: false }]);
     return json(res, 403, { message: "no access" });
   });
   const dir = await mkdtemp(join(tmpdir(), "pi-tools-test-"));
@@ -132,7 +133,7 @@ test("contract: a tool reports a 403 as a permission error, not a stack", async 
 test("contract: elitea_ask runs the two POSTs and returns the settled answer", async () => {
   const h = await setup();
   try {
-    const result = await call(h, "elitea_ask", { agentId: 5, question: "hello" });
+    const result = await call(h, "elitea_ask", { agentId: AGENT, question: "hello" });
     assert.equal(result.isError, undefined, result.content[0].text);
     assert.match(result.content[0].text, /^ok/);
     assert.equal(result.details.state, "answered");
@@ -147,7 +148,7 @@ test("contract: a long answer reaches the model whole (was: cut at 6000 characte
   const h = await setup();
   try {
     h.stub.runs.set("exec-1", { frames: finished("x".repeat(20_000)) });
-    const { text } = (await call(h, "elitea_ask", { agentId: 5, question: "hello" })).content[0];
+    const { text } = (await call(h, "elitea_ask", { agentId: AGENT, question: "hello" })).content[0];
     assert.ok(text.includes("x".repeat(20_000)));
     assert.ok(text.includes(ANSWER));
   } finally {
@@ -159,7 +160,8 @@ test("contract: elitea_ask rejects a bad agent id and an empty question", async 
   const h = await setup();
   try {
     assert.match((await call(h, "elitea_ask", { agentId: 0, question: "x" })).content[0].text, /Bad request/);
-    assert.match((await call(h, "elitea_ask", { agentId: 1, question: "  " })).content[0].text, /Bad request/);
+    assert.match((await call(h, "elitea_ask", { agentId: "7", question: "x" })).content[0].text, /old agent number/);
+    assert.match((await call(h, "elitea_ask", { agentId: AGENT, question: "  " })).content[0].text, /Bad request/);
   } finally {
     await h.teardown();
   }
@@ -171,7 +173,7 @@ test("contract: elitea_ask uses the tool call's own cancel signal", async () => 
     h.stub.runs.set("exec-1", { frames: [chunk("x")] });
     const controller = new AbortController();
     setTimeout(() => controller.abort(), 150);
-    const result = await h.tools.get("elitea_ask")!.execute("c", { agentId: 5, question: "q" }, controller.signal, undefined, h.ctx);
+    const result = await h.tools.get("elitea_ask")!.execute("c", { agentId: AGENT, question: "q" }, controller.signal, undefined, h.ctx);
     assert.equal(result.details.state, "running");
     assert.match(result.content[0].text, /You stopped waiting/);
   } finally {
@@ -211,14 +213,14 @@ test("contract: elitea_ask_resume refuses an id that is not a UUID and an answer
 test("contract: /elitea-ask and /elitea-status commands answer through notify", async () => {
   const h = await setup();
   try {
-    await h.commands.get("elitea-ask")!.handler("5 hello there", h.ctx);
+    await h.commands.get("elitea-ask")!.handler(`${AGENT} hello there`, h.ctx);
     assert.match(h.notes.at(-1) ?? "", /^ok/);
     await h.commands.get("elitea-ask")!.handler("nonsense", h.ctx);
     assert.match(h.notes.at(-1) ?? "", /Usage/);
     await h.commands.get("elitea-status")!.handler("", h.ctx);
     assert.match(h.notes.at(-1) ?? "", /Origin: http:\/\/127\.0\.0\.1/);
     assert.match(h.notes.at(-1) ?? "", /Signed in: yes/);
-    assert.match(h.notes.at(-1) ?? "", /Project: Personal \(#7\)/);
+    assert.match(h.notes.at(-1) ?? "", new RegExp(`Project: Personal \\(#${PROJECT}\\)`));
   } finally {
     await h.teardown();
   }

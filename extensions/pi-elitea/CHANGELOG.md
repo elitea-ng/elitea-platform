@@ -4,6 +4,11 @@ Each release of `pi-elitea-ng` has one entry. The newest entry must be for the
 version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs` fails the
 pull request otherwise). `whats-new.json` is the short, user-facing list and is kept by hand.
 
+## 0.5.0 - 2026-12-23
+
+- Projects, agents, chats, skills and toolkits are now named by their GUID, as the new Elitea release does. `elitea_ask`, `elitea_run`, `elitea_get_agent`, `elitea_get_pipeline`, `/elitea-ask`, `/elitea-chats`, `/elitea-project` and `--elitea-project` take the GUID that the tools and the web app show.
+- The old numbers are no longer accepted. A project named by an old number (the `--elitea-project` flag, `.elitea/project.json` or a choice saved by an older version) is refused with a message that says how to choose the project again, and no other project is used in its place. Background runs saved with an old project number are dropped, and the skills cache of a project is written again on the next `/elitea-skill sync`.
+
 ## 0.4.5 - 2026-12-23
 
 - No change in what the extension does today. The ids of projects, chats, agents and skills are opaque values, so the extension also takes the GUIDs of a later Elitea release.

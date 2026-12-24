@@ -11,7 +11,7 @@ import type { ObjectId } from '@/api/ids';
  */
 export async function fetchMonitoringNotice(projectId: ObjectId, client: ApiClient = sessionApiClient()): Promise<boolean> {
   const { data, response } = await client.GET('/projects/{project_id}/agent_monitoring/notice', {
-    params: { path: { project_id: String(projectId) } },
+    params: { path: { project_id: projectId } },
   });
   if (!response.ok) throw new Error(`monitoring notice: ${response.status}`);
   return data?.chat_history_scored === true;
@@ -19,7 +19,7 @@ export async function fetchMonitoringNotice(projectId: ObjectId, client: ApiClie
 
 export function useMonitoringNotice(projectId: ObjectId | null): boolean {
   const query = useQuery({
-    queryKey: queryKeys.monitoringNotice(projectId ?? 0),
+    queryKey: queryKeys.monitoringNotice(projectId),
     queryFn: () => fetchMonitoringNotice(projectId!),
     enabled: projectId !== null,
     staleTime: 60_000,

@@ -98,6 +98,13 @@ The chat shows a notice at the called agent, such as "Agent1 could not use git f
   </Accordion>
 </AccordionGroup>
 
+## Mobile app and command line after the switch to GUIDs
+
+Projects, agents, agent versions, toolkits, skills, chats and teams are named by a GUID, not by a number. The mobile app, the `elitea` command line and the Pi extension no longer send or accept the old numbers.
+
+- **Mobile app.** At the first start after the update the app drops the saved copy of your chats, messages and notifications, and the project it had selected, and loads them again from the server. Text you typed in a chat of a project that the app knew by a number, and messages that were still waiting to be sent, cannot be tied to a GUID safely, so they are dropped too. Drafts of a project that already had a GUID stay. A link or a saved shortcut with an old number opens the normal "not found" page.
+- **Command line and Pi.** A project named by an old number, in `--project`, in `--elitea-project`, in `.elitea/project.json` or in a choice saved by an older version, is refused with a message that says how to choose it again. Pass or write the GUID of the project, which is shown on the project's page in the web app. No other project is used in its place.
+
 ## Desktop app issues
 
 <AccordionGroup>

@@ -11,13 +11,14 @@ import NewConversationScreen from '@/app/(app)/new';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspaceInfo';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
+import { AGENT, OTHER_AGENT, THIRD_AGENT, gid } from '@/test/ids';
 
 const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: (...args: unknown[]) => mockReplace(...args) }, useLocalSearchParams: () => ({}) }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
-const P = 90504;
+const P = gid(90504);
 const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
 
 function install(contract: '1.1' | '1.3'): FakeServer {
@@ -26,8 +27,8 @@ function install(contract: '1.1' | '1.3'): FakeServer {
   server.on('GET', `/elitea_core/applications/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
   server.on('GET', `/configurations/models/${P}`, { status: 200, body: { total: 0, items: [] } });
   server.on('GET', `/elitea_core/recommendations/prompt_lib/${P}`, { status: 200, body: recommendationsTeam });
-  server.on('GET', `/elitea_core/application/prompt_lib/${P}/5`, { status: 200, body: applicationDetail(5, 6) });
-  server.on('POST', `/elitea_core/conversations/prompt_lib/${P}`, { status: 201, body: { id: '9', uuid: UUID } });
+  server.on('GET', `/elitea_core/application/prompt_lib/${P}/${THIRD_AGENT}`, { status: 200, body: applicationDetail(THIRD_AGENT, gid(6)) });
+  server.on('POST', `/elitea_core/conversations/prompt_lib/${P}`, { status: 201, body: { id: gid(9), uuid: UUID } });
   setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(contract === '1.3' ? discoveryDocument13() : discoveryDocument11()) });
   return server;
 }
@@ -53,16 +54,16 @@ afterEach(() => {
 });
 
 describe('getRecommendations (captured)', () => {
-  it('reads the envelope with string ids as agents', () => {
+  it('reads the envelope with GUID ids as agents', () => {
     expect(recommendationsOf(recommendationsPersonal)).toEqual([
-      { id: 1, name: 'Elitea Tool Agent', description: 'Calls the mock tool; every call needs your approval (HITL).' },
+      { id: AGENT, name: 'Elitea Tool Agent', description: 'Calls the mock tool; every call needs your approval (HITL).' },
     ]);
-    expect(recommendationsOf(recommendationsTeam).map((a) => a.id)).toEqual([2, 1, 5]);
+    expect(recommendationsOf(recommendationsTeam).map((a) => a.id)).toEqual([OTHER_AGENT, AGENT, THIRD_AGENT]);
   });
 
   it('drops rows it cannot start, and treats a failure as no suggestions', async () => {
-    expect(recommendationsOf({ applications: [{ id: 'x', name: 'a' }, { id: '0', name: 'b' }, { id: '3', name: ' ' }, { id: 4, name: 'ok' }], total: 4 })).toEqual([
-      { id: 4, name: 'ok', description: '' },
+    expect(recommendationsOf({ applications: [{ id: 'x', name: 'a' }, { id: '0', name: 'b' }, { id: 4, name: 'an old number' }, { id: '4', name: 'an old number as text' }, { id: gid(3), name: ' ' }, { id: gid(4), name: 'ok' }], total: 6 })).toEqual([
+      { id: gid(4), name: 'ok', description: '' },
     ]);
     expect(recommendationsOf([{ id: 1 }])).toEqual([]);
     const server = fakeServer();
@@ -77,9 +78,9 @@ describe('Suggested agents on the new-chat screen', () => {
     await renderWithQueries(<NewConversationScreen />);
     expect(await screen.findByText('Suggested')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Elitea Concierge, Elitea Concierge: a public agent anyone can find in Discover.' }));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: '9' } }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(9) } }));
     const created = JSON.parse(server.requests.find((r) => r.method === 'POST')!.body!);
-    expect(created.participants).toEqual([{ entity_name: 'application', entity_meta: { id: 5, project_id: P }, entity_settings: { version_id: 6 } }]);
+    expect(created.participants).toEqual([{ entity_name: 'application', entity_meta: { id: THIRD_AGENT, project_id: P }, entity_settings: { version_id: gid(6) } }]);
   });
 
   it('hides them while searching', async () => {

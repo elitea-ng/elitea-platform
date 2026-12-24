@@ -9,6 +9,7 @@ import { createApiClient } from '@/api/client';
 import { ApiError, safeSupportRef, supportRefOfError, unwrap } from '@/api/errors';
 import type { BaseFetch } from '@/api/middleware';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
@@ -19,13 +20,13 @@ function answering(respond: () => Response | Promise<Response>): BaseFetch {
 }
 
 function signIn() {
-  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: 1 });
+  setSession({ hydrated: true, serverOrigin: ORIGIN, projectId: gid(1) });
   setCredential({ kind: 'pat', token: 'pat-secret' });
 }
 
 const listProjects = (client: ReturnType<typeof createApiClient>) =>
   client.GET('/projects/project/default/{public_project_id}', {
-    params: { path: { public_project_id: 1 } },
+    params: { path: { public_project_id: gid(1) } },
   });
 
 async function failureOf(fetch: BaseFetch): Promise<ApiError> {

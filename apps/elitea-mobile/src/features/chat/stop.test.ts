@@ -12,13 +12,14 @@ import { abortAll } from '@/lib/abortRegistry';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
 import { fakeStreamTransport } from '@/test/fakeStreamTransport';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b') }));
 
 // The answer of the captured cancelled.sse (mobile-wave, main 22403f640).
 const ANSWER = 'aa5ea578-4aae-55a8-a361-08dae0136a9e';
-const P = 90501;
+const P = gid(90501);
 const CONV = '9bb96505-d0fb-4473-be67-4884de5047d3';
 const ROUTE = `/elitea_core/task/prompt_lib/${P}/${ANSWER}`;
 const flush = async () => {

@@ -17,6 +17,7 @@ import { blockedNoticeWireByKind } from '@/test/blockedNoticeExamples';
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
 import { selectableTexts } from '@/test/selectable';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -78,7 +79,7 @@ function liveFailed(frame: Frame): LiveTurn {
 }
 
 async function readRoute(server: FakeServer): Promise<RunNotices> {
-  return readGuardrailNotices(7, 'run-1', new AbortController().signal, (projectId, runId, _client, signal) =>
+  return readGuardrailNotices(gid(7), 'run-1', new AbortController().signal, (projectId, runId, _client, signal) =>
     fetchGuardrailNotices(projectId, runId, server.client, signal, 0),
   );
 }
@@ -95,7 +96,7 @@ function headlineOf(kind: BlockedNoticeKind, wire: Record<string, unknown>): str
 
 beforeEach(() => {
   __resetSessionForTests();
-  setSession({ serverOrigin: FAKE_ORIGIN, projectId: 7 });
+  setSession({ serverOrigin: FAKE_ORIGIN, projectId: gid(7) });
   setCredential({ kind: 'pat', token: 't' });
   jest.mocked(Clipboard.setStringAsync).mockClear();
 });
@@ -125,7 +126,7 @@ describe('one blocked notice per kind on mobile (ADR-0058 E6.6)', () => {
 
     // The route answers with the contract example (and an old notice full of markers).
     const server = fakeServer();
-    server.on('GET', '/elitea_core/guardrail_notices/prompt_lib/7/run-1', {
+    server.on('GET', `/elitea_core/guardrail_notices/prompt_lib/${gid(7)}/run-1`, {
       status: 200,
       body: { run_id: 'run-1', notices: [plantedOldNotice('blocked')], blocked_notices: [wire] },
     });
@@ -171,7 +172,7 @@ describe('one blocked notice per kind on mobile (ADR-0058 E6.6)', () => {
     for (const kind of BLOCKED_NOTICE_KINDS) {
       const server = fakeServer();
       // Markers planted in the notice's own fields too: the parser keeps only the typed ones.
-      server.on('GET', '/elitea_core/guardrail_notices/prompt_lib/7/run-1', {
+      server.on('GET', `/elitea_core/guardrail_notices/prompt_lib/${gid(7)}/run-1`, {
         status: 200,
         body: {
           run_id: 'run-1',
@@ -189,7 +190,7 @@ describe('one blocked notice per kind on mobile (ADR-0058 E6.6)', () => {
 
   it('a server before 1.72 shows an old block as the guardrail notice of its stage, without the entry', async () => {
     const server = fakeServer();
-    server.on('GET', '/elitea_core/guardrail_notices/prompt_lib/7/run-1', {
+    server.on('GET', `/elitea_core/guardrail_notices/prompt_lib/${gid(7)}/run-1`, {
       status: 200,
       body: { run_id: 'run-1', notices: [plantedOldNotice('blocked')] },
     });
