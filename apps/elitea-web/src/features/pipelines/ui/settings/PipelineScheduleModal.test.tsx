@@ -185,8 +185,8 @@ const THREAD = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
 const LISTING = {
   total: 2,
   rows: [
-    { id: '00000011-0000-4000-8001-000000000000', uuid: THREAD, name: 'Nightly checks', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-03T18:00:00Z', updated_at: '2026-11-03T18:00:00Z', duration: -1, message_groups_count: 4, is_pinned: false, is_archived: false },
-    { id: '00000012-0000-4000-8001-000000000000', uuid: '0a0b0c0d-0000-4000-8000-000000000001', name: 'On my laptop', source: 'local_work', workspace_executor: 'local', created_at: '2026-11-03T18:00:00Z', updated_at: '2026-11-03T18:00:00Z', duration: -1, message_groups_count: 1, is_pinned: false, is_archived: false },
+    { id: THREAD, name: 'Nightly checks', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-03T18:00:00Z', updated_at: '2026-11-03T18:00:00Z', duration: -1, message_groups_count: 4, is_pinned: false, is_archived: false },
+    { id: '00000012-0000-4000-8001-000000000000', name: 'On my laptop', source: 'local_work', workspace_executor: 'local', created_at: '2026-11-03T18:00:00Z', updated_at: '2026-11-03T18:00:00Z', duration: -1, message_groups_count: 1, is_pinned: false, is_archived: false },
   ],
 };
 

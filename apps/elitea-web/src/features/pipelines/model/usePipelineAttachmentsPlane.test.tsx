@@ -136,7 +136,7 @@ describe('usePipelineAttachmentsPlane', () => {
     const patches: unknown[] = [];
     server.use(
       http.get(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/00000015-0000-4000-8001-000000000000`, () =>
-        HttpResponse.json({ id: 15, type: 'github', name: 'GitHub Prod', settings: { selected_tools: ['list_issues'] } }),
+        HttpResponse.json({ id: '00000015-0000-4000-8001-000000000000', type: 'github', name: 'GitHub Prod', settings: { selected_tools: ['list_issues'] } }),
       ),
       http.patch(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/00000015-0000-4000-8001-000000000000`, async ({ request }) => {
         patches.push(await request.json());
