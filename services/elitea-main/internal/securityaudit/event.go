@@ -507,9 +507,9 @@ func (e SecurityEvent) Validate() error {
 		if e.TenantProjectID != 0 {
 			return fmt.Errorf("%w: an event on a GUID chain has no tenant_project_id", ErrInvalidEvent)
 		}
-		if e.ProjectGUID != uuid.Nil && e.ProjectGUID.Version() != 4 {
-			return fmt.Errorf("%w: project_guid must be a version 4 GUID or the nil GUID", ErrInvalidEvent)
-		}
+		// Any GUID is a project: an installation chooses the GUID of its first
+		// project itself (ELITEA_AI_PROJECT_ID), and its version says nothing. The
+		// nil GUID is the platform.
 	} else if e.ProjectGUID != uuid.Nil {
 		return fmt.Errorf("%w: project_guid needs a GUID chain", ErrInvalidEvent)
 	}
