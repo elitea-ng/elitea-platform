@@ -301,7 +301,7 @@ func gatewayCredentialTitles(
 	t.Helper()
 	// The empty predicate is the caller's own project scope, which is the scope
 	// a project's own credential is read in.
-	query := fmt.Sprintf(credentialSQL, fmt.Sprintf("p_%d", projectID), "")
+	query := fmt.Sprintf(credentialSQL, schemaOfProject(projectID), "")
 	rows, err := pool.Query(ctx, query, []string{"open_ai"})
 	if err != nil {
 		t.Fatalf("run the gateway credential read: %v", err)
@@ -331,7 +331,7 @@ func gatewayModelTitles(
 	projectID int,
 ) []string {
 	t.Helper()
-	query := fmt.Sprintf(modelSQL, fmt.Sprintf("p_%d", projectID), "")
+	query := fmt.Sprintf(modelSQL, schemaOfProject(projectID), "")
 	rows, err := pool.Query(
 		ctx,
 		query,
@@ -415,7 +415,7 @@ func callStatusOKConfiguration(
 func storedStatusOK(t *testing.T, ctx context.Context, pool *pgxpool.Pool, projectID int, title string) bool {
 	t.Helper()
 	var statusOK bool
-	query := fmt.Sprintf(`SELECT status_ok FROM p_%d.configuration WHERE elitea_title = $1`, projectID)
+	query := fmt.Sprintf(`SELECT status_ok FROM %s.configuration WHERE elitea_title = $1`, schemaOfProject(projectID))
 	if err := pool.QueryRow(ctx, query, title).Scan(&statusOK); err != nil {
 		t.Fatalf("read the stored status of %s: %v", title, err)
 	}
@@ -425,7 +425,7 @@ func storedStatusOK(t *testing.T, ctx context.Context, pool *pgxpool.Pool, proje
 func storedConfigurationID(t *testing.T, ctx context.Context, pool *pgxpool.Pool, projectID int, title string) int {
 	t.Helper()
 	var id int
-	query := fmt.Sprintf(`SELECT id FROM p_%d.configuration WHERE elitea_title = $1`, projectID)
+	query := fmt.Sprintf(`SELECT id FROM %s.configuration WHERE elitea_title = $1`, schemaOfProject(projectID))
 	if err := pool.QueryRow(ctx, query, title).Scan(&id); err != nil {
 		t.Fatalf("read the stored id of %s: %v", title, err)
 	}

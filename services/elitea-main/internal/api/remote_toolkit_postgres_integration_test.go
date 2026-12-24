@@ -201,7 +201,7 @@ ON CONFLICT (id) DO NOTHING;`, id, role)); err != nil {
 		if err != nil {
 			t.Fatal(err)
 		}
-		request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000061",
+		request := httptest.NewRequest(http.MethodPost, strings.Replace(desktopopsapi.RemotePlatformPath, "{projectID}", "00000000-0000-0000-0000-000000000001", 1),
 			strings.NewReader(`{"execution_id":"0123456789abcdef0123456789abcdef","application_id":"00000000-0000-0000-0000-000000000011","version_id":"00000000-0000-0000-0000-000000000012",`+
 				`"toolkit_ref":"tkr1_00112233445566778899aabbccddeeff","tool_name":"`+tool+`","arguments":`+arguments+`}`))
 		request.Header.Set("Content-Type", "application/json")

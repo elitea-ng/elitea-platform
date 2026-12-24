@@ -146,7 +146,7 @@ WHERE role.mode = 'administration' AND role.name = 'admin'`); err != nil {
 	request.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
-		t.Fatalf("PUT user_suspend = %d, want 200: %s", response.Code, response.Body.String())
+		t.Fatalf("PUT user_suspend = %d, want 200: %s (%s)", response.Code, response.Body.String(), userGrants(pool))
 	}
 
 	// The write is asynchronous by design (DECISION 3), so the test waits on
@@ -384,4 +384,21 @@ func newAuditEmitterPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("empty the audit trail: %v", err)
 	}
 	return pool
+}
+
+// userGrants lists what user 1 holds, for the message of a refusal that the
+// test did not expect: the roles, and the permission rows of the one this file
+// needs.
+func userGrants(pool *pgxpool.Pool) string {
+	var roles, permissions string
+	_ = pool.QueryRow(context.Background(), `
+SELECT coalesce(string_agg(r.mode || '/' || r.name, ', ' ORDER BY r.mode, r.name), '(none)')
+  FROM public.auth_core__user_role ur JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = 1`).Scan(&roles)
+	_ = pool.QueryRow(context.Background(), `
+SELECT coalesce(string_agg(DISTINCT r.mode || '/' || r.name || ':' || p.permission, ', '), '(none)')
+  FROM public.auth_core__user_role ur
+  JOIN public.auth_core__role r ON r.id = ur.role_id
+  JOIN public.auth_core__role_permission p ON p.role_id = r.id AND p.permission LIKE 'admin.auth.users%'
+ WHERE ur.user_id = 1`).Scan(&permissions)
+	return "user 1 roles: " + roles + "; admin.auth.users rows: " + permissions
 }

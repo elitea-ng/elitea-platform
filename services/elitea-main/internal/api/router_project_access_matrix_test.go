@@ -280,7 +280,7 @@ func (c credential) apply(r *http.Request) {
 // database: the target project's tenant schema, and the shared tables the
 // handlers and the pin repository read and write.
 var protectedFragments = []string{
-	"p_7", "social_pins", "social_feedbacks", "social_likes", "social_users", "auth_core__",
+	"p_00000000000000000000000000000007", "social_pins", "social_feedbacks", "social_likes", "social_users", "auth_core__",
 }
 
 type accessRoute struct {

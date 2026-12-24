@@ -28,3 +28,8 @@ func numberOfProject(id objectids.ProjectID) int {
 	}
 	return n
 }
+
+// schemaOfProject is the tenant schema of the project a fixture numbers n.
+func schemaOfProject(n int) string {
+	return "p_" + strings.ReplaceAll(projectOf(n).String(), "-", "")
+}
