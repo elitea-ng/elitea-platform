@@ -60,7 +60,7 @@ func projectContextRouter(handler *eliteacore.Handler) chi.Router {
 }
 
 func projectContextPath(projectID int) string {
-	return fmt.Sprintf("/elitea_core/project_context/prompt_lib/%d/project-context", projectID)
+	return fmt.Sprintf("/elitea_core/project_context/prompt_lib/%s/project-context", projectOf(projectID))
 }
 
 // putProjectContext writes through the handler and fails on any non-200, so a

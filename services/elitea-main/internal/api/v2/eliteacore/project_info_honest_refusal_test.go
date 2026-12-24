@@ -99,7 +99,7 @@ func TestProjectInfoRefusesInsteadOfInventingAShape(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	newHandlerWithUnreachablePool(t).ProjectInfo(
 		recorder,
-		newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil),
+		newRequest(http.MethodGet, "/", map[string]string{"projectID": projectOf(7).String()}, nil),
 	)
 
 	if recorder.Code == http.StatusOK {
@@ -135,7 +135,7 @@ func TestUpdateProjectInfoRefusesToReportAWriteItDidNotMake(t *testing.T) {
 				recorder,
 				newRequest(
 					http.MethodPut, "/",
-					map[string]string{"projectID": "7"},
+					map[string]string{"projectID": projectOf(7).String()},
 					strings.NewReader(test.body),
 				),
 			)
@@ -162,7 +162,7 @@ func TestUpdateProjectInfoRejectsAnUnusableIconMeta(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	newHandler().UpdateProjectInfo(
 		recorder,
-		newRequest(http.MethodPut, "/", map[string]string{"projectID": "7"}, body),
+		newRequest(http.MethodPut, "/", map[string]string{"projectID": projectOf(7).String()}, body),
 	)
 
 	if recorder.Code != http.StatusBadRequest {
@@ -185,7 +185,7 @@ func TestProjectIconRoutesRefuseWithoutStorage(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		handler.ListProjectIcons(
 			recorder,
-			newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil),
+			newRequest(http.MethodGet, "/", map[string]string{"projectID": projectOf(7).String()}, nil),
 		)
 		if recorder.Code == http.StatusOK {
 			t.Fatal("status = 200 with an empty page — an empty grid is indistinguishable " +
@@ -215,7 +215,7 @@ func TestProjectIconRoutesRefuseWithoutStorage(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		handler.DeleteProjectIcon(
 			recorder,
-			newRequest(http.MethodDelete, "/", map[string]string{"projectID": "7", "name": "pi_a.png"}, nil),
+			newRequest(http.MethodDelete, "/", map[string]string{"projectID": projectOf(7).String(), "name": "pi_a.png"}, nil),
 		)
 		if recorder.Code == http.StatusNoContent {
 			t.Fatal("status = 204 — nothing was deleted and the caller was told otherwise")
@@ -256,7 +256,7 @@ func TestProjectIconUploadIsStoredListedAndDeleted(t *testing.T) {
 	download := httptest.NewRecorder()
 	eliteacore.DownloadIcon(store).ServeHTTP(
 		download,
-		newRequest(http.MethodGet, "/", map[string]string{"projectID": "7", "filename": name}, nil),
+		newRequest(http.MethodGet, "/", map[string]string{"projectID": projectOf(7).String(), "filename": name}, nil),
 	)
 	if download.Code != http.StatusOK {
 		t.Fatalf("download status = %d — the upload was not stored where it is served from",
@@ -269,7 +269,7 @@ func TestProjectIconUploadIsStoredListedAndDeleted(t *testing.T) {
 	listed := httptest.NewRecorder()
 	handler.ListProjectIcons(
 		listed,
-		newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil),
+		newRequest(http.MethodGet, "/", map[string]string{"projectID": projectOf(7).String()}, nil),
 	)
 	if listed.Code != http.StatusOK {
 		t.Fatalf("list status = %d", listed.Code)
@@ -287,7 +287,7 @@ func TestProjectIconUploadIsStoredListedAndDeleted(t *testing.T) {
 	deleted := httptest.NewRecorder()
 	handler.DeleteProjectIcon(
 		deleted,
-		newRequest(http.MethodDelete, "/", map[string]string{"projectID": "7", "name": name}, nil),
+		newRequest(http.MethodDelete, "/", map[string]string{"projectID": projectOf(7).String(), "name": name}, nil),
 	)
 	if deleted.Code != http.StatusNoContent {
 		t.Fatalf("delete status = %d", deleted.Code)
@@ -296,7 +296,7 @@ func TestProjectIconUploadIsStoredListedAndDeleted(t *testing.T) {
 	relisted := httptest.NewRecorder()
 	handler.ListProjectIcons(
 		relisted,
-		newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil),
+		newRequest(http.MethodGet, "/", map[string]string{"projectID": projectOf(7).String()}, nil),
 	)
 	after, _ := decodeObj(t, relisted)["rows"].([]any)
 	if len(after) != 0 {
@@ -319,7 +319,7 @@ func TestListProjectIconsIgnoresApplicationIcons(t *testing.T) {
 	listed := httptest.NewRecorder()
 	handler.ListProjectIcons(
 		listed,
-		newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil),
+		newRequest(http.MethodGet, "/", map[string]string{"projectID": projectOf(7).String()}, nil),
 	)
 	rows, _ := decodeObj(t, listed)["rows"].([]any)
 	if len(rows) != 0 {
