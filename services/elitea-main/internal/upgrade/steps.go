@@ -341,6 +341,14 @@ func (r *runner) settleSwap(ctx context.Context, swapErr error) error {
 
 // B8: still fenced. Every pending command belongs to a run that B6 ended.
 func (r *runner) stepSwapped(ctx context.Context) error {
+	// A run that is resumed here may have the new servers running already: the
+	// manifests are applied before the post step, and a repeated upgrade command
+	// can start this job again. The commands that those servers queued are not
+	// ours to purge.
+	if r.sess.Run().Done(partPurgeStreams) {
+		r.log.Info("the command streams were purged already: not purged again")
+		return nil
+	}
 	if err := r.o.d.Drain.PurgeStreams(ctx, r.env()); err != nil {
 		return errHeld{wrapStep("purge the command streams", err)}
 	}

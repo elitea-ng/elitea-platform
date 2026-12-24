@@ -94,6 +94,14 @@ func (w *World) Heal() {
 	w.once, w.always = map[string]error{}, map[string]error{}
 }
 
+// SetConverted says, from a test, that the database under the main name is the
+// converted one (another instance finished while this one waited).
+func (w *World) SetConverted(v bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.Converted = v
+}
+
 // Calls is every call so far, in order.
 func (w *World) Calls() []string {
 	w.mu.Lock()

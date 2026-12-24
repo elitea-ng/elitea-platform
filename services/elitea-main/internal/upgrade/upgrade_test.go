@@ -711,3 +711,55 @@ func TestTheReturnCommandRefusesInTheMiddleOfTheSwap(t *testing.T) {
 	require.NoError(t, h.upgrade())
 	h.requireSwappedWorld()
 }
+
+// The new servers can be running when a repeated upgrade command resumes a run
+// that is at "swapped". Their queued commands must not be purged a second time.
+func TestAResumeAfterThePurgeDoesNotPurgeAgain(t *testing.T) {
+	h := newHarness(t)
+	h.killAt("after:swapped")
+	wasKilled, _ := h.try(func(o *upgrade.Orchestrator) error { return o.Upgrade(ctxT(t)) })
+	require.True(t, wasKilled)
+	require.Equal(t, 1, h.w.Count("Drain.PurgeStreams"))
+	h.noKill()
+	require.NoError(t, h.upgrade())
+	require.Equal(t, 1, h.w.Count("Drain.PurgeStreams"), "a second purge deletes commands of the live servers")
+	require.NoError(t, h.open())
+}
+
+// An instance that waits for the lock must look again when it gets it.
+func TestAnInstanceThatWaitedDoesNotRepeatTheWindowAnotherOneRan(t *testing.T) {
+	h := newHarness(t)
+	holder, err := h.store.Acquire(ctxT(t), 0)
+	require.NoError(t, err)
+	dbs := h.deps().Databases
+	go func() {
+		time.Sleep(60 * time.Millisecond)
+		// The other instance ran, returned the platform and ended, while this one waited.
+		if _, err := holder.Begin(context.Background(), "aaaaaaaaaaaa", dbs, h.clock.Now()); err != nil {
+			t.Error(err)
+		}
+		if err := holder.Update(context.Background(), func(r *upgrade.Run) { r.State, r.Phase, r.Cause = upgrade.StateReturned, upgrade.PhaseDone, "failed" }); err != nil {
+			t.Error(err)
+		}
+		_ = holder.Release(context.Background())
+	}()
+	err = h.upgrade()
+	exitOf(t, err, upgrade.ExitFailed)
+	require.ErrorContains(t, err, "another instance")
+	require.False(t, h.w.Called("Fence.Stop:1"), "a second window started by itself")
+	require.Len(t, h.store.Runs(), 1)
+}
+
+func TestAnInstanceThatWaitedGoesTheConvertedWayWhenTheDatabaseWasConverted(t *testing.T) {
+	h := newHarness(t)
+	holder, err := h.store.Acquire(ctxT(t), 0)
+	require.NoError(t, err)
+	go func() {
+		time.Sleep(60 * time.Millisecond)
+		h.w.SetConverted(true)
+		_ = holder.Release(context.Background())
+	}()
+	require.NoError(t, h.upgrade())
+	require.False(t, h.w.Called("Fence.Stop:1"), "a window opened on a converted database")
+	require.True(t, h.w.Called("Converter.Migrate:inplace"))
+}

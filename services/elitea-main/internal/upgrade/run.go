@@ -120,11 +120,34 @@ func (r *runner) hook(point func(string), step string) {
 
 // window is the whole of an upgrade that needs a window.
 func (o *Orchestrator) window(ctx context.Context) error {
+	// What the record said before this instance waited for the lock: another
+	// instance may run, return, or finish while this one waits.
+	before, err := o.d.Store.Peek(ctx)
+	if err != nil {
+		return exit(ExitFailed, fmt.Errorf("read the run record: %w", err))
+	}
 	sess, err := o.d.Store.Acquire(ctx, o.d.Bounds.LockWait)
 	if err != nil {
 		return exit(ExitCode(err), fmt.Errorf("take the run lock: %w", err))
 	}
 	defer func() { _ = sess.Release(context.WithoutCancel(ctx)) }()
+	if latest := sess.Latest(); latest == nil || !latest.State.Resumable() {
+		// A new run would start. It must not when the world changed while this
+		// instance waited: the first window of an upgrade is not repeated by
+		// itself (a returned run is a stop for a person), and a converted
+		// database has no window at all.
+		if latest != nil && (before == nil || before.ID != latest.ID) {
+			return exit(ExitFailed, fmt.Errorf("another instance ran the upgrade while this one waited for the lock (run %s is %s): this one starts nothing; read that run's log, and run the upgrade again if it should be repeated", latest.ID, latest.State))
+		}
+		mode, err := o.d.Mode.Detect(ctx)
+		if err != nil {
+			return exit(ExitCode(err), fmt.Errorf("read the kind of database: %w", err))
+		}
+		if mode == ModeConverted {
+			o.d.Log.InfoContext(ctx, "the database was converted while this instance waited for the lock: only the ordinary migrations run")
+			return o.converted(ctx)
+		}
+	}
 	r := o.newRunner(ctx, sess)
 	defer r.close()
 
