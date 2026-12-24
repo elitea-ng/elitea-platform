@@ -96,7 +96,7 @@ function IdentityFields({ form, onChange }: PartProps): ReactNode {
         error={form.project.trim() !== '' && projectId === undefined}
         label={t('pages.admin.agentGovernance.filter.project', 'Project id')}
         onChange={(event) => onChange({ project: event.target.value, identity: '' })}
-        slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': 'agent-mandate-project' } }}
+        slotProps={{ htmlInput: { inputMode: 'text', 'data-testid': 'agent-mandate-project' } }}
       />
       <TextField
         select

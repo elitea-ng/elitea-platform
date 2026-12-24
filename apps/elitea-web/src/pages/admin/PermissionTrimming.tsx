@@ -90,7 +90,7 @@ function PermissionTrimmingPage(): ReactNode {
           onChange={(event) => setFilters({ ...filters, projectId: event.target.value })}
           slotProps={{
             htmlInput: {
-              inputMode: 'numeric',
+              inputMode: 'text',
               'data-testid': 'permission-trimming-filter-project',
             },
           }}
