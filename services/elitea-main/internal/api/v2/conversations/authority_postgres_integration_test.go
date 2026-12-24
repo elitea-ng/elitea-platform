@@ -243,11 +243,11 @@ func TestChatAuthorityCreatorRestrictionPreservesMembershipAndGrants(t *testing.
 	call(granted("9"), `{"is_private":true}`, 400)
 	call(granted("10"), `{"is_private":true}`, 403)
 	call(auth.User{ID: "7"}, `{"is_private":true}`, 403)
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id=1 AND user_id=7`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id=$1 AND user_id=7`, dbtest.DefaultProject); err != nil {
 		t.Fatal(err)
 	}
 	call(granted("7"), `{"is_private":true}`, 403)
-	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role VALUES (1,7,2)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role VALUES ($1,7,2)`, dbtest.DefaultProject); err != nil {
 		t.Fatal(err)
 	}
 	// A token row ID cannot stand in for its verified owning user.
@@ -345,7 +345,7 @@ func TestChatAuthorityMessageCanvasAndTokenOwner(t *testing.T) {
 	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_items(message_group_id,item_type,order_index,created_at) VALUES ($1,'canvas_message',0,now() AT TIME ZONE 'UTC') RETURNING id::text,uuid::text`, messageID).Scan(&canvasID, &canvasUUID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_messages_canvas(id) VALUES ($1)`, canvasID); err != nil {
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_messages_canvas(id, name, canvas_type) VALUES ($1, 'Canvas', 'code')`, canvasID); err != nil {
 		t.Fatal(err)
 	}
 	router := chatAuthorityRouter(pool)
@@ -387,7 +387,7 @@ func TestChatAuthorityCanvasWritesRequireParticipant(t *testing.T) {
 	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_items(message_group_id,item_type,order_index,created_at) VALUES ($1,'canvas_message',0,now() AT TIME ZONE 'UTC') RETURNING id::text,uuid::text`, messageID).Scan(&canvasID, &canvasUUID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_messages_canvas(id) VALUES ($1)`, canvasID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_messages_canvas(id, name, canvas_type) VALUES ($1, 'Canvas', 'code')`, canvasID); err != nil {
 		t.Fatal(err)
 	}
 	router := chatAuthorityRouter(pool)

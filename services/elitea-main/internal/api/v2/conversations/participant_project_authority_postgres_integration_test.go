@@ -72,7 +72,7 @@ VALUES ($1, $2, 'draft', 'draft', 1, 'agent', '', now() AT TIME ZONE 'utc')`, ve
 	db.SeedAgent(t, three, dbtest.AgentSeed{ID: app(1), VersionID: version(1), Name: "Secret", Type: "agent"})
 	tool := db.SeedToolkit(t, three, dbtest.ToolkitSeed{ID: objectids.ToolkitIDFromTestNumber(1), Name: "Secret", Type: "application",
 		Settings: json.RawMessage(`{"application_id":"` + app(1).String() + `", "application_version_id":"` + version(1).String() + `"}`)})
-	if _, err := pool.Exec(ctx, `INSERT INTO `+schemaOf(three)+`.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id) VALUES ($1, $2, 'agent', $3)`,
+	if _, err := pool.Exec(ctx, `INSERT INTO `+schemaOf(three)+`.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at) VALUES ($1, $2, 'agent', $3, now() AT TIME ZONE 'utc')`,
 		version(1), app(1), tool); err != nil {
 		t.Fatal(err)
 	}

@@ -156,8 +156,15 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 	conversationOfB, attachmentConversationOfB := uuid.NewString(), uuid.NewString()
 	seedTwoProjects(t, pool, conversationOfB, attachmentConversationOfB)
 	trailCount, trailRows := auditTrail(t, pool)
-	if trailCount != 2 {
-		t.Fatalf("the seeded audit trail holds %d rows, want 2", trailCount)
+	// The converted database holds rows of its own (the project records it was
+	// built with); the two this test seeded are the `api` events of its routes.
+	var seeded int
+	if err := pool.QueryRow(context.Background(), `
+SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route IN ('/api/v2/x', '/api/v2/y')`).Scan(&seeded); err != nil {
+		t.Fatal(err)
+	}
+	if seeded != 2 {
+		t.Fatalf("the seeded audit trail holds %d of the test's rows, want 2 (%d rows in all)", seeded, trailCount)
 	}
 
 	// The handler's queries are recorded on a pool of their own: the
