@@ -73,6 +73,7 @@
  */
 import { test as adminTest, expect, request as apiRequest, type APIRequestContext, type Page } from '@playwright/test';
 
+import { DEFAULT_PROJECT_ID } from '../../fixtures/project';
 import { checkA11y } from '../../fixtures/axe';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
@@ -133,9 +134,15 @@ interface FiledRequest {
  */
 const filedEntities: FiledRequest[] = [];
 
-/** `DELETE /admin/moderation_status/default/1/{entity}` — the withdraw (#544). */
+/** The moderation route of the working project, and the route of one entity in it. */
+const MODERATION_BASE = `/api/v2/admin/moderation_status/default/${DEFAULT_PROJECT_ID}`;
+function moderationURL(entity: string): string {
+  return `${MODERATION_BASE}/${entity}`;
+}
+
+/** `DELETE /admin/moderation_status/default/{project}/{entity}` — the withdraw (#544). */
 function withdrawURL(entity: string): string {
-  return `/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${entity}`;
+  return moderationURL(entity);
 }
 
 /**
@@ -226,8 +233,8 @@ async function fileRequest(
   label: string,
 ): Promise<{ status: number; body: string }> {
   const filed = await page.evaluate(
-    async ([target, issueType]) => {
-      const response = await fetch(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${target}`, {
+    async ([url, issueType]) => {
+      const response = await fetch(url, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -242,7 +249,7 @@ async function fileRequest(
       });
       return { status: response.status, body: await response.text() };
     },
-    [entity, label] as const,
+    [moderationURL(entity), label] as const,
   );
   // Recorded here, next to the call that creates the row, so a test added later
   // cannot file one the teardown does not know about. `page` is the ADMIN
@@ -354,24 +361,21 @@ adminTest('J34b: a request filed through the PRODUCT endpoint reaches the queue'
 
   // Reading one's own requests back answers the CALLER's rows, not a constant.
   // The stub answered `{"status":"approved"}` to this exact call.
-  const readBack = await page.evaluate(async (target) => {
-    const response = await fetch(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${target}`, {
+  const readBack = await page.evaluate(async (url) => {
+    const response = await fetch(url, {
       credentials: 'include',
     });
     return (await response.json()) as { total?: number; rows?: { status: string }[] };
-  }, entity);
+  }, moderationURL(entity));
   expect(readBack.total, 'the caller must see the request they just filed').toBe(1);
   expect(readBack.rows?.[0]?.status, 'a fresh request is pending, never approved').toBe('pending');
 
   // An entity nobody has asked about must NOT come back approved — the
   // fail-open case in one line.
-  const unasked = await page.evaluate(async () => {
-    const response = await fetch(
-      '/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/e2e_never_requested_entity',
-      { credentials: 'include' },
-    );
+  const unasked = await page.evaluate(async (url) => {
+    const response = await fetch(url, { credentials: 'include' });
     return (await response.json()) as { total?: number };
-  });
+  }, moderationURL('e2e_never_requested_entity'));
   expect(unasked.total, 'an entity nobody requested must have no rows, not an approval').toBe(0);
 
   // Leave the queue as it was found: decided, so the Pending tab does not grow
@@ -389,8 +393,8 @@ adminTest('J34c: a requester cannot decide their own request, and a moderator ca
   // `status: ModerationStatus = PENDING`, which is a default and not a
   // restriction, so a body carrying "approved" is stored verbatim there — any
   // project member could file a request that arrives already decided.
-  const selfApproved = await page.evaluate(async (target) => {
-    const response = await fetch(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${target}`, {
+  const selfApproved = await page.evaluate(async (url) => {
+    const response = await fetch(url, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -566,13 +570,13 @@ adminTest('J34g: a withdrawn request leaves the queue, and the seeded row stays 
   // The withdraw, through the same route family that filed it. The status is
   // read here because the list contents below are the real assertion — a 200
   // that removed nothing cannot pass them.
-  const withdrawn = await page.evaluate(async (target) => {
-    const response = await fetch(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${target}`, {
+  const withdrawn = await page.evaluate(async (url) => {
+    const response = await fetch(url, {
       method: 'DELETE',
       credentials: 'include',
     });
     return { status: response.status, body: await response.text() };
-  }, entity);
+  }, moderationURL(entity));
   expect(
     withdrawn.status,
     `withdrawing a request must be authorised and applied: ${withdrawn.body.slice(0, 300)}`,
@@ -602,13 +606,13 @@ adminTest('J34g: a withdrawn request leaves the queue, and the seeded row stays 
   // A second withdraw is a 404, not a 200 that removed nothing. A teardown that
   // read success from an empty delete would report a clean stack while the
   // table kept growing, which is how this issue stayed invisible for 18 runs.
-  const again = await page.evaluate(async (target) => {
-    const response = await fetch(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${target}`, {
+  const again = await page.evaluate(async (url) => {
+    const response = await fetch(url, {
       method: 'DELETE',
       credentials: 'include',
     });
     return response.status;
-  }, entity);
+  }, moderationURL(entity));
   expect(again, 'a withdraw that removes nothing must not answer 200').toBe(404);
 });
 
@@ -645,7 +649,7 @@ const MODEL_CONNECTION_ISSUE_TYPE = 'Model Connection Request';
 
 /** The requester's own notification list — the same route the app's bell reads. */
 const NOTIFICATIONS_URL =
-  '/api/v2/notifications/notifications/prompt_lib/00000001-0000-4000-8001-000000000000?limit=100&event_type=moderation_approved'; // #544: as narrow as the route filters; every row's meta.entity_id is then asserted below
+  `/api/v2/notifications/notifications/prompt_lib/${DEFAULT_PROJECT_ID}?limit=100&event_type=moderation_approved`; // #544: as narrow as the route filters; every row's meta.entity_id is then asserted below
 
 /** One notification as both registrations of that surface report it (`{total, rows}` either way). */
 interface NotificationRow {
@@ -668,7 +672,7 @@ interface ConfigurationSnapshot {
 }
 
 async function readConfigurations(api: APIRequestContext): Promise<ConfigurationSnapshot> {
-  const response = await api.get('/api/v2/configurations/configurations/00000001-0000-4000-8001-000000000000?limit=100&offset=0'); // #544: unfiltered ON PURPOSE — the clerical pin must see EVERY row (an entity_id filter would hide the very row a provisioning bug would create); reads are id-intersected below
+  const response = await api.get(`/api/v2/configurations/configurations/${DEFAULT_PROJECT_ID}?limit=100&offset=0`); // #544: unfiltered ON PURPOSE — the clerical pin must see EVERY row (an entity_id filter would hide the very row a provisioning bug would create); reads are id-intersected below
   expect(response.status(), 'the clerical pin needs a readable configuration list').toBe(200);
   // `name` and `label` are BOTH nullable on the wire, and which of them is
   // absent depends on which of the two read implementations is composed: the
@@ -728,7 +732,7 @@ adminTest('J34f: a model-connection request is isolated by issue type, approved,
 
   const member = await apiRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.member });
   try {
-    const filed = await member.post(`/api/v2/admin/moderation_status/default/00000001-0000-4000-8001-000000000000/${entity}`, {
+    const filed = await member.post(moderationURL(entity), {
       data: { issue_type: MODEL_CONNECTION_ISSUE_TYPE, description },
     });
     expect(

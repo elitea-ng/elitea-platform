@@ -194,7 +194,7 @@ describe('skills and toolkit tools (1.1 reads)', () => {
     server.on('GET', `/elitea_core/application_skills/prompt_lib/${gid(7)}/${gid(310)}`, {
       status: 200,
       body: {
-        items: [{ id: gid(4), name: 'summarize', description: 'Short summaries', project_id: '7', is_default: false, type: 'skill', created_at: '2026-10-05T09:00:00Z', updated_at: '0001-01-01T00:00:00Z' }],
+        items: [{ id: gid(4), name: 'summarize', description: 'Short summaries', project_id: gid(7), is_default: false, type: 'skill', created_at: '2026-10-05T09:00:00Z', updated_at: '0001-01-01T00:00:00Z' }],
         total: 1,
         page: 1,
         page_size: 50,
@@ -210,7 +210,7 @@ describe('skills and toolkit tools (1.1 reads)', () => {
   // and a skill's argument hint rides along. A server before 1.134 sends neither field.
   it('leaves out an agent skill that says user_invocable false and carries the hint', async () => {
     const server = fakeServer();
-    const row = { project_id: '7', is_default: false, type: 'skill', created_at: '2026-10-05T09:00:00Z', updated_at: '0001-01-01T00:00:00Z' };
+    const row = { project_id: gid(7), is_default: false, type: 'skill', created_at: '2026-10-05T09:00:00Z', updated_at: '0001-01-01T00:00:00Z' };
     server.on('GET', `/elitea_core/application_skills/prompt_lib/${gid(7)}/${gid(310)}`, {
       status: 200,
       body: {

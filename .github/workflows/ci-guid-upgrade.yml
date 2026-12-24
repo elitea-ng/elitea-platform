@@ -187,7 +187,7 @@ jobs:
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
 
-      - name: Build this commit's five images (shared layer cache, read only)
+      - name: Build this commit's five images (docker-bake.hcl reads the shared layer cache; nothing is written)
         if: env.BUILT != 'true'
         uses: docker/bake-action@v7
         with:
@@ -206,19 +206,14 @@ jobs:
             *.platform=linux/amd64
             elitea-main.target=e2e
             elitea-main.tags=ghcr.io/elitea-ng/elitea-main:kind-guid
-            elitea-main.cache-from=type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-main:linux-amd64
             elitea-main.cache-to=
             elitea-subapp-host.tags=ghcr.io/elitea-ng/elitea-subapp-host:kind-guid
-            elitea-subapp-host.cache-from=type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-subapp-host:linux-amd64
             elitea-subapp-host.cache-to=
             elitea-deepwiki-engine-native.tags=ghcr.io/elitea-ng/elitea-deepwiki-engine-native:kind-guid
-            elitea-deepwiki-engine-native.cache-from=type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-deepwiki-engine-native:linux-amd64
             elitea-deepwiki-engine-native.cache-to=
             elitea-inventory-engine.tags=ghcr.io/elitea-ng/elitea-inventory-engine:kind-guid
-            elitea-inventory-engine.cache-from=type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-inventory-engine:linux-amd64
             elitea-inventory-engine.cache-to=
             elitea-vector.tags=ghcr.io/elitea-ng/elitea-vector:kind-guid
-            elitea-vector.cache-from=type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-vector:linux-amd64
             elitea-vector.cache-to=
 
       - uses: actions/setup-node@v7
@@ -258,7 +253,13 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: guid-upgrade-kind-${{ matrix.case }}-${{ matrix.from }}
-          path: ${{ env.GUID_UPGRADE_OUT }}
+          # The reports, logs, diagnostics and values only. The directory also holds the
+          # tree of the old release (about 140 MB) and saved images: they are not evidence.
+          path: |
+            ${{ env.GUID_UPGRADE_OUT }}/report.md
+            ${{ env.GUID_UPGRADE_OUT }}/diagnostics.txt
+            ${{ env.GUID_UPGRADE_OUT }}/logs/
+            ${{ env.GUID_UPGRADE_OUT }}/values-*.yaml
           if-no-files-found: ignore
           retention-days: 14
 
@@ -323,7 +324,13 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: guid-upgrade-compose-${{ matrix.from }}
-          path: ${{ env.GUID_UPGRADE_OUT }}
+          # The reports, logs, diagnostics and values only. The directory also holds the
+          # tree of the old release (about 140 MB) and saved images: they are not evidence.
+          path: |
+            ${{ env.GUID_UPGRADE_OUT }}/report.md
+            ${{ env.GUID_UPGRADE_OUT }}/diagnostics.txt
+            ${{ env.GUID_UPGRADE_OUT }}/logs/
+            ${{ env.GUID_UPGRADE_OUT }}/values-*.yaml
           if-no-files-found: ignore
           retention-days: 14
       - name: Take the stack down

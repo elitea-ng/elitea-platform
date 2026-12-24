@@ -3,7 +3,8 @@ type Env = Readonly<Record<string, string | undefined>>;
 
 export declare const NO_PROJECT: 'none';
 export declare function envValue(env: Env, name: string): string | undefined;
-export declare function e2eTenancy(env: Env): {
+export declare const UNSEEDED_PROJECT_ID: string;
+export declare function e2eTenancy(env: Env, rig?: { readonly defaultProjectId: string }): {
   readonly projectId: string;
   readonly projectName: string;
   readonly publicProjectId: string | undefined;

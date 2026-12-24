@@ -44,6 +44,7 @@ import {
 } from '../../fixtures/api';
 import { ensureProjectSelected } from '../../fixtures/project';
 import { expectChatAddress } from '../../fixtures/chatAddress';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 /** Every entity this file creates carries this suffix (concurrent-agent hygiene). */
 const SUFFIX = '-dup';
@@ -317,7 +318,7 @@ test('D5: a duplicated conversation is not reachable through a project it does n
 
     // The same duplicate id, addressed through an UNRELATED project path —
     // must not resolve, for the same session that just created it.
-    const foreignProjectId = '999999';
+    const foreignProjectId = testGuid(999999);
     const response = await page.request.get(`${API_BASE}/elitea_core/conversation/prompt_lib/${foreignProjectId}/${duplicateId}`);
     expect([403, 404], `a duplicate must not be reachable via a foreign project id (got ${response.status()})`).toContain(response.status());
   } finally {

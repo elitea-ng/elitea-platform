@@ -51,6 +51,8 @@ COMPOSE_F="-p ${PROJECT} -f ${REPO_ROOT}/deploy/docker-compose.standalone-full.y
 . "${REPO_ROOT}/apps/elitea-web/scripts/lib/compose-detect.sh"
 # shellcheck source=lib/seeded-driver.sh
 . "${REPO_ROOT}/deploy/scripts/lib/seeded-driver.sh"
+# shellcheck source=lib/test-guids.sh
+. "${REPO_ROOT}/deploy/scripts/lib/test-guids.sh"
 # shellcheck source=lib/seed-pat.sh
 . "${REPO_ROOT}/deploy/scripts/lib/seed-pat.sh"
 # shellcheck source=../../scripts/lib/assertion-floor.sh
@@ -99,13 +101,16 @@ DRIVER="$(resolve_seeded_driver psql_read)"
 DRIVER_PAT="$(printf '%s' "$DRIVER" | awk '{print $1}')"
 DRIVER_PROJECT="$(printf '%s' "$DRIVER" | awk '{print $2}')"
 [ -n "$DRIVER_PAT" ] || abort "no PAT owning a personal project. Run: deploy/scripts/standalone-stack.sh seed-runtime"
-[ "${DRIVER_PROJECT:-1}" != "1" ] || abort "the driver's personal project is the public project, so the shared scope cannot be measured"
+# The public project of this stack is the default project the install made (its GUID
+# is random, so it is read by name, ADR-0068).
+PUBLIC_PROJECT="$(psql_read "$(test_default_project_query)")"
+[ "${DRIVER_PROJECT}" != "${PUBLIC_PROJECT}" ] || abort "the driver's personal project is the public project, so the shared scope cannot be measured"
 
 # The seeded names, READ rather than assumed. A hardcoded probe model reports a
 # failure on a stack an operator seeded correctly with another provider, and
 # reports success on a stack whose seed steps disagree (issue #468).
 SEEDED_TITLE='standalone-embedding'
-SEEDED_MODEL="$(psql_read "SELECT data->>'name' FROM p_${DRIVER_PROJECT}.configuration
+SEEDED_MODEL="$(psql_read "SELECT data->>'name' FROM $(test_schema "${DRIVER_PROJECT}").configuration
    WHERE section = 'embedding' AND elitea_title = '${SEEDED_TITLE}'")"
 [ -n "$SEEDED_MODEL" ] || abort "project ${DRIVER_PROJECT} holds no '${SEEDED_TITLE}' row. Run: deploy/scripts/standalone-stack.sh seed-llm"
 # The provider prefix selects the credential and is stripped before dispatch,
@@ -263,7 +268,7 @@ case "$MODELS_OUT" in
   *) fail "GET /llm/v1/models omits 'standalone-shared-embedding'. The gateway is reading one scope only, so no platform-shared model is served (#458). Raw: $(printf '%s' "$MODELS_OUT" | tr '\n' ' ' | cut -c1-300)" ;;
 esac
 case "$MODELS_OUT" in
-  *'standalone-private-embedding'*) fail "GET /llm/v1/models lists 'standalone-private-embedding', which project 1 did NOT publish. The public scope is read without its shared predicate." ;;
+  *'standalone-private-embedding'*) fail "GET /llm/v1/models lists 'standalone-private-embedding', which the public project did NOT publish. The public scope is read without its shared predicate." ;;
   *) pass "the public project's unpublished model stays invisible" ;;
 esac
 
@@ -292,7 +297,7 @@ esac
 # The toolkit tells the worker which model to ask for. The configuration row is
 # what elitea-main and the gateway both resolve. When the two disagree, the run
 # is admitted and then fails inside the worker with a bare 404.
-TOOLKIT_MODEL="$(psql_read "SELECT settings->>'embedding_model' FROM p_${DRIVER_PROJECT}.elitea_tools
+TOOLKIT_MODEL="$(psql_read "SELECT settings->>'embedding_model' FROM $(test_schema "${DRIVER_PROJECT}").elitea_tools
    WHERE settings ? 'embedding_model' ORDER BY id LIMIT 1")"
 if [ -z "$TOOLKIT_MODEL" ]; then
   echo "  · no indexable toolkit in project ${DRIVER_PROJECT}; run seed-index to include the agreement assertion"

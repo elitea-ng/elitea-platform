@@ -39,23 +39,27 @@ function resetStores(): void {
   useNavBlockerStore.setState({ isBlockNav: false, isEditingAgent: false, isEditingPipeline: false, isEditingToolkit: false });
 }
 
+const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+const PROJECT = guid(900);
+const CHAT = guid(901);
+
 const AGENT: Participant = {
   id: '1',
   entityName: 'application',
-  entityMeta: { id: '1', name: 'Agent One', projectId: 'proj-1' },
-  entitySettings: { versionId: 'v1' },
+  entityMeta: { id: guid(1), name: 'Agent One', projectId: PROJECT },
+  entitySettings: { versionId: guid(101) },
 };
 
 const PIPELINE: Participant = {
   id: '2',
   entityName: 'pipeline',
-  entityMeta: { id: '2', name: 'Pipeline Two' },
+  entityMeta: { id: guid(2), name: 'Pipeline Two' },
 };
 
 const TOOLKIT: Participant = {
   id: '25',
   entityName: 'toolkit',
-  entityMeta: { id: '20', name: 'OpenAPI Echo', projectId: 'proj-1' },
+  entityMeta: { id: guid(20), name: 'OpenAPI Echo', projectId: PROJECT },
   meta: { mcp: false },
 };
 
@@ -65,7 +69,7 @@ describe('useChatWithEditors', () => {
   });
 
   it('starts with every editor closed', () => {
-    const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+    const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
     expect(result.current.isEditingAgent).toBe(false);
     expect(result.current.isEditingPipeline).toBe(false);
     expect(result.current.isEditingToolkit).toBe(false);
@@ -73,7 +77,7 @@ describe('useChatWithEditors', () => {
   });
 
   it('handleShowAgentEditor flips isEditingAgent (via editorState) and populates agentForEditor with the real participant fields', () => {
-    const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+    const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
     act(() => {
       result.current.handleShowAgentEditor(AGENT);
@@ -84,13 +88,13 @@ describe('useChatWithEditors', () => {
     expect(useEditorStateStore.getState().isAnyEditorOpen).toBe(true);
     expect(result.current.agentForEditor).toEqual({
       id: '1',
-      entity_meta: { id: '00000001-0000-4000-8001-000000000000', project_id: 'proj-1' },
-      entity_settings: { version_id: 'v1' },
+      entity_meta: { id: guid(1), project_id: PROJECT },
+      entity_settings: { version_id: guid(101) },
     });
   });
 
   it('editAgent.onCloseAgentEditor clears isEditingAgent back to false', () => {
-    const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+    const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
     act(() => {
       result.current.handleShowAgentEditor(AGENT);
@@ -106,7 +110,7 @@ describe('useChatWithEditors', () => {
   });
 
   it('handleShowToolkitEditor opens the near-chat toolkit editor with the toolkit identity', () => {
-    const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+    const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
     act(() => {
       result.current.handleShowToolkitEditor(TOOLKIT);
@@ -116,13 +120,13 @@ describe('useChatWithEditors', () => {
     expect(result.current.editToolkit.editingToolkit).toEqual({
       id: '25',
       isMCP: false,
-      entity_meta: { id: '00000020-0000-4000-8001-000000000000', project_id: 'proj-1', name: 'OpenAPI Echo' },
+      entity_meta: { id: guid(20), project_id: PROJECT, name: 'OpenAPI Echo' },
       meta: { mcp: false },
     });
   });
 
   it('queues a second open while an editor is already open, then opens the queued one on confirm and closes the first', async () => {
-    const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+    const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
     act(() => {
       result.current.handleShowAgentEditor(AGENT);
@@ -170,15 +174,15 @@ describe('useChatWithEditors', () => {
         http.post('/api/v2/elitea_core/tools/prompt_lib/:projectId', async ({ request, params }) => {
           seen.projectId = String(params['projectId']);
           seen.body = await request.json();
-          return HttpResponse.json({ id: '77', type: 'github', name: 'GitHub' });
+          return HttpResponse.json({ id: guid(77), type: 'github', name: 'GitHub' });
         }),
       );
-      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+      const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
-      const created = await result.current.toolkitWriteDeps.createToolkit({ projectId: 'proj-1', type: 'github', settings: { key: 'v' } });
+      const created = await result.current.toolkitWriteDeps.createToolkit({ projectId: PROJECT, type: 'github', settings: { key: 'v' } });
 
-      expect(created).toMatchObject({ id: '77', type: 'github' });
-      expect(seen.projectId).toBe('proj-1');
+      expect(created).toMatchObject({ id: guid(77), type: 'github' });
+      expect(seen.projectId).toBe(PROJECT);
       expect(seen.body).toMatchObject({ type: 'github', settings: { key: 'v' } });
     });
 
@@ -187,15 +191,15 @@ describe('useChatWithEditors', () => {
       server.use(
         http.put('/api/v2/elitea_core/tool/prompt_lib/:projectId/:toolId', ({ params }) => {
           seen.toolId = String(params['toolId']);
-          return HttpResponse.json({ id: '77', type: 'github', name: 'GitHub renamed' });
+          return HttpResponse.json({ id: guid(77), type: 'github', name: 'GitHub renamed' });
         }),
       );
-      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+      const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
-      const saved = await result.current.toolkitWriteDeps.saveToolkit({ projectId: 'proj-1', toolId: '77', type: 'github', name: 'GitHub renamed' });
+      const saved = await result.current.toolkitWriteDeps.saveToolkit({ projectId: PROJECT, toolId: guid(77), type: 'github', name: 'GitHub renamed' });
 
       expect(saved).toMatchObject({ name: 'GitHub renamed' });
-      expect(seen.toolId).toBe('77');
+      expect(seen.toolId).toBe(guid(77));
     });
   });
 
@@ -205,7 +209,7 @@ describe('useChatWithEditors', () => {
    * so the assertion for it moved from "does nothing" to "raises the flag".
    */
   it('the artifact editor stub is inert (no-op, no throw)', () => {
-    const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+    const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
     expect(() => {
       act(() => {
@@ -220,7 +224,7 @@ describe('useChatWithEditors', () => {
    * the artifact stub above would assert the queue rather than the canvas.
    */
   it('opens the canvas editor for real', () => {
-    const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+    const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
     act(() => {
       // `(message, payload)` — the block is the SECOND argument.
@@ -252,16 +256,16 @@ describe('useChatWithEditors', () => {
         http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request, params }) => {
           seen.url = `${String(params['projectId'])}/${String(params['conversationId'])}`;
           seen.body = await request.json();
-          return HttpResponse.json([{ id: 'p1', entity_name: 'application', entity_meta: { id: '00000099-0000-4000-8001-000000000000' } }]);
+          return HttpResponse.json([{ id: 'p1', entity_name: 'application', entity_meta: { id: guid(99) } }]);
         }),
       );
-      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+      const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
       await act(async () => {
-        await result.current.agentCreation.onAgentCreated({ id: '99', name: 'New Agent', version_details: { id: 'v9' } });
+        await result.current.agentCreation.onAgentCreated({ id: guid(99), name: 'New Agent', version_details: { id: guid(109) } });
       });
 
-      expect(seen.url).toBe('proj-1/convo-1');
+      expect(seen.url).toBe(`${PROJECT}/${CHAT}`);
       // The NAME is part of the attach (#940 A12). Without it the rail draws a
       // nameless row: `entity_meta.name` is what the participant list labels a
       // row with and what `EditParticipantButton` builds its accessible name
@@ -271,8 +275,8 @@ describe('useChatWithEditors', () => {
       expect(seen.body).toEqual([
         {
           entity_name: 'application',
-          entity_meta: { id: '00000099-0000-4000-8001-000000000000', name: 'New Agent' },
-          entity_settings: { version_id: 'v9' },
+          entity_meta: { id: guid(99), name: 'New Agent' },
+          entity_settings: { version_id: guid(109) },
         },
       ]);
     });
@@ -280,17 +284,17 @@ describe('useChatWithEditors', () => {
     it('agentCreation.onAgentCreated closes the editor so the chat returns to its default view (#1971)', async () => {
       server.use(
         http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', () =>
-          HttpResponse.json([{ id: 'p1', entity_name: 'application', entity_meta: { id: '00000099-0000-4000-8001-000000000000' } }]),
+          HttpResponse.json([{ id: 'p1', entity_name: 'application', entity_meta: { id: guid(99) } }]),
         ),
       );
-      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+      const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
       act(() => {
         result.current.editAgent.onShowAgentEditorCreator();
       });
       expect(result.current.isEditingAgent).toBe(true);
 
       await act(async () => {
-        await result.current.agentCreation.onAgentCreated({ id: '99', name: 'New Agent', version_details: { id: 'v9' } });
+        await result.current.agentCreation.onAgentCreated({ id: guid(99), name: 'New Agent', version_details: { id: guid(109) } });
       });
 
       expect(result.current.isEditingAgent).toBe(false);
@@ -303,20 +307,20 @@ describe('useChatWithEditors', () => {
       server.use(
         http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request }) => {
           seen.body = await request.json();
-          return HttpResponse.json([{ id: 'p2', entity_name: 'toolkit', entity_meta: { id: '00000055-0000-4000-8001-000000000000' } }]);
+          return HttpResponse.json([{ id: 'p2', entity_name: 'toolkit', entity_meta: { id: guid(55) } }]);
         }),
       );
-      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+      const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
       await act(async () => {
-        await result.current.toolkitCreation.onToolkitCreated({ id: '55', name: 'New Toolkit', version_details: { id: 'v5' } });
+        await result.current.toolkitCreation.onToolkitCreated({ id: guid(55), name: 'New Toolkit', version_details: { id: guid(105) } });
       });
 
       expect(seen.body).toEqual([
         {
           entity_name: 'toolkit',
-          entity_meta: { id: '00000055-0000-4000-8001-000000000000', name: 'New Toolkit' },
-          entity_settings: { version_id: 'v5' },
+          entity_meta: { id: guid(55), name: 'New Toolkit' },
+          entity_settings: { version_id: guid(105) },
         },
       ]);
     });
@@ -328,19 +332,19 @@ describe('useChatWithEditors', () => {
       server.use(
         http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request }) => {
           seen.body = await request.json();
-          return HttpResponse.json([{ id: 'p4', entity_name: 'toolkit', entity_meta: { id: '00000028-0000-4000-8001-000000000000' } }]);
+          return HttpResponse.json([{ id: 'p4', entity_name: 'toolkit', entity_meta: { id: guid(28) } }]);
         }),
       );
-      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+      const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
       await act(async () => {
-        await result.current.toolkitCreation.onToolkitCreated({ id: '28', type: 'mcp', name: 'qa5-wiki', settings: { url: 'https://mcp.deepwiki.com/mcp' } });
+        await result.current.toolkitCreation.onToolkitCreated({ id: guid(28), type: 'mcp', name: 'qa5-wiki', settings: { url: 'https://mcp.deepwiki.com/mcp' } });
       });
 
       expect(seen.body).toEqual([
         {
           entity_name: 'toolkit',
-          entity_meta: { id: '00000028-0000-4000-8001-000000000000', name: 'qa5-wiki' },
+          entity_meta: { id: guid(28), name: 'qa5-wiki' },
           entity_settings: { toolkit_type: 'mcp', mcp_server_url: 'https://mcp.deepwiki.com/mcp' },
         },
       ]);
@@ -351,21 +355,21 @@ describe('useChatWithEditors', () => {
       server.use(
         http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request }) => {
           seen.body = await request.json();
-          return HttpResponse.json([{ id: 'p3', entity_name: 'application', entity_meta: { id: '00000033-0000-4000-8001-000000000000' } }]);
+          return HttpResponse.json([{ id: 'p3', entity_name: 'application', entity_meta: { id: guid(33) } }]);
         }),
       );
-      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+      const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
 
       act(() => {
-        result.current.pipelineCreation.onPipelineCreated({ id: '33', name: 'New Pipeline', version_details: { id: 'v3' } });
+        result.current.pipelineCreation.onPipelineCreated({ id: guid(33), name: 'New Pipeline', version_details: { id: guid(103) } });
       });
 
       await waitFor(() => expect(seen.body).toBeDefined());
       expect(seen.body).toEqual([
         {
           entity_name: 'application',
-          entity_meta: { id: '00000033-0000-4000-8001-000000000000', name: 'New Pipeline' },
-          entity_settings: { agent_type: 'pipeline', version_id: 'v3' },
+          entity_meta: { id: guid(33), name: 'New Pipeline' },
+          entity_settings: { agent_type: 'pipeline', version_id: guid(103) },
         },
       ]);
     });
@@ -378,10 +382,10 @@ describe('useChatWithEditors', () => {
           return HttpResponse.json([]);
         }),
       );
-      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: undefined }), { wrapper });
+      const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: undefined }), { wrapper });
 
       await act(async () => {
-        await result.current.agentCreation.onAgentCreated({ id: '1', name: 'A', version_details: { id: 'v1' } });
+        await result.current.agentCreation.onAgentCreated({ id: guid(1), name: 'A', version_details: { id: guid(101) } });
       });
 
       expect(called).toBe(false);
@@ -399,50 +403,50 @@ describe('useChatWithEditors', () => {
           return HttpResponse.json([]);
         }),
       );
-      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: undefined }), { wrapper });
+      const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: undefined }), { wrapper });
       const handler = vi.fn();
       result.current.createdParticipants.register(handler);
 
       await act(async () => {
-        await result.current.agentCreation.onAgentCreated({ id: '99', name: 'New Agent', version_details: { id: 'v9' } });
+        await result.current.agentCreation.onAgentCreated({ id: guid(99), name: 'New Agent', version_details: { id: guid(109) } });
       });
 
       expect(handler).toHaveBeenCalledWith(
-        expect.objectContaining({ participantType: 'application', id: '99', name: 'New Agent', project_id: 'proj-1', version_details: { id: 'v9' } }),
+        expect.objectContaining({ participantType: 'application', id: guid(99), name: 'New Agent', project_id: PROJECT, version_details: { id: guid(109) } }),
       );
       expect(posted).toBe(false);
     });
 
     it('delivers a created MCP as a toolkit selection carrying its type and settings (issue 3536)', async () => {
-      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+      const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
       const handler = vi.fn();
       result.current.createdParticipants.register(handler);
 
       await act(async () => {
-        await result.current.toolkitCreation.onToolkitCreated({ id: '28', type: 'mcp', name: 'qa5-wiki', settings: { url: 'https://mcp.deepwiki.com/mcp' } });
+        await result.current.toolkitCreation.onToolkitCreated({ id: guid(28), type: 'mcp', name: 'qa5-wiki', settings: { url: 'https://mcp.deepwiki.com/mcp' } });
       });
 
       expect(handler).toHaveBeenCalledWith(
-        expect.objectContaining({ participantType: 'toolkit', id: '28', type: 'mcp', project_id: 'proj-1', settings: { url: 'https://mcp.deepwiki.com/mcp' } }),
+        expect.objectContaining({ participantType: 'toolkit', id: guid(28), type: 'mcp', project_id: PROJECT, settings: { url: 'https://mcp.deepwiki.com/mcp' } }),
       );
     });
 
     it('delivers a created pipeline as a pipeline selection carrying its version', () => {
-      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+      const { result } = renderHook(() => useChatWithEditors({ projectId: PROJECT, conversationId: CHAT }), { wrapper });
       const handler = vi.fn();
       result.current.createdParticipants.register(handler);
 
       act(() => {
-        result.current.pipelineCreation.onPipelineCreated({ id: '33', name: 'New Pipeline', version_details: { id: 'v3' } });
+        result.current.pipelineCreation.onPipelineCreated({ id: guid(33), name: 'New Pipeline', version_details: { id: guid(103) } });
       });
 
       expect(handler).toHaveBeenCalledWith({
         participantType: 'pipeline',
-        id: '33',
+        id: guid(33),
         name: 'New Pipeline',
-        project_id: 'proj-1',
+        project_id: PROJECT,
         agent_type: 'pipeline',
-        entity_settings: { agent_type: 'pipeline', version_id: 'v3' },
+        entity_settings: { agent_type: 'pipeline', version_id: guid(103) },
       });
     });
   });

@@ -1,0 +1,31 @@
+{{- if include "elitea.upgrade.enabled" . }}
+{{- /*
+  The ConfigMaps of elitea-main, as hooks. The upgrade Job starts a whole
+  elitea-main for its self-check (B6), and that server must read exactly what
+  the Deployment will read: the settings of main-config, the authentication
+  document, the audit export lists. They are ordinary objects of the release and
+  do not exist before a pre hook runs (on a first upgrade from a chart that did
+  not have one of them, they would be missing or old). So the same files that
+  render them render a copy here, one weight before the Job, and the Job reads
+  the copy. Nothing is written by hand: a setting added to main-config.yaml
+  reaches the self-check with no change here.
+
+  Kept after the Job (only before-hook-creation): the Job's pod may be read
+  after it ends, and the next upgrade replaces the copy.
+*/ -}}
+{{- range $name, $doc := (include "elitea.upgrade.configDocs" . | fromJson) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "elitea.upgrade.configCopyName" $name }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" $ "component" "upgrade") | nindent 4 }}
+  annotations:
+    {{- include "elitea.upgrade.hookAnnotations" (dict "helm" "pre-install,pre-upgrade" "weight" "-5" "policy" "before-hook-creation" "argo" "PreSync" "argoPolicy" "BeforeHookCreation") | nindent 4 }}
+{{- with $doc.data }}
+data:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- end }}

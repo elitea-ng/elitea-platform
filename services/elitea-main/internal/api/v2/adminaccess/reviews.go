@@ -220,7 +220,7 @@ type changeView struct {
 	Route      string    `json:"route"`
 	Status     int       `json:"status"`
 	EntityType *string   `json:"entity_type"`
-	EntityID   *int64    `json:"entity_id"`
+	EntityID   *string   `json:"entity_id"`
 	EntityName *string   `json:"entity_name"`
 	Flagged    bool      `json:"flagged"`
 }
@@ -569,10 +569,7 @@ func changeViewOf(c registry.ElevationAuditRow) changeView {
 		ID: c.ID, At: c.At, UserID: c.UserID, Action: c.Action, Method: c.Method, Route: c.Route, Status: c.Status,
 		EntityType: optionalString(c.EntityType), EntityName: optionalString(c.EntityName), Flagged: c.Flagged,
 	}
-	if c.EntityID != 0 {
-		id := c.EntityID
-		view.EntityID = &id
-	}
+	view.EntityID = optionalString(c.EntityID)
 	return view
 }
 

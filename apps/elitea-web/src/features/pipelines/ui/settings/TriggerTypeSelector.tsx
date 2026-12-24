@@ -9,13 +9,14 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
 import { isThreadTarget, ThreadTargetLine } from '@/entities/thread-target';
+import { Webhooks } from '@/entities/inbound-webhook';
 import { t } from '@/shared/i18n';
+import { BaseModal } from '@/shared/ui/BaseModal';
 import { InfoLabelWithTooltip } from '@/shared/ui/InfoLabelWithTooltip';
 import { SingleSelect } from '@/shared/ui/SingleSelect';
 import { ClockIcon } from '@/shared/ui/icons/clock-icon';
 
 import { PipelineScheduleModal } from './PipelineScheduleModal';
-import { PipelineWebhookModal } from './PipelineWebhookModal';
 import type { TriggerListEntry } from './triggerTypeSelector.lib';
 import { useTriggerSurface } from './useTriggerSurface';
 import type { VersionId } from '@elitea/client-core/ids';
@@ -79,6 +80,7 @@ interface TriggerRowListProps {
   readonly onDelete: (kind: TriggerListEntry['kind']) => void;
 }
 
+
 /**
  * What this pipeline version actually has configured — one row per kind,
  * because the two Go facilities are independent and both can be on at once
@@ -107,19 +109,21 @@ function TriggerRowList({ projectId, entries, disabled, onEdit, onDelete }: Trig
           <TriggerActionButton
             tooltip={entry.kind === 'schedule'
               ? t('pipelines.triggerTypeSelector.editSchedule', 'Edit schedule')
-              : t('pipelines.triggerTypeSelector.editWebhook', 'Edit webhook settings')}
+              : t('pipelines.triggerTypeSelector.manageWebhooks', 'Manage webhooks')}
             onClick={() => onEdit(entry.kind)}
             disabled={disabled}
             testId={`pipeline-trigger-edit-${entry.kind}`}
             icon={entry.kind === 'schedule' ? <ClockIcon style={{ width: '1rem', height: '1rem' }} /> : <LinkIcon sx={iconStyle} />}
           />
-          <TriggerActionButton
-            tooltip={t('pipelines.triggerTypeSelector.deleteTrigger', 'Delete trigger')}
-            onClick={() => onDelete(entry.kind)}
-            disabled={disabled}
-            testId={`pipeline-trigger-delete-${entry.kind}`}
-            icon={<DeleteOutlineIcon sx={iconStyle} />}
-          />
+          {entry.kind === 'schedule' && (
+            <TriggerActionButton
+              tooltip={t('pipelines.triggerTypeSelector.deleteTrigger', 'Delete trigger')}
+              onClick={() => onDelete(entry.kind)}
+              disabled={disabled}
+              testId={`pipeline-trigger-delete-${entry.kind}`}
+              icon={<DeleteOutlineIcon sx={iconStyle} />}
+            />
+          )}
           {isThreadTarget(entry.target) && (
             <Box sx={threadLineSx}>
               <ThreadTargetLine
@@ -221,7 +225,7 @@ export function TriggerTypeSelector(props: TriggerTypeSelectorProps): ReactNode 
         disabled={controlsDisabled}
         onEdit={kind => (kind === 'schedule' ? surface.openScheduleModal() : surface.openWebhookModal())}
         onDelete={kind => {
-          void surface.actions.handleDeleteKind(kind);
+          if (kind === 'schedule') void surface.actions.handleDeleteSchedule();
         }}
       />
 
@@ -236,25 +240,15 @@ export function TriggerTypeSelector(props: TriggerTypeSelectorProps): ReactNode 
         target={surface.schedule}
       />
 
-      <PipelineWebhookModal
+      <BaseModal
         open={surface.isWebhookModalOpen}
         onClose={surface.closeWebhookModal}
-        webhookUrl={surface.webhookUrl}
-        secretValue={surface.revealedSecret}
-        authMode={surface.webhookAuthMode}
-        provider={surface.webhookProvider}
-        signatureHeader={surface.webhookSignatureHeader}
-        isLoading={surface.isUpdating}
-        onReveal={() => {
-          void surface.actions.handleRevealWebhook();
-        }}
-        onRotate={(mode, target) => surface.actions.handleRotateWebhook(mode, target)}
-        projectId={surface.projectId}
-        target={surface.webhook}
-        onRevoke={() => {
-          void surface.actions.handleDeleteKind('webhook');
-        }}
-        onNotify={props.onNotifySuccess}
+        title={t('pipelines.triggerTypeSelector.webhooksTitle', 'Webhooks')}
+        variant="complex"
+        fullscreen="wide"
+        actions={{ cancelText: t('pipelines.triggerTypeSelector.webhooksClose', 'Close') }}
+        data-testid="pipeline-webhooks-modal"
+        content={<Webhooks projectId={surface.projectId} versionId={surface.versionId} kind="pipeline" isReadOnly={disabled} />}
       />
     </Box>
   );

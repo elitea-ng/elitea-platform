@@ -45,7 +45,7 @@ import { API_REASON_HEADERS } from '../../fixtures/dangerousAction';
 const MINE_URL = `${API_BASE}/admin/moderation_status/project_requests/mine`;
 
 /** Project ids this run provisioned, so `afterAll` can deprovision them regardless of where the test stopped. */
-const createdProjectIds: number[] = [];
+const createdProjectIds: string[] = [];
 
 test.afterAll(async () => {
   if (createdProjectIds.length === 0) return;
@@ -133,9 +133,9 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
     await confirmDialog.getByRole('button', { name: 'Approve and create project' }).click({ timeout: 5_000 });
     const decisionWrite = await decided;
     expect(decisionWrite.status(), await decisionWrite.text()).toBe(200);
-    const decidedBody = (await decisionWrite.json()) as { status: string; created_project_id: number };
+    const decidedBody = (await decisionWrite.json()) as { status: string; created_project_id: string };
     expect(decidedBody.status).toBe('approved');
-    expect(decidedBody.created_project_id).toBeGreaterThan(0);
+    expect(decidedBody.created_project_id, 'the decision names the new project by its GUID').toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
     createdProjectIds.push(decidedBody.created_project_id);
 
     // The decision INVALIDATES the queue query (useDecideAppRequest), and
@@ -163,7 +163,7 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
   const mineAfterDecision = await page.request.get(MINE_URL);
   expect(mineAfterDecision.status()).toBe(200);
   const mineAfterBody = (await mineAfterDecision.json()) as {
-    rows: { id: number; status: string; created_project_id?: number }[];
+    rows: { id: number; status: string; created_project_id?: string }[];
   };
   const decidedRow = mineAfterBody.rows.find((row) => row.id === createdRequest.id);
   expect(decidedRow?.status).toBe('approved');

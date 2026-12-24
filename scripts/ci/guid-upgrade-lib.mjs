@@ -13,7 +13,8 @@
 // environment and the log lines of the job are filtered by `redact`.
 
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, createWriteStream } from "node:fs";
+import { appendFileSync, createWriteStream, cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 /** The releases the upgrade starts from. A tag `v<version>` and an image tag `<version>`. */
 export const RELEASES = Object.freeze({
@@ -59,6 +60,33 @@ export function matrix(event) {
 export const KIND_IMAGE_TAGS = 5;
 
 /** The git tag and the image tag of a release. */
+/**
+ * What the standalone stack generates inside the checkout and git ignores
+ * (`.gitignore`): the certificates (`standalone-stack.sh certs`), the generated
+ * signing secrets and vault master key per project (`deploy/.stack-secrets`), and
+ * the local vault key ring. A person who upgrades keeps their checkout and pulls
+ * the new release into it, so these files are still there; a harness that starts
+ * the new release in a second tree must carry them over, not make new ones. New
+ * secrets would not open the vault of the old database.
+ */
+export const GENERATED_PATHS = Object.freeze(["deploy/certs", "deploy/.stack-secrets", "deploy/.vault-keyring"]);
+
+/** Copies the generated files of the old tree into the new one. Returns the paths that were copied. */
+export function carryOverGenerated(oldTree, newTree, paths = GENERATED_PATHS) {
+  const copied = [];
+  for (const rel of paths) {
+    const from = join(oldTree, rel);
+    if (!existsSync(from)) continue;
+    const to = join(newTree, rel);
+    // The old deployment's files win: a leftover of an earlier run in the new tree is not the deployment's.
+    rmSync(to, { recursive: true, force: true });
+    mkdirSync(dirname(to), { recursive: true });
+    cpSync(from, to, { recursive: true, preserveTimestamps: true });
+    copied.push(rel);
+  }
+  return copied;
+}
+
 export const gitTag = (version) => `v${version}`;
 export const imageTag = (version) => version;
 

@@ -255,7 +255,7 @@ func checkDefinitionFor(origin string, def *SinkDefinition) error {
 		return definitionError("framing must be one of %s for type %s", strings.Join(spec.framings, ", "), def.Type)
 	}
 	if def.Format == FormatOCSF && def.Framing == FramingEnvelope {
-		// The envelope names schema elitea.audit.v1: it cannot hold OCSF
+		// The envelope names schema elitea.audit.v2: it cannot hold OCSF
 		// events.
 		return definitionError("format ocsf takes framing json_array (the default) or ndjson, not envelope")
 	}

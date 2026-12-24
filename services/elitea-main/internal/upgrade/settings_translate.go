@@ -42,20 +42,22 @@ type heldSetting struct {
 // Two variables of one setting that disagree are a refusal. The old servers
 // would not have started, so a running platform does not have this.
 func (t *SettingsTranslatorPg) Translate(ctx context.Context, env Env) error {
+	main, ok := env.Run.Main()
+	if !ok {
+		return fmt.Errorf("%w: the run has no main database", ErrUsage)
+	}
+	return t.translateIn(ctx, env, main.CopyName())
+}
+
+// translateIn is Translate for the database named: the copy in a window, the
+// database itself after the conversion in place of a fresh install.
+func (t *SettingsTranslatorPg) translateIn(ctx context.Context, env Env, database string) error {
 	log := env.Log
 	held, err := t.collect()
 	if err != nil {
 		return err
 	}
-	if len(held) == 0 {
-		log.Info("no setting of the environment names an object by its number; nothing to translate")
-		return nil
-	}
-	main, ok := env.Run.Main()
-	if !ok {
-		return fmt.Errorf("%w: the run has no main database", ErrUsage)
-	}
-	conn, err := t.connect(ctx, main.CopyName())
+	conn, err := t.connect(ctx, database)
 	if err != nil {
 		return err
 	}
@@ -65,11 +67,41 @@ func (t *SettingsTranslatorPg) Translate(ctx context.Context, env Env) error {
 		return fmt.Errorf("translate the settings: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	// The number of every project, with its GUID, is stored whatever the
+	// environment holds: a mounted file that names a project by number is read by
+	// the server, not by this job, and the server translates it with this map.
+	numbers, err := allMappedGUIDs(ctx, tx, upgradesettings.KindProject)
+	if err != nil {
+		return fmt.Errorf("store the project numbers: %w", err)
+	}
+	if err := upgradesettings.SaveProjectNumbers(ctx, tx, numbers); err != nil {
+		return err
+	}
+	if len(held) == 0 {
+		log.Info("no setting of the environment names an object by its number; the project numbers are stored for the files that do", "projects", len(numbers))
+	}
 	for _, h := range held {
-		n, _ := upgradesettings.ParseNumber(h.old)
-		guid, exists, err := mappedGUID(ctx, tx, h.setting.Kind, n)
-		if err != nil {
-			return fmt.Errorf("translate %s: %w", h.names[0], err)
+		var guid string
+		var exists bool
+		if h.setting.Form == upgradesettings.FormSponsorGroups {
+			value, dropped, err := upgradesettings.TranslateSponsorGroups(h.old, func(number int64) (string, bool, error) {
+				return mappedGUID(ctx, tx, h.setting.Kind, number)
+			})
+			if err != nil {
+				return fmt.Errorf("translate %s: %w", h.names[0], err)
+			}
+			for _, number := range dropped {
+				log.Warn("an entry of a setting names a project number that is no project of the platform; it never worked and is left out",
+					"setting", h.setting.Key, "variable", h.names[0], "number", number)
+			}
+			guid, exists = value, value != ""
+		} else {
+			n, _ := upgradesettings.ParseNumber(h.old)
+			var err error
+			guid, exists, err = mappedGUID(ctx, tx, h.setting.Kind, n)
+			if err != nil {
+				return fmt.Errorf("translate %s: %w", h.names[0], err)
+			}
 		}
 		entry := upgradesettings.Entry{GUID: guid, Old: h.old, Names: h.names, Run: env.Run.ID}
 		if !exists {
@@ -99,6 +131,16 @@ func (t *SettingsTranslatorPg) collect() ([]heldSetting, error) {
 			raw, present := t.Lookup(name)
 			raw = strings.TrimSpace(raw)
 			if !present || raw == "" {
+				continue
+			}
+			if s.Form == upgradesettings.FormSponsorGroups {
+				// Several objects in one value: only a value with a project
+				// number in it needs the translation, and the other entries stay.
+				if !upgradesettings.SponsorGroupsHaveNumbers(raw) {
+					continue
+				}
+				f.old = raw
+				f.names = append(f.names, name)
 				continue
 			}
 			if upgradesettings.IsGUID(raw) {
@@ -184,4 +226,41 @@ func mappedGUID(ctx context.Context, q interface {
 		return "", false, fmt.Errorf("read the mapping of the conversion: %w", err)
 	}
 	return "", false, errors.New("the mapping of old numbers to GUIDs is not in the database: the conversion has not run")
+}
+
+// allMappedGUIDs reads every number of one kind with its GUID from the same
+// mapping as mappedGUID.
+func allMappedGUIDs(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, kind string) (map[int64]string, error) {
+	var kept, helper bool
+	if err := q.QueryRow(ctx, `SELECT to_regclass('elitea_audit.guid_number_map') IS NOT NULL, to_regclass('elitea_switch.guid_map') IS NOT NULL`).
+		Scan(&kept, &helper); err != nil {
+		return nil, fmt.Errorf("look for the mapping: %w", err)
+	}
+	var query string
+	switch {
+	case kept:
+		query = `SELECT old_number, guid::text FROM elitea_audit.guid_number_map WHERE kind = $1`
+	case helper:
+		query = `SELECT old_id, guid::text FROM elitea_switch.guid_map WHERE kind = $1 AND project_id = old_id`
+	default:
+		return nil, errors.New("the mapping of old numbers to GUIDs is not in the database: the conversion has not run")
+	}
+	rows, err := q.Query(ctx, query, kind)
+	if err != nil {
+		return nil, fmt.Errorf("read the mapping: %w", err)
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var number int64
+		var guid string
+		if err := rows.Scan(&number, &guid); err != nil {
+			return nil, err
+		}
+		out[number] = guid
+	}
+	return out, rows.Err()
 }

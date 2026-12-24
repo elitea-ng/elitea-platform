@@ -155,6 +155,9 @@ export const REWRITTEN_ENV = {
     DEPLOYMENT_URL: "natively the browser reaches the stack at localhost:8080 (elitea-main's own bind); compose publishes it on 8084",
     OIDC_REDIRECT_URI: "as DEPLOYMENT_URL: localhost:8080 natively, 8084 where compose publishes it",
   },
+  "elitea-upgrade": {
+    OIDC_REDIRECT_URI: "the environment of elitea-main, as in its entry",
+  },
   "elitea-llm-gateway": { GATEWAY_EGRESS_ALLOWLIST: "127.0.0.0/8 added: natively every service is a loopback address (the pod's name map), which the container networks never were" },
   "elitea-doc-extractor": {
     ELITEA_EXTRACTOR_PEER_UIDS: "the runner's own uid: natively every process runs as it, where compose gives each container its own uid",
@@ -233,6 +236,108 @@ export default function table(ctx) {
   const pyHealth = (url) => ({ kind: "http", url, interval: 3, timeout: 3, retries: 10, startPeriod: 3 });
   const egressDefault = "llm-mock:8090,llm-real:8090,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16";
   const egress = dd("GATEWAY_EGRESS_ALLOWLIST", egressDefault);
+
+  // The files elitea-main reads that are written at start (the same for the upgrade job's self-check).
+  const mainFiles = [
+      {
+        // deploy/runtime/auth.form.yml with the runtime volume's path pointed at main's material.
+        path: path.join(main, "auth.form.yml"),
+        content: () => rewrite(read("deploy", "runtime", "auth.form.yml")(), [["/run/elitea-runtime/", `${path.join(material, "main")}/`]], "deploy/runtime/auth.form.yml"),
+      },
+    ];
+  // elitea-main's environment: the compose service's `environment:`, which the upgrade job takes over as it is
+  // (the self-check starts that server), so the two cannot drift. See the elitea-upgrade entry.
+  const mainEnv = {
+      ELITEA_WEB_UPSTREAM: `http://elitea-web:${WEB_PORT}`,
+      // The app role through the pooler, the owner pool direct (issue 3488): see the compose file.
+      DATABASE_URL: "postgres://elitea_app:elitea_app@pgbouncer:6432/elitea?sslmode=disable",
+      DATABASE_OWNER_URL: db,
+      ELITEA_DATABASE_MAX_CONNS: "16",
+      ELITEA_RUNTIME_DB_ADMISSION_MAX_CONNS: "16",
+      // Generated per stack (deploy/scripts/lib/stack-secrets.sh); no
+      // literal value and no unwrapped opt-out (#2958).
+      SECRETS_MASTER_KEY: d("SECRETS_MASTER_KEY", ""),
+      ELITEA_EVENTS_NATS_URL: "nats://nats:4222",
+      ADMIN_UI_STATIC_DIR: path.join(bin, "admin_ui", "static", "dist"),
+      APPLICATION_SECRET_KEY: d("APPLICATION_SECRET_KEY", ""),
+      OIDC_ISSUER_URL: `http://oidc.localhost:${oidcPort}`,
+      // ADR-0059 R4.1: the product default unless the environment sets it
+      // (only the E2E workflows do; scripts/ci/check-e2e-reauth-window.mjs).
+      ELITEA_SESSION_REAUTHENTICATION_MAX_AGE: d("ELITEA_SESSION_REAUTHENTICATION_MAX_AGE", "15m"),
+      // The mock is on loopback here; the CIDRs keep compose parity.
+      ELITEA_IDENTITY_PROVIDER_EGRESS_ALLOWLIST: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",
+      ELITEA_IDENTITY_PROVIDER_ALLOW_LOOPBACK: "true",
+      OIDC_CLIENT_ID: "elitea-standalone-client",
+      OIDC_CLIENT_SECRET: "elitea-standalone-secret",
+      OIDC_REDIRECT_URI: `http://${host}:${MAIN_PORT}/auth/oidc/callback`,
+      COOKIE_SECURE: "false",
+      ELITEA_INITIAL_GLOBAL_ADMINS: dd("ELITEA_INITIAL_GLOBAL_ADMINS", ""),
+      STORAGE_BACKEND: "s3",
+      STORAGE_CONTAINER: "elitea-artifacts",
+      STORAGE_GUID_COPIES: d("STORAGE_GUID_COPIES", ""),
+      S3_ENDPOINT_URL: RUSTFS_ENDPOINT,
+      S3_ACCESS_KEY: "elitea",
+      S3_SECRET_KEY: "elitea-dev-secret",
+      S3_REGION: "us-east-1",
+      S3_FORCE_PATH_STYLE: "true",
+      LLM_GATEWAY_URL: "https://elitea-llm-gateway:8443",
+      GATEWAY_IDENTITY_SECRET: d("GATEWAY_IDENTITY_SECRET", ""),
+      LLM_GATEWAY_CLIENT_CERT: cert("client.crt"),
+      LLM_GATEWAY_CLIENT_KEY: cert("client.key"),
+      LLM_GATEWAY_CA_FILE: cert("ca.crt"),
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
+      ELITEA_AUTH_CONFIG_FILE: path.join(main, "auth.form.yml"),
+      ELITEA_FORM_LOGIN_ENABLED: "false",
+      ELITEA_CONFIGURATIONS_ENABLED: "true",
+      ...providerClient("DEEPWIKI", "deepwiki"),
+      ...providerClient("INVENTORY", "inventory"),
+      ELITEA_TOOLKIT_DELETION_RECONCILER_ENABLED: d("ELITEA_TOOLKIT_DELETION_RECONCILER_ENABLED", "true"),
+      ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", ""),
+      ELITEA_SELF_LLM_ORIGINS: dd("ELITEA_SELF_LLM_ORIGINS", "http://elitea-main:8080/llm/v1,http://localhost:8080/llm/v1"),
+      ELITEA_HTTP_ACTION_EGRESS_ALLOWLIST: d("ELITEA_HTTP_ACTION_EGRESS_ALLOWLIST", ""),
+      ELITEA_DB_EGRESS_ALLOWLIST: d("ELITEA_DB_EGRESS_ALLOWLIST", ""),
+      ELITEA_PROJECT_INFO_ENABLED: "true",
+      ELITEA_INDEX_TYPES_ENABLED: "true",
+      ELITEA_APPLICATION_SKILLS_ENABLED: "true",
+      ...Object.fromEntries(
+        ["BRAND_PACK_PATH", "SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_TLS", "EMAIL_FROM", "EMAIL_REPLY_TO", "PUBLIC_BASE_URL", "ELITEA_EMAIL_SUPPRESS"].map((k) => [k, d(k, "")]),
+      ),
+      ELITEA_RUNTIME_ENABLED: "true",
+      // The fixtures toolkits reach are on loopback addresses here (#2950).
+      ELITEA_WORKER_EGRESS_PRIVATE_PERMIT: d("ELITEA_WORKER_EGRESS_PRIVATE_PERMIT", "mcp-mock,ado-mock,qtest-mock,llm-mock,llm-real"),
+      ELITEA_RUNTIME_COMMAND_STREAM: "ELITEA_RT_V1_VALIDATE",
+      ELITEA_RUNTIME_MAX_OUTSTANDING: d("ELITEA_RUNTIME_MAX_OUTSTANDING", "64"),
+      ELITEA_RUNTIME_AGENT_EXECUTION_DISPATCH_ENABLED: "true",
+      ELITEA_RUNTIME_AGENT_EXECUTION_COMMAND_STREAM: "ELITEA_RT_V1_AGENT",
+      ELITEA_RUNTIME_INDEX_INGEST_DISPATCH_ENABLED: "true",
+      ELITEA_RUNTIME_INDEX_INGEST_COMMAND_STREAM: "ELITEA_RT_V1_AGENT",
+      ELITEA_RUNTIME_TOOLKIT_DISCOVERY_ENABLED: d("ELITEA_RUNTIME_TOOLKIT_DISCOVERY_ENABLED", "true"),
+      ELITEA_RUNTIME_NATS_URL: "nats://nats:4222",
+      ELITEA_RUNTIME_SANDBOX_AUDIENCES: d("ELITEA_RUNTIME_SANDBOX_AUDIENCES", ""),
+      ELITEA_RUNTIME_SIGNING_KEY_ID: "standalone-runtime-v1",
+      ELITEA_RUNTIME_SIGNING_KEY_FILE: rt("main", "command-signing-key.pem"),
+      ELITEA_RUNTIME_VERIFICATION_KEYRING_FILE: rt("main", "command-signing-keyring.json"),
+      ...listener("CONTROL", 9443, "control-server"),
+      ...listener("OUTPUT", 9444, "output-server"),
+      ...listener("CONTENT", 9445, "content-server"),
+      ...listener("PLATFORM", 9446, "content-server"),
+      ELITEA_MODEL_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
+      // ADR-0058 E1.19: the assembler peers of the model service.
+      ELITEA_MODEL_SERVICE_WORKER_IDENTITY: spiffe,
+      ELITEA_MODEL_SERVICE_ENGINE_IDENTITY: 'dns:elitea-subapp-callback',
+      // On: the native stack runs the gateway and elitea-main of one tree.
+      ELITEA_GATEWAY_SIGN_ASSEMBLER: 'true',
+      ELITEA_ARTIFACT_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
+      ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
+      ELITEA_SECURITY_SIGNAL_CLIENTS: "dns:elitea-subapp-callback",
+      // The LLM gateway's provider credential resolution (issue #2973).
+      ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS: "dns:elitea-llm-gateway",
+      ELITEA_VECTOR_INTROSPECTION_CLIENTS: "dns:elitea-vector",
+      ELITEA_VECTOR_GRPC_TARGET: "elitea-vector:9470",
+      ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE: vec("main-client.crt"),
+      ELITEA_VECTOR_GRPC_CLIENT_KEY_FILE: vec("main-client.key"),
+      ELITEA_VECTOR_GRPC_CA_FILE: vec("runtime-ca.crt"),
+    };
 
   return {
     services: [
@@ -375,7 +480,13 @@ export default function table(ctx) {
         init: true,
         cmd: path.join(bin, "elitea-migrate"),
         args: ["upgrade"],
+        // The server of the self-check reads what elitea-main reads: the same environment and files; what is listed
+        // below is the job's own and wins (compose: `<<: *elitea-main-environment`).
+        files: mainFiles,
         env: {
+          ...mainEnv,
+          // docker-compose.standalone-rust-agent.yml (the same as elitea-main's entry)
+          ELITEA_INDEXING_RUNTIME: "rust",
           DATABASE_URL: db,
           AGENTSTATE_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/agentstate?sslmode=disable",
           ELITEA_UPGRADE_ADMIN_DATABASE_URL: "postgres://elitea:elitea@postgres:5432/postgres?sslmode=disable",
@@ -385,6 +496,7 @@ export default function table(ctx) {
           ELITEA_UPGRADE_DRAIN_RUNS_SECONDS: d("ELITEA_UPGRADE_DRAIN_RUNS_SECONDS", "600"),
           ELITEA_UPGRADE_KEEP_DAYS: d("ELITEA_UPGRADE_KEEP_DAYS", "14"),
           ELITEA_UPGRADE_NATIVE_STATE_DIR: ctx.state,
+          ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", ""),
           SECRETS_MASTER_KEY: d("SECRETS_MASTER_KEY", ""),
           STORAGE_BACKEND: "s3",
           STORAGE_CONTAINER: "elitea-artifacts",
@@ -406,6 +518,8 @@ export default function table(ctx) {
           { name: "nats-bootstrap", condition: "completed" },
           { name: "rustfs-bucket-init", condition: "completed" },
           { name: "elitea-vector", condition: "healthy" },
+          { name: "runtime-material", condition: "completed" },
+          { name: "oidc-mock", condition: "healthy" },
         ],
       },
       {
@@ -417,6 +531,8 @@ export default function table(ctx) {
         dependsOn: [
           { name: "db-init", condition: "completed" },
           { name: "elitea-upgrade", condition: "completed" },
+          { name: "elitea-deepwiki-migrate", condition: "completed" },
+          { name: "elitea-inventory-migrate", condition: "completed" },
         ],
       },
       {
@@ -573,103 +689,9 @@ export default function table(ctx) {
         ip: ip("elitea-main"),
         hostnames: ["elitea-main"],
         cmd: path.join(bin, "elitea-main"),
-        files: [
-          {
-            // deploy/runtime/auth.form.yml with the runtime volume's path pointed at main's material.
-            path: path.join(main, "auth.form.yml"),
-            content: () => rewrite(read("deploy", "runtime", "auth.form.yml")(), [["/run/elitea-runtime/", `${path.join(material, "main")}/`]], "deploy/runtime/auth.form.yml"),
-          },
-        ],
+        files: mainFiles,
         env: {
-          ELITEA_WEB_UPSTREAM: `http://elitea-web:${WEB_PORT}`,
-          // The app role through the pooler, the owner pool direct (issue 3488): see the compose file.
-          DATABASE_URL: "postgres://elitea_app:elitea_app@pgbouncer:6432/elitea?sslmode=disable",
-          DATABASE_OWNER_URL: db,
-          ELITEA_DATABASE_MAX_CONNS: "16",
-          ELITEA_RUNTIME_DB_ADMISSION_MAX_CONNS: "16",
-          // Generated per stack (deploy/scripts/lib/stack-secrets.sh); no
-          // literal value and no unwrapped opt-out (#2958).
-          SECRETS_MASTER_KEY: d("SECRETS_MASTER_KEY", ""),
-          ELITEA_EVENTS_NATS_URL: "nats://nats:4222",
-          ADMIN_UI_STATIC_DIR: path.join(bin, "admin_ui", "static", "dist"),
-          APPLICATION_SECRET_KEY: d("APPLICATION_SECRET_KEY", ""),
-          OIDC_ISSUER_URL: `http://oidc.localhost:${oidcPort}`,
-          // ADR-0059 R4.1: the product default unless the environment sets it
-          // (only the E2E workflows do; scripts/ci/check-e2e-reauth-window.mjs).
-          ELITEA_SESSION_REAUTHENTICATION_MAX_AGE: d("ELITEA_SESSION_REAUTHENTICATION_MAX_AGE", "15m"),
-          // The mock is on loopback here; the CIDRs keep compose parity.
-          ELITEA_IDENTITY_PROVIDER_EGRESS_ALLOWLIST: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",
-          ELITEA_IDENTITY_PROVIDER_ALLOW_LOOPBACK: "true",
-          OIDC_CLIENT_ID: "elitea-standalone-client",
-          OIDC_CLIENT_SECRET: "elitea-standalone-secret",
-          OIDC_REDIRECT_URI: `http://${host}:${MAIN_PORT}/auth/oidc/callback`,
-          COOKIE_SECURE: "false",
-          ELITEA_INITIAL_GLOBAL_ADMINS: dd("ELITEA_INITIAL_GLOBAL_ADMINS", ""),
-          STORAGE_BACKEND: "s3",
-          STORAGE_CONTAINER: "elitea-artifacts",
-          STORAGE_GUID_COPIES: d("STORAGE_GUID_COPIES", ""),
-          S3_ENDPOINT_URL: RUSTFS_ENDPOINT,
-          S3_ACCESS_KEY: "elitea",
-          S3_SECRET_KEY: "elitea-dev-secret",
-          S3_REGION: "us-east-1",
-          S3_FORCE_PATH_STYLE: "true",
-          LLM_GATEWAY_URL: "https://elitea-llm-gateway:8443",
-          GATEWAY_IDENTITY_SECRET: d("GATEWAY_IDENTITY_SECRET", ""),
-          LLM_GATEWAY_CLIENT_CERT: cert("client.crt"),
-          LLM_GATEWAY_CLIENT_KEY: cert("client.key"),
-          LLM_GATEWAY_CA_FILE: cert("ca.crt"),
-          OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
-          ELITEA_AUTH_CONFIG_FILE: path.join(main, "auth.form.yml"),
-          ELITEA_FORM_LOGIN_ENABLED: "false",
-          ELITEA_CONFIGURATIONS_ENABLED: "true",
-          ...providerClient("DEEPWIKI", "deepwiki"),
-          ...providerClient("INVENTORY", "inventory"),
-          ELITEA_TOOLKIT_DELETION_RECONCILER_ENABLED: d("ELITEA_TOOLKIT_DELETION_RECONCILER_ENABLED", "true"),
-          ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", ""),
-          ELITEA_SELF_LLM_ORIGINS: dd("ELITEA_SELF_LLM_ORIGINS", "http://elitea-main:8080/llm/v1,http://localhost:8080/llm/v1"),
-          ELITEA_HTTP_ACTION_EGRESS_ALLOWLIST: d("ELITEA_HTTP_ACTION_EGRESS_ALLOWLIST", ""),
-          ELITEA_DB_EGRESS_ALLOWLIST: d("ELITEA_DB_EGRESS_ALLOWLIST", ""),
-          ELITEA_PROJECT_INFO_ENABLED: "true",
-          ELITEA_INDEX_TYPES_ENABLED: "true",
-          ELITEA_APPLICATION_SKILLS_ENABLED: "true",
-          ...Object.fromEntries(
-            ["BRAND_PACK_PATH", "SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_TLS", "EMAIL_FROM", "EMAIL_REPLY_TO", "PUBLIC_BASE_URL", "ELITEA_EMAIL_SUPPRESS"].map((k) => [k, d(k, "")]),
-          ),
-          ELITEA_RUNTIME_ENABLED: "true",
-          // The fixtures toolkits reach are on loopback addresses here (#2950).
-          ELITEA_WORKER_EGRESS_PRIVATE_PERMIT: d("ELITEA_WORKER_EGRESS_PRIVATE_PERMIT", "mcp-mock,ado-mock,qtest-mock,llm-mock,llm-real"),
-          ELITEA_RUNTIME_COMMAND_STREAM: "ELITEA_RT_V1_VALIDATE",
-          ELITEA_RUNTIME_MAX_OUTSTANDING: d("ELITEA_RUNTIME_MAX_OUTSTANDING", "64"),
-          ELITEA_RUNTIME_AGENT_EXECUTION_DISPATCH_ENABLED: "true",
-          ELITEA_RUNTIME_AGENT_EXECUTION_COMMAND_STREAM: "ELITEA_RT_V1_AGENT",
-          ELITEA_RUNTIME_INDEX_INGEST_DISPATCH_ENABLED: "true",
-          ELITEA_RUNTIME_INDEX_INGEST_COMMAND_STREAM: "ELITEA_RT_V1_AGENT",
-          ELITEA_RUNTIME_TOOLKIT_DISCOVERY_ENABLED: d("ELITEA_RUNTIME_TOOLKIT_DISCOVERY_ENABLED", "true"),
-          ELITEA_RUNTIME_NATS_URL: "nats://nats:4222",
-          ELITEA_RUNTIME_SANDBOX_AUDIENCES: d("ELITEA_RUNTIME_SANDBOX_AUDIENCES", ""),
-          ELITEA_RUNTIME_SIGNING_KEY_ID: "standalone-runtime-v1",
-          ELITEA_RUNTIME_SIGNING_KEY_FILE: rt("main", "command-signing-key.pem"),
-          ELITEA_RUNTIME_VERIFICATION_KEYRING_FILE: rt("main", "command-signing-keyring.json"),
-          ...listener("CONTROL", 9443, "control-server"),
-          ...listener("OUTPUT", 9444, "output-server"),
-          ...listener("CONTENT", 9445, "content-server"),
-          ...listener("PLATFORM", 9446, "content-server"),
-          ELITEA_MODEL_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
-          // ADR-0058 E1.19: the assembler peers of the model service.
-          ELITEA_MODEL_SERVICE_WORKER_IDENTITY: spiffe,
-          ELITEA_MODEL_SERVICE_ENGINE_IDENTITY: 'dns:elitea-subapp-callback',
-          // On: the native stack runs the gateway and elitea-main of one tree.
-          ELITEA_GATEWAY_SIGN_ASSEMBLER: 'true',
-          ELITEA_ARTIFACT_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
-          ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
-          ELITEA_SECURITY_SIGNAL_CLIENTS: "dns:elitea-subapp-callback",
-          // The LLM gateway's provider credential resolution (issue #2973).
-          ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS: "dns:elitea-llm-gateway",
-          ELITEA_VECTOR_INTROSPECTION_CLIENTS: "dns:elitea-vector",
-          ELITEA_VECTOR_GRPC_TARGET: "elitea-vector:9470",
-          ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE: vec("main-client.crt"),
-          ELITEA_VECTOR_GRPC_CLIENT_KEY_FILE: vec("main-client.key"),
-          ELITEA_VECTOR_GRPC_CA_FILE: vec("runtime-ca.crt"),
+          ...mainEnv,
           // docker-compose.standalone-rust-agent.yml
           ELITEA_INDEXING_RUNTIME: "rust",
           ELITEA_HTTP_ADDRESS: `${ip("elitea-main")}:${MAIN_PORT}`,

@@ -18,6 +18,7 @@ pub(crate) const PYODIDE_RUNTIME_KIND: &str = "pyodide-0.29.0";
 pub(crate) const SKILL_WHEELS_RUNTIME_KIND: &str = super::dependency_bundle::SKILL_WHEELS_RUNTIME;
 pub(crate) const DENO_RUNTIME_KIND: &str = "deno";
 pub(crate) const CARGO_RUNTIME_KIND: &str = "cargo";
+pub(crate) const NODE_26_RUNTIME_KIND: &str = "node-26";
 
 const SKIP_IMPORTS: &[&str] = &["micropip", "elitea_platform"];
 
@@ -1099,6 +1100,711 @@ fn finish_digest(ctx: digest::Context) -> [u8; 32] {
     out
 }
 
+const MAX_JS_SCAN_BYTES: usize = 256 * 1024;
+const MAX_JS_TEMPLATE_DEPTH: usize = 32;
+const MAX_JS_DELIM_DEPTH: usize = 256;
+const MAX_JS_MANIFEST_BYTES: usize = 64 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum JsToken<'a> {
+    Ident(&'a str),
+    String { raw: &'a str, had_escape: bool },
+    LParen,
+    RParen,
+    LBrace,
+    RBrace,
+    Colon,
+    Semi,
+    Dot,
+    OptionalChain,
+    Eq,
+    Star,
+    Plus,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PrevSig {
+    RegexAllowed,
+    RegexAfterCloseParen,
+    DivisionAllowed,
+    Ambiguous,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BraceKind {
+    Normal,
+    TemplateExpr,
+}
+
+struct JsLexer<'a> {
+    source: &'a str,
+    bytes: &'a [u8],
+    pos: usize,
+    prev_sig: PrevSig,
+    prev_is_cond_kw: bool,
+    prev_member: bool,
+    paren_stack: Vec<bool>,
+    brace_stack: Vec<BraceKind>,
+    template_depth: usize,
+    peeked: Option<JsToken<'a>>,
+}
+
+fn is_ecmascript_whitespace(ch: char) -> bool {
+    // Exact ECMA-262 WhiteSpace + LineTerminator set (all Unicode Zs +
+    // \t, \x0b VT, \x0c FF, \n, \r, U+FEFF BOM, U+2028 LS, U+2029 PS).
+    matches!(
+        ch,
+        '\t' | '\x0B' | '\x0C' | ' ' | '\n' | '\r' | '\u{00A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
+}
+
+fn is_js_line_term_at(bytes: &[u8], pos: usize) -> usize {
+    match bytes.get(pos) {
+        Some(b'\n' | b'\r') => 1,
+        Some(0xE2) if bytes.get(pos + 1..pos + 3) == Some(&[0x80, 0xA8]) => 3,
+        Some(0xE2) if bytes.get(pos + 1..pos + 3) == Some(&[0x80, 0xA9]) => 3,
+        _ => 0,
+    }
+}
+
+fn has_forbidden_comment_directive(comment: &str) -> bool {
+    if comment.contains("deno-lint-ignore")
+        || comment.contains("@deno-types")
+        || comment.contains("@jsxImportSource")
+    {
+        return true;
+    }
+    let bytes = comment.as_bytes();
+    let needle = "<reference";
+    let mut offset = 0;
+    while let Some(rel) = comment[offset..].find(needle) {
+        let after = offset + rel + needle.len();
+        let boundary = bytes
+            .get(after)
+            .is_none_or(|b| !(b.is_ascii_alphanumeric() || *b == b'_'));
+        if boundary {
+            return true;
+        }
+        offset = after;
+    }
+    false
+}
+
+fn is_js_ident_char(ch: char, start: bool) -> bool {
+    if ch.is_ascii() {
+        (if start {
+            ch.is_ascii_alphabetic()
+        } else {
+            ch.is_ascii_alphanumeric()
+        }) || matches!(ch, '_' | '$')
+    } else {
+        !is_ecmascript_whitespace(ch)
+            && !ch.is_whitespace()
+            && !ch.is_control()
+            && !matches!(
+                ch,
+                '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}'
+            )
+    }
+}
+
+fn is_regex_prefix_keyword(ident: &str) -> bool {
+    matches!(
+        ident,
+        "return"
+            | "throw"
+            | "case"
+            | "delete"
+            | "void"
+            | "typeof"
+            | "yield"
+            | "await"
+            | "in"
+            | "instanceof"
+            | "new"
+            | "else"
+            | "do"
+            | "export"
+            | "default"
+    )
+}
+
+impl<'a> JsLexer<'a> {
+    fn new(source: &'a str) -> Self {
+        Self {
+            source,
+            bytes: source.as_bytes(),
+            pos: 0,
+            prev_sig: PrevSig::RegexAllowed,
+            prev_is_cond_kw: false,
+            prev_member: false,
+            paren_stack: Vec::new(),
+            brace_stack: Vec::new(),
+            template_depth: 0,
+            peeked: None,
+        }
+    }
+
+    fn peek(&mut self) -> Result<Option<JsToken<'a>>, super::request::InvalidRequest> {
+        if self.peeked.is_none() {
+            self.peeked = self.scan_next()?;
+        }
+        Ok(self.peeked)
+    }
+
+    fn next_token(&mut self) -> Result<Option<JsToken<'a>>, super::request::InvalidRequest> {
+        if let Some(tok) = self.peeked.take() {
+            return Ok(Some(tok));
+        }
+        self.scan_next()
+    }
+
+    fn skip_ws_and_comments(&mut self) -> Result<(), super::request::InvalidRequest> {
+        loop {
+            while let Some(ch) = self.source[self.pos..].chars().next() {
+                if is_ecmascript_whitespace(ch) {
+                    self.pos += ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            if self.bytes.get(self.pos..self.pos + 2) == Some(b"//") {
+                self.pos += 2;
+                let start = self.pos;
+                while self.pos < self.bytes.len() && is_js_line_term_at(self.bytes, self.pos) == 0 {
+                    self.pos += 1;
+                }
+                if has_forbidden_comment_directive(&self.source[start..self.pos]) {
+                    return Err(super::request::InvalidRequest);
+                }
+                continue;
+            }
+            if self.bytes.get(self.pos..self.pos + 2) == Some(b"/*") {
+                self.pos += 2;
+                let start = self.pos;
+                let Some(rel) = self.source[start..].find("*/") else {
+                    return Err(super::request::InvalidRequest);
+                };
+                let end = start + rel;
+                if has_forbidden_comment_directive(&self.source[start..end]) {
+                    return Err(super::request::InvalidRequest);
+                }
+                self.pos = end + 2;
+                continue;
+            }
+            return Ok(());
+        }
+    }
+
+    fn scan_string(&mut self, quote: u8) -> Result<JsToken<'a>, super::request::InvalidRequest> {
+        self.pos += 1;
+        let start = self.pos;
+        let mut had_escape = false;
+        while let Some(&b) = self.bytes.get(self.pos) {
+            if b == b'\\' {
+                had_escape = true;
+                self.pos += 1;
+                let Some(&esc) = self.bytes.get(self.pos) else {
+                    return Err(super::request::InvalidRequest);
+                };
+                if esc == b'\r' && self.bytes.get(self.pos + 1) == Some(&b'\n') {
+                    self.pos += 2;
+                } else {
+                    self.pos += 1;
+                }
+            } else if b == b'\n' || b == b'\r' {
+                return Err(super::request::InvalidRequest);
+            } else if b == quote {
+                let raw = &self.source[start..self.pos];
+                self.pos += 1;
+                self.prev_sig = PrevSig::DivisionAllowed;
+                self.prev_is_cond_kw = false;
+                self.prev_member = false;
+                return Ok(JsToken::String { raw, had_escape });
+            } else {
+                self.pos += 1;
+            }
+        }
+        Err(super::request::InvalidRequest)
+    }
+
+    fn scan_template_segment(&mut self) -> Result<JsToken<'a>, super::request::InvalidRequest> {
+        while let Some(&b) = self.bytes.get(self.pos) {
+            if b == b'\\' {
+                self.pos += 1;
+                let Some(&esc) = self.bytes.get(self.pos) else {
+                    return Err(super::request::InvalidRequest);
+                };
+                if esc == b'\r' && self.bytes.get(self.pos + 1) == Some(&b'\n') {
+                    self.pos += 2;
+                } else {
+                    self.pos += 1;
+                }
+            } else if b == b'`' {
+                self.pos += 1;
+                self.prev_sig = PrevSig::DivisionAllowed;
+                self.prev_is_cond_kw = false;
+                self.prev_member = false;
+                return Ok(JsToken::Other);
+            } else if b == b'$' && self.bytes.get(self.pos + 1) == Some(&b'{') {
+                if self.template_depth >= MAX_JS_TEMPLATE_DEPTH
+                    || self.brace_stack.len() >= MAX_JS_DELIM_DEPTH
+                {
+                    return Err(super::request::InvalidRequest);
+                }
+                self.pos += 2;
+                self.template_depth += 1;
+                self.brace_stack.push(BraceKind::TemplateExpr);
+                self.prev_sig = PrevSig::RegexAllowed;
+                self.prev_is_cond_kw = false;
+                self.prev_member = false;
+                return Ok(JsToken::Other);
+            } else {
+                self.pos += 1;
+            }
+        }
+        Err(super::request::InvalidRequest)
+    }
+
+    fn scan_regex(&mut self) -> Result<JsToken<'a>, super::request::InvalidRequest> {
+        self.pos += 1;
+        let mut in_class = false;
+        while self.pos < self.bytes.len() {
+            if is_js_line_term_at(self.bytes, self.pos) != 0 {
+                return Err(super::request::InvalidRequest);
+            }
+            let b = self.bytes[self.pos];
+            if b == b'\\' {
+                self.pos += 1;
+                if self.pos >= self.bytes.len() || is_js_line_term_at(self.bytes, self.pos) != 0 {
+                    return Err(super::request::InvalidRequest);
+                }
+                self.pos += 1;
+            } else if b == b'[' {
+                in_class = true;
+                self.pos += 1;
+            } else if b == b']' {
+                in_class = false;
+                self.pos += 1;
+            } else if b == b'/' && !in_class {
+                self.pos += 1;
+                while self
+                    .bytes
+                    .get(self.pos)
+                    .is_some_and(u8::is_ascii_alphanumeric)
+                {
+                    self.pos += 1;
+                }
+                self.prev_sig = PrevSig::DivisionAllowed;
+                self.prev_is_cond_kw = false;
+                self.prev_member = false;
+                return Ok(JsToken::Other);
+            } else {
+                self.pos += 1;
+            }
+        }
+        Err(super::request::InvalidRequest)
+    }
+
+    fn scan_next(&mut self) -> Result<Option<JsToken<'a>>, super::request::InvalidRequest> {
+        self.skip_ws_and_comments()?;
+        let Some(&b) = self.bytes.get(self.pos) else {
+            return if self.brace_stack.is_empty() && self.paren_stack.is_empty() {
+                Ok(None)
+            } else {
+                Err(super::request::InvalidRequest)
+            };
+        };
+        if b == b'\\' {
+            // Reject Unicode-escaped identifiers (e.g. `i\u006dport`) fail-closed.
+            return Err(super::request::InvalidRequest);
+        }
+        if b == b'"' || b == b'\'' {
+            return self.scan_string(b).map(Some);
+        }
+        if b == b'`' {
+            self.pos += 1;
+            return self.scan_template_segment().map(Some);
+        }
+        if b == b'/' {
+            return match self.prev_sig {
+                PrevSig::RegexAllowed | PrevSig::RegexAfterCloseParen => {
+                    self.scan_regex().map(Some)
+                }
+                PrevSig::DivisionAllowed => {
+                    self.pos += if self.bytes.get(self.pos + 1) == Some(&b'=') {
+                        2
+                    } else {
+                        1
+                    };
+                    self.prev_sig = PrevSig::RegexAllowed;
+                    self.prev_is_cond_kw = false;
+                    self.prev_member = false;
+                    Ok(Some(JsToken::Other))
+                }
+                PrevSig::Ambiguous => Err(super::request::InvalidRequest),
+            };
+        }
+        let Some(first_ch) = self.source[self.pos..].chars().next() else {
+            return Err(super::request::InvalidRequest);
+        };
+        if first_ch.is_control() || (!first_ch.is_ascii() && first_ch.is_whitespace()) {
+            return Err(super::request::InvalidRequest);
+        }
+        if is_js_ident_char(first_ch, true) {
+            let start = self.pos;
+            self.pos += first_ch.len_utf8();
+            while let Some(ch) = self.source[self.pos..].chars().next() {
+                if !is_js_ident_char(ch, false) {
+                    break;
+                }
+                self.pos += ch.len_utf8();
+            }
+            let ident = &self.source[start..self.pos];
+            let is_member = self.prev_member;
+            self.prev_sig = if !is_member && is_regex_prefix_keyword(ident) {
+                PrevSig::RegexAllowed
+            } else {
+                PrevSig::DivisionAllowed
+            };
+            self.prev_is_cond_kw = !is_member && matches!(ident, "if" | "while" | "for" | "with");
+            self.prev_member = false;
+            return Ok(Some(JsToken::Ident(ident)));
+        }
+        if b.is_ascii_digit() {
+            self.pos += 1;
+            while self
+                .bytes
+                .get(self.pos)
+                .is_some_and(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'_' | b'.'))
+            {
+                self.pos += 1;
+            }
+            self.prev_sig = PrevSig::DivisionAllowed;
+            self.prev_is_cond_kw = false;
+            self.prev_member = false;
+            return Ok(Some(JsToken::Other));
+        }
+        if !first_ch.is_ascii() {
+            return Err(super::request::InvalidRequest);
+        }
+        self.scan_punct(b).map(Some)
+    }
+
+    fn emit(&mut self, len: usize, sig: PrevSig, tok: JsToken<'a>) -> JsToken<'a> {
+        self.pos += len;
+        self.prev_sig = sig;
+        self.prev_is_cond_kw = false;
+        self.prev_member = matches!(tok, JsToken::Dot | JsToken::OptionalChain);
+        tok
+    }
+
+    fn scan_punct(&mut self, b: u8) -> Result<JsToken<'a>, super::request::InvalidRequest> {
+        let next = self.bytes.get(self.pos + 1).copied();
+        let next2 = self.bytes.get(self.pos + 2).copied();
+        match b {
+            b'(' => {
+                if self.paren_stack.len() >= MAX_JS_DELIM_DEPTH {
+                    return Err(super::request::InvalidRequest);
+                }
+                self.paren_stack.push(self.prev_is_cond_kw);
+                Ok(self.emit(1, PrevSig::RegexAllowed, JsToken::LParen))
+            }
+            b')' => {
+                let cond = self
+                    .paren_stack
+                    .pop()
+                    .ok_or(super::request::InvalidRequest)?;
+                let sig = if cond {
+                    PrevSig::RegexAfterCloseParen
+                } else {
+                    PrevSig::DivisionAllowed
+                };
+                Ok(self.emit(1, sig, JsToken::RParen))
+            }
+            b'{' => {
+                if self.brace_stack.len() >= MAX_JS_DELIM_DEPTH {
+                    return Err(super::request::InvalidRequest);
+                }
+                self.brace_stack.push(BraceKind::Normal);
+                Ok(self.emit(1, PrevSig::RegexAllowed, JsToken::LBrace))
+            }
+            b'}' => {
+                let kind = self
+                    .brace_stack
+                    .pop()
+                    .ok_or(super::request::InvalidRequest)?;
+                self.pos += 1;
+                if kind == BraceKind::TemplateExpr {
+                    self.template_depth = self.template_depth.saturating_sub(1);
+                    return self.scan_template_segment();
+                }
+                Ok(self.emit(0, PrevSig::Ambiguous, JsToken::RBrace))
+            }
+            b']' => Ok(self.emit(1, PrevSig::DivisionAllowed, JsToken::Other)),
+            b':' => Ok(self.emit(1, PrevSig::RegexAllowed, JsToken::Colon)),
+            b';' => Ok(self.emit(1, PrevSig::RegexAllowed, JsToken::Semi)),
+            b'?' if next == Some(b'.') && !next2.is_some_and(|c| c.is_ascii_digit()) => {
+                Ok(self.emit(2, PrevSig::RegexAllowed, JsToken::OptionalChain))
+            }
+            b'.' => Ok(self.emit(1, PrevSig::RegexAllowed, JsToken::Dot)),
+            b'=' => {
+                let len = match (next, next2) {
+                    (Some(b'='), Some(b'=')) => 3,
+                    (Some(b'=' | b'>'), _) => 2,
+                    _ => 1,
+                };
+                let tok = if matches!(next, Some(b'=' | b'>')) {
+                    JsToken::Other
+                } else {
+                    JsToken::Eq
+                };
+                Ok(self.emit(len, PrevSig::RegexAllowed, tok))
+            }
+            b'+' if next == Some(b'+') => Ok(self.emit(2, PrevSig::Ambiguous, JsToken::Other)),
+            b'-' if next == Some(b'-') => Ok(self.emit(2, PrevSig::Ambiguous, JsToken::Other)),
+            b'+' if next == Some(b'=') => Ok(self.emit(2, PrevSig::RegexAllowed, JsToken::Other)),
+            b'+' => Ok(self.emit(1, PrevSig::RegexAllowed, JsToken::Plus)),
+            b'*' => {
+                let len = match (next, next2) {
+                    (Some(b'*'), Some(b'=')) => 3,
+                    (Some(b'*' | b'='), _) => 2,
+                    _ => 1,
+                };
+                let tok = if matches!(next, Some(b'*' | b'=')) {
+                    JsToken::Other
+                } else {
+                    JsToken::Star
+                };
+                Ok(self.emit(len, PrevSig::RegexAllowed, tok))
+            }
+            b'#' => {
+                // ES2022 private identifiers (`#return`, `#if`, `#delete`) are never keywords.
+                let tok = self.emit(1, PrevSig::RegexAllowed, JsToken::Other);
+                self.prev_member = true;
+                Ok(tok)
+            }
+            _ => Ok(self.emit(1, PrevSig::RegexAllowed, JsToken::Other)),
+        }
+    }
+}
+
+fn is_node_builtin(spec: &str) -> bool {
+    spec.strip_prefix("node:").is_some_and(|rest| {
+        rest.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+            && rest
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_/-".contains(&b))
+    })
+}
+
+fn record_js_specifier(
+    spec: &str,
+    reqs: &mut BTreeSet<String>,
+) -> Result<(), super::request::InvalidRequest> {
+    if is_node_builtin(spec) {
+        return Ok(());
+    }
+    if !super::request::is_valid_node_package_reference(spec) {
+        return Err(super::request::InvalidRequest);
+    }
+    reqs.insert(spec.to_owned());
+    if reqs.len() > MAX_EXTRACTED_REQS {
+        return Err(super::request::InvalidRequest);
+    }
+    Ok(())
+}
+
+fn consume_checked_specifier(
+    lexer: &mut JsLexer<'_>,
+    reqs: &mut BTreeSet<String>,
+) -> Result<(), super::request::InvalidRequest> {
+    match lexer.next_token()? {
+        Some(JsToken::String {
+            raw,
+            had_escape: false,
+        }) => {
+            record_js_specifier(raw, reqs)?;
+            if matches!(lexer.peek()?, Some(JsToken::Plus)) {
+                return Err(super::request::InvalidRequest);
+            }
+            Ok(())
+        }
+        _ => Err(super::request::InvalidRequest),
+    }
+}
+
+fn consume_import_stmt(
+    lexer: &mut JsLexer<'_>,
+    reqs: &mut BTreeSet<String>,
+) -> Result<(), super::request::InvalidRequest> {
+    match lexer.peek()? {
+        Some(JsToken::Colon) => Ok(()),
+        // A dynamic import of one literal specifier is read like a static
+        // one; any other argument cannot be proven and is refused.
+        Some(JsToken::LParen) => {
+            let _ = lexer.next_token()?;
+            match lexer.next_token()? {
+                Some(JsToken::String {
+                    raw,
+                    had_escape: false,
+                }) => {
+                    record_js_specifier(raw, reqs)?;
+                    if matches!(lexer.next_token()?, Some(JsToken::RParen)) {
+                        Ok(())
+                    } else {
+                        Err(super::request::InvalidRequest)
+                    }
+                }
+                _ => Err(super::request::InvalidRequest),
+            }
+        }
+        Some(JsToken::OptionalChain) | None => Err(super::request::InvalidRequest),
+        Some(JsToken::Dot) => {
+            let _ = lexer.next_token()?;
+            if matches!(lexer.next_token()?, Some(JsToken::Ident("meta"))) {
+                Ok(())
+            } else {
+                Err(super::request::InvalidRequest)
+            }
+        }
+        Some(JsToken::String { .. }) => consume_checked_specifier(lexer, reqs),
+        Some(_) => {
+            let mut brace_depth = 0_usize;
+            let mut saw_binding = false;
+            loop {
+                match lexer.next_token()? {
+                    None | Some(JsToken::Semi | JsToken::Eq) => {
+                        return Err(super::request::InvalidRequest);
+                    }
+                    Some(JsToken::LBrace) => {
+                        if brace_depth > 0 {
+                            return Err(super::request::InvalidRequest);
+                        }
+                        brace_depth = 1;
+                        saw_binding = true;
+                    }
+                    Some(JsToken::RBrace) => {
+                        if brace_depth == 0 {
+                            return Err(super::request::InvalidRequest);
+                        }
+                        brace_depth = 0;
+                    }
+                    Some(JsToken::Ident("from")) if brace_depth == 0 => {
+                        if !saw_binding {
+                            return Err(super::request::InvalidRequest);
+                        }
+                        return consume_checked_specifier(lexer, reqs);
+                    }
+                    Some(JsToken::String { .. }) if brace_depth == 0 => {
+                        return Err(super::request::InvalidRequest);
+                    }
+                    Some(_) => saw_binding = true,
+                }
+            }
+        }
+    }
+}
+
+fn consume_export_stmt(
+    lexer: &mut JsLexer<'_>,
+    reqs: &mut BTreeSet<String>,
+) -> Result<(), super::request::InvalidRequest> {
+    if matches!(lexer.peek()?, Some(JsToken::Colon)) {
+        return Ok(());
+    }
+    if matches!(lexer.peek()?, Some(JsToken::Ident("type"))) {
+        let _ = lexer.next_token()?;
+    }
+    match lexer.peek()? {
+        Some(JsToken::Star) => {
+            let _ = lexer.next_token()?;
+            if matches!(lexer.peek()?, Some(JsToken::Ident("as"))) {
+                let _ = lexer.next_token()?;
+                match lexer.next_token()? {
+                    Some(JsToken::Ident(_) | JsToken::String { .. }) => {}
+                    _ => return Err(super::request::InvalidRequest),
+                }
+            }
+            if !matches!(lexer.next_token()?, Some(JsToken::Ident("from"))) {
+                return Err(super::request::InvalidRequest);
+            }
+            consume_checked_specifier(lexer, reqs)
+        }
+        Some(JsToken::LBrace) => {
+            let _ = lexer.next_token()?;
+            loop {
+                match lexer.next_token()? {
+                    Some(JsToken::RBrace) => break,
+                    None | Some(JsToken::LBrace) => return Err(super::request::InvalidRequest),
+                    Some(_) => {}
+                }
+            }
+            if matches!(lexer.peek()?, Some(JsToken::Ident("from"))) {
+                let _ = lexer.next_token()?;
+                consume_checked_specifier(lexer, reqs)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Strict, comment- and string-aware static JS/TS dependency extractor for
+/// Wave 7D Node.js 26. A dynamic `import("...")` of one literal specifier is
+/// read like a static import. Fails closed on comments carrying Deno/TS
+/// directives, `import(` of anything but one literal, bare `require(`, `import x = ...`, escaped identifiers
+/// or specifiers, remote/relative/bare specifiers, ambiguous `/` after `}` or
+/// `++`/`--`, unterminated literals, excessive nesting, or >128 requirements.
+///
+/// # Errors
+/// Returns `InvalidRequest` whenever source scanning cannot prove a closed,
+/// valid canonical manifest of `npm:`/`jsr:` package references.
+pub(crate) fn extract_js_dependency_manifest(
+    source: &str,
+) -> Result<String, super::request::InvalidRequest> {
+    if source.trim().is_empty() || source.len() > MAX_JS_SCAN_BYTES || source.contains('\0') {
+        return Err(super::request::InvalidRequest);
+    }
+    let mut lexer = JsLexer::new(source);
+    let mut reqs = BTreeSet::new();
+    let mut prev_member = false;
+    while let Some(tok) = lexer.next_token()? {
+        match tok {
+            JsToken::Ident("import") if !prev_member => {
+                consume_import_stmt(&mut lexer, &mut reqs)?;
+            }
+            JsToken::Ident("export") if !prev_member => {
+                consume_export_stmt(&mut lexer, &mut reqs)?;
+            }
+            JsToken::Ident("require") if !prev_member => {
+                if matches!(
+                    lexer.peek()?,
+                    Some(JsToken::LParen | JsToken::OptionalChain)
+                ) {
+                    return Err(super::request::InvalidRequest);
+                }
+            }
+            _ => {}
+        }
+        prev_member = matches!(tok, JsToken::Dot | JsToken::OptionalChain);
+    }
+    let list: Vec<String> = reqs.into_iter().collect();
+    let manifest = serde_json::to_string(&list).map_err(|_| super::request::InvalidRequest)?;
+    if manifest.len() > MAX_JS_MANIFEST_BYTES {
+        return Err(super::request::InvalidRequest);
+    }
+    Ok(manifest)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1543,5 +2249,226 @@ mod tests {
                 "mirror accepted {bad}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod node_manifest_tests {
+    use super::*;
+
+    #[test]
+    fn extracts_js_and_ts_static_imports_and_exports_canonically() {
+        let source = r#"
+            // Normal comment with <referenceFoo> allowed
+            import "node:crypto";
+            import fs from "node:fs/promises";
+            import { a, type B, from as c } from "npm:@scope/pkg@>=1.0.0 <2.0.0/sub";
+            import type { Path } from 'jsr:@std/path@1.0.0';
+            import defaultOnly, * as ns from "npm:lodash@4.17.21";
+            import "npm:lodash@4.17.21";
+            export * from "jsr:@std/fs@1.0.0";
+            export * as assert from "jsr:@std/assert@1.0.0";
+            export type * from "npm:zod@3.23.0";
+            export { x, type Y } from "npm:ms@2.1.3";
+            export type { Z } from "npm:bytes@3.1.2";
+            export { localOnly };
+            const u = import.meta.url;
+            const o = { import: 1, export: 2, require: true };
+            const custom = o.require("ok");
+            const customImp = o.import("ok");
+        "#;
+        let manifest = extract_js_dependency_manifest(source).unwrap();
+        assert_eq!(
+            manifest,
+            r#"["jsr:@std/assert@1.0.0","jsr:@std/fs@1.0.0","jsr:@std/path@1.0.0","npm:@scope/pkg@>=1.0.0 <2.0.0/sub","npm:bytes@3.1.2","npm:lodash@4.17.21","npm:ms@2.1.3","npm:zod@3.23.0"]"#
+        );
+        // Zero-dep scripts return "[]".
+        assert_eq!(
+            extract_js_dependency_manifest("import 'node:path'; export const x = 1;").unwrap(),
+            "[]"
+        );
+    }
+
+    #[test]
+    fn ignores_imports_in_strings_templates_comments_and_regex_and_handles_division() {
+        let source = r#"
+            // import "npm:evil-comment";
+            /* export * from "npm:evil-block"; */
+            const s1 = "import 'npm:evil-str'";
+            const s2 = 'export { a } from "npm:evil-sq"';
+            const t1 = `import "npm:evil-tpl" ${1 + `inner ${2 / 1}`}`;
+            const r1 = /import "npm:evil-regex"/g;
+            function f(a: number, b: number, c: number) {
+                if (a > 0) /import "npm:evil-cond"/.test(s1);
+                return a / b / c;
+            }
+            const g = () => /require("evil")/;
+            const d = (a + b) / 2;
+        "#;
+        assert_eq!(extract_js_dependency_manifest(source).unwrap(), "[]");
+    }
+
+    #[test]
+    fn reads_dynamic_imports_of_one_literal_and_refuses_the_rest() {
+        let source = r#"
+            const fs = await import("node:fs");
+            const ms = (await import("npm:ms@2.1.3")).default;
+            const s = "import(npm:evil)"; // import(x)
+            const t = `outer ${import("npm:pad")}`;
+        "#;
+        assert_eq!(
+            extract_js_dependency_manifest(source).unwrap(),
+            r#"["npm:ms@2.1.3","npm:pad"]"#
+        );
+        for bad in [
+            "const m = await import(name);",
+            "const m = await import(\"npm:ms@2.1.3\" + suffix);",
+            "const m = await import(\"lodash\");",
+            "const m = await import(\"./local.js\");",
+            "const m = await import(\"https://example.com/a.js\");",
+            "const m = await import(\"npm:ms@2.1.3\", { with: {} });",
+            "const m = await import(`node:fs`);",
+            "const m = await import();",
+        ] {
+            assert!(
+                extract_js_dependency_manifest(bad).is_err(),
+                "accepted: {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_forbidden_directives_dynamic_imports_bad_schemes_and_ambiguous_syntax() {
+        for bad in [
+            "// deno-lint-ignore\nexport default 1;",
+            "// @deno-types=\"./types.d.ts\"\nexport default 1;",
+            "/* @jsxImportSource react */\nexport default 1;",
+            "/// <reference types=\"node\" />\nexport default 1;",
+            "const m = await import?.(\"npm:lodash\");",
+            "const r = require(\"npm:lodash\");",
+            "const r = require?.(\"npm:lodash\");",
+            "import x = require(\"npm:lodash\");",
+            "import x from \"https://example.com/a.js\";",
+            "import x from \"http://example.com/a.js\";",
+            "import x from \"data:text/javascript,export default 1\";",
+            "import x from \"file:///etc/passwd\";",
+            "import x from \"./local.js\";",
+            "import x from \"../parent.js\";",
+            "import x from \"lodash\";",
+            "import x from \"npm:pkg/../evil\";",
+            "import x from \"npm:\\u006codash\";",
+            "import x from \"npm:a\" + \"b\";",
+            "import x from target;",
+            "import from \"npm:lodash\";",
+            "i\\u006dport(\"npm:evil\");",
+            "const s = `nested ${`deep ${require(\"x\")}`}`;",
+            "const s = \"unterminated",
+            "/* unterminated",
+            "const r = /unterminated",
+            "const s = `unterminated",
+            "function f() {} /re/.test('x');",
+            "const x = a++ / b;",
+            "import 'npm:a';\0",
+            "",
+        ] {
+            assert!(
+                extract_js_dependency_manifest(bad).is_err(),
+                "accepted invalid JS/TS source: {bad:?}"
+            );
+        }
+
+        // Template nesting limit (32 ok, 33 rejected).
+        let make_nested = |depth: usize| {
+            let mut s = String::from("const x = ");
+            for _ in 0..depth {
+                s.push_str("`${");
+            }
+            s.push('1');
+            for _ in 0..depth {
+                s.push_str("}`");
+            }
+            s.push(';');
+            s
+        };
+        assert!(extract_js_dependency_manifest(&make_nested(32)).is_ok());
+        assert!(extract_js_dependency_manifest(&make_nested(33)).is_err());
+
+        // Requirement count limit (128 ok, 129 rejected).
+        let make_imports = |count: usize| -> String {
+            use std::fmt::Write as _;
+            (0..count).fold(String::new(), |mut acc, i| {
+                writeln!(acc, "import \"npm:pkg-{i:03}\";").unwrap();
+                acc
+            })
+        };
+        assert!(extract_js_dependency_manifest(&make_imports(128)).is_ok());
+        assert!(extract_js_dependency_manifest(&make_imports(129)).is_err());
+    }
+
+    #[test]
+    fn closes_sec02_whitespace_and_regex_state_bypasses() {
+        for bypass in [
+            "export\x0b* from \"pkg\";",
+            "export\x0b{ x } from \"npm:evil\";",
+            "require\x0b(\"pkg\");",
+            "export\u{3000}* from \"pkg\";",
+            "import\u{3000}\"npm:evil\";",
+            "// comment\u{2028}import(\"npm:evil\");",
+            "const of = 2; const x = of / 1; import(\"npm:evil\"); const y = 1 / 2;",
+            "const o = { return: 2 }; const x = o.return / 1; import(\"npm:evil\"); const y = 1 / 2;",
+            "const o = { if: (x) => x }; const x = o.if(2) / 1; import(\"npm:evil\"); const y = 1 / 2;",
+        ] {
+            // An import that the scan reads must be in the manifest: a division, a
+            // line separator or a space of another kind must not hide it.
+            let is_read = bypass.contains("import(\"npm:evil\")")
+                || bypass.contains("export\x0b{ x }")
+                || bypass.starts_with("import\u{3000}");
+            if is_read {
+                assert_eq!(
+                    extract_js_dependency_manifest(bypass).unwrap(),
+                    r#"["npm:evil"]"#,
+                    "bypass silently hid npm:evil: {bypass:?}"
+                );
+            } else {
+                assert!(
+                    extract_js_dependency_manifest(bypass).is_err(),
+                    "accepted SEC-02 bypass: {bypass:?}"
+                );
+            }
+        }
+        // Form feed, NBSP, BOM, and member access on other regex-prefix keywords.
+        assert_eq!(
+            extract_js_dependency_manifest("export\x0c{ x } from \"npm:evil\";").unwrap(),
+            r#"["npm:evil"]"#
+        );
+        assert_eq!(
+            extract_js_dependency_manifest("\u{FEFF}import\u{00A0}\"npm:evil\";").unwrap(),
+            r#"["npm:evil"]"#
+        );
+        assert_eq!(
+            extract_js_dependency_manifest(
+                "const o = { delete: 2 }; const x = o?.delete / 1; import(\"npm:evil\"); const y = 1 / 2;"
+            )
+            .unwrap(),
+            r#"["npm:evil"]"#
+        );
+        // ES2022 private identifiers named after reserved words must not open regex literals.
+        for private_bypass in [
+            "class C { #return = 2; m() { const x = this.#return / 1; import(\"npm:evil\"); const y = 1 / 2; } }",
+            "class C { #if(x) { return x; } m() { const x = this.#if(2) / 1; import(\"npm:evil\"); const y = 1 / 2; } }",
+            "class C { #delete = 2; m() { const x = this.#delete / 1; import(\"npm:evil\"); const y = 1 / 2; } }",
+        ] {
+            assert_eq!(
+                extract_js_dependency_manifest(private_bypass).unwrap(),
+                r#"["npm:evil"]"#,
+                "bypass silently hid npm:evil: {private_bypass:?}"
+            );
+        }
+        assert!(
+            extract_js_dependency_manifest("const x = 1;\u{0085}import(\"npm:evil\");").is_err()
+        );
+        assert!(
+            extract_js_dependency_manifest("const x = 1;\u{200B}import(\"npm:evil\");").is_err()
+        );
     }
 }

@@ -51,7 +51,7 @@ func TestPostgresGuardrailVerdictsInsertAndPrune(t *testing.T) {
 	var count int
 	var labels []string
 	if err := pool.QueryRow(ctx, `SELECT count(*), max(labels::text)::text[] FROM gateway.guardrail_verdicts
-		WHERE execution_id = $1 AND project_id = 3 AND user_id = 8`, execution).Scan(&count, &labels); err != nil {
+		WHERE execution_id = $1 AND project_id = $2 AND user_id = 8`, execution, "00000000-0000-0000-0000-000000000003").Scan(&count, &labels); err != nil {
 		t.Fatal(err)
 	}
 	if count != 4 {

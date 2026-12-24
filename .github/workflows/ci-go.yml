@@ -40,6 +40,8 @@ jobs:
           fetch-depth: 0
       # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
       - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
       - name: Did the contracts change?
         id: changes
         env:
@@ -122,7 +124,22 @@ jobs:
         if: steps.changes.outputs.changed == 'true'
         env:
           BASE: ${{ steps.changes.outputs.base }}
-        run: '"$ELITEA_PROTO_GO_TOOLS/buf" breaking libs/proto --against ".git#ref=${BASE},subdir=libs/proto"'
+        # A deliberate break (ADR-0068: ids become GUID text in one change) is
+        # listed finding by finding in libs/proto/breaking-allowed.json; every
+        # other finding still fails, and a dropped field must have its number
+        # reserved (scripts/ci/check-proto-breaking.mjs). buf exits 100 when it
+        # finds a break; any other non-zero exit is a failure of buf itself.
+        run: |
+          findings="$RUNNER_TEMP/buf-breaking.jsonl"
+          status=0
+          "$ELITEA_PROTO_GO_TOOLS/buf" breaking libs/proto --error-format=json \
+            --against ".git#ref=${BASE},subdir=libs/proto" > "$findings" || status=$?
+          if [ "$status" != 0 ] && [ "$status" != 100 ]; then
+            cat "$findings"
+            echo "::error::buf breaking failed with exit code ${status}"
+            exit 1
+          fi
+          node scripts/ci/check-proto-breaking.mjs "$findings"
       - name: Generated stubs match the contracts
         if: steps.changes.outputs.changed == 'true'
         run: |
@@ -671,6 +688,9 @@ jobs:
           # workspace-run.sh runs only these packages and names each module
           # it leaves to another shard.
           ELITEA_GO_PACKAGES_FILE: "${{ runner.temp }}/go-shard-packages.tsv"
+          # TEMPORARY for the GUID branch (ADR-0068): a test that waits for ever
+          # must show its stack after 15 minutes. Remove before the merge.
+          ELITEA_GO_TEST_TIMEOUT: 15m
 
           S3_ENDPOINT_URL: "http://127.0.0.1:19000"
           S3_ACCESS_KEY: "testaccesskey"

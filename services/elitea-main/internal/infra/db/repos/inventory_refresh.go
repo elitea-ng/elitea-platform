@@ -72,7 +72,7 @@ func (r *InventoryRefreshRepository) Enabled(ctx context.Context, project object
 			rows, err := tx.Query(ctx, `
 SELECT id, settings::text FROM elitea_tools
 WHERE type = 'inventory' AND settings::text LIKE '%auto_refresh%'
-ORDER BY id LIMIT $1`, maxRefreshToolkitsPerProject)
+ORDER BY created_at, id LIMIT $1`, maxRefreshToolkitsPerProject)
 			if err != nil {
 				return err
 			}

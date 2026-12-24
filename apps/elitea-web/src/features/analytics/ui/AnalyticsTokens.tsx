@@ -108,7 +108,7 @@ function AnalyticsTokensImpl({ projectId, dateFrom, dateTo }: AnalyticsTokensPro
     );
   }
 
-  const axisStroke = theme.vars.palette.text.primary;
+  const axisStroke = theme.vars.palette.role.textMuted;
   const axisTickStyle = { fill: axisStroke, fontSize: theme.typography.labelSmall.fontSize };
   const shareTotal = tokenShareTotal(estimate);
 

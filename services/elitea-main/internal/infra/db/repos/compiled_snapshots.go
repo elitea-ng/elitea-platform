@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -346,6 +347,7 @@ func (r *CompiledSnapshotsRepository) ClaimExpired(ctx context.Context, owner st
 		return nil, err
 	}
 	result := make([]domain.SnapshotEviction, 0, limit)
+	var predating []snapshotRowKey
 	for rows.Next() {
 		var c domain.SnapshotCandidate
 		var key, root, job, request, receipt []byte
@@ -361,7 +363,17 @@ func (r *CompiledSnapshotsRepository) ClaimExpired(ctx context.Context, owner st
 		c.CompilationLeaseEpoch = uint64(compileEpoch)
 		c.ReceiptSHA256 = hex.EncodeToString(receipt)
 		if _, err = c.Descriptor(); err != nil {
-			break
+			if !domain.SnapshotDescriptorPredatesGUIDs(c.DescriptorJSON) {
+				break
+			}
+			// A snapshot that was compiled before the switch to GUIDs names its
+			// project by number. No request can ask for it again (its key hashes
+			// that number), and it cannot be parsed, so it would stop every sweep
+			// for the rows behind it. Its row goes; its objects lie under the
+			// old form of the key and are removed by the clean-up of old keys.
+			err = nil
+			predating = append(predating, snapshotRowKey{c.Scope.TenantID, c.Scope.ProjectID, key})
+			continue
 		}
 		result = append(result, domain.SnapshotEviction{Candidate: c, Owner: owner, Epoch: uint64(evictionEpoch)})
 	}
@@ -370,11 +382,24 @@ func (r *CompiledSnapshotsRepository) ClaimExpired(ctx context.Context, owner st
 	if err != nil {
 		return nil, err
 	}
+	for _, row := range predating {
+		if _, err = tx.Exec(ctx, `DELETE FROM elitea_runtime.rust_compiled_snapshots WHERE tenant_id=$1 AND project_id=$2 AND snapshot_key=$3 AND state='evicting' AND eviction_owner=$4`, row.tenant, row.project, row.key, owner); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return result, nil
 }
+
+// snapshotRowKey is the primary key of one rust_compiled_snapshots row.
+type snapshotRowKey struct {
+	tenant  string
+	project objectids.ProjectID
+	key     []byte
+}
+
 func (r *CompiledSnapshotsRepository) CompleteEviction(ctx context.Context, row domain.SnapshotEviction, remove func() error) error {
 	if row.Epoch == 0 || remove == nil {
 		return domain.ErrSnapshotInvalid

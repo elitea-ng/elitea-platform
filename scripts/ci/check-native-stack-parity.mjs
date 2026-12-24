@@ -66,7 +66,7 @@ export const TABLES = [
     table: "deploy/native/standalone-full.mjs",
     minServices: 30,
     minEnvKeys: 240,
-    upgrade: { job: "elitea-upgrade", open: "elitea-upgrade-open", goKeep: "services/elitea-main/internal/upgrade/fence_engine.go" },
+    upgrade: { job: "elitea-upgrade", open: "elitea-upgrade-open", main: "elitea-main", goKeep: "services/elitea-main/internal/upgrade/fence_engine.go" },
   },
 ];
 export const WRITER_LABEL = "elitea.upgrade.writer";
@@ -247,6 +247,57 @@ export function checkUpgradeOrder({ compose, job, open, keep }) {
   return errors;
 }
 
+/**
+ * What the upgrade job's self-check needs to start the server that will really run: the job has the
+ * environment, the files and the ordering of the main service (docs: the job is `<<: *elitea-main-environment`
+ * plus its own). A key, a volume or a dependency of the main service that the job lacks is a difference that
+ * must be listed here with its reason, so a setting added to the main service cannot be missing from the
+ * check without someone saying why.
+ */
+export const UPGRADE_SERVES_MAIN = {
+  env: {
+    DATABASE_URL: "the job connects to PostgreSQL directly as the owner: the pooler cannot copy or rename a database",
+  },
+  volumes: {},
+  dependsOn: {
+    pgbouncer: "the job does not use the pooler",
+    "elitea-migrate": "the job IS the migration: elitea-migrate runs after it",
+    "elitea-upgrade": "the job does not wait for itself",
+    "elitea-deepwiki": "the self-check drops the runtime plane and the provider hosts: it starts no call to them",
+    "elitea-inventory": "as elitea-deepwiki",
+    "elitea-llm-gateway": "the self-check drops the LLM gateway address (no model call that costs money)",
+    "otel-collector": "the job disables traces",
+  },
+};
+
+/** @returns {string[]} errors */
+export function checkUpgradeServesMain({ compose, job, main, allowed = UPGRADE_SERVES_MAIN }) {
+  const errors = [];
+  const services = compose?.services ?? {};
+  const a = services[job];
+  const m = services[main];
+  if (!a || !m) return [`${job} or ${main}: the compose file has no such service`];
+  const aEnv = asMap(a.environment);
+  const mEnv = asMap(m.environment);
+  for (const [key, value] of Object.entries(mEnv)) {
+    if (!(key in aEnv)) {
+      if (!(key in allowed.env)) errors.push(`${job}: lacks the variable ${key} of ${main}: the self-check would not start the server that will run (take it over, or list it in UPGRADE_SERVES_MAIN with the reason)`);
+    } else if (String(aEnv[key]) !== String(value) && !(key in allowed.env) && !key.startsWith("ELITEA_UPGRADE_")) {
+      errors.push(`${job}: ${key} is ${JSON.stringify(String(aEnv[key]))}, in ${main} ${JSON.stringify(String(value))} (list it in UPGRADE_SERVES_MAIN with the reason)`);
+    }
+  }
+  const vol = (svc) => new Set((svc.volumes ?? []).map((v) => (typeof v === "string" ? v : `${v.source}:${v.target}`).replace(/:ro$/, "")));
+  const av = vol(a);
+  for (const v of vol(m)) if (!av.has(v) && !(v in allowed.volumes)) errors.push(`${job}: lacks the volume ${v} of ${main} (the files the server reads)`);
+  const aDeps = depsMap(a.depends_on);
+  for (const [dep, cond] of Object.entries(depsMap(m.depends_on))) {
+    if (!(dep in aDeps) && !(dep in allowed.dependsOn)) errors.push(`${job}: does not wait for ${dep} (${cond.condition}), which ${main} waits for: the material it installs may not be there`);
+  }
+  for (const [key] of Object.entries(allowed.env)) if (!(key in mEnv)) errors.push(`UPGRADE_SERVES_MAIN lists the variable ${key}, which ${main} no longer sets; drop it`);
+  for (const dep of Object.keys(allowed.dependsOn)) if (!(dep in depsMap(m.depends_on))) errors.push(`UPGRADE_SERVES_MAIN lists ${dep}, which ${main} no longer waits for; drop it`);
+  return errors;
+}
+
 /** The README's name map: hostname -> address. */
 export function nameMap(readme) {
   const start = readme.indexOf("## Native stack name map");
@@ -374,6 +425,7 @@ export async function main({ root = ROOT, tables = TABLES, out = console.log, er
         const keep = goKeepList(fs.readFileSync(path.join(root, t.upgrade.goKeep), "utf8"));
         if (keep.length < 10) errors.push(`${t.upgrade.goKeep}: read ${keep.length} name(s) from composeKeep; the list moved or its shape changed`);
         for (const e of checkUpgradeOrder({ compose, job: t.upgrade.job, open: t.upgrade.open, keep })) errors.push(`${composeFile}: ${e}`);
+        for (const e of checkUpgradeServesMain({ compose, job: t.upgrade.job, main: t.upgrade.main })) errors.push(`${composeFile}: ${e}`);
       }
       if (overlay !== null) {
         if (!r.errors.length) out(`${t.table} with STANDALONE_OVERLAY=${overlay} matches ${what}`);

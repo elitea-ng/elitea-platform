@@ -105,7 +105,7 @@ interface Toolkit {
 
 interface Grant {
   readonly id: number;
-  readonly callee_application_id: number;
+  readonly callee_application_id: string;
   readonly state: string;
   readonly digest: string;
   readonly drift?: { readonly added?: readonly { readonly kind: string; readonly name: string }[] };

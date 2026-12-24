@@ -136,7 +136,7 @@ test.describe('blocked notice in a cloud thread (E6.4)', () => {
       const h = harness(page);
       await stubClipboard(page);
       // Thread 72 runs in the cloud (`&cloud`): its transcript is the cloud copy's.
-      await page.goto(`/?harness&cloud&at=${encodeURIComponent('/workspaces/w1?conversation=72')}`);
+      await page.goto(`/?harness&cloud&at=${encodeURIComponent('/workspaces/w1?conversation=00000072-0000-4000-8001-000000000000')}`);
       await expect(page.getByTestId('cloud-transcript')).toBeVisible({ timeout: 150_000 });
       await h.setNotices(noticesAnswer('exec-1', [notice]));
 

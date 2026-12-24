@@ -23,11 +23,15 @@
  * 7 covers it end to end, and a selection made through it is a selection the
  * app agrees it has made.
  */
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
+
 import { expect, type Page } from '@playwright/test';
 
 // The defaults and their parsing live in `scripts/lib` so they are unit-tested
 // without Playwright — `scripts/e2e-live-assumptions.test.mjs`.
 import { e2eTenancy, NO_PROJECT } from '../../scripts/lib/e2e-live-assumptions.mjs';
+import { readRigFile } from '../../scripts/lib/test-guids.mjs';
 
 /* ── the tenancy a run targets ───────────────────────────────────────────────
  *
@@ -39,7 +43,7 @@ import { e2eTenancy, NO_PROJECT } from '../../scripts/lib/e2e-live-assumptions.m
  * exist — so it names its own through these variables instead of editing
  * specs.
  *
- *   E2E_PROJECT_ID                 the project the personas work in
+ *   E2E_PROJECT_ID                 the project the personas work in (a GUID)
  *   E2E_DEFAULT_PROJECT_NAME       that project's name, as the switcher shows it
  *   E2E_PUBLIC_PROJECT_ID          the FRONTEND-public project (VITE_PUBLIC_PROJECT_ID)
  *   E2E_CATALOGUE_PROJECT_ID       the backend catalogue project (ELITEA_AI_PROJECT_ID)
@@ -50,11 +54,19 @@ import { e2eTenancy, NO_PROJECT } from '../../scripts/lib/e2e-live-assumptions.m
  * live config itself is `playwright.live.config.ts`.
  */
 
-const TENANCY = e2eTenancy(process.env);
+/**
+ * The project the seed found: a fresh install gives its "Default Project" a random
+ * GUID (ADR-0068), so `scripts/e2e-stack.sh seed` writes it next to the signed-in
+ * states. The directory is the one `playwright.config.ts` reads them from.
+ */
+const STATE_DIR = process.env['E2E_STATE_DIR'] ?? path.join(__dirname, '..', '..', '.playwright-state');
+
+const TENANCY = e2eTenancy(process.env, readRigFile(STATE_DIR, (file) => readFileSync(file, 'utf8')));
 
 /**
- * The project the personas work in. On the rig: the seeded shared project, id
- * 1, the project the seed fills, that both journey personas hold a role on, and
+ * The project the personas work in. On the rig: the seeded shared project, the
+ * "Default Project" the installation creates (its GUID is in `rig.json`), the
+ * project the seed fills, that both journey personas hold a role on, and
  * that every visual baseline naming no other project was taken in.
  */
 export const DEFAULT_PROJECT_ID = TENANCY.projectId;

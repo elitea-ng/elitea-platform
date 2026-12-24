@@ -496,15 +496,15 @@ describe('readIndexStatuses', () => {
     expect(
       readIndexStatuses({
         sources: [
-          { toolkit_id: '41', commit_sha: 'a'.repeat(40), indexed_at: '2026-12-20T08:00:00.000000', indexed_branch: 'main' },
-          { toolkit_id: '42', commit_sha: null, indexed_at: null, indexed_branch: null },
+          { toolkit_id: '00000041-0000-4000-8001-000000000000', commit_sha: 'a'.repeat(40), indexed_at: '2026-12-20T08:00:00.000000', indexed_branch: 'main' },
+          { toolkit_id: '00000042-0000-4000-8001-000000000000', commit_sha: null, indexed_at: null, indexed_branch: null },
           { commit_sha: 'b'.repeat(40) },
         ],
         total_sources: 3,
       }),
     ).toEqual([
-      { toolkitId: '41', commitSha: 'a'.repeat(40), indexedAt: '2026-12-20T08:00:00.000000', indexedBranch: 'main' },
-      { toolkitId: '42', commitSha: '', indexedAt: '', indexedBranch: '' },
+      { toolkitId: '00000041-0000-4000-8001-000000000000', commitSha: 'a'.repeat(40), indexedAt: '2026-12-20T08:00:00.000000', indexedBranch: 'main' },
+      { toolkitId: '00000042-0000-4000-8001-000000000000', commitSha: '', indexedAt: '', indexedBranch: '' },
     ]);
     expect(readIndexStatuses(undefined)).toEqual([]);
   });

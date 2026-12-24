@@ -164,6 +164,9 @@ main:
     # GUID; the chart passes a number to elitea-main and the upgrade job only
     # (templates/_helpers.tpl, elitea.aiProjectGuid). After the upgrade the
     # GUID is read from the database (SELECT id, name FROM centry.project).
+    # A fresh `kind-stack.sh up` does not use this number: it passes the fixed GUID
+    # of the public project the seed creates (--set-string on this key), because
+    # elitea-main refuses a number.
     ELITEA_AI_PROJECT_ID: "1"
     # Required beside the Configurations plane: with this and
     # ELITEA_SELF_LLM_ORIGINS both empty the SELF_REFERENTIAL_CREDENTIAL guard

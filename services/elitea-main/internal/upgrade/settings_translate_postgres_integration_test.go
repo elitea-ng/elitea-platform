@@ -112,6 +112,13 @@ func (w *settingsWorld) stored() map[string]upgradesettings.Entry {
 	return got
 }
 
+func (w *settingsWorld) storedNumbers() map[int64]string {
+	w.t.Helper()
+	got, err := upgradesettings.LoadProjectNumbers(context.Background(), w.copy)
+	require.NoError(w.t, err)
+	return got
+}
+
 func TestThePublicProjectNumberIsTranslatedWithTheMappingAndStoredOnTheCopy(t *testing.T) {
 	w := newSettingsWorld(t)
 	w.helperMapping()
@@ -178,19 +185,28 @@ INSERT INTO elitea_switch.guid_map VALUES ('agent', 7, 7, gen_random_uuid())`)
 	require.Equal(t, upgradesettings.ReasonNoObject, w.stored()["public_project"].Reason, "agent 7 is not project 7")
 }
 
-func TestWithNoSettingInTheEnvironmentTheDatabaseIsNotTouched(t *testing.T) {
+func TestWithNoSettingInTheEnvironmentOnlyTheProjectNumbersAreStored(t *testing.T) {
 	w := newSettingsWorld(t)
-	tr := w.translator(nil)
-	tr.Connect = func(context.Context, string) (*pgx.Conn, error) {
-		t.Fatal("nothing to translate: no connection")
-		return nil, nil
-	}
+	w.helperMapping()
+	require.NoError(t, w.translator(nil).Translate(context.Background(), w.env()))
+	require.Empty(t, w.stored(), "no setting was translated")
+	require.Equal(t, map[int64]string{7: guidSeven, 9: guidNine}, w.storedNumbers(), "a mounted file is translated by the server with these")
+}
+
+func TestTheStoredProjectNumbersHoldProjectsOnlyAndAreWrittenOnceMore(t *testing.T) {
+	w := newSettingsWorld(t)
+	w.helperMapping()
+	w.keptMapping()
+	tr := w.translator(map[string]string{"ELITEA_AI_PROJECT_ID": guidSeven})
 	require.NoError(t, tr.Translate(context.Background(), w.env()))
-	require.Empty(t, w.stored())
+	require.NoError(t, tr.Translate(context.Background(), w.env()))
+	require.Equal(t, map[int64]string{7: guidKept}, w.storedNumbers(), "the kept table wins; an agent number is no project")
+	require.Empty(t, w.stored(), "a GUID needs no translation")
 }
 
 func TestAGUIDInTheEnvironmentIsLeftAlone(t *testing.T) {
 	w := newSettingsWorld(t)
+	w.helperMapping()
 	require.NoError(t, w.translator(map[string]string{"ELITEA_AI_PROJECT_ID": guidSeven}).Translate(context.Background(), w.env()))
 	require.Empty(t, w.stored())
 }

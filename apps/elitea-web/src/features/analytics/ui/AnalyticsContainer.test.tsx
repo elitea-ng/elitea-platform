@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import { server } from '../../../test/setup';
 import { AnalyticsContainer } from './AnalyticsContainer';
@@ -226,6 +227,8 @@ describe('AnalyticsContainer', () => {
       />,
     );
     expect(getByText('Project: Demo Project')).toBeInTheDocument();
+    const label = getByText('Project: Demo Project').parentElement as HTMLElement;
+    expect(rulesOf(label)).toContain('border: 1px solid var(--el-palette-role-border)');
   });
 
   it('omits the project label when projectName is not provided', () => {

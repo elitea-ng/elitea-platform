@@ -43,6 +43,7 @@ import {
   readStoredTranscript,
 } from '../../fixtures/api';
 import { SEEDED, openDeepWiki } from './helpers';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 /** The deterministic model, as the streaming journeys pin it. */
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
@@ -51,7 +52,7 @@ const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/([0-9a-f-]{36})\/[0-9a-f-]+/;
 
 /** The Inventory toolkit e2e-stack.sh seeds in project 90200 (DWIKI-024). */
-const SEEDED_INVENTORY_TOOLKIT = 9120;
+const SEEDED_INVENTORY_TOOLKIT = testGuid(9120);
 
 /** The canned file the Inventory fixture runner reads, and its answer's head. */
 const FIXTURE_FILE = 'src/checkout/service.py';

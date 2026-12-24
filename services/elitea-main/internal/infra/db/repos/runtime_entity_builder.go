@@ -93,7 +93,7 @@ func (r *CurrentRuntimeEntityBuilderRepository) UpsertRuntimeSkillByName(
 	created := false
 	err = tx.QueryRow(
 		ctx,
-		fmt.Sprintf(`SELECT id FROM %s.skills WHERE name = $1 ORDER BY id LIMIT 1`, tenantSchema),
+		fmt.Sprintf(`SELECT id FROM %s.skills WHERE name = $1 ORDER BY created_at, id LIMIT 1`, tenantSchema),
 		name,
 	).Scan(&skillID)
 	switch {

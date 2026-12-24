@@ -11,6 +11,7 @@
  */
 import type { Page, Route } from '@playwright/test';
 import { chatIds, chatPath } from './chatAddress';
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 
 const ANSWER_ID = '00000000-0000-4000-8000-000000003067';
 /** CI Doctor's own answer: Main names one participant, the run's, on every frame of an answer. */
@@ -20,8 +21,8 @@ const EXECUTION_ID = 'e2e0teampresence000000000000001';
 
 /** Mira (participant 2, a cloud agent in a Local work thread) and CI Doctor (participant 3, this computer's). */
 const AGENTS = [
-  { id: 2, entity_name: 'application', kind: 'agent', entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'release-bot' }, persona: { display_name: 'Mira' }, entity_settings: { executor: 'cloud', agent_type: 'agent' } },
-  { id: 3, entity_name: 'application', kind: 'agent', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' }, entity_settings: { agent_type: 'agent' } },
+  { id: 2, entity_name: 'application', kind: 'agent', entity_meta: { id: testGuid(990041), name: 'release-bot' }, persona: { display_name: 'Mira' }, entity_settings: { executor: 'cloud', agent_type: 'agent' } },
+  { id: 3, entity_name: 'application', kind: 'agent', entity_meta: { id: testGuid(990042), name: 'CI Doctor' }, entity_settings: { agent_type: 'agent' } },
 ];
 
 /** Mira runs a tool for the answer on the page; CI Doctor waits on Mira in its own answer. */
@@ -108,7 +109,7 @@ export async function serveTeamPresence(page: Page, conversationId: string, opti
   const chat =
     options.servedName === undefined
       ? await chatIds(page.request, conversationId)
-      : { number: conversationId, guid: `00000000-0000-4000-8000-${conversationId.padStart(12, '0')}` };
+      : { number: conversationId, guid: conversationId };
   const id = (resource: string) => chatPath(chat, resource);
   await page.route(id('conversation'), async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();

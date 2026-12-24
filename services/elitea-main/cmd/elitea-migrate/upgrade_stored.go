@@ -60,7 +60,7 @@ func (s *storedPart) Run(ctx context.Context, env upgrade.Env, in upgrade.Stored
 	}
 	defer res.close()
 	r := &stored.Runner{Objects: res.objectPass(), Vectors: res.vectorPass()}
-	// No object store means no object to copy and no upload address to wait for.
+	// No object store means no object to copy.
 	r.NoObjectStore = !artifactsEnabled(s.env.Lookup)
 	return r.Run(ctx, env, in)
 }

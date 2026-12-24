@@ -253,19 +253,26 @@ func codePreparedDependencyRevision(wire codePreparedWire) (uint8, error) {
 			Arch string `json:"arch"`
 			ABI  string `json:"abi"`
 		} `json:"platform"`
-		Preparation  string          `json:"preparation_sha256"`
-		Source       string          `json:"source_sha256"`
-		Dependencies json.RawMessage `json:"dependencies_toml,omitempty"`
+		Preparation          string          `json:"preparation_sha256"`
+		Source               string          `json:"source_sha256"`
+		Dependencies         json.RawMessage `json:"dependencies_toml,omitempty"`
+		DependenciesManifest json.RawMessage `json:"dependencies_manifest,omitempty"`
 	}
 	if codePreparedDecode(wire.Native, &native) != nil || native.Platform.OS != "linux" || (native.Platform.Arch != "amd64" && native.Platform.Arch != "arm64") || native.Platform.ABI != "gnu" || !workspaceHex(native.Preparation, 64) || !workspaceHex(native.Source, 64) {
 		return 0, ErrCodeWorkspaceInvalid
 	}
 	acquisition := wire.Source
 	switch {
-	case (wire.Language == "javascript" || wire.Language == "typescript") && native.Kind == "deno" && native.Dependencies == nil:
-	case wire.Language == "rust" && native.Kind == "cargo" && native.Dependencies != nil:
+	case (wire.Language == "javascript" || wire.Language == "typescript") && native.Kind == "deno" && native.Dependencies == nil && native.DependenciesManifest == nil:
+	case wire.Language == "rust" && native.Kind == "cargo" && native.Dependencies != nil && native.DependenciesManifest == nil:
 		if codePreparedDecode(native.Dependencies, &acquisition) != nil || acquisition == "" || len(acquisition) > 64*1024 || strings.ContainsRune(acquisition, '\x00') {
 			return 0, ErrCodeWorkspaceInvalid
+		}
+	case (wire.Language == "javascript" || wire.Language == "typescript") && native.Kind == "node" && native.Dependencies == nil && native.DependenciesManifest != nil:
+		var err error
+		acquisition, err = codePreparedNodeManifest(native.DependenciesManifest)
+		if err != nil {
+			return 0, err
 		}
 	default:
 		return 0, ErrCodeWorkspaceInvalid
@@ -278,6 +285,125 @@ func codePreparedDependencyRevision(wire codePreparedWire) (uint8, error) {
 		return 0, ErrCodeWorkspaceInvalid
 	}
 	return 3, nil
+}
+
+func codePreparedNodeManifest(raw json.RawMessage) (string, error) {
+	if len(raw) == 0 || len(raw) > 2*64*1024+2 {
+		return "", ErrCodeWorkspaceInvalid
+	}
+	var manifest string
+	if codePreparedDecode(raw, &manifest) != nil || manifest == "" || len(manifest) > 64*1024 || strings.ContainsRune(manifest, '\x00') || !utf8.ValidString(manifest) {
+		return "", ErrCodeWorkspaceInvalid
+	}
+	var list []string
+	decoder := json.NewDecoder(bytes.NewReader([]byte(manifest)))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&list) != nil || decoder.Decode(new(any)) != io.EOF || list == nil || len(list) > 128 {
+		return "", ErrCodeWorkspaceInvalid
+	}
+	for i, entry := range list {
+		if !isValidNodePackageReference(entry) {
+			return "", ErrCodeWorkspaceInvalid
+		}
+		if i > 0 && entry <= list[i-1] {
+			return "", ErrCodeWorkspaceInvalid
+		}
+	}
+	canonical, err := sandboxJSON(list)
+	if err != nil || !bytes.Equal(canonical, []byte(manifest)) {
+		return "", ErrCodeWorkspaceInvalid
+	}
+	return manifest, nil
+}
+
+// Mirrors services/elitea-worker-rust/src/sandbox/request.rs::is_valid_node_package_reference
+// and services/elitea-code-runner/adapters/node_bundle.mjs::packageReference, with
+// extra version-spec boundary rejections (bare ".", leading/trailing space).
+func isValidNodeIdent(s string, allowDot bool) bool {
+	if len(s) == 0 {
+		return false
+	}
+	first := s[0]
+	if (first < 'a' || first > 'z') && (first < '0' || first > '9') {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		ok := (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_' || b == '-' || (allowDot && b == '.')
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func isValidNodeHeadAndSubpath(rest string, allowDot bool) bool {
+	head, subpath, hasSubpath := strings.Cut(rest, "/")
+	name, version, hasVersion := strings.Cut(head, "@")
+	if !isValidNodeIdent(name, allowDot) {
+		return false
+	}
+	if hasVersion {
+		if version == "" || version == "." || version[0] == ' ' || version[len(version)-1] == ' ' {
+			return false
+		}
+		for i := 0; i < len(version); i++ {
+			b := version[i]
+			ok := (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || strings.IndexByte("*^~<>=|.+ -", b) >= 0
+			if !ok {
+				return false
+			}
+		}
+	}
+	if hasSubpath {
+		for _, seg := range strings.Split(subpath, "/") {
+			if seg == "" {
+				return false
+			}
+			for i := 0; i < len(seg); i++ {
+				b := seg[i]
+				ok := (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '.' || b == '-'
+				if !ok {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+func isValidNodePackageReference(value string) bool {
+	if len(value) == 0 || len(value) > 256 || !sandboxASCII(value) {
+		return false
+	}
+	for _, part := range strings.Split(value, "/") {
+		if part == "." || part == ".." {
+			return false
+		}
+	}
+	if rest, ok := strings.CutPrefix(value, "npm:"); ok {
+		afterScope := rest
+		if scoped, hasScope := strings.CutPrefix(rest, "@"); hasScope {
+			scope, tail, found := strings.Cut(scoped, "/")
+			if !found || !isValidNodeIdent(scope, true) {
+				return false
+			}
+			afterScope = tail
+		}
+		return isValidNodeHeadAndSubpath(afterScope, true)
+	}
+	if rest, ok := strings.CutPrefix(value, "jsr:"); ok {
+		scoped, hasScope := strings.CutPrefix(rest, "@")
+		if !hasScope {
+			return false
+		}
+		scope, tail, found := strings.Cut(scoped, "/")
+		if !found || !isValidNodeIdent(scope, false) {
+			return false
+		}
+		return isValidNodeHeadAndSubpath(tail, false)
+	}
+	return false
 }
 
 func codePreparedShape(value any, depth int, remaining *int) error {

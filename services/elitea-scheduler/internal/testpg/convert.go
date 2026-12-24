@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 )
 
 // The scheduler runs only on converted (GUID) databases, but its tests build
@@ -33,8 +34,6 @@ type idColumn struct {
 	// new GUID column (a legal hold, for one).
 	OnDeleted string `json:"on_deleted"`
 }
-
-var projectSchema = regexp.MustCompile(`^p_[0-9a-f]{32}$`)
 
 func idColumns() ([]idColumn, error) {
 	_, file, _, _ := runtime.Caller(0)
@@ -98,7 +97,7 @@ func RetypeIDColumns(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func tenantSchemas(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
-	rows, err := pool.Query(ctx, `SELECT nspname FROM pg_namespace WHERE nspname ~ '^p_[0-9a-f]{32}$' ORDER BY 1`)
+	rows, err := pool.Query(ctx, `SELECT nspname FROM pg_namespace WHERE `+tenantschema.SQLIsSchema("nspname")+` ORDER BY 1`)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +108,7 @@ func tenantSchemas(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 		if err := rows.Scan(&s); err != nil {
 			return nil, err
 		}
-		if projectSchema.MatchString(s) {
+		if _, ok := tenantschema.ProjectID(s); ok {
 			out = append(out, s)
 		}
 	}

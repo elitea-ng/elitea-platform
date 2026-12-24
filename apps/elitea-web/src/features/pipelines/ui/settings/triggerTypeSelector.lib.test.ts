@@ -6,6 +6,7 @@ import { computeHasInteractiveElements } from '@/shared/lib/pipelineInteractive'
 import type { UsePipelineTriggersResult } from '../../api/usePipelineTriggers';
 import {
   TRIGGER_TYPES,
+  type ConfiguredTriggerKinds,
   buildTriggerTooltip,
   buildTriggerList,
   currentTriggerKind,
@@ -47,39 +48,53 @@ describe('computeHasInteractiveElements', () => {
   });
 });
 
+const NONE = { hasSchedule: false, hasWebhook: false, hasLegacyWebhook: false };
+
 describe('currentTriggerKind', () => {
-  it('reads Chat Message as the absence of both facilities', () => {
-    expect(currentTriggerKind({ hasSchedule: false, hasWebhook: false })).toBe(TRIGGER_TYPES.chat_message);
+  it('reads Chat Message as the absence of every facility', () => {
+    expect(currentTriggerKind(NONE)).toBe(TRIGGER_TYPES.chat_message);
   });
 
   it('shows the schedule when only a schedule exists', () => {
-    expect(currentTriggerKind({ hasSchedule: true, hasWebhook: false })).toBe(TRIGGER_TYPES.schedule);
+    expect(currentTriggerKind({ ...NONE, hasSchedule: true })).toBe(TRIGGER_TYPES.schedule);
   });
 
-  it('shows the webhook when only a webhook exists', () => {
-    expect(currentTriggerKind({ hasSchedule: false, hasWebhook: true })).toBe(TRIGGER_TYPES.webhook);
+  it('shows the webhook when the version has a webhook', () => {
+    expect(currentTriggerKind({ ...NONE, hasWebhook: true })).toBe(TRIGGER_TYPES.webhook);
+  });
+
+  it('shows the webhook when only the old trigger is left, which ends at the switch', () => {
+    expect(currentTriggerKind({ ...NONE, hasLegacyWebhook: true })).toBe(TRIGGER_TYPES.webhook);
   });
 
   /** Both CAN exist — the backend has two independent facilities — and the single-valued control shows the one that starts runs by itself. The other is still listed. */
   it('prefers the schedule when both exist', () => {
-    expect(currentTriggerKind({ hasSchedule: true, hasWebhook: true })).toBe(TRIGGER_TYPES.schedule);
+    expect(currentTriggerKind({ ...NONE, hasSchedule: true, hasWebhook: true })).toBe(TRIGGER_TYPES.schedule);
   });
 });
 
 describe('buildTriggerList', () => {
+  const noWebhook = { webhookCount: 0, hasLegacyWebhook: false };
+
   it('lists nothing when neither facility is configured', () => {
-    expect(buildTriggerList({ hasSchedule: false, cron: undefined, hasWebhook: false, webhookUrl: undefined })).toEqual([]);
+    expect(buildTriggerList({ hasSchedule: false, cron: undefined, ...noWebhook })).toEqual([]);
   });
 
   it('lists both kinds, schedule first, each with its own detail', () => {
-    expect(buildTriggerList({ hasSchedule: true, cron: '0 9 * * 1', hasWebhook: true, webhookUrl: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok' })).toEqual([
+    expect(buildTriggerList({ hasSchedule: true, cron: '0 9 * * 1', webhookCount: 2, hasLegacyWebhook: false })).toEqual([
       { kind: 'schedule', label: 'Schedule', detail: '0 9 * * 1' },
-      { kind: 'webhook', label: 'Webhook', detail: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok' },
+      { kind: 'webhook', label: 'Webhook', detail: '2 webhook(s)' },
+    ]);
+  });
+
+  it('says that the old trigger ends at the switch', () => {
+    expect(buildTriggerList({ hasSchedule: false, cron: undefined, webhookCount: 1, hasLegacyWebhook: true })).toEqual([
+      { kind: 'webhook', label: 'Webhook', detail: '1 webhook(s), old trigger, ends at the switch' },
     ]);
   });
 
   it('renders an empty detail rather than "undefined" when the backend omits the field', () => {
-    expect(buildTriggerList({ hasSchedule: true, cron: undefined, hasWebhook: false, webhookUrl: undefined })).toEqual([
+    expect(buildTriggerList({ hasSchedule: true, cron: undefined, ...noWebhook })).toEqual([
       { kind: 'schedule', label: 'Schedule', detail: '' },
     ]);
   });
@@ -106,7 +121,7 @@ describe('useAutoResetTriggerOnInteractive', () => {
     const onNotifyError = vi.fn();
     const initialProps = {
       hasInteractiveElements: false,
-      kinds: { hasSchedule: false, hasWebhook: false },
+      kinds: NONE,
       removeAll,
       onNotifySuccess,
       onNotifyError,
@@ -117,7 +132,7 @@ describe('useAutoResetTriggerOnInteractive', () => {
   }
 
   it('does nothing when it was already interactive on mount (no true transition edge)', () => {
-    const { removeAll } = setup({ hasInteractiveElements: true, kinds: { hasSchedule: true, hasWebhook: false } });
+    const { removeAll } = setup({ hasInteractiveElements: true, kinds: { ...NONE, hasSchedule: true } });
     expect(removeAll).not.toHaveBeenCalled();
   });
 
@@ -129,7 +144,7 @@ describe('useAutoResetTriggerOnInteractive', () => {
 
   it('removes a configured schedule and reports success when the graph becomes interactive', async () => {
     const { rerender, removeAll, onNotifySuccess, onNotifyError, initialProps } = setup({
-      kinds: { hasSchedule: true, hasWebhook: false },
+      kinds: { ...NONE, hasSchedule: true },
     });
 
     await act(async () => {
@@ -145,8 +160,8 @@ describe('useAutoResetTriggerOnInteractive', () => {
     expect(onNotifyError).not.toHaveBeenCalled();
   });
 
-  it('removes a configured webhook too', async () => {
-    const { rerender, removeAll, initialProps } = setup({ kinds: { hasSchedule: false, hasWebhook: true } });
+  it('removes the old trigger too', async () => {
+    const { rerender, removeAll, initialProps } = setup({ kinds: { ...NONE, hasLegacyWebhook: true } });
 
     await act(async () => {
       rerender({ ...initialProps, hasInteractiveElements: true });
@@ -156,13 +171,36 @@ describe('useAutoResetTriggerOnInteractive', () => {
     expect(removeAll).toHaveBeenCalledOnce();
   });
 
+  /** A webhook belongs to its owner and is revoked by them; a graph that becomes interactive never revokes one. */
+  it('leaves the webhooks of the version alone', async () => {
+    const { rerender, removeAll, initialProps } = setup({ kinds: { ...NONE, hasWebhook: true } });
+
+    await act(async () => {
+      rerender({ ...initialProps, hasInteractiveElements: true });
+      await Promise.resolve();
+    });
+
+    expect(removeAll).not.toHaveBeenCalled();
+  });
+
+  it('tells the person when the graph becomes interactive while a webhook exists', async () => {
+    const { rerender, initialProps, onNotifyError } = setup({ kinds: { ...NONE, hasWebhook: true } });
+
+    await act(async () => {
+      rerender({ ...initialProps, hasInteractiveElements: true });
+      await Promise.resolve();
+    });
+
+    expect(onNotifyError).toHaveBeenCalledWith(expect.stringContaining('still has webhooks'));
+  });
+
   it('reports an error when the removal fails', async () => {
     const removeAll = vi.fn().mockRejectedValue(new Error('boom'));
     const onNotifyError = vi.fn();
     const onNotifySuccess = vi.fn();
     const initialProps = {
       hasInteractiveElements: false,
-      kinds: { hasSchedule: true, hasWebhook: false },
+      kinds: { ...NONE, hasSchedule: true },
       removeAll,
       onNotifySuccess,
       onNotifyError,
@@ -188,33 +226,29 @@ describe('useTriggerActions', () => {
       isFetching: false,
       saveSchedule: vi.fn().mockResolvedValue(undefined),
       removeSchedule: vi.fn().mockResolvedValue(undefined),
-      rotateWebhook: vi.fn().mockResolvedValue({ configured: true, secret: 'minted' }),
-      revealWebhook: vi.fn().mockResolvedValue({ configured: true, secret: 'revealed' }),
       removeWebhook: vi.fn().mockResolvedValue(undefined),
       ...overrides,
     } as unknown as UsePipelineTriggersResult;
   }
 
-  function setup(options: { triggers?: UsePipelineTriggersResult; kinds?: { hasSchedule: boolean; hasWebhook: boolean } } = {}) {
+  function setup(options: { triggers?: UsePipelineTriggersResult; kinds?: ConfiguredTriggerKinds } = {}) {
     const triggers = options.triggers ?? makeTriggers();
     const setIsUpdating = vi.fn();
     const setIsScheduleModalOpen = vi.fn();
     const setIsWebhookModalOpen = vi.fn();
-    const setRevealedSecret = vi.fn();
     const onNotifySuccess = vi.fn();
     const onNotifyError = vi.fn();
     const args = {
       triggers,
-      kinds: options.kinds ?? { hasSchedule: false, hasWebhook: false },
+      kinds: options.kinds ?? NONE,
       setIsUpdating,
       setIsScheduleModalOpen,
       setIsWebhookModalOpen,
-      setRevealedSecret,
       onNotifySuccess,
       onNotifyError,
     };
     const { result } = renderHook(() => useTriggerActions(args));
-    return { result, triggers, setIsUpdating, setIsScheduleModalOpen, setIsWebhookModalOpen, setRevealedSecret, onNotifySuccess, onNotifyError };
+    return { result, triggers, setIsUpdating, setIsScheduleModalOpen, setIsWebhookModalOpen, onNotifySuccess, onNotifyError };
   }
 
   describe('handleTriggerTypeChange', () => {
@@ -225,50 +259,40 @@ describe('useTriggerActions', () => {
       expect(triggers.saveSchedule).not.toHaveBeenCalled();
     });
 
-    it('creates the trigger, keeps the minted secret, and opens the webhook modal', async () => {
-      const { result, triggers, setIsUpdating, setIsWebhookModalOpen, setRevealedSecret } = setup();
+    /** The old route no longer makes a trigger (409 webhook_legacy_create_refused): choosing Webhook opens the window of the webhook routes and writes nothing itself. */
+    it('opens the Webhooks window and writes nothing for webhook', async () => {
+      const { result, triggers, setIsUpdating, setIsWebhookModalOpen } = setup();
       await result.current.handleTriggerTypeChange(TRIGGER_TYPES.webhook);
-      expect(triggers.rotateWebhook).toHaveBeenCalledOnce();
-      expect(setRevealedSecret).toHaveBeenCalledWith('minted');
       expect(setIsWebhookModalOpen).toHaveBeenCalledWith(true);
-      expect(setIsUpdating).toHaveBeenCalledWith(true);
-      expect(setIsUpdating).toHaveBeenLastCalledWith(false);
+      expect(triggers.removeWebhook).not.toHaveBeenCalled();
+      expect(triggers.saveSchedule).not.toHaveBeenCalled();
+      expect(setIsUpdating).not.toHaveBeenCalled();
     });
 
-    /** Rotation is TOTAL — it kills the secret somebody else is already using — so selecting Webhook on a pipeline that already has one must not silently rotate it. */
-    it('opens the modal without rotating when a trigger already exists', async () => {
-      const { result, triggers, setIsWebhookModalOpen } = setup({ kinds: { hasSchedule: false, hasWebhook: true } });
-      await result.current.handleTriggerTypeChange(TRIGGER_TYPES.webhook);
-      expect(triggers.rotateWebhook).not.toHaveBeenCalled();
-      expect(setIsWebhookModalOpen).toHaveBeenCalledWith(true);
-    });
-
-    it('reports the backend error text (not a fixed generic message) when the create fails', async () => {
-      const triggers = makeTriggers({ rotateWebhook: vi.fn().mockRejectedValue(new Error('webhook quota exceeded')) });
-      const { result, setIsWebhookModalOpen, onNotifyError } = setup({ triggers });
-      await result.current.handleTriggerTypeChange(TRIGGER_TYPES.webhook);
-      expect(onNotifyError).toHaveBeenCalledWith('webhook quota exceeded');
-      expect(setIsWebhookModalOpen).not.toHaveBeenCalled();
-    });
-
-    it('falls back to the generic message for a non-Error/non-string rejection', async () => {
-      const triggers = makeTriggers({ rotateWebhook: vi.fn().mockRejectedValue({ some: 'object' }) });
-      const { result, onNotifyError } = setup({ triggers });
-      await result.current.handleTriggerTypeChange(TRIGGER_TYPES.webhook);
-      expect(onNotifyError).toHaveBeenCalledWith('Failed to configure webhook');
-    });
-
-    it('removes every configured facility when Chat Message is chosen', async () => {
-      const { result, triggers, onNotifySuccess } = setup({ kinds: { hasSchedule: true, hasWebhook: true } });
+    it('removes the schedule and the old trigger when Chat Message is chosen', async () => {
+      const { result, triggers, onNotifySuccess } = setup({ kinds: { hasSchedule: true, hasWebhook: false, hasLegacyWebhook: true } });
       await result.current.handleTriggerTypeChange(TRIGGER_TYPES.chat_message);
       expect(triggers.removeSchedule).toHaveBeenCalledOnce();
       expect(triggers.removeWebhook).toHaveBeenCalledOnce();
       expect(onNotifySuccess).toHaveBeenCalledWith('Trigger updated to Chat Message');
     });
 
+    /** A webhook belongs to its owner: choosing Chat Message must not revoke one as a side effect. */
+    it('revokes nothing and opens the Webhooks window when the version still has webhooks', async () => {
+      const { result, triggers, setIsWebhookModalOpen, onNotifyError, onNotifySuccess } = setup({
+        kinds: { hasSchedule: true, hasWebhook: true, hasLegacyWebhook: true },
+      });
+      await result.current.handleTriggerTypeChange(TRIGGER_TYPES.chat_message);
+      expect(triggers.removeSchedule).not.toHaveBeenCalled();
+      expect(triggers.removeWebhook).not.toHaveBeenCalled();
+      expect(setIsWebhookModalOpen).toHaveBeenCalledWith(true);
+      expect(onNotifyError).toHaveBeenCalledWith('This version still has webhooks. Revoke them in the Webhooks window first.');
+      expect(onNotifySuccess).not.toHaveBeenCalled();
+    });
+
     it('reports the backend error text when the removal fails', async () => {
       const triggers = makeTriggers({ removeSchedule: vi.fn().mockRejectedValue(new Error('version is locked')) });
-      const { result, onNotifyError } = setup({ triggers, kinds: { hasSchedule: true, hasWebhook: false } });
+      const { result, onNotifyError } = setup({ triggers, kinds: { ...NONE, hasSchedule: true } });
       await result.current.handleTriggerTypeChange(TRIGGER_TYPES.chat_message);
       expect(onNotifyError).toHaveBeenCalledWith('version is locked');
     });
@@ -294,52 +318,26 @@ describe('useTriggerActions', () => {
     });
   });
 
-  describe('handleRevealWebhook', () => {
-    it('keeps the revealed credential', async () => {
-      const { result, triggers, setRevealedSecret } = setup({ kinds: { hasSchedule: false, hasWebhook: true } });
-      await result.current.handleRevealWebhook();
-      expect(triggers.revealWebhook).toHaveBeenCalledOnce();
-      expect(setRevealedSecret).toHaveBeenCalledWith('revealed');
-    });
-
-    /** A 409 means the stored secret cannot be read; the only repair a person can perform is a rotation, so that is what the message says. */
-    it('reports the backend text when the reveal is refused', async () => {
-      const triggers = makeTriggers({ revealWebhook: vi.fn().mockRejectedValue({ not: 'an error' }) });
-      const { result, onNotifyError } = setup({ triggers, kinds: { hasSchedule: false, hasWebhook: true } });
-      await result.current.handleRevealWebhook();
-      expect(onNotifyError).toHaveBeenCalledWith('Failed to reveal the webhook secret — rotate it to get a new one');
-    });
-  });
-
-  describe('handleDeleteKind', () => {
+  describe('handleDeleteSchedule', () => {
     it('deletes the schedule alone', async () => {
-      const { result, triggers, onNotifySuccess } = setup({ kinds: { hasSchedule: true, hasWebhook: true } });
-      await result.current.handleDeleteKind('schedule');
+      const { result, triggers, onNotifySuccess } = setup({ kinds: { hasSchedule: true, hasWebhook: true, hasLegacyWebhook: true } });
+      await result.current.handleDeleteSchedule();
       expect(triggers.removeSchedule).toHaveBeenCalledOnce();
       expect(triggers.removeWebhook).not.toHaveBeenCalled();
       expect(onNotifySuccess).toHaveBeenCalledWith('Schedule removed');
     });
 
-    it('revokes the webhook, drops the held credential and closes its dialog', async () => {
-      const { result, triggers, setRevealedSecret, setIsWebhookModalOpen, onNotifySuccess } = setup({ kinds: { hasSchedule: false, hasWebhook: true } });
-      await result.current.handleDeleteKind('webhook');
-      expect(triggers.removeWebhook).toHaveBeenCalledOnce();
-      expect(setRevealedSecret).toHaveBeenCalledWith(undefined);
-      expect(setIsWebhookModalOpen).toHaveBeenCalledWith(false);
-      expect(onNotifySuccess).toHaveBeenCalledWith('Webhook revoked');
-    });
-
     it('reports the backend error text when a delete fails', async () => {
-      const triggers = makeTriggers({ removeWebhook: vi.fn().mockRejectedValue(new Error('already revoked')) });
-      const { result, onNotifyError } = setup({ triggers, kinds: { hasSchedule: false, hasWebhook: true } });
-      await result.current.handleDeleteKind('webhook');
-      expect(onNotifyError).toHaveBeenCalledWith('already revoked');
+      const triggers = makeTriggers({ removeSchedule: vi.fn().mockRejectedValue(new Error('already removed')) });
+      const { result, onNotifyError } = setup({ triggers, kinds: { ...NONE, hasSchedule: true } });
+      await result.current.handleDeleteSchedule();
+      expect(onNotifyError).toHaveBeenCalledWith('already removed');
     });
   });
 
   describe('removeAll', () => {
     it('touches only the facilities that exist', async () => {
-      const { result, triggers } = setup({ kinds: { hasSchedule: false, hasWebhook: false } });
+      const { result, triggers } = setup();
       await result.current.removeAll();
       expect(triggers.removeSchedule).not.toHaveBeenCalled();
       expect(triggers.removeWebhook).not.toHaveBeenCalled();

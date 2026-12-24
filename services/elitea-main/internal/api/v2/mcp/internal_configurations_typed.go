@@ -45,7 +45,7 @@ func (executor *handlerInternalConfigurationExecutor) executeTyped(
 		}
 		target, err := requiredIDArgument(arguments, "target_project_id")
 		if err != nil {
-			return internalConfigurationBadRequest("target_project_id must be a positive integer")
+			return internalConfigurationBadRequest("target_project_id must be a project GUID")
 		}
 		body := map[string]any{"name": name, "target_project_id": target}
 		if section, present := arguments["section"]; present {

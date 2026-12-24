@@ -87,7 +87,7 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 	// the marker, and the application routes refuse a marked application.
 	var appID objectids.ApplicationID
 	err = tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT a.id FROM %s.applications a WHERE a.meta ->> 'system' = $1 ORDER BY a.id LIMIT 1`, schema),
+		`SELECT a.id FROM %s.applications a WHERE a.meta ->> 'system' = $1 ORDER BY a.created_at, a.id LIMIT 1`, schema),
 		evalCodeScorerMarker).Scan(&appID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

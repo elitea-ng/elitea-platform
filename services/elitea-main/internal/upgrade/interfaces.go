@@ -163,8 +163,9 @@ type Converter interface {
 // StoredObjectsInput is what the pass needs besides the Env.
 type StoredObjectsInput struct {
 	// LastWriterStopped is when the last old server was proven stopped. The
-	// final pass starts after it plus the lifetime of an upload address (the
-	// constant GrantTTL) and a margin.
+	// pass that proves the two names equal must start after it. The step does
+	// not wait for the upload addresses that old servers gave out: see the
+	// head of package stored.
 	LastWriterStopped time.Time
 }
 
@@ -173,8 +174,8 @@ type StoredObjectsInput struct {
 // 6 (internal/infra/storage/guidnames, internal/infra/vectorguids).
 type StoredObjects interface {
 	// Run does both passes against the copy and returns when each project is
-	// equal. It calls env.ProveFence before the final pass. It logs the objects
-	// and points per second at every minute.
+	// equal. It calls env.ProveFence before it reads the proof. It logs the
+	// objects and points per second at every minute.
 	Run(ctx context.Context, env Env, in StoredObjectsInput) error
 }
 

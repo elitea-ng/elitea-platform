@@ -86,7 +86,7 @@ describe('permission guards through the real sessionAuthContext', () => {
    * one, so the guard defers until the refreshed list arrives.
    */
   it('defers when the list belongs to a different project', () => {
-    writePersistedProject({ id: 'p-2', name: 'Other' });
+    writePersistedProject({ id: '00000002-0000-4000-8001-000000000000', name: 'Other' });
     useSessionStore.setState({ user: { id: 'u-1', permissions: [], permissionsProjectId: '00000001-0000-4000-8001-000000000000' } });
 
     expect(() => requireChatPermission({ context: CONTEXT })).not.toThrow();
@@ -94,7 +94,7 @@ describe('permission guards through the real sessionAuthContext', () => {
 
   it('matches the personal project when nothing is selected yet', () => {
     useSessionStore.setState({
-      user: { id: 'u-1', personal_project_id: 'p-9', permissions: [], permissionsProjectId: 'p-9' },
+      user: { id: 'u-1', personal_project_id: '00000009-0000-4000-8001-000000000000', permissions: [], permissionsProjectId: '00000009-0000-4000-8001-000000000000' },
     });
 
     expect(catchRedirectTarget(() => requireChatPermission({ context: CONTEXT }))).toBe('/onboarding');
@@ -130,7 +130,7 @@ describe('the guard after a real session boot', () => {
     stubValidConfig();
     server.use(
       http.get('/auth/info', () => HttpResponse.json({ authenticated: true, user_id: 'u-42' })),
-      http.get(`${API_BASE}/social/author/`, () => HttpResponse.json({ id: 'u-42', personal_project_id: 'p-9' })),
+      http.get(`${API_BASE}/social/author/`, () => HttpResponse.json({ id: 'u-42', personal_project_id: '00000009-0000-4000-8001-000000000000' })),
       http.get(`${API_BASE}/auth/permissions/prompt_lib/:projectId`, () =>
         HttpResponse.json([{ name: 'models.chat.folders.get', enabled: false }]),
       ),

@@ -94,7 +94,7 @@ const projectLabelSx = (theme: Theme) => ({
   display: 'flex',
   alignItems: 'center',
   gap: theme.spacing(0.5),
-  border: `1px solid ${theme.vars.palette.border.lines}`,
+  border: `1px solid ${theme.vars.palette.role.border}`,
   padding: `${theme.spacing(0.5)} ${theme.spacing(1)}`,
   borderRadius: theme.vars.shape.radiusMd,
 });
@@ -252,7 +252,6 @@ export function AnalyticsContainer({
       <Box sx={headerSx}>
         <Typography
           variant="headingSmall"
-          color="text.secondary"
         >
           {t('analytics.header.title', 'Analytics')}
         </Typography>

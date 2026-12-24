@@ -220,6 +220,19 @@ async fn a_fresh_install_needs_no_vector_extension() {
     assert!(bad.is_err());
 }
 
+/// The ledger keeps the released checksums of the rewritten files.
+async fn assert_released_checksums(pool: &sqlx::PgPool) {
+    for (name, _, checksum) in RELEASED {
+        let recorded: String =
+            sqlx::query_scalar("SELECT checksum FROM schema_migrations WHERE version = $1")
+                .bind(&name[..4])
+                .fetch_one(pool)
+                .await
+                .expect("ledger");
+        assert_eq!(recorded, checksum, "{name}");
+    }
+}
+
 /// A database that applied the RELEASED texts of 0001-0007 (with the
 /// `vector` extension and both embedding tables) upgrades: the rewritten
 /// files are accepted by their released checksums, 0008 drops the tables
@@ -327,16 +340,7 @@ async fn a_database_on_the_released_texts_upgrades() {
         .await
         .expect("count");
     assert_eq!(nodes, 1, "the wiki's nodes are kept");
-    // The ledger keeps the released checksums of the rewritten files.
-    for (name, _, checksum) in RELEASED {
-        let recorded: String =
-            sqlx::query_scalar("SELECT checksum FROM schema_migrations WHERE version = $1")
-                .bind(&name[..4])
-                .fetch_one(&pool)
-                .await
-                .expect("ledger");
-        assert_eq!(recorded, checksum, "{name}");
-    }
+    assert_released_checksums(&pool).await;
     // Current, so a rerun applies nothing.
     assert_eq!(
         migrate::apply_all(&pool).await.expect("rerun"),

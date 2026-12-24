@@ -1,3 +1,5 @@
+import { parseObjectId } from '@elitea/client-core/ids';
+
 import { normaliseArtifactList, type Artifact, type ArtifactListWire } from '@/entities/artifact';
 import { isSystemBucket, normaliseBuckets, type Bucket, type BucketWire, sortBucketsPinnedFirst } from '@/entities/bucket';
 import {
@@ -115,6 +117,17 @@ function throwServerRefusal(cause: unknown): void {
   }
 }
 
+/**
+ * The project of a bucket call, as the path takes it. A project is a GUID; text that is not one (an old
+ * number a stale page still holds, a typo) is a caller bug and surfaces as one, instead of a request that
+ * can only answer 404.
+ */
+function guidOrThrow(projectId: string): string {
+  const id = parseObjectId(projectId);
+  if (id === null) throw new Error(`Project id "${projectId}" is not a GUID.`);
+  return id;
+}
+
 export async function createArtifactBucket(
   projectId: string,
   name: string,
@@ -122,8 +135,9 @@ export async function createArtifactBucket(
 ): Promise<void> {
   // `retention_days` is omitted (not sent as null) when unset, so the project's
   // default retention still applies server-side.
+  const project = guidOrThrow(projectId);
   try {
-    await createBucket(projectId, {
+    await createBucket(project, {
       name,
       ...(retentionDays === undefined || retentionDays === null ? {} : { retention_days: retentionDays }),
     });
@@ -145,8 +159,9 @@ export async function setArtifactBucketRetention(
   name: string,
   retentionDays: number | null,
 ): Promise<void> {
+  const project = guidOrThrow(projectId);
   try {
-    await updateBucket(projectId, name, { retention_days: retentionDays });
+    await updateBucket(project, name, { retention_days: retentionDays });
   } catch (cause) {
     throwServerRefusal(cause);
     throw new Error('Failed to update the bucket.');
@@ -154,15 +169,15 @@ export async function setArtifactBucketRetention(
 }
 
 export async function setArtifactBucketPinned(projectId: string, name: string, isPinned: boolean): Promise<void> {
-  await updateBucket(projectId, name, { is_pinned: isPinned });
+  await updateBucket(guidOrThrow(projectId), name, { is_pinned: isPinned });
 }
 
 export async function removeArtifactBucket(projectId: string, name: string): Promise<void> {
-  await deleteBucket(projectId, name);
+  await deleteBucket(guidOrThrow(projectId), name);
 }
 
 export async function removeArtifact(projectId: string, bucket: string, key: string): Promise<void> {
-  await deleteObject(projectId, bucket, key);
+  await deleteObject(guidOrThrow(projectId), bucket, key);
 }
 
 /**
@@ -173,7 +188,8 @@ export async function removeArtifact(projectId: string, bucket: string, key: str
  */
 export async function removeArtifacts(projectId: string, bucket: string, keys: readonly string[]): Promise<void> {
   if (keys.length === 0) return;
-  await batchDeleteObjects(projectId, bucket, { keys: [...keys] });
+  const project = guidOrThrow(projectId);
+  await batchDeleteObjects(project, bucket, { keys: [...keys] });
 }
 
 /**
@@ -183,8 +199,9 @@ export async function removeArtifacts(projectId: string, bucket: string, keys: r
  * A name that is already taken is refused (409) rather than replaced.
  */
 export async function renameArtifact(projectId: string, bucket: string, from: string, to: string): Promise<void> {
+  const project = guidOrThrow(projectId);
   try {
-    await moveObject(projectId, bucket, { from, to });
+    await moveObject(project, bucket, { from, to });
   } catch (cause) {
     if (cause instanceof EliteaApiError && cause.failure.kind === 'http') {
       if (cause.failure.status === 409) throw new Error('A file with that name already exists.');

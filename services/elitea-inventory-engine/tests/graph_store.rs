@@ -1032,7 +1032,6 @@ async fn a_fresh_install_needs_no_pgvector() {
 /// and its stored vectors reach elitea-vector by the first ranking.
 #[tokio::test]
 async fn a_database_on_the_released_chain_upgrades_and_backfills() {
-    use elitea_inventory_core::store::GraphStore as _;
     let Some(pool) = empty_database("released_upgrade").await else {
         return;
     };

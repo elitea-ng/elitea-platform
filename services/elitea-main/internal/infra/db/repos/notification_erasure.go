@@ -57,7 +57,7 @@ func EraseUserNotifications(ctx context.Context, tx NotificationEraseExecer, use
 	var present, holds bool
 	if err := tx.QueryRow(ctx, `
 SELECT to_regclass('centry.notifications') IS NOT NULL,
-       to_regprocedure('centry.notification_held(bigint,bigint)') IS NOT NULL`).Scan(&present, &holds); err != nil {
+       to_regprocedure('centry.notification_held(uuid,bigint)') IS NOT NULL`).Scan(&present, &holds); err != nil {
 		return out, fmt.Errorf("erase user notifications: table lookup: %w", err)
 	}
 	if !present {

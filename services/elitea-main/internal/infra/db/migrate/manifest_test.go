@@ -1997,6 +1997,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// quota eviction, and fenced two-phase garbage collection. No permission:
 	// access is strictly bound to an active verified execution claim.
 	//
+	// 419: shared/0419_inbound_webhook_directory.sql, which project owns an
+	// inbound webhook (ADR-0069, issue 4550): elitea_runtime
+	// .inbound_webhook_directory, written with the webhook row of tenant 0272.
+	// No permission.
+	//
 	// 431: shared/0431_execution_platform_upgrade_cancel_reason.sql, the
 	// cancel_reason platform_upgrade of a run that the switch to GUIDs ends
 	// (ADR-0068, issue 4481), which the cancellation projection turns into
@@ -2439,11 +2444,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// .reserved_count and one running run per agent (issue 4131). No
 	// permission.
 	//
-	// 272: tenant/0272_chat_tombstone_group_number.sql,
+	// 272: tenant/0272_inbound_webhooks.sql, inbound_webhooks and
+	// inbound_webhook_deliveries (ADR-0069, issue 4550): a webhook is a resource
+	// of its own with a uuid id, an owner and a state. No permission.
+	//
+	// 273: tenant/0273_chat_tombstone_group_number.sql,
 	// chat_sync_tombstones.group_id, the number of a deleted message group, so
 	// the tombstone keeps it when entity_id becomes a uuid (ADR-0068). No
 	// permission.
-	require.EqualValues(t, 272, Head(tenant))
+	require.EqualValues(t, 273, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

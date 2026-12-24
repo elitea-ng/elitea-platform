@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/storagefactory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade/stored"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgradesettings"
@@ -116,9 +117,11 @@ func (s *surveyor) CheckInputs(ctx context.Context, env upgrade.Env) error {
 		problems = append(problems, s.checkVector()...)
 	}
 	if s.storageEnabled() {
-		if _, err := storage.ConfigFromEnv(s.env.Lookup); err != nil {
-			add("the object store is enabled and its settings are not usable: %v", err)
-		}
+		// The settings, and then the bucket itself: one object is written,
+		// listed, read and deleted with the identity of this job.
+		problems = append(problems, checkBuckets(ctx, s.env.Lookup, func(ctx context.Context, cfg storage.Config) (storage.ObjectStore, error) {
+			return storagefactory.New(ctx, cfg, nil)
+		})...)
 	}
 	for _, name := range []string{compRuntime, compGateway, compAgentState, compVector, compDeepWiki, compInventory} {
 		if !comps[name] {

@@ -23,12 +23,14 @@
 // that stays exited, a stopped writer that compose does not start again, and the
 // release images.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import {
   RELEASES,
   Report,
+  carryOverGenerated,
   WINDOW_STEPS,
   gitTag,
   imageTag,
@@ -70,6 +72,9 @@ const PUBLISHED = [
 ];
 
 mkdirSync(OUT, { recursive: true });
+
+/** The SHA-256 of a file, empty when there is none. */
+const fileHash = (path) => (existsSync(path) ? createHash("sha256").update(readFileSync(path)).digest("hex") : "");
 
 const env = { STANDALONE_PROJECT: PROJECT, E2E_STACK: "compose" };
 const stack = (tree, verb, extra = []) => stream("bash", [join(tree, "deploy/scripts/standalone-stack.sh"), verb, ...extra], { cwd: tree, env });
@@ -146,6 +151,17 @@ async function leg(report) {
   };
   report.check("seed: the old release has projects and numbered schemas", Number(before.projects) > 0 && Number(sql("elitea", "SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$'")) > 0, `${before.projects} projects`);
   report.check("seed: the old release did not run the upgrade job", containers("elitea-upgrade").length === 0, "");
+
+  // A person keeps their checkout and pulls the new release into it, so the files the stack generated
+  // (certificates, signing secrets, the vault master key) are still there. This harness starts the new
+  // release in a second tree, so it carries them over; it must not make new ones, and the new secrets
+  // would not open the vault of the old database. `certs` then adds only what the new release needs.
+  console.log("== this commit: the old deployment's generated files");
+  const carried = carryOverGenerated(OLD_DIR, REPO);
+  report.check("the generated files of the old deployment are carried over", carried.includes("deploy/certs") && carried.includes("deploy/.stack-secrets"), carried.join(", ") || "none");
+  const caBefore = fileHash(join(REPO, "deploy/certs/ca.crt"));
+  if (stack(REPO, "certs") !== 0) throw new Error("certs of this commit failed");
+  report.check("certs of this commit kept the certificate authority of the old deployment", caBefore !== "" && caBefore === fileHash(join(REPO, "deploy/certs/ca.crt")), "");
 
   console.log("== this commit: up");
   swapToNewImages();

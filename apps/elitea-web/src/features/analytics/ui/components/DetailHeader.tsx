@@ -19,7 +19,7 @@ export interface DetailHeaderProps {
   readonly onBack: () => void;
 }
 
-const titleSx = (theme: Theme) => ({ color: theme.vars.palette.text.secondary });
+const titleSx = (theme: Theme) => ({ color: theme.vars.palette.role.text });
 
 function DetailHeaderImpl({ entityName, onBack }: DetailHeaderProps): ReactNode {
   return (

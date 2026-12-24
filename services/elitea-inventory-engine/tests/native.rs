@@ -250,6 +250,14 @@ async fn run_ingestion_over_the_socket_builds_the_graph_and_reports_status() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+fn guard_key() -> GraphKey {
+    GraphKey::new(
+        ProjectId::from_test_number(7),
+        ToolkitId::from_test_number(71),
+    )
+    .expect("key")
+}
+
 /// The size guard (#3889) over the socket: with a threshold of one file, an
 /// unconfirmed run of a three-file source is refused with its numbers and
 /// changes nothing; `estimate_only` answers the numbers; `confirm` runs it.
@@ -317,11 +325,7 @@ async fn a_run_above_the_threshold_needs_a_confirmation() {
     assert!(message.contains("was not started"), "{refused:?}");
     assert!(message.contains("3 files to read"), "{message}");
     assert!(message.contains("confirm=true"), "{message}");
-    let key = GraphKey::new(
-        ProjectId::from_test_number(7),
-        ToolkitId::from_test_number(71),
-    )
-    .expect("key");
+    let key = guard_key();
     assert!(
         store::load(&pool, key).await.expect("load").is_none(),
         "a refused run writes no graph"

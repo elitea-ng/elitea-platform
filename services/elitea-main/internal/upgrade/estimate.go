@@ -21,9 +21,6 @@ const (
 	conversionBytesPerSecond   = 25 << 20
 	// Fixed work: stop, proofs, swap, open, checks.
 	fixedWindow = 10 * time.Minute
-	// The wait for upload addresses that old servers gave out is a plain 15
-	// minutes plus a margin; it runs while the other work runs.
-	uploadAddressWait = 15 * time.Minute
 	// A copy may not exceed this many times the size of the original (2.5x).
 	copyLimitNumerator   = 5
 	copyLimitDenominator = 2
@@ -67,12 +64,11 @@ func EstimateWindow(s Survey, b Bounds) WindowEstimate {
 	convertSeconds := float64(total) / conversionBytesPerSecond
 	files := time.Duration(float64(s.Objects)/objectsPerSecond) * time.Second
 	points := time.Duration(float64(s.Points)/pointsPerSecond) * time.Second
-	// The object pass and the vector stamp run side by side; the wait for upload
-	// addresses runs beside the copy and the migrations.
+	// The object pass and the vector stamp run side by side. Nothing waits for the
+	// upload addresses that old servers gave out (see package stored).
 	stored := max(files, points)
 	prepare := time.Duration(copySeconds+convertSeconds) * time.Second
-	wait := uploadAddressWait + b.GrantMargin
-	window := fixedWindow + max(prepare, wait) + stored + time.Duration(convertSeconds)*time.Second/2
+	window := fixedWindow + prepare + stored + time.Duration(convertSeconds)*time.Second/2
 
 	need := window + b.PhaseA + 10*time.Minute
 	minutes := int((need+5*time.Minute-1)/(5*time.Minute)) * 5

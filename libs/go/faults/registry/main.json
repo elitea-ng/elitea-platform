@@ -2312,6 +2312,102 @@
       "audience": "operator",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.legacy_create_refused",
+      "sentence": "A new webhook cannot be made with the old trigger route.",
+      "action": "Make the webhook with the webhook routes of the agent or pipeline version instead.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.name_taken",
+      "sentence": "A webhook of this version already has this name.",
+      "action": "Choose another name, or revoke the webhook that has it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.connections_refused",
+      "sentence": "The owner's connections for this version are not ready for a run without a person.",
+      "action": "Fix the connections named in the answer, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.run_permission_required",
+      "sentence": "You may not make or change a webhook for this version because you cannot run it.",
+      "action": "Ask for the permission to run the agent or pipeline in this project.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.not_owner",
+      "sentence": "Only the owner of a webhook may change it.",
+      "action": "Ask the owner, or make a new webhook of your own.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.revoked",
+      "sentence": "The webhook is revoked and cannot be changed.",
+      "action": "Make a new webhook.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.state_conflict",
+      "sentence": "The webhook is not in a state that allows this change.",
+      "action": "Read the webhook to see its state, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.version_other_application",
+      "sentence": "A webhook can only move to another version of the same agent or pipeline.",
+      "action": "Choose a version of the same agent or pipeline, or make a new webhook.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.kind_differs",
+      "sentence": "The chosen version is not the same kind as the webhook was made for.",
+      "action": "Choose a version of the same kind, or make a new webhook.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.rotation_in_progress",
+      "sentence": "A rotation of the secret of this webhook is still running.",
+      "action": "Wait until the old secret has ended, or regenerate the secret to end it at once.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.secret_required",
+      "sentence": "This webhook needs the new secret from the sender to be sent in the request.",
+      "action": "Copy the new signing secret from the sender and send it in the request.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.secret_unreadable",
+      "sentence": "The stored secret of this webhook could not be read.",
+      "action": "Regenerate the secret.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

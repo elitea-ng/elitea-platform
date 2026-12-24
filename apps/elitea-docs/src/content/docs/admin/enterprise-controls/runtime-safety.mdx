@@ -32,7 +32,7 @@ When a suspension is created, the platform does these steps:
      "code": "execution_suspended",
      "message": "An administrator stopped this agent.",
      "scope": "agent",
-     "scope_key": "31",
+     "scope_key": "3b9c7d10-5a2e-4f68-8c41-9e7a1d2b3c4f",
      "suspension_id": 12,
      "blocked_notice": { "kind": "suspended", "reported": true }
    }
@@ -134,7 +134,7 @@ Every create and resume is written to the audit trail (`centry.audit_events`) as
   "timestamp": "2026-10-28T09:15:02.418Z",
   "user_id": 4,
   "user_email": "ops@example.com",
-  "project_id": 7,
+  "project_id": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f",
   "event_type": "api",
   "action": "safety.suspension.created",
   "http_method": "POST",
@@ -143,7 +143,7 @@ Every create and resume is written to the audit trail (`centry.audit_events`) as
   "is_error": false,
   "entity_type": "execution_suspension",
   "entity_id": 12,
-  "entity_name": "agent:31"
+  "entity_name": "agent:3b9c7d10-5a2e-4f68-8c41-9e7a1d2b3c4f"
 }
 ```
 
@@ -228,7 +228,7 @@ The routine reads the section at each pass, so a change applies within one minut
 **One agent.** The agent's registry record can set tighter limits than its tier. It cannot set looser limits. `guardrail_block_rate` is set per tier only: the registry record has no field for it. Use the registry API with the field `circuit_breaker`:
 
 ```bash
-curl -sS -X PUT "$ELITEA/api/v2/elitea_core/agent_registry/prompt_lib/12/31" \
+curl -sS -X PUT "$ELITEA/api/v2/elitea_core/agent_registry/prompt_lib/0f8e7d6c-5b4a-4392-8170-6e5d4c3b2a19/3b9c7d10-5a2e-4f68-8c41-9e7a1d2b3c4f" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"circuit_breaker":{"error_rate_percent":30,"spend_per_hour_usd":5}}'
 ```
@@ -247,14 +247,14 @@ Example event:
 ```json
 {
   "type": "ai.elitea.security.v1.agent.breaker",
-  "subject": "agent/31",
+  "subject": "agent/3b9c7d10-5a2e-4f68-8c41-9e7a1d2b3c4f",
   "time": "2026-10-30T15:30:11.187Z",
   "data": {
     "action": "agent.breaker.tripped",
     "principal_ref": "system:agent_breaker",
-    "tenant_project_id": 12,
+    "project_guid": "0f8e7d6c-5b4a-4392-8170-6e5d4c3b2a19",
     "resource_type": "agent",
-    "resource_id": "31",
+    "resource_id": "3b9c7d10-5a2e-4f68-8c41-9e7a1d2b3c4f",
     "reasons": [
       "rule:error_rate", "observed:55", "threshold:50", "unit:percent",
       "tier:high", "resume_requires:governance_role", "suspension:41",
@@ -390,7 +390,7 @@ Until an administrator saves a per-tier value, the worker applies its defaults (
   "data": {
     "action": "agent.cap.override.granted",
     "effect": "allow",
-    "tenant_project_id": 12,
+    "project_guid": "0f8e7d6c-5b4a-4392-8170-6e5d4c3b2a19",
     "principal_ref": "user:7",
     "execution_id": "0f6c…",
     "resource_type": "chat_message",
@@ -509,12 +509,12 @@ On a `skip`, the platform is the actor of the decision. The ledger row has `acto
 | **Unattended Default** (`approvals.unattended_default`) | `fail`, `skip`, `notify_and_wait` | `fail` |
 | **Unattended Wait (hours)** (`approvals.unattended_wait_hours`) | 1 to 720 | 24 |
 
-**Per schedule and per trigger.** For a pipeline schedule, open the section **Triggers & schedules** of the pipeline and select **When a step needs an approval**: **End the run** (`fail`), **Skip the step and continue** (`skip`) or **Notify me and wait** (`notify_and_wait`). Through the API, set `on_approval_required` on the schedule or on the trigger of a pipeline version. If you do not set it, the platform default applies. The settings read shows the value that applies.
+**Per schedule and per trigger.** For a pipeline schedule, open the section **Triggers & schedules** of the pipeline and select **When a step needs an approval**. For a webhook, choose it in **Create webhook** under **When a step needs an approval**: **End the run** (`fail`), **Skip the step and continue** (`skip`) or **Notify me and wait** (`notify_and_wait`). Through the API, set `on_approval_required` on the schedule or on the trigger of a pipeline version. If you do not set it, the platform default applies. The settings read shows the value that applies.
 
 | Method and path | Field |
 | --- | --- |
 | `PUT /api/v2/pipeline_schedules/prompt_lib/{project_id}/{version_id}` | `on_approval_required` in the body |
-| `POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}` (create or rotate) | `on_approval_required` in the body |
+| `POST /api/v2/projects/{project_id}/application_versions/{version_id}/inbound_webhooks` (create) | `on_approval_required` in the body |
 
 A save or a rotation without the field keeps the stored value. Any other value is refused with HTTP 400.
 
@@ -545,13 +545,13 @@ ORDER BY id;
   "subject": "chat_message/6f1d2c3e-8a4b-4c5d-9e6f-7a8b9c0d1e2f",
   "time": "2026-10-30T09:15:02.418Z",
   "datacontenttype": "application/json",
-  "dataschema": "urn:elitea:security-audit:v1",
-  "partitionkey": "7",
+  "dataschema": "urn:elitea:security-audit:v2",
+  "partitionkey": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f",
   "sequence": "00000000000000000412",
   "ocsfclassuid": 6003,
   "ocsfcategoryuid": 6,
   "data": {
-    "tenant_project_id": 7,
+    "project_guid": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f",
     "action": "agent.approval.approved",
     "effect": "allow",
     "reasons": ["path:root", "origin:manual", "guardrail:sensitive_tool", "action:approve"],

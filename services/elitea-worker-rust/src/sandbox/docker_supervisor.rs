@@ -1632,6 +1632,7 @@ mod tests {
                     )
                     .as_ref()),
                     dependencies_toml: Some(declaration.into()),
+                    dependencies_manifest: None,
                 },
             )
             .unwrap();

@@ -221,7 +221,11 @@ func (h *Handler) RevealTrigger(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, withSecret(h.triggerReadViewOf(r.Context(), schema, projectID, versionID, trigger), secret))
 }
 
-// CreateOrRotateTrigger mints a credential.
+// CreateOrRotateTrigger mints a credential. Since ADR-0069 it ROTATES the
+// credential of a live old trigger and nothing else: a new webhook is made
+// with the webhook routes (webhook_routes.go), and this route answers 409 for
+// a version that has no live old trigger (legacyCreateAllowed). Old addresses
+// end at the switch to GUIDs, so no new one is made.
 //
 // It is ONE operation for both acts on purpose. "Create" and "rotate" differ
 // only in whether a row was already there, they have the same permission, the
@@ -240,6 +244,9 @@ func (h *Handler) RevealTrigger(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) {
 	schema, projectID, versionID, ok := h.routeTarget(w, r)
 	if !ok {
+		return
+	}
+	if !h.legacyCreateAllowed(w, r, schema, projectID, versionID) {
 		return
 	}
 	if h.vault == nil {

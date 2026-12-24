@@ -2,6 +2,7 @@ package upgradesettings
 
 import (
 	"fmt"
+	"strings"
 )
 
 // Lookup is os.LookupEnv, or a lookup that wraps it.
@@ -47,8 +48,9 @@ func Overlay(base Lookup, stored map[string]Entry) (Lookup, []Note, error) {
 			}
 			anySet = true
 			switch {
-			case IsGUID(raw):
-				// Set by a person after the upgrade.
+			case IsGUID(raw) || (s.Form == FormSponsorGroups && !SponsorGroupsHaveNumbers(raw)):
+				// Set by a person after the upgrade (a GUID, or a composite value
+				// that holds no number any more).
 			case raw == e.Old:
 				over[name] = overlaid{value: e.GUID, set: e.GUID != ""}
 				notes = append(notes, Note{Setting: s.Key, Name: name, Message: noteFor(name, e)})
@@ -57,7 +59,7 @@ func Overlay(base Lookup, stored map[string]Entry) (Lookup, []Note, error) {
 					"The upgrade translated %q for this setting and stored it. Remove %s", name, raw, e.Old, name)
 			}
 		}
-		if !anySet && e.GUID != "" {
+		if !anySet && e.GUID != "" && s.Form == "" {
 			over[s.Names[0]] = overlaid{value: e.GUID, set: true}
 			notes = append(notes, Note{Setting: s.Key, Message: "the setting " + s.Names[0] + " is not set; the server uses the GUID " + e.GUID + " that the upgrade stored. Set " + s.Names[0] + " to it: the LLM gateway and the web app read the setting themselves"})
 		}
@@ -76,6 +78,9 @@ type overlaid struct {
 }
 
 func noteFor(name string, e Entry) string {
+	if e.GUID != "" && strings.Contains(e.GUID, "=") {
+		return fmt.Sprintf("%s holds project numbers inside its value. The upgrade stored the value with their GUIDs in the database and this server uses that. Replace the numbers by the GUIDs in %s", name, name)
+	}
 	if e.GUID == "" {
 		return fmt.Sprintf("%s holds the number %s, which named no object when the platform was upgraded. The server ignores it. Remove %s", name, e.Old, name)
 	}

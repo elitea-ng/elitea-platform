@@ -131,3 +131,38 @@ func TestPipelineTriggerRoutesAreAbsentWhenTheHandlerIsNot(t *testing.T) {
 			recorder.Code, recorder.Body.String())
 	}
 }
+
+// The inbound webhook route (ADR-0069) has the same two properties: it is
+// reachable with no session, in both of its forms, and it is absent when no
+// handler is composed.
+func TestInboundWebhookIsReachableWithoutASession(t *testing.T) {
+	router := pipelineTriggerRouter()
+	for _, path := range []string{
+		"/api/v2/hooks/6ba7b810-9dad-41d1-80b4-00c04fd430c8",
+		"/api/v2/hooks/6ba7b810-9dad-41d1-80b4-00c04fd430c8/github",
+	} {
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, path, strings.NewReader("")))
+		if recorder.Code == http.StatusUnauthorized {
+			t.Fatalf("%s answered 401 to a request with no session: the route is under the Auth group, "+
+				"and its only credential is the secret of the webhook", path)
+		}
+		if recorder.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: status = %d, want 503 from the handler itself (no pool in this composition); body = %s",
+				path, recorder.Code, recorder.Body.String())
+		}
+	}
+}
+
+func TestInboundWebhookRouteIsAbsentWhenTheHandlerIsNot(t *testing.T) {
+	router := NewRouter(RouterConfig{
+		AuthValidator:      testTokenValidator{user: auth.User{ID: "1"}},
+		PrincipalValidator: testPrincipalValidator{},
+	})
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, testAuthHeader(
+		httptest.NewRequest(http.MethodPost, "/api/v2/hooks/6ba7b810-9dad-41d1-80b4-00c04fd430c8", strings.NewReader(""))))
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404 when no handler is composed; body = %s", recorder.Code, recorder.Body.String())
+	}
+}

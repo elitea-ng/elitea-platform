@@ -88,6 +88,7 @@ import {
   type Page,
 } from "playwright";
 
+import { DEFAULT_PROJECT_ID } from "../e2e/fixtures/project";
 import { BASE_URL, STORAGE_STATE } from "../playwright.config";
 
 /** An id for a SQL literal: a GUID, so nothing but one can reach the statement. */
@@ -111,10 +112,10 @@ const DEFAULT_SEED_MAP_PATH = join(
 );
 
 const PREFIX = "autotest_docs_";
-const DEFAULT_PROJECT_ID = "1";
 /**
- * The project every helper below writes into. A `let`, not the original
- * `const "1"`: `resolveProjectId` (unit W4b) reassigns it once, at the very
+ * The project every helper below writes into: the project the personas work in
+ * (`DEFAULT_PROJECT_ID`, the GUID that the e2e seed wrote to `rig.json`). A `let`,
+ * not a `const`: `getOrCreateProject` (unit W4b) reassigns it once, at the very
  * start of `main`, before any helper runs — every helper closes over this
  * binding by name rather than taking a `projectId` parameter, so the
  * reassignment is enough and no call site below needed to change.
@@ -127,10 +128,10 @@ interface Cli {
   readonly skipPlatformFlags: boolean;
   readonly skipPublish: boolean;
   /**
-   * When set, the seed targets THIS project by name instead of the fixed
-   * `"1"` ("Default Project") every prior invocation used — unit W4b, for a
+   * When set, the seed targets THIS project by name instead of the project
+   * the personas work in ("Default Project") that every prior invocation used — unit W4b, for a
    * stack that is not `docker-compose.e2e-standalone.yml` and where seeding
-   * into project 1 is not what the caller wants (a shared standalone stack
+   * into the default project is not what the caller wants (a shared standalone stack
    * this script does not own). The project is looked up by name first
    * (idempotent, like every other entity below) and created via
    * `POST /projects/project/administration` if missing, with `--admin-email`
@@ -1130,7 +1131,7 @@ function createWikiToolkit(
       { encoding: "utf8" },
     );
     const id = out.trim().split("\n").pop()?.trim();
-    if (id === undefined || id === "" || Number.isNaN(Number(id))) {
+    if (id === undefined || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
       throw new Error(`unexpected psql output: ${out}`);
     }
     return id;

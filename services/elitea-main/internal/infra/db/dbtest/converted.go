@@ -198,7 +198,7 @@ func buildConverter(ctx context.Context) (string, error) {
 	}
 	goTool, err := exec.LookPath("go")
 	if err != nil {
-		goTool = filepath.Join(runtime.GOROOT(), "bin", "go")
+		return "", fmt.Errorf("the go command is not on PATH: %w", err)
 	}
 	partial := fmt.Sprintf("%s.%d.part", binary, os.Getpid())
 	defer func() { _ = os.Remove(partial) }()

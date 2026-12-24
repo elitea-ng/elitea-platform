@@ -80,7 +80,7 @@ func TestEstimateGrowsWithTheData(t *testing.T) {
 	// The copy stops at 2.5 times the original.
 	require.EqualValues(t, int64(1<<30)*5/2, small.CopyLimitBytes)
 	require.Regexp(t, `^\d+m$`, small.HelmTimeout)
-	require.GreaterOrEqual(t, small.Window, 15*time.Minute, "the wait for upload addresses is part of every window")
+	require.Less(t, small.Window, 15*time.Minute, "nothing waits for the upload addresses of old servers: a small install has a short window")
 }
 
 func TestOnlyTheEightLargestUnitsCountForTheDisk(t *testing.T) {

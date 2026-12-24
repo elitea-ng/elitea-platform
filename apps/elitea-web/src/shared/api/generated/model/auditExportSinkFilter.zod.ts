@@ -49,7 +49,7 @@ export const AuditExportSinkFilter = zod
       .enum(["info", "low", "medium", "high", "critical"])
       .optional(),
     categories: zod.array(zod.string()).optional(),
-    projects: zod.array(zod.int()).optional(),
+    projects: zod.array(zod.uuid()).optional(),
     types: zod.array(zod.string()).optional(),
   })
   .describe(

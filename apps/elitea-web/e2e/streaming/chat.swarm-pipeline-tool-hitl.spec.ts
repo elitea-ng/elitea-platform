@@ -158,7 +158,7 @@ async function attachPipelineAsTool(
     version_details?: {
       tools?: readonly {
         type?: string;
-        config?: { application_id?: number; application_version_id?: number };
+        config?: { application_id?: string; application_version_id?: string };
       }[];
     };
   };

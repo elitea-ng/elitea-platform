@@ -2489,14 +2489,14 @@ platform:
   # stop `helm template` — see `elitea.aiProjectId` in templates/_helpers.tpl.
   #
   # The value is the GUID of the project (ADR-0068), in lower case with dashes.
-  # It must name a project that EXISTS. A project has no number any more, and
-  # there is no default. Read the GUID after a fresh install or an upgrade:
-  #   SELECT id, name FROM centry.project ORDER BY name;
-  # or on the Projects page of the admin area. On an upgrade from a platform
-  # that named its project by number you may leave the old number here for the
-  # one upgrade: the upgrade job translates it and stores the GUID, and the log
-  # of elitea-main names it. Put the GUID here afterwards: the LLM gateway and
-  # the SPA read this value themselves and get nothing while it is a number.
+  # On a NEW installation the first project ("Default Project") takes this GUID,
+  # so you can set it before the first start (use any new GUID). Left empty, the
+  # first project gets a random GUID and the log of the upgrade job names it:
+  # set it here afterwards. On an UPGRADE of an existing database nothing is
+  # renamed: the value must be the GUID of a project that exists, or the old
+  # number of a platform that named its project by number, which the upgrade job
+  # translates once. The LLM gateway and the SPA read this value themselves and
+  # get nothing while it is a number.
   #
   # EMPTY by default, and empty is a real state rather than a missing one. With
   # `ELITEA_CONFIGURATIONS_ENABLED` off, elitea-main REFUSES to start when
@@ -10235,6 +10235,18 @@ sandboxKubernetes:
     # The Worker's Python entries in worker.runtime.sandboxRuntimes follow this
     # setting; a hand-written revision that disagrees fails the render.
     pythonRuntime: pyodide
+    # JavaScript/TypeScript Code runtime: `deno` (default, upgrade safety #4387)
+    # or `node` (native Node.js 26: node-native-v1 and node-preparation-v1).
+    # Requires sandboxKubernetes.code.denoNative.enabled=true so JS/TS run on
+    # the dedicated native profile. With node the Deno permission layer no
+    # longer applies to JS/TS: the container, the no-egress network policy and
+    # the runtime class are what protect the node, and the kubelet must set
+    # podPidsLimit. Upgrade elitea-main, the Worker, and the
+    # elitea-code-runner image before enabling jsRuntime: node (an older
+    # elitea-main rejects kind: "node"). The Worker's JS/TS
+    # entries in worker.runtime.sandboxRuntimes follow this setting; a
+    # hand-written revision that disagrees fails the render.
+    jsRuntime: deno
     material:
       ca: client-ca.pem
       keyring: command-signing-keyring.json

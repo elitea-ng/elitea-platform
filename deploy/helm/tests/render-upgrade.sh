@@ -31,7 +31,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-CHART="$REPO/deploy/helm/elitea"
+CHART="${CHART:-$REPO/deploy/helm/elitea}"
 FIX="$REPO/deploy/helm/tests/fixtures"
 HELM="${HELM:-helm}"
 WORK="$(mktemp -d)"
@@ -190,8 +190,14 @@ if rb:
 for k, d in workloads.items():
     ps = pod_spec(d)
     refs = []
+    # The ConfigMaps that the Job reads are COPIES of the elitea-main ones, rendered as
+    # pre hooks one weight before the Job (main-config.yaml): they exist when it runs.
+    copies = {d["metadata"]["name"] for d in docs if d["kind"] == "ConfigMap"
+              and "pre-install" in (d["metadata"].get("annotations") or {}).get("helm.sh/hook", "")
+              and int(d["metadata"]["annotations"]["helm.sh/hook-weight"]) < upgrade_w}
     for c in ps.get("containers", []) + ps.get("initContainers", []):
-        check("envFrom" not in c, f"{k}/{c['name']}: envFrom (a ConfigMap or Secret that the release makes)")
+        for ef in c.get("envFrom", []):
+            check(ef.get("configMapRef", {}).get("name") in copies, f"{k}/{c['name']}: envFrom {ef} (a ConfigMap or Secret that the release makes, and no hook copy of it)")
         for e in c.get("env", []):
             vf = e.get("valueFrom", {})
             check("configMapKeyRef" not in vf, f"{k}: env {e['name']} reads a ConfigMap: the release's ConfigMap does not exist when a pre hook runs")
@@ -199,7 +205,10 @@ for k, d in workloads.items():
             if sk and not sk.get("optional"):
                 refs.append((e["name"], sk["name"]))
     for v in ps.get("volumes", []):
-        check("configMap" not in v and "projected" not in v, f"{k}: volume {v['name']} is a ConfigMap or projected volume")
+        check("projected" not in v, f"{k}: volume {v['name']} is a projected volume")
+        if "configMap" in v:
+            check(v["configMap"].get("name") in copies or v["configMap"].get("optional") is True,
+                  f"{k}: volume {v['name']} is the ConfigMap {v['configMap'].get('name')}: neither a hook copy nor optional")
         if "secret" in v:
             check(v["secret"].get("optional") is True, f"{k}: Secret volume {v['name']} is not optional: cert-manager makes it after the pre hook on a first install")
     # The Secrets the old migrate Job already required: the database's and the
@@ -260,7 +269,9 @@ if mode == "all":
     check(SECRET_ENV & {e["name"] for c in pod_spec(job)["containers"] for e in c.get("env", [])}, "the upgrade Job itself carries none of the key material")
 
 # ── the sidecar ──────────────────────────────────────────────────────────
-inits = pod_spec(job).get("initContainers") or []
+# The init containers of the elitea-main pod (they prepare the files the server reads) come
+# first; the sidecar is the native one (restartPolicy Always). render-upgrade-parity.sh holds the others.
+inits = [i for i in (pod_spec(job).get("initContainers") or []) if i.get("restartPolicy") == "Always"]
 vec_dep = by("Deployment", "elitea-vector")
 if vec_dep:
     check(len(inits) == 1 and inits[0]["name"] == "elitea-vector", f"the upgrade Job has initContainers {[i['name'] for i in inits]}, want the elitea-vector sidecar")

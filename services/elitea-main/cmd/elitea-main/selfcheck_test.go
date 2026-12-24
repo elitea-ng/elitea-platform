@@ -129,3 +129,20 @@ func TestTheEvaluationOrchestratorIsNotStartedByTheSelfCheck(t *testing.T) {
 	window := text[max(0, i-200):i]
 	require.Contains(t, window, "if selfCheckHook == nil {", "orchestrator.Start must sit behind the selfcheck hook check")
 }
+
+// The service must read the window from the database. Only the self-check, whose
+// copy of the database was made inside the window, reads it as closed.
+func TestTheServiceReadsTheMaintenanceWindowFromTheDatabase(t *testing.T) {
+	if selfCheckMaintenanceState() != nil {
+		t.Fatal("the service was given a maintenance state of its own")
+	}
+	selfCheckHook = func(context.Context, selfCheckTarget) error { return nil }
+	t.Cleanup(func() { selfCheckHook = nil })
+	state := selfCheckMaintenanceState()
+	if state == nil {
+		t.Fatal("the self-check reads the open window of the copy")
+	}
+	if window, err := state(context.Background()); err != nil || window.Enabled {
+		t.Fatalf("window = %+v, %v; want closed", window, err)
+	}
+}

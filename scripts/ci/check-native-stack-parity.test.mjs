@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import standaloneFull, { overlaysOf, rewrite } from "../../deploy/native/standalone-full.mjs";
 import { validate } from "../e2e/native-stack.mjs";
-import { check, checkUpgradeOrder, composeDeps, envKeys, goKeepList, main, mergeCompose, nameMap, sameValue, wildcardBinds } from "./check-native-stack-parity.mjs";
+import { check, checkUpgradeOrder, checkUpgradeServesMain, composeDeps, envKeys, goKeepList, main, mergeCompose, nameMap, sameValue, wildcardBinds } from "./check-native-stack-parity.mjs";
 
 const compose = () => ({
   services: {
@@ -297,4 +297,29 @@ test("the clean-up must hold the store settings of the job, or its step fails on
   assert.doesNotMatch(errors, /lacks DATABASE_URL/);
   c.services["up-cleanup"].environment = { DATABASE_URL: "x", STORAGE_BACKEND: "s3", S3_ENDPOINT_URL: "http://s3" };
   assert.equal(checkUpgradeOrder({ compose: c, job: "up", open: "up-open", keep: ["pg", "up", "up-open", "up-cleanup"] }).join("\n"), "");
+});
+
+// The upgrade job's self-check starts elitea-main: the job must have what the main service has.
+const servesMain = (up, mainSvc = {}) =>
+  checkUpgradeServesMain({
+    compose: { services: { up: { environment: {}, ...up }, main: { environment: { A: "1", DATABASE_URL: "pooler" }, volumes: ["./a:/a:ro"], depends_on: { rm: { condition: "service_completed_successfully" }, pb: { condition: "service_healthy" } }, ...mainSvc } } },
+    job: "up",
+    main: "main",
+    allowed: { env: { DATABASE_URL: "direct" }, volumes: {}, dependsOn: { pb: "the pooler" } },
+  }).join("\n");
+
+test("the upgrade job serving the main service passes when it has the environment, the files and the order", () => {
+  assert.equal(servesMain({ environment: { A: "1", DATABASE_URL: "direct" }, volumes: ["./a:/a:ro"], depends_on: { rm: { condition: "service_completed_successfully" } } }), "");
+});
+
+test("a variable, a volume or a dependency of the main service that the job lacks is named", () => {
+  const e = servesMain({ environment: { DATABASE_URL: "direct" }, volumes: [], depends_on: {} });
+  assert.match(e, /lacks the variable A of main/);
+  assert.match(e, /lacks the volume \.\/a:\/a of main/);
+  assert.match(e, /does not wait for rm/);
+});
+
+test("a value that differs is named, and a listed difference that is gone is too", () => {
+  assert.match(servesMain({ environment: { A: "2", DATABASE_URL: "direct" }, volumes: ["./a:/a"], depends_on: { rm: { condition: "service_completed_successfully" } } }), /A is "2", in main "1"/);
+  assert.match(servesMain({ environment: { A: "1" }, volumes: ["./a:/a"], depends_on: { rm: { condition: "service_completed_successfully" } } }, { environment: { A: "1" } }), /lists the variable DATABASE_URL, which main no longer sets/);
 });

@@ -88,7 +88,9 @@ var testOnlyRouterFields = map[string]string{
 // resolver; this one catches any other resolver put in that slot, which would
 // replace authorization on every route. It reads the source of the whole
 // module: only this module can import internal/api. RouterConfig.MaintenanceState,
-// the helper's seam for an open maintenance window, is held to the same rule.
+// the helper's seam for an open maintenance window, is held to the same rule,
+// with one exception: main sets it to selfCheckMaintenanceState(), which is nil
+// in the service (TestTheServiceReadsTheMaintenanceWindowFromTheDatabase).
 func TestNoProductionCodeOverridesThePermissionResolver(t *testing.T) {
 	root := filepath.Join("..", "..")
 	fset := token.NewFileSet()
@@ -132,7 +134,7 @@ func TestNoProductionCodeOverridesThePermissionResolver(t *testing.T) {
 				}
 				for _, elt := range n.Elts {
 					if kv, ok := elt.(*ast.KeyValueExpr); ok {
-						if field, ok := kv.Key.(*ast.Ident); ok && testOnlyRouterFields[field.Name] != "" {
+						if field, ok := kv.Key.(*ast.Ident); ok && testOnlyRouterFields[field.Name] != "" && !isSelfCheckMaintenance(field.Name, kv.Value) {
 							sites = append(sites, fset.Position(kv.Pos()).String()+" sets RouterConfig."+field.Name)
 						}
 					}
@@ -162,6 +164,17 @@ func TestNoProductionCodeOverridesThePermissionResolver(t *testing.T) {
 		t.Errorf("%s outside a test; %s, and it exists only for internal/api/adminsurface",
 			site, testOnlyRouterFields[field])
 	}
+}
+
+// isSelfCheckMaintenance is the one value main may give: MaintenanceState:
+// selfCheckMaintenanceState().
+func isSelfCheckMaintenance(field string, value ast.Expr) bool {
+	call, ok := value.(*ast.CallExpr)
+	if !ok || field != "MaintenanceState" || len(call.Args) != 0 {
+		return false
+	}
+	name, ok := call.Fun.(*ast.Ident)
+	return ok && name.Name == "selfCheckMaintenanceState"
 }
 
 func isRouterConfig(expr ast.Expr) bool {

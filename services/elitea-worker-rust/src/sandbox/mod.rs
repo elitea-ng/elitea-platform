@@ -36,6 +36,7 @@ pub mod ledger;
 #[cfg(feature = "sandbox-supervisor")]
 pub mod material;
 pub mod native_bundle;
+pub(crate) mod node_dependency_bundle;
 #[cfg(feature = "sandbox-supervisor")]
 pub mod peer_identity;
 pub(crate) mod platform_client_binding;

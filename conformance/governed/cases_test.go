@@ -92,7 +92,7 @@ func TestGovernedProfile(t *testing.T) {
 	t.Run("GOV-003/vault_static_secret", func(t *testing.T) {
 		agent := w.governedAgent(ctx, t, agentSpec{Label: "gov003-vault", MandateFor: []*persona{w.user}, Backend: "vault"})
 		// The copy is keyed by the source configuration, so a re-run finds it.
-		want := fmt.Sprintf("elitea/projects/%d/credentials/%s", w.cfg.Project, agent.Reference.ConfigurationUUID)
+		want := fmt.Sprintf("elitea/projects/%s/credentials/%s", w.cfg.Project, agent.Reference.ConfigurationUUID)
 		if agent.Reference.ConfigurationUUID == "" || agent.Reference.Locator != want {
 			t.Fatalf("the vault copy is not at %s: %+v", want, agent.Reference)
 		}
@@ -307,8 +307,8 @@ const gov008Cron = "*/5 * * * *"
 func gov008(ctx context.Context, t *testing.T, w *world) {
 	applicationID, versionID := w.pipeline(ctx, t, w.admin, "gov008")
 	bindingID := w.bindAgent(ctx, t, applicationID, versionID)
-	schedulePath := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", w.p(), versionID)
-	attachPath := fmt.Sprintf("/api/v2/admin/mandate_attachments/pipeline_schedules/%s/%d", w.p(), versionID)
+	schedulePath := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", w.p(), versionID)
+	attachPath := fmt.Sprintf("/api/v2/admin/mandate_attachments/pipeline_schedules/%s/%s", w.p(), versionID)
 	w.admin.do(ctx, t, http.MethodPut, schedulePath,
 		map[string]any{"cron": gov008Cron, "active": true, "input": "GOV-008 scheduled run"}, http.StatusOK, http.StatusCreated)
 

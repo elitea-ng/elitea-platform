@@ -115,7 +115,7 @@ func (p multiUserPermissions) ResolvePermissions(
 func (h *governedHarness) attachSchedule(t *testing.T, versionID objectids.ApplicationVersionID, mandateID string) {
 	t.Helper()
 	if _, err := h.pool.Exec(context.Background(),
-		`UPDATE p_1.pipeline_schedules SET mandate_id = $2 WHERE version_id = $1`, versionID, mandateID); err != nil {
+		`UPDATE p_00000000000000000000000000000001.pipeline_schedules SET mandate_id = $2 WHERE version_id = $1`, versionID, mandateID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -124,7 +124,7 @@ func (h *governedHarness) scheduleMandate(t *testing.T, versionID objectids.Appl
 	t.Helper()
 	var mandateID *string
 	if err := h.pool.QueryRow(context.Background(),
-		`SELECT mandate_id FROM p_1.pipeline_schedules WHERE version_id = $1`, versionID).Scan(&mandateID); err != nil {
+		`SELECT mandate_id FROM p_00000000000000000000000000000001.pipeline_schedules WHERE version_id = $1`, versionID).Scan(&mandateID); err != nil {
 		t.Fatal(err)
 	}
 	return mandateID
@@ -159,7 +159,7 @@ func TestGovernedScheduleWithoutAMandateIsSkipped(t *testing.T) {
 	// No admission was attempted, so no admission row exists to read.
 	var executions int
 	if err := h.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM p_1.pipeline_schedules WHERE last_execution_id IS NOT NULL`).Scan(&executions); err != nil {
+		`SELECT count(*) FROM p_00000000000000000000000000000001.pipeline_schedules WHERE last_execution_id IS NOT NULL`).Scan(&executions); err != nil {
 		t.Fatal(err)
 	}
 	if executions != 0 {
@@ -283,7 +283,7 @@ func TestGovernedInboundTriggerRefusesAScheduleScopedMandate(t *testing.T) {
 	h.mandates.PutMandate("narrow", objectids.ProjectIDFromTestNumber(1), mandate.KindAutonomous, "binding-1", 0,
 		runmandate.CronScope("0 3 * * *"), runmandate.InputScope("run it"))
 	if _, err := h.pool.Exec(context.Background(),
-		`UPDATE p_1.pipeline_triggers SET mandate_id = 'narrow' WHERE version_id = $1`, versionID); err != nil {
+		`UPDATE p_00000000000000000000000000000001.pipeline_triggers SET mandate_id = 'narrow' WHERE version_id = $1`, versionID); err != nil {
 		t.Fatal(err)
 	}
 	for _, input := range []string{`{"input":"run it"}`, `{"input":"anything else"}`} {
@@ -317,7 +317,7 @@ func TestGovernedInboundTriggerNeedsAMandate(t *testing.T) {
 	h.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), versionID)
 	h.mandates.PutMandate("auto", objectids.ProjectIDFromTestNumber(1), mandate.KindAutonomous, "binding-1", 0)
 	if _, err := h.pool.Exec(context.Background(),
-		`UPDATE p_1.pipeline_triggers SET mandate_id = 'auto' WHERE version_id = $1`, versionID); err != nil {
+		`UPDATE p_00000000000000000000000000000001.pipeline_triggers SET mandate_id = 'auto' WHERE version_id = $1`, versionID); err != nil {
 		t.Fatal(err)
 	}
 	response = h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), `{"input":"run it"}`, headers)
@@ -479,7 +479,7 @@ func TestInboundTriggerFollowsTheMode(t *testing.T) {
 			h.mandates.PutMandate("auto", objectids.ProjectIDFromTestNumber(1), mandate.KindAutonomous, "binding-1", 0)
 			h.mandates.Update("auto", func(m *mandate.Mandate) { m.State = mandate.StateRevoked; m.RevocationEpoch = 3 })
 			if _, err := h.pool.Exec(context.Background(),
-				`UPDATE p_1.pipeline_triggers SET mandate_id = 'auto' WHERE version_id = $1`, versionID); err != nil {
+				`UPDATE p_00000000000000000000000000000001.pipeline_triggers SET mandate_id = 'auto' WHERE version_id = $1`, versionID); err != nil {
 				t.Fatal(err)
 			}
 			response = h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), `{"input":"run it again"}`, headers)

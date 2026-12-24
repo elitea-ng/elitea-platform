@@ -193,7 +193,7 @@ describe('InventorySourcesTab', () => {
         return HttpResponse.json({ ok: true });
       }),
     );
-    const first = show({ llm_model: 'gpt-5', sources: ['9110'] });
+    const first = show({ llm_model: 'gpt-5', sources: [SOURCE.toolkitId] });
     await userEvent.click(screen.getByTestId('inventory-edit-scope'));
     // Off by default, and no interval field while it is off.
     expect(await screen.findByRole('switch', { name: 'Keep the graph up to date with the branch' })).not.toBeChecked();
@@ -205,9 +205,9 @@ describe('InventorySourcesTab', () => {
       expect(saved).toEqual([
         {
           llm_model: 'gpt-5',
-          sources: ['9110'],
+          sources: [SOURCE.toolkitId],
           // The JSON true and a number: the only forms the refresh job reads.
-          source_configs: { '9110': { auto_refresh: true, min_interval_minutes: 30 } },
+          source_configs: { [SOURCE.toolkitId]: { auto_refresh: true, min_interval_minutes: 30 } },
         },
       ]);
     });
@@ -217,7 +217,7 @@ describe('InventorySourcesTab', () => {
     first.unmount();
 
     // A reload: the saved settings come back, and the dialog starts from them.
-    show({ llm_model: 'gpt-5', sources: ['9110'], source_configs: saved[0]?.['source_configs'] });
+    show({ llm_model: 'gpt-5', sources: [SOURCE.toolkitId], source_configs: saved[0]?.['source_configs'] });
     await userEvent.click(screen.getByTestId('inventory-edit-scope'));
     expect(await screen.findByRole('switch', { name: 'Keep the graph up to date with the branch' })).toBeChecked();
     expect(screen.getByTestId('inventory-scope-min-interval')).toHaveValue('30');
@@ -233,9 +233,9 @@ describe('InventorySourcesTab', () => {
     );
     show({
       llm_model: 'gpt-5',
-      sources: ['9110'],
+      sources: [SOURCE.toolkitId],
       source_configs: {
-        '9110': {
+        [SOURCE.toolkitId]: {
           auto_refresh: true,
           min_interval_minutes: 30,
           auto_refresh_reason: 'inventory.refresh_run_failed',
@@ -248,7 +248,7 @@ describe('InventorySourcesTab', () => {
     await userEvent.click(screen.getByTestId('inventory-scope-save'));
     await waitFor(() => {
       expect(saved).toEqual([
-        { llm_model: 'gpt-5', sources: ['9110'], source_configs: { '9110': { branch: 'dev', min_interval_minutes: 30 } } },
+        { llm_model: 'gpt-5', sources: [SOURCE.toolkitId], source_configs: { [SOURCE.toolkitId]: { branch: 'dev', min_interval_minutes: 30 } } },
       ]);
     });
   });

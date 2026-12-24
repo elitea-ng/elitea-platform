@@ -30,7 +30,7 @@ export function selectDefaultVersion<V extends { readonly id: string; readonly n
 }
 
 /**
- * The numeric id of the version an agent RUNS when nothing pins one, read off
+ * The id of the version an agent RUNS when nothing pins one, read off
  * a raw agent detail's `versions` and `meta.default_version_id`: the ONE rule
  * (`selectDefaultVersion`: the recorded default, else `base`), then the first
  * version that has a usable id. The desktop host's `default_version_of`
@@ -91,9 +91,8 @@ export function isSetDefaultDisabled(version: VersionSummary, defaultVersionId: 
 
 /**
  * apps/elitea-ui/src/[fsd]/entities/version/lib/hooks/
- * useIsVersionNotFound.hooks.js:3-11 — string-compared id lookup (ids may
- * arrive from a route param as a string against a numeric-serialized-as-
- * string version id).
+ * useIsVersionNotFound.hooks.js:3-11 — string-compared id lookup (an id may
+ * arrive from a route param as text against the version's own id).
  */
 export function isVersionNotFound(versionId: string, versions: readonly VersionSummary[]): boolean {
   return !versions.some((version) => String(version.id) === String(versionId));

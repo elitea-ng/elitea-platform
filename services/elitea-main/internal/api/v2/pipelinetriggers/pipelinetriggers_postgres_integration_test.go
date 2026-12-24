@@ -46,6 +46,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 const (
@@ -102,6 +103,8 @@ type memoryVault struct {
 	mu      sync.Mutex
 	entries map[string]string
 	fail    bool
+	// failDelete makes every delete fail, as a vault that is down does.
+	failDelete bool
 }
 
 func newMemoryVault() *memoryVault { return &memoryVault{entries: map[string]string{}} }
@@ -129,6 +132,9 @@ func (v *memoryVault) LookupAdminHiddenSecret(_ context.Context, name string) (s
 func (v *memoryVault) DeleteAdminHiddenSecret(_ context.Context, name string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	if v.failDelete {
+		return fmt.Errorf("vault is closed")
+	}
 	delete(v.entries, name)
 	return nil
 }
@@ -183,6 +189,8 @@ type harness struct {
 	recorder *recordingRecorder
 	handler  *pipelinetriggers.Handler
 	router   chi.Router
+	// versions counts the extra versions a test added, for unique names.
+	versions int
 }
 
 // newHarness builds the handler with the run permission granted to ownerUserID
@@ -246,6 +254,10 @@ func mountRoutes(handler *pipelinetriggers.Handler) *chi.Mux {
 	// them: the provider-suffixed url is the ONE a preset hands a sender, so a
 	// harness without it would test a url nobody is given (#970).
 	router.Post(pipelinetriggers.InboundProviderPath, handler.Trigger)
+	// The hooks route and its provider-suffixed twin, as router.go mounts them.
+	router.Post(pipelinetriggers.WebhookPath, handler.Webhook)
+	router.Post(pipelinetriggers.WebhookProviderPath, handler.Webhook)
+	mountWebhookRoutes(router, handler)
 	return router
 }
 
@@ -1126,9 +1138,27 @@ func TestAnInactiveScheduleNeverFires(t *testing.T) {
 
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	db := dbtest.New(t)
-	db.CreateProject(t, objectids.ProjectIDFromTestNumber(2), "Second")
-	return db.Pool
+	// A converted database: every migration, then the conversion of a fresh
+	// install, so the tables hold GUIDs as a running deployment does (the shipped
+	// tenant files alone would make number columns).
+	database := dbtest.New(t)
+	database.CreateProject(t, objectids.ProjectIDFromTestNumber(2), "Other")
+	return database.Pool
+}
+
+// projectOfSchema is the project that a tenant schema belongs to: the owner of
+// its applications and toolkits is the project.
+func projectOfSchema(t *testing.T, schema string) objectids.ProjectID {
+	t.Helper()
+	text, ok := tenantschema.ProjectID(schema)
+	if !ok {
+		t.Fatalf("%q is not a tenant schema", schema)
+	}
+	project, err := objectids.ParseProjectID(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return project
 }
 
 // seedPipeline writes one application and one PIPELINE version, and returns the
@@ -1140,7 +1170,7 @@ func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name string, owner i
 	var applicationID objectids.ApplicationID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, '', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
-		name, owner).Scan(&applicationID); err != nil {
+		name, projectOfSchema(t, schema)).Scan(&applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	var versionID objectids.ApplicationVersionID

@@ -126,6 +126,14 @@ function deployments() {
   return out;
 }
 
+/** The KEDA objects of the release that still hold the pause the fence put on (none when the CRD is absent or no object exists). */
+function pausedScaledObjects() {
+  const r = kn(["get", "scaledobjects.keda.sh", "-l", `app.kubernetes.io/instance=${RELEASE}`, "-o", "json"]);
+  return JSON.parse(r.out || '{"items":[]}').items
+    .filter((o) => Object.hasOwn(o.metadata?.annotations ?? {}, "autoscaling.keda.sh/paused-replicas"))
+    .map((o) => o.metadata.name);
+}
+
 function notReadyPods() {
   const r = kn(["get", "pods", "-o", "json"]);
   return JSON.parse(r.out || '{"items":[]}').items
@@ -342,7 +350,9 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
   report.check(at("the stored files were given their GUID names"), logHas(preLines, "stored objects: every object has its name with the project GUID"), "");
   report.check(at("the object pass ended"), logHas(preLines, "guid copies: pass ended"), "");
   report.check(at("the vector keys were stamped"), logHas(preLines, "vector guids: pass ended"), "");
-  report.check(at("no line of the pre step is an error"), !preLines.some((l) => l.level === "ERROR"), preLines.filter((l) => l.level === "ERROR").map((l) => l.msg).slice(0, 3).join("; "));
+  // A pod that is killed in time to say so logs its stop as an error; the next instance resumes.
+  const errors = preLines.filter((l) => l.level === "ERROR" && !String(l.err ?? "").includes("stopped by a signal"));
+  report.check(at("no line of the pre step is an error"), errors.length === 0, errors.map((l) => l.msg).slice(0, 3).join("; "));
   report.check(at("the open step ended with the platform open"), logHas(openLines, "the platform is open on the converted database"), "");
   const table = parseWindowTable(open);
   report.check(at("the window table has a row for every step and each is ok"), table.rows.length >= 12 && table.rows.every((r) => r.outcome === "ok"), `${table.rows.length} rows; not ok: ${table.rows.filter((r) => r.outcome !== "ok").map((r) => r.label).join(", ") || "none"}`);
@@ -367,6 +377,8 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
     () => report.pass(at("every pod is ready")),
     (e) => report.fail(at("every pod is ready"), `${e.message}; not ready: ${notReadyPods().join(", ")}`),
   );
+  const paused = pausedScaledObjects();
+  report.check(at("the KEDA objects are put back: none is still paused"), paused.length === 0, paused.join(", "));
   const d = deployments();
   const down = Object.entries(d).filter(([, v]) => v.replicas === 0).map(([k]) => k);
   report.check(at("no Deployment of the release is left at zero replicas"), down.length === 0, down.join(", "));

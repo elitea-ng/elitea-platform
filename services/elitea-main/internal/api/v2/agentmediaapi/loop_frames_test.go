@@ -89,7 +89,7 @@ func TestLoopFramesRunInParallelAndKeepPoseOrder(t *testing.T) {
 	}
 	h := NewHandler(newMemoryStore(), gateway)
 	req := GenerateRequest{Kind: "loop", Model: "m", State: agentmedia.SlotThinking, Frames: agentmedia.MaxLoopFrames}
-	frames, err := h.loopFrames(context.Background(), llmproxy.Identity{ProjectID: "00000000-0000-0000-0000-000000000007"}, req, still, media)
+	frames, err := h.loopFrames(context.Background(), llmproxy.Identity{ProjectID: project7}, req, still, media)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestLoopFrameFailureFailsTheGenerationWithItsStatus(t *testing.T) {
 		gateway.images[pose] = pngOf(t, 16, color.Black)
 	}
 	handler := router(NewHandler(store, gateway), store)
-	still := upload(t, handler, "00000000-0000-0000-0000-000000000007", "s.png", "image/png", pngOf(t, 32, color.White))
+	still := upload(t, handler, project7, "s.png", "image/png", pngOf(t, 32, color.White))
 	if still.Code != http.StatusCreated {
 		t.Fatalf("upload: %d", still.Code)
 	}
@@ -122,7 +122,7 @@ func TestLoopFrameFailureFailsTheGenerationWithItsStatus(t *testing.T) {
 	if err := json.Unmarshal(still.Body.Bytes(), &object); err != nil {
 		t.Fatal(err)
 	}
-	rec := generate(t, handler, "00000000-0000-0000-0000-000000000007", map[string]any{
+	rec := generate(t, handler, project7, map[string]any{
 		"kind": "loop", "model": "m", "state": "thinking", "still_url": object.URL, "frames": 6,
 	})
 	// One frame's budget refusal is the request's answer, and a loop that did
@@ -155,7 +155,7 @@ func TestLoopFramesShareOneBoundPerProject(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := h.loopFrames(context.Background(), llmproxy.Identity{ProjectID: "00000000-0000-0000-0000-000000000007"}, req, still, media); err != nil {
+			if _, err := h.loopFrames(context.Background(), llmproxy.Identity{ProjectID: project7}, req, still, media); err != nil {
 				t.Error(err)
 			}
 		}()

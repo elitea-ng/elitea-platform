@@ -3730,7 +3730,7 @@ export interface components {
          *       "code": "execution_suspended",
          *       "message": "An administrator stopped this agent.",
          *       "scope": "agent",
-         *       "scope_key": "31",
+         *       "scope_key": "66c32f2a-cf41-4b52-9e60-419965a1015e",
          *       "suspension_id": 12,
          *       "blocked_notice": {
          *         "kind": "suspended",

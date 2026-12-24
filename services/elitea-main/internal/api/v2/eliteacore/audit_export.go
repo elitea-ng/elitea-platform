@@ -297,6 +297,7 @@ func (h *Handler) readAuditExport(
 	listSQL := fmt.Sprintf(`
 SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_guid, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error, e.entity_name,
+       e.entity_type, COALESCE(e.entity_guid::text, e.entity_id::text),
        e.tool_name, e.model_name, e.trace_id, e.span_id, e.parent_span_id,
        e.via, e.mcp_client, e.tool, e.plan_id, e.approval_id, e.critical_apply
 FROM %s
@@ -357,7 +358,7 @@ func scanAuditSpan(rows pgx.Rows) (auditSpan, error) {
 	if err := rows.Scan(
 		&span.ID, &span.Timestamp, &span.UserID, &span.UserEmail, &span.ProjectID,
 		&span.EventType, &span.Action, &span.HTTPMethod, &span.HTTPRoute, &span.StatusCode,
-		&span.DurationMS, &span.IsError, &span.EntityName, &span.ToolName, &span.ModelName,
+		&span.DurationMS, &span.IsError, &span.EntityName, &span.EntityType, &span.EntityID, &span.ToolName, &span.ModelName,
 		&span.TraceID, &span.SpanID, &span.ParentSpanID,
 		&span.Via, &span.MCPClient, &span.Tool, &span.PlanID, &span.ApprovalID, &span.CriticalApply,
 	); err != nil {

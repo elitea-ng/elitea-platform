@@ -148,19 +148,19 @@ imports them once:
    commands run `migrate` first, so the schema is created if needed).
 2. For every Inventory toolkit, download `graph.json` from its bucket
    (`bucket` / `toolkit_configuration_bucket`, default `graphs`) and note the
-   project id and the toolkit (application) id.
+   project GUID and the toolkit (application) GUID.
 3. Import it — idempotent, a re-run replaces the graph and bumps its revision:
 
    ```bash
-   elitea-inventory-engine import-graph --project-id 3 --application-id 42 --file graph.json
+   elitea-inventory-engine import-graph --project-id <project GUID> --application-id <toolkit GUID> --file graph.json
    # or from standard input
-   elitea-inventory-engine import-graph --project-id 3 --application-id 42 - < graph.json
+   elitea-inventory-engine import-graph --project-id <project GUID> --application-id <toolkit GUID> - < graph.json
    ```
 
    The report (standard error) gives the entity and relation counts and the
    embedding model the graph was embedded with.
 4. Spot-check: `SELECT count(*) FROM inventory_graph.entities WHERE
-   project_id = 3 AND application_id = 42` equals the file's node count.
+   project_id = '<project GUID>' AND application_id = '<toolkit GUID>'` equals the file's node count.
 
 What is refused, with nothing written (exit 1): a file that is not JSON, an
 undirected graph, a multigraph, a node or link without a string id, and text
@@ -183,7 +183,7 @@ networkx overwrote it with the source node id on save.
 (`json.dump(indent=2)` layout), the on-demand export ADR-0027 §3 promises:
 
 ```bash
-elitea-inventory-engine export-graph --project-id 3 --application-id 42 --file graph.json   # or to stdout
+elitea-inventory-engine export-graph --project-id <project GUID> --application-id <toolkit GUID> --file graph.json   # or to stdout
 ```
 
 An import followed by an export gives the imported document back, except

@@ -820,7 +820,7 @@ export function runtimeSecretHeaderSeeded(seedSource, setupSource) {
   // what has to sit below it — a seed that reads the digest once and never
   // again proves the container came back, not that the pass wrote anything.
   const readsTheDigest = seedSource.includes(
-    "md5(data) FROM centry.secrets_data WHERE id = 'project-1'",
+    "md5(data) FROM centry.secrets_data WHERE id = 'project-${DEFAULT_PROJECT}'",
   );
   const waitsForIt = seedSource.slice(restart).includes('project_one_vault_digest');
   if (!readsTheDigest || !waitsForIt) return false;
@@ -1449,9 +1449,9 @@ describe('#1028 — project 1 grants the strings the new gates check', () => {
 
   it('grants the project settings permission to the admin role only', () => {
     const grant = seed().match(
-      /SELECT 1, r\.id, 'models\.project_settings\.edit'[\s\S]*?WHERE r\.project_id = 1 AND r\.name = '([a-z]+)'/,
+      /SELECT :'default_project'::uuid, r\.id, 'models\.project_settings\.edit'[\s\S]*?WHERE r\.project_id = :'default_project'::uuid AND r\.name = '([a-z]+)'/,
     );
-    expect(grant, 'no admin-only grant of models.project_settings.edit to project 1').not.toBeNull();
+    expect(grant, 'no admin-only grant of models.project_settings.edit to the default project').not.toBeNull();
     expect(grant?.[1]).toBe('admin');
     // A grant inside the broad VALUES list would reach the editor and viewer.
     expect(seed()).not.toContain("('models.project_settings.edit')");

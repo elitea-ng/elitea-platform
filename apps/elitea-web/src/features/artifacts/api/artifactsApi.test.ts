@@ -26,6 +26,7 @@ import {
   setArtifactBucketRetention,
 } from './artifactsApi';
 
+const PROJECT = '00000001-0000-4000-8001-000000000000';
 const okResponse = { data: {}, status: 200, headers: new Headers() };
 
 beforeEach(() => {
@@ -115,22 +116,22 @@ describe('artifacts API', () => {
     vi.mocked(deleteObject).mockResolvedValue(okResponse as never);
     vi.mocked(batchDeleteObjects).mockResolvedValue(okResponse as never);
 
-    await createArtifactBucket('1', 'docs');
-    await createArtifactBucket('1', 'kept', 7);
-    await setArtifactBucketRetention('1', 'docs', 30);
-    await setArtifactBucketPinned('1', 'reports', true);
-    await removeArtifactBucket('1', 'reports');
-    await removeArtifact('1', 'docs', 'a.txt');
-    await removeArtifacts('1', 'docs', ['a.txt', 'b.txt']);
+    await createArtifactBucket(PROJECT, 'docs');
+    await createArtifactBucket(PROJECT, 'kept', 7);
+    await setArtifactBucketRetention(PROJECT, 'docs', 30);
+    await setArtifactBucketPinned(PROJECT, 'reports', true);
+    await removeArtifactBucket(PROJECT, 'reports');
+    await removeArtifact(PROJECT, 'docs', 'a.txt');
+    await removeArtifacts(PROJECT, 'docs', ['a.txt', 'b.txt']);
 
-    // projectId is a NUMERIC path segment in the S11 artifacts API.
-    expect(createBucket).toHaveBeenCalledWith(1, { name: 'docs' });
-    expect(createBucket).toHaveBeenCalledWith(1, { name: 'kept', retention_days: 7 });
-    expect(updateBucket).toHaveBeenCalledWith(1, 'docs', { retention_days: 30 });
-    expect(updateBucket).toHaveBeenCalledWith(1, 'reports', { is_pinned: true });
-    expect(deleteBucket).toHaveBeenCalledWith(1, 'reports');
-    expect(deleteObject).toHaveBeenCalledWith(1, 'docs', 'a.txt');
-    expect(batchDeleteObjects).toHaveBeenCalledWith(1, 'docs', { keys: ['a.txt', 'b.txt'] });
+    // The project is a GUID path segment, sent as it is.
+    expect(createBucket).toHaveBeenCalledWith(PROJECT, { name: 'docs' });
+    expect(createBucket).toHaveBeenCalledWith(PROJECT, { name: 'kept', retention_days: 7 });
+    expect(updateBucket).toHaveBeenCalledWith(PROJECT, 'docs', { retention_days: 30 });
+    expect(updateBucket).toHaveBeenCalledWith(PROJECT, 'reports', { is_pinned: true });
+    expect(deleteBucket).toHaveBeenCalledWith(PROJECT, 'reports');
+    expect(deleteObject).toHaveBeenCalledWith(PROJECT, 'docs', 'a.txt');
+    expect(batchDeleteObjects).toHaveBeenCalledWith(PROJECT, 'docs', { keys: ['a.txt', 'b.txt'] });
   });
 
   /* #2018 — a refusal the server explains is shown as written; anything else stays generic */
@@ -139,11 +140,11 @@ describe('artifacts API', () => {
       kind: 'http', status: 403, url: '/x',
       body: { error: { code: 'QuotaExceeded', message: "retention_days exceeds the project's policy ceiling" } },
     }));
-    await expect(createArtifactBucket('1', 'docs', 999)).rejects.toThrow("retention_days exceeds the project's policy ceiling");
+    await expect(createArtifactBucket(PROJECT, 'docs', 999)).rejects.toThrow("retention_days exceeds the project's policy ceiling");
     vi.mocked(generatedArtifacts.createBucket).mockRejectedValue(new generatedMutator.EliteaApiError({
       kind: 'http', status: 500, url: '/x', body: { error: { message: 'pq: connection refused' } },
     }));
-    await expect(createArtifactBucket('1', 'docs')).rejects.toThrow('Failed to create the bucket.');
+    await expect(createArtifactBucket(PROJECT, 'docs')).rejects.toThrow('Failed to create the bucket.');
   });
 
   it('surfaces the server message of a refused retention change', async () => {
@@ -151,32 +152,36 @@ describe('artifacts API', () => {
       kind: 'http', status: 403, url: '/x',
       body: { error: { code: 'QuotaExceeded', message: "retention_days exceeds the project's policy ceiling" } },
     }));
-    await expect(setArtifactBucketRetention('1', 'docs', 730)).rejects.toThrow("retention_days exceeds the project's policy ceiling");
+    await expect(setArtifactBucketRetention(PROJECT, 'docs', 730)).rejects.toThrow("retention_days exceeds the project's policy ceiling");
     vi.mocked(generatedArtifacts.updateBucket).mockRejectedValue(new Error('boom'));
-    await expect(setArtifactBucketRetention('1', 'docs', 730)).rejects.toThrow('Failed to update the bucket.');
+    await expect(setArtifactBucketRetention(PROJECT, 'docs', 730)).rejects.toThrow('Failed to update the bucket.');
   });
 
   /* #2015 — rename is a server move: POST :move with {from, to}, never replacing silently */
   it('renames a file through the :move operation and names a taken name', async () => {
     vi.mocked(generatedArtifacts.moveObject).mockResolvedValue(okResponse as never);
-    await renameArtifact('1', 'docs', 'a/old.txt', 'a/new.txt');
-    expect(generatedArtifacts.moveObject).toHaveBeenCalledWith(1, 'docs', { from: 'a/old.txt', to: 'a/new.txt' });
+    await renameArtifact(PROJECT, 'docs', 'a/old.txt', 'a/new.txt');
+    expect(generatedArtifacts.moveObject).toHaveBeenCalledWith(PROJECT, 'docs', { from: 'a/old.txt', to: 'a/new.txt' });
 
     vi.mocked(generatedArtifacts.moveObject).mockRejectedValue(
       new generatedMutator.EliteaApiError({ kind: 'http', status: 409, url: '/x', body: null }),
     );
-    await expect(renameArtifact('1', 'docs', 'a.txt', 'b.txt')).rejects.toThrow('already exists');
+    await expect(renameArtifact(PROJECT, 'docs', 'a.txt', 'b.txt')).rejects.toThrow('already exists');
     vi.mocked(generatedArtifacts.moveObject).mockRejectedValue(new Error('boom'));
-    await expect(renameArtifact('1', 'docs', 'a.txt', 'b.txt')).rejects.toThrow('Failed to rename');
+    await expect(renameArtifact(PROJECT, 'docs', 'a.txt', 'b.txt')).rejects.toThrow('Failed to rename');
   });
 
-  it('rejects a non-numeric project id rather than building a bad URL', async () => {
-    await expect(createArtifactBucket('not-a-number', 'docs')).rejects.toThrow('not numeric');
+  it('rejects a project id that is not a GUID (an old number too) rather than building a bad URL', async () => {
+    await expect(createArtifactBucket('not-a-guid', 'docs')).rejects.toThrow('not a GUID');
+    await expect(createArtifactBucket('1', 'docs')).rejects.toThrow('not a GUID');
+    await expect(renameArtifact('7', 'docs', 'a', 'b')).rejects.toThrow('not a GUID');
+    expect(createBucket).not.toHaveBeenCalled();
+    expect(generatedArtifacts.moveObject).not.toHaveBeenCalled();
   });
 
   it('skips the bulk delete entirely when no keys are given (an empty array is a 400)', async () => {
     vi.mocked(batchDeleteObjects).mockResolvedValue(okResponse as never);
-    await removeArtifacts('1', 'docs', []);
+    await removeArtifacts(PROJECT, 'docs', []);
     expect(batchDeleteObjects).not.toHaveBeenCalled();
   });
 

@@ -185,11 +185,29 @@ func (o *Orchestrator) plainEnv() Env {
 // empty database, and that is all.
 func (o *Orchestrator) fresh(ctx context.Context) error {
 	env := o.plainEnv()
+	// The setting of the public project names the first project (FreshInstall):
+	// its check comes before anything is written.
+	named, _ := o.d.Settings.(FreshInstall)
+	if named != nil {
+		if err := named.CheckFresh(ctx, env); err != nil {
+			return exit(ExitCode(err), fmt.Errorf("fresh install, settings: %w", err))
+		}
+	}
 	if err := o.d.Converter.Migrate(ctx, env, InPlace); err != nil {
 		return exit(ExitCode(err), fmt.Errorf("fresh install, migrate: %w", err))
 	}
+	if named != nil {
+		if err := named.NameFirstProject(ctx, env); err != nil {
+			return exit(ExitCode(err), fmt.Errorf("fresh install, name the first project: %w", err))
+		}
+	}
 	if err := o.d.Converter.Convert(ctx, env, InPlace); err != nil {
 		return exit(ExitCode(err), fmt.Errorf("fresh install, convert: %w", err))
+	}
+	if named != nil {
+		if err := named.SettleFresh(ctx, env); err != nil {
+			return exit(ExitCode(err), fmt.Errorf("fresh install, settings: %w", err))
+		}
 	}
 	o.d.Log.InfoContext(ctx, "fresh install: the database is created with GUIDs; no window was needed")
 	return nil

@@ -37,14 +37,22 @@ func (h *harness) setAnswer(t *testing.T, executionID string, streaming bool, me
 	}
 }
 
-// installExecutionJobs creates the one shared table the stop is told apart
-// with, in the shape the read uses: the package corpus applies tenant
-// migrations only.
+// installExecutionJobs puts the one shared table the stop is told apart with
+// into the shape the read uses: two columns. The converted database has the
+// full table, whose other columns need a whole admitted run; this private copy
+// of the database can lose it.
 func (h *harness) installExecutionJobs(t *testing.T, executionID, desiredState string) {
 	t.Helper()
 	ctx := context.Background()
 	if _, err := h.pool.Exec(ctx, `
-CREATE SCHEMA IF NOT EXISTS elitea_runtime;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'elitea_runtime' AND table_name = 'execution_jobs' AND column_name = 'generation') THEN
+        DROP TABLE elitea_runtime.execution_jobs CASCADE;
+    END IF;
+END
+$$;
 CREATE TABLE IF NOT EXISTS elitea_runtime.execution_jobs (execution_id text PRIMARY KEY, desired_state text NOT NULL)`); err != nil {
 		t.Fatalf("create execution jobs: %v", err)
 	}

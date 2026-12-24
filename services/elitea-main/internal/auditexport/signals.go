@@ -2,7 +2,7 @@ package auditexport
 
 // The security signal stream (ADR-0058 decision 6, story E0.8a, issue 2335):
 // the rows of the signal ledger (elitea_runtime.security_signals, shared
-// 0294) as a fourth relay stream, mapped to the elitea.audit.v1 envelope and
+// 0294) as a fourth relay stream, mapped to the elitea.audit.v2 envelope and
 // sent to every sink with one position per chain partition.
 //
 // # The gate

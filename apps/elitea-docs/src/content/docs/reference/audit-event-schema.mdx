@@ -201,7 +201,7 @@ The Audit Trail page reads the same rows through five operations, and its type f
 
 | Operation | Route | Answers |
 |---|---|---|
-| `listAuditSpans` | `GET /api/v2/elitea_core/audit/administration` | One page of rows (`AuditSpan`) and `total`. |
+| `listAuditSpans` | `GET /api/v2/elitea_core/audit/administration` | One page of rows (`AuditSpan`) and `total`. A row names its entity by `entity_type` and `entity_id`: a GUID for an agent, a project or another object with one, a number as text for a user or a proposal, `null` when it names none. |
 | `listAuditTraces` | `GET /api/v2/elitea_core/audit_traces/administration` | One page of traces (`AuditTrace`) and `total`. A row stored without a trace id is a trace of its own, `row-<id>`. |
 | `getAuditSpanHeatmap` | `GET /api/v2/elitea_core/audit_heatmap/administration` | Row counts by time bucket and duration band (`AuditHeatmap`). |
 | `getAuditTraceHeatmap` | `GET /api/v2/elitea_core/audit_trace_heatmap/administration` | Trace counts by time bucket and duration band (`AuditHeatmap`). |

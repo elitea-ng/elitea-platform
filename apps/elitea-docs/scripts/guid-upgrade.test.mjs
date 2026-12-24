@@ -54,6 +54,7 @@ describe('the GUID upgrade page', () => {
   it('has the parts of an upgrade', () => {
     for (const title of [
       'The short version',
+      'Before you start',
       'What to do',
       'What the job needs',
       'What it does, step by step',
@@ -62,7 +63,9 @@ describe('the GUID upgrade page', () => {
       'When the upgrade stops',
       'Decided without a question',
       'A job that is killed',
+      'The way back',
       'After the swap',
+      'What people notice',
       'Values',
     ]) {
       section(title);
@@ -171,7 +174,7 @@ describe('the GUID upgrade page', () => {
     const table = rows(section('When the upgrade stops'));
     assert.ok(table.length >= 6);
     const text = section('When the upgrade stops');
-    for (const stop of ['does not open', 'same GUID', 'audit export', 'digest', 'DeepWiki or Inventory', 'agent-state']) {
+    for (const stop of ['does not open', 'same GUID', 'audit export', 'required reference', 'DeepWiki or Inventory', 'agent-state']) {
       assert.ok(text.toLowerCase().includes(stop.toLowerCase()), `no stop about "${stop}"`);
     }
   });
@@ -186,5 +189,53 @@ describe('the GUID upgrade page', () => {
     for (const flag of ['-confirm-switch', '-mapping-file', '-no-mapping-file', '-streams-empty', '-no-budget-counters', '-allow-deferred', '-compare-url', '-public-project']) {
       assert.ok(!PAGE.includes(flag), `the page names ${flag}, which an operator no longer gives`);
     }
+  });
+  it('states the facts of the checklist and of the users part from the code', () => {
+    const minimum = /ContractMinimum\s*=\s*"([\d.]+)"/.exec(read('services/elitea-main/internal/clientversion/clientversion.go'))?.[1];
+    assert.ok(minimum, 'the minimum client version was not found');
+    for (const part of ['Before you start', 'What people notice']) {
+      assert.ok(section(part).includes(minimum), `"${part}" does not name the minimum app version ${minimum}`);
+      assert.ok(section(part).includes('426'), `"${part}" does not name the 426 answer`);
+    }
+    assert.match(boundsGo, /AuditBound:\s+900 \* time\.Second/);
+    assert.ok(section('Before you start').includes('15 minutes'), 'the audit wait of 900 seconds is 15 minutes');
+    assert.match(section('Before you start'), /2\.5 times/);
+    assert.match(read('services/elitea-main/internal/infra/db/repos/upgrade_presentation.go'), /UpgradeCancelReason = "platform_upgrade"/);
+    assert.ok(PAGE.includes('platform_upgrade'));
+  });
+
+  it('describes the object store probe and the sponsor groups from the code', () => {
+    const probe = read('services/elitea-main/cmd/elitea-migrate/upgrade_bucket_probe.go');
+    // The page says the probe writes, lists, reads and deletes one object: the code does each.
+    for (const call of ['store.Put(', 'store.List(', 'store.Get(', 'store.Delete(']) assert.ok(probe.includes(call), `the probe does not call ${call}`);
+    assert.match(section('What it does, step by step'), /writes, lists, reads and deletes one probe object/);
+    // The survey runs it before the window.
+    assert.ok(read('services/elitea-main/cmd/elitea-migrate/upgrade_survey.go').includes('checkBuckets('), 'the input check does not probe the buckets');
+    // The sponsor groups are in the catalog of settings the upgrade translates, and the page says so.
+    const catalog = read('services/elitea-main/internal/upgradesettings/upgradesettings.go');
+    assert.match(catalog, /Names:\s*\[\]string\{"ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS"\}/);
+    assert.ok(!/is not: a key that is not/.test(PAGE), 'the page still says the sponsor groups are not translated');
+    assert.match(PAGE, /project keys inside `ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS`/);
+    assert.ok(PAGE.includes('ELITEA_ENTRA_AGENT_ID_CONFIG_FILE'));
+    // The file is translated by the server with the numbers the job stores.
+    const entra = read('services/elitea-main/cmd/elitea-main/agent_identity_entra.go');
+    assert.ok(entra.includes('translateSponsorKeys('), 'the server does not translate the number keys of the sponsor groups');
+    const numbersGo = read('services/elitea-main/internal/upgradesettings/numbers.go');
+    const numbersSection = /NumbersSection = "([a-z_]+)"/.exec(numbersGo)?.[1];
+    assert.ok(numbersSection && PAGE.includes(numbersSection), 'the page does not name the section of the stored project numbers');
+    assert.ok(goSources.includes('SaveProjectNumbers('), 'the job does not store the project numbers');
+    assert.ok(!/stops elitea-main at start and the message names the key/.test(PAGE), 'the page still says that a number key in the file stops the server');
+  });
+
+  it('describes the new installation from the code, the compose file and the chart', () => {
+    assert.match(PAGE, /A new installation:\*\* the first project/);
+    const fresh = read('services/elitea-main/internal/upgrade/fresh_project.go');
+    assert.ok(fresh.includes('Nothing was written'), 'the refusal of a setting that is no GUID does not say that nothing was written');
+    assert.ok(fresh.includes('n == 1'), 'the old number 1 is not the one allowed number');
+    // The job gets the setting in compose, and the chart fills it from platform.aiProjectId.
+    const job = compose.slice(compose.indexOf('\n  elitea-upgrade:\n'), compose.indexOf('\n  elitea-upgrade-open:'));
+    assert.ok(job.includes('ELITEA_AI_PROJECT_ID'), 'the compose upgrade job does not get ELITEA_AI_PROJECT_ID');
+    assert.ok(read('deploy/native/standalone-full.mjs').includes('ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", "")'));
+    assert.ok(read('deploy/helm/elitea/templates/upgrade/_helpers.tpl').includes('"ELITEA_AI_PROJECT_ID" $aiProjectId'));
   });
 });

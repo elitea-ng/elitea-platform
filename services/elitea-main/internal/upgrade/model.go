@@ -114,8 +114,8 @@ type Run struct {
 	// WindowStart is when the first writer was told to stop. The window bound
 	// counts from here.
 	WindowStart time.Time `json:"window_start,omitzero"`
-	// LastWriterStopped is when the last writer was proven stopped. The wait for
-	// upload addresses that old servers gave out counts from here.
+	// LastWriterStopped is when the last writer was proven stopped. The pass that
+	// proves the stored files equal must start after it.
 	LastWriterStopped time.Time `json:"last_writer_stopped,omitzero"`
 	Swapped           time.Time `json:"swapped,omitzero"`
 	Finished          time.Time `json:"finished,omitzero"`

@@ -299,7 +299,7 @@ impl Store {
     /// The upgrade to the GUID keys facets and filters on the old `project_id`.
     /// A collection of the release before has that index, a collection made by
     /// this release does not, and a facet on a key without an index is an error.
-    /// Like [`Self::ensure_indexes`], it reads the schema first and takes a
+    /// Like `ensure_indexes`, it reads the schema first and takes a
     /// concurrent creator's "already exists" as done.
     ///
     /// # Errors

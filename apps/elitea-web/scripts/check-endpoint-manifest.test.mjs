@@ -1118,7 +1118,14 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // the import dialogs. No caller yet, so MANIFEST_ENTRY_COUNT is unchanged until the dialogs land.
 // 724 -> 728 (contract 1.152, 2026-12-23): listChatTemplates, createChatTemplate, updateChatTemplate and
 // deleteChatTemplate (issue 4237), called through the entity's own hooks, not through the manifest.
-const GENERATED_OPERATION_COUNT = 728;
+// 728 -> 741 (contract 1.153, 2026-12-23): eleven inbound webhook operations (create, lists, read,
+// change, revoke, pause, resume, move to version, rotate, regenerate) and the two public hook routes.
+// The webhook screens call eight of them through the manifest, see MANIFEST_ENTRY_COUNT.
+// 741 -> 743 (contract 2.0, ADR-0068): getNewAgentRunCaps (the tier of an agent that has no id yet, the one an
+// imported agent is checked against) and executePlatformMcpTool (the tool call of a platform MCP server, which
+// is no saved toolkit and so has no toolkit id in the path). Both have a server handler and a documented
+// reason in v2.yaml; the web calls neither through the manifest, so MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 743;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1492,8 +1499,11 @@ const GENERATED_OPERATION_COUNT = 728;
  *
  * 423 -> 431 (milestone 15, 2026-12-23): agentMonitoring.overview, watch, unwatch, runNow, run,
  * turn, notice and consent. Generated.
+ *
+ * 431 -> 439 (issues 4552, 4553 and 4556, 2026-12-24): the inbound webhook hooks of
+ * entities/inbound-webhook. Generated.
  */
-const MANIFEST_ENTRY_COUNT = 431;
+const MANIFEST_ENTRY_COUNT = 439;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

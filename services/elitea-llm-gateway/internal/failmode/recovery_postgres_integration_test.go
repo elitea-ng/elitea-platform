@@ -2,9 +2,7 @@ package failmode
 
 import (
 	"context"
-	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -35,15 +33,6 @@ import (
 
 const databaseURLEnv = "ELITEA_TEST_DATABASE_URL"
 
-// migrationFiles are the shipped files that create every table this test
-// touches. They are READ from the repository rather than copied here, so a
-// column this code needs and the migration does not create fails the test.
-var migrationFiles = []string{
-	"0067_gateway_budget_schema.sql",
-	"0084_budget_usage_dimensions.sql",
-	"0101_gateway_usage_event_execution_id.sql",
-}
-
 // writeBackUpsertSQL is the write-back consumer's guarded UPSERT. The consumer
 // lives in another Go module (services/elitea-scheduler,
 // internal/budgetwriteback/store.go upsertSQL) which this module cannot import,
@@ -62,33 +51,18 @@ const writeBackUpsertSQL = `INSERT INTO gateway.llm_budget_accumulators AS acc
 		last_updated = now()
 	WHERE NOT (acc.outage_mode AND NOT acc.reconciled)`
 
-// openTestPool creates a private database (pgtest, issue 3528), applies the
-// shipped gateway DDL to it and returns a pool. It skips the test when no
-// server is configured. A shared database let internal/requestlog's DDL and
-// these writes deadlock each other across packages (SQLSTATE 40P01).
+// openTestPool creates a private database (pgtest, issue 3528) as a copy of
+// the converted catalog of elitea-main, which holds the shipped gateway DDL in
+// the form the product writes (project ids are GUIDs), and returns a pool. It
+// skips the test when no server is configured. A shared database let
+// internal/requestlog's DDL and these writes deadlock each other across
+// packages (SQLSTATE 40P01).
 func openTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	if os.Getenv(databaseURLEnv) == "" {
 		skipPostgresTest(t, "set %s to run the outage-recovery integration test", databaseURLEnv)
 	}
-	// Read the migrations BEFORE creating anything, so a missing file skips
-	// instead of leaving a database behind.
-	ddl := make([][]byte, 0, len(migrationFiles))
-	for _, name := range migrationFiles {
-		path := filepath.Join("..", "..", "..", "elitea-main", "migrations", "shared", name)
-		sql, err := os.ReadFile(path)
-		if err != nil {
-			skipPostgresTest(t, "cannot read the shipped migration %s: %v", name, err)
-		}
-		ddl = append(ddl, sql)
-	}
-	pool := pgtest.Database(t, "gw_failmode", 8)
-	for i, sql := range ddl {
-		if _, err := pool.Exec(t.Context(), string(sql)); err != nil {
-			t.Fatalf("apply %s: %v", migrationFiles[i], err)
-		}
-	}
-	return pool
+	return pgtest.Converted(t, "gw_failmode", 8)
 }
 
 // pgFixture is one isolated project/scope for a single test.
@@ -109,9 +83,12 @@ func newPGFixture(t *testing.T) *pgFixture {
 
 	// A project id and a period unique to this test, so parallel runs and
 	// left-over rows from an earlier run cannot interfere.
-	projectID := 900_000 + int(time.Now().UnixNano()%90_000)
-	scopeID := fmt.Sprint(projectID)
-	period := time.Now().Unix() - int64(projectID)
+	number := 900_000 + int(time.Now().UnixNano()%90_000)
+	projectID := objectids.ProjectIDFromTestNumber(uint64(number))
+	// The product writes the canonical GUID text of the project as the scope id
+	// of a project budget (ScopeProject).
+	scopeID := projectID.String()
+	period := time.Now().Unix() - int64(number)
 
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO gateway.project_budget (project_id, hard_limit_usd, is_unlimited, soft_alert_pct)
@@ -123,7 +100,7 @@ func newPGFixture(t *testing.T) *pgFixture {
 	db := NewPoolDB(pool)
 	return &pgFixture{
 		pool: pool, store: NewStore(db), db: db,
-		projectID: objectids.ProjectIDFromTestNumber(uint64(projectID)), scopeID: scopeID,
+		projectID: projectID, scopeID: scopeID,
 		period: period, periodEnd: period + 86_400,
 	}
 }
