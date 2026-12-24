@@ -60,11 +60,9 @@ type Setting struct {
 func Catalog() []Setting {
 	public := append([]string{publicproject.Canonical}, publicproject.Deprecated...)
 	return []Setting{
-		// Not served by GUID yet: this build of elitea-main reads the public project
-		// as a number in every reader and stops at start when it is a GUID
-		// (cmd/elitea-main/public_project_config.go). Set ServedByGUID when the
-		// server story moves those readers.
-		{Key: "public_project", Kind: KindProject, Names: public},
+		// Served by GUID: the server reads the public project as a GUID, and stops
+		// at start on a number (cmd/elitea-main/public_project_config.go).
+		{Key: "public_project", Kind: KindProject, Names: public, ServedByGUID: true},
 		// The support assistant reads this variable when its platform setting was
 		// never saved (internal/api/v2/admin/roles.go), as a number, on each
 		// request, and not through the stored translation.

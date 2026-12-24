@@ -5,7 +5,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+)
+
+var (
+	publicOne       = objectids.ProjectIDFromTestNumber(1)
+	publicSeven     = objectids.ProjectIDFromTestNumber(7)
+	publicOneText   = publicOne.String()
+	publicSevenText = publicSeven.String()
 )
 
 func TestCurrentConfigurationsConfigIsExplicitAndMinimal(t *testing.T) {
@@ -22,8 +30,8 @@ func TestCurrentConfigurationsConfigIsExplicitAndMinimal(t *testing.T) {
 		}},
 		{name: "enabled unwrapped", values: map[string]string{
 			"ELITEA_CONFIGURATIONS_ENABLED": "true",
-			"ELITEA_AI_PROJECT_ID":          "1",
-		}, want: currentConfigurationsConfig{Enabled: true, PublicProjectID: 1, AllowProjectOwnLLMs: true}},
+			"ELITEA_AI_PROJECT_ID":          publicOneText,
+		}, want: currentConfigurationsConfig{Enabled: true, PublicProjectID: publicOne, AllowProjectOwnLLMs: true}},
 		// The retired transport settings no longer influence anything: with the
 		// facade deleted there is nothing for a base URL or a proxy master key
 		// to configure, so they parse to the same config as if unset. This case
@@ -31,25 +39,25 @@ func TestCurrentConfigurationsConfigIsExplicitAndMinimal(t *testing.T) {
 		// than passing silently.
 		{name: "retired LiteLLM transport settings are inert", values: map[string]string{
 			"ELITEA_CONFIGURATIONS_ENABLED":  "true",
-			"ELITEA_AI_PROJECT_ID":           "7",
+			"ELITEA_AI_PROJECT_ID":           publicSevenText,
 			"ELITEA_LITELLM_BASE_URL":        "https://litellm.internal",
 			"ELITEA_LITELLM_MASTER_KEY_FILE": "/run/secrets/litellm-master-key",
 		}, want: currentConfigurationsConfig{
-			Enabled: true, PublicProjectID: 7, AllowProjectOwnLLMs: true,
+			Enabled: true, PublicProjectID: publicSeven, AllowProjectOwnLLMs: true,
 		}},
 		{name: "mutation explicitly enabled with complete lifecycle", values: map[string]string{
 			"ELITEA_CONFIGURATIONS_ENABLED":          "true",
 			"ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true",
-			"ELITEA_AI_PROJECT_ID":                   "7",
+			"ELITEA_AI_PROJECT_ID":                   publicSevenText,
 		}, want: currentConfigurationsConfig{
-			Enabled: true, MutationEnabled: true, PublicProjectID: 7,
+			Enabled: true, MutationEnabled: true, PublicProjectID: publicSeven,
 			AllowProjectOwnLLMs: true,
 		}},
 		{name: "project LLM policy disabled", values: map[string]string{
 			"ELITEA_CONFIGURATIONS_ENABLED": "true",
-			"ELITEA_AI_PROJECT_ID":          "7",
+			"ELITEA_AI_PROJECT_ID":          publicSevenText,
 			"ELITEA_ALLOW_PROJECT_OWN_LLMS": "false",
-		}, want: currentConfigurationsConfig{Enabled: true, PublicProjectID: 7}},
+		}, want: currentConfigurationsConfig{Enabled: true, PublicProjectID: publicSeven}},
 		// The rename is hard, not aliased. Accepting the old name silently would
 		// be indistinguishable from ignoring it, and ignoring a `false` fails
 		// OPEN: every project would regain permission to define its own LLM
@@ -57,38 +65,43 @@ func TestCurrentConfigurationsConfigIsExplicitAndMinimal(t *testing.T) {
 		// meant to exclude. Rejecting it is the only outcome an operator sees.
 		{name: "retired policy name is rejected, not aliased", values: map[string]string{
 			"ELITEA_CONFIGURATIONS_ENABLED":         "true",
-			"ELITEA_AI_PROJECT_ID":                  "7",
+			"ELITEA_AI_PROJECT_ID":                  publicSevenText,
 			"ELITEA_LITELLM_ALLOW_PROJECT_OWN_LLMS": "false",
 		}, wantErr: true},
 		{name: "retired policy name is rejected even when it agrees with the default", values: map[string]string{
 			"ELITEA_CONFIGURATIONS_ENABLED":         "true",
-			"ELITEA_AI_PROJECT_ID":                  "7",
+			"ELITEA_AI_PROJECT_ID":                  publicSevenText,
 			"ELITEA_LITELLM_ALLOW_PROJECT_OWN_LLMS": "true",
 		}, wantErr: true},
-		{name: "implicit enablement rejected", values: map[string]string{"ELITEA_AI_PROJECT_ID": "1"}, wantErr: true},
+		{name: "implicit enablement rejected", values: map[string]string{"ELITEA_AI_PROJECT_ID": publicOneText}, wantErr: true},
 		{name: "implicit mutation enablement rejected", values: map[string]string{
 			"ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true",
 		}, wantErr: true},
 		{name: "invalid switch", values: map[string]string{"ELITEA_CONFIGURATIONS_ENABLED": "TRUE"}, wantErr: true},
 		{name: "invalid mutation switch", values: map[string]string{
-			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "TRUE", "ELITEA_AI_PROJECT_ID": "1",
+			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "TRUE", "ELITEA_AI_PROJECT_ID": publicOneText,
 		}, wantErr: true},
 		{name: "invalid project LLM policy", values: map[string]string{
-			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_ALLOW_PROJECT_OWN_LLMS": "yes", "ELITEA_AI_PROJECT_ID": "1",
+			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_ALLOW_PROJECT_OWN_LLMS": "yes", "ELITEA_AI_PROJECT_ID": publicOneText,
 		}, wantErr: true},
 		{name: "missing public project", values: map[string]string{"ELITEA_CONFIGURATIONS_ENABLED": "true"}, wantErr: true},
 		{name: "invalid public project", values: map[string]string{
-			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "0",
+			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "00000000-0000-0000-0000-000000000000",
+		}, wantErr: true},
+		// A number names no project any more. The upgrade translates it and the
+		// process reads the translation before this loader runs.
+		{name: "a project number is refused", values: map[string]string{
+			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "1",
 		}, wantErr: true},
 		// ELITEA_VAULT_MASTER_KEY_FILE is a source of the process's vault key
 		// ring now; internal/vaultring validates it (TestFromEnv*).
 		{name: "relative key path", values: map[string]string{
-			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "1", "ELITEA_VAULT_MASTER_KEY_FILE": "vault-key",
+			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_AI_PROJECT_ID": publicOneText, "ELITEA_VAULT_MASTER_KEY_FILE": "vault-key",
 		}, wantErr: true},
 		{name: "mutation with current database vault", values: map[string]string{
-			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "1",
+			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true", "ELITEA_AI_PROJECT_ID": publicOneText,
 		}, want: currentConfigurationsConfig{
-			Enabled: true, MutationEnabled: true, PublicProjectID: 1,
+			Enabled: true, MutationEnabled: true, PublicProjectID: publicOne,
 			AllowProjectOwnLLMs: true,
 		}},
 		// Configuration mutation composes without any LiteLLM settings. The
@@ -96,18 +109,18 @@ func TestCurrentConfigurationsConfigIsExplicitAndMinimal(t *testing.T) {
 		// reads them — so requiring its base URL and master key here would keep
 		// a gateway-only deployment from accepting configuration writes at all.
 		{name: "mutation without LiteLLM lifecycle accepted", values: map[string]string{
-			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "1",
+			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true", "ELITEA_AI_PROJECT_ID": publicOneText,
 		}, want: currentConfigurationsConfig{
-			Enabled: true, MutationEnabled: true, PublicProjectID: 1,
+			Enabled: true, MutationEnabled: true, PublicProjectID: publicOne,
 			AllowProjectOwnLLMs: true,
 		}},
 		// The policy flag survives LiteLLM's removal and must keep parsing:
 		// false still means only the public project may define its own LLMs.
 		{name: "project-own LLM policy is honoured without LiteLLM settings", values: map[string]string{
-			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "1",
+			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true", "ELITEA_AI_PROJECT_ID": publicOneText,
 			"ELITEA_ALLOW_PROJECT_OWN_LLMS": "false",
 		}, want: currentConfigurationsConfig{
-			Enabled: true, MutationEnabled: true, PublicProjectID: 1,
+			Enabled: true, MutationEnabled: true, PublicProjectID: publicOne,
 			AllowProjectOwnLLMs: false,
 		}},
 	}
@@ -132,7 +145,7 @@ func TestCurrentConfigurationsConfigCarriesTheVaultKeyRing(t *testing.T) {
 	validKey := strings.Repeat("A", 43) + "="
 	base := map[string]string{
 		"ELITEA_CONFIGURATIONS_ENABLED": "true",
-		"ELITEA_AI_PROJECT_ID":          "1",
+		"ELITEA_AI_PROJECT_ID":          publicOneText,
 	}
 	lookupOf := func(values map[string]string) func(string) (string, bool) {
 		return func(name string) (string, bool) {

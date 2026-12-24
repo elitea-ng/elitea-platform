@@ -2,24 +2,28 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
 func TestResolvePublicProject(t *testing.T) {
 	t.Parallel()
 
-	t.Run("nothing set keeps the historical default", func(t *testing.T) {
+	one, four := objectids.ProjectIDFromTestNumber(12), objectids.ProjectIDFromTestNumber(4)
+
+	t.Run("nothing set is no public project, not a default number", func(t *testing.T) {
 		t.Parallel()
 		id, err := resolvePublicProject(slog.Default(), envLookup(map[string]string{}))
 		if err != nil {
 			t.Fatalf("resolvePublicProject: %v", err)
 		}
-		if id != publicproject.Default {
-			t.Errorf("id = %d, want %d", id, publicproject.Default)
+		if id.Valid() {
+			t.Errorf("id = %s, want the zero id", id)
 		}
 	})
 
@@ -27,12 +31,12 @@ func TestResolvePublicProject(t *testing.T) {
 		t.Parallel()
 		var log bytes.Buffer
 		logger := slog.New(slog.NewTextHandler(&log, nil))
-		id, err := resolvePublicProject(logger, envLookup(map[string]string{publicproject.Canonical: "12"}))
+		id, err := resolvePublicProject(logger, envLookup(map[string]string{publicproject.Canonical: one.String()}))
 		if err != nil {
 			t.Fatalf("resolvePublicProject: %v", err)
 		}
-		if id != 12 {
-			t.Errorf("id = %d, want 12", id)
+		if id != one {
+			t.Errorf("id = %s, want %s", id, one)
 		}
 		if strings.Contains(log.String(), "deprecated") {
 			t.Errorf("the canonical name must not be reported as deprecated: %s", log.String())
@@ -43,12 +47,12 @@ func TestResolvePublicProject(t *testing.T) {
 		t.Parallel()
 		var log bytes.Buffer
 		logger := slog.New(slog.NewTextHandler(&log, nil))
-		id, err := resolvePublicProject(logger, envLookup(map[string]string{"PUBLIC_PROJECT_ID": "8"}))
+		id, err := resolvePublicProject(logger, envLookup(map[string]string{"PUBLIC_PROJECT_ID": four.String()}))
 		if err != nil {
 			t.Fatalf("resolvePublicProject: %v", err)
 		}
-		if id != 8 {
-			t.Errorf("id = %d, want 8", id)
+		if id != four {
+			t.Errorf("id = %s, want %s", id, four)
 		}
 		if !strings.Contains(log.String(), "PUBLIC_PROJECT_ID") ||
 			!strings.Contains(log.String(), publicproject.Canonical) {
@@ -59,8 +63,8 @@ func TestResolvePublicProject(t *testing.T) {
 	t.Run("two names that disagree stop the process", func(t *testing.T) {
 		t.Parallel()
 		_, err := resolvePublicProject(slog.Default(), envLookup(map[string]string{
-			publicproject.Canonical: "1",
-			"SHARED_PROJECT_ID":     "4",
+			publicproject.Canonical: one.String(),
+			"SHARED_PROJECT_ID":     four.String(),
 		}))
 		if err == nil {
 			t.Fatal("expected a refusal, got none")
@@ -73,30 +77,50 @@ func TestResolvePublicProject(t *testing.T) {
 	t.Run("two names that agree are accepted", func(t *testing.T) {
 		t.Parallel()
 		id, err := resolvePublicProject(slog.Default(), envLookup(map[string]string{
-			publicproject.Canonical: "4",
-			"SHARED_PROJECT_ID":     "4",
+			publicproject.Canonical: four.String(),
+			"SHARED_PROJECT_ID":     four.String(),
 		}))
 		if err != nil {
 			t.Fatalf("resolvePublicProject: %v", err)
 		}
-		if id != 4 {
-			t.Errorf("id = %d, want 4", id)
+		if id != four {
+			t.Errorf("id = %s, want %s", id, four)
 		}
 	})
 }
 
-// The upgrade to GUIDs stores the GUID of the public project. This build holds
-// the public project as a number in every reader, so a GUID must stop the start
-// with the reason, and must never read as the default project 1.
-func TestResolvePublicProjectStopsOnAGUID(t *testing.T) {
+// A number stops the start with a text that says what to do. It is never read
+// as a project.
+func TestResolvePublicProjectStopsOnANumber(t *testing.T) {
 	t.Parallel()
-	id, err := resolvePublicProject(slog.Default(), envLookup(map[string]string{
-		publicproject.Canonical: "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10",
-	}))
+	id, err := resolvePublicProject(slog.Default(), envLookup(map[string]string{publicproject.Canonical: "1"}))
 	if err == nil {
-		t.Fatalf("a GUID was read as project %d", id)
+		t.Fatalf("a number was read as project %s", id)
+	}
+	if !errors.Is(err, publicproject.ErrNumber) {
+		t.Errorf("the error is not the refusal of a number: %v", err)
 	}
 	if !strings.Contains(err.Error(), "GUID") || !strings.Contains(err.Error(), publicproject.Canonical) {
 		t.Errorf("the error does not say what is wrong: %v", err)
+	}
+}
+
+// The first look at the environment is before the database is open. The upgrade
+// stores the translation of an old number in the database, and the process puts
+// it in place after that. So the first look lets a number through as "none yet",
+// and the second look (resolvePublicProject) refuses a number nothing translated.
+func TestResolvePublicProjectBeforeTheUpgradeWaitsForTheStoredTranslation(t *testing.T) {
+	t.Parallel()
+	id, err := resolvePublicProjectBeforeUpgrade(slog.Default(), envLookup(map[string]string{publicproject.Canonical: "7"}))
+	if err != nil || id.Valid() {
+		t.Fatalf("a number before the upgrade: %s, %v", id, err)
+	}
+	// Anything else that is wrong still stops at once.
+	if _, err := resolvePublicProjectBeforeUpgrade(slog.Default(), envLookup(map[string]string{publicproject.Canonical: "nonsense"})); err == nil {
+		t.Fatal("text that is neither a number nor a GUID must stop the start")
+	}
+	want := objectids.ProjectIDFromTestNumber(3)
+	if id, err := resolvePublicProjectBeforeUpgrade(slog.Default(), envLookup(map[string]string{publicproject.Canonical: want.String()})); err != nil || id != want {
+		t.Fatalf("a GUID: %s, %v", id, err)
 	}
 }

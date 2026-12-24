@@ -348,11 +348,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The ONE public project id. See resolvePublicProject for why an
 	// environment that names two of them stops the process here rather than
 	// producing a deployment whose surfaces silently disagree.
-	publicProjectID, err := resolvePublicProject(logger, os.LookupEnv)
+	publicProjectID, err := resolvePublicProjectBeforeUpgrade(logger, os.LookupEnv)
 	if err != nil {
 		return err
 	}
-	logger.Info("public project resolved", "public_project_id", publicProjectID)
+	logger.Info("public project resolved", "public_project_id", publicProjectID.String())
 
 	// The project vault's master key (#412).
 	//
@@ -1331,7 +1331,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// signer of remote calls (ADR-0044 decision 4). Empty unless
 	// ELITEA_AGENT_ASSERTION_CONFIG is set.
 	eliteaNative, err := eliteaNativeAgentIdentityAtBoot(ctx, credentialAdmission, credentialRevision,
-		os.LookupEnv, pool, objectids.ProjectIDFromInt64(int64(publicProjectID)), logger)
+		os.LookupEnv, pool, publicProjectID, logger)
 	if err != nil {
 		return err
 	}
@@ -1917,7 +1917,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			currentConfigurationsRoot.Types(),
 			currentConfigurationsRoot.ModelCatalog(),
 			currentConfigurationsRoot.VaultWriter(),
-			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+			currentConfigurationsConfig.PublicProjectID,
 		)
 		currentConfigurationAvailable, err = configurationapi.NewCurrentAvailableRoute(
 			currentConfigurationsRoot.AvailableCatalog(),
@@ -1938,7 +1938,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentConfigurationRead, err = configurationapi.NewCurrentConfigurationReadRoute(
 			currentConfigurationsRoot.Reader(),
-			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+			currentConfigurationsConfig.PublicProjectID,
 			currentAuth,
 			currentPermissions,
 			currentConfigurationTracing,
@@ -1956,7 +1956,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentModelCatalog, err = configurationapi.NewCurrentModelCatalogRoute(
 			currentConfigurationsRoot.ModelCatalog(),
-			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+			currentConfigurationsConfig.PublicProjectID,
 			currentAuth,
 			currentPermissions,
 			// Gateway catalogue prices on llm items, behind the budget routes'
@@ -2056,7 +2056,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// currentAuth/currentPermissions, the one below passes
 		// chatConfigAuthConfig(...) and a fresh legacyrbac resolver — that no
 		// test and no deployment ever exercised.
-		logger.Info("current Configurations services enabled", "public_project_id", currentConfigurationsConfig.PublicProjectID)
+		logger.Info("current Configurations services enabled", "public_project_id", currentConfigurationsConfig.PublicProjectID.String())
 	}
 
 	// The chat-config read has to be composable WITHOUT the Configurations
@@ -3406,7 +3406,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if currentConfigurationsRoot != nil {
 			predictCompleter, err = predictapi.WithDefaultModel(
 				completer, currentConfigurationsRoot.ModelCatalog(),
-				objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
+				currentConfigurationsConfig.PublicProjectID,
 			)
 			if err != nil {
 				return fmt.Errorf("compose predict default model resolver: %w", err)
@@ -3803,7 +3803,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var projectImageModels v2toolkits.ProjectImageModelSource
 	if currentConfigurationsRoot != nil {
 		if catalog := currentConfigurationsRoot.ModelCatalog(); catalog != nil {
-			models, modelsErr := configurationapp.NewProjectImageModels(catalog, int32(currentConfigurationsConfig.PublicProjectID.Int64()))
+			models, modelsErr := configurationapp.NewProjectImageModels(catalog, currentConfigurationsConfig.PublicProjectID)
 			if modelsErr != nil {
 				return fmt.Errorf("compose the project image models: %w", modelsErr)
 			}
@@ -4201,7 +4201,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// the provider secrets of one call through it.
 		var releaseCredentialVaults func()
 		services, releaseCredentialVaults, err = withProviderCredentials(services, platformClientLists.ProviderCredential,
-			pool, vaultRing.Ring, objectids.ProjectIDFromInt64(int64(publicProjectID)), logger)
+			pool, vaultRing.Ring, publicProjectID, logger)
 		if err != nil {
 			return nil, err
 		}
@@ -4873,5 +4873,5 @@ func engineModelReasoning(root *runtimecomposition.CurrentConfigurationsRuntime,
 	if root == nil {
 		return nil
 	}
-	return material.CatalogueReasoning{Models: root.ModelCatalog(), PublicProjectID: int32(publicProjectID.Int64())}
+	return material.CatalogueReasoning{Models: root.ModelCatalog(), PublicProjectID: publicProjectID}
 }

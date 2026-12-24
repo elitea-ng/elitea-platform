@@ -95,7 +95,7 @@ func composeAgentMemoryVectors(
 	case vectors == nil:
 		logger.Info("agent memory vectors are off: no elitea-vector client; recall ranks by keyword", "set", vectorTargetEnv)
 		return agentMemoryVectors{}, nil
-	case gateway == nil || configurations == nil || publicProjectID <= 0:
+	case gateway == nil || configurations == nil || !publicProjectID.Valid():
 		logger.Info("agent memory vectors are off: no LLM gateway or model catalogue; recall ranks by keyword")
 		return agentMemoryVectors{}, nil
 	case tokensErr != nil:

@@ -2,8 +2,6 @@ package main
 
 import (
 	"errors"
-	"math"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -77,9 +75,9 @@ func currentConfigurationsConfigFromEnv(
 	if !present || publicProject == "" || publicProject != strings.TrimSpace(publicProject) {
 		return currentConfigurationsConfig{}, errors.New("ELITEA_AI_PROJECT_ID is required")
 	}
-	parsed, err := strconv.ParseInt(publicProject, 10, 32)
-	if err != nil || parsed <= 0 || parsed > math.MaxInt32 {
-		return currentConfigurationsConfig{}, errors.New("ELITEA_AI_PROJECT_ID is invalid")
+	parsed, err := objectids.ParseProjectID(publicProject)
+	if err != nil || !parsed.Valid() {
+		return currentConfigurationsConfig{}, errors.New("ELITEA_AI_PROJECT_ID is invalid: it must be the GUID of the public project")
 	}
 
 	// The vault key ring is validated here but not required here: start-up
@@ -128,7 +126,7 @@ func currentConfigurationsConfigFromEnv(
 	return currentConfigurationsConfig{
 		Enabled:             true,
 		MutationEnabled:     mutationEnabled,
-		PublicProjectID:     objectids.ProjectIDFromInt64(int64(parsed)),
+		PublicProjectID:     parsed,
 		VaultRing:           ring,
 		AllowProjectOwnLLMs: allowProjectOwnLLMs,
 	}, nil

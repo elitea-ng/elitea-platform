@@ -20,14 +20,11 @@ func publicProjectFor(flagValue int64, lookup func(string) (string, bool)) (int6
 	if flagValue > 0 {
 		return flagValue, nil
 	}
-	resolution, err := publicproject.Resolve(lookup)
+	resolution, err := publicproject.ResolveLegacy(lookup)
 	if err != nil {
 		return 0, err
 	}
-	if resolution.Source == "" {
-		return 0, nil
-	}
-	return int64(resolution.ID), nil
+	return resolution.Number, nil
 }
 
 // printSummary tells the person at the end of a run whether the switch is
